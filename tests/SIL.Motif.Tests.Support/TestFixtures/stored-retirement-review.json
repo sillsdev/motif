@@ -1,15 +1,15 @@
 {
   "Applicable": true,
-  "DraftId": "AaI4hQB9IWn5ihkorjuq5w",
+  "DraftId": "AaJCXauSva6U486rUjuhzg",
   "State": "review-ready",
-  "DryRunJobId": "job/AaI4hRDxbh0iVOvfk4Lu2Q",
+  "DryRunJobId": "job/AaJCXbiNAyzYVfsNRG0Eqg",
   "DryRun": {
-    "ProposalId": "AaI4hQB9IWn5ihkorjuq5w",
-    "IntentDigest": "sha256:6e2188914a0f96e2eeb41615bae8e446d69bb3e0740be01a5c651c290506dacb",
+    "ProposalId": "AaJCXauSva6U486rUjuhzg",
+    "IntentDigest": "sha256:c1b356592006dd362ba82f708a9a6adcc7471dcffef895db10e58c9aca87d217",
     "BaselineNote": "Footprint-scoped baseline read back from LibLCM on a single-use scratch copy (published Baseline directory \u003Cdir\u003E; 30 target object(s): \u003Cids\u003E).",
     "Effects": [
       {
-        "CanonicalId": "0YmeU_0TTQ247Oa1ncLTpQ",
+        "CanonicalId": "6cwAQw7VTmqr6fqciZdU0Q",
         "Field": "analysis/wfiMorphBundle/form",
         "Changes": [
           {
@@ -19,45 +19,60 @@
           }
         ],
         "OperationIds": [
-          "7gjOMJFth5iCXxdXs3hd4A"
+          "cOm687tgif-T4Z0yBqBHPg"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "0YmeU_0TTQ247Oa1ncLTpQ",
+        "CanonicalId": "6cwAQw7VTmqr6fqciZdU0Q",
         "Field": "analysis/wfiMorphBundle/morph",
         "Changes": [
           {
             "Ws": "ref",
-            "Before": "uw_B0n7jRfKQryknbhFG8g",
-            "After": "ogySGSOmSwawOnBYOOfnVA"
+            "Before": "cvVkhmeURNaHXTIVWa6Bqg",
+            "After": "EQ5aVdodRiOwgD7zIpnhPg"
           }
         ],
         "OperationIds": [
-          "7gjOMJFth5iCXxdXs3hd4A"
+          "cOm687tgif-T4Z0yBqBHPg"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "AaI4hOzcId6hkrFlszE6_Q",
+        "CanonicalId": "96A7XJvARd6eBxhe404PJw",
+        "Field": "lexical/lexEntry/alternateForms",
+        "Changes": [
+          {
+            "Ws": "0000000000",
+            "Before": "cvVkhmeURNaHXTIVWa6Bqg",
+            "After": null
+          }
+        ],
+        "OperationIds": [
+          "Y-V26iRGh0aNgdVIpdu5Hg"
+        ],
+        "Composer": "retire-allomorph"
+      },
+      {
+        "CanonicalId": "AaJCXaTNhJUzOGLatR3hGA",
         "Field": "grammar/phNCSegments/segments",
         "Changes": [
           {
-            "Ws": "AaI4hOgb2ObXtpPsXm7dPA",
+            "Ws": "AaJCXZ6hFWUblBCNU7Vh8g",
             "Before": null,
-            "After": "AaI4hOgb2ObXtpPsXm7dPA"
+            "After": "AaJCXZ6hFWUblBCNU7Vh8g"
           }
         ],
         "OperationIds": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "AaI4hOzcId6hkrFlszE6_Q",
+        "CanonicalId": "AaJCXaTNhJUzOGLatR3hGA",
         "Field": "grammar/phNaturalClass/abbreviation",
         "Changes": [
           {
@@ -67,15 +82,15 @@
           }
         ],
         "OperationIds": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "AaI4hOzcId6hkrFlszE6_Q",
+        "CanonicalId": "AaJCXaTNhJUzOGLatR3hGA",
         "Field": "grammar/phNaturalClass/name",
         "Changes": [
           {
@@ -85,35 +100,35 @@
           }
         ],
         "OperationIds": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+        "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
         "Field": "grammar/phRegularRule/rightHandSides",
         "Changes": [
           {
             "Ws": "0",
             "Before": null,
-            "After": "zbEEI9RpjGGU3cPZOJpJRQ"
+            "After": "a_RnnuROjXml6v3YBnowHQ"
           }
         ],
         "OperationIds": [
-          "6rE9uHljjbqkidRfqyDsFg",
-          "82keBo1fiMifb1ehP314Sg",
-          "94JV1Z7GgxiEjguGf6QLaA",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "rMX0AcMmhCmxFchClOV6Lw",
-          "w7sWRSjziVy96u6bthNkow"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "SEjXtMxWhGy1gyj7ntJG3g",
+          "T8Md430UgISX37wYRVDiYg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "haTRgpdAiVOeh7Uj9eI9YA",
+          "zFgAkYWciqeSGmaZ8BpDbg"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+        "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
         "Field": "grammar/phSegmentRule/direction",
         "Changes": [
           {
@@ -123,17 +138,17 @@
           }
         ],
         "OperationIds": [
-          "6rE9uHljjbqkidRfqyDsFg",
-          "82keBo1fiMifb1ehP314Sg",
-          "94JV1Z7GgxiEjguGf6QLaA",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "rMX0AcMmhCmxFchClOV6Lw",
-          "w7sWRSjziVy96u6bthNkow"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "SEjXtMxWhGy1gyj7ntJG3g",
+          "T8Md430UgISX37wYRVDiYg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "haTRgpdAiVOeh7Uj9eI9YA",
+          "zFgAkYWciqeSGmaZ8BpDbg"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+        "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
         "Field": "grammar/phSegmentRule/disabled",
         "Changes": [
           {
@@ -143,17 +158,17 @@
           }
         ],
         "OperationIds": [
-          "6rE9uHljjbqkidRfqyDsFg",
-          "82keBo1fiMifb1ehP314Sg",
-          "94JV1Z7GgxiEjguGf6QLaA",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "rMX0AcMmhCmxFchClOV6Lw",
-          "w7sWRSjziVy96u6bthNkow"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "SEjXtMxWhGy1gyj7ntJG3g",
+          "T8Md430UgISX37wYRVDiYg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "haTRgpdAiVOeh7Uj9eI9YA",
+          "zFgAkYWciqeSGmaZ8BpDbg"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+        "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
         "Field": "grammar/phSegmentRule/name",
         "Changes": [
           {
@@ -163,81 +178,112 @@
           }
         ],
         "OperationIds": [
-          "6rE9uHljjbqkidRfqyDsFg",
-          "82keBo1fiMifb1ehP314Sg",
-          "94JV1Z7GgxiEjguGf6QLaA",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "rMX0AcMmhCmxFchClOV6Lw",
-          "w7sWRSjziVy96u6bthNkow"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "SEjXtMxWhGy1gyj7ntJG3g",
+          "T8Md430UgISX37wYRVDiYg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "haTRgpdAiVOeh7Uj9eI9YA",
+          "zFgAkYWciqeSGmaZ8BpDbg"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+        "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
+        "Field": "grammar/phSegmentRule/notation",
+        "Changes": [
+          {
+            "Ws": "name",
+            "Before": null,
+            "After": "r becomes t between a segments"
+          },
+          {
+            "Ws": "notation",
+            "Before": null,
+            "After": "r \u2192 t / a _ [V]"
+          }
+        ],
+        "Preview": {
+          "ruleId": "AaJCXaTNoFT6b839gnZtow",
+          "name": "r becomes t between a segments",
+          "before": null,
+          "after": "r \u2192 t / a _ [V]"
+        },
+        "OperationIds": [
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "SEjXtMxWhGy1gyj7ntJG3g",
+          "T8Md430UgISX37wYRVDiYg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "haTRgpdAiVOeh7Uj9eI9YA",
+          "zFgAkYWciqeSGmaZ8BpDbg"
+        ],
+        "Composer": "retire-allomorph"
+      },
+      {
+        "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
         "Field": "grammar/phSegmentRule/strucDesc",
         "Changes": [
           {
             "Ws": "0",
             "Before": null,
-            "After": "nqVvcE3zgOyqBqg7zthOeg"
+            "After": "muVGDvgQiCyd6CgW5T51Aw"
           }
         ],
         "OperationIds": [
-          "6rE9uHljjbqkidRfqyDsFg",
-          "82keBo1fiMifb1ehP314Sg",
-          "94JV1Z7GgxiEjguGf6QLaA",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "rMX0AcMmhCmxFchClOV6Lw",
-          "w7sWRSjziVy96u6bthNkow"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "SEjXtMxWhGy1gyj7ntJG3g",
+          "T8Md430UgISX37wYRVDiYg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "haTRgpdAiVOeh7Uj9eI9YA",
+          "zFgAkYWciqeSGmaZ8BpDbg"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+        "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
         "Field": "system/rnGenericRec/description",
         "Changes": [
           {
             "Ws": "0",
             "Before": null,
-            "After": "AaI4hQNVUVig2iParrdnFg"
+            "After": "AaJCXax2XO9GASHf08z6Lg"
           }
         ],
         "OperationIds": [
-          "AaI4hQNVDq_kOWzrKyqSFg",
-          "AaI4hQNVJI_WhSjHeUw6UQ",
-          "AaI4hQNW_Iuuc-lWUMebOA",
-          "AaI4hQNWePZzTjT2zyxtMw",
-          "AaI4hQNdUKTvPGos2o74ow"
+          "AaJCXax2101Vd3JUfGzreg",
+          "AaJCXax2AE-FVDPxWwEpYA",
+          "AaJCXax2KPUI1AlTWWeZhw",
+          "AaJCXax2jxoSPpWQagixJQ",
+          "AaJCXax2syAHKyKgBr3YTw"
         ],
         "Composer": "unknown"
       },
       {
-        "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+        "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
         "Field": "system/rnGenericRec/motifJudgmentData",
         "Changes": [
           {
             "Ws": "text",
             "Before": null,
-            "After": "{\u0022actor\u0022:{\u0022id\u0022:null,\u0022kind\u0022:\u0022agent\u0022,\u0022name\u0022:null},\u0022body\u0022:{\u0022disposition\u0022:\u0022fix\u0022,\u0022evidenceContract\u0022:\u0022allo-alternation-family/v1\u0022,\u0022evidenceDigest\u0022:\u0022sha256:7c8c8be90cd5132d7c98e852898125c66d27ade3e741539f36de9f97ba0e8e0c\u0022,\u0022kind\u0022:\u0022parsimony-disposition\u0022,\u0022measureCaption\u0022:\u0022Listed shapes share a rule\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022question\u0022:null,\u0022subject\u0022:{\u0022kind\u0022:\u0022computed-group\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022members\u0022:[{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022ogySGSOmSwawOnBYOOfnVA\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022rCOWeGPzQPuiEkcEiRAwoA\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022uw_B0n7jRfKQryknbhFG8g\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022y320sufMR0CB9HwaCsa8bQ\u0022,\u0022owningEntryId\u0022:null}],\u0022role\u0022:\u0022alternation-family\u0022},\u0022subjectCaption\u0022:\u0022allomorphs in the alternation family: ra, ta, ta, ra\u0022},\u0022contentHash\u0022:\u0022sha256:1d8a48d7591a3a44ff23075a503801fe81373e0435ef538789d73aa212f18528\u0022,\u0022extensions\u0022:null,\u0022format\u0022:\u0022motif-human-judgment\u0022,\u0022judgedAtUtc\u0022:null,\u0022judgmentId\u0022:\u0022AaI4hQNIXpMt0UNhF_JJ5Q\u0022,\u0022projectId\u0022:\u0022CW8cI3pVRrOJ2moadg4aSw\u0022,\u0022readableFormat\u0022:\u0022en-v1\u0022,\u0022replaces\u0022:[],\u0022resolvesConflict\u0022:false,\u0022revisionId\u0022:\u0022AaI4hQM5QwguhBWnKxdqdA\u0022,\u0022source\u0022:{\u0022proposalId\u0022:\u0022AaI4hQB9IWn5ihkorjuq5w\u0022,\u0022reportId\u0022:\u0022report/AaI4hP6lOpG69R6gCLzldA\u0022},\u0022version\u0022:1}"
+            "After": "{\u0022actor\u0022:{\u0022id\u0022:null,\u0022kind\u0022:\u0022agent\u0022,\u0022name\u0022:null},\u0022body\u0022:{\u0022disposition\u0022:\u0022fix\u0022,\u0022evidenceContract\u0022:\u0022allo-alternation-family/v1\u0022,\u0022evidenceDigest\u0022:\u0022sha256:954309e6e146892e675ea029b6dc84685e8fac7edcaf68aa55df3b2d4e4cc13c\u0022,\u0022kind\u0022:\u0022parsimony-disposition\u0022,\u0022measureCaption\u0022:\u0022Listed shapes share a rule\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022question\u0022:null,\u0022subject\u0022:{\u0022kind\u0022:\u0022computed-group\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022members\u0022:[{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022EQ5aVdodRiOwgD7zIpnhPg\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022cvVkhmeURNaHXTIVWa6Bqg\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022jjumHz4GRiqS6nv04xfwog\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022sHZRAkQmSFCuC4Ibq99YPA\u0022,\u0022owningEntryId\u0022:null}],\u0022role\u0022:\u0022alternation-family\u0022},\u0022subjectCaption\u0022:\u0022allomorphs in the alternation family: ra, ta, ta, ra\u0022},\u0022contentHash\u0022:\u0022sha256:a64e2b38a506ebdf864cb70a5125ce606bd36c613bf91736a2b0ab1039e543f7\u0022,\u0022extensions\u0022:null,\u0022format\u0022:\u0022motif-human-judgment\u0022,\u0022judgedAtUtc\u0022:null,\u0022judgmentId\u0022:\u0022AaJCXax0GRX1q31OmPGmmQ\u0022,\u0022projectId\u0022:\u0022kit38z6fTCWCDnt6SkU1uQ\u0022,\u0022readableFormat\u0022:\u0022en-v1\u0022,\u0022replaces\u0022:[],\u0022resolvesConflict\u0022:false,\u0022revisionId\u0022:\u0022AaJCXax09RAGGcM_Hb6KNA\u0022,\u0022source\u0022:{\u0022proposalId\u0022:\u0022AaJCXauSva6U486rUjuhzg\u0022,\u0022reportId\u0022:\u0022report/AaJCXaraKIpigcXYSc7qqA\u0022},\u0022version\u0022:1}"
           }
         ],
         "OperationIds": [
-          "AaI4hQNVDq_kOWzrKyqSFg",
-          "AaI4hQNVJI_WhSjHeUw6UQ",
-          "AaI4hQNW_Iuuc-lWUMebOA",
-          "AaI4hQNWePZzTjT2zyxtMw",
-          "AaI4hQNdUKTvPGos2o74ow"
+          "AaJCXax2101Vd3JUfGzreg",
+          "AaJCXax2AE-FVDPxWwEpYA",
+          "AaJCXax2KPUI1AlTWWeZhw",
+          "AaJCXax2jxoSPpWQagixJQ",
+          "AaJCXax2syAHKyKgBr3YTw"
         ],
         "Composer": "unknown"
       },
       {
-        "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+        "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
         "Field": "system/rnGenericRec/title",
         "Changes": [
           {
             "Ws": "text",
             "Before": null,
-            "After": "Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-JFSA-SVW7)"
+            "After": "Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-G4MA-1T72)"
           },
           {
             "Ws": "ws",
@@ -246,89 +292,35 @@
           }
         ],
         "OperationIds": [
-          "AaI4hQNVDq_kOWzrKyqSFg",
-          "AaI4hQNVJI_WhSjHeUw6UQ",
-          "AaI4hQNW_Iuuc-lWUMebOA",
-          "AaI4hQNWePZzTjT2zyxtMw",
-          "AaI4hQNdUKTvPGos2o74ow"
+          "AaJCXax2101Vd3JUfGzreg",
+          "AaJCXax2AE-FVDPxWwEpYA",
+          "AaJCXax2KPUI1AlTWWeZhw",
+          "AaJCXax2jxoSPpWQagixJQ",
+          "AaJCXax2syAHKyKgBr3YTw"
         ],
         "Composer": "unknown"
       },
       {
-        "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+        "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
         "Field": "system/rnGenericRec/type",
         "Changes": [
           {
             "Ws": "ref",
             "Before": null,
-            "After": "DKml1xFiRve_89G33xrCIQ"
+            "After": "uRl5-D8BRQG6xYwJv-nkNw"
           }
         ],
         "OperationIds": [
-          "AaI4hQNVDq_kOWzrKyqSFg",
-          "AaI4hQNVJI_WhSjHeUw6UQ",
-          "AaI4hQNW_Iuuc-lWUMebOA",
-          "AaI4hQNWePZzTjT2zyxtMw",
-          "AaI4hQNdUKTvPGos2o74ow"
+          "AaJCXax2101Vd3JUfGzreg",
+          "AaJCXax2AE-FVDPxWwEpYA",
+          "AaJCXax2KPUI1AlTWWeZhw",
+          "AaJCXax2jxoSPpWQagixJQ",
+          "AaJCXax2syAHKyKgBr3YTw"
         ],
         "Composer": "unknown"
       },
       {
-        "CanonicalId": "AaI4hQNVUVig2iParrdnFg",
-        "Field": "system/stText/paragraphs",
-        "Changes": [
-          {
-            "Ws": "1",
-            "Before": null,
-            "After": "AaI4hQNdVU9oM2DcruKEng"
-          }
-        ],
-        "OperationIds": [
-          "AaI4hQNVDq_kOWzrKyqSFg",
-          "AaI4hQNWpRHmzhVNGlDsTw",
-          "AaI4hQNdZOWE2t2U92TMBQ"
-        ],
-        "Composer": "unknown"
-      },
-      {
-        "CanonicalId": "AaI4hQNVUVig2iParrdnFg",
-        "Field": "system/stText/paragraphs",
-        "Changes": [
-          {
-            "Ws": "0",
-            "Before": null,
-            "After": "AaI4hQNWd4XW7enqwLBvfg"
-          }
-        ],
-        "OperationIds": [
-          "AaI4hQNVDq_kOWzrKyqSFg",
-          "AaI4hQNWpRHmzhVNGlDsTw"
-        ],
-        "Composer": "unknown"
-      },
-      {
-        "CanonicalId": "AaI4hQNWd4XW7enqwLBvfg",
-        "Field": "analysis/stTxtPara/contents",
-        "Changes": [
-          {
-            "Ws": "text",
-            "Before": null,
-            "After": "Fix \u201Callomorphs in the alternation family: ra, ta, ta, ra\u201D for \u201CListed shapes share a rule\u201D."
-          },
-          {
-            "Ws": "ws",
-            "Before": null,
-            "After": "en"
-          }
-        ],
-        "OperationIds": [
-          "AaI4hQNWpRHmzhVNGlDsTw",
-          "AaI4hQNdiLZDiMbbWc0dhw"
-        ],
-        "Composer": "unknown"
-      },
-      {
-        "CanonicalId": "AaI4hQNdVU9oM2DcruKEng",
+        "CanonicalId": "AaJCXax2DyFLyTeMPL32-A",
         "Field": "analysis/stTxtPara/contents",
         "Changes": [
           {
@@ -343,60 +335,131 @@
           }
         ],
         "OperationIds": [
-          "AaI4hQNdZOWE2t2U92TMBQ",
-          "AaI4hQNdcJ7GqLHfxG23Fg"
+          "AaJCXax28Hjp-RsVgiEDvQ",
+          "AaJCXax2RfHaEMyPEupzOA"
         ],
         "Composer": "unknown"
       },
       {
-        "CanonicalId": "I2xiflNBT1u-tnrHAXrzcg",
-        "Field": "lexical/lexEntry/alternateForms",
+        "CanonicalId": "AaJCXax2XO9GASHf08z6Lg",
+        "Field": "system/stText/paragraphs",
         "Changes": [
           {
-            "Ws": "0000000000",
-            "Before": "rCOWeGPzQPuiEkcEiRAwoA",
-            "After": null
+            "Ws": "1",
+            "Before": null,
+            "After": "AaJCXax2DyFLyTeMPL32-A"
           }
         ],
         "OperationIds": [
-          "nEdS3Zwwi7Sh9yNwbWZGOA"
+          "AaJCXax2AE-FVDPxWwEpYA",
+          "AaJCXax2RfHaEMyPEupzOA",
+          "AaJCXax2r-kC2juQmmdvnA"
+        ],
+        "Composer": "unknown"
+      },
+      {
+        "CanonicalId": "AaJCXax2XO9GASHf08z6Lg",
+        "Field": "system/stText/paragraphs",
+        "Changes": [
+          {
+            "Ws": "0",
+            "Before": null,
+            "After": "AaJCXax2w38y_YyAleF2uQ"
+          }
+        ],
+        "OperationIds": [
+          "AaJCXax2AE-FVDPxWwEpYA",
+          "AaJCXax2r-kC2juQmmdvnA"
+        ],
+        "Composer": "unknown"
+      },
+      {
+        "CanonicalId": "AaJCXax2w38y_YyAleF2uQ",
+        "Field": "analysis/stTxtPara/contents",
+        "Changes": [
+          {
+            "Ws": "text",
+            "Before": null,
+            "After": "Fix \u201Callomorphs in the alternation family: ra, ta, ta, ra\u201D for \u201CListed shapes share a rule\u201D."
+          },
+          {
+            "Ws": "ws",
+            "Before": null,
+            "After": "en"
+          }
+        ],
+        "OperationIds": [
+          "AaJCXax29msRkfs1B69MTg",
+          "AaJCXax2r-kC2juQmmdvnA"
+        ],
+        "Composer": "unknown"
+      },
+      {
+        "CanonicalId": "Aq3MA56RiT2vgx8PPKwi7g",
+        "Field": "grammar/phSimpleContextSeg/featureStructure",
+        "Changes": [
+          {
+            "Ws": "ref",
+            "Before": null,
+            "After": "AaJCXZzy3tOG1NClauVROQ"
+          }
+        ],
+        "OperationIds": [
+          "6RUseUVxhbWdpAQJ9ZSD7w",
+          "qx4lEqAcgpKrxsNpGJVw_A"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "MNFZziiaSUaVaMOKffw-xQ",
+        "CanonicalId": "OTYRAZp0T5yzxxB-6N8jwA",
         "Field": "grammar/phPhonData/naturalClasses",
         "Changes": [
           {
             "Ws": "0",
             "Before": null,
-            "After": "AaI4hOzcId6hkrFlszE6_Q"
+            "After": "AaJCXaTNhJUzOGLatR3hGA"
           }
         ],
         "OperationIds": [
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "a_89DU6zju21iAM9iFN2uA"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "MNFZziiaSUaVaMOKffw-xQ",
+        "CanonicalId": "OTYRAZp0T5yzxxB-6N8jwA",
         "Field": "grammar/phPhonData/phonRules",
         "Changes": [
           {
             "Ws": "0",
             "Before": null,
-            "After": "AaI4hOzcumv3klC1b6X8ag"
+            "After": "AaJCXaTNoFT6b839gnZtow"
           }
         ],
         "OperationIds": [
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "a_89DU6zju21iAM9iFN2uA"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "S0njlxK5TNSEOknmGziGwg",
+        "CanonicalId": "QaUNyLN2grKS3Oyd4itwSw",
+        "Field": "grammar/phSimpleContextNC/featureStructure",
+        "Changes": [
+          {
+            "Ws": "ref",
+            "Before": null,
+            "After": "AaJCXaTNhJUzOGLatR3hGA"
+          }
+        ],
+        "OperationIds": [
+          "94rvJIbJhRmv2dkLiXIGbw",
+          "mOLjK_oCgLmuQQrCKslExg"
+        ],
+        "Composer": "retire-allomorph"
+      },
+      {
+        "CanonicalId": "YlsOOGI2QXWUOOFt1vD44Q",
         "Field": "analysis/wfiMorphBundle/form",
         "Changes": [
           {
@@ -406,184 +469,152 @@
           }
         ],
         "OperationIds": [
-          "avnmAHeVh8iki85sp0GvRQ"
+          "7-2BMzAEhpqPQk9r5cAxlQ"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "S0njlxK5TNSEOknmGziGwg",
+        "CanonicalId": "YlsOOGI2QXWUOOFt1vD44Q",
         "Field": "analysis/wfiMorphBundle/morph",
         "Changes": [
           {
             "Ws": "ref",
-            "Before": "rCOWeGPzQPuiEkcEiRAwoA",
-            "After": "y320sufMR0CB9HwaCsa8bQ"
+            "Before": "jjumHz4GRiqS6nv04xfwog",
+            "After": "sHZRAkQmSFCuC4Ibq99YPA"
           }
         ],
         "OperationIds": [
-          "avnmAHeVh8iki85sp0GvRQ"
+          "7-2BMzAEhpqPQk9r5cAxlQ"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "SqpbkW-PS1-hrEvvImfZNw",
-        "Field": "lexical/lexEntry/alternateForms",
-        "Changes": [
-          {
-            "Ws": "0000000000",
-            "Before": "uw_B0n7jRfKQryknbhFG8g",
-            "After": null
-          }
-        ],
-        "OperationIds": [
-          "hDxQitvMhj6AwDJ0gRrfBw"
-        ],
-        "Composer": "retire-allomorph"
-      },
-      {
-        "CanonicalId": "W3T4U3y7iUuqy-jc8DEWag",
-        "Field": "grammar/phSimpleContextSeg/featureStructure",
-        "Changes": [
-          {
-            "Ws": "ref",
-            "Before": null,
-            "After": "AaI4hOgb2ObXtpPsXm7dPA"
-          }
-        ],
-        "OperationIds": [
-          "pot1oyJVjxekty2znfXYjQ",
-          "wsW8VP0egU2NL6kzfdgZcQ"
-        ],
-        "Composer": "retire-allomorph"
-      },
-      {
-        "CanonicalId": "dXk-yFLlgG25_aw7KOdJnQ",
-        "Field": "grammar/phSimpleContextSeg/featureStructure",
-        "Changes": [
-          {
-            "Ws": "ref",
-            "Before": null,
-            "After": "AaI4hOdqJRKeaHOrL9eOlw"
-          }
-        ],
-        "OperationIds": [
-          "2seAbYv2iNO85RtOBKZH1w",
-          "DF-IRlqXiZa3w7lxM1RBTw"
-        ],
-        "Composer": "retire-allomorph"
-      },
-      {
-        "CanonicalId": "kwr9VbsEiciWsBwxkdvM0Q",
-        "Field": "grammar/phSimpleContextNC/featureStructure",
-        "Changes": [
-          {
-            "Ws": "ref",
-            "Before": null,
-            "After": "AaI4hOzcId6hkrFlszE6_Q"
-          }
-        ],
-        "OperationIds": [
-          "JCtgl2-tgCep9wM3OVwpAQ",
-          "tOvI8XIZjOGHHCPPnb5NoA"
-        ],
-        "Composer": "retire-allomorph"
-      },
-      {
-        "CanonicalId": "nqVvcE3zgOyqBqg7zthOeg",
-        "Field": "grammar/phSimpleContextSeg/featureStructure",
-        "Changes": [
-          {
-            "Ws": "ref",
-            "Before": null,
-            "After": "AaI4hORIKfcEzK_3GBQQuw"
-          }
-        ],
-        "OperationIds": [
-          "6rE9uHljjbqkidRfqyDsFg",
-          "bmKNKQckioaXmU8gv64nDQ"
-        ],
-        "Composer": "retire-allomorph"
-      },
-      {
-        "CanonicalId": "o9BJYx6-S_SCq0xzzfSWIQ",
-        "Field": "system/rnResearchNbk/records",
-        "Changes": [
-          {
-            "Ws": "ref",
-            "Before": null,
-            "After": "AaI4hQM5QwguhBWnKxdqdA"
-          }
-        ],
-        "OperationIds": [
-          "AaI4hQNVJI_WhSjHeUw6UQ"
-        ],
-        "Composer": "unknown"
-      },
-      {
-        "CanonicalId": "zbEEI9RpjGGU3cPZOJpJRQ",
+        "CanonicalId": "a_RnnuROjXml6v3YBnowHQ",
         "Field": "grammar/phSegRuleRHS/leftContext",
         "Changes": [
           {
             "Ws": "0",
             "Before": null,
-            "After": "W3T4U3y7iUuqy-jc8DEWag"
+            "After": "ucRrgzSUhJ-_MS1R6GkRFg"
           }
         ],
         "OperationIds": [
-          "DF-IRlqXiZa3w7lxM1RBTw",
-          "tOvI8XIZjOGHHCPPnb5NoA",
-          "w7sWRSjziVy96u6bthNkow",
-          "wsW8VP0egU2NL6kzfdgZcQ"
+          "GU3xo69MhMK77dj2qc98Cg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "mOLjK_oCgLmuQQrCKslExg",
+          "qx4lEqAcgpKrxsNpGJVw_A"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "zbEEI9RpjGGU3cPZOJpJRQ",
+        "CanonicalId": "a_RnnuROjXml6v3YBnowHQ",
         "Field": "grammar/phSegRuleRHS/rightContext",
         "Changes": [
           {
             "Ws": "0",
             "Before": null,
-            "After": "kwr9VbsEiciWsBwxkdvM0Q"
+            "After": "QaUNyLN2grKS3Oyd4itwSw"
           }
         ],
         "OperationIds": [
-          "DF-IRlqXiZa3w7lxM1RBTw",
-          "tOvI8XIZjOGHHCPPnb5NoA",
-          "w7sWRSjziVy96u6bthNkow",
-          "wsW8VP0egU2NL6kzfdgZcQ"
+          "GU3xo69MhMK77dj2qc98Cg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "mOLjK_oCgLmuQQrCKslExg",
+          "qx4lEqAcgpKrxsNpGJVw_A"
         ],
         "Composer": "retire-allomorph"
       },
       {
-        "CanonicalId": "zbEEI9RpjGGU3cPZOJpJRQ",
+        "CanonicalId": "a_RnnuROjXml6v3YBnowHQ",
         "Field": "grammar/phSegRuleRHS/strucChange",
         "Changes": [
           {
             "Ws": "0",
             "Before": null,
-            "After": "dXk-yFLlgG25_aw7KOdJnQ"
+            "After": "Aq3MA56RiT2vgx8PPKwi7g"
           }
         ],
         "OperationIds": [
-          "DF-IRlqXiZa3w7lxM1RBTw",
-          "tOvI8XIZjOGHHCPPnb5NoA",
-          "w7sWRSjziVy96u6bthNkow",
-          "wsW8VP0egU2NL6kzfdgZcQ"
+          "GU3xo69MhMK77dj2qc98Cg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "mOLjK_oCgLmuQQrCKslExg",
+          "qx4lEqAcgpKrxsNpGJVw_A"
+        ],
+        "Composer": "retire-allomorph"
+      },
+      {
+        "CanonicalId": "eD18LCgMQxCpdZKyZFLyBw",
+        "Field": "system/rnResearchNbk/records",
+        "Changes": [
+          {
+            "Ws": "ref",
+            "Before": null,
+            "After": "AaJCXax09RAGGcM_Hb6KNA"
+          }
+        ],
+        "OperationIds": [
+          "AaJCXax2syAHKyKgBr3YTw"
+        ],
+        "Composer": "unknown"
+      },
+      {
+        "CanonicalId": "muVGDvgQiCyd6CgW5T51Aw",
+        "Field": "grammar/phSimpleContextSeg/featureStructure",
+        "Changes": [
+          {
+            "Ws": "ref",
+            "Before": null,
+            "After": "AaJCXZs631e1mI046HbA-g"
+          }
+        ],
+        "OperationIds": [
+          "6g8E4Q5BjX2dgjku-eSHyw",
+          "SEjXtMxWhGy1gyj7ntJG3g"
+        ],
+        "Composer": "retire-allomorph"
+      },
+      {
+        "CanonicalId": "qeS-yu8nQE2FN-XiXvckdA",
+        "Field": "lexical/lexEntry/alternateForms",
+        "Changes": [
+          {
+            "Ws": "0000000000",
+            "Before": "jjumHz4GRiqS6nv04xfwog",
+            "After": null
+          }
+        ],
+        "OperationIds": [
+          "b1nhvJ5riy-oqddOoyerIg"
+        ],
+        "Composer": "retire-allomorph"
+      },
+      {
+        "CanonicalId": "ucRrgzSUhJ-_MS1R6GkRFg",
+        "Field": "grammar/phSimpleContextSeg/featureStructure",
+        "Changes": [
+          {
+            "Ws": "ref",
+            "Before": null,
+            "After": "AaJCXZ6hFWUblBCNU7Vh8g"
+          }
+        ],
+        "OperationIds": [
+          "FD455GzxjJi7cYcqXxXSXg",
+          "GU3xo69MhMK77dj2qc98Cg"
         ],
         "Composer": "retire-allomorph"
       }
     ],
-    "EffectDigest": "sha256:8c10ff115bebf85212cb2d1258a9c8f4e93eea688cfedcc822c86d13c9aae78d",
-    "FootprintDigest": "sha256:aa04ee4f6440acace52f7cd8f036a4bf5dd114b030d79cd9fcac8b2043f7ba62",
+    "EffectDigest": "sha256:b3056973490ed09372ef2d93ff4fffd067c26c82d839d4015888814924066421",
+    "FootprintDigest": "sha256:03536a4cfe7921803ae2a1bd9e9f7bb53de62239967d05185117e64f6c46a072",
     "Baseline": null,
     "EvidenceCurrent": false,
     "Operations": [
       {
-        "OperationId": "AaI4hQNVJI_WhSjHeUw6UQ",
+        "OperationId": "AaJCXax2syAHKyKgBr3YTw",
         "Kind": "system/rnResearchNbk/createRecords",
-        "Target": "o9BJYx6-S_SCq0xzzfSWIQ",
-        "EntityId": "AaI4hQM5QwguhBWnKxdqdA",
+        "Target": "eD18LCgMQxCpdZKyZFLyBw",
+        "EntityId": "AaJCXax09RAGGcM_Hb6KNA",
         "DependsOn": [],
         "AfterJson": "{}",
         "Citation": null,
@@ -591,10 +622,10 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "xOhHlnNGg2GEB8sIklcJpg",
+        "OperationId": "a_89DU6zju21iAM9iFN2uA",
         "Kind": "grammar/phPhonData/createNaturalClasses",
-        "Target": "MNFZziiaSUaVaMOKffw-xQ",
-        "EntityId": "AaI4hOzcId6hkrFlszE6_Q",
+        "Target": "OTYRAZp0T5yzxxB-6N8jwA",
+        "EntityId": "AaJCXaTNhJUzOGLatR3hGA",
         "DependsOn": [],
         "AfterJson": "{\n        \u0022class\u0022: \u0022PhNCSegments\u0022\n      }",
         "Citation": null,
@@ -602,38 +633,38 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "AaI4hQNWePZzTjT2zyxtMw",
+        "OperationId": "AaJCXax2KPUI1AlTWWeZhw",
         "Kind": "system/rnGenericRec/setType",
-        "Target": "AaI4hQM5QwguhBWnKxdqdA",
+        "Target": "AaJCXax09RAGGcM_Hb6KNA",
         "EntityId": null,
         "DependsOn": [
-          "AaI4hQNVJI_WhSjHeUw6UQ"
+          "AaJCXax2syAHKyKgBr3YTw"
         ],
-        "AfterJson": "{\n        \u0022ref\u0022: \u0022DKml1xFiRve_89G33xrCIQ\u0022\n      }",
+        "AfterJson": "{\n        \u0022ref\u0022: \u0022uRl5-D8BRQG6xYwJv-nkNw\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "AaI4hQNW_Iuuc-lWUMebOA",
+        "OperationId": "AaJCXax2jxoSPpWQagixJQ",
         "Kind": "system/rnGenericRec/setTitle",
-        "Target": "AaI4hQM5QwguhBWnKxdqdA",
+        "Target": "AaJCXax09RAGGcM_Hb6KNA",
         "EntityId": null,
         "DependsOn": [
-          "AaI4hQNVJI_WhSjHeUw6UQ"
+          "AaJCXax2syAHKyKgBr3YTw"
         ],
-        "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-JFSA-SVW7)\u0022\n      }",
+        "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-G4MA-1T72)\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "AaI4hQNVDq_kOWzrKyqSFg",
+        "OperationId": "AaJCXax2AE-FVDPxWwEpYA",
         "Kind": "system/rnGenericRec/createDescription",
-        "Target": "AaI4hQM5QwguhBWnKxdqdA",
-        "EntityId": "AaI4hQNVUVig2iParrdnFg",
+        "Target": "AaJCXax09RAGGcM_Hb6KNA",
+        "EntityId": "AaJCXax2XO9GASHf08z6Lg",
         "DependsOn": [
-          "AaI4hQNVJI_WhSjHeUw6UQ"
+          "AaJCXax2syAHKyKgBr3YTw"
         ],
         "AfterJson": "{}",
         "Citation": null,
@@ -641,25 +672,25 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "AaI4hQNdUKTvPGos2o74ow",
+        "OperationId": "AaJCXax2101Vd3JUfGzreg",
         "Kind": "system/rnGenericRec/setMotifHumanJudgment",
-        "Target": "AaI4hQM5QwguhBWnKxdqdA",
+        "Target": "AaJCXax09RAGGcM_Hb6KNA",
         "EntityId": null,
         "DependsOn": [
-          "AaI4hQNVJI_WhSjHeUw6UQ"
+          "AaJCXax2syAHKyKgBr3YTw"
         ],
-        "AfterJson": "{\n        \u0022text\u0022: \u0022{\\u0022actor\\u0022:{\\u0022id\\u0022:null,\\u0022kind\\u0022:\\u0022agent\\u0022,\\u0022name\\u0022:null},\\u0022body\\u0022:{\\u0022disposition\\u0022:\\u0022fix\\u0022,\\u0022evidenceContract\\u0022:\\u0022allo-alternation-family/v1\\u0022,\\u0022evidenceDigest\\u0022:\\u0022sha256:7c8c8be90cd5132d7c98e852898125c66d27ade3e741539f36de9f97ba0e8e0c\\u0022,\\u0022kind\\u0022:\\u0022parsimony-disposition\\u0022,\\u0022measureCaption\\u0022:\\u0022Listed shapes share a rule\\u0022,\\u0022measureId\\u0022:\\u0022P-allo-alternation-family\\u0022,\\u0022question\\u0022:null,\\u0022subject\\u0022:{\\u0022kind\\u0022:\\u0022computed-group\\u0022,\\u0022measureId\\u0022:\\u0022P-allo-alternation-family\\u0022,\\u0022members\\u0022:[{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022ogySGSOmSwawOnBYOOfnVA\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022rCOWeGPzQPuiEkcEiRAwoA\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022uw_B0n7jRfKQryknbhFG8g\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022y320sufMR0CB9HwaCsa8bQ\\u0022,\\u0022owningEntryId\\u0022:null}],\\u0022role\\u0022:\\u0022alternation-family\\u0022},\\u0022subjectCaption\\u0022:\\u0022allomorphs in the alternation family: ra, ta, ta, ra\\u0022},\\u0022contentHash\\u0022:\\u0022sha256:1d8a48d7591a3a44ff23075a503801fe81373e0435ef538789d73aa212f18528\\u0022,\\u0022extensions\\u0022:null,\\u0022format\\u0022:\\u0022motif-human-judgment\\u0022,\\u0022judgedAtUtc\\u0022:null,\\u0022judgmentId\\u0022:\\u0022AaI4hQNIXpMt0UNhF_JJ5Q\\u0022,\\u0022projectId\\u0022:\\u0022CW8cI3pVRrOJ2moadg4aSw\\u0022,\\u0022readableFormat\\u0022:\\u0022en-v1\\u0022,\\u0022replaces\\u0022:[],\\u0022resolvesConflict\\u0022:false,\\u0022revisionId\\u0022:\\u0022AaI4hQM5QwguhBWnKxdqdA\\u0022,\\u0022source\\u0022:{\\u0022proposalId\\u0022:\\u0022AaI4hQB9IWn5ihkorjuq5w\\u0022,\\u0022reportId\\u0022:\\u0022report/AaI4hP6lOpG69R6gCLzldA\\u0022},\\u0022version\\u0022:1}\u0022\n      }",
+        "AfterJson": "{\n        \u0022text\u0022: \u0022{\\u0022actor\\u0022:{\\u0022id\\u0022:null,\\u0022kind\\u0022:\\u0022agent\\u0022,\\u0022name\\u0022:null},\\u0022body\\u0022:{\\u0022disposition\\u0022:\\u0022fix\\u0022,\\u0022evidenceContract\\u0022:\\u0022allo-alternation-family/v1\\u0022,\\u0022evidenceDigest\\u0022:\\u0022sha256:954309e6e146892e675ea029b6dc84685e8fac7edcaf68aa55df3b2d4e4cc13c\\u0022,\\u0022kind\\u0022:\\u0022parsimony-disposition\\u0022,\\u0022measureCaption\\u0022:\\u0022Listed shapes share a rule\\u0022,\\u0022measureId\\u0022:\\u0022P-allo-alternation-family\\u0022,\\u0022question\\u0022:null,\\u0022subject\\u0022:{\\u0022kind\\u0022:\\u0022computed-group\\u0022,\\u0022measureId\\u0022:\\u0022P-allo-alternation-family\\u0022,\\u0022members\\u0022:[{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022EQ5aVdodRiOwgD7zIpnhPg\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022cvVkhmeURNaHXTIVWa6Bqg\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022jjumHz4GRiqS6nv04xfwog\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022sHZRAkQmSFCuC4Ibq99YPA\\u0022,\\u0022owningEntryId\\u0022:null}],\\u0022role\\u0022:\\u0022alternation-family\\u0022},\\u0022subjectCaption\\u0022:\\u0022allomorphs in the alternation family: ra, ta, ta, ra\\u0022},\\u0022contentHash\\u0022:\\u0022sha256:a64e2b38a506ebdf864cb70a5125ce606bd36c613bf91736a2b0ab1039e543f7\\u0022,\\u0022extensions\\u0022:null,\\u0022format\\u0022:\\u0022motif-human-judgment\\u0022,\\u0022judgedAtUtc\\u0022:null,\\u0022judgmentId\\u0022:\\u0022AaJCXax0GRX1q31OmPGmmQ\\u0022,\\u0022projectId\\u0022:\\u0022kit38z6fTCWCDnt6SkU1uQ\\u0022,\\u0022readableFormat\\u0022:\\u0022en-v1\\u0022,\\u0022replaces\\u0022:[],\\u0022resolvesConflict\\u0022:false,\\u0022revisionId\\u0022:\\u0022AaJCXax09RAGGcM_Hb6KNA\\u0022,\\u0022source\\u0022:{\\u0022proposalId\\u0022:\\u0022AaJCXauSva6U486rUjuhzg\\u0022,\\u0022reportId\\u0022:\\u0022report/AaJCXaraKIpigcXYSc7qqA\\u0022},\\u0022version\\u0022:1}\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "lFLJ_u-tj82PQCGEDujfXw",
+        "OperationId": "YGJ_UiTngX6prtAK_pkIig",
         "Kind": "grammar/phNaturalClass/setName",
-        "Target": "AaI4hOzcId6hkrFlszE6_Q",
+        "Target": "AaJCXaTNhJUzOGLatR3hGA",
         "EntityId": null,
         "DependsOn": [
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "a_89DU6zju21iAM9iFN2uA"
         ],
         "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022vowels\u0022\n      }",
         "Citation": null,
@@ -667,12 +698,12 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "3KqHTznuh2az7wwyC0vOig",
+        "OperationId": "KQEEKDM9jySnPfmOAdDLrg",
         "Kind": "grammar/phNaturalClass/setAbbreviation",
-        "Target": "AaI4hOzcId6hkrFlszE6_Q",
+        "Target": "AaJCXaTNhJUzOGLatR3hGA",
         "EntityId": null,
         "DependsOn": [
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "a_89DU6zju21iAM9iFN2uA"
         ],
         "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022V\u0022\n      }",
         "Citation": null,
@@ -680,25 +711,25 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "U_BznV9Jg8WwufhUrYeFHA",
+        "OperationId": "yP61sxF0ixusAub-2c3s7Q",
         "Kind": "grammar/phNCSegments/addRefSegments",
-        "Target": "AaI4hOzcId6hkrFlszE6_Q",
+        "Target": "AaJCXaTNhJUzOGLatR3hGA",
         "EntityId": null,
         "DependsOn": [
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "a_89DU6zju21iAM9iFN2uA"
         ],
-        "AfterJson": "{\n        \u0022member\u0022: \u0022AaI4hOgb2ObXtpPsXm7dPA\u0022\n      }",
+        "AfterJson": "{\n        \u0022member\u0022: \u0022AaJCXZ6hFWUblBCNU7Vh8g\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "AaI4hQNWpRHmzhVNGlDsTw",
+        "OperationId": "AaJCXax2r-kC2juQmmdvnA",
         "Kind": "system/stText/createParagraphs",
-        "Target": "AaI4hQNVUVig2iParrdnFg",
-        "EntityId": "AaI4hQNWd4XW7enqwLBvfg",
+        "Target": "AaJCXax2XO9GASHf08z6Lg",
+        "EntityId": "AaJCXax2w38y_YyAleF2uQ",
         "DependsOn": [
-          "AaI4hQNVDq_kOWzrKyqSFg"
+          "AaJCXax2AE-FVDPxWwEpYA"
         ],
         "AfterJson": "{\n        \u0022class\u0022: \u0022StTxtPara\u0022\n      }",
         "Citation": null,
@@ -706,15 +737,15 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "F-gwl7P1ioKUXFNyTMSEAA",
+        "OperationId": "3dlLsrBJiamgsLQhl7IkeQ",
         "Kind": "grammar/phPhonData/createPhonRules",
-        "Target": "MNFZziiaSUaVaMOKffw-xQ",
-        "EntityId": "AaI4hOzcumv3klC1b6X8ag",
+        "Target": "OTYRAZp0T5yzxxB-6N8jwA",
+        "EntityId": "AaJCXaTNoFT6b839gnZtow",
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "AfterJson": "{\n        \u0022class\u0022: \u0022PhRegularRule\u0022\n      }",
         "Citation": null,
@@ -722,12 +753,12 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "AaI4hQNdiLZDiMbbWc0dhw",
+        "OperationId": "AaJCXax29msRkfs1B69MTg",
         "Kind": "analysis/stTxtPara/setContents",
-        "Target": "AaI4hQNWd4XW7enqwLBvfg",
+        "Target": "AaJCXax2w38y_YyAleF2uQ",
         "EntityId": null,
         "DependsOn": [
-          "AaI4hQNWpRHmzhVNGlDsTw"
+          "AaJCXax2r-kC2juQmmdvnA"
         ],
         "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022Fix \\u201Callomorphs in the alternation family: ra, ta, ta, ra\\u201D for \\u201CListed shapes share a rule\\u201D.\u0022\n      }",
         "Citation": null,
@@ -735,33 +766,33 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "AaI4hQNdZOWE2t2U92TMBQ",
+        "OperationId": "AaJCXax2RfHaEMyPEupzOA",
         "Kind": "system/stText/createParagraphs",
-        "Target": "AaI4hQNVUVig2iParrdnFg",
-        "EntityId": "AaI4hQNdVU9oM2DcruKEng",
+        "Target": "AaJCXax2XO9GASHf08z6Lg",
+        "EntityId": "AaJCXax2DyFLyTeMPL32-A",
         "DependsOn": [
-          "AaI4hQNVDq_kOWzrKyqSFg",
-          "AaI4hQNWpRHmzhVNGlDsTw"
+          "AaJCXax2AE-FVDPxWwEpYA",
+          "AaJCXax2r-kC2juQmmdvnA"
         ],
         "AfterJson": "{\n        \u0022class\u0022: \u0022StTxtPara\u0022\n      }",
         "Citation": null,
         "Placement": {
-          "After": "AaI4hQNWd4XW7enqwLBvfg",
+          "After": "AaJCXax2w38y_YyAleF2uQ",
           "Before": null
         },
         "StorageIdOverride": null
       },
       {
-        "OperationId": "94JV1Z7GgxiEjguGf6QLaA",
+        "OperationId": "zFgAkYWciqeSGmaZ8BpDbg",
         "Kind": "grammar/phSegmentRule/setName",
-        "Target": "AaI4hOzcumv3klC1b6X8ag",
+        "Target": "AaJCXaTNoFT6b839gnZtow",
         "EntityId": null,
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022r becomes t between a segments\u0022\n      }",
         "Citation": null,
@@ -769,16 +800,16 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "rMX0AcMmhCmxFchClOV6Lw",
+        "OperationId": "haTRgpdAiVOeh7Uj9eI9YA",
         "Kind": "grammar/phSegmentRule/setDirection",
-        "Target": "AaI4hOzcumv3klC1b6X8ag",
+        "Target": "AaJCXaTNoFT6b839gnZtow",
         "EntityId": null,
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "AfterJson": "{\n        \u0022value\u0022: 2\n      }",
         "Citation": null,
@@ -786,16 +817,16 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "w7sWRSjziVy96u6bthNkow",
+        "OperationId": "W6iGjScngb6VJtqiEdAIXw",
         "Kind": "grammar/phRegularRule/createRightHandSides",
-        "Target": "AaI4hOzcumv3klC1b6X8ag",
-        "EntityId": "zbEEI9RpjGGU3cPZOJpJRQ",
+        "Target": "AaJCXaTNoFT6b839gnZtow",
+        "EntityId": "a_RnnuROjXml6v3YBnowHQ",
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "AfterJson": "{}",
         "Citation": null,
@@ -803,16 +834,16 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "6rE9uHljjbqkidRfqyDsFg",
+        "OperationId": "SEjXtMxWhGy1gyj7ntJG3g",
         "Kind": "grammar/phSegmentRule/createStrucDesc",
-        "Target": "AaI4hOzcumv3klC1b6X8ag",
-        "EntityId": "nqVvcE3zgOyqBqg7zthOeg",
+        "Target": "AaJCXaTNoFT6b839gnZtow",
+        "EntityId": "muVGDvgQiCyd6CgW5T51Aw",
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "AfterJson": "{\n        \u0022class\u0022: \u0022PhSimpleContextSeg\u0022\n      }",
         "Citation": null,
@@ -820,12 +851,12 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "AaI4hQNdcJ7GqLHfxG23Fg",
+        "OperationId": "AaJCXax28Hjp-RsVgiEDvQ",
         "Kind": "analysis/stTxtPara/setContents",
-        "Target": "AaI4hQNdVU9oM2DcruKEng",
+        "Target": "AaJCXax2DyFLyTeMPL32-A",
         "EntityId": null,
         "DependsOn": [
-          "AaI4hQNdZOWE2t2U92TMBQ"
+          "AaJCXax2RfHaEMyPEupzOA"
         ],
         "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022Stage the rule that replaces this alternation.\u0022\n      }",
         "Citation": null,
@@ -833,33 +864,33 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "bmKNKQckioaXmU8gv64nDQ",
+        "OperationId": "6g8E4Q5BjX2dgjku-eSHyw",
         "Kind": "grammar/phSimpleContextSeg/setFeatureStructure",
-        "Target": "nqVvcE3zgOyqBqg7zthOeg",
+        "Target": "muVGDvgQiCyd6CgW5T51Aw",
         "EntityId": null,
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "6rE9uHljjbqkidRfqyDsFg",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "SEjXtMxWhGy1gyj7ntJG3g",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
-        "AfterJson": "{\n        \u0022ref\u0022: \u0022AaI4hORIKfcEzK_3GBQQuw\u0022\n      }",
+        "AfterJson": "{\n        \u0022ref\u0022: \u0022AaJCXZs631e1mI046HbA-g\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "DF-IRlqXiZa3w7lxM1RBTw",
+        "OperationId": "qx4lEqAcgpKrxsNpGJVw_A",
         "Kind": "grammar/phSegRuleRHS/createStrucChange",
-        "Target": "zbEEI9RpjGGU3cPZOJpJRQ",
-        "EntityId": "dXk-yFLlgG25_aw7KOdJnQ",
+        "Target": "a_RnnuROjXml6v3YBnowHQ",
+        "EntityId": "Aq3MA56RiT2vgx8PPKwi7g",
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "w7sWRSjziVy96u6bthNkow",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "AfterJson": "{\n        \u0022class\u0022: \u0022PhSimpleContextSeg\u0022\n      }",
         "Citation": null,
@@ -867,16 +898,16 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "wsW8VP0egU2NL6kzfdgZcQ",
+        "OperationId": "GU3xo69MhMK77dj2qc98Cg",
         "Kind": "grammar/phSegRuleRHS/createLeftContext",
-        "Target": "zbEEI9RpjGGU3cPZOJpJRQ",
-        "EntityId": "W3T4U3y7iUuqy-jc8DEWag",
+        "Target": "a_RnnuROjXml6v3YBnowHQ",
+        "EntityId": "ucRrgzSUhJ-_MS1R6GkRFg",
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "w7sWRSjziVy96u6bthNkow",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "AfterJson": "{\n        \u0022class\u0022: \u0022PhSimpleContextSeg\u0022\n      }",
         "Citation": null,
@@ -884,16 +915,16 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "tOvI8XIZjOGHHCPPnb5NoA",
+        "OperationId": "mOLjK_oCgLmuQQrCKslExg",
         "Kind": "grammar/phSegRuleRHS/createRightContext",
-        "Target": "zbEEI9RpjGGU3cPZOJpJRQ",
-        "EntityId": "kwr9VbsEiciWsBwxkdvM0Q",
+        "Target": "a_RnnuROjXml6v3YBnowHQ",
+        "EntityId": "QaUNyLN2grKS3Oyd4itwSw",
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "w7sWRSjziVy96u6bthNkow",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
         "AfterJson": "{\n        \u0022class\u0022: \u0022PhSimpleContextNC\u0022\n      }",
         "Citation": null,
@@ -901,78 +932,78 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "2seAbYv2iNO85RtOBKZH1w",
+        "OperationId": "6RUseUVxhbWdpAQJ9ZSD7w",
         "Kind": "grammar/phSimpleContextSeg/setFeatureStructure",
-        "Target": "dXk-yFLlgG25_aw7KOdJnQ",
+        "Target": "Aq3MA56RiT2vgx8PPKwi7g",
         "EntityId": null,
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "DF-IRlqXiZa3w7lxM1RBTw",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "qx4lEqAcgpKrxsNpGJVw_A",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
-        "AfterJson": "{\n        \u0022ref\u0022: \u0022AaI4hOdqJRKeaHOrL9eOlw\u0022\n      }",
+        "AfterJson": "{\n        \u0022ref\u0022: \u0022AaJCXZzy3tOG1NClauVROQ\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "pot1oyJVjxekty2znfXYjQ",
+        "OperationId": "FD455GzxjJi7cYcqXxXSXg",
         "Kind": "grammar/phSimpleContextSeg/setFeatureStructure",
-        "Target": "W3T4U3y7iUuqy-jc8DEWag",
+        "Target": "ucRrgzSUhJ-_MS1R6GkRFg",
         "EntityId": null,
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "wsW8VP0egU2NL6kzfdgZcQ",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "GU3xo69MhMK77dj2qc98Cg",
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
-        "AfterJson": "{\n        \u0022ref\u0022: \u0022AaI4hOgb2ObXtpPsXm7dPA\u0022\n      }",
+        "AfterJson": "{\n        \u0022ref\u0022: \u0022AaJCXZ6hFWUblBCNU7Vh8g\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "JCtgl2-tgCep9wM3OVwpAQ",
+        "OperationId": "94rvJIbJhRmv2dkLiXIGbw",
         "Kind": "grammar/phSimpleContextNC/setFeatureStructure",
-        "Target": "kwr9VbsEiciWsBwxkdvM0Q",
+        "Target": "QaUNyLN2grKS3Oyd4itwSw",
         "EntityId": null,
         "DependsOn": [
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "tOvI8XIZjOGHHCPPnb5NoA",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "mOLjK_oCgLmuQQrCKslExg",
+          "yP61sxF0ixusAub-2c3s7Q"
         ],
-        "AfterJson": "{\n        \u0022ref\u0022: \u0022AaI4hOzcId6hkrFlszE6_Q\u0022\n      }",
+        "AfterJson": "{\n        \u0022ref\u0022: \u0022AaJCXaTNhJUzOGLatR3hGA\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "82keBo1fiMifb1ehP314Sg",
+        "OperationId": "T8Md430UgISX37wYRVDiYg",
         "Kind": "grammar/phSegmentRule/setDisabled",
-        "Target": "AaI4hOzcumv3klC1b6X8ag",
+        "Target": "AaJCXaTNoFT6b839gnZtow",
         "EntityId": null,
         "DependsOn": [
-          "2seAbYv2iNO85RtOBKZH1w",
-          "3KqHTznuh2az7wwyC0vOig",
-          "6rE9uHljjbqkidRfqyDsFg",
-          "94JV1Z7GgxiEjguGf6QLaA",
-          "DF-IRlqXiZa3w7lxM1RBTw",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "JCtgl2-tgCep9wM3OVwpAQ",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "bmKNKQckioaXmU8gv64nDQ",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "pot1oyJVjxekty2znfXYjQ",
-          "rMX0AcMmhCmxFchClOV6Lw",
-          "tOvI8XIZjOGHHCPPnb5NoA",
-          "w7sWRSjziVy96u6bthNkow",
-          "wsW8VP0egU2NL6kzfdgZcQ",
-          "xOhHlnNGg2GEB8sIklcJpg"
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "6RUseUVxhbWdpAQJ9ZSD7w",
+          "6g8E4Q5BjX2dgjku-eSHyw",
+          "94rvJIbJhRmv2dkLiXIGbw",
+          "FD455GzxjJi7cYcqXxXSXg",
+          "GU3xo69MhMK77dj2qc98Cg",
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "SEjXtMxWhGy1gyj7ntJG3g",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "a_89DU6zju21iAM9iFN2uA",
+          "haTRgpdAiVOeh7Uj9eI9YA",
+          "mOLjK_oCgLmuQQrCKslExg",
+          "qx4lEqAcgpKrxsNpGJVw_A",
+          "yP61sxF0ixusAub-2c3s7Q",
+          "zFgAkYWciqeSGmaZ8BpDbg"
         ],
         "AfterJson": "{\n        \u0022value\u0022: false\n      }",
         "Citation": null,
@@ -980,53 +1011,53 @@
         "StorageIdOverride": null
       },
       {
-        "OperationId": "7gjOMJFth5iCXxdXs3hd4A",
+        "OperationId": "7-2BMzAEhpqPQk9r5cAxlQ",
         "Kind": "analysis/wfiMorphBundle/setMorph",
-        "Target": "0YmeU_0TTQ247Oa1ncLTpQ",
+        "Target": "YlsOOGI2QXWUOOFt1vD44Q",
         "EntityId": null,
         "DependsOn": [
-          "82keBo1fiMifb1ehP314Sg"
+          "T8Md430UgISX37wYRVDiYg"
         ],
-        "AfterJson": "{\n        \u0022retiredForms\u0022: [\n          \u0022uw_B0n7jRfKQryknbhFG8g\u0022\n        ],\n        \u0022censusDigest\u0022: \u0022sha256:cf88d218032e8e3a2dd36d7f26806a5681a1b93627399905308ed7704922113a\u0022,\n        \u0022retiredForm\u0022: \u0022uw_B0n7jRfKQryknbhFG8g\u0022,\n        \u0022replacement\u0022: \u0022ogySGSOmSwawOnBYOOfnVA\u0022\n      }",
+        "AfterJson": "{\n        \u0022retiredForms\u0022: [\n          \u0022jjumHz4GRiqS6nv04xfwog\u0022\n        ],\n        \u0022censusDigest\u0022: \u0022sha256:b1529d5e30cfb2dd56097d8c8e6c2901e4af276f651fb19afbc4b3c45236d8e4\u0022,\n        \u0022retiredForm\u0022: \u0022jjumHz4GRiqS6nv04xfwog\u0022,\n        \u0022replacement\u0022: \u0022sHZRAkQmSFCuC4Ibq99YPA\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "avnmAHeVh8iki85sp0GvRQ",
+        "OperationId": "cOm687tgif-T4Z0yBqBHPg",
         "Kind": "analysis/wfiMorphBundle/setMorph",
-        "Target": "S0njlxK5TNSEOknmGziGwg",
+        "Target": "6cwAQw7VTmqr6fqciZdU0Q",
         "EntityId": null,
         "DependsOn": [
-          "82keBo1fiMifb1ehP314Sg"
+          "T8Md430UgISX37wYRVDiYg"
         ],
-        "AfterJson": "{\n        \u0022retiredForms\u0022: [\n          \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022\n        ],\n        \u0022censusDigest\u0022: \u0022sha256:901c378668ab63201f02bd2e225eeee4d15adbdefc1965872339becf92e4bf01\u0022,\n        \u0022retiredForm\u0022: \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022,\n        \u0022replacement\u0022: \u0022y320sufMR0CB9HwaCsa8bQ\u0022\n      }",
+        "AfterJson": "{\n        \u0022retiredForms\u0022: [\n          \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022\n        ],\n        \u0022censusDigest\u0022: \u0022sha256:a951418dfe846c55f02cbd2bb5e6085143c0d7bfd78c384747191f710896f81f\u0022,\n        \u0022retiredForm\u0022: \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022,\n        \u0022replacement\u0022: \u0022EQ5aVdodRiOwgD7zIpnhPg\u0022\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "hDxQitvMhj6AwDJ0gRrfBw",
+        "OperationId": "b1nhvJ5riy-oqddOoyerIg",
         "Kind": "lexical/lexEntry/deleteAlternateForm",
-        "Target": "SqpbkW-PS1-hrEvvImfZNw",
+        "Target": "qeS-yu8nQE2FN-XiXvckdA",
         "EntityId": null,
         "DependsOn": [
-          "7gjOMJFth5iCXxdXs3hd4A"
+          "7-2BMzAEhpqPQk9r5cAxlQ"
         ],
-        "AfterJson": "{\n        \u0022forms\u0022: [\n          \u0022uw_B0n7jRfKQryknbhFG8g\u0022\n        ],\n        \u0022duplicateSurvivors\u0022: [\n          \u0022ogySGSOmSwawOnBYOOfnVA\u0022\n        ],\n        \u0022formWitnesses\u0022: [\n          {\n            \u0022form\u0022: \u0022ogySGSOmSwawOnBYOOfnVA\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:812b6e0ad8ecc74d928f88cfc7be572a48f50b32a2d992e48d34a044896b34ee\u0022\n          },\n          {\n            \u0022form\u0022: \u0022uw_B0n7jRfKQryknbhFG8g\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:241f01e7d6ded5d830ebb76365910ae19655941dfce9cfd5a8a599f3fd2c8cad\u0022\n          }\n        ],\n        \u0022before\u0022: [\n          \u0022uw_B0n7jRfKQryknbhFG8g\u0022\n        ],\n        \u0022after\u0022: [],\n        \u0022ruleReplacement\u0022: {\n          \u0022rule\u0022: \u0022AaI4hOzcumv3klC1b6X8ag\u0022,\n          \u0022inputPhoneme\u0022: \u0022AaI4hORIKfcEzK_3GBQQuw\u0022,\n          \u0022outputPhoneme\u0022: \u0022AaI4hOdqJRKeaHOrL9eOlw\u0022\n        }\n      }",
+        "AfterJson": "{\n        \u0022forms\u0022: [\n          \u0022jjumHz4GRiqS6nv04xfwog\u0022\n        ],\n        \u0022duplicateSurvivors\u0022: [\n          \u0022sHZRAkQmSFCuC4Ibq99YPA\u0022\n        ],\n        \u0022formWitnesses\u0022: [\n          {\n            \u0022form\u0022: \u0022jjumHz4GRiqS6nv04xfwog\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:241f01e7d6ded5d830ebb76365910ae19655941dfce9cfd5a8a599f3fd2c8cad\u0022\n          },\n          {\n            \u0022form\u0022: \u0022sHZRAkQmSFCuC4Ibq99YPA\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:812b6e0ad8ecc74d928f88cfc7be572a48f50b32a2d992e48d34a044896b34ee\u0022\n          }\n        ],\n        \u0022before\u0022: [\n          \u0022jjumHz4GRiqS6nv04xfwog\u0022\n        ],\n        \u0022after\u0022: [],\n        \u0022ruleReplacement\u0022: {\n          \u0022rule\u0022: \u0022AaJCXaTNoFT6b839gnZtow\u0022,\n          \u0022inputPhoneme\u0022: \u0022AaJCXZs631e1mI046HbA-g\u0022,\n          \u0022outputPhoneme\u0022: \u0022AaJCXZzy3tOG1NClauVROQ\u0022\n        }\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
       },
       {
-        "OperationId": "nEdS3Zwwi7Sh9yNwbWZGOA",
+        "OperationId": "Y-V26iRGh0aNgdVIpdu5Hg",
         "Kind": "lexical/lexEntry/deleteAlternateForm",
-        "Target": "I2xiflNBT1u-tnrHAXrzcg",
+        "Target": "96A7XJvARd6eBxhe404PJw",
         "EntityId": null,
         "DependsOn": [
-          "avnmAHeVh8iki85sp0GvRQ"
+          "cOm687tgif-T4Z0yBqBHPg"
         ],
-        "AfterJson": "{\n        \u0022forms\u0022: [\n          \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022\n        ],\n        \u0022duplicateSurvivors\u0022: [\n          \u0022y320sufMR0CB9HwaCsa8bQ\u0022\n        ],\n        \u0022formWitnesses\u0022: [\n          {\n            \u0022form\u0022: \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:241f01e7d6ded5d830ebb76365910ae19655941dfce9cfd5a8a599f3fd2c8cad\u0022\n          },\n          {\n            \u0022form\u0022: \u0022y320sufMR0CB9HwaCsa8bQ\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:812b6e0ad8ecc74d928f88cfc7be572a48f50b32a2d992e48d34a044896b34ee\u0022\n          }\n        ],\n        \u0022before\u0022: [\n          \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022\n        ],\n        \u0022after\u0022: [],\n        \u0022ruleReplacement\u0022: {\n          \u0022rule\u0022: \u0022AaI4hOzcumv3klC1b6X8ag\u0022,\n          \u0022inputPhoneme\u0022: \u0022AaI4hORIKfcEzK_3GBQQuw\u0022,\n          \u0022outputPhoneme\u0022: \u0022AaI4hOdqJRKeaHOrL9eOlw\u0022\n        }\n      }",
+        "AfterJson": "{\n        \u0022forms\u0022: [\n          \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022\n        ],\n        \u0022duplicateSurvivors\u0022: [\n          \u0022EQ5aVdodRiOwgD7zIpnhPg\u0022\n        ],\n        \u0022formWitnesses\u0022: [\n          {\n            \u0022form\u0022: \u0022EQ5aVdodRiOwgD7zIpnhPg\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:812b6e0ad8ecc74d928f88cfc7be572a48f50b32a2d992e48d34a044896b34ee\u0022\n          },\n          {\n            \u0022form\u0022: \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:241f01e7d6ded5d830ebb76365910ae19655941dfce9cfd5a8a599f3fd2c8cad\u0022\n          }\n        ],\n        \u0022before\u0022: [\n          \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022\n        ],\n        \u0022after\u0022: [],\n        \u0022ruleReplacement\u0022: {\n          \u0022rule\u0022: \u0022AaJCXaTNoFT6b839gnZtow\u0022,\n          \u0022inputPhoneme\u0022: \u0022AaJCXZs631e1mI046HbA-g\u0022,\n          \u0022outputPhoneme\u0022: \u0022AaJCXZzy3tOG1NClauVROQ\u0022\n        }\n      }",
         "Citation": null,
         "Placement": null,
         "StorageIdOverride": null
@@ -1060,7 +1091,7 @@
         "system/rnResearchNbk/createRecords": 1,
         "system/stText/createParagraphs": 2
       },
-      "EffectCount": 32,
+      "EffectCount": 33,
       "Warnings": [],
       "ProjectHashBefore": null,
       "ProjectHashAfter": null,
@@ -1070,15 +1101,15 @@
     }
   },
   "Review": {
-    "ProposalId": "AaI4hQB9IWn5ihkorjuq5w",
-    "IntentDigest": "sha256:6e2188914a0f96e2eeb41615bae8e446d69bb3e0740be01a5c651c290506dacb",
+    "ProposalId": "AaJCXauSva6U486rUjuhzg",
+    "IntentDigest": "sha256:c1b356592006dd362ba82f708a9a6adcc7471dcffef895db10e58c9aca87d217",
     "DryRun": {
-      "ProposalId": "AaI4hQB9IWn5ihkorjuq5w",
-      "IntentDigest": "sha256:6e2188914a0f96e2eeb41615bae8e446d69bb3e0740be01a5c651c290506dacb",
+      "ProposalId": "AaJCXauSva6U486rUjuhzg",
+      "IntentDigest": "sha256:c1b356592006dd362ba82f708a9a6adcc7471dcffef895db10e58c9aca87d217",
       "BaselineNote": "Footprint-scoped baseline read back from LibLCM on a single-use scratch copy (published Baseline directory \u003Cdir\u003E; 30 target object(s): \u003Cids\u003E).",
       "Effects": [
         {
-          "CanonicalId": "0YmeU_0TTQ247Oa1ncLTpQ",
+          "CanonicalId": "6cwAQw7VTmqr6fqciZdU0Q",
           "Field": "analysis/wfiMorphBundle/form",
           "Changes": [
             {
@@ -1088,45 +1119,60 @@
             }
           ],
           "OperationIds": [
-            "7gjOMJFth5iCXxdXs3hd4A"
+            "cOm687tgif-T4Z0yBqBHPg"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "0YmeU_0TTQ247Oa1ncLTpQ",
+          "CanonicalId": "6cwAQw7VTmqr6fqciZdU0Q",
           "Field": "analysis/wfiMorphBundle/morph",
           "Changes": [
             {
               "Ws": "ref",
-              "Before": "uw_B0n7jRfKQryknbhFG8g",
-              "After": "ogySGSOmSwawOnBYOOfnVA"
+              "Before": "cvVkhmeURNaHXTIVWa6Bqg",
+              "After": "EQ5aVdodRiOwgD7zIpnhPg"
             }
           ],
           "OperationIds": [
-            "7gjOMJFth5iCXxdXs3hd4A"
+            "cOm687tgif-T4Z0yBqBHPg"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "AaI4hOzcId6hkrFlszE6_Q",
+          "CanonicalId": "96A7XJvARd6eBxhe404PJw",
+          "Field": "lexical/lexEntry/alternateForms",
+          "Changes": [
+            {
+              "Ws": "0000000000",
+              "Before": "cvVkhmeURNaHXTIVWa6Bqg",
+              "After": null
+            }
+          ],
+          "OperationIds": [
+            "Y-V26iRGh0aNgdVIpdu5Hg"
+          ],
+          "Composer": "retire-allomorph"
+        },
+        {
+          "CanonicalId": "AaJCXaTNhJUzOGLatR3hGA",
           "Field": "grammar/phNCSegments/segments",
           "Changes": [
             {
-              "Ws": "AaI4hOgb2ObXtpPsXm7dPA",
+              "Ws": "AaJCXZ6hFWUblBCNU7Vh8g",
               "Before": null,
-              "After": "AaI4hOgb2ObXtpPsXm7dPA"
+              "After": "AaJCXZ6hFWUblBCNU7Vh8g"
             }
           ],
           "OperationIds": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "AaI4hOzcId6hkrFlszE6_Q",
+          "CanonicalId": "AaJCXaTNhJUzOGLatR3hGA",
           "Field": "grammar/phNaturalClass/abbreviation",
           "Changes": [
             {
@@ -1136,15 +1182,15 @@
             }
           ],
           "OperationIds": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "AaI4hOzcId6hkrFlszE6_Q",
+          "CanonicalId": "AaJCXaTNhJUzOGLatR3hGA",
           "Field": "grammar/phNaturalClass/name",
           "Changes": [
             {
@@ -1154,35 +1200,35 @@
             }
           ],
           "OperationIds": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+          "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
           "Field": "grammar/phRegularRule/rightHandSides",
           "Changes": [
             {
               "Ws": "0",
               "Before": null,
-              "After": "zbEEI9RpjGGU3cPZOJpJRQ"
+              "After": "a_RnnuROjXml6v3YBnowHQ"
             }
           ],
           "OperationIds": [
-            "6rE9uHljjbqkidRfqyDsFg",
-            "82keBo1fiMifb1ehP314Sg",
-            "94JV1Z7GgxiEjguGf6QLaA",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "rMX0AcMmhCmxFchClOV6Lw",
-            "w7sWRSjziVy96u6bthNkow"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "SEjXtMxWhGy1gyj7ntJG3g",
+            "T8Md430UgISX37wYRVDiYg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "haTRgpdAiVOeh7Uj9eI9YA",
+            "zFgAkYWciqeSGmaZ8BpDbg"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+          "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
           "Field": "grammar/phSegmentRule/direction",
           "Changes": [
             {
@@ -1192,17 +1238,17 @@
             }
           ],
           "OperationIds": [
-            "6rE9uHljjbqkidRfqyDsFg",
-            "82keBo1fiMifb1ehP314Sg",
-            "94JV1Z7GgxiEjguGf6QLaA",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "rMX0AcMmhCmxFchClOV6Lw",
-            "w7sWRSjziVy96u6bthNkow"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "SEjXtMxWhGy1gyj7ntJG3g",
+            "T8Md430UgISX37wYRVDiYg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "haTRgpdAiVOeh7Uj9eI9YA",
+            "zFgAkYWciqeSGmaZ8BpDbg"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+          "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
           "Field": "grammar/phSegmentRule/disabled",
           "Changes": [
             {
@@ -1212,17 +1258,17 @@
             }
           ],
           "OperationIds": [
-            "6rE9uHljjbqkidRfqyDsFg",
-            "82keBo1fiMifb1ehP314Sg",
-            "94JV1Z7GgxiEjguGf6QLaA",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "rMX0AcMmhCmxFchClOV6Lw",
-            "w7sWRSjziVy96u6bthNkow"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "SEjXtMxWhGy1gyj7ntJG3g",
+            "T8Md430UgISX37wYRVDiYg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "haTRgpdAiVOeh7Uj9eI9YA",
+            "zFgAkYWciqeSGmaZ8BpDbg"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+          "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
           "Field": "grammar/phSegmentRule/name",
           "Changes": [
             {
@@ -1232,81 +1278,112 @@
             }
           ],
           "OperationIds": [
-            "6rE9uHljjbqkidRfqyDsFg",
-            "82keBo1fiMifb1ehP314Sg",
-            "94JV1Z7GgxiEjguGf6QLaA",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "rMX0AcMmhCmxFchClOV6Lw",
-            "w7sWRSjziVy96u6bthNkow"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "SEjXtMxWhGy1gyj7ntJG3g",
+            "T8Md430UgISX37wYRVDiYg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "haTRgpdAiVOeh7Uj9eI9YA",
+            "zFgAkYWciqeSGmaZ8BpDbg"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+          "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
+          "Field": "grammar/phSegmentRule/notation",
+          "Changes": [
+            {
+              "Ws": "name",
+              "Before": null,
+              "After": "r becomes t between a segments"
+            },
+            {
+              "Ws": "notation",
+              "Before": null,
+              "After": "r \u2192 t / a _ [V]"
+            }
+          ],
+          "Preview": {
+            "ruleId": "AaJCXaTNoFT6b839gnZtow",
+            "name": "r becomes t between a segments",
+            "before": null,
+            "after": "r \u2192 t / a _ [V]"
+          },
+          "OperationIds": [
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "SEjXtMxWhGy1gyj7ntJG3g",
+            "T8Md430UgISX37wYRVDiYg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "haTRgpdAiVOeh7Uj9eI9YA",
+            "zFgAkYWciqeSGmaZ8BpDbg"
+          ],
+          "Composer": "retire-allomorph"
+        },
+        {
+          "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
           "Field": "grammar/phSegmentRule/strucDesc",
           "Changes": [
             {
               "Ws": "0",
               "Before": null,
-              "After": "nqVvcE3zgOyqBqg7zthOeg"
+              "After": "muVGDvgQiCyd6CgW5T51Aw"
             }
           ],
           "OperationIds": [
-            "6rE9uHljjbqkidRfqyDsFg",
-            "82keBo1fiMifb1ehP314Sg",
-            "94JV1Z7GgxiEjguGf6QLaA",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "rMX0AcMmhCmxFchClOV6Lw",
-            "w7sWRSjziVy96u6bthNkow"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "SEjXtMxWhGy1gyj7ntJG3g",
+            "T8Md430UgISX37wYRVDiYg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "haTRgpdAiVOeh7Uj9eI9YA",
+            "zFgAkYWciqeSGmaZ8BpDbg"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+          "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
           "Field": "system/rnGenericRec/description",
           "Changes": [
             {
               "Ws": "0",
               "Before": null,
-              "After": "AaI4hQNVUVig2iParrdnFg"
+              "After": "AaJCXax2XO9GASHf08z6Lg"
             }
           ],
           "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNVJI_WhSjHeUw6UQ",
-            "AaI4hQNW_Iuuc-lWUMebOA",
-            "AaI4hQNWePZzTjT2zyxtMw",
-            "AaI4hQNdUKTvPGos2o74ow"
+            "AaJCXax2101Vd3JUfGzreg",
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2KPUI1AlTWWeZhw",
+            "AaJCXax2jxoSPpWQagixJQ",
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+          "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
           "Field": "system/rnGenericRec/motifJudgmentData",
           "Changes": [
             {
               "Ws": "text",
               "Before": null,
-              "After": "{\u0022actor\u0022:{\u0022id\u0022:null,\u0022kind\u0022:\u0022agent\u0022,\u0022name\u0022:null},\u0022body\u0022:{\u0022disposition\u0022:\u0022fix\u0022,\u0022evidenceContract\u0022:\u0022allo-alternation-family/v1\u0022,\u0022evidenceDigest\u0022:\u0022sha256:7c8c8be90cd5132d7c98e852898125c66d27ade3e741539f36de9f97ba0e8e0c\u0022,\u0022kind\u0022:\u0022parsimony-disposition\u0022,\u0022measureCaption\u0022:\u0022Listed shapes share a rule\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022question\u0022:null,\u0022subject\u0022:{\u0022kind\u0022:\u0022computed-group\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022members\u0022:[{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022ogySGSOmSwawOnBYOOfnVA\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022rCOWeGPzQPuiEkcEiRAwoA\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022uw_B0n7jRfKQryknbhFG8g\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022y320sufMR0CB9HwaCsa8bQ\u0022,\u0022owningEntryId\u0022:null}],\u0022role\u0022:\u0022alternation-family\u0022},\u0022subjectCaption\u0022:\u0022allomorphs in the alternation family: ra, ta, ta, ra\u0022},\u0022contentHash\u0022:\u0022sha256:1d8a48d7591a3a44ff23075a503801fe81373e0435ef538789d73aa212f18528\u0022,\u0022extensions\u0022:null,\u0022format\u0022:\u0022motif-human-judgment\u0022,\u0022judgedAtUtc\u0022:null,\u0022judgmentId\u0022:\u0022AaI4hQNIXpMt0UNhF_JJ5Q\u0022,\u0022projectId\u0022:\u0022CW8cI3pVRrOJ2moadg4aSw\u0022,\u0022readableFormat\u0022:\u0022en-v1\u0022,\u0022replaces\u0022:[],\u0022resolvesConflict\u0022:false,\u0022revisionId\u0022:\u0022AaI4hQM5QwguhBWnKxdqdA\u0022,\u0022source\u0022:{\u0022proposalId\u0022:\u0022AaI4hQB9IWn5ihkorjuq5w\u0022,\u0022reportId\u0022:\u0022report/AaI4hP6lOpG69R6gCLzldA\u0022},\u0022version\u0022:1}"
+              "After": "{\u0022actor\u0022:{\u0022id\u0022:null,\u0022kind\u0022:\u0022agent\u0022,\u0022name\u0022:null},\u0022body\u0022:{\u0022disposition\u0022:\u0022fix\u0022,\u0022evidenceContract\u0022:\u0022allo-alternation-family/v1\u0022,\u0022evidenceDigest\u0022:\u0022sha256:954309e6e146892e675ea029b6dc84685e8fac7edcaf68aa55df3b2d4e4cc13c\u0022,\u0022kind\u0022:\u0022parsimony-disposition\u0022,\u0022measureCaption\u0022:\u0022Listed shapes share a rule\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022question\u0022:null,\u0022subject\u0022:{\u0022kind\u0022:\u0022computed-group\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022members\u0022:[{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022EQ5aVdodRiOwgD7zIpnhPg\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022cvVkhmeURNaHXTIVWa6Bqg\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022jjumHz4GRiqS6nv04xfwog\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022sHZRAkQmSFCuC4Ibq99YPA\u0022,\u0022owningEntryId\u0022:null}],\u0022role\u0022:\u0022alternation-family\u0022},\u0022subjectCaption\u0022:\u0022allomorphs in the alternation family: ra, ta, ta, ra\u0022},\u0022contentHash\u0022:\u0022sha256:a64e2b38a506ebdf864cb70a5125ce606bd36c613bf91736a2b0ab1039e543f7\u0022,\u0022extensions\u0022:null,\u0022format\u0022:\u0022motif-human-judgment\u0022,\u0022judgedAtUtc\u0022:null,\u0022judgmentId\u0022:\u0022AaJCXax0GRX1q31OmPGmmQ\u0022,\u0022projectId\u0022:\u0022kit38z6fTCWCDnt6SkU1uQ\u0022,\u0022readableFormat\u0022:\u0022en-v1\u0022,\u0022replaces\u0022:[],\u0022resolvesConflict\u0022:false,\u0022revisionId\u0022:\u0022AaJCXax09RAGGcM_Hb6KNA\u0022,\u0022source\u0022:{\u0022proposalId\u0022:\u0022AaJCXauSva6U486rUjuhzg\u0022,\u0022reportId\u0022:\u0022report/AaJCXaraKIpigcXYSc7qqA\u0022},\u0022version\u0022:1}"
             }
           ],
           "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNVJI_WhSjHeUw6UQ",
-            "AaI4hQNW_Iuuc-lWUMebOA",
-            "AaI4hQNWePZzTjT2zyxtMw",
-            "AaI4hQNdUKTvPGos2o74ow"
+            "AaJCXax2101Vd3JUfGzreg",
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2KPUI1AlTWWeZhw",
+            "AaJCXax2jxoSPpWQagixJQ",
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+          "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
           "Field": "system/rnGenericRec/title",
           "Changes": [
             {
               "Ws": "text",
               "Before": null,
-              "After": "Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-JFSA-SVW7)"
+              "After": "Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-G4MA-1T72)"
             },
             {
               "Ws": "ws",
@@ -1315,89 +1392,35 @@
             }
           ],
           "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNVJI_WhSjHeUw6UQ",
-            "AaI4hQNW_Iuuc-lWUMebOA",
-            "AaI4hQNWePZzTjT2zyxtMw",
-            "AaI4hQNdUKTvPGos2o74ow"
+            "AaJCXax2101Vd3JUfGzreg",
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2KPUI1AlTWWeZhw",
+            "AaJCXax2jxoSPpWQagixJQ",
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+          "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
           "Field": "system/rnGenericRec/type",
           "Changes": [
             {
               "Ws": "ref",
               "Before": null,
-              "After": "DKml1xFiRve_89G33xrCIQ"
+              "After": "uRl5-D8BRQG6xYwJv-nkNw"
             }
           ],
           "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNVJI_WhSjHeUw6UQ",
-            "AaI4hQNW_Iuuc-lWUMebOA",
-            "AaI4hQNWePZzTjT2zyxtMw",
-            "AaI4hQNdUKTvPGos2o74ow"
+            "AaJCXax2101Vd3JUfGzreg",
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2KPUI1AlTWWeZhw",
+            "AaJCXax2jxoSPpWQagixJQ",
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "AaI4hQNVUVig2iParrdnFg",
-          "Field": "system/stText/paragraphs",
-          "Changes": [
-            {
-              "Ws": "1",
-              "Before": null,
-              "After": "AaI4hQNdVU9oM2DcruKEng"
-            }
-          ],
-          "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNWpRHmzhVNGlDsTw",
-            "AaI4hQNdZOWE2t2U92TMBQ"
-          ],
-          "Composer": "unknown"
-        },
-        {
-          "CanonicalId": "AaI4hQNVUVig2iParrdnFg",
-          "Field": "system/stText/paragraphs",
-          "Changes": [
-            {
-              "Ws": "0",
-              "Before": null,
-              "After": "AaI4hQNWd4XW7enqwLBvfg"
-            }
-          ],
-          "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNWpRHmzhVNGlDsTw"
-          ],
-          "Composer": "unknown"
-        },
-        {
-          "CanonicalId": "AaI4hQNWd4XW7enqwLBvfg",
-          "Field": "analysis/stTxtPara/contents",
-          "Changes": [
-            {
-              "Ws": "text",
-              "Before": null,
-              "After": "Fix \u201Callomorphs in the alternation family: ra, ta, ta, ra\u201D for \u201CListed shapes share a rule\u201D."
-            },
-            {
-              "Ws": "ws",
-              "Before": null,
-              "After": "en"
-            }
-          ],
-          "OperationIds": [
-            "AaI4hQNWpRHmzhVNGlDsTw",
-            "AaI4hQNdiLZDiMbbWc0dhw"
-          ],
-          "Composer": "unknown"
-        },
-        {
-          "CanonicalId": "AaI4hQNdVU9oM2DcruKEng",
+          "CanonicalId": "AaJCXax2DyFLyTeMPL32-A",
           "Field": "analysis/stTxtPara/contents",
           "Changes": [
             {
@@ -1412,60 +1435,131 @@
             }
           ],
           "OperationIds": [
-            "AaI4hQNdZOWE2t2U92TMBQ",
-            "AaI4hQNdcJ7GqLHfxG23Fg"
+            "AaJCXax28Hjp-RsVgiEDvQ",
+            "AaJCXax2RfHaEMyPEupzOA"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "I2xiflNBT1u-tnrHAXrzcg",
-          "Field": "lexical/lexEntry/alternateForms",
+          "CanonicalId": "AaJCXax2XO9GASHf08z6Lg",
+          "Field": "system/stText/paragraphs",
           "Changes": [
             {
-              "Ws": "0000000000",
-              "Before": "rCOWeGPzQPuiEkcEiRAwoA",
-              "After": null
+              "Ws": "1",
+              "Before": null,
+              "After": "AaJCXax2DyFLyTeMPL32-A"
             }
           ],
           "OperationIds": [
-            "nEdS3Zwwi7Sh9yNwbWZGOA"
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2RfHaEMyPEupzOA",
+            "AaJCXax2r-kC2juQmmdvnA"
+          ],
+          "Composer": "unknown"
+        },
+        {
+          "CanonicalId": "AaJCXax2XO9GASHf08z6Lg",
+          "Field": "system/stText/paragraphs",
+          "Changes": [
+            {
+              "Ws": "0",
+              "Before": null,
+              "After": "AaJCXax2w38y_YyAleF2uQ"
+            }
+          ],
+          "OperationIds": [
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2r-kC2juQmmdvnA"
+          ],
+          "Composer": "unknown"
+        },
+        {
+          "CanonicalId": "AaJCXax2w38y_YyAleF2uQ",
+          "Field": "analysis/stTxtPara/contents",
+          "Changes": [
+            {
+              "Ws": "text",
+              "Before": null,
+              "After": "Fix \u201Callomorphs in the alternation family: ra, ta, ta, ra\u201D for \u201CListed shapes share a rule\u201D."
+            },
+            {
+              "Ws": "ws",
+              "Before": null,
+              "After": "en"
+            }
+          ],
+          "OperationIds": [
+            "AaJCXax29msRkfs1B69MTg",
+            "AaJCXax2r-kC2juQmmdvnA"
+          ],
+          "Composer": "unknown"
+        },
+        {
+          "CanonicalId": "Aq3MA56RiT2vgx8PPKwi7g",
+          "Field": "grammar/phSimpleContextSeg/featureStructure",
+          "Changes": [
+            {
+              "Ws": "ref",
+              "Before": null,
+              "After": "AaJCXZzy3tOG1NClauVROQ"
+            }
+          ],
+          "OperationIds": [
+            "6RUseUVxhbWdpAQJ9ZSD7w",
+            "qx4lEqAcgpKrxsNpGJVw_A"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "MNFZziiaSUaVaMOKffw-xQ",
+          "CanonicalId": "OTYRAZp0T5yzxxB-6N8jwA",
           "Field": "grammar/phPhonData/naturalClasses",
           "Changes": [
             {
               "Ws": "0",
               "Before": null,
-              "After": "AaI4hOzcId6hkrFlszE6_Q"
+              "After": "AaJCXaTNhJUzOGLatR3hGA"
             }
           ],
           "OperationIds": [
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "a_89DU6zju21iAM9iFN2uA"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "MNFZziiaSUaVaMOKffw-xQ",
+          "CanonicalId": "OTYRAZp0T5yzxxB-6N8jwA",
           "Field": "grammar/phPhonData/phonRules",
           "Changes": [
             {
               "Ws": "0",
               "Before": null,
-              "After": "AaI4hOzcumv3klC1b6X8ag"
+              "After": "AaJCXaTNoFT6b839gnZtow"
             }
           ],
           "OperationIds": [
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "a_89DU6zju21iAM9iFN2uA"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "S0njlxK5TNSEOknmGziGwg",
+          "CanonicalId": "QaUNyLN2grKS3Oyd4itwSw",
+          "Field": "grammar/phSimpleContextNC/featureStructure",
+          "Changes": [
+            {
+              "Ws": "ref",
+              "Before": null,
+              "After": "AaJCXaTNhJUzOGLatR3hGA"
+            }
+          ],
+          "OperationIds": [
+            "94rvJIbJhRmv2dkLiXIGbw",
+            "mOLjK_oCgLmuQQrCKslExg"
+          ],
+          "Composer": "retire-allomorph"
+        },
+        {
+          "CanonicalId": "YlsOOGI2QXWUOOFt1vD44Q",
           "Field": "analysis/wfiMorphBundle/form",
           "Changes": [
             {
@@ -1475,184 +1569,152 @@
             }
           ],
           "OperationIds": [
-            "avnmAHeVh8iki85sp0GvRQ"
+            "7-2BMzAEhpqPQk9r5cAxlQ"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "S0njlxK5TNSEOknmGziGwg",
+          "CanonicalId": "YlsOOGI2QXWUOOFt1vD44Q",
           "Field": "analysis/wfiMorphBundle/morph",
           "Changes": [
             {
               "Ws": "ref",
-              "Before": "rCOWeGPzQPuiEkcEiRAwoA",
-              "After": "y320sufMR0CB9HwaCsa8bQ"
+              "Before": "jjumHz4GRiqS6nv04xfwog",
+              "After": "sHZRAkQmSFCuC4Ibq99YPA"
             }
           ],
           "OperationIds": [
-            "avnmAHeVh8iki85sp0GvRQ"
+            "7-2BMzAEhpqPQk9r5cAxlQ"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "SqpbkW-PS1-hrEvvImfZNw",
-          "Field": "lexical/lexEntry/alternateForms",
-          "Changes": [
-            {
-              "Ws": "0000000000",
-              "Before": "uw_B0n7jRfKQryknbhFG8g",
-              "After": null
-            }
-          ],
-          "OperationIds": [
-            "hDxQitvMhj6AwDJ0gRrfBw"
-          ],
-          "Composer": "retire-allomorph"
-        },
-        {
-          "CanonicalId": "W3T4U3y7iUuqy-jc8DEWag",
-          "Field": "grammar/phSimpleContextSeg/featureStructure",
-          "Changes": [
-            {
-              "Ws": "ref",
-              "Before": null,
-              "After": "AaI4hOgb2ObXtpPsXm7dPA"
-            }
-          ],
-          "OperationIds": [
-            "pot1oyJVjxekty2znfXYjQ",
-            "wsW8VP0egU2NL6kzfdgZcQ"
-          ],
-          "Composer": "retire-allomorph"
-        },
-        {
-          "CanonicalId": "dXk-yFLlgG25_aw7KOdJnQ",
-          "Field": "grammar/phSimpleContextSeg/featureStructure",
-          "Changes": [
-            {
-              "Ws": "ref",
-              "Before": null,
-              "After": "AaI4hOdqJRKeaHOrL9eOlw"
-            }
-          ],
-          "OperationIds": [
-            "2seAbYv2iNO85RtOBKZH1w",
-            "DF-IRlqXiZa3w7lxM1RBTw"
-          ],
-          "Composer": "retire-allomorph"
-        },
-        {
-          "CanonicalId": "kwr9VbsEiciWsBwxkdvM0Q",
-          "Field": "grammar/phSimpleContextNC/featureStructure",
-          "Changes": [
-            {
-              "Ws": "ref",
-              "Before": null,
-              "After": "AaI4hOzcId6hkrFlszE6_Q"
-            }
-          ],
-          "OperationIds": [
-            "JCtgl2-tgCep9wM3OVwpAQ",
-            "tOvI8XIZjOGHHCPPnb5NoA"
-          ],
-          "Composer": "retire-allomorph"
-        },
-        {
-          "CanonicalId": "nqVvcE3zgOyqBqg7zthOeg",
-          "Field": "grammar/phSimpleContextSeg/featureStructure",
-          "Changes": [
-            {
-              "Ws": "ref",
-              "Before": null,
-              "After": "AaI4hORIKfcEzK_3GBQQuw"
-            }
-          ],
-          "OperationIds": [
-            "6rE9uHljjbqkidRfqyDsFg",
-            "bmKNKQckioaXmU8gv64nDQ"
-          ],
-          "Composer": "retire-allomorph"
-        },
-        {
-          "CanonicalId": "o9BJYx6-S_SCq0xzzfSWIQ",
-          "Field": "system/rnResearchNbk/records",
-          "Changes": [
-            {
-              "Ws": "ref",
-              "Before": null,
-              "After": "AaI4hQM5QwguhBWnKxdqdA"
-            }
-          ],
-          "OperationIds": [
-            "AaI4hQNVJI_WhSjHeUw6UQ"
-          ],
-          "Composer": "unknown"
-        },
-        {
-          "CanonicalId": "zbEEI9RpjGGU3cPZOJpJRQ",
+          "CanonicalId": "a_RnnuROjXml6v3YBnowHQ",
           "Field": "grammar/phSegRuleRHS/leftContext",
           "Changes": [
             {
               "Ws": "0",
               "Before": null,
-              "After": "W3T4U3y7iUuqy-jc8DEWag"
+              "After": "ucRrgzSUhJ-_MS1R6GkRFg"
             }
           ],
           "OperationIds": [
-            "DF-IRlqXiZa3w7lxM1RBTw",
-            "tOvI8XIZjOGHHCPPnb5NoA",
-            "w7sWRSjziVy96u6bthNkow",
-            "wsW8VP0egU2NL6kzfdgZcQ"
+            "GU3xo69MhMK77dj2qc98Cg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "mOLjK_oCgLmuQQrCKslExg",
+            "qx4lEqAcgpKrxsNpGJVw_A"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "zbEEI9RpjGGU3cPZOJpJRQ",
+          "CanonicalId": "a_RnnuROjXml6v3YBnowHQ",
           "Field": "grammar/phSegRuleRHS/rightContext",
           "Changes": [
             {
               "Ws": "0",
               "Before": null,
-              "After": "kwr9VbsEiciWsBwxkdvM0Q"
+              "After": "QaUNyLN2grKS3Oyd4itwSw"
             }
           ],
           "OperationIds": [
-            "DF-IRlqXiZa3w7lxM1RBTw",
-            "tOvI8XIZjOGHHCPPnb5NoA",
-            "w7sWRSjziVy96u6bthNkow",
-            "wsW8VP0egU2NL6kzfdgZcQ"
+            "GU3xo69MhMK77dj2qc98Cg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "mOLjK_oCgLmuQQrCKslExg",
+            "qx4lEqAcgpKrxsNpGJVw_A"
           ],
           "Composer": "retire-allomorph"
         },
         {
-          "CanonicalId": "zbEEI9RpjGGU3cPZOJpJRQ",
+          "CanonicalId": "a_RnnuROjXml6v3YBnowHQ",
           "Field": "grammar/phSegRuleRHS/strucChange",
           "Changes": [
             {
               "Ws": "0",
               "Before": null,
-              "After": "dXk-yFLlgG25_aw7KOdJnQ"
+              "After": "Aq3MA56RiT2vgx8PPKwi7g"
             }
           ],
           "OperationIds": [
-            "DF-IRlqXiZa3w7lxM1RBTw",
-            "tOvI8XIZjOGHHCPPnb5NoA",
-            "w7sWRSjziVy96u6bthNkow",
-            "wsW8VP0egU2NL6kzfdgZcQ"
+            "GU3xo69MhMK77dj2qc98Cg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "mOLjK_oCgLmuQQrCKslExg",
+            "qx4lEqAcgpKrxsNpGJVw_A"
+          ],
+          "Composer": "retire-allomorph"
+        },
+        {
+          "CanonicalId": "eD18LCgMQxCpdZKyZFLyBw",
+          "Field": "system/rnResearchNbk/records",
+          "Changes": [
+            {
+              "Ws": "ref",
+              "Before": null,
+              "After": "AaJCXax09RAGGcM_Hb6KNA"
+            }
+          ],
+          "OperationIds": [
+            "AaJCXax2syAHKyKgBr3YTw"
+          ],
+          "Composer": "unknown"
+        },
+        {
+          "CanonicalId": "muVGDvgQiCyd6CgW5T51Aw",
+          "Field": "grammar/phSimpleContextSeg/featureStructure",
+          "Changes": [
+            {
+              "Ws": "ref",
+              "Before": null,
+              "After": "AaJCXZs631e1mI046HbA-g"
+            }
+          ],
+          "OperationIds": [
+            "6g8E4Q5BjX2dgjku-eSHyw",
+            "SEjXtMxWhGy1gyj7ntJG3g"
+          ],
+          "Composer": "retire-allomorph"
+        },
+        {
+          "CanonicalId": "qeS-yu8nQE2FN-XiXvckdA",
+          "Field": "lexical/lexEntry/alternateForms",
+          "Changes": [
+            {
+              "Ws": "0000000000",
+              "Before": "jjumHz4GRiqS6nv04xfwog",
+              "After": null
+            }
+          ],
+          "OperationIds": [
+            "b1nhvJ5riy-oqddOoyerIg"
+          ],
+          "Composer": "retire-allomorph"
+        },
+        {
+          "CanonicalId": "ucRrgzSUhJ-_MS1R6GkRFg",
+          "Field": "grammar/phSimpleContextSeg/featureStructure",
+          "Changes": [
+            {
+              "Ws": "ref",
+              "Before": null,
+              "After": "AaJCXZ6hFWUblBCNU7Vh8g"
+            }
+          ],
+          "OperationIds": [
+            "FD455GzxjJi7cYcqXxXSXg",
+            "GU3xo69MhMK77dj2qc98Cg"
           ],
           "Composer": "retire-allomorph"
         }
       ],
-      "EffectDigest": "sha256:8c10ff115bebf85212cb2d1258a9c8f4e93eea688cfedcc822c86d13c9aae78d",
-      "FootprintDigest": "sha256:aa04ee4f6440acace52f7cd8f036a4bf5dd114b030d79cd9fcac8b2043f7ba62",
+      "EffectDigest": "sha256:b3056973490ed09372ef2d93ff4fffd067c26c82d839d4015888814924066421",
+      "FootprintDigest": "sha256:03536a4cfe7921803ae2a1bd9e9f7bb53de62239967d05185117e64f6c46a072",
       "Baseline": null,
       "EvidenceCurrent": false,
       "Operations": [
         {
-          "OperationId": "AaI4hQNVJI_WhSjHeUw6UQ",
+          "OperationId": "AaJCXax2syAHKyKgBr3YTw",
           "Kind": "system/rnResearchNbk/createRecords",
-          "Target": "o9BJYx6-S_SCq0xzzfSWIQ",
-          "EntityId": "AaI4hQM5QwguhBWnKxdqdA",
+          "Target": "eD18LCgMQxCpdZKyZFLyBw",
+          "EntityId": "AaJCXax09RAGGcM_Hb6KNA",
           "DependsOn": [],
           "AfterJson": "{}",
           "Citation": null,
@@ -1660,10 +1722,10 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "xOhHlnNGg2GEB8sIklcJpg",
+          "OperationId": "a_89DU6zju21iAM9iFN2uA",
           "Kind": "grammar/phPhonData/createNaturalClasses",
-          "Target": "MNFZziiaSUaVaMOKffw-xQ",
-          "EntityId": "AaI4hOzcId6hkrFlszE6_Q",
+          "Target": "OTYRAZp0T5yzxxB-6N8jwA",
+          "EntityId": "AaJCXaTNhJUzOGLatR3hGA",
           "DependsOn": [],
           "AfterJson": "{\n        \u0022class\u0022: \u0022PhNCSegments\u0022\n      }",
           "Citation": null,
@@ -1671,38 +1733,38 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "AaI4hQNWePZzTjT2zyxtMw",
+          "OperationId": "AaJCXax2KPUI1AlTWWeZhw",
           "Kind": "system/rnGenericRec/setType",
-          "Target": "AaI4hQM5QwguhBWnKxdqdA",
+          "Target": "AaJCXax09RAGGcM_Hb6KNA",
           "EntityId": null,
           "DependsOn": [
-            "AaI4hQNVJI_WhSjHeUw6UQ"
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
-          "AfterJson": "{\n        \u0022ref\u0022: \u0022DKml1xFiRve_89G33xrCIQ\u0022\n      }",
+          "AfterJson": "{\n        \u0022ref\u0022: \u0022uRl5-D8BRQG6xYwJv-nkNw\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "AaI4hQNW_Iuuc-lWUMebOA",
+          "OperationId": "AaJCXax2jxoSPpWQagixJQ",
           "Kind": "system/rnGenericRec/setTitle",
-          "Target": "AaI4hQM5QwguhBWnKxdqdA",
+          "Target": "AaJCXax09RAGGcM_Hb6KNA",
           "EntityId": null,
           "DependsOn": [
-            "AaI4hQNVJI_WhSjHeUw6UQ"
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
-          "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-JFSA-SVW7)\u0022\n      }",
+          "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-G4MA-1T72)\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "AaI4hQNVDq_kOWzrKyqSFg",
+          "OperationId": "AaJCXax2AE-FVDPxWwEpYA",
           "Kind": "system/rnGenericRec/createDescription",
-          "Target": "AaI4hQM5QwguhBWnKxdqdA",
-          "EntityId": "AaI4hQNVUVig2iParrdnFg",
+          "Target": "AaJCXax09RAGGcM_Hb6KNA",
+          "EntityId": "AaJCXax2XO9GASHf08z6Lg",
           "DependsOn": [
-            "AaI4hQNVJI_WhSjHeUw6UQ"
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "AfterJson": "{}",
           "Citation": null,
@@ -1710,25 +1772,25 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "AaI4hQNdUKTvPGos2o74ow",
+          "OperationId": "AaJCXax2101Vd3JUfGzreg",
           "Kind": "system/rnGenericRec/setMotifHumanJudgment",
-          "Target": "AaI4hQM5QwguhBWnKxdqdA",
+          "Target": "AaJCXax09RAGGcM_Hb6KNA",
           "EntityId": null,
           "DependsOn": [
-            "AaI4hQNVJI_WhSjHeUw6UQ"
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
-          "AfterJson": "{\n        \u0022text\u0022: \u0022{\\u0022actor\\u0022:{\\u0022id\\u0022:null,\\u0022kind\\u0022:\\u0022agent\\u0022,\\u0022name\\u0022:null},\\u0022body\\u0022:{\\u0022disposition\\u0022:\\u0022fix\\u0022,\\u0022evidenceContract\\u0022:\\u0022allo-alternation-family/v1\\u0022,\\u0022evidenceDigest\\u0022:\\u0022sha256:7c8c8be90cd5132d7c98e852898125c66d27ade3e741539f36de9f97ba0e8e0c\\u0022,\\u0022kind\\u0022:\\u0022parsimony-disposition\\u0022,\\u0022measureCaption\\u0022:\\u0022Listed shapes share a rule\\u0022,\\u0022measureId\\u0022:\\u0022P-allo-alternation-family\\u0022,\\u0022question\\u0022:null,\\u0022subject\\u0022:{\\u0022kind\\u0022:\\u0022computed-group\\u0022,\\u0022measureId\\u0022:\\u0022P-allo-alternation-family\\u0022,\\u0022members\\u0022:[{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022ogySGSOmSwawOnBYOOfnVA\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022rCOWeGPzQPuiEkcEiRAwoA\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022uw_B0n7jRfKQryknbhFG8g\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022y320sufMR0CB9HwaCsa8bQ\\u0022,\\u0022owningEntryId\\u0022:null}],\\u0022role\\u0022:\\u0022alternation-family\\u0022},\\u0022subjectCaption\\u0022:\\u0022allomorphs in the alternation family: ra, ta, ta, ra\\u0022},\\u0022contentHash\\u0022:\\u0022sha256:1d8a48d7591a3a44ff23075a503801fe81373e0435ef538789d73aa212f18528\\u0022,\\u0022extensions\\u0022:null,\\u0022format\\u0022:\\u0022motif-human-judgment\\u0022,\\u0022judgedAtUtc\\u0022:null,\\u0022judgmentId\\u0022:\\u0022AaI4hQNIXpMt0UNhF_JJ5Q\\u0022,\\u0022projectId\\u0022:\\u0022CW8cI3pVRrOJ2moadg4aSw\\u0022,\\u0022readableFormat\\u0022:\\u0022en-v1\\u0022,\\u0022replaces\\u0022:[],\\u0022resolvesConflict\\u0022:false,\\u0022revisionId\\u0022:\\u0022AaI4hQM5QwguhBWnKxdqdA\\u0022,\\u0022source\\u0022:{\\u0022proposalId\\u0022:\\u0022AaI4hQB9IWn5ihkorjuq5w\\u0022,\\u0022reportId\\u0022:\\u0022report/AaI4hP6lOpG69R6gCLzldA\\u0022},\\u0022version\\u0022:1}\u0022\n      }",
+          "AfterJson": "{\n        \u0022text\u0022: \u0022{\\u0022actor\\u0022:{\\u0022id\\u0022:null,\\u0022kind\\u0022:\\u0022agent\\u0022,\\u0022name\\u0022:null},\\u0022body\\u0022:{\\u0022disposition\\u0022:\\u0022fix\\u0022,\\u0022evidenceContract\\u0022:\\u0022allo-alternation-family/v1\\u0022,\\u0022evidenceDigest\\u0022:\\u0022sha256:954309e6e146892e675ea029b6dc84685e8fac7edcaf68aa55df3b2d4e4cc13c\\u0022,\\u0022kind\\u0022:\\u0022parsimony-disposition\\u0022,\\u0022measureCaption\\u0022:\\u0022Listed shapes share a rule\\u0022,\\u0022measureId\\u0022:\\u0022P-allo-alternation-family\\u0022,\\u0022question\\u0022:null,\\u0022subject\\u0022:{\\u0022kind\\u0022:\\u0022computed-group\\u0022,\\u0022measureId\\u0022:\\u0022P-allo-alternation-family\\u0022,\\u0022members\\u0022:[{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022EQ5aVdodRiOwgD7zIpnhPg\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022cvVkhmeURNaHXTIVWa6Bqg\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022jjumHz4GRiqS6nv04xfwog\\u0022,\\u0022owningEntryId\\u0022:null},{\\u0022class\\u0022:\\u0022MoAffixAllomorph\\u0022,\\u0022id\\u0022:\\u0022sHZRAkQmSFCuC4Ibq99YPA\\u0022,\\u0022owningEntryId\\u0022:null}],\\u0022role\\u0022:\\u0022alternation-family\\u0022},\\u0022subjectCaption\\u0022:\\u0022allomorphs in the alternation family: ra, ta, ta, ra\\u0022},\\u0022contentHash\\u0022:\\u0022sha256:a64e2b38a506ebdf864cb70a5125ce606bd36c613bf91736a2b0ab1039e543f7\\u0022,\\u0022extensions\\u0022:null,\\u0022format\\u0022:\\u0022motif-human-judgment\\u0022,\\u0022judgedAtUtc\\u0022:null,\\u0022judgmentId\\u0022:\\u0022AaJCXax0GRX1q31OmPGmmQ\\u0022,\\u0022projectId\\u0022:\\u0022kit38z6fTCWCDnt6SkU1uQ\\u0022,\\u0022readableFormat\\u0022:\\u0022en-v1\\u0022,\\u0022replaces\\u0022:[],\\u0022resolvesConflict\\u0022:false,\\u0022revisionId\\u0022:\\u0022AaJCXax09RAGGcM_Hb6KNA\\u0022,\\u0022source\\u0022:{\\u0022proposalId\\u0022:\\u0022AaJCXauSva6U486rUjuhzg\\u0022,\\u0022reportId\\u0022:\\u0022report/AaJCXaraKIpigcXYSc7qqA\\u0022},\\u0022version\\u0022:1}\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "lFLJ_u-tj82PQCGEDujfXw",
+          "OperationId": "YGJ_UiTngX6prtAK_pkIig",
           "Kind": "grammar/phNaturalClass/setName",
-          "Target": "AaI4hOzcId6hkrFlszE6_Q",
+          "Target": "AaJCXaTNhJUzOGLatR3hGA",
           "EntityId": null,
           "DependsOn": [
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "a_89DU6zju21iAM9iFN2uA"
           ],
           "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022vowels\u0022\n      }",
           "Citation": null,
@@ -1736,12 +1798,12 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "3KqHTznuh2az7wwyC0vOig",
+          "OperationId": "KQEEKDM9jySnPfmOAdDLrg",
           "Kind": "grammar/phNaturalClass/setAbbreviation",
-          "Target": "AaI4hOzcId6hkrFlszE6_Q",
+          "Target": "AaJCXaTNhJUzOGLatR3hGA",
           "EntityId": null,
           "DependsOn": [
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "a_89DU6zju21iAM9iFN2uA"
           ],
           "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022V\u0022\n      }",
           "Citation": null,
@@ -1749,25 +1811,25 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "U_BznV9Jg8WwufhUrYeFHA",
+          "OperationId": "yP61sxF0ixusAub-2c3s7Q",
           "Kind": "grammar/phNCSegments/addRefSegments",
-          "Target": "AaI4hOzcId6hkrFlszE6_Q",
+          "Target": "AaJCXaTNhJUzOGLatR3hGA",
           "EntityId": null,
           "DependsOn": [
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "a_89DU6zju21iAM9iFN2uA"
           ],
-          "AfterJson": "{\n        \u0022member\u0022: \u0022AaI4hOgb2ObXtpPsXm7dPA\u0022\n      }",
+          "AfterJson": "{\n        \u0022member\u0022: \u0022AaJCXZ6hFWUblBCNU7Vh8g\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "AaI4hQNWpRHmzhVNGlDsTw",
+          "OperationId": "AaJCXax2r-kC2juQmmdvnA",
           "Kind": "system/stText/createParagraphs",
-          "Target": "AaI4hQNVUVig2iParrdnFg",
-          "EntityId": "AaI4hQNWd4XW7enqwLBvfg",
+          "Target": "AaJCXax2XO9GASHf08z6Lg",
+          "EntityId": "AaJCXax2w38y_YyAleF2uQ",
           "DependsOn": [
-            "AaI4hQNVDq_kOWzrKyqSFg"
+            "AaJCXax2AE-FVDPxWwEpYA"
           ],
           "AfterJson": "{\n        \u0022class\u0022: \u0022StTxtPara\u0022\n      }",
           "Citation": null,
@@ -1775,15 +1837,15 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "F-gwl7P1ioKUXFNyTMSEAA",
+          "OperationId": "3dlLsrBJiamgsLQhl7IkeQ",
           "Kind": "grammar/phPhonData/createPhonRules",
-          "Target": "MNFZziiaSUaVaMOKffw-xQ",
-          "EntityId": "AaI4hOzcumv3klC1b6X8ag",
+          "Target": "OTYRAZp0T5yzxxB-6N8jwA",
+          "EntityId": "AaJCXaTNoFT6b839gnZtow",
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "AfterJson": "{\n        \u0022class\u0022: \u0022PhRegularRule\u0022\n      }",
           "Citation": null,
@@ -1791,12 +1853,12 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "AaI4hQNdiLZDiMbbWc0dhw",
+          "OperationId": "AaJCXax29msRkfs1B69MTg",
           "Kind": "analysis/stTxtPara/setContents",
-          "Target": "AaI4hQNWd4XW7enqwLBvfg",
+          "Target": "AaJCXax2w38y_YyAleF2uQ",
           "EntityId": null,
           "DependsOn": [
-            "AaI4hQNWpRHmzhVNGlDsTw"
+            "AaJCXax2r-kC2juQmmdvnA"
           ],
           "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022Fix \\u201Callomorphs in the alternation family: ra, ta, ta, ra\\u201D for \\u201CListed shapes share a rule\\u201D.\u0022\n      }",
           "Citation": null,
@@ -1804,33 +1866,33 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "AaI4hQNdZOWE2t2U92TMBQ",
+          "OperationId": "AaJCXax2RfHaEMyPEupzOA",
           "Kind": "system/stText/createParagraphs",
-          "Target": "AaI4hQNVUVig2iParrdnFg",
-          "EntityId": "AaI4hQNdVU9oM2DcruKEng",
+          "Target": "AaJCXax2XO9GASHf08z6Lg",
+          "EntityId": "AaJCXax2DyFLyTeMPL32-A",
           "DependsOn": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNWpRHmzhVNGlDsTw"
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2r-kC2juQmmdvnA"
           ],
           "AfterJson": "{\n        \u0022class\u0022: \u0022StTxtPara\u0022\n      }",
           "Citation": null,
           "Placement": {
-            "After": "AaI4hQNWd4XW7enqwLBvfg",
+            "After": "AaJCXax2w38y_YyAleF2uQ",
             "Before": null
           },
           "StorageIdOverride": null
         },
         {
-          "OperationId": "94JV1Z7GgxiEjguGf6QLaA",
+          "OperationId": "zFgAkYWciqeSGmaZ8BpDbg",
           "Kind": "grammar/phSegmentRule/setName",
-          "Target": "AaI4hOzcumv3klC1b6X8ag",
+          "Target": "AaJCXaTNoFT6b839gnZtow",
           "EntityId": null,
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022r becomes t between a segments\u0022\n      }",
           "Citation": null,
@@ -1838,16 +1900,16 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "rMX0AcMmhCmxFchClOV6Lw",
+          "OperationId": "haTRgpdAiVOeh7Uj9eI9YA",
           "Kind": "grammar/phSegmentRule/setDirection",
-          "Target": "AaI4hOzcumv3klC1b6X8ag",
+          "Target": "AaJCXaTNoFT6b839gnZtow",
           "EntityId": null,
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "AfterJson": "{\n        \u0022value\u0022: 2\n      }",
           "Citation": null,
@@ -1855,16 +1917,16 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "w7sWRSjziVy96u6bthNkow",
+          "OperationId": "W6iGjScngb6VJtqiEdAIXw",
           "Kind": "grammar/phRegularRule/createRightHandSides",
-          "Target": "AaI4hOzcumv3klC1b6X8ag",
-          "EntityId": "zbEEI9RpjGGU3cPZOJpJRQ",
+          "Target": "AaJCXaTNoFT6b839gnZtow",
+          "EntityId": "a_RnnuROjXml6v3YBnowHQ",
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "AfterJson": "{}",
           "Citation": null,
@@ -1872,16 +1934,16 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "6rE9uHljjbqkidRfqyDsFg",
+          "OperationId": "SEjXtMxWhGy1gyj7ntJG3g",
           "Kind": "grammar/phSegmentRule/createStrucDesc",
-          "Target": "AaI4hOzcumv3klC1b6X8ag",
-          "EntityId": "nqVvcE3zgOyqBqg7zthOeg",
+          "Target": "AaJCXaTNoFT6b839gnZtow",
+          "EntityId": "muVGDvgQiCyd6CgW5T51Aw",
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "AfterJson": "{\n        \u0022class\u0022: \u0022PhSimpleContextSeg\u0022\n      }",
           "Citation": null,
@@ -1889,12 +1951,12 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "AaI4hQNdcJ7GqLHfxG23Fg",
+          "OperationId": "AaJCXax28Hjp-RsVgiEDvQ",
           "Kind": "analysis/stTxtPara/setContents",
-          "Target": "AaI4hQNdVU9oM2DcruKEng",
+          "Target": "AaJCXax2DyFLyTeMPL32-A",
           "EntityId": null,
           "DependsOn": [
-            "AaI4hQNdZOWE2t2U92TMBQ"
+            "AaJCXax2RfHaEMyPEupzOA"
           ],
           "AfterJson": "{\n        \u0022ws\u0022: \u0022en\u0022,\n        \u0022text\u0022: \u0022Stage the rule that replaces this alternation.\u0022\n      }",
           "Citation": null,
@@ -1902,33 +1964,33 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "bmKNKQckioaXmU8gv64nDQ",
+          "OperationId": "6g8E4Q5BjX2dgjku-eSHyw",
           "Kind": "grammar/phSimpleContextSeg/setFeatureStructure",
-          "Target": "nqVvcE3zgOyqBqg7zthOeg",
+          "Target": "muVGDvgQiCyd6CgW5T51Aw",
           "EntityId": null,
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "6rE9uHljjbqkidRfqyDsFg",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "SEjXtMxWhGy1gyj7ntJG3g",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
-          "AfterJson": "{\n        \u0022ref\u0022: \u0022AaI4hORIKfcEzK_3GBQQuw\u0022\n      }",
+          "AfterJson": "{\n        \u0022ref\u0022: \u0022AaJCXZs631e1mI046HbA-g\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "DF-IRlqXiZa3w7lxM1RBTw",
+          "OperationId": "qx4lEqAcgpKrxsNpGJVw_A",
           "Kind": "grammar/phSegRuleRHS/createStrucChange",
-          "Target": "zbEEI9RpjGGU3cPZOJpJRQ",
-          "EntityId": "dXk-yFLlgG25_aw7KOdJnQ",
+          "Target": "a_RnnuROjXml6v3YBnowHQ",
+          "EntityId": "Aq3MA56RiT2vgx8PPKwi7g",
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "w7sWRSjziVy96u6bthNkow",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "AfterJson": "{\n        \u0022class\u0022: \u0022PhSimpleContextSeg\u0022\n      }",
           "Citation": null,
@@ -1936,16 +1998,16 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "wsW8VP0egU2NL6kzfdgZcQ",
+          "OperationId": "GU3xo69MhMK77dj2qc98Cg",
           "Kind": "grammar/phSegRuleRHS/createLeftContext",
-          "Target": "zbEEI9RpjGGU3cPZOJpJRQ",
-          "EntityId": "W3T4U3y7iUuqy-jc8DEWag",
+          "Target": "a_RnnuROjXml6v3YBnowHQ",
+          "EntityId": "ucRrgzSUhJ-_MS1R6GkRFg",
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "w7sWRSjziVy96u6bthNkow",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "AfterJson": "{\n        \u0022class\u0022: \u0022PhSimpleContextSeg\u0022\n      }",
           "Citation": null,
@@ -1953,16 +2015,16 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "tOvI8XIZjOGHHCPPnb5NoA",
+          "OperationId": "mOLjK_oCgLmuQQrCKslExg",
           "Kind": "grammar/phSegRuleRHS/createRightContext",
-          "Target": "zbEEI9RpjGGU3cPZOJpJRQ",
-          "EntityId": "kwr9VbsEiciWsBwxkdvM0Q",
+          "Target": "a_RnnuROjXml6v3YBnowHQ",
+          "EntityId": "QaUNyLN2grKS3Oyd4itwSw",
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "w7sWRSjziVy96u6bthNkow",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
           "AfterJson": "{\n        \u0022class\u0022: \u0022PhSimpleContextNC\u0022\n      }",
           "Citation": null,
@@ -1970,78 +2032,78 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "2seAbYv2iNO85RtOBKZH1w",
+          "OperationId": "6RUseUVxhbWdpAQJ9ZSD7w",
           "Kind": "grammar/phSimpleContextSeg/setFeatureStructure",
-          "Target": "dXk-yFLlgG25_aw7KOdJnQ",
+          "Target": "Aq3MA56RiT2vgx8PPKwi7g",
           "EntityId": null,
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "DF-IRlqXiZa3w7lxM1RBTw",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "qx4lEqAcgpKrxsNpGJVw_A",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
-          "AfterJson": "{\n        \u0022ref\u0022: \u0022AaI4hOdqJRKeaHOrL9eOlw\u0022\n      }",
+          "AfterJson": "{\n        \u0022ref\u0022: \u0022AaJCXZzy3tOG1NClauVROQ\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "pot1oyJVjxekty2znfXYjQ",
+          "OperationId": "FD455GzxjJi7cYcqXxXSXg",
           "Kind": "grammar/phSimpleContextSeg/setFeatureStructure",
-          "Target": "W3T4U3y7iUuqy-jc8DEWag",
+          "Target": "ucRrgzSUhJ-_MS1R6GkRFg",
           "EntityId": null,
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "wsW8VP0egU2NL6kzfdgZcQ",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "GU3xo69MhMK77dj2qc98Cg",
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
-          "AfterJson": "{\n        \u0022ref\u0022: \u0022AaI4hOgb2ObXtpPsXm7dPA\u0022\n      }",
+          "AfterJson": "{\n        \u0022ref\u0022: \u0022AaJCXZ6hFWUblBCNU7Vh8g\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "JCtgl2-tgCep9wM3OVwpAQ",
+          "OperationId": "94rvJIbJhRmv2dkLiXIGbw",
           "Kind": "grammar/phSimpleContextNC/setFeatureStructure",
-          "Target": "kwr9VbsEiciWsBwxkdvM0Q",
+          "Target": "QaUNyLN2grKS3Oyd4itwSw",
           "EntityId": null,
           "DependsOn": [
-            "3KqHTznuh2az7wwyC0vOig",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "tOvI8XIZjOGHHCPPnb5NoA",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "mOLjK_oCgLmuQQrCKslExg",
+            "yP61sxF0ixusAub-2c3s7Q"
           ],
-          "AfterJson": "{\n        \u0022ref\u0022: \u0022AaI4hOzcId6hkrFlszE6_Q\u0022\n      }",
+          "AfterJson": "{\n        \u0022ref\u0022: \u0022AaJCXaTNhJUzOGLatR3hGA\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "82keBo1fiMifb1ehP314Sg",
+          "OperationId": "T8Md430UgISX37wYRVDiYg",
           "Kind": "grammar/phSegmentRule/setDisabled",
-          "Target": "AaI4hOzcumv3klC1b6X8ag",
+          "Target": "AaJCXaTNoFT6b839gnZtow",
           "EntityId": null,
           "DependsOn": [
-            "2seAbYv2iNO85RtOBKZH1w",
-            "3KqHTznuh2az7wwyC0vOig",
-            "6rE9uHljjbqkidRfqyDsFg",
-            "94JV1Z7GgxiEjguGf6QLaA",
-            "DF-IRlqXiZa3w7lxM1RBTw",
-            "F-gwl7P1ioKUXFNyTMSEAA",
-            "JCtgl2-tgCep9wM3OVwpAQ",
-            "U_BznV9Jg8WwufhUrYeFHA",
-            "bmKNKQckioaXmU8gv64nDQ",
-            "lFLJ_u-tj82PQCGEDujfXw",
-            "pot1oyJVjxekty2znfXYjQ",
-            "rMX0AcMmhCmxFchClOV6Lw",
-            "tOvI8XIZjOGHHCPPnb5NoA",
-            "w7sWRSjziVy96u6bthNkow",
-            "wsW8VP0egU2NL6kzfdgZcQ",
-            "xOhHlnNGg2GEB8sIklcJpg"
+            "3dlLsrBJiamgsLQhl7IkeQ",
+            "6RUseUVxhbWdpAQJ9ZSD7w",
+            "6g8E4Q5BjX2dgjku-eSHyw",
+            "94rvJIbJhRmv2dkLiXIGbw",
+            "FD455GzxjJi7cYcqXxXSXg",
+            "GU3xo69MhMK77dj2qc98Cg",
+            "KQEEKDM9jySnPfmOAdDLrg",
+            "SEjXtMxWhGy1gyj7ntJG3g",
+            "W6iGjScngb6VJtqiEdAIXw",
+            "YGJ_UiTngX6prtAK_pkIig",
+            "a_89DU6zju21iAM9iFN2uA",
+            "haTRgpdAiVOeh7Uj9eI9YA",
+            "mOLjK_oCgLmuQQrCKslExg",
+            "qx4lEqAcgpKrxsNpGJVw_A",
+            "yP61sxF0ixusAub-2c3s7Q",
+            "zFgAkYWciqeSGmaZ8BpDbg"
           ],
           "AfterJson": "{\n        \u0022value\u0022: false\n      }",
           "Citation": null,
@@ -2049,53 +2111,53 @@
           "StorageIdOverride": null
         },
         {
-          "OperationId": "7gjOMJFth5iCXxdXs3hd4A",
+          "OperationId": "7-2BMzAEhpqPQk9r5cAxlQ",
           "Kind": "analysis/wfiMorphBundle/setMorph",
-          "Target": "0YmeU_0TTQ247Oa1ncLTpQ",
+          "Target": "YlsOOGI2QXWUOOFt1vD44Q",
           "EntityId": null,
           "DependsOn": [
-            "82keBo1fiMifb1ehP314Sg"
+            "T8Md430UgISX37wYRVDiYg"
           ],
-          "AfterJson": "{\n        \u0022retiredForms\u0022: [\n          \u0022uw_B0n7jRfKQryknbhFG8g\u0022\n        ],\n        \u0022censusDigest\u0022: \u0022sha256:cf88d218032e8e3a2dd36d7f26806a5681a1b93627399905308ed7704922113a\u0022,\n        \u0022retiredForm\u0022: \u0022uw_B0n7jRfKQryknbhFG8g\u0022,\n        \u0022replacement\u0022: \u0022ogySGSOmSwawOnBYOOfnVA\u0022\n      }",
+          "AfterJson": "{\n        \u0022retiredForms\u0022: [\n          \u0022jjumHz4GRiqS6nv04xfwog\u0022\n        ],\n        \u0022censusDigest\u0022: \u0022sha256:b1529d5e30cfb2dd56097d8c8e6c2901e4af276f651fb19afbc4b3c45236d8e4\u0022,\n        \u0022retiredForm\u0022: \u0022jjumHz4GRiqS6nv04xfwog\u0022,\n        \u0022replacement\u0022: \u0022sHZRAkQmSFCuC4Ibq99YPA\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "avnmAHeVh8iki85sp0GvRQ",
+          "OperationId": "cOm687tgif-T4Z0yBqBHPg",
           "Kind": "analysis/wfiMorphBundle/setMorph",
-          "Target": "S0njlxK5TNSEOknmGziGwg",
+          "Target": "6cwAQw7VTmqr6fqciZdU0Q",
           "EntityId": null,
           "DependsOn": [
-            "82keBo1fiMifb1ehP314Sg"
+            "T8Md430UgISX37wYRVDiYg"
           ],
-          "AfterJson": "{\n        \u0022retiredForms\u0022: [\n          \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022\n        ],\n        \u0022censusDigest\u0022: \u0022sha256:901c378668ab63201f02bd2e225eeee4d15adbdefc1965872339becf92e4bf01\u0022,\n        \u0022retiredForm\u0022: \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022,\n        \u0022replacement\u0022: \u0022y320sufMR0CB9HwaCsa8bQ\u0022\n      }",
+          "AfterJson": "{\n        \u0022retiredForms\u0022: [\n          \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022\n        ],\n        \u0022censusDigest\u0022: \u0022sha256:a951418dfe846c55f02cbd2bb5e6085143c0d7bfd78c384747191f710896f81f\u0022,\n        \u0022retiredForm\u0022: \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022,\n        \u0022replacement\u0022: \u0022EQ5aVdodRiOwgD7zIpnhPg\u0022\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "hDxQitvMhj6AwDJ0gRrfBw",
+          "OperationId": "b1nhvJ5riy-oqddOoyerIg",
           "Kind": "lexical/lexEntry/deleteAlternateForm",
-          "Target": "SqpbkW-PS1-hrEvvImfZNw",
+          "Target": "qeS-yu8nQE2FN-XiXvckdA",
           "EntityId": null,
           "DependsOn": [
-            "7gjOMJFth5iCXxdXs3hd4A"
+            "7-2BMzAEhpqPQk9r5cAxlQ"
           ],
-          "AfterJson": "{\n        \u0022forms\u0022: [\n          \u0022uw_B0n7jRfKQryknbhFG8g\u0022\n        ],\n        \u0022duplicateSurvivors\u0022: [\n          \u0022ogySGSOmSwawOnBYOOfnVA\u0022\n        ],\n        \u0022formWitnesses\u0022: [\n          {\n            \u0022form\u0022: \u0022ogySGSOmSwawOnBYOOfnVA\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:812b6e0ad8ecc74d928f88cfc7be572a48f50b32a2d992e48d34a044896b34ee\u0022\n          },\n          {\n            \u0022form\u0022: \u0022uw_B0n7jRfKQryknbhFG8g\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:241f01e7d6ded5d830ebb76365910ae19655941dfce9cfd5a8a599f3fd2c8cad\u0022\n          }\n        ],\n        \u0022before\u0022: [\n          \u0022uw_B0n7jRfKQryknbhFG8g\u0022\n        ],\n        \u0022after\u0022: [],\n        \u0022ruleReplacement\u0022: {\n          \u0022rule\u0022: \u0022AaI4hOzcumv3klC1b6X8ag\u0022,\n          \u0022inputPhoneme\u0022: \u0022AaI4hORIKfcEzK_3GBQQuw\u0022,\n          \u0022outputPhoneme\u0022: \u0022AaI4hOdqJRKeaHOrL9eOlw\u0022\n        }\n      }",
+          "AfterJson": "{\n        \u0022forms\u0022: [\n          \u0022jjumHz4GRiqS6nv04xfwog\u0022\n        ],\n        \u0022duplicateSurvivors\u0022: [\n          \u0022sHZRAkQmSFCuC4Ibq99YPA\u0022\n        ],\n        \u0022formWitnesses\u0022: [\n          {\n            \u0022form\u0022: \u0022jjumHz4GRiqS6nv04xfwog\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:241f01e7d6ded5d830ebb76365910ae19655941dfce9cfd5a8a599f3fd2c8cad\u0022\n          },\n          {\n            \u0022form\u0022: \u0022sHZRAkQmSFCuC4Ibq99YPA\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:812b6e0ad8ecc74d928f88cfc7be572a48f50b32a2d992e48d34a044896b34ee\u0022\n          }\n        ],\n        \u0022before\u0022: [\n          \u0022jjumHz4GRiqS6nv04xfwog\u0022\n        ],\n        \u0022after\u0022: [],\n        \u0022ruleReplacement\u0022: {\n          \u0022rule\u0022: \u0022AaJCXaTNoFT6b839gnZtow\u0022,\n          \u0022inputPhoneme\u0022: \u0022AaJCXZs631e1mI046HbA-g\u0022,\n          \u0022outputPhoneme\u0022: \u0022AaJCXZzy3tOG1NClauVROQ\u0022\n        }\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
         },
         {
-          "OperationId": "nEdS3Zwwi7Sh9yNwbWZGOA",
+          "OperationId": "Y-V26iRGh0aNgdVIpdu5Hg",
           "Kind": "lexical/lexEntry/deleteAlternateForm",
-          "Target": "I2xiflNBT1u-tnrHAXrzcg",
+          "Target": "96A7XJvARd6eBxhe404PJw",
           "EntityId": null,
           "DependsOn": [
-            "avnmAHeVh8iki85sp0GvRQ"
+            "cOm687tgif-T4Z0yBqBHPg"
           ],
-          "AfterJson": "{\n        \u0022forms\u0022: [\n          \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022\n        ],\n        \u0022duplicateSurvivors\u0022: [\n          \u0022y320sufMR0CB9HwaCsa8bQ\u0022\n        ],\n        \u0022formWitnesses\u0022: [\n          {\n            \u0022form\u0022: \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:241f01e7d6ded5d830ebb76365910ae19655941dfce9cfd5a8a599f3fd2c8cad\u0022\n          },\n          {\n            \u0022form\u0022: \u0022y320sufMR0CB9HwaCsa8bQ\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:812b6e0ad8ecc74d928f88cfc7be572a48f50b32a2d992e48d34a044896b34ee\u0022\n          }\n        ],\n        \u0022before\u0022: [\n          \u0022rCOWeGPzQPuiEkcEiRAwoA\u0022\n        ],\n        \u0022after\u0022: [],\n        \u0022ruleReplacement\u0022: {\n          \u0022rule\u0022: \u0022AaI4hOzcumv3klC1b6X8ag\u0022,\n          \u0022inputPhoneme\u0022: \u0022AaI4hORIKfcEzK_3GBQQuw\u0022,\n          \u0022outputPhoneme\u0022: \u0022AaI4hOdqJRKeaHOrL9eOlw\u0022\n        }\n      }",
+          "AfterJson": "{\n        \u0022forms\u0022: [\n          \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022\n        ],\n        \u0022duplicateSurvivors\u0022: [\n          \u0022EQ5aVdodRiOwgD7zIpnhPg\u0022\n        ],\n        \u0022formWitnesses\u0022: [\n          {\n            \u0022form\u0022: \u0022EQ5aVdodRiOwgD7zIpnhPg\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:812b6e0ad8ecc74d928f88cfc7be572a48f50b32a2d992e48d34a044896b34ee\u0022\n          },\n          {\n            \u0022form\u0022: \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022,\n            \u0022semanticDigest\u0022: \u0022sha256:241f01e7d6ded5d830ebb76365910ae19655941dfce9cfd5a8a599f3fd2c8cad\u0022\n          }\n        ],\n        \u0022before\u0022: [\n          \u0022cvVkhmeURNaHXTIVWa6Bqg\u0022\n        ],\n        \u0022after\u0022: [],\n        \u0022ruleReplacement\u0022: {\n          \u0022rule\u0022: \u0022AaJCXaTNoFT6b839gnZtow\u0022,\n          \u0022inputPhoneme\u0022: \u0022AaJCXZs631e1mI046HbA-g\u0022,\n          \u0022outputPhoneme\u0022: \u0022AaJCXZzy3tOG1NClauVROQ\u0022\n        }\n      }",
           "Citation": null,
           "Placement": null,
           "StorageIdOverride": null
@@ -2129,7 +2191,7 @@
           "system/rnResearchNbk/createRecords": 1,
           "system/stText/createParagraphs": 2
         },
-        "EffectCount": 32,
+        "EffectCount": 33,
         "Warnings": [],
         "ProjectHashBefore": null,
         "ProjectHashAfter": null,
@@ -2189,61 +2251,61 @@
       "BundleTextAlternativesChanged": 2,
       "BundleTextAlternativesCleared": 0,
       "Detector": {
-        "FindingId": "P-allo-alternation-family:8b39d5fc0d3792c9b5a146bdd3f3dc0c5057f5299e6e99e6deafd17d2f959c70",
+        "FindingId": "P-allo-alternation-family:b49448ffd9b5c4be2dfca63273c00242ced1cc38c1cd791edfaa22f5c9b4f7eb",
         "BeforeNumerator": 2,
         "BeforeDenominator": 2,
         "AfterNumerator": 0,
         "AfterDenominator": 0,
-        "BeforeEvidenceDigest": "sha256:7c8c8be90cd5132d7c98e852898125c66d27ade3e741539f36de9f97ba0e8e0c",
-        "AfterEvidenceDigest": "sha256:ba930117ec5ccd4d5fb5ec720d3d73ef9e700102e19f85ec3af3990810358945",
+        "BeforeEvidenceDigest": "sha256:954309e6e146892e675ea029b6dc84685e8fac7edcaf68aa55df3b2d4e4cc13c",
+        "AfterEvidenceDigest": "sha256:69e4835d0d6fa41c956548f7b4a6109660f9e51199ddeb0e9ffa5d55827910d9",
         "Resolved": true
       },
-      "DetailManifestDigest": "sha256:2616d651239517fd3a44ba1490e54f388ef723950ff79f3eefe5260c5b9200ce"
+      "DetailManifestDigest": "sha256:eb51cc43d44ebbae7d527fbe46fd66d88a4212e10a7b0837ca1d72791ddab02f"
     },
     "Parts": [
       {
         "Id": "rule",
         "Title": "New rule and sound class",
         "OperationIds": [
-          "xOhHlnNGg2GEB8sIklcJpg",
-          "lFLJ_u-tj82PQCGEDujfXw",
-          "3KqHTznuh2az7wwyC0vOig",
-          "U_BznV9Jg8WwufhUrYeFHA",
-          "F-gwl7P1ioKUXFNyTMSEAA",
-          "94JV1Z7GgxiEjguGf6QLaA",
-          "rMX0AcMmhCmxFchClOV6Lw",
-          "w7sWRSjziVy96u6bthNkow",
-          "6rE9uHljjbqkidRfqyDsFg",
-          "bmKNKQckioaXmU8gv64nDQ",
-          "DF-IRlqXiZa3w7lxM1RBTw",
-          "wsW8VP0egU2NL6kzfdgZcQ",
-          "tOvI8XIZjOGHHCPPnb5NoA",
-          "2seAbYv2iNO85RtOBKZH1w",
-          "pot1oyJVjxekty2znfXYjQ",
-          "JCtgl2-tgCep9wM3OVwpAQ",
-          "82keBo1fiMifb1ehP314Sg"
+          "a_89DU6zju21iAM9iFN2uA",
+          "YGJ_UiTngX6prtAK_pkIig",
+          "KQEEKDM9jySnPfmOAdDLrg",
+          "yP61sxF0ixusAub-2c3s7Q",
+          "3dlLsrBJiamgsLQhl7IkeQ",
+          "zFgAkYWciqeSGmaZ8BpDbg",
+          "haTRgpdAiVOeh7Uj9eI9YA",
+          "W6iGjScngb6VJtqiEdAIXw",
+          "SEjXtMxWhGy1gyj7ntJG3g",
+          "6g8E4Q5BjX2dgjku-eSHyw",
+          "qx4lEqAcgpKrxsNpGJVw_A",
+          "GU3xo69MhMK77dj2qc98Cg",
+          "mOLjK_oCgLmuQQrCKslExg",
+          "6RUseUVxhbWdpAQJ9ZSD7w",
+          "FD455GzxjJi7cYcqXxXSXg",
+          "94rvJIbJhRmv2dkLiXIGbw",
+          "T8Md430UgISX37wYRVDiYg"
         ],
         "Effects": [
           {
-            "CanonicalId": "AaI4hOzcId6hkrFlszE6_Q",
+            "CanonicalId": "AaJCXaTNhJUzOGLatR3hGA",
             "Field": "grammar/phNCSegments/segments",
             "Changes": [
               {
-                "Ws": "AaI4hOgb2ObXtpPsXm7dPA",
+                "Ws": "AaJCXZ6hFWUblBCNU7Vh8g",
                 "Before": null,
-                "After": "AaI4hOgb2ObXtpPsXm7dPA"
+                "After": "AaJCXZ6hFWUblBCNU7Vh8g"
               }
             ],
             "OperationIds": [
-              "3KqHTznuh2az7wwyC0vOig",
-              "U_BznV9Jg8WwufhUrYeFHA",
-              "lFLJ_u-tj82PQCGEDujfXw",
-              "xOhHlnNGg2GEB8sIklcJpg"
+              "KQEEKDM9jySnPfmOAdDLrg",
+              "YGJ_UiTngX6prtAK_pkIig",
+              "a_89DU6zju21iAM9iFN2uA",
+              "yP61sxF0ixusAub-2c3s7Q"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "AaI4hOzcId6hkrFlszE6_Q",
+            "CanonicalId": "AaJCXaTNhJUzOGLatR3hGA",
             "Field": "grammar/phNaturalClass/abbreviation",
             "Changes": [
               {
@@ -2253,15 +2315,15 @@
               }
             ],
             "OperationIds": [
-              "3KqHTznuh2az7wwyC0vOig",
-              "U_BznV9Jg8WwufhUrYeFHA",
-              "lFLJ_u-tj82PQCGEDujfXw",
-              "xOhHlnNGg2GEB8sIklcJpg"
+              "KQEEKDM9jySnPfmOAdDLrg",
+              "YGJ_UiTngX6prtAK_pkIig",
+              "a_89DU6zju21iAM9iFN2uA",
+              "yP61sxF0ixusAub-2c3s7Q"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "AaI4hOzcId6hkrFlszE6_Q",
+            "CanonicalId": "AaJCXaTNhJUzOGLatR3hGA",
             "Field": "grammar/phNaturalClass/name",
             "Changes": [
               {
@@ -2271,35 +2333,35 @@
               }
             ],
             "OperationIds": [
-              "3KqHTznuh2az7wwyC0vOig",
-              "U_BznV9Jg8WwufhUrYeFHA",
-              "lFLJ_u-tj82PQCGEDujfXw",
-              "xOhHlnNGg2GEB8sIklcJpg"
+              "KQEEKDM9jySnPfmOAdDLrg",
+              "YGJ_UiTngX6prtAK_pkIig",
+              "a_89DU6zju21iAM9iFN2uA",
+              "yP61sxF0ixusAub-2c3s7Q"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+            "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
             "Field": "grammar/phRegularRule/rightHandSides",
             "Changes": [
               {
                 "Ws": "0",
                 "Before": null,
-                "After": "zbEEI9RpjGGU3cPZOJpJRQ"
+                "After": "a_RnnuROjXml6v3YBnowHQ"
               }
             ],
             "OperationIds": [
-              "6rE9uHljjbqkidRfqyDsFg",
-              "82keBo1fiMifb1ehP314Sg",
-              "94JV1Z7GgxiEjguGf6QLaA",
-              "F-gwl7P1ioKUXFNyTMSEAA",
-              "rMX0AcMmhCmxFchClOV6Lw",
-              "w7sWRSjziVy96u6bthNkow"
+              "3dlLsrBJiamgsLQhl7IkeQ",
+              "SEjXtMxWhGy1gyj7ntJG3g",
+              "T8Md430UgISX37wYRVDiYg",
+              "W6iGjScngb6VJtqiEdAIXw",
+              "haTRgpdAiVOeh7Uj9eI9YA",
+              "zFgAkYWciqeSGmaZ8BpDbg"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+            "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
             "Field": "grammar/phSegmentRule/direction",
             "Changes": [
               {
@@ -2309,17 +2371,17 @@
               }
             ],
             "OperationIds": [
-              "6rE9uHljjbqkidRfqyDsFg",
-              "82keBo1fiMifb1ehP314Sg",
-              "94JV1Z7GgxiEjguGf6QLaA",
-              "F-gwl7P1ioKUXFNyTMSEAA",
-              "rMX0AcMmhCmxFchClOV6Lw",
-              "w7sWRSjziVy96u6bthNkow"
+              "3dlLsrBJiamgsLQhl7IkeQ",
+              "SEjXtMxWhGy1gyj7ntJG3g",
+              "T8Md430UgISX37wYRVDiYg",
+              "W6iGjScngb6VJtqiEdAIXw",
+              "haTRgpdAiVOeh7Uj9eI9YA",
+              "zFgAkYWciqeSGmaZ8BpDbg"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+            "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
             "Field": "grammar/phSegmentRule/disabled",
             "Changes": [
               {
@@ -2329,17 +2391,17 @@
               }
             ],
             "OperationIds": [
-              "6rE9uHljjbqkidRfqyDsFg",
-              "82keBo1fiMifb1ehP314Sg",
-              "94JV1Z7GgxiEjguGf6QLaA",
-              "F-gwl7P1ioKUXFNyTMSEAA",
-              "rMX0AcMmhCmxFchClOV6Lw",
-              "w7sWRSjziVy96u6bthNkow"
+              "3dlLsrBJiamgsLQhl7IkeQ",
+              "SEjXtMxWhGy1gyj7ntJG3g",
+              "T8Md430UgISX37wYRVDiYg",
+              "W6iGjScngb6VJtqiEdAIXw",
+              "haTRgpdAiVOeh7Uj9eI9YA",
+              "zFgAkYWciqeSGmaZ8BpDbg"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+            "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
             "Field": "grammar/phSegmentRule/name",
             "Changes": [
               {
@@ -2349,195 +2411,226 @@
               }
             ],
             "OperationIds": [
-              "6rE9uHljjbqkidRfqyDsFg",
-              "82keBo1fiMifb1ehP314Sg",
-              "94JV1Z7GgxiEjguGf6QLaA",
-              "F-gwl7P1ioKUXFNyTMSEAA",
-              "rMX0AcMmhCmxFchClOV6Lw",
-              "w7sWRSjziVy96u6bthNkow"
+              "3dlLsrBJiamgsLQhl7IkeQ",
+              "SEjXtMxWhGy1gyj7ntJG3g",
+              "T8Md430UgISX37wYRVDiYg",
+              "W6iGjScngb6VJtqiEdAIXw",
+              "haTRgpdAiVOeh7Uj9eI9YA",
+              "zFgAkYWciqeSGmaZ8BpDbg"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "AaI4hOzcumv3klC1b6X8ag",
+            "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
+            "Field": "grammar/phSegmentRule/notation",
+            "Changes": [
+              {
+                "Ws": "name",
+                "Before": null,
+                "After": "r becomes t between a segments"
+              },
+              {
+                "Ws": "notation",
+                "Before": null,
+                "After": "r \u2192 t / a _ [V]"
+              }
+            ],
+            "Preview": {
+              "ruleId": "AaJCXaTNoFT6b839gnZtow",
+              "name": "r becomes t between a segments",
+              "before": null,
+              "after": "r \u2192 t / a _ [V]"
+            },
+            "OperationIds": [
+              "3dlLsrBJiamgsLQhl7IkeQ",
+              "SEjXtMxWhGy1gyj7ntJG3g",
+              "T8Md430UgISX37wYRVDiYg",
+              "W6iGjScngb6VJtqiEdAIXw",
+              "haTRgpdAiVOeh7Uj9eI9YA",
+              "zFgAkYWciqeSGmaZ8BpDbg"
+            ],
+            "Composer": "retire-allomorph"
+          },
+          {
+            "CanonicalId": "AaJCXaTNoFT6b839gnZtow",
             "Field": "grammar/phSegmentRule/strucDesc",
             "Changes": [
               {
                 "Ws": "0",
                 "Before": null,
-                "After": "nqVvcE3zgOyqBqg7zthOeg"
+                "After": "muVGDvgQiCyd6CgW5T51Aw"
               }
             ],
             "OperationIds": [
-              "6rE9uHljjbqkidRfqyDsFg",
-              "82keBo1fiMifb1ehP314Sg",
-              "94JV1Z7GgxiEjguGf6QLaA",
-              "F-gwl7P1ioKUXFNyTMSEAA",
-              "rMX0AcMmhCmxFchClOV6Lw",
-              "w7sWRSjziVy96u6bthNkow"
+              "3dlLsrBJiamgsLQhl7IkeQ",
+              "SEjXtMxWhGy1gyj7ntJG3g",
+              "T8Md430UgISX37wYRVDiYg",
+              "W6iGjScngb6VJtqiEdAIXw",
+              "haTRgpdAiVOeh7Uj9eI9YA",
+              "zFgAkYWciqeSGmaZ8BpDbg"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "MNFZziiaSUaVaMOKffw-xQ",
+            "CanonicalId": "Aq3MA56RiT2vgx8PPKwi7g",
+            "Field": "grammar/phSimpleContextSeg/featureStructure",
+            "Changes": [
+              {
+                "Ws": "ref",
+                "Before": null,
+                "After": "AaJCXZzy3tOG1NClauVROQ"
+              }
+            ],
+            "OperationIds": [
+              "6RUseUVxhbWdpAQJ9ZSD7w",
+              "qx4lEqAcgpKrxsNpGJVw_A"
+            ],
+            "Composer": "retire-allomorph"
+          },
+          {
+            "CanonicalId": "OTYRAZp0T5yzxxB-6N8jwA",
             "Field": "grammar/phPhonData/naturalClasses",
             "Changes": [
               {
                 "Ws": "0",
                 "Before": null,
-                "After": "AaI4hOzcId6hkrFlszE6_Q"
+                "After": "AaJCXaTNhJUzOGLatR3hGA"
               }
             ],
             "OperationIds": [
-              "F-gwl7P1ioKUXFNyTMSEAA",
-              "xOhHlnNGg2GEB8sIklcJpg"
+              "3dlLsrBJiamgsLQhl7IkeQ",
+              "a_89DU6zju21iAM9iFN2uA"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "MNFZziiaSUaVaMOKffw-xQ",
+            "CanonicalId": "OTYRAZp0T5yzxxB-6N8jwA",
             "Field": "grammar/phPhonData/phonRules",
             "Changes": [
               {
                 "Ws": "0",
                 "Before": null,
-                "After": "AaI4hOzcumv3klC1b6X8ag"
+                "After": "AaJCXaTNoFT6b839gnZtow"
               }
             ],
             "OperationIds": [
-              "F-gwl7P1ioKUXFNyTMSEAA",
-              "xOhHlnNGg2GEB8sIklcJpg"
+              "3dlLsrBJiamgsLQhl7IkeQ",
+              "a_89DU6zju21iAM9iFN2uA"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "W3T4U3y7iUuqy-jc8DEWag",
-            "Field": "grammar/phSimpleContextSeg/featureStructure",
-            "Changes": [
-              {
-                "Ws": "ref",
-                "Before": null,
-                "After": "AaI4hOgb2ObXtpPsXm7dPA"
-              }
-            ],
-            "OperationIds": [
-              "pot1oyJVjxekty2znfXYjQ",
-              "wsW8VP0egU2NL6kzfdgZcQ"
-            ],
-            "Composer": "retire-allomorph"
-          },
-          {
-            "CanonicalId": "dXk-yFLlgG25_aw7KOdJnQ",
-            "Field": "grammar/phSimpleContextSeg/featureStructure",
-            "Changes": [
-              {
-                "Ws": "ref",
-                "Before": null,
-                "After": "AaI4hOdqJRKeaHOrL9eOlw"
-              }
-            ],
-            "OperationIds": [
-              "2seAbYv2iNO85RtOBKZH1w",
-              "DF-IRlqXiZa3w7lxM1RBTw"
-            ],
-            "Composer": "retire-allomorph"
-          },
-          {
-            "CanonicalId": "kwr9VbsEiciWsBwxkdvM0Q",
+            "CanonicalId": "QaUNyLN2grKS3Oyd4itwSw",
             "Field": "grammar/phSimpleContextNC/featureStructure",
             "Changes": [
               {
                 "Ws": "ref",
                 "Before": null,
-                "After": "AaI4hOzcId6hkrFlszE6_Q"
+                "After": "AaJCXaTNhJUzOGLatR3hGA"
               }
             ],
             "OperationIds": [
-              "JCtgl2-tgCep9wM3OVwpAQ",
-              "tOvI8XIZjOGHHCPPnb5NoA"
+              "94rvJIbJhRmv2dkLiXIGbw",
+              "mOLjK_oCgLmuQQrCKslExg"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "nqVvcE3zgOyqBqg7zthOeg",
-            "Field": "grammar/phSimpleContextSeg/featureStructure",
-            "Changes": [
-              {
-                "Ws": "ref",
-                "Before": null,
-                "After": "AaI4hORIKfcEzK_3GBQQuw"
-              }
-            ],
-            "OperationIds": [
-              "6rE9uHljjbqkidRfqyDsFg",
-              "bmKNKQckioaXmU8gv64nDQ"
-            ],
-            "Composer": "retire-allomorph"
-          },
-          {
-            "CanonicalId": "zbEEI9RpjGGU3cPZOJpJRQ",
+            "CanonicalId": "a_RnnuROjXml6v3YBnowHQ",
             "Field": "grammar/phSegRuleRHS/leftContext",
             "Changes": [
               {
                 "Ws": "0",
                 "Before": null,
-                "After": "W3T4U3y7iUuqy-jc8DEWag"
+                "After": "ucRrgzSUhJ-_MS1R6GkRFg"
               }
             ],
             "OperationIds": [
-              "DF-IRlqXiZa3w7lxM1RBTw",
-              "tOvI8XIZjOGHHCPPnb5NoA",
-              "w7sWRSjziVy96u6bthNkow",
-              "wsW8VP0egU2NL6kzfdgZcQ"
+              "GU3xo69MhMK77dj2qc98Cg",
+              "W6iGjScngb6VJtqiEdAIXw",
+              "mOLjK_oCgLmuQQrCKslExg",
+              "qx4lEqAcgpKrxsNpGJVw_A"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "zbEEI9RpjGGU3cPZOJpJRQ",
+            "CanonicalId": "a_RnnuROjXml6v3YBnowHQ",
             "Field": "grammar/phSegRuleRHS/rightContext",
             "Changes": [
               {
                 "Ws": "0",
                 "Before": null,
-                "After": "kwr9VbsEiciWsBwxkdvM0Q"
+                "After": "QaUNyLN2grKS3Oyd4itwSw"
               }
             ],
             "OperationIds": [
-              "DF-IRlqXiZa3w7lxM1RBTw",
-              "tOvI8XIZjOGHHCPPnb5NoA",
-              "w7sWRSjziVy96u6bthNkow",
-              "wsW8VP0egU2NL6kzfdgZcQ"
+              "GU3xo69MhMK77dj2qc98Cg",
+              "W6iGjScngb6VJtqiEdAIXw",
+              "mOLjK_oCgLmuQQrCKslExg",
+              "qx4lEqAcgpKrxsNpGJVw_A"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "zbEEI9RpjGGU3cPZOJpJRQ",
+            "CanonicalId": "a_RnnuROjXml6v3YBnowHQ",
             "Field": "grammar/phSegRuleRHS/strucChange",
             "Changes": [
               {
                 "Ws": "0",
                 "Before": null,
-                "After": "dXk-yFLlgG25_aw7KOdJnQ"
+                "After": "Aq3MA56RiT2vgx8PPKwi7g"
               }
             ],
             "OperationIds": [
-              "DF-IRlqXiZa3w7lxM1RBTw",
-              "tOvI8XIZjOGHHCPPnb5NoA",
-              "w7sWRSjziVy96u6bthNkow",
-              "wsW8VP0egU2NL6kzfdgZcQ"
+              "GU3xo69MhMK77dj2qc98Cg",
+              "W6iGjScngb6VJtqiEdAIXw",
+              "mOLjK_oCgLmuQQrCKslExg",
+              "qx4lEqAcgpKrxsNpGJVw_A"
+            ],
+            "Composer": "retire-allomorph"
+          },
+          {
+            "CanonicalId": "muVGDvgQiCyd6CgW5T51Aw",
+            "Field": "grammar/phSimpleContextSeg/featureStructure",
+            "Changes": [
+              {
+                "Ws": "ref",
+                "Before": null,
+                "After": "AaJCXZs631e1mI046HbA-g"
+              }
+            ],
+            "OperationIds": [
+              "6g8E4Q5BjX2dgjku-eSHyw",
+              "SEjXtMxWhGy1gyj7ntJG3g"
+            ],
+            "Composer": "retire-allomorph"
+          },
+          {
+            "CanonicalId": "ucRrgzSUhJ-_MS1R6GkRFg",
+            "Field": "grammar/phSimpleContextSeg/featureStructure",
+            "Changes": [
+              {
+                "Ws": "ref",
+                "Before": null,
+                "After": "AaJCXZ6hFWUblBCNU7Vh8g"
+              }
+            ],
+            "OperationIds": [
+              "FD455GzxjJi7cYcqXxXSXg",
+              "GU3xo69MhMK77dj2qc98Cg"
             ],
             "Composer": "retire-allomorph"
           }
         ],
         "Details": [
           {
-            "Id": "AaI4hOzcId6hkrFlszE6_Q",
+            "Id": "AaJCXaTNhJUzOGLatR3hGA",
             "Kind": "rule-component",
             "Label": "grammar/phPhonData/createNaturalClasses",
             "WordformId": null,
             "AnalysisId": null,
             "BundleId": null,
-            "RuleId": "AaI4hOzcId6hkrFlszE6_Q",
+            "RuleId": "AaJCXaTNhJUzOGLatR3hGA",
             "Opinion": null,
             "Field": null,
             "Occurrence": null,
@@ -2545,13 +2638,13 @@
             "AfterText": null
           },
           {
-            "Id": "AaI4hOzcumv3klC1b6X8ag",
+            "Id": "AaJCXaTNoFT6b839gnZtow",
             "Kind": "rule-component",
             "Label": "grammar/phPhonData/createPhonRules",
             "WordformId": null,
             "AnalysisId": null,
             "BundleId": null,
-            "RuleId": "AaI4hOzcumv3klC1b6X8ag",
+            "RuleId": "AaJCXaTNoFT6b839gnZtow",
             "Opinion": null,
             "Field": null,
             "Occurrence": null,
@@ -2559,13 +2652,13 @@
             "AfterText": null
           },
           {
-            "Id": "zbEEI9RpjGGU3cPZOJpJRQ",
+            "Id": "a_RnnuROjXml6v3YBnowHQ",
             "Kind": "rule-component",
             "Label": "grammar/phRegularRule/createRightHandSides",
             "WordformId": null,
             "AnalysisId": null,
             "BundleId": null,
-            "RuleId": "zbEEI9RpjGGU3cPZOJpJRQ",
+            "RuleId": "a_RnnuROjXml6v3YBnowHQ",
             "Opinion": null,
             "Field": null,
             "Occurrence": null,
@@ -2573,13 +2666,13 @@
             "AfterText": null
           },
           {
-            "Id": "nqVvcE3zgOyqBqg7zthOeg",
+            "Id": "muVGDvgQiCyd6CgW5T51Aw",
             "Kind": "rule-component",
             "Label": "grammar/phSegmentRule/createStrucDesc",
             "WordformId": null,
             "AnalysisId": null,
             "BundleId": null,
-            "RuleId": "nqVvcE3zgOyqBqg7zthOeg",
+            "RuleId": "muVGDvgQiCyd6CgW5T51Aw",
             "Opinion": null,
             "Field": null,
             "Occurrence": null,
@@ -2587,13 +2680,13 @@
             "AfterText": null
           },
           {
-            "Id": "dXk-yFLlgG25_aw7KOdJnQ",
+            "Id": "Aq3MA56RiT2vgx8PPKwi7g",
             "Kind": "rule-component",
             "Label": "grammar/phSegRuleRHS/createStrucChange",
             "WordformId": null,
             "AnalysisId": null,
             "BundleId": null,
-            "RuleId": "dXk-yFLlgG25_aw7KOdJnQ",
+            "RuleId": "Aq3MA56RiT2vgx8PPKwi7g",
             "Opinion": null,
             "Field": null,
             "Occurrence": null,
@@ -2601,13 +2694,13 @@
             "AfterText": null
           },
           {
-            "Id": "W3T4U3y7iUuqy-jc8DEWag",
+            "Id": "ucRrgzSUhJ-_MS1R6GkRFg",
             "Kind": "rule-component",
             "Label": "grammar/phSegRuleRHS/createLeftContext",
             "WordformId": null,
             "AnalysisId": null,
             "BundleId": null,
-            "RuleId": "W3T4U3y7iUuqy-jc8DEWag",
+            "RuleId": "ucRrgzSUhJ-_MS1R6GkRFg",
             "Opinion": null,
             "Field": null,
             "Occurrence": null,
@@ -2615,13 +2708,13 @@
             "AfterText": null
           },
           {
-            "Id": "kwr9VbsEiciWsBwxkdvM0Q",
+            "Id": "QaUNyLN2grKS3Oyd4itwSw",
             "Kind": "rule-component",
             "Label": "grammar/phSegRuleRHS/createRightContext",
             "WordformId": null,
             "AnalysisId": null,
             "BundleId": null,
-            "RuleId": "kwr9VbsEiciWsBwxkdvM0Q",
+            "RuleId": "QaUNyLN2grKS3Oyd4itwSw",
             "Opinion": null,
             "Field": null,
             "Occurrence": null,
@@ -2634,12 +2727,12 @@
         "Id": "bundle",
         "Title": "Analyses and bundle text",
         "OperationIds": [
-          "7gjOMJFth5iCXxdXs3hd4A",
-          "avnmAHeVh8iki85sp0GvRQ"
+          "7-2BMzAEhpqPQk9r5cAxlQ",
+          "cOm687tgif-T4Z0yBqBHPg"
         ],
         "Effects": [
           {
-            "CanonicalId": "0YmeU_0TTQ247Oa1ncLTpQ",
+            "CanonicalId": "6cwAQw7VTmqr6fqciZdU0Q",
             "Field": "analysis/wfiMorphBundle/form",
             "Changes": [
               {
@@ -2649,27 +2742,27 @@
               }
             ],
             "OperationIds": [
-              "7gjOMJFth5iCXxdXs3hd4A"
+              "cOm687tgif-T4Z0yBqBHPg"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "0YmeU_0TTQ247Oa1ncLTpQ",
+            "CanonicalId": "6cwAQw7VTmqr6fqciZdU0Q",
             "Field": "analysis/wfiMorphBundle/morph",
             "Changes": [
               {
                 "Ws": "ref",
-                "Before": "uw_B0n7jRfKQryknbhFG8g",
-                "After": "ogySGSOmSwawOnBYOOfnVA"
+                "Before": "cvVkhmeURNaHXTIVWa6Bqg",
+                "After": "EQ5aVdodRiOwgD7zIpnhPg"
               }
             ],
             "OperationIds": [
-              "7gjOMJFth5iCXxdXs3hd4A"
+              "cOm687tgif-T4Z0yBqBHPg"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "S0njlxK5TNSEOknmGziGwg",
+            "CanonicalId": "YlsOOGI2QXWUOOFt1vD44Q",
             "Field": "analysis/wfiMorphBundle/form",
             "Changes": [
               {
@@ -2679,34 +2772,34 @@
               }
             ],
             "OperationIds": [
-              "avnmAHeVh8iki85sp0GvRQ"
+              "7-2BMzAEhpqPQk9r5cAxlQ"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "S0njlxK5TNSEOknmGziGwg",
+            "CanonicalId": "YlsOOGI2QXWUOOFt1vD44Q",
             "Field": "analysis/wfiMorphBundle/morph",
             "Changes": [
               {
                 "Ws": "ref",
-                "Before": "rCOWeGPzQPuiEkcEiRAwoA",
-                "After": "y320sufMR0CB9HwaCsa8bQ"
+                "Before": "jjumHz4GRiqS6nv04xfwog",
+                "After": "sHZRAkQmSFCuC4Ibq99YPA"
               }
             ],
             "OperationIds": [
-              "avnmAHeVh8iki85sp0GvRQ"
+              "7-2BMzAEhpqPQk9r5cAxlQ"
             ],
             "Composer": "retire-allomorph"
           }
         ],
         "Details": [
           {
-            "Id": "S0njlxK5TNSEOknmGziGwg",
+            "Id": "6cwAQw7VTmqr6fqciZdU0Q",
             "Kind": "bundle-morph",
             "Label": "WfiMorphBundle.Morph",
-            "WordformId": "gX8BZdJvQ7-1CCt8XHNvsg",
-            "AnalysisId": "NV47d88UQt2x8xfcpHnLiA",
-            "BundleId": "S0njlxK5TNSEOknmGziGwg",
+            "WordformId": "W8DiJxNaR8m2MufKmKCdJw",
+            "AnalysisId": "WHI7jl0iS8GmsXVkmHR9VA",
+            "BundleId": "6cwAQw7VTmqr6fqciZdU0Q",
             "RuleId": null,
             "Opinion": "approved",
             "Field": "WfiMorphBundle.Morph",
@@ -2715,12 +2808,12 @@
             "AfterText": "fr: ra"
           },
           {
-            "Id": "0YmeU_0TTQ247Oa1ncLTpQ",
+            "Id": "YlsOOGI2QXWUOOFt1vD44Q",
             "Kind": "bundle-morph",
             "Label": "WfiMorphBundle.Morph",
-            "WordformId": "gX8BZdJvQ7-1CCt8XHNvsg",
-            "AnalysisId": "2WotspxGT22bWyexWceFmA",
-            "BundleId": "0YmeU_0TTQ247Oa1ncLTpQ",
+            "WordformId": "W8DiJxNaR8m2MufKmKCdJw",
+            "AnalysisId": "mVISZ-psTkahjK9mBTAoww",
+            "BundleId": "YlsOOGI2QXWUOOFt1vD44Q",
             "RuleId": null,
             "Opinion": "approved",
             "Field": "WfiMorphBundle.Morph",
@@ -2741,46 +2834,46 @@
         "Id": "retired-form",
         "Title": "Deleted forms",
         "OperationIds": [
-          "hDxQitvMhj6AwDJ0gRrfBw",
-          "nEdS3Zwwi7Sh9yNwbWZGOA"
+          "b1nhvJ5riy-oqddOoyerIg",
+          "Y-V26iRGh0aNgdVIpdu5Hg"
         ],
         "Effects": [
           {
-            "CanonicalId": "I2xiflNBT1u-tnrHAXrzcg",
+            "CanonicalId": "96A7XJvARd6eBxhe404PJw",
             "Field": "lexical/lexEntry/alternateForms",
             "Changes": [
               {
                 "Ws": "0000000000",
-                "Before": "rCOWeGPzQPuiEkcEiRAwoA",
+                "Before": "cvVkhmeURNaHXTIVWa6Bqg",
                 "After": null
               }
             ],
             "OperationIds": [
-              "nEdS3Zwwi7Sh9yNwbWZGOA"
+              "Y-V26iRGh0aNgdVIpdu5Hg"
             ],
             "Composer": "retire-allomorph"
           },
           {
-            "CanonicalId": "SqpbkW-PS1-hrEvvImfZNw",
+            "CanonicalId": "qeS-yu8nQE2FN-XiXvckdA",
             "Field": "lexical/lexEntry/alternateForms",
             "Changes": [
               {
                 "Ws": "0000000000",
-                "Before": "uw_B0n7jRfKQryknbhFG8g",
+                "Before": "jjumHz4GRiqS6nv04xfwog",
                 "After": null
               }
             ],
             "OperationIds": [
-              "hDxQitvMhj6AwDJ0gRrfBw"
+              "b1nhvJ5riy-oqddOoyerIg"
             ],
             "Composer": "retire-allomorph"
           }
         ],
         "Details": [
           {
-            "Id": "uw_B0n7jRfKQryknbhFG8g",
+            "Id": "jjumHz4GRiqS6nv04xfwog",
             "Kind": "retired-form",
-            "Label": "Delete alternate form uw_B0n7jRfKQryknbhFG8g",
+            "Label": "Delete alternate form jjumHz4GRiqS6nv04xfwog",
             "WordformId": null,
             "AnalysisId": null,
             "BundleId": null,
@@ -2792,9 +2885,9 @@
             "AfterText": null
           },
           {
-            "Id": "rCOWeGPzQPuiEkcEiRAwoA",
+            "Id": "cvVkhmeURNaHXTIVWa6Bqg",
             "Kind": "retired-form",
-            "Label": "Delete alternate form rCOWeGPzQPuiEkcEiRAwoA",
+            "Label": "Delete alternate form cvVkhmeURNaHXTIVWa6Bqg",
             "WordformId": null,
             "AnalysisId": null,
             "BundleId": null,
@@ -2810,9 +2903,9 @@
     ],
     "AffectedReadings": [
       {
-        "CaseId": "638RfovVV02wyPLST7U8jA",
-        "ReadingId": "2WotspxGT22bWyexWceFmA",
-        "WordformId": "gX8BZdJvQ7-1CCt8XHNvsg",
+        "CaseId": "Q4Yat1eGWKmAGZl5V-tGQA",
+        "ReadingId": "WHI7jl0iS8GmsXVkmHR9VA",
+        "WordformId": "W8DiJxNaR8m2MufKmKCdJw",
         "Word": "ata",
         "WritingSystem": "fr",
         "SurfaceBefore": "ata",
@@ -2829,9 +2922,9 @@
         "AttributionDetail": "PanGloss did not retain a rule trace for this reading."
       },
       {
-        "CaseId": "638RfovVV02wyPLST7U8jA",
-        "ReadingId": "NV47d88UQt2x8xfcpHnLiA",
-        "WordformId": "gX8BZdJvQ7-1CCt8XHNvsg",
+        "CaseId": "Q4Yat1eGWKmAGZl5V-tGQA",
+        "ReadingId": "mVISZ-psTkahjK9mBTAoww",
+        "WordformId": "W8DiJxNaR8m2MufKmKCdJw",
         "Word": "ata",
         "WritingSystem": "fr",
         "SurfaceBefore": "ata",
@@ -2849,73 +2942,73 @@
       }
     ],
     "Finding": {
-      "FindingId": "P-allo-alternation-family:8b39d5fc0d3792c9b5a146bdd3f3dc0c5057f5299e6e99e6deafd17d2f959c70",
+      "FindingId": "P-allo-alternation-family:b49448ffd9b5c4be2dfca63273c00242ced1cc38c1cd791edfaa22f5c9b4f7eb",
       "BeforeNumerator": 2,
       "BeforeDenominator": 2,
       "AfterNumerator": 0,
       "AfterDenominator": 0,
-      "BeforeEvidenceDigest": "sha256:7c8c8be90cd5132d7c98e852898125c66d27ade3e741539f36de9f97ba0e8e0c",
-      "AfterEvidenceDigest": "sha256:ba930117ec5ccd4d5fb5ec720d3d73ef9e700102e19f85ec3af3990810358945",
+      "BeforeEvidenceDigest": "sha256:954309e6e146892e675ea029b6dc84685e8fac7edcaf68aa55df3b2d4e4cc13c",
+      "AfterEvidenceDigest": "sha256:69e4835d0d6fa41c956548f7b4a6109660f9e51199ddeb0e9ffa5d55827910d9",
       "Resolved": true,
       "Suppressed": null,
       "BindingOperationIds": [
-        "AaI4hQNVDq_kOWzrKyqSFg",
-        "AaI4hQNVJI_WhSjHeUw6UQ",
-        "AaI4hQNW_Iuuc-lWUMebOA",
-        "AaI4hQNWePZzTjT2zyxtMw",
-        "AaI4hQNWpRHmzhVNGlDsTw",
-        "AaI4hQNdUKTvPGos2o74ow",
-        "AaI4hQNdZOWE2t2U92TMBQ",
-        "AaI4hQNdcJ7GqLHfxG23Fg",
-        "AaI4hQNdiLZDiMbbWc0dhw"
+        "AaJCXax2101Vd3JUfGzreg",
+        "AaJCXax28Hjp-RsVgiEDvQ",
+        "AaJCXax29msRkfs1B69MTg",
+        "AaJCXax2AE-FVDPxWwEpYA",
+        "AaJCXax2KPUI1AlTWWeZhw",
+        "AaJCXax2RfHaEMyPEupzOA",
+        "AaJCXax2jxoSPpWQagixJQ",
+        "AaJCXax2r-kC2juQmmdvnA",
+        "AaJCXax2syAHKyKgBr3YTw"
       ],
       "BindingEffects": [
         {
-          "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+          "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
           "Field": "system/rnGenericRec/description",
           "Changes": [
             {
               "Ws": "0",
               "Before": null,
-              "After": "AaI4hQNVUVig2iParrdnFg"
+              "After": "AaJCXax2XO9GASHf08z6Lg"
             }
           ],
           "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNVJI_WhSjHeUw6UQ",
-            "AaI4hQNW_Iuuc-lWUMebOA",
-            "AaI4hQNWePZzTjT2zyxtMw",
-            "AaI4hQNdUKTvPGos2o74ow"
+            "AaJCXax2101Vd3JUfGzreg",
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2KPUI1AlTWWeZhw",
+            "AaJCXax2jxoSPpWQagixJQ",
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+          "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
           "Field": "system/rnGenericRec/motifJudgmentData",
           "Changes": [
             {
               "Ws": "text",
               "Before": null,
-              "After": "{\u0022actor\u0022:{\u0022id\u0022:null,\u0022kind\u0022:\u0022agent\u0022,\u0022name\u0022:null},\u0022body\u0022:{\u0022disposition\u0022:\u0022fix\u0022,\u0022evidenceContract\u0022:\u0022allo-alternation-family/v1\u0022,\u0022evidenceDigest\u0022:\u0022sha256:7c8c8be90cd5132d7c98e852898125c66d27ade3e741539f36de9f97ba0e8e0c\u0022,\u0022kind\u0022:\u0022parsimony-disposition\u0022,\u0022measureCaption\u0022:\u0022Listed shapes share a rule\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022question\u0022:null,\u0022subject\u0022:{\u0022kind\u0022:\u0022computed-group\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022members\u0022:[{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022ogySGSOmSwawOnBYOOfnVA\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022rCOWeGPzQPuiEkcEiRAwoA\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022uw_B0n7jRfKQryknbhFG8g\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022y320sufMR0CB9HwaCsa8bQ\u0022,\u0022owningEntryId\u0022:null}],\u0022role\u0022:\u0022alternation-family\u0022},\u0022subjectCaption\u0022:\u0022allomorphs in the alternation family: ra, ta, ta, ra\u0022},\u0022contentHash\u0022:\u0022sha256:1d8a48d7591a3a44ff23075a503801fe81373e0435ef538789d73aa212f18528\u0022,\u0022extensions\u0022:null,\u0022format\u0022:\u0022motif-human-judgment\u0022,\u0022judgedAtUtc\u0022:null,\u0022judgmentId\u0022:\u0022AaI4hQNIXpMt0UNhF_JJ5Q\u0022,\u0022projectId\u0022:\u0022CW8cI3pVRrOJ2moadg4aSw\u0022,\u0022readableFormat\u0022:\u0022en-v1\u0022,\u0022replaces\u0022:[],\u0022resolvesConflict\u0022:false,\u0022revisionId\u0022:\u0022AaI4hQM5QwguhBWnKxdqdA\u0022,\u0022source\u0022:{\u0022proposalId\u0022:\u0022AaI4hQB9IWn5ihkorjuq5w\u0022,\u0022reportId\u0022:\u0022report/AaI4hP6lOpG69R6gCLzldA\u0022},\u0022version\u0022:1}"
+              "After": "{\u0022actor\u0022:{\u0022id\u0022:null,\u0022kind\u0022:\u0022agent\u0022,\u0022name\u0022:null},\u0022body\u0022:{\u0022disposition\u0022:\u0022fix\u0022,\u0022evidenceContract\u0022:\u0022allo-alternation-family/v1\u0022,\u0022evidenceDigest\u0022:\u0022sha256:954309e6e146892e675ea029b6dc84685e8fac7edcaf68aa55df3b2d4e4cc13c\u0022,\u0022kind\u0022:\u0022parsimony-disposition\u0022,\u0022measureCaption\u0022:\u0022Listed shapes share a rule\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022question\u0022:null,\u0022subject\u0022:{\u0022kind\u0022:\u0022computed-group\u0022,\u0022measureId\u0022:\u0022P-allo-alternation-family\u0022,\u0022members\u0022:[{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022EQ5aVdodRiOwgD7zIpnhPg\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022cvVkhmeURNaHXTIVWa6Bqg\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022jjumHz4GRiqS6nv04xfwog\u0022,\u0022owningEntryId\u0022:null},{\u0022class\u0022:\u0022MoAffixAllomorph\u0022,\u0022id\u0022:\u0022sHZRAkQmSFCuC4Ibq99YPA\u0022,\u0022owningEntryId\u0022:null}],\u0022role\u0022:\u0022alternation-family\u0022},\u0022subjectCaption\u0022:\u0022allomorphs in the alternation family: ra, ta, ta, ra\u0022},\u0022contentHash\u0022:\u0022sha256:a64e2b38a506ebdf864cb70a5125ce606bd36c613bf91736a2b0ab1039e543f7\u0022,\u0022extensions\u0022:null,\u0022format\u0022:\u0022motif-human-judgment\u0022,\u0022judgedAtUtc\u0022:null,\u0022judgmentId\u0022:\u0022AaJCXax0GRX1q31OmPGmmQ\u0022,\u0022projectId\u0022:\u0022kit38z6fTCWCDnt6SkU1uQ\u0022,\u0022readableFormat\u0022:\u0022en-v1\u0022,\u0022replaces\u0022:[],\u0022resolvesConflict\u0022:false,\u0022revisionId\u0022:\u0022AaJCXax09RAGGcM_Hb6KNA\u0022,\u0022source\u0022:{\u0022proposalId\u0022:\u0022AaJCXauSva6U486rUjuhzg\u0022,\u0022reportId\u0022:\u0022report/AaJCXaraKIpigcXYSc7qqA\u0022},\u0022version\u0022:1}"
             }
           ],
           "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNVJI_WhSjHeUw6UQ",
-            "AaI4hQNW_Iuuc-lWUMebOA",
-            "AaI4hQNWePZzTjT2zyxtMw",
-            "AaI4hQNdUKTvPGos2o74ow"
+            "AaJCXax2101Vd3JUfGzreg",
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2KPUI1AlTWWeZhw",
+            "AaJCXax2jxoSPpWQagixJQ",
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+          "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
           "Field": "system/rnGenericRec/title",
           "Changes": [
             {
               "Ws": "text",
               "Before": null,
-              "After": "Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-JFSA-SVW7)"
+              "After": "Fix: allomorphs in the alternation family: ra, ta, ta, ra (MJ-G4MA-1T72)"
             },
             {
               "Ws": "ws",
@@ -2924,89 +3017,35 @@
             }
           ],
           "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNVJI_WhSjHeUw6UQ",
-            "AaI4hQNW_Iuuc-lWUMebOA",
-            "AaI4hQNWePZzTjT2zyxtMw",
-            "AaI4hQNdUKTvPGos2o74ow"
+            "AaJCXax2101Vd3JUfGzreg",
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2KPUI1AlTWWeZhw",
+            "AaJCXax2jxoSPpWQagixJQ",
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "AaI4hQM5QwguhBWnKxdqdA",
+          "CanonicalId": "AaJCXax09RAGGcM_Hb6KNA",
           "Field": "system/rnGenericRec/type",
           "Changes": [
             {
               "Ws": "ref",
               "Before": null,
-              "After": "DKml1xFiRve_89G33xrCIQ"
+              "After": "uRl5-D8BRQG6xYwJv-nkNw"
             }
           ],
           "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNVJI_WhSjHeUw6UQ",
-            "AaI4hQNW_Iuuc-lWUMebOA",
-            "AaI4hQNWePZzTjT2zyxtMw",
-            "AaI4hQNdUKTvPGos2o74ow"
+            "AaJCXax2101Vd3JUfGzreg",
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2KPUI1AlTWWeZhw",
+            "AaJCXax2jxoSPpWQagixJQ",
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "AaI4hQNVUVig2iParrdnFg",
-          "Field": "system/stText/paragraphs",
-          "Changes": [
-            {
-              "Ws": "1",
-              "Before": null,
-              "After": "AaI4hQNdVU9oM2DcruKEng"
-            }
-          ],
-          "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNWpRHmzhVNGlDsTw",
-            "AaI4hQNdZOWE2t2U92TMBQ"
-          ],
-          "Composer": "unknown"
-        },
-        {
-          "CanonicalId": "AaI4hQNVUVig2iParrdnFg",
-          "Field": "system/stText/paragraphs",
-          "Changes": [
-            {
-              "Ws": "0",
-              "Before": null,
-              "After": "AaI4hQNWd4XW7enqwLBvfg"
-            }
-          ],
-          "OperationIds": [
-            "AaI4hQNVDq_kOWzrKyqSFg",
-            "AaI4hQNWpRHmzhVNGlDsTw"
-          ],
-          "Composer": "unknown"
-        },
-        {
-          "CanonicalId": "AaI4hQNWd4XW7enqwLBvfg",
-          "Field": "analysis/stTxtPara/contents",
-          "Changes": [
-            {
-              "Ws": "text",
-              "Before": null,
-              "After": "Fix \u201Callomorphs in the alternation family: ra, ta, ta, ra\u201D for \u201CListed shapes share a rule\u201D."
-            },
-            {
-              "Ws": "ws",
-              "Before": null,
-              "After": "en"
-            }
-          ],
-          "OperationIds": [
-            "AaI4hQNWpRHmzhVNGlDsTw",
-            "AaI4hQNdiLZDiMbbWc0dhw"
-          ],
-          "Composer": "unknown"
-        },
-        {
-          "CanonicalId": "AaI4hQNdVU9oM2DcruKEng",
+          "CanonicalId": "AaJCXax2DyFLyTeMPL32-A",
           "Field": "analysis/stTxtPara/contents",
           "Changes": [
             {
@@ -3021,23 +3060,77 @@
             }
           ],
           "OperationIds": [
-            "AaI4hQNdZOWE2t2U92TMBQ",
-            "AaI4hQNdcJ7GqLHfxG23Fg"
+            "AaJCXax28Hjp-RsVgiEDvQ",
+            "AaJCXax2RfHaEMyPEupzOA"
           ],
           "Composer": "unknown"
         },
         {
-          "CanonicalId": "o9BJYx6-S_SCq0xzzfSWIQ",
+          "CanonicalId": "AaJCXax2XO9GASHf08z6Lg",
+          "Field": "system/stText/paragraphs",
+          "Changes": [
+            {
+              "Ws": "1",
+              "Before": null,
+              "After": "AaJCXax2DyFLyTeMPL32-A"
+            }
+          ],
+          "OperationIds": [
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2RfHaEMyPEupzOA",
+            "AaJCXax2r-kC2juQmmdvnA"
+          ],
+          "Composer": "unknown"
+        },
+        {
+          "CanonicalId": "AaJCXax2XO9GASHf08z6Lg",
+          "Field": "system/stText/paragraphs",
+          "Changes": [
+            {
+              "Ws": "0",
+              "Before": null,
+              "After": "AaJCXax2w38y_YyAleF2uQ"
+            }
+          ],
+          "OperationIds": [
+            "AaJCXax2AE-FVDPxWwEpYA",
+            "AaJCXax2r-kC2juQmmdvnA"
+          ],
+          "Composer": "unknown"
+        },
+        {
+          "CanonicalId": "AaJCXax2w38y_YyAleF2uQ",
+          "Field": "analysis/stTxtPara/contents",
+          "Changes": [
+            {
+              "Ws": "text",
+              "Before": null,
+              "After": "Fix \u201Callomorphs in the alternation family: ra, ta, ta, ra\u201D for \u201CListed shapes share a rule\u201D."
+            },
+            {
+              "Ws": "ws",
+              "Before": null,
+              "After": "en"
+            }
+          ],
+          "OperationIds": [
+            "AaJCXax29msRkfs1B69MTg",
+            "AaJCXax2r-kC2juQmmdvnA"
+          ],
+          "Composer": "unknown"
+        },
+        {
+          "CanonicalId": "eD18LCgMQxCpdZKyZFLyBw",
           "Field": "system/rnResearchNbk/records",
           "Changes": [
             {
               "Ws": "ref",
               "Before": null,
-              "After": "AaI4hQM5QwguhBWnKxdqdA"
+              "After": "AaJCXax09RAGGcM_Hb6KNA"
             }
           ],
           "OperationIds": [
-            "AaI4hQNVJI_WhSjHeUw6UQ"
+            "AaJCXax2syAHKyKgBr3YTw"
           ],
           "Composer": "unknown"
         }

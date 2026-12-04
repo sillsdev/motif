@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "compose-detach-environment",
+  "slug": "compose-detach-environment",
+  "title": "Detach an environment",
+  "description": "Takes one phonological environment off every stem or affix allomorph that holds it (PhoneEnv or Position) in one Draft, lists each holder in the Dry Run, and with deleteEnvironment also deletes the environment. It refuses, staging nothing, when a holder is of a kind it cannot edit. Motif stages a Draft for a person to review and Apply.",
+  "usage": [
+    "Usage: motif compose-detach-environment --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/compose-detach-environment/"
+}

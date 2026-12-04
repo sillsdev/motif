@@ -135,7 +135,7 @@ public static class GrammarReadProjectionBuilder
     {
         var facts = ReadPhonologicalRule(rule, detailed: true);
         return new GrammarPhonologicalRuleRead(Id(rule), Text(cache, rule.Name), position, rule.ClassName, rule.Disabled,
-            facts["rightHandSideCount"]?.GetValue<int>(), facts["intent"]?.DeepClone());
+            facts["rightHandSideCount"]?.GetValue<int>(), facts["intent"]?.DeepClone(), PhonologicalRuleNotation.Render(rule));
     }
 
     private static GrammarPhonemeRead ReadPhoneme(LcmCache cache, IPhPhoneme phoneme) => new(

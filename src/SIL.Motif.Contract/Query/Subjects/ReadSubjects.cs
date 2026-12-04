@@ -87,7 +87,7 @@ public static class ReadSubjects
         Text("label", "The object's name."),
         Text("abbreviation", "The object's abbreviation."),
         Text("parent", "The name of the owning category, class or feature value that holds it."),
-        Text("notation", "An environment's string form."),
+        Text("notation", "An environment's string form, or a phonological rule written as input → output / left _ right with every right-hand side."),
         Text("whole-word", "true for an environment that anchors a word boundary on both sides of the target."),
         Count("members", "How many members a natural class lists."),
         Count("uses", "How many objects refer to it."),

@@ -12468,6 +12468,81 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
+                    "compose-detach-environment"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-detach-environment.",
+                  "properties": {
+                    "environment": {
+                      "type": "string",
+                      "description": "Id of the environment to take off its holders."
+                    },
+                    "expectedText": {
+                      "type": "string",
+                      "description": "The environment\u0027s current string, such as / _ [C], or its name."
+                    },
+                    "deleteEnvironment": {
+                      "type": "boolean",
+                      "description": "Also delete the environment once nothing holds it. Default false."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "environment",
+                    "expectedText"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
                     "compose-delete-natural-class"
                   ]
                 },

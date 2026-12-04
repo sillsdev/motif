@@ -27,7 +27,7 @@ motif query uses --at file:/tmp/Koro.fwdata --where "target-kind is environment 
 
 `--json` returns `at`, `subject`, `total`, `glossWs` (the analysis writing system, for `entries` and `senses`) and the page: `rows`, or `groups` with `--group`. JSON keys are the column names in camelCase (`morph-type` is `morphType`). `id` and the reference columns `entry` and `msa` carry canonical ids. `category`, `class` and `morphType` are the labels the project shows, `|`-joined when an entry has several; matching uses each value, and a class also matches by its abbreviation, id and ancestors. `+senses`, `+forms` and `+msas` add `senses[]`, `forms[]` and `msas[]` to each entry. Each form carries `id`, `form`, `kind` (lexeme, alternate or variant), `morphType`, `environments[]` (`{id, name}`), `classes[]` and `stemName`. `--select +guid` adds `guid` to each row and to every nested sense, form and analysis. In text output a nested list prints its count in the row and one indented line per item with all its columns.
 
-An answer stops at 8 KB. The header, `total` and any counts are never cut; rows fill the rest, then `truncated` names how many did not fit and `nextCursor` reads the next page. `--limit` is 25 by default and at most 200.
+An answer stops at 8 KB. The header, `total` and any counts are never cut; rows fill the rest, then `truncated` names how many did not fit and `nextCursor` reads the next page. A page that selects `+detail` holds fewer rows, because each row carries its whole grammar item; keep passing `nextCursor` until it is absent, and `--limit` only caps the page. `--limit` is 25 by default and at most 200.
 
 ## Where, group and having
 

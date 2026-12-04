@@ -70,6 +70,20 @@ public static class EditEnvironmentComposer
         ArgumentNullException.ThrowIfNull(intent);
         if (intent.Left is null && intent.Right is null)
             throw new InvalidOperationException($"{Empty}: name a left context, a right context or both.");
+        var (_, _, left, right, pattern) = Plan(cache, intent);
+        var builder = new SoundSystemAuthoring.Builder(mintId, "Authored by the EditEnvironment composer: the environment keeps its identity.");
+        builder.Add(PhEnvironmentStringRepresentationOperationKinds.Set, intent.Environment, new
+        {
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs), text = pattern,
+            left = AuthorEnvironmentComposer.ContextPayload(left), right = AuthorEnvironmentComposer.ContextPayload(right),
+        });
+        return builder.Operations;
+    }
+
+    // The stored string, the contexts of the new string and the new string, after every guard.
+    private static (IPhEnvironment Environment, string? Current, IReadOnlyList<EnvironmentContext> Left, IReadOnlyList<EnvironmentContext> Right, string Pattern) Plan(
+        LcmCache cache, EditEnvironmentIntent intent)
+    {
         var environment = Resolve(cache, intent.Environment);
         var current = environment.StringRepresentation?.Text;
         if (!string.Equals(Nfc(current), Nfc(intent.ExpectedText), StringComparison.Ordinal))
@@ -97,15 +111,9 @@ public static class EditEnvironmentComposer
         }
         if (string.Equals(Nfc(pattern), Nfc(current), StringComparison.Ordinal))
             throw new InvalidOperationException($"{Unchanged}: the environment already reads '{pattern}'.");
-
-        var builder = new SoundSystemAuthoring.Builder(mintId, "Authored by the EditEnvironment composer: the environment keeps its identity.");
-        builder.Add(PhEnvironmentStringRepresentationOperationKinds.Set, intent.Environment, new
-        {
-            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs), text = pattern,
-            left = AuthorEnvironmentComposer.ContextPayload(left), right = AuthorEnvironmentComposer.ContextPayload(right),
-        });
-        return builder.Operations;
+        return (environment, current, left, right, pattern);
     }
+
 
     /// <summary>Returns the allomorphs and rules that hold the environment, which keep their link through the edit.</summary>
     public static IReadOnlyList<ComposedRelatedObject> ReadAffectedUsers(LcmCache cache, EditEnvironmentIntent intent)
@@ -113,8 +121,16 @@ public static class EditEnvironmentComposer
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
         var environment = Resolve(cache, intent.Environment);
+        // Each user carries the environment text before and after.
+        string change;
+        try
+        {
+            var (_, current, _, _, pattern) = Plan(cache, intent);
+            change = $" (environment '{current?.Trim()}' becomes '{pattern}')";
+        }
+        catch (InvalidOperationException) { change = $" (environment '{environment.StringRepresentation?.Text?.Trim()}')"; }
         return UnusedObjects.Referrers(environment)
-            .Select(user => new ComposedRelatedObject(user.ClassName, SoundSystemAuthoring.Id(user).Value, UnusedObjects.Describe(user)))
+            .Select(user => new ComposedRelatedObject(user.ClassName, SoundSystemAuthoring.Id(user).Value, UnusedObjects.Describe(user) + change))
             .ToArray();
     }
 

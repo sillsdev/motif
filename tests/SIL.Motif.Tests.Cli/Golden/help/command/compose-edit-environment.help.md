@@ -12,7 +12,7 @@ The intent has `environment`, `expectedText` and at least one of `left` and `rig
 
 A kept side is read back from the stored string and must render exactly as it is stored. If it does not (optional groups, a phoneme with several spellings, a morpheme boundary), give both sides. Give both sides to repair an environment whose string no longer parses.
 
-The Dry Run lists the allomorphs and rules that hold the environment. The edit is one operation, so one Proposal carries it atomically.
+The edit works the same when the environment has users, however many: the object is edited, not replaced, so no allomorph is re-attached. The Dry Run lists every holder as kind, id and name, each with the environment's text before and after. The edit is one operation, so one Proposal carries it atomically.
 
 Refusal messages begin with a stable name:
 
