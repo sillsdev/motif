@@ -124,13 +124,20 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ? new SectionCount("parser-work", wordWorkRows is null ? null : work!.RequiredCases.Count + (ruleWorkRows?.Count ?? 0), "rows",
                 wordWorkRows is null ? null : work!.RequiredCases.Count + (ruleWorkRows?.Count ?? 0)) : section).ToArray() };
         if (dryRun is not null) summary = summary with { Effects = new EffectsSummary(dryRun.Value.Count, true) };
+        var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled);
+        if (waiverError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
+        var goldWaivers = parsedWaivers
+            .ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
         var limitations = facts.Limitations.Select(code => new Limitation(code,
             code == "negative-context-unavailable" ? ["negative-controls"] :
             code == "expectation-identity-unavailable" ? ["wordforms", "controls"] :
             code == ReviewCaseClassifier.ReadingIdentityUnavailable ? ["wordforms"] : [], code, [])).ToList();
-        if (named.HoldIdentityUnavailable)
+        // An undecided hold is not waivable; the limitation names its words and what clears it.
+        var undecided = named.HoldUndecidedWords;
+        if (undecided.Count > 0)
             limitations.Add(new Limitation(TrialGateEvaluation.HoldIdentityUnavailable, ["wordforms"],
-                "Reading identity is unavailable for a possible new second reading on an attested word.", []));
+                "Reading identity is unavailable for a possible new second reading on " + undecided.Count + " attested word(s): " +
+                string.Join(", ", undecided) + ". Approve the added reading, then run a fresh Trial.", undecided));
         foreach (var code in facts.Findings?.Limitations.Where(code => code is not ("warnings-unavailable" or "parsimony-unavailable")) ?? [])
             limitations.Add(new Limitation(code, ["warnings", "parsimony"], code, []));
         if (inputs.OmittedSetIds.Count > 0)
@@ -175,10 +182,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             losses = losses with { NewlyLostReadings = losses.NewlyLostReadings.Concat(retirement.Rows)
                 .OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal)
                 .ThenBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
-        var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled);
-        if (waiverError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
-        var goldWaivers = parsedWaivers
-            .ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
         var unwaivedHeld = named.HeldWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
         var heldWaived = named.HeldWords.Where(word => goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
             .Select(word => word + "\t" + goldWaivers[word.Normalize(System.Text.NormalizationForm.FormC)]).ToArray();

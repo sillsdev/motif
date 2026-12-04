@@ -86,6 +86,7 @@ public sealed class TrialGateEvidenceTests
             new HashSet<string> { "set" });
         Assert.Empty(evidence.HeldWords);
         Assert.True(evidence.HoldIdentityUnavailable);
+        Assert.Equal(["w"], evidence.HoldUndecidedWords);
     }
 
     [Fact]
@@ -106,6 +107,7 @@ public sealed class TrialGateEvidenceTests
             new HashSet<string> { "set" });
         Assert.Empty(evidence.HeldWords);
         Assert.True(evidence.HoldIdentityUnavailable);
+        Assert.Equal(["w"], evidence.HoldUndecidedWords);
     }
 
     [Fact]
