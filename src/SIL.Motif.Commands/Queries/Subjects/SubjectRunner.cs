@@ -70,7 +70,7 @@ public static class SubjectRunner
         stamp(header);
         if (subject.Name is "entries" or "senses" && cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem is { } analysis)
             header["glossWs"] = analysis.Id;
-        if (SubjectValueCheck.Warnings(cache, query.Where, query.FoldCase) is { Count: > 0 } warnings)
+        if (SubjectValueCheck.Warnings(cache, subject.Name, query.Where, query.FoldCase) is { Count: > 0 } warnings)
             header["warnings"] = new JsonArray([.. warnings.Select(warning => (JsonNode)warning)]);
         if (output is null) return CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header));
         return WriteOut(plan.Value, result.Value!, output, header);
