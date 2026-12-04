@@ -117,6 +117,22 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ATitleEditAppliesAndTheChangedTitleIsReadBackFromTheProject()
+    {
+        var path = ProjectWithGdrs();
+        var markdown = Markdown(path, "GDR-2").Replace("title-2", "title-2 revised", StringComparison.Ordinal);
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.Equal(["title"], staged.Value!.Fields);
+
+        var applied = Apply(path);
+        Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+
+        Assert.Equal("title-2 revised", Show(path, "GDR-2").Record.Title);
+    }
+
+    [Fact]
     public void AnEditAppliesWithThePendingChangesAndIsReadBackFromTheProject()
     {
         var path = ProjectWithGdrs();

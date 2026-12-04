@@ -126,6 +126,23 @@ public sealed class WordListFileTests : IDisposable
         Assert.Equal(0, stream.MetadataReads);
     }
 
+    [Fact]
+    public void AnEmptyExpectationFileIsTheEmptySetAndAnEmptyWordListIsStillRefused()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"motif-expect-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(path, "\n  \n");
+        try
+        {
+            var expectation = WordListFile.ResolveExpectation(path);
+            Assert.True(expectation.Succeeded);
+            Assert.Empty(expectation.Value!);
+            Assert.Equal("assess.words-file-empty", WordListFile.Resolve(null, path).Refusal!.Code);
+            Assert.Equal("assess.words-file-unreadable",
+                WordListFile.ResolveExpectation(path + ".missing").Refusal!.Code);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Theory]
     [InlineData("ambiguous", "assess.words-ambiguous", true, "either")]
     [InlineData("empty", "assess.words-file-empty", true, "one word")]

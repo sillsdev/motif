@@ -1279,7 +1279,7 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-loss needs --wait: the gate is read when the Trial completes.", asJson);
-                var expectedList = WordListFile.Resolve(null, expectLossPath);
+                var expectedList = WordListFile.ResolveExpectation(expectLossPath);
                 if (!expectedList.Succeeded)
                 {
                     result = RenderCommand(expectedList);
@@ -1303,7 +1303,7 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-capped needs --wait: the gate is read when the Trial completes.", asJson);
-                var cappedList = WordListFile.Resolve(null, expectCappedPath);
+                var cappedList = WordListFile.ResolveExpectation(expectCappedPath);
                 if (!cappedList.Succeeded)
                 {
                     result = RenderCommand(cappedList);
@@ -1316,7 +1316,7 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-gain needs --wait: the targets are reported when the Trial completes.", asJson);
-                var gainList = WordListFile.Resolve(null, expectGainPath);
+                var gainList = WordListFile.ResolveExpectation(expectGainPath);
                 if (!gainList.Succeeded)
                 {
                     result = RenderCommand(gainList);

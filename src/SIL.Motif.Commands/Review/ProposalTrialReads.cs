@@ -78,7 +78,6 @@ public static class ProposalTrialReads
         {
             if (!File.Exists(request.ExpectLoss)) return Refuse(Invalid("--expect-loss names a file that exists."));
             declared = File.ReadAllLines(request.ExpectLoss).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
-            if (declared.Count == 0) return Refuse(Invalid("--expect-loss names a file with at least one word."));
         }
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
             new TrialReviewCommands(database, parserPath).ProduceAsync(new ReviewProduceRequest(ProjectWorkspaceKey.Compute(project),
