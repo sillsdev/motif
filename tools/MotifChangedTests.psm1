@@ -559,7 +559,7 @@ function Select-MotifChangedTests {
 
 <#
   .SYNOPSIS
-  Fails before a long map build when this machine cannot create symbolic links, which New-MotifMapRunDirectory needs.
+  Fails before a long map build when this machine cannot create symbolic links, which New-MotifMapRunDirectory needs for the files it does not copy.
 #>
 function Assert-MotifSymlinkSupport {
     [CmdletBinding()]
@@ -579,6 +579,64 @@ function Assert-MotifSymlinkSupport {
 
 <#
   .SYNOPSIS
+  Hard-links Path to Target so both names are one file; copies when the file system refuses.
+#>
+function New-MotifHardLink {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][string] $Target)
+    try { [void] (New-Item -ItemType HardLink -Path $Path -Target $Target -ErrorAction Stop) }
+    catch {
+        Write-Warning "Could not hard-link $Path ($($_.Exception.Message)); copying, so a child process's hits in it are not attributed."
+        Copy-Item -LiteralPath $Target -Destination $Path
+    }
+}
+
+<#
+  .SYNOPSIS
+  Starts the Worker and the CLI from a map run folder so a broken layout fails in seconds with a clear message.
+
+  .DESCRIPTION
+  The Worker has no --help (an unknown argument would start a real runner), so it is started the way the tests start it,
+  against a throwaway root and owner namespace with a one-second idle timeout; it must exit 0 having printed a line.
+  The CLI runs `motif --version`. Throws naming the folder, the command and the child's stderr.
+#>
+function Test-MotifMapRunDirectory {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $Root, [int] $TimeoutSeconds = 60)
+    $suffix = if ($IsWindows -or $env:OS -eq 'Windows_NT') { '.exe' } else { '' }
+    $scratch = Join-Path ([IO.Path]::GetTempPath()) "motif-map-smoke-$([guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Path $scratch | Out-Null
+    try {
+        $checks = @(
+            @{ Exe = "SIL.Motif.Worker$suffix"; Arguments = @('--root', $scratch, '--namespace', "map-smoke-$([guid]::NewGuid().ToString('N'))", '--no-parser', '--idle-ms', '1000') },
+            @{ Exe = "motif$suffix"; Arguments = @('--version') })
+        foreach ($check in $checks) {
+            $exe = Join-Path $Root $check.Exe
+            if (-not (Test-Path -LiteralPath $exe)) { throw "Map run folder $Root is broken: $($check.Exe) is missing." }
+            $info = [Diagnostics.ProcessStartInfo]::new($exe)
+            foreach ($argument in $check.Arguments) { $info.ArgumentList.Add($argument) }
+            $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true; $info.RedirectStandardInput = $true
+            $info.UseShellExecute = $false
+            $process = [Diagnostics.Process]::Start($info)
+            try {
+                $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
+                if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+                    $process.Kill($true)
+                    throw "Map run folder $Root is broken: '$($check.Exe) $($check.Arguments -join ' ')' did not exit within $TimeoutSeconds s."
+                }
+                $process.WaitForExit()
+                if ($process.ExitCode -ne 0 -or -not $stdout.Result.Trim()) {
+                    throw "Map run folder $Root is broken: '$($check.Exe) $($check.Arguments -join ' ')' exited $($process.ExitCode) and printed [$($stdout.Result.Trim())] with stderr [$($stderr.Result.Trim())]. The tests start these as child processes, so every one would fail; see New-MotifMapRunDirectory."
+                }
+            }
+            finally { $process.Dispose() }
+        }
+    }
+    finally { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+<#
+  .SYNOPSIS
   A private copy of the test output for one map-build process, and the path of its test assembly.
 
   .DESCRIPTION
@@ -586,9 +644,13 @@ function Assert-MotifSymlinkSupport {
   corrupt each other's images. Each process gets its own `tests` folder holding real copies of those assemblies and
   of the JSON files that name them (the host resolves dependencies beside a real copy of deps.json, not a link),
   and symlinks to everything else. Beside it sit the product files the tests start as child processes: the apphosts
-  and JSON are real copies, so the host finds the dependencies beside them, and the Motif assemblies are links to the
-  instrumented copies, so a child's hits reach the same hit file as the test process's. The folder sits two levels
-  under the repository root, as bin/<Configuration> does, because tests find the repository from it.
+  and JSON are real copies, so the host finds the dependencies beside them, and the Motif assemblies are hard links to
+  the instrumented copies (never symbolic links: the host resolves a linked assembly to its real path and takes that
+  folder, which has no runtimeconfig.json, for the application folder, so every child died at once), so a child loads
+  the same bytes, and its hits reach the same hit file as the test process's. Where a hard link cannot be made (another
+  volume) the file is copied, which keeps the child running but not its coverage; Test-MotifMapRunDirectory checks the
+  result. The folder sits two levels under the repository root, as bin/<Configuration> does, because tests find the
+  repository from it.
 #>
 function New-MotifMapRunDirectory {
     [CmdletBinding()]
@@ -614,7 +676,7 @@ function New-MotifMapRunDirectory {
         if (-not $item.PSIsContainer -and $item.Name -match $instrumented) {
             $copy = Join-Path $testsOut $item.Name
             if (-not (Test-Path -LiteralPath $copy)) { Copy-Item -LiteralPath $item.FullName -Destination $copy }
-            [void] (New-Item -ItemType SymbolicLink -Path $target -Target $copy)
+            New-MotifHardLink -Path $target -Target $copy
         }
         elseif (-not $item.PSIsContainer -and ($item.Extension -in @('.json', '.exe') -or $item.Name -match '^(motif|SIL\.Motif\.\w+)$')) { Copy-Item -LiteralPath $item.FullName -Destination $target }
         else { [void] (New-Item -ItemType SymbolicLink -Path $target -Target $item.FullName) }
@@ -741,4 +803,4 @@ function Write-MotifChangedSelection {
         $Selection.Classes.Count, $Plan.Seconds, $Plan.EstimatedSeconds, $Plan.Projects.Count)
 }
 
-Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Merge-MotifCoverageMap, Merge-MotifCoverageMapFiles, Get-MotifTestProjectNames, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory
+Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Test-MotifMapRunDirectory, Merge-MotifCoverageMap, Merge-MotifCoverageMapFiles, Get-MotifTestProjectNames, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory

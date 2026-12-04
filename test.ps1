@@ -712,6 +712,7 @@ $jobs = foreach ($run in $testRuns) {
     if ($BuildMap) {
         $runAssembly = New-MotifMapRunDirectory -ProductDirectory (Join-Path $repoRoot "bin/$Configuration") `
             -Destination (Join-Path $repoRoot 'bin') -Label $run.Label -Assembly $run.Assembly
+        Test-MotifMapRunDirectory -Root (Split-Path -Parent $runAssembly | Split-Path -Parent)
         $runSettings = New-MotifMapRunSettings -Template $coverageSettings -Project $run.Project `
             -TestProjects @($testProjects.Name) -OutputPath (Join-Path $resultsRoot "$($run.Label).runsettings")
     }
