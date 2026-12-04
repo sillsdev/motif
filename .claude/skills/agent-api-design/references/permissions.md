@@ -3,7 +3,7 @@
 Every command has one `AgentClass` (`src/SIL.Motif.Commands/Catalog/CommandDescriptor.cs`), chosen by what its
 effect is, not by who usually runs it. **Who is calling** ([ADR 0009](../../../../docs/adr/0009-assistants-reach-motif-through-one-agent-api.md) D1,
 2026-12-04): an agent is MCP, `MOTIF_AUTONOMOUS`, or `--autonomous`; the CLI by default is a person. `MOTIF_AGENT` and
-`MOTIF_LANE` only name the creator. Claude Desktop is registered as MCP only; Claude Code uses MCP and asks the person
+`MOTIF_LANE` grant or withhold no permission. Claude Desktop is registered as MCP only; Claude Code uses MCP and asks the person
 before using the CLI (`guide:agents/start-here`).
 
 There are two buckets:

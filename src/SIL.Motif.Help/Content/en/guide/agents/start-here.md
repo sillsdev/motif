@@ -2,9 +2,9 @@
 
 ## Who is calling
 
-An agent uses Motif through its MCP tools. The `motif` command line is the person's tool: a CLI call counts as a person, and acting through it carries that person's authority. Claude Code asks the person before it uses the CLI, unless the developer has said "act on my behalf".
+A CLI call counts as a person; agents are told apart by MCP. Claude Code uses Motif through MCP and asks the person before it uses the CLI, unless the developer has said "act on my behalf". The CLI is the person's tool.
 
-A lane that passes `--autonomous` or sets `MOTIF_AUTONOMOUS=1` opts in to agent rules: it cannot approve, and the verbs only a person may run are refused. `MOTIF_AGENT` and `MOTIF_LANE` only name the creator of a Draft or Proposal; they change no permission.
+A lane that passes `--autonomous` or sets `MOTIF_AUTONOMOUS=1` opts in to agent rules: it cannot approve, and the verbs only a person may run are refused. `MOTIF_AGENT` and `MOTIF_LANE` grant or withhold no permission.
 
 The rest of this page shows the CLI, for a person and for an agent that has been given leave to use it.
 

@@ -42,18 +42,12 @@ Which tools a profile offers is separate (D11).
 Who is calling is decided by the route, not by guesswork (owner, 2026-12-04):
 
 1. A Motif CLI call counts as a person. An agent is told apart by MCP.
-2. `--autonomous` and `MOTIF_AUTONOMOUS` stay as an opt-in. A lane that passes either is held to agent rules: no
-   approvals, and people-only verbs are refused. `MOTIF_AGENT` and `MOTIF_LANE` only name the creator of a Draft or
-   Proposal; they grant and withhold nothing. `CallerIdentity.IsAgent` is unchanged: MCP, or the CLI with `--autonomous`.
-3. Claude Desktop registers Motif as MCP only. Motif writes no CLI or shell permission for it and its Help page
-   documents none.
-4. Claude Code is told to use Motif through MCP and to ask the person before using the CLI, unless the developer has
-   said "act on my behalf". The CLI is the person's tool, and acting through it carries the person's authority. The
-   text lives once, in the Help page `guide:agents/start-here`; the MCP server instructions, the Connect an assistant
-   page and the `motif-workflow` skill point to it.
-
-Considered and dropped: treating `MOTIF_AGENT` or `MOTIF_LANE` as proof of an agent. They are labels a caller sets
-for itself, so they cannot hold anyone to agent rules; only the explicit opt-in or the MCP route does.
+2. `--autonomous` and `MOTIF_AUTONOMOUS` stay unchanged as an opt-in. A lane that passes them is held to agent
+   rules: no approvals, people-only verbs refused. `MOTIF_AGENT` and `MOTIF_LANE` grant or withhold no permission.
+   `CallerIdentity.IsAgent` is unchanged.
+3. Claude Desktop registers Motif as MCP only.
+4. Claude Code gets guidance: use Motif through MCP, and ask the person before using the CLI, unless the developer has
+   said "act on my behalf". The full text is the Help page `guide:agents/start-here`.
 
 The agent API consists of Released catalog commands whose agent class is not HumanOnly.
 Developer commands and HumanOnly effects do not become tools; the Autonomous surface stays CLI-only. CLI verbs and MCP tools render one definition

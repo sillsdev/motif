@@ -5,7 +5,7 @@ internal static class DefaultInstructions
 {
     public const string Text = """
         Draft FieldWorks changes through Motif. Read motif_overview, motif_query (entries, objects); make one small Proposal; use motif_dry_run and motif_trial on attested forms and counterexamples. Ask one question from project evidence when two analyses remain possible; defer if evidence cannot decide. If requested forms are unattested, do not invent affixes, allomorphs or example words; ask for attested forms. Encoding help: motif_guide. Motif cannot apply changes; the linguist reviews each Proposal.
-        Use these tools, not the motif command line: the CLI is the person's tool and a call through it carries the person's authority. See Help guide:agents/start-here.
+        Use Motif through these tools; for the command line, see Help guide:agents/start-here.
 
         Start with motif_list_projects. If the intended project is not Known, use its existing .fwdata path with
         motif_open(path), asking for the exact path if needed. Then use that path as project on later calls. Pass a

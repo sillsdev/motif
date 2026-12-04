@@ -76,19 +76,20 @@ public sealed class AgentPluginSkillTests
         var connect = File.ReadAllText(Path.Combine(help, "ai-assistants.md"));
         var workflow = File.ReadAllText(Path.Combine(repository, "plugin", "skills", "motif-workflow", "SKILL.md"));
 
-        Assert.Contains("a CLI call counts as a person", startHere, StringComparison.Ordinal);
+        Assert.Contains("A CLI call counts as a person", startHere, StringComparison.Ordinal);
         Assert.Contains("act on my behalf", startHere, StringComparison.Ordinal);
         Assert.Contains("`--autonomous`", startHere, StringComparison.Ordinal);
-        Assert.Contains("`MOTIF_AGENT` and `MOTIF_LANE` only name the creator", startHere, StringComparison.Ordinal);
+        Assert.Contains("`MOTIF_AGENT` and `MOTIF_LANE` grant or withhold no permission", startHere, StringComparison.Ordinal);
         Assert.DoesNotContain("act on my behalf", connect, StringComparison.Ordinal);
         Assert.Contains("guide:agents/start-here", connect, StringComparison.Ordinal);
         Assert.Contains("through the MCP only", connect, StringComparison.Ordinal);
         Assert.DoesNotContain("MOTIF_AUTONOMOUS", connect, StringComparison.Ordinal);
         Assert.Contains("agents/start-here", workflow, StringComparison.Ordinal);
-        Assert.Contains("act on my behalf", workflow, StringComparison.Ordinal);
+        Assert.Contains("`agents/start-here`", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("act on my behalf", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("act on my behalf", DefaultInstructions.Text, StringComparison.Ordinal);
         Assert.Contains("guide:agents/start-here", DefaultInstructions.Text, StringComparison.Ordinal);
-        Assert.Contains("not the motif command line", DefaultInstructions.Text, StringComparison.Ordinal);
-    }
+            }
 
     [Fact]
     public void EverySkillLinkStaysInsideItsOwnFolder()
