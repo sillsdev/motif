@@ -908,7 +908,8 @@ public static class MotifSchema
             C("DryRunPublished", "INTEGER", true, defaultValue: "0"),
             C("FailureCategory", "TEXT", true, defaultValue: "'none'"), C("NotBeforeUtc", "TEXT"), C("ArchivedUtc", "TEXT"),
             C("OwnerId", "TEXT"), C("ClaimToken", "TEXT"), C("LeaseUntilUtc", "TEXT"), C("HeartbeatUtc", "TEXT"),
-            C("QueueOrder", "REAL", true, defaultValue: "CAST((julianday('now') - 2440587.5) * 86400000.0 AS REAL)")],
+            C("QueueOrder", "REAL", true, defaultValue: "CAST((julianday('now') - 2440587.5) * 86400000.0 AS REAL)"),
+            C("TrialProposalId", "TEXT"), C("TrialSample", "TEXT")],
         "JobPayloads" =>
         [C("JobId", "TEXT", false, 1), C("InputJson", "TEXT", true), C("DryRunJson", "TEXT")],
         "Baselines" =>
@@ -1535,7 +1536,9 @@ public static class MotifSchema
             ClaimToken TEXT NULL,
             LeaseUntilUtc TEXT NULL,
             HeartbeatUtc TEXT NULL,
-            QueueOrder REAL NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000.0 AS REAL))
+            QueueOrder REAL NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000.0 AS REAL)),
+            TrialProposalId TEXT NULL,
+            TrialSample TEXT NULL
         );
         CREATE UNIQUE INDEX IX_Jobs_Lineage_Attempt ON Jobs(LineageId, Attempt);
         CREATE INDEX IX_Jobs_Status_Updated ON Jobs(Status, UpdatedUtc);

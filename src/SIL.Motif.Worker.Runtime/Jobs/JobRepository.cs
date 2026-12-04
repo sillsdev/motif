@@ -360,8 +360,8 @@ public sealed class JobRepository
 
     /// <summary>
     /// Lists every Trial job of one project, oldest first, with the two facts a Trial read selects by: the Proposal the
-    /// Trial measured and its sample kind. SQLite extracts both from the stored input one row at a time, so no
-    /// input or Dry Run text, which for a large Proposal is hundreds of megabytes a row, reaches managed memory.
+    /// Trial measured and its sample kind. Both are columns of the job row, so no input or Dry Run text, which for a
+    /// large Proposal is hundreds of megabytes a row, is read.
     /// </summary>
     public IReadOnlyList<TrialJobListing> ListTrialListings(string projectKey)
     {
@@ -378,15 +378,11 @@ public sealed class JobRepository
         return listings;
     }
 
-    /// <summary>The select of <see cref="ListTrialListings"/>; it names the input only inside a JSON function.</summary>
+    /// <summary>The select of <see cref="ListTrialListings"/>; it names no payload and no JSON function.</summary>
     internal const string TrialListingSql =
         "SELECT JobId, ProjectKey, Kind, Status, CreatedUtc, UpdatedUtc, DryRunPublished, " +
-        "ResultJson IS NOT NULL, DryRunPublished, " +
-        "CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.proposalJson') = 'text' " +
-        "AND json_valid(json_extract(p.InputJson, '$.proposalJson')) " +
-        "THEN json_extract(json_extract(p.InputJson, '$.proposalJson'), '$.proposalId') END, " +
-        "CASE WHEN json_valid(p.InputJson) THEN json_extract(p.InputJson, '$.sample') END " +
-        "FROM Jobs JOIN JobPayloads p USING (JobId) WHERE ProjectKey = $project AND Kind = $kind ORDER BY CreatedUtc;";
+        "ResultJson IS NOT NULL, DryRunPublished, TrialProposalId, TrialSample " +
+        "FROM Jobs WHERE ProjectKey = $project AND Kind = $kind ORDER BY CreatedUtc;";
 
     private static JobHeader ReadHeader(SqliteDataReader reader) => new(reader.GetString(0), reader.GetString(1),
         reader.GetString(2), JobStatusJson.Parse(reader.GetString(3)), reader.GetString(4), reader.GetString(5),
@@ -1039,13 +1035,42 @@ public sealed class JobRepository
             INSERT INTO Jobs
                 (JobId, ProjectKey, Kind, Status, Attempt, LineageId, ResultJson, ProgressJson,
                  CancellationRequested, CreatedUtc, UpdatedUtc, Version, DryRunPublished, FailureCategory,
-                 NotBeforeUtc, ArchivedUtc)
+                 NotBeforeUtc, ArchivedUtc, TrialProposalId, TrialSample)
             VALUES ($id, $project, $kind, $status, $attempt, $lineage, $result, $progress,
-                    $cancel, $created, $updated, $version, $published, $failure, $notBefore, $archived);
+                    $cancel, $created, $updated, $version, $published, $failure, $notBefore, $archived,
+                    $trialProposal, $trialSample);
             INSERT INTO JobPayloads (JobId, InputJson, DryRunJson) VALUES ($id, $input, $dryrun);
             """;
         AddParameters(command, record);
+        var (trialProposal, trialSample) = TrialFacts(record);
+        command.Parameters.AddWithValue("$trialProposal", (object?)trialProposal ?? DBNull.Value);
+        command.Parameters.AddWithValue("$trialSample", (object?)trialSample ?? DBNull.Value);
         command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// The two facts a Trial read selects by, taken from the input once when the job is stored so that listing or
+    /// evicting Trial jobs never has to look inside their inputs: the Proposal the Trial measures and its sample kind.
+    /// Both are null for any other kind of job and for an input that does not carry them.
+    /// </summary>
+    internal static (string? ProposalId, string? Sample) TrialFacts(JobRecord record)
+    {
+        if (record.Kind != TrialJobHandler.TrialKind) return (null, null);
+        try
+        {
+            using var input = JsonDocument.Parse(record.InputJson);
+            if (input.RootElement.ValueKind != JsonValueKind.Object) return (null, null);
+            var sample = input.RootElement.TryGetProperty("sample", out var kind) && kind.ValueKind == JsonValueKind.String
+                ? kind.GetString() : null;
+            if (!input.RootElement.TryGetProperty("proposalJson", out var text) || text.ValueKind != JsonValueKind.String)
+                return (null, sample);
+            using var proposal = JsonDocument.Parse(text.GetString()!);
+            var id = proposal.RootElement.ValueKind == JsonValueKind.Object &&
+                proposal.RootElement.TryGetProperty("proposalId", out var proposalId) && proposalId.ValueKind == JsonValueKind.String
+                    ? proposalId.GetString() : null;
+            return (id, sample);
+        }
+        catch (JsonException) { return (null, null); }
     }
 
     private static void UpdateTransition(SqliteConnection connection, SqliteTransaction transaction, JobRecord record)

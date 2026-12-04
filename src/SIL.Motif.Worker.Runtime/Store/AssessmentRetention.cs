@@ -265,9 +265,7 @@ internal static class AssessmentRetention
     private static string TrialJobsThatHold(IEnumerable<string> superseded) => $"""
         FROM Jobs j WHERE j.Kind = 'trial' AND j.JobId NOT IN ({string.Join(",", superseded.Select(id => $"'{id.Replace("'", "''")}'").Append("''"))})
             AND (j.Status IN {ActiveJobStatuses} OR NOT EXISTS (
-            SELECT 1 FROM Proposals p WHERE p.Status IN {ClosedStatuses} AND json_valid({JobRepository.InputJsonOf("j.JobId")})
-                AND json_valid(json_extract({JobRepository.InputJsonOf("j.JobId")}, '$.proposalJson'))
-                AND p.ProposalId = json_extract(json_extract({JobRepository.InputJsonOf("j.JobId")}, '$.proposalJson'), '$.proposalId')))
+            SELECT 1 FROM Proposals p WHERE p.Status IN {ClosedStatuses} AND p.ProposalId = j.TrialProposalId))
         """;
 
     private const string ActiveJobStatuses = "('queued', 'running', 'waiting-for-baseline', 'waiting-for-project-host')";

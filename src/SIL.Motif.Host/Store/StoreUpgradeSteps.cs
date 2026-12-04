@@ -189,7 +189,7 @@ internal static class StoreUpgradeSteps
             Authored: [], Derived: [], Changes: []),
         new(88, "Answers about words the FieldWorks project does not hold are authored and are carried; the table is new and an older store holds none.",
             Authored: ["CorpusWordOpinions"], Derived: [], Changes: []),
-        new(89, "A job's input and Dry Run text move to the new JobPayloads table. Jobs are derived and are dropped, so a Trial, once rerun, is stored in the new shape.",
+        new(89, "A job's input and Dry Run text move to the new JobPayloads table, and a Trial job records its Proposal and sample kind in two new Jobs columns. Jobs are derived and are dropped, so a Trial, once rerun, is stored in the new shape.",
             Authored: [], Derived: ["JobPayloads"], Changes: []),
     ];
 

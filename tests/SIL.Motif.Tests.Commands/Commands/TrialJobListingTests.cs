@@ -26,19 +26,30 @@ public sealed class TrialJobListingTests : IDisposable
     public TrialJobListingTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void TheListingQueryNamesNoPayloadColumnOutsideAJsonFunction()
+    public void TheListingQueryNamesNoPayloadColumnAndNoJsonFunction()
     {
         var sql = JobRepository.TrialListingSql;
-        var select = sql[..sql.IndexOf(" FROM ", StringComparison.Ordinal)];
 
-        // Every mention of the input sits inside a json_ function.
-        foreach (Match mention in Regex.Matches(select, "InputJson"))
-            Assert.Matches(@"json_(valid|type|extract)\(p\.$", select[..mention.Index].TrimEnd());
-        Assert.DoesNotContain("ProgressJson", select);
-        // The Dry Run and result may only be tested for presence.
-        foreach (var column in new[] { "DryRunJson", "ResultJson" })
-            foreach (Match mention in Regex.Matches(select, column))
-                Assert.StartsWith(column + " IS NOT NULL", select[mention.Index..]);
+        Assert.DoesNotContain("InputJson", sql);
+        Assert.DoesNotContain("JobPayloads", sql);
+        Assert.DoesNotContain("ProgressJson", sql);
+        Assert.DoesNotContain("DryRunJson", sql);
+        Assert.DoesNotContain("json_", sql);
+    }
+
+    [Theory]
+    [InlineData("trial", "{\"proposalJson\":\"{\\\"proposalId\\\":\\\"p1\\\"}\",\"sample\":\"working-set\"}", "p1", "working-set")]
+    [InlineData("trial", "{\"proposalJson\":\"{\\\"proposalId\\\":\\\"p1\\\"}\"}", "p1", null)]
+    [InlineData("trial", "{\"proposalJson\":\"not json\"}", null, null)]
+    [InlineData("trial", "{\"proposalJson\":{\"proposalId\":\"p1\"}}", null, null)]
+    [InlineData("trial", "[]", null, null)]
+    [InlineData("dry-run", "{\"proposalJson\":\"{\\\"proposalId\\\":\\\"p1\\\"}\"}", null, null)]
+    public void ATrialJobStoresItsProposalAndSampleOnTheRowAndNoOtherJobDoes(string kind, string input, string? proposal, string? sample)
+    {
+        var record = new SIL.Motif.Contract.Jobs.JobRecord("job", "project", kind, SIL.Motif.Contract.Jobs.JobStatus.Queued, 1, input,
+            null, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z");
+
+        Assert.Equal((proposal, sample), JobRepository.TrialFacts(record));
     }
 
     [Fact]
