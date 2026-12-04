@@ -14,6 +14,7 @@ MCP tools, for a worker that has no shell (arguments are the CLI flags in snake_
 | `motif query --corpus <c> pairs ...` | `motif_query_pairs` | full |
 | `motif hypothesis neighbours` / `report`, `motif list hypotheses` | `motif_hypothesis_neighbours` / `motif_hypothesis_report` / `motif_list_hypotheses` | full |
 | `motif forms transduce`, `motif activity --log <f>` | `motif_forms_transduce`, `motif_activity` (`log`) | full |
+| Switch a script project to a phonemic default writing system: `motif help writing-systems` has the whole route (add the writing system, `forms transduce`, `compose-merge-phoneme`, `compose-set-default-vernacular`, `compose-rewrite-environments`, `compose-retire-phoneme`) | `motif_set_default_vernacular`, `motif_transduce_forms` | default, full |
 
 A relative path in `write_words`, `out` or `batch` resolves against the working directory of the process that runs the command; over MCP that is the server's, so give absolute paths.
 

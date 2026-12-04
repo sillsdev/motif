@@ -8,7 +8,7 @@ using SIL.LCModel.Core.KernelInterfaces;
 namespace SIL.Motif.Runner.Composers;
 
 /// <summary>
-/// Refuses to make a writing system the default when the parser would then fail to build its inventory from it: a phoneme
+/// Stops a writing system from becoming the default when the parser would then fail to build its inventory from it: a phoneme
 /// with no code there that something other than an environment string uses, a phoneme with no code in any writing system,
 /// or two phonemes (or a phoneme and a boundary marker) whose codes are equal after NFD. Each offender is listed with
 /// the verb that fixes it. A phoneme whose only users are environment strings is allowed through, because

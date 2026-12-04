@@ -14,21 +14,56 @@ A script whose letters stand for a consonant and a vowel together (Tamil, Devana
 
 ## Move a script project to a phonemic default
 
-This takes two Drafts, because `forms transduce` plans against the project as it is now, so a person must apply the new writing system first.
+This is the one route page for the whole switch. It takes two Drafts, because `forms transduce` plans against the project as it is now, so the new writing system must be applied first. Examples use Tamil (`ta`) and a phonemic Latin writing system (`ta-Latn`). Every step names what it checks and the refusal to expect. The other pages ([add a writing system](cmd:compose-add-vernacular-writing-system), [fill forms by converting](cmd:forms-transduce), [merge a phoneme](cmd:compose-merge-phoneme), [set the default](cmd:compose-set-default-vernacular), [rewrite environments](cmd:compose-rewrite-environments), [retire a phoneme](cmd:compose-retire-phoneme)) keep each verb's own detail.
 
-1. Draft 1 adds the writing system; a person applies it.
+### Draft 1: add the writing system
+
+1. Stage and finalize the add. It checks that the tag is a language tag. It adds `ta-Latn` at the end of the list and changes no form and no default.
    ```sh
    motif new --project language.fwdata --draft add-latin --label "Add the Latin writing system"
    motif compose-add-vernacular-writing-system --project language.fwdata --draft add-latin --intent '{"ws":"ta-Latn","name":"Tamil (phonemic)"}'
    motif proposal rationale <proposalId> --project language.fwdata --text "Adds ta-Latn so the grammar can be written in a phonemic script"
    motif finalize --project language.fwdata --draft add-latin
    motif dry-run --project language.fwdata <proposalId> --wait
-   # a person runs: motif apply --proposal <proposalId> --project language.fwdata
    ```
-2. Draft 2 fills and switches, and a person applies it after the Trial.
+2. A person applies it, with no `--force` and no Trial: a Draft that only adds writing systems changes nothing the parser reads, so Apply needs no Correctness Assessment. It still needs the bound Dry Run above (`apply.dry-run-missing` otherwise).
+   ```sh
+   motif apply --proposal <proposalId> --project language.fwdata
+   ```
+   Capture a fresh Baseline after the Apply (`motif baseline capture --project language.fwdata`) so the next Dry Run reads the project with `ta-Latn`.
+
+### Draft 2: fill, fix the codes, switch, rewrite, retire
+
+3. Open the Draft.
    ```sh
    motif new --project language.fwdata --draft to-latin --label "Make ta-Latn the default"
-   motif forms transduce --project language.fwdata --from ta --to ta-Latn --converter Tamil-Latin --write --draft to-latin
    ```
-   Then rewrite the phoneme codes the converter got wrong (`compose-edit-phoneme`), stage `compose-set-default-vernacular` for `ta-Latn`, and last stage `compose-rewrite-environments` in the same Draft (`--intent '{"from":"ta","to":"ta-Latn"}'`), which needs `ta-Latn` already default and refuses any environment it cannot rewrite without guessing. The set-default step warns, with counts by kind, of any phoneme code, lexeme form, allomorph or wordform that still has no `ta-Latn` form, and about how many environments still look spelled in the old script, because the parser then fails on them; the environment count is what the rewrite step then rewrites, and it counts the same environments by the same segmentation. Write the Rationale, finalize, run `dry-run` and `trial`, then hand the Proposal to a person to apply.
-
+4. Fill the forms by converting. Read the counts first without `--write`. A script whose letters carry an inherent vowel needs your own ICU rules (`--converter-rules <file>`; print the shipped Tamil pair with `motif forms transduce --print-example tamil-words` and `tamil-codes`), and `--kinds` lets the phoneme codes take their own rules in a second pass. It checks that `ta-Latn` is a current vernacular writing system, that the converter compiles, and, for a wordform, that the result is not a form another wordform holds. Expect a form counted as failed and not staged: a converter result that is empty (the pulli) or a duplicate wordform.
+   ```sh
+   motif forms transduce --project language.fwdata --from ta --to ta-Latn --converter-rules tamil-words.rules --kinds lexeme,allomorph,wordform --write --draft to-latin
+   motif forms transduce --project language.fwdata --from ta --to ta-Latn --converter-rules tamil-codes.rules --kinds phoneme-code --write --draft to-latin
+   ```
+   Environments are one string each, so this step does not convert them; step 8 does.
+5. Merge the phonemes that now share a code. A Tamil vowel sign and its independent vowel both convert to the same bare vowel, so each pair is one phoneme with two codes. Put one `{"verb":"compose-merge-phoneme","intent":{"source":"<sign id>","target":"<vowel id>"}}` per pair in a file and stage them together. It checks that both phonemes are in the first phoneme set and that no spelling belongs to a third phoneme. Refusals begin `phoneme-merge-code-conflict`, `phoneme-merge-insert-twice` or `phoneme-merge-unsupported-use`. The Dry Run lists `newlyMetRules` and `uncheckedRules` to judge by hand. Fix a code the converter got wrong with `compose-edit-phoneme` instead.
+   ```sh
+   motif compose-batch --project language.fwdata --draft to-latin --file merges.json
+   ```
+6. Make `ta-Latn` the default. This is the preflight. It refuses, listing each offender with the verb that fixes it, when a phoneme has no `ta-Latn` code and a natural class, rule or affix process uses it (`set-default-phoneme-no-code`: give it a code with `compose-edit-phoneme` or merge it), or when two phonemes, or a phoneme and a boundary marker, have the same code after NFD (`set-default-code-collision`: `compose-merge-phoneme` if one sound, `compose-edit-phoneme` to respell). A phoneme with no `ta-Latn` code that only environment strings use is allowed, because step 7 removes the code from the environments and step 8 removes the phoneme. The reply also warns with counts by kind of lexeme forms, allomorphs and wordforms with no `ta-Latn` form, and how many environments still hold old-script text; the warning is not a refusal, and the environment count is what step 7 rewrites.
+   ```sh
+   motif compose-set-default-vernacular --project language.fwdata --draft to-latin --intent '{"ws":"ta-Latn"}'
+   ```
+7. Rewrite the environments, dropping a code that has no phonemic segment (the pulli). It needs `ta-Latn` already default, so it follows step 6 (`environment-rewrite-not-default` otherwise). It checks that every literal in every environment is a phoneme code, that each phoneme found has a `ta-Latn` code, that each dropped code belongs to a phoneme in `ta`, and that dropping leaves no side empty. One refusal stops the whole Draft: `environment-rewrite-refused` gives the count and the first three, and `--json` lists every environment with its reason in `detail.environments[]`; `environment-drop-unknown-code` and "dropping leaves an empty context" name the code or environment.
+   ```sh
+   motif compose-rewrite-environments --project language.fwdata --draft to-latin --intent '{"from":"ta","to":"ta-Latn","drop":["்"]}'
+   ```
+8. Retire the phoneme that has no `ta-Latn` code (the pulli). It checks that no environment, natural class, rule or affix process uses it, so it follows step 7. Refusal `phoneme-retire-in-use` lists each user (kind, id, text); repoint or remove each, or merge the phoneme with `compose-merge-phoneme`.
+   PLACEHOLDER (coordinator to replace on merge of branch `fix/tamil-w2-env-pulli`): the step that retires a phoneme while rules, a natural class and rule contexts still use it, and that rewrites environments a vowel sign or the pulli alone made unreadable. Until it lands the retire is refused for such a phoneme; the set-default reply names every user by kind and id.
+   ```sh
+   motif compose-retire-phoneme --project language.fwdata --draft to-latin --intent '{"phoneme":"<pulli id>"}'
+   ```
+9. Write the Rationale, finalize, and read the Dry Run (`motif dry-run --project language.fwdata <proposalId> --wait`) and Trial (`motif trial ... --wait`). Compare the parse of the same words before and after by wordform; the converted words are different strings, so compare the counts of words that parse, not their text.
+10. A person applies the Proposal. Apply needs a Correctness Assessment from the Trial, or `--force` for a reason a person accepts; without one it refuses with `apply.not-ready` naming what is missing.
+    ```sh
+    motif apply --proposal <proposalId> --project language.fwdata
+    ```
+11. Capture a fresh Baseline and run the check: `motif baseline capture --project language.fwdata`, then `motif grammar check --project language.fwdata`. The parser reads only `ta-Latn` now, so a phoneme, class or rule it could not build from it shows in the check.

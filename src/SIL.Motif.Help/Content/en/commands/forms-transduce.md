@@ -14,9 +14,9 @@ FieldWorks converts once and stores the result (Bulk Edit, Transduce); the parse
 
 Without `--write` nothing is written: it prints filled, skipped and failed counts by kind of form, and the first conversions, so you can read them before staging. A form is skipped when the target already holds text (kept unless `--overwrite`) or already equals the result. It fails when the converter gives nothing for a source form, and, for a wordform, when the result is text that another wordform already holds or another write of the run gives (two wordforms may not share a form; merge them in FieldWorks first). A failed form is not staged. A wordform with no stored `--to` form is one this fills. Examples are at most 20 of each outcome of each kind, and `--write` does not list every write either.
 
-`--write --draft <name>` stages the writes in that Draft (the full MCP profile has the same step as `motif_transduce_forms`). It does not change the FieldWorks project. Finish the Draft, inspect its Dry Run, and Trial; only a person can Apply. Then make the new writing system the default with `compose-set-default-vernacular`.
+`--write --draft <name>` stages the writes in that Draft (the full MCP profile has the same step as `motif_transduce_forms`). It does not change the FieldWorks project. Finish the Draft, inspect its Dry Run, and Trial; only a person can Apply. The steps before and after this one (merge, set the default, rewrite environments, retire) are in [writing systems](cmd:writing-systems).
 
-Environments are not converted here: in the same Draft, after the phoneme codes are filled and the default is switched, run `compose-rewrite-environments`. A phoneme code converted from a consonant with an inherent vowel (for example க gives `ka`) must be rewritten when the phoneme is the bare consonant.
+Environments are not converted here: in the same Draft, after the default is switched, run `compose-rewrite-environments`. A phoneme code converted from a consonant with an inherent vowel (for example க gives `ka`) must be rewritten when the phoneme is the bare consonant.
 
 ## Custom rules and kinds
 
