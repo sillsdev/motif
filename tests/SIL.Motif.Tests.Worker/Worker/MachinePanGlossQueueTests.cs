@@ -10,6 +10,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class MachinePanGlossQueueTests
 {
+    private const string ChildSmallLockVariable = "MOTIF_PAN_GLOSS_QUEUE_CHILD_SMALL_LOCK";
     private const string ChildSlotVariable = "MOTIF_PAN_GLOSS_QUEUE_CHILD_SLOT";
     private const string ChildReadyPathVariable = "MOTIF_PAN_GLOSS_QUEUE_CHILD_READY";
     private const string ChildReleasePathVariable = "MOTIF_PAN_GLOSS_QUEUE_CHILD_RELEASE";
@@ -110,6 +111,265 @@ public sealed class MachinePanGlossQueueTests
 
         Assert.Equal(1, peak);
         Assert.Equal(0, running);
+    }
+
+    [RequiresUnixFact]
+    public async Task RunAsync_SmallJobInAnotherQueueRunsWhileABatchHoldsEverySlot()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var batchUser = new MachinePanGlossQueue(slotNames);
+        using var smallUser = new MachinePanGlossQueue(slotNames);
+        var batchRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var batch = batchUser.RunAsync("batch", async (_, ct) =>
+        {
+            batchRunning.SetResult();
+            await releaseBatch.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            return 0;
+        }, CancellationToken.None);
+        await batchRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            var waited = Stopwatch.StartNew();
+            var small = await smallUser.RunAsync("small", (_, _) => Task.FromResult(7), CancellationToken.None,
+                jobClass: PanGlossJobClass.Small).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(7, small);
+            Assert.False(batch.IsCompleted);
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            releaseBatch.TrySetResult();
+            await batch.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+    }
+
+    [RequiresUnixFact]
+    public async Task RunAsync_SmallJobsRunOneAtATimeAcrossQueuesAndNeverBehindALaterBatchQueuedInTheSameQueue()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var queueA = new MachinePanGlossQueue(slotNames);
+        using var queueB = new MachinePanGlossQueue(slotNames);
+        var gate = new object();
+        var running = 0;
+        var peak = 0;
+        var firstRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var batchRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task<int> Small(MachinePanGlossQueue queue, string id, Func<Task>? hold) => queue.RunAsync(id, async (_, _) =>
+        {
+            lock (gate) peak = Math.Max(peak, ++running);
+            try { if (hold is not null) await hold(); }
+            finally { lock (gate) running--; }
+            return 1;
+        }, CancellationToken.None, jobClass: PanGlossJobClass.Small);
+
+        // A batch holds every slot and a second batch waits behind it in the same queue.
+        var batch = queueA.RunAsync("batch", async (_, ct) =>
+        {
+            batchRunning.SetResult();
+            await releaseBatch.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            return 0;
+        }, CancellationToken.None);
+        await batchRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var laterBatch = queueA.RunAsync("later-batch", (_, _) => Task.FromResult(0), CancellationToken.None);
+
+        var first = Small(queueB, "small-1", async () =>
+        {
+            firstRunning.SetResult();
+            await releaseFirst.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        });
+        await firstRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var second = Small(queueA, "small-2", null);
+        var third = Small(queueB, "small-3", null);
+        await Task.Delay(300);
+        Assert.False(second.IsCompleted);
+        Assert.False(third.IsCompleted);
+        Assert.False(laterBatch.IsCompleted);
+
+        releaseFirst.SetResult();
+        await Task.WhenAll(first, second, third).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(laterBatch.IsCompleted);
+        releaseBatch.SetResult();
+        await Task.WhenAll(batch, laterBatch).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(1, peak);
+    }
+
+    [RequiresUnixFact]
+    public async Task RunAsync_RecordsTheSlotWaitAndTheOverlapOfEachSmallRunInTheAdmissionLog()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var batchUser = new MachinePanGlossQueue(slotNames);
+        using var smallUser = new MachinePanGlossQueue(slotNames);
+        var batchRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var batch = batchUser.RunAsync("batch", async (_, ct) =>
+        {
+            batchRunning.SetResult();
+            await releaseBatch.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            return 0;
+        }, CancellationToken.None);
+        await batchRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        using var log = PanGlossSlotWait.Collect();
+        var firstRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = smallUser.RunAsync("small-1", async (_, _) =>
+        {
+            firstRunning.SetResult();
+            await Task.Delay(600);
+            return 1;
+        }, CancellationToken.None, jobClass: PanGlossJobClass.Small, words: 7);
+        await firstRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var second = smallUser.RunAsync("small-2", (_, _) => Task.FromResult(2), CancellationToken.None,
+            jobClass: PanGlossJobClass.Small, words: 3);
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10));
+        releaseBatch.SetResult();
+        await batch.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var entries = log.Entries.Where(entry => entry.JobClass == PanGlossJobClass.Small).ToDictionary(e => e.JobId);
+        Assert.Equal(7, entries["small-1"].Words);
+        Assert.True(entries["small-1"].Overlapped >= TimeSpan.FromMilliseconds(300), entries["small-1"].Overlapped.ToString());
+        Assert.True(entries["small-2"].Waited >= TimeSpan.FromMilliseconds(200), entries["small-2"].Waited.ToString());
+        Assert.Equal(3, entries["small-2"].Words);
+    }
+
+    [Fact]
+    public void JobClassFor_SendsRecordedLimitedWordSetsOfFiveHundredOrFewerAndSingleWordReadsToTheSmallLane()
+    {
+        string[] Words(int count) => Enumerable.Range(0, count).Select(i => "w" + i).ToArray();
+        var limit = TimeSpan.FromSeconds(1);
+
+        using (PanGlossSlotWait.Collect())
+        {
+            Assert.Equal(PanGlossJobClass.Small,
+                PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(500), limit)));
+            Assert.Equal(PanGlossJobClass.Batch,
+                PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(501), limit)));
+            Assert.Equal(PanGlossJobClass.Batch,
+                PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(5), null)));
+        }
+
+        Assert.Equal(PanGlossJobClass.Batch,
+            PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(5), limit)));
+        Assert.Equal(PanGlossJobClass.Small, PanGlossInvoker.JobClassFor(new PanGlossRequest.Trace("g.json", "w")));
+        Assert.Equal(PanGlossJobClass.Batch,
+            PanGlossInvoker.JobClassFor(new PanGlossRequest.Import("p.fwdata", "g.json")));
+        Assert.Equal(PanGlossJobClass.Batch,
+            PanGlossInvoker.JobClassFor(new PanGlossRequest.Screen("g.json", "w", "q", "r", "s")));
+        Assert.Equal(PanGlossJobClass.Batch,
+            PanGlossInvoker.JobClassFor(new PanGlossRequest.GenerateRequests("g.json", ["l"], "o")));
+        Assert.Equal(PanGlossJobClass.Batch,
+            PanGlossInvoker.JobClassFor(new PanGlossRequest.Facts("s.json", "{}")));
+        Assert.Equal(PanGlossJobClass.Small, PanGlossInvoker.JobClassForWords(500));
+        Assert.Equal(PanGlossJobClass.Batch, PanGlossInvoker.JobClassForWords(501));
+    }
+
+    [Fact]
+    public void Collect_OpensNoScopeWhenNoneExists()
+    {
+        Assert.Null(PanGlossSlotWait.CurrentLog);
+        using (var log = PanGlossSlotWait.Collect()) Assert.Same(log, PanGlossSlotWait.CurrentLog);
+        Assert.Null(PanGlossSlotWait.CurrentLog);
+    }
+
+    [RequiresUnixFact]
+    public async Task RunAsync_CancellingASmallJobWhileItWaitsForTheSmallLockLeavesTheLockToTheNextJob()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var queue = new MachinePanGlossQueue(slotNames);
+        var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = queue.RunAsync("small-1", async (_, _) =>
+        {
+            holding.SetResult();
+            await release.Task;
+            return 1;
+        }, CancellationToken.None, jobClass: PanGlossJobClass.Small);
+        await holding.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.SlotWaitStarted = id => { if (id == "small-2") waiting.TrySetResult(); };
+        using var cancel = new CancellationTokenSource();
+        var second = queue.RunAsync("small-2", (_, _) => Task.FromResult(2), cancel.Token,
+            jobClass: PanGlossJobClass.Small);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second.WaitAsync(TimeSpan.FromSeconds(10)));
+        release.SetResult();
+        await first.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(3, await queue.RunAsync("small-3", (_, _) => Task.FromResult(3), CancellationToken.None,
+            jobClass: PanGlossJobClass.Small).WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [RequiresUnixFact]
+    public async Task RunAsync_ASmallJobWhoseWorkThrowsReleasesTheSmallLock()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var queue = new MachinePanGlossQueue(slotNames);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => queue.RunAsync<int>("throws",
+            (_, _) => throw new InvalidOperationException("boom"), CancellationToken.None,
+            jobClass: PanGlossJobClass.Small).WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Equal(5, await queue.RunAsync("after", (_, _) => Task.FromResult(5), CancellationToken.None,
+            jobClass: PanGlossJobClass.Small).WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [RequiresUnixFact]
+    public async Task RunAsync_AcrossProcessesASmallJobWaitsForTheSmallLockAndTakesItWhenItsOwnerProcessDies()
+    {
+        if (Environment.GetEnvironmentVariable(ChildSmallLockVariable) is { Length: > 0 } childLockName)
+        {
+            using var owner = new WorkerMutexOwner(childLockName, machineWide: true);
+            Assert.True(owner.TryAcquire());
+            await File.WriteAllTextAsync(Environment.GetEnvironmentVariable(ChildReadyPathVariable)!, string.Empty);
+            await Task.Delay(TimeSpan.FromSeconds(60));
+            return;
+        }
+
+        var slotNames = UniqueSlotNames(2);
+        var scratch = Path.Combine(Path.GetTempPath(), "MotifPanGlossSmall-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scratch);
+        var readyFile = Path.Combine(scratch, "ready");
+        var projectPath = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Worker",
+            "SIL.Motif.Tests.Worker.csproj");
+        var childStart = DotnetTestProcess.CreateTestStartInfo(projectPath,
+            "FullyQualifiedName=SIL.Motif.Tests.Worker.MachinePanGlossQueueTests.RunAsync_AcrossProcessesASmallJobWaitsForTheSmallLockAndTakesItWhenItsOwnerProcessDies");
+        childStart.Environment[ChildSmallLockVariable] = MachinePanGlossQueue.SmallLaneName(slotNames);
+        childStart.Environment[ChildReadyPathVariable] = readyFile;
+
+        using var child = Process.Start(childStart)
+            ?? throw new InvalidOperationException("Could not start the child test process.");
+        _ = child.StandardOutput.ReadToEndAsync();
+        _ = child.StandardError.ReadToEndAsync();
+        try
+        {
+            await Wait.UntilAsync(() => File.Exists(readyFile), timeout: TimeSpan.FromSeconds(30));
+            using var queue = new MachinePanGlossQueue(slotNames);
+            var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            queue.SlotWaitStarted = _ => waiting.TrySetResult();
+            var small = queue.RunAsync("small", (_, _) => Task.FromResult(9), CancellationToken.None,
+                jobClass: PanGlossJobClass.Small);
+            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(small.IsCompleted);
+
+            // A batch is not held by the small lock.
+            Assert.Equal(4, await queue.RunAsync("batch", (_, _) => Task.FromResult(4), CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(10)));
+
+            child.Kill(entireProcessTree: true);
+            Assert.Equal(9, await small.WaitAsync(TimeSpan.FromSeconds(20)));
+        }
+        finally
+        {
+            if (!child.HasExited) child.Kill(entireProcessTree: true);
+            try { Directory.Delete(scratch, recursive: true); }
+            catch (IOException) { }
+        }
     }
 
     [RequiresUnixFact]

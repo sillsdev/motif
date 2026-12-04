@@ -13,6 +13,24 @@ public static class PanGlossSlotWait
     /// <summary>The caller's purpose and project, and the one deadline (a Stopwatch timestamp) for all its slot waits.</summary>
     internal sealed record Scope(string Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null);
 
+    private static readonly AsyncLocal<PanGlossAdmissionLog?> AmbientLog = new();
+
+    /// <summary>The log open in this async flow, or null when no caller records admissions.</summary>
+    internal static PanGlossAdmissionLog? CurrentLog => AmbientLog.Value;
+
+    /// <summary>
+    /// Collects one entry per PanGloss run queued from this async flow until the returned log is disposed: how long each
+    /// waited for a slot and how long it ran beside another job.
+    /// </summary>
+    public static PanGlossAdmissionLog Collect()
+    {
+        var log = new PanGlossAdmissionLog(AmbientLog.Value);
+        AmbientLog.Value = log;
+        return log;
+    }
+
+    internal static void Reinstate(PanGlossAdmissionLog? previous) => AmbientLog.Value = previous;
+
     internal static Scope? Current => Ambient.Value;
 
     /// <summary>

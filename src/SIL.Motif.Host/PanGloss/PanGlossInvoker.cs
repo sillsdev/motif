@@ -63,6 +63,25 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     /// <inheritdoc />
     public bool ExecutableMissing => _executable is null;
 
+    /// <summary>The most words a Batch may name and still queue in the small lane (the small working-set size).</summary>
+    internal const int SmallBatchWordLimit = 500;
+
+    /// <summary>Single-word reads and word-set batches up to <see cref="SmallBatchWordLimit"/> are small; the rest are batch work.</summary>
+    /// <remarks>
+    /// A word-set Batch is small only when its caller records admissions (so the overlap is never silent) and it has a
+    /// per-word limit (so the small lane is never held without bound).
+    /// </remarks>
+    internal static PanGlossJobClass JobClassForWords(int words) =>
+        words <= SmallBatchWordLimit ? PanGlossJobClass.Small : PanGlossJobClass.Batch;
+
+    internal static PanGlossJobClass JobClassFor(PanGlossRequest request) => request switch
+    {
+        PanGlossRequest.Batch { PerWordLimit: not null } batch when batch.Words.Count <= SmallBatchWordLimit &&
+            PanGlossSlotWait.CurrentLog is not null => PanGlossJobClass.Small,
+        PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Small,
+        _ => PanGlossJobClass.Batch,
+    };
+
     /// <inheritdoc />
     public async Task<PanGlossOutcome> RunAsync(
         PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
@@ -125,7 +144,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         return new PanGlossOutcome.Cancelled() { Containment = containment.Report };
                     }
                 },
-                cancellationToken, request.OnAdmissionWait).ConfigureAwait(false);
+                cancellationToken, request.OnAdmissionWait, JobClassFor(request),
+                (request as PanGlossRequest.Batch)?.Words.Count ?? 0).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

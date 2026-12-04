@@ -25,6 +25,19 @@ public sealed class TrialPhaseLogTests
     }
 
     [Fact]
+    public void ASummedPhaseKeepsEveryRunsNote()
+    {
+        var log = new TrialPhaseLog();
+        log.Add(TrialPhaseNames.ParserOverlap, 1, "small job=a words=3");
+        log.Add(TrialPhaseNames.ParserOverlap, 2, "small job=b words=9");
+
+        var phase = log.Snapshot().Single(item => item.Name == TrialPhaseNames.ParserOverlap);
+
+        Assert.Equal(3, phase.Seconds);
+        Assert.Equal("small job=a words=3; small job=b words=9", phase.Note);
+    }
+
+    [Fact]
     public void AReceiptWithoutPhasesStillReads()
     {
         var record = JsonSerializer.Deserialize<TrialRecord>("{}", SIL.Motif.Contract.MotifJson.CreateOptions());

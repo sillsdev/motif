@@ -606,7 +606,8 @@ public sealed class WarmPanGlossPool : IDisposable
                     return;
                 }
                 await pool._queue.RunAsync("warm-load:" + Path.GetFileName(GrammarPath),
-                    (_, token) => StartAndAwaitReadyAsync(token), timeout.Token).ConfigureAwait(false);
+                    (_, token) => StartAndAwaitReadyAsync(token), timeout.Token,
+                    jobClass: PanGlossJobClass.Small).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -766,7 +767,8 @@ public sealed class WarmPanGlossPool : IDisposable
         public Task<WarmMatchResult> MatchAsync(ServeMatchRequest request, CancellationToken cancellationToken) =>
             ExchangeAsync("warm-match", request.ToLine, ReadMatchReply,
                 (code, message) => new WarmMatchResult.Failed(code, message),
-                () => new WarmMatchResult.Cancelled(), cancellationToken, request.Timeout(pool._options.ParseTimeout));
+                () => new WarmMatchResult.Cancelled(), cancellationToken, request.Timeout(pool._options.ParseTimeout),
+                request.Words.Count);
 
         public Task<WarmEffectsResult> EffectsAsync(ServeEffectsRequest request, CancellationToken cancellationToken) =>
             ExchangeAsync("warm-effects", request.ToLine, ReadEffectsReply,
@@ -827,13 +829,15 @@ public sealed class WarmPanGlossPool : IDisposable
         // One request and its reply on the resident process, after queue admission and in order with the others.
         private async Task<T> ExchangeAsync<T>(string label, Func<string, string> requestLine,
             Func<JsonElement, TimeSpan, T> read, Func<string, string, T> failed, Func<T> cancelled,
-            CancellationToken cancellationToken, TimeSpan? timeout = null)
+            CancellationToken cancellationToken, TimeSpan? timeout = null, int words = 1)
         {
             await _requests.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 return await pool._queue.RunAsync(label,
-                    (_, token) => RequestAsync(requestLine, read, failed, cancelled, token, timeout ?? pool._options.ParseTimeout), cancellationToken)
+                    (_, token) => RequestAsync(requestLine, read, failed, cancelled, token, timeout ?? pool._options.ParseTimeout), cancellationToken,
+                    jobClass: PanGlossInvoker.JobClassForWords(words),
+                    words: words)
                     .ConfigureAwait(false);
             }
             finally

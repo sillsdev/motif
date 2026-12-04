@@ -27,8 +27,14 @@ A machine-readable --describe contract pins supported commands/flags and residen
 
 ### D2. Admission, cancellation and deadlines are part of execution
 
-Each invocation takes machine-wide queue admission; one job leases both machine slots, with half of
-Environment.ProcessorCount batch threads (minimum one). One user worker orders projects through the durable queue;
+Each invocation takes machine-wide queue admission; one Batch-class job leases both machine slots, with half of
+Environment.ProcessorCount batch threads (minimum one). A Small-class job (a word set of 500 or fewer that has a per-word limit and whose caller records
+its admissions, a trace, a why-not, or a warm-pool read of 500 words or fewer) queues apart and leases only a third lock, the small lane, so one small job runs in its
+own 50%-capped containment beside a running batch. Peak PanGloss CPU is therefore up to 100% during an overlap; the
+reason is small Trials and Applies waiting 15-45 minutes behind other lanes' batches. Batch evidence
+(Threads) is unchanged. The small lane adds no way to start PanGloss: a small run is still one admitted, contained
+invocation of the job that queued it, and only one runs at a time. A Trial's receipt records each run's slot wait and
+overlap seconds, with its class, job and word count in the note, as the parser-slot-wait and parser-overlap phases. One user worker orders projects through the durable queue;
 ordering across users is unspecified. A caller cannot bypass admission because a verb seems quick. Export a candidate's
 private interchange inputs, build fresh engines for Proposal Assessments, retain results/bounded logs rather than
 engines, and delete ephemeral exports on completion or startup recovery.
@@ -78,7 +84,7 @@ parser. Exact Windows limit-violation records remain a follow-up, not a claimed 
 ### D5. OS locks coordinate cooperating processes
 
 Windows preserves Global\MotifPanGlossSlot-0/-1 and byte-identical Local worker-owner names including SID; one run
-leases both slots. Unix uses stable /tmp files with nonblocking flock: machine slots mode 0666 across users, worker
+leases both slots, and a small job leases the one extra small-lane lock (the first slot's name plus -small). Unix uses stable /tmp files with nonblocking flock: machine slots mode 0666 across users, worker
 owner mode 0600 including effective uid. Advisory locks protect cooperating Motif processes, not arbitrary local
 programs that ignore them. Windows Global/Local prefixes confer no Unix cross-user guarantee.
 
