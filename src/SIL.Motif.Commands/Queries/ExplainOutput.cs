@@ -41,7 +41,7 @@ public static class ExplainOutput
     public static (JsonObject? Receipt, Refusal? Refusal) WriteFull(JsonObject document, string path, bool force)
     {
         var full = Path.GetFullPath(path);
-        var bytes = Encoding.UTF8.GetBytes(document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        var bytes = Encoding.UTF8.GetBytes(document.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n");
         try
         {
             if (File.Exists(full) && !force)

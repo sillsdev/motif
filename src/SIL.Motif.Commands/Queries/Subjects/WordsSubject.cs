@@ -106,7 +106,7 @@ internal static class WordsSubject
         if (output.Format == "tsv") text.Append(string.Join('\t', columns)).Append('\n');
         foreach (var row in rows)
         {
-            if (output.Format == "jsonl") text.Append(row.ToJsonString()).Append('\n');
+            if (output.Format == "jsonl") text.Append(SubjectRunner.RawJson(row)).Append('\n');
             else text.Append(string.Join('\t', columns.Select(column => SubjectRunner.Cell(row[column], output.Format == "words" ? ',' : ';')))).Append('\n');
         }
         var bytes = new UTF8Encoding(false).GetBytes(text.ToString());

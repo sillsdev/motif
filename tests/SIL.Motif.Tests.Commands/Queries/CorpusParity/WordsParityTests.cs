@@ -189,6 +189,24 @@ public sealed class WordsParityTests
         return differences;
     }
 
+    [Theory]
+    [InlineData("jsonl")]
+    [InlineData("tsv")]
+    [InlineData("words")]
+    public void OutWritesNonAsciiFormsAsWrittenNeverAsUnicodeEscapes(string format)
+    {
+        using var fixture = new CorpusParityFixture();
+        var corpus = Path.Combine(fixture.Folder, "tamil.tsv");
+        File.WriteAllText(corpus, "தமிழ்\t4\nkaon\t2\n", new System.Text.UTF8Encoding(false));
+        var path = Path.Combine(fixture.Folder, "rows." + format);
+        var request = Words(fixture, out_: path, format: format) with { In = "corpus:" + corpus };
+        var outcome = WordsSubject.Run(request, new SubjectOut(path, format, false), default, Engine(fixture));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var text = File.ReadAllText(path, System.Text.Encoding.UTF8);
+        Assert.Contains("தமிழ்", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\u", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WhereRefusesTheEngineSpellingsAndNamesTheWordsOnes()
     {
