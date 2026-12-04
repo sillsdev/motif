@@ -338,6 +338,82 @@ public sealed class JobRepository
         return records;
     }
 
+    /// <summary>
+    /// Lists every attempt of one kind recorded for one project, oldest first, as headers that carry no payload:
+    /// no input, result, progress or Dry Run text is read, so listing a project's many large jobs holds none of
+    /// them in memory. Read the one job you want with <see cref="Get"/>.
+    /// </summary>
+    public IReadOnlyList<JobHeader> ListHeadersByProjectAndKind(string projectKey, string kind)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT JobId, ProjectKey, Kind, Status, CreatedUtc, UpdatedUtc, DryRunPublished, " +
+            "ResultJson IS NOT NULL, DryRunJson IS NOT NULL FROM Jobs WHERE ProjectKey = $project AND Kind = $kind " +
+            "ORDER BY CreatedUtc;";
+        command.Parameters.AddWithValue("$project", projectKey);
+        command.Parameters.AddWithValue("$kind", kind);
+        using var reader = command.ExecuteReader();
+        var headers = new List<JobHeader>();
+        while (reader.Read()) headers.Add(ReadHeader(reader));
+        return headers;
+    }
+
+    /// <summary>
+    /// Lists every Trial job of one project, oldest first, with the two facts a Trial read selects by: the Proposal the
+    /// Trial measured and its sample kind. SQLite extracts both from the stored input one row at a time, so no
+    /// input or Dry Run text, which for a large Proposal is hundreds of megabytes a row, reaches managed memory.
+    /// </summary>
+    public IReadOnlyList<TrialJobListing> ListTrialListings(string projectKey)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = TrialListingSql;
+        command.Parameters.AddWithValue("$project", projectKey);
+        command.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
+        using var reader = command.ExecuteReader();
+        var listings = new List<TrialJobListing>();
+        while (reader.Read())
+            listings.Add(new TrialJobListing(ReadHeader(reader), reader.IsDBNull(9) ? null : reader.GetString(9),
+                reader.IsDBNull(10) ? null : reader.GetString(10)));
+        return listings;
+    }
+
+    /// <summary>The select of <see cref="ListTrialListings"/>; it names no payload column outside a JSON function.</summary>
+    internal const string TrialListingSql =
+        "SELECT JobId, ProjectKey, Kind, Status, CreatedUtc, UpdatedUtc, DryRunPublished, " +
+        "ResultJson IS NOT NULL, DryRunJson IS NOT NULL, " +
+        "CASE WHEN json_valid(InputJson) AND json_type(InputJson, '$.proposalJson') = 'text' " +
+        "AND json_valid(json_extract(InputJson, '$.proposalJson')) " +
+        "THEN json_extract(json_extract(InputJson, '$.proposalJson'), '$.proposalId') END, " +
+        "CASE WHEN json_valid(InputJson) THEN json_extract(InputJson, '$.sample') END " +
+        "FROM Jobs WHERE ProjectKey = $project AND Kind = $kind ORDER BY CreatedUtc;";
+
+    private static JobHeader ReadHeader(SqliteDataReader reader) => new(reader.GetString(0), reader.GetString(1),
+        reader.GetString(2), JobStatusJson.Parse(reader.GetString(3)), reader.GetString(4), reader.GetString(5),
+        ReadBoolean(reader, 6, "DryRunPublished"), reader.GetBoolean(7), reader.GetBoolean(8));
+
+    /// <summary>Reads one job's result document only, or null when the job has none or is not stored.</summary>
+    public string? GetResultJson(string jobId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ResultJson FROM Jobs WHERE JobId = $id;";
+        command.Parameters.AddWithValue("$id", jobId);
+        using var reader = command.ExecuteReader();
+        return reader.Read() && !reader.IsDBNull(0) ? reader.GetString(0) : null;
+    }
+
+    /// <summary>Reads one job without its Dry Run text, which a caller that reads only the input and result never needs.</summary>
+    public JobRecord? GetWithoutDryRun(string jobId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = SelectSql.Replace(" DryRunJson,", " NULL,") + " WHERE JobId = $id;";
+        command.Parameters.AddWithValue("$id", jobId);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? Read(reader, dryRunOmitted: true) : null;
+    }
+
     public IReadOnlyList<JobRecord> ListAttemptsReady(DateTimeOffset now)
     {
         using var connection = _database.OpenConnection();
@@ -1034,7 +1110,8 @@ public sealed class JobRepository
 
     private JobRecord GetRequired(string jobId) => Get(jobId) ?? throw new KeyNotFoundException($"Job '{jobId}' was not found.");
 
-    internal static JobRecord Read(SqliteDataReader reader)
+    // dryRunOmitted: the select left the Dry Run text out, so a published job reads with none and still validates.
+    internal static JobRecord Read(SqliteDataReader reader, bool dryRunOmitted = false)
     {
         try
         {
@@ -1060,8 +1137,8 @@ public sealed class JobRepository
             var claimToken = reader.IsDBNull(19) ? null : reader.GetString(19);
             var leaseUntil = reader.IsDBNull(20) ? null : reader.GetString(20);
             var heartbeat = reader.IsDBNull(21) ? null : reader.GetString(21);
-            ValidatePersisted(jobId, projectKey, kind, status, attempt, lineage, input, result, progress, dryRun,
-                cancellation, created, updated, version, published, failure, notBefore, archived);
+            ValidatePersisted(jobId, projectKey, kind, status, attempt, lineage, input, result, progress,
+                dryRunOmitted && published ? "{}" : dryRun, cancellation, created, updated, version, published, failure, notBefore, archived);
             return new JobRecord(jobId, projectKey, kind, status, attempt, input, result, created, updated,
                 progress, lineage, cancellation, version, published, dryRun, failure, notBefore, archived,
                 owner, claimToken, leaseUntil, heartbeat);

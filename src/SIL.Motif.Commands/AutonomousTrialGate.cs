@@ -49,7 +49,7 @@ internal static class AutonomousTrialGate
         baseline.ProjectIdentity == live.LangProject.Guid.ToString("D") &&
         baseline.SemanticSnapshotDigest == BaselineSemanticDigest.Compute(live);
 
-    private static string NotCurrentReason(JobRecord job, bool proposalEdited, Freshness freshness)
+    private static string NotCurrentReason(TrialJobListing job, bool proposalEdited, Freshness freshness)
     {
         var reasons = new List<string>();
         if (proposalEdited || freshness.Reasons.Contains("proposal-changed"))
@@ -164,7 +164,7 @@ internal static class AutonomousTrialGate
                 if (live is not null)
                 {
                     var baseline = available.Report.Pins.BaselineToken;
-                    var input = TrialJobInput.Parse(job.InputJson);
+                    var input = TrialJobInput.Parse(new JobRepository(database).GetWithoutDryRun(job.JobId)!.InputJson);
                     var captured = input.ReviewInputs is { } reference ? ReviewInputArtifacts.Read(database, reference) : null;
                     if (!LiveMatchesBaseline(live, baseline) ||
                         captured?.Baseline != baseline || captured.BaselineSidecarDigest is not { } measuredSidecars ||

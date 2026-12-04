@@ -328,17 +328,16 @@ public static class PendingChangesWorkflow
         ProjectStoreCommand.Run(projectPath, version, (database, project) =>
         {
             var canonical = CanonicalId.Parse(proposalId);
-            var refusal = CheckTrial(database, project, canonical, parserPath);
+            // One read of the Trial: its record is judged and its Dry Run, parsed while the record was built, is bound.
+            var read = Trials.GateTrialReadFor(database, project, proposalId, parserPath);
+            var refusal = CheckTrial(read?.Record);
             // A Guide-only or Notes-only Proposal needs no Trial; it applies the Dry Run already bound by dryrun.
             if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project, new ProposalRepository(database).Get(canonical))))
                 return CommandOutcome<string>.Success("exempt");
             if (refusal is not null) return CommandOutcome<string>.Refused(refusal);
-            var trial = Trials.GateTrialFor(database, project, proposalId, parserPath)!;
-            var job = new JobRepository(database).Get(trial.JobId);
-            if (job?.DryRunJson is null)
+            if (read?.DryRun is not { } dryRun)
                 return CommandOutcome<string>.Refused(TrialMissing());
-            var dryRun = JobCommands.ParsePublishedDryRun(job.DryRunJson);
-            if (dryRun.IntentDigest != trial.IntentDigest)
+            if (dryRun.IntentDigest != read.Record.IntentDigest)
                 return CommandOutcome<string>.Refused(TrialStale());
             new ProposalRepository(database).SetAnchor(canonical, JsonSerializer.Serialize(dryRun.Anchor));
             return CommandOutcome<string>.Success("bound");
@@ -351,9 +350,11 @@ public static class PendingChangesWorkflow
         catch (Exception exception) when (exception is not OperationCanceledException) { return false; }
     }
 
-    internal static Refusal? CheckTrial(MotifDatabase database, ProjectLocator project, CanonicalId canonical, string? parserPath)
+    internal static Refusal? CheckTrial(MotifDatabase database, ProjectLocator project, CanonicalId canonical, string? parserPath) =>
+        CheckTrial(Trials.GateTrialFor(database, project, canonical.Value, parserPath));
+
+    private static Refusal? CheckTrial(TrialRecord? trial)
     {
-        var trial = Trials.GateTrialFor(database, project, canonical.Value, parserPath);
         if (trial is null || trial.Status != JobStatus.Completed) return TrialMissing();
         if (Trials.WorkingSetRefusal(trial, "apply this Proposal") is { } workingSet) return workingSet;
         return trial.Freshness == TrialFreshness.Current ? null : TrialStale();

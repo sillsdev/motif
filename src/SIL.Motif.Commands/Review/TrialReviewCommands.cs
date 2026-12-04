@@ -167,7 +167,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (job is null) return CommandOutcome<TrialReviewResult>.Success(NoTrial(request.ProposalId));
         if (!JobStateMachine.IsTerminal(job.Status))
             return CommandOutcome<TrialReviewResult>.Success(new PendingTrialResult(request.ProposalId, job.JobId, job.Status.ToString(), null, []));
-        if (request.ExpectedLosses is { Count: > 0 } && TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(job.InputJson).Sample))
+        if (request.ExpectedLosses is { Count: > 0 } && TrialSampleKind.IsWorkingSet(job.Sample))
             return Refused(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
                 "The Trial " + job.JobId + " is a working-set Trial that measured only a chosen word list, so losses declared on it " +
                 "could not authorize Apply. Name the full-sample Trial with --job <id>.");
@@ -176,7 +176,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             var expectedSets = DeclaredWordSets.NormalizeDigest(expectedText);
             if (expectedSets is null)
                 return Invalid("expect-declared-sets takes a SHA-256 digest: 64 hex digits, with or without the sha256: prefix.");
-            var (gated, unreadable) = TrialCoverage.FrozenDeclaredSets(_database, job);
+            var (gated, unreadable) = TrialCoverage.FrozenDeclaredSets(_database,
+                new JobRepository(_database).Get(job.JobId) ?? throw new KeyNotFoundException("Job '" + job.JobId + "' was not found."));
             if (unreadable is not null)
                 return Refused(RefusalCodes.TrialDeclaredSetsMismatch, FailureReason.Refused,
                     "The Trial " + job.JobId + "'s frozen declared word sets cannot be read (" + unreadable + "), so they cannot be checked.");
@@ -378,7 +379,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         return sections;
     }
 
-    private JobRecord? SelectJob(string project, string proposal, string? id) =>
+    private TrialJobListing? SelectJob(string project, string proposal, string? id) =>
         Trials.SelectJob(_database, project, proposal, id);
 
     private (string Id, string Digest)? LatestReport(string project, string proposal, string job)
@@ -397,7 +398,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         return row.Read() ? (row.GetString(0), row.GetString(1)) : null;
     }
 
-    internal Freshness EvidenceFreshness(JobRecord job, string proposal, JobRecord? newest = null,
+    internal Freshness EvidenceFreshness(JobRecord job, string proposal, TrialJobListing? newest = null,
         Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null,
         Func<string, AssessmentRecord>? readBefore = null)
     {
@@ -412,7 +413,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             : Freshness(pins, newest, currentIntent, currentBaseline);
     }
 
-    private Freshness Freshness(ReportPins pins, JobRecord? newest = null,
+    private Freshness Freshness(ReportPins pins, TrialJobListing? newest = null,
         Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null)
     {
         var reasons = new List<string>();
@@ -422,7 +423,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             var pinned = SelectJob(pins.ProjectKey, pins.ProposalId, pins.TrialJobId);
             // A pin naming no Trial of this Proposal in this project is stale, not classified.
             if (pinned is null) reasons.Add("newer-trial");
-            newest = pinned is not null && !TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(pinned.InputJson).Sample)
+            newest = pinned is not null && !TrialSampleKind.IsWorkingSet(pinned.Sample)
                 ? Trials.SelectGateJob(_database, pins.ProjectKey, pins.ProposalId) ?? newest
                 : newest ?? SelectJob(pins.ProjectKey, pins.ProposalId, null);
         }

@@ -62,7 +62,8 @@ public static class ProposalParsimonyStatusCommand
     {
         var projectKey = ProjectWorkspaceKey.Compute(project);
         var hasSelection = new NamedSelectionRepository(database).GetParsimony() is not null;
-        var trial = Trials.SelectJob(database, projectKey, proposalId);
+        var trial = Trials.SelectJob(database, projectKey, proposalId) is { } listed
+            ? new JobRepository(database).GetWithoutDryRun(listed.JobId) : null;
         var job = ParsimonyAutoRun.LatestJob(database, projectKey, proposalId);
         var intentDigest = trial is null ? null : TryIntentDigest(trial);
 

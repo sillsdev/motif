@@ -54,8 +54,22 @@ public static class Trials
         ArgumentNullException.ThrowIfNull(project);
         var id = CanonicalId.Parse(proposalId);
         var context = CreateReadContext(database, project, parserPath);
+        return ReadStratified(context, id)?.Record;
+    }
+
+    /// <summary><see cref="LatestStratifiedFor"/> with the Dry Run its record was built from, parsed once.</summary>
+    internal static TrialRead? LatestStratifiedReadFor(MotifDatabase database, ProjectLocator project, string proposalId,
+        string? parserPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(project);
+        return ReadStratified(CreateReadContext(database, project, parserPath), CanonicalId.Parse(proposalId));
+    }
+
+    private static TrialRead? ReadStratified(TrialReadContext context, CanonicalId id)
+    {
         var selected = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true)
-            .FirstOrDefault(item => !TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(item.Job.InputJson).Sample));
+            .FirstOrDefault(item => !TrialSampleKind.IsWorkingSet(item.Listing.Sample));
         return selected is null ? null : ReadSelected(selected, context, includeWordResults: false);
     }
 
@@ -97,8 +111,8 @@ public static class Trials
             // A Proposal whose own content cannot be read has no standing; the Proposals listing reports it.
             try { _ = context.CurrentIntentDigest(group.Key); }
             catch (Exception exception) when (IsUnreadableStoredProposal(exception)) { continue; }
-            if (ReadSelected(group.First(), context, includeWordResults: false) is { } record)
-                latest[record.ProposalId] = record;
+            if (ReadSelected(group.First(), context, includeWordResults: false) is { } read)
+                latest[read.Record.ProposalId] = read.Record;
         }
         return latest;
     }
@@ -112,10 +126,12 @@ public static class Trials
         var id = CanonicalId.Parse(proposalId);
         var context = CreateReadContext(database, project, parserPath);
         var identified = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true).ToArray();
-        return identified.Select(item => ReadCandidate(item.Job)).OfType<TrialCandidate>()
-            .Select(candidate => TryBuildRecord(candidate, context, includeWordResults: false, identified[0].Job))
-            .Where(record => record is not null)
-            .Cast<TrialRecord>()
+        // Each Trial is read in full only as its record is built.
+        return identified.Select(item => ReadFull(context.Database, item.Listing.JobId)).OfType<JobRecord>()
+            .Select(ReadCandidate).OfType<TrialCandidate>()
+            .Select(candidate => TryBuildRecord(candidate, context, includeWordResults: false, identified[0].Listing))
+            .Where(read => read is not null)
+            .Select(read => read!.Record)
             .ToArray();
     }
 
@@ -130,8 +146,7 @@ public static class Trials
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
         var byAssessment = new Dictionary<string, DroppedGrammar>(StringComparer.Ordinal);
-        foreach (var candidate in ReadCandidates(OrderedJobs(database, ProjectWorkspaceKey.Compute(project)),
-            proposalId.Value))
+        foreach (var candidate in ReadCandidates(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
         {
             if (candidate.Job.Status != JobStatus.Completed) continue;
             TrialCompletion? completion;
@@ -157,8 +172,7 @@ public static class Trials
         CanonicalId proposalId)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var candidate in ReadCandidates(OrderedJobs(database, ProjectWorkspaceKey.Compute(project)),
-            proposalId.Value))
+        foreach (var candidate in ReadCandidates(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
         {
             if (!TrialSampleKind.IsWorkingSet(candidate.Input.Sample)) continue;
             try { ids.UnionWith(ReadCompletion(candidate.Job.ResultJson)?.AssessmentIds ?? []); }
@@ -183,8 +197,8 @@ public static class Trials
     /// <summary>Every Trial job that names this Proposal, running or not, so deleting the Proposal removes them.</summary>
     internal static IReadOnlyList<JobRecord> JobsFor(MotifDatabase database, ProjectLocator project,
         CanonicalId proposalId) =>
-        ReadCandidates(new JobRepository(database).ListByProjectAndKind(ProjectWorkspaceKey.Compute(project),
-            TrialJobHandler.TrialKind), proposalId.Value).Select(candidate => candidate.Job).ToArray();
+        IdentifyJobs(OrderedListings(database, ProjectWorkspaceKey.Compute(project)), proposalId.Value, requireIdentity: false)
+            .Select(item => ReadFull(database, item.Listing.JobId)).OfType<JobRecord>().ToArray();
 
     private static TrialRecord? ReadLatest(MotifDatabase database, ProjectLocator project, string proposalId,
         bool includeWordResults, string? parserPath)
@@ -194,17 +208,39 @@ public static class Trials
         var id = CanonicalId.Parse(proposalId);
         var context = CreateReadContext(database, project, parserPath);
         var newest = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true).FirstOrDefault();
-        return newest is null ? null : ReadSelected(newest, context, includeWordResults);
+        return newest is null ? null : ReadSelected(newest, context, includeWordResults)?.Record;
     }
 
-    private static TrialRecord? ReadSelected(IdentifiedTrial selected, TrialReadContext context, bool includeWordResults)
+    /// <summary>A Trial record with the Dry Run it was built from, parsed once, for a caller that needs both.</summary>
+    internal sealed record TrialRead(TrialRecord Record, SIL.Motif.Model.DryRun.DryRun? DryRun);
+
+    /// <summary>
+    /// <see cref="GateTrialFor"/> with the Trial's Dry Run, which the record builder already parsed, so Review and Apply
+    /// do not parse the stored Dry Run (hundreds of megabytes for a large Proposal) a second time.
+    /// </summary>
+    internal static TrialRead? GateTrialReadFor(MotifDatabase database, ProjectLocator project, string proposalId,
+        string? parserPath = null)
     {
-        var candidate = ReadCandidate(selected.Job);
-        var record = candidate is null ? null : TryBuildRecord(candidate, context, includeWordResults, selected.Job);
-        if (record is null)
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(project);
+        var id = CanonicalId.Parse(proposalId);
+        var context = CreateReadContext(database, project, parserPath);
+        if (ReadStratified(context, id) is { } stratified) return stratified;
+        var newest = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true).FirstOrDefault();
+        return newest is null ? null : ReadSelected(newest, context, includeWordResults: false);
+    }
+
+    private static JobRecord? ReadFull(MotifDatabase database, string jobId) => new JobRepository(database).Get(jobId);
+
+    private static TrialRead? ReadSelected(IdentifiedTrial selected, TrialReadContext context, bool includeWordResults)
+    {
+        var job = ReadFull(context.Database, selected.Listing.JobId);
+        var candidate = job is null ? null : ReadCandidate(job);
+        var read = candidate is null ? null : TryBuildRecord(candidate, context, includeWordResults, selected.Listing);
+        if (read is null)
             System.Diagnostics.Trace.TraceWarning("The newest Trial '{0}' of a Proposal could not be read; it reads as not tried.",
-                selected.Job.JobId);
-        return record;
+                selected.Listing.JobId);
+        return read;
     }
 
     private static TrialReadContext CreateReadContext(MotifDatabase database, ProjectLocator project, string? parserPath = null,
@@ -215,79 +251,93 @@ public static class Trials
         var proposals = new ProposalRepository(database);
         return new TrialReadContext(database,
             () => new BaselineRepository(database).GetCurrentEvidence(workspaceKey), proposals,
-            new AssessmentRepository(database), OrderedJobs(database, workspaceKey), parserPath, shared);
+            new AssessmentRepository(database), OrderedListings(database, workspaceKey), parserPath, shared);
     }
 
-    private static IReadOnlyList<JobRecord> OrderedJobs(MotifDatabase database, string projectKey) =>
-        NewestFirst(new JobRepository(database).ListByProjectAndKind(projectKey, TrialJobHandler.TrialKind));
+    // The listing selects no payload column.
+    private static IReadOnlyList<TrialJobListing> OrderedListings(MotifDatabase database, string projectKey) =>
+        NewestFirst(new JobRepository(database).ListTrialListings(projectKey));
+
+    private static IReadOnlyList<TrialJobListing> NewestFirst(IEnumerable<TrialJobListing> listings) =>
+        listings.OrderByDescending(item => DateTimeOffset.Parse(item.Header.CreatedUtc, CultureInfo.InvariantCulture))
+            .ThenByDescending(item => item.JobId, StringComparer.Ordinal).ToArray();
 
     /// <summary>Newest first by creation time; equal times order by job id, the greater id being newer.</summary>
     internal static IReadOnlyList<JobRecord> NewestFirst(IEnumerable<JobRecord> jobs) =>
         jobs.OrderByDescending(job => DateTimeOffset.Parse(job.CreatedUtc, CultureInfo.InvariantCulture))
             .ThenByDescending(job => job.JobId, StringComparer.Ordinal).ToArray();
 
-    internal static string ProposalOf(JobRecord job) =>
-        IdentifyJobs([job], proposalId: null, requireIdentity: true).Single().ProposalId.Value;
+    internal static string ProposalOf(JobRecord job) => ReadIdentity(job.InputJson).Value;
 
-    internal static JobRecord? SelectJob(MotifDatabase database, string projectKey, string proposalId, string? jobId = null) =>
-        IdentifyJobs(OrderedJobs(database, projectKey).Where(job => jobId is null || job.JobId == jobId),
-            proposalId, requireIdentity: true).FirstOrDefault()?.Job;
+    /// <summary>The Trial job a read names, or the Proposal's newest when no id is given, as a payload-free listing.</summary>
+    internal static TrialJobListing? SelectJob(MotifDatabase database, string projectKey, string proposalId, string? jobId = null) =>
+        IdentifyJobs(OrderedListings(database, projectKey).Where(job => jobId is null || job.JobId == jobId),
+            proposalId, requireIdentity: true).FirstOrDefault()?.Listing;
 
     /// <summary>
     /// The Proposal's newest gating Trial: the newest one that is not a working-set Trial. A word-list Trial measures
     /// only a chosen list, so it never displaces the Trial that gates or authorizes Apply, and another Proposal's
     /// Trial is never of this Proposal at all.
     /// </summary>
-    internal static JobRecord? SelectGateJob(MotifDatabase database, string projectKey, string proposalId) =>
-        IdentifyJobs(OrderedJobs(database, projectKey), proposalId, requireIdentity: true)
-            .Select(trial => trial.Job)
-            .FirstOrDefault(job => !TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(job.InputJson).Sample));
+    internal static TrialJobListing? SelectGateJob(MotifDatabase database, string projectKey, string proposalId) =>
+        IdentifyJobs(OrderedListings(database, projectKey), proposalId, requireIdentity: true)
+            .Select(trial => trial.Listing)
+            .FirstOrDefault(job => !TrialSampleKind.IsWorkingSet(job.Sample));
 
     /// <summary>The gating Trial a gate judges: the newest full-sample Trial, or the newest of any kind when only word-list Trials exist.</summary>
     public static TrialRecord? GateTrialFor(MotifDatabase database, ProjectLocator project, string proposalId,
         string? parserPath = null) =>
-        LatestStratifiedFor(database, project, proposalId, parserPath) ?? LatestFor(database, project, proposalId, parserPath);
+        GateTrialReadFor(database, project, proposalId, parserPath)?.Record;
 
     /// <summary>The newest word-list Trial of the Proposal that is newer than <paramref name="jobId"/>, or null.</summary>
-    internal static JobRecord? NewerWorkingSetJob(MotifDatabase database, string projectKey, string proposalId, string jobId)
+    internal static TrialJobListing? NewerWorkingSetJob(MotifDatabase database, string projectKey, string proposalId, string jobId)
     {
-        foreach (var trial in IdentifyJobs(OrderedJobs(database, projectKey), proposalId, requireIdentity: true))
+        foreach (var trial in IdentifyJobs(OrderedListings(database, projectKey), proposalId, requireIdentity: true))
         {
-            if (trial.Job.JobId == jobId) return null;
-            if (TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(trial.Job.InputJson).Sample)) return trial.Job;
+            if (trial.Listing.JobId == jobId) return null;
+            if (TrialSampleKind.IsWorkingSet(trial.Listing.Sample)) return trial.Listing;
         }
         return null;
     }
 
-    private static IEnumerable<IdentifiedTrial> IdentifyJobs(IEnumerable<JobRecord> jobs, string? proposalId,
+    private static IEnumerable<IdentifiedTrial> IdentifyJobs(IEnumerable<TrialJobListing> listings, string? proposalId,
         bool requireIdentity = false)
     {
-        foreach (var job in jobs)
+        foreach (var listing in listings)
         {
-            CanonicalId id;
-            try
+            if (listing.ProposalId is null || !CanonicalId.TryParse(listing.ProposalId, out var id))
             {
-                using var input = JsonDocument.Parse(job.InputJson);
-                if (input.RootElement.ValueKind != JsonValueKind.Object ||
-                    !input.RootElement.TryGetProperty("proposalJson", out var document) ||
-                    document.ValueKind != JsonValueKind.String)
-                    throw new InvalidDataException("The stored Trial has no Proposal document.");
-                using var proposal = JsonDocument.Parse(document.GetString()!);
-                if (proposal.RootElement.ValueKind != JsonValueKind.Object ||
-                    !proposal.RootElement.TryGetProperty("proposalId", out var identity) ||
-                    identity.ValueKind != JsonValueKind.String || !CanonicalId.TryParse(identity.GetString(), out id))
-                    throw new InvalidDataException("The stored Trial has no readable Proposal identity.");
-            }
-            catch (Exception exception) when (!requireIdentity && exception is (JsonException or InvalidDataException))
-            {
+                if (requireIdentity) throw new InvalidDataException("The stored Trial has no readable Proposal identity.");
                 continue;
             }
-            if (proposalId is null || id.Value == proposalId) yield return new IdentifiedTrial(job, id);
+            if (proposalId is null || id.Value == proposalId) yield return new IdentifiedTrial(listing, id);
         }
     }
 
-    private static IEnumerable<TrialCandidate> ReadCandidates(IEnumerable<JobRecord> jobs, string? proposalId) =>
-        IdentifyJobs(jobs, proposalId).Select(job => ReadCandidate(job.Job)).OfType<TrialCandidate>();
+    // The Proposal a stored Trial input names, read from the one input in hand.
+    private static CanonicalId ReadIdentity(string inputJson)
+    {
+        using var input = JsonDocument.Parse(inputJson);
+        if (input.RootElement.ValueKind != JsonValueKind.Object ||
+            !input.RootElement.TryGetProperty("proposalJson", out var document) ||
+            document.ValueKind != JsonValueKind.String)
+            throw new InvalidDataException("The stored Trial has no Proposal document.");
+        using var proposal = JsonDocument.Parse(document.GetString()!);
+        if (proposal.RootElement.ValueKind != JsonValueKind.Object ||
+            !proposal.RootElement.TryGetProperty("proposalId", out var identity) ||
+            identity.ValueKind != JsonValueKind.String || !CanonicalId.TryParse(identity.GetString(), out var id))
+            throw new InvalidDataException("The stored Trial has no readable Proposal identity.");
+        return id;
+    }
+
+    // One Proposal's Trials, read one at a time with input and result but no Dry Run.
+    private static IEnumerable<TrialCandidate> ReadCandidates(MotifDatabase database, string projectKey, string proposalId)
+    {
+        var jobs = new JobRepository(database);
+        foreach (var item in IdentifyJobs(OrderedListings(database, projectKey), proposalId))
+            if (jobs.GetWithoutDryRun(item.Listing.JobId) is { } job && ReadCandidate(job) is { } candidate)
+                yield return candidate;
+    }
 
     private static TrialCandidate? ReadCandidate(JobRecord job)
     {
@@ -302,8 +352,8 @@ public static class Trials
         }
     }
 
-    private static TrialRecord? TryBuildRecord(TrialCandidate candidate, TrialReadContext context,
-        bool includeWordResults, JobRecord newest)
+    private static TrialRead? TryBuildRecord(TrialCandidate candidate, TrialReadContext context,
+        bool includeWordResults, TrialJobListing newest)
     {
         // Outside the catch below: a damaged stored Draft must not read as a Proposal never tried.
         var currentIntentDigest = context.CurrentIntentDigest(candidate.Proposal.ProposalId);
@@ -318,8 +368,8 @@ public static class Trials
         }
     }
 
-    private static TrialRecord? BuildRecord(JobRecord job, TrialJobInput input, Contract.Model.Proposal proposal,
-        TrialReadContext context, string? currentIntentDigest, bool includeWordResults, JobRecord newest)
+    private static TrialRead? BuildRecord(JobRecord job, TrialJobInput input, Contract.Model.Proposal proposal,
+        TrialReadContext context, string? currentIntentDigest, bool includeWordResults, TrialJobListing newest)
     {
         var current = context.Current;
         var database = context.Database;
@@ -406,7 +456,7 @@ public static class Trials
         // Null until the Trial finishes; then the union of its ParseTime Selections, partitions included.
         int? measuredWords = WordPopulation.MeasuredUnion(completed,
             rows.Where(record => record.Kind == AssessmentKinds.ParseTime).Select(record => record.Selection.Words));
-        return new TrialRecord(job.JobId, proposalId, intentDigest, sourceBaseline, dryRun, assessmentIds,
+        var trialRecord = new TrialRecord(job.JobId, proposalId, intentDigest, sourceBaseline, dryRun, assessmentIds,
             words, allWords, input.Limits, job.Status, completedUtc, freshness)
         {
             WordScope = wordScope,
@@ -427,6 +477,7 @@ public static class Trials
             Phases = completion?.Phases,
             DroppedGrammarNotChecked = completed && completion?.DroppedGrammar is not { Checked: true },
         };
+        return new TrialRead(trialRecord, dryRunResult);
     }
 
     private static bool ComposesFeatureRemoval(Contract.Model.Proposal proposal) =>
@@ -482,13 +533,13 @@ public static class Trials
         [property: JsonPropertyName("reviewAfter")] IReadOnlyList<ReviewAfterPartition>? ReviewAfter = null,
         [property: JsonPropertyName("phases")] IReadOnlyList<TrialPhase>? Phases = null);
 
-    private sealed record IdentifiedTrial(JobRecord Job, CanonicalId ProposalId);
+    private sealed record IdentifiedTrial(TrialJobListing Listing, CanonicalId ProposalId);
 
     private sealed record TrialCandidate(JobRecord Job, TrialJobInput Input, Contract.Model.Proposal Proposal);
 
     // Each Proposal's current content is digested at most once per read, from one listing of the Proposals.
     private sealed class TrialReadContext(MotifDatabase database, Func<CurrentBaselineEvidence?> current,
-        ProposalRepository proposals, AssessmentRepository assessments, IReadOnlyList<JobRecord> jobs, string? parserPath,
+        ProposalRepository proposals, AssessmentRepository assessments, IReadOnlyList<TrialJobListing> jobs, string? parserPath,
         SharedAssessmentReads? shared)
     {
         public SharedAssessmentReads Shared { get; } = shared ?? new SharedAssessmentReads(database);
@@ -503,7 +554,7 @@ public static class Trials
         public CurrentBaselineEvidence? Current => _current.Value;
         public ProposalRepository Proposals { get; } = proposals;
         public AssessmentRepository Assessments { get; } = assessments;
-        public IReadOnlyList<JobRecord> Jobs { get; } = jobs;
+        public IReadOnlyList<TrialJobListing> Jobs { get; } = jobs;
 
         /// <summary>Reads a Baseline Assessment once per read: every Trial of a project usually shares the same one.</summary>
         public AssessmentRecord GetBaselineAssessment(string assessmentId)

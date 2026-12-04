@@ -2146,14 +2146,17 @@ public static partial class ProposalCommands
             return null;
 
         var matches = new List<SIL.Motif.Model.DryRun.DryRun>();
-        foreach (var job in new JobRepository(database).ListByProjectAndKind(workspaceKey, JobCommands.DryRunKind))
+        var jobs = new JobRepository(database);
+        // Headers pick the published jobs; each is read in full alone.
+        foreach (var header in jobs.ListHeadersByProjectAndKind(workspaceKey, JobCommands.DryRunKind))
         {
-            if (job.Status != JobStatus.CompletedDryRunOnly || !job.DryRunPublished ||
-                job.DryRunJson is null || job.ResultJson is null)
+            if (header.Status != JobStatus.CompletedDryRunOnly || !header.DryRunPublished ||
+                !header.HasDryRun || !header.HasResult)
                 continue;
 
             try
             {
+                if (jobs.Get(header.JobId) is not { DryRunJson: { } dryRunJson, ResultJson: { } resultJson } job) continue;
                 if (!DryRunInputContainsProposal(job.InputJson, proposalJson))
                     continue;
 
@@ -2162,11 +2165,11 @@ public static partial class ProposalCommands
                     !string.Equals(input.Proposal.IntentDigest, currentIntentDigest, StringComparison.Ordinal))
                     continue;
 
-                var completion = DryRunJobCompletion.Parse(job.ResultJson);
+                var completion = DryRunJobCompletion.Parse(resultJson);
                 if (input.SourceBaseline is { } queuedSource && queuedSource != completion.SourceBaseline)
                     continue;
 
-                var dryRun = JobCommands.ParsePublishedDryRun(job.DryRunJson);
+                var dryRun = JobCommands.ParsePublishedDryRun(dryRunJson);
                 if (!string.Equals(dryRun.IntentDigest, currentIntentDigest, StringComparison.Ordinal) ||
                     dryRun.Anchor != boundAnchor ||
                     !string.Equals(dryRun.Anchor.IntentDigest, currentIntentDigest, StringComparison.Ordinal) ||
@@ -2200,10 +2203,10 @@ public static partial class ProposalCommands
     /// <summary>The Dry Run of the Proposal's current Trial, when it is the one the bound anchor names.</summary>
     internal static SIL.Motif.Model.DryRun.DryRun? FindTrialBoundDryRun(
         MotifDatabase database, ProjectLocator project, CanonicalId proposalId, ManifestDocument manifest,
-        string? parserPath = null)
+        string? parserPath = null, Trials.TrialRead? known = null)
     {
         if (manifest.Anchor is not { } anchor) return null;
-        var dryRun = TrialDryRun(database, project, proposalId, parserPath);
+        var dryRun = known is null ? TrialDryRun(database, project, proposalId, parserPath) : BoundDryRunOf(known);
         return dryRun is not null && dryRun.Anchor == anchor ? dryRun : null;
     }
 
@@ -2211,11 +2214,15 @@ public static partial class ProposalCommands
     internal static SIL.Motif.Model.DryRun.DryRun? TrialDryRun(
         MotifDatabase database, ProjectLocator project, CanonicalId proposalId, string? parserPath = null)
     {
-        var trial = Trials.GateTrialFor(database, project, proposalId.Value, parserPath);
-        if (trial is not { Freshness: TrialFreshness.Current } || TrialSampleKind.IsWorkingSet(trial.Sample)) return null;
-        var job = new JobRepository(database).Get(trial.JobId);
-        return job?.DryRunJson is null ? null : JobCommands.ParsePublishedDryRun(job.DryRunJson);
+        // The Trial read parsed the stored Dry Run once to build its record; it hands that parse back.
+        var read = Trials.GateTrialReadFor(database, project, proposalId.Value, parserPath);
+        return read is null ? null : BoundDryRunOf(read);
     }
+
+    /// <summary>The Dry Run of a read Trial that is current and not a working-set Trial, or null.</summary>
+    internal static SIL.Motif.Model.DryRun.DryRun? BoundDryRunOf(Trials.TrialRead read) =>
+        read.Record is { Freshness: TrialFreshness.Current } trial && !TrialSampleKind.IsWorkingSet(trial.Sample)
+            ? read.DryRun : null;
 
     private static bool DryRunInputContainsProposal(string inputJson, string proposalJson)
     {
