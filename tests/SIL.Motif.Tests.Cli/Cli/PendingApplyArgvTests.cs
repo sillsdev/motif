@@ -193,7 +193,14 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 
             if (await Task.WhenAny(reopened, waiting.Task).WaitAsync(Wait.Scaled(timeout)) == waiting.Task)
                 File.WriteAllText(marker + ".release", "");
-            Assert.Equal(gloss, await reopened.WaitAsync(Wait.Scaled(timeout)));
+            try { Assert.Equal(gloss, await reopened.WaitAsync(Wait.Scaled(timeout))); }
+            catch (Exception failure)
+            {
+                var log = File.Exists(ProjectStartupGate.DiagnosticLog)
+                    ? string.Join(Environment.NewLine, File.ReadLines(ProjectStartupGate.DiagnosticLog).TakeLast(150)) : "no log";
+                Assert.Fail($"waited={waiting.Task.IsCompleted} pid={Environment.ProcessId} path={path} | {failure} | " +
+                    log);
+            }
             Assert.True(waiting.Task.IsCompletedSuccessfully, "The opener did not wait for the worker's read.");
 
             IsolatedRunner.WaitUntilExited(root);
