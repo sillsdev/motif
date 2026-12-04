@@ -130,9 +130,11 @@ public static class AuthorAlternateFormComposer
                 stemName, ConstructName);
         }
 
-        if (intent.Placement is null) intent = intent with { Placement = DefaultPlacement(entry, environments.Count > 0) };
+        // Any selection condition makes a form restricted, not only environments.
+        var restricted = environments.Count > 0 || classes.Count > 0 || intent.StemName is not null;
+        if (intent.Placement is null) intent = intent with { Placement = DefaultPlacement(entry, restricted) };
         RequirePlacement(entry, intent.Placement);
-        RequireOrderThatCanBeSelected(entry, intent.Placement, environments.Count > 0);
+        RequireOrderThatCanBeSelected(entry, intent.Placement, restricted);
 
         var source = mintId ?? (() => CanonicalId.Mint());
         CanonicalId Mint() => LexicalFormAuthoring.Normalize(source());
@@ -160,7 +162,7 @@ public static class AuthorAlternateFormComposer
     {
         var forms = entry.AlternateFormsOS.ToList();
         if (forms.Count == 0) return null;
-        var gap = restricted && forms.FindIndex(form => !HasEnvironments(form)) is var blocker and >= 0 ? blocker : forms.Count;
+        var gap = restricted && forms.FindIndex(form => !IsConditioned(form, entry)) is var blocker and >= 0 ? blocker : forms.Count;
         return new Placement(
             gap > 0 ? CanonicalId.FromGuid(forms[gap - 1].Guid) : null,
             gap < forms.Count ? CanonicalId.FromGuid(forms[gap].Guid) : null);
@@ -219,10 +221,11 @@ public static class AuthorAlternateFormComposer
         if (entry.LexemeFormOA is { } lexeme) behind.Add(lexeme);
         if (restricted)
         {
-            if (ahead.FirstOrDefault(form => !HasEnvironments(form)) is { } blocker)
+            if (ahead.FirstOrDefault(form => !IsConditioned(form, entry)) is { } blocker)
                 throw new InvalidOperationException(
-                    $"'{ConstructName}': a restricted form placed after the unrestricted form '{FormText(blocker)}' would " +
-                    "never be selected, because an unrestricted form earlier in the order always wins. Place it " +
+                    $"'{ConstructName}': a restricted form placed after the unconditioned form '{FormText(blocker)}' would " +
+                    "never be selected, because a form with no environments, inflection classes, stem name or feature " +
+                    "requirements applies to every word, so it always wins when it comes earlier in the order. Place it " +
                     $"before '{FormText(blocker)}'. The lexeme form is always the last candidate and is never a placement neighbour.");
         }
         else if (behind.FirstOrDefault(form => form is not IMoAffixProcess && HasEnvironments(form)) is { } shadowed)
@@ -245,6 +248,21 @@ public static class AuthorAlternateFormComposer
         IMoAffixProcess process => process.InputOS.Any(part => part is not IPhVariable),
         _ => false,
     };
+
+    // Selection conditions: environments, positions, inflection classes, stem name, MsEnvFeatures (see the PR).
+    private static bool IsConditioned(IMoForm form, ILexEntry entry) => form switch
+    {
+        IMoAffixAllomorph affix => affix.PhoneEnvRC.Count > 0 || affix.PositionRS.Count > 0
+            || ClassesApply(entry, affix.InflectionClassesRC.Count) || affix.MsEnvFeaturesOA is { IsEmpty: false },
+        IMoStemAllomorph stem => stem.PhoneEnvRC.Count > 0 || stem.StemNameRA is not null,
+        // A process is conditioned by its input pattern; only a bare remaining-stem input matches everything.
+        IMoAffixProcess process => process.InputOS.Any(part => part is not IPhVariable) || ClassesApply(entry, process.InflectionClassesRC.Count),
+        _ => false,
+    };
+
+    // HCLoader turns inflection classes into required features only for an inflectional affix MSA.
+    private static bool ClassesApply(ILexEntry entry, int classCount) =>
+        classCount > 0 && entry.MorphoSyntaxAnalysesOC.Any(msa => msa is IMoInflAffMsa);
 
     private static string FormText(IMoForm form) => form.Form.BestVernacularAlternative.Text ?? "?";
 
