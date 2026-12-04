@@ -294,6 +294,7 @@ public static class MarkRules
         var containerVerb = operation.EntityId is not null || verb.StartsWith("move", StringComparison.Ordinal) ||
             verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal);
         var baseline = sides[0].Cache.ServiceLocator.ObjectRepository;
+        var environmentOnly = ObjectMarks.EnvironmentListEdit(operation, sides.Select(side => side.Cache).ToArray());
         foreach (var (cache, found) in sides)
         {
             var repository = cache.ServiceLocator.ObjectRepository;
@@ -306,6 +307,8 @@ public static class MarkRules
                     found.Inert.Add("a new context no Baseline object refers to is read by no parse");
                     continue;
                 }
+                // The allomorph itself stands for its environment list edit: the environment's own mark covers it.
+                if (id == environmentOnly) continue;
                 if (id == targetId && containerVerb && IsContainer(obj))
                 {
                     if (obj is IPartOfSpeech { DefaultInflectionClassRA: { } current } && verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal))

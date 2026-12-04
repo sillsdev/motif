@@ -1,4 +1,7 @@
 using System.Text;
+using System.Text.Json;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.Motif.Host.Corpus;
@@ -119,7 +122,7 @@ internal static class ObjectMarks
                 else found.Inert.Add("a part of speech no grammatical info uses is read by no parse");
                 return;
             case IPhEnvironment environment:
-                Environment(environment, found, shallow);
+                Environment(environment, found, shallow, followOwners: false);
                 return;
             case IPhNaturalClass naturalClass:
                 NaturalClass(cache, naturalClass, found, shallow);
@@ -167,6 +170,42 @@ internal static class ObjectMarks
                 Climb(cache, obj, found, mode, seen);
                 return;
         }
+    }
+
+    /// <summary>
+    /// The allomorph an environment-list edit names, when the environment it adds or removes can stand for it; else null
+    /// and the owning entry is marked. The guarantee is PanGloss's joint check of every changed environment of a morpheme
+    /// (free fluctuation between allomorphs can change with no witness of any one environment), which holds only while all
+    /// of them share one query; <see cref="AffectedMarks"/> merges every environment-only mark of a Proposal into one. The
+    /// entry stays marked when the allomorph is new or gone on one side, was or becomes unconditioned (it then applies
+    /// everywhere), is an infix (positions are wide), or names an environment neither grammar holds. A variant entry also
+    /// keeps the mark, as belt and braces: PanGloss's environment kind already follows variant copies.
+    /// </summary>
+    public static Guid? EnvironmentListEdit(OperationEnvelope operation, LcmCache[] sides)
+    {
+        if (operation.Kind is not ("grammar/moAffixAllomorph/addRefPhoneEnv" or "grammar/moAffixAllomorph/removeRefPhoneEnv"
+            or "grammar/moStemAllomorph/addRefPhoneEnv" or "grammar/moStemAllomorph/removeRefPhoneEnv")) return null;
+        if (operation.Target?.ToGuid() is not { } formId) return null;
+        if (operation.After is not { ValueKind: JsonValueKind.Object } payload || !payload.TryGetProperty("member", out var member) ||
+            member.ValueKind != JsonValueKind.String || !CanonicalId.TryParse(member.GetString(), out var memberId)) return null;
+        if (!sides.Any(cache => cache.ServiceLocator.ObjectRepository.TryGetObject(memberId.ToGuid(), out _))) return null;
+        foreach (var cache in sides)
+        {
+            if (!cache.ServiceLocator.ObjectRepository.TryGetObject(formId, out var form)) return null;
+            if (form.Owner is not ILexEntry entry) return null;
+            var environments = form switch
+            {
+                IMoStemAllomorph stem => stem.PhoneEnvRC.Count,
+                IMoAffixAllomorph { PositionRS.Count: 0 } affix => affix.PhoneEnvRC.Count,
+                _ => 0,
+            };
+            if (environments == 0) return null;
+            if (entry.EntryRefsOS.Any(reference => reference.RefType == LexEntryRefTags.krtVariant)) return null;
+            if (cache.ServiceLocator.GetInstance<ILexEntryRefRepository>().AllInstances().Any(reference =>
+                reference.RefType == LexEntryRefTags.krtVariant && reference.ComponentLexemesRS.Any(component =>
+                    component == entry || (component as ILexSense)?.Entry == entry))) return null;
+        }
+        return formId;
     }
 
     // An object with no rule of its own stands for its owner.
@@ -282,8 +321,8 @@ internal static class ObjectMarks
         }
     }
 
-    // An environment nothing refers to is dropped from the compiled grammar.
-    private static void Environment(IPhEnvironment environment, Collector found, bool shallow)
+    // An unreferenced environment is dropped from the grammar; a class keeps the owners marked.
+    private static void Environment(IPhEnvironment environment, Collector found, bool shallow, bool followOwners)
     {
         if (!shallow && !environment.ReferringObjects.Any())
         {
@@ -291,7 +330,7 @@ internal static class ObjectMarks
             return;
         }
         found.Add(MarkKind.Environment, environment.Guid);
-        if (shallow) return;
+        if (!followOwners) return;
         foreach (var form in environment.ReferringObjects.OfType<IMoForm>())
             if (form.Owner is ILexEntry owner) Entry(owner, found, []);
     }
@@ -308,10 +347,10 @@ internal static class ObjectMarks
         var before = found.Marks.Count + found.Unmarkable.Count;
         foreach (var referrer in context.ReferringObjects)
         {
-            if (referrer is IPhEnvironment environment) Environment(environment, found, shallow: false);
+            if (referrer is IPhEnvironment environment) Environment(environment, found, shallow: false, followOwners: true);
             else if (referrer is IPhPhonContext outer) { if (seen.Add(outer.Guid)) Context(outer, found, shallow: false, seen); }
             else if (referrer.OwnerOfClass<IPhSegmentRule>() is { } rule) found.Add(MarkKind.PhonRule, rule.Guid);
-            else if (referrer.OwnerOfClass<IPhEnvironment>() is { } owningEnvironment) Environment(owningEnvironment, found, shallow: false);
+            else if (referrer.OwnerOfClass<IPhEnvironment>() is { } owningEnvironment) Environment(owningEnvironment, found, shallow: false, followOwners: true);
             else found.Unmarkable.Add(referrer.ClassName + ": a context referrer that is not followed to a parse");
         }
         if (found.Marks.Count + found.Unmarkable.Count == before) found.Inert.Add("a context no environment or rule refers to is read by no parse");
@@ -341,7 +380,7 @@ internal static class ObjectMarks
                 switch (step)
                 {
                     case IPhSegmentRule rule: found.Add(MarkKind.PhonRule, rule.Guid); followed = true; break;
-                    case IPhEnvironment environment: Environment(environment, found, shallow: false); followed = true; break;
+                    case IPhEnvironment environment: Environment(environment, found, shallow: false, followOwners: true); followed = true; break;
                     case IMoForm { Owner: ILexEntry owner }: Entry(owner, found, []); followed = true; break;
                 }
             }

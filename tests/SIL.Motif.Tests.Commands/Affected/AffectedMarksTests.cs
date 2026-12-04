@@ -153,7 +153,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AnEnvironmentEditMarksTheEnvironmentAndTheEntriesOfTheFormsThatUseIt()
+    public void AnEnvironmentEditMarksTheEnvironmentAloneAndNotTheEntriesOfTheFormsThatUseIt()
     {
         using var cache = pristine.NewScratch();
         IPhEnvironment environment = null!;
@@ -166,8 +166,133 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
 
         var marks = Single(AffectedMarks.Compute([Op("grammar/phEnvironment/setStringRepresentation", environment.Guid, after: new { ws = "x", text = "/ a _" })], cache, cache));
 
-        Assert.Equal(Sorted(("environment", environment.Guid.ToString("D"), false), ("root", pristine.Seed.FirstEntryId.ToString("D"), false)),
-            Flat(marks.Query!.Before));
+        Assert.Equal(Sorted(("environment", environment.Guid.ToString("D"), false)), Flat(marks.Query!.Before));
+    }
+
+    private IMoStemAllomorph FirstLexeme(LcmCache cache) =>
+        (IMoStemAllomorph)cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA;
+
+    private static IPhEnvironment NewEnvironment(LcmCache cache, Guid guid)
+    {
+        var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create(guid);
+        cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+        return environment;
+    }
+
+    private OperationMarks EnvironmentListEdit(LcmCache before, LcmCache after, string verb, Guid environment) =>
+        Single(AffectedMarks.Compute([Op("grammar/moStemAllomorph/" + verb, pristine.Seed.FirstLexemeFormId, after: new { member = Id(environment) })], before, after));
+
+    [Fact]
+    public void AddingAnEnvironmentToAnAllomorphThatKeepsOthersMarksTheEnvironmentAlone()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (kept, added) = (Guid.NewGuid(), Guid.NewGuid());
+        Edit(before, () => FirstLexeme(before).PhoneEnvRC.Add(NewEnvironment(before, kept)));
+        Edit(after, () =>
+        {
+            FirstLexeme(after).PhoneEnvRC.Add(NewEnvironment(after, kept));
+            FirstLexeme(after).PhoneEnvRC.Add(NewEnvironment(after, added));
+        });
+
+        var marks = EnvironmentListEdit(before, after, "addRefPhoneEnv", added);
+
+        Assert.Equal(Sorted(("environment", added.ToString("D"), true)), Flat(marks.Query!.Before));
+        Assert.Equal(Sorted(("environment", added.ToString("D"), false)), Flat(marks.Query!.After));
+    }
+
+    [Fact]
+    public void RemovingAnEnvironmentFromAnAllomorphThatKeepsOthersMarksTheEnvironmentAlone()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (kept, removed) = (Guid.NewGuid(), Guid.NewGuid());
+        Edit(before, () =>
+        {
+            FirstLexeme(before).PhoneEnvRC.Add(NewEnvironment(before, kept));
+            FirstLexeme(before).PhoneEnvRC.Add(NewEnvironment(before, removed));
+        });
+        Edit(after, () =>
+        {
+            FirstLexeme(after).PhoneEnvRC.Add(NewEnvironment(after, kept));
+            NewEnvironment(after, removed);
+        });
+
+        var marks = EnvironmentListEdit(before, after, "removeRefPhoneEnv", removed);
+
+        Assert.Equal(Sorted(("environment", removed.ToString("D"), false)), Flat(marks.Query!.Before));
+        Assert.Equal(Sorted(("environment", removed.ToString("D"), false)), Flat(marks.Query!.After));
+    }
+
+    [Fact]
+    public void AnEnvironmentListEditThatLeavesTheAllomorphUnconditionedKeepsTheEntryMark()
+    {
+        // Before: no environment, so the allomorph applied everywhere; no environment mark covers that change.
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var added = Guid.NewGuid();
+        Edit(after, () => FirstLexeme(after).PhoneEnvRC.Add(NewEnvironment(after, added)));
+        var gained = EnvironmentListEdit(before, after, "addRefPhoneEnv", added);
+        Assert.Equal(Sorted(("environment", added.ToString("D"), true), ("root", pristine.Seed.FirstEntryId.ToString("D"), false)), Flat(gained.Query!.Before));
+
+        // After: the last environment is removed.
+        var last = Guid.NewGuid();
+        Edit(before, () => FirstLexeme(before).PhoneEnvRC.Add(NewEnvironment(before, last)));
+        Edit(after, () => NewEnvironment(after, last));
+        Edit(after, () => FirstLexeme(after).PhoneEnvRC.Clear());
+        var lost = EnvironmentListEdit(before, after, "removeRefPhoneEnv", last);
+        Assert.Contains(("root", pristine.Seed.FirstEntryId.ToString("D"), false), Flat(lost.Query!.After));
+    }
+
+    [Fact]
+    public void AnEnvironmentListEditNamingAnEnvironmentNeitherGrammarHoldsKeepsTheEntryMark()
+    {
+        using var cache = pristine.NewScratch();
+        Edit(cache, () => FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, Guid.NewGuid())));
+
+        var marks = EnvironmentListEdit(cache, cache, "addRefPhoneEnv", Guid.NewGuid());
+
+        Assert.Contains(("root", pristine.Seed.FirstEntryId.ToString("D"), false), Flat(marks.Query!.Before));
+    }
+
+    [Fact]
+    public void AnEnvironmentListEditOnAnAllomorphOfAVariantEntryKeepsTheEntryMark()
+    {
+        using var cache = pristine.NewScratch();
+        var (kept, added) = (Guid.NewGuid(), Guid.NewGuid());
+        Edit(cache, () =>
+        {
+            FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, kept));
+            FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, added));
+            var reference = cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+            cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).EntryRefsOS.Add(reference);
+            reference.RefType = LexEntryRefTags.krtVariant;
+            reference.ComponentLexemesRS.Add(cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId));
+        });
+
+        var marks = EnvironmentListEdit(cache, cache, "addRefPhoneEnv", added);
+
+        Assert.Contains(("root", pristine.Seed.FirstEntryId.ToString("D"), false), Flat(marks.Query!.Before));
+    }
+
+    [Fact]
+    public void AnAllomorphFormEditAlongsideAnEnvironmentListEditStillMarksTheEntry()
+    {
+        using var cache = pristine.NewScratch();
+        var (kept, added) = (Guid.NewGuid(), Guid.NewGuid());
+        Edit(cache, () =>
+        {
+            FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, kept));
+            FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, added));
+        });
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/moStemAllomorph/addRefPhoneEnv", pristine.Seed.FirstLexemeFormId, after: new { member = Id(added) }),
+            Op("grammar/moForm/setForm", pristine.Seed.FirstLexemeFormId, after: new { ws = "x", text = "y" })], cache, cache);
+
+        Assert.Equal(2, marks.Operations.Count);
+        Assert.DoesNotContain(marks.Operations[0].Query!.Before, item => item.Kind == "root");
+        Assert.Contains(marks.Operations[1].Query!.Before, item => item.Kind == "root");
     }
 
     [Fact]
@@ -221,8 +346,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
 
         var marks = Single(AffectedMarks.Compute([Op(UnusedObjectDeleteOperationKinds.DeleteEnvironment, environment.Guid, after: new { })], before, after));
 
-        Assert.Equal(Sorted(("environment", environment.Guid.ToString("D"), false), ("root", pristine.Seed.FirstEntryId.ToString("D"), false)),
-            Flat(marks.Query!.Before));
+        Assert.Equal(Sorted(("environment", environment.Guid.ToString("D"), false)), Flat(marks.Query!.Before));
     }
 
     [Fact]
@@ -381,6 +505,171 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         var marks = Single(AffectedMarks.Compute([Op("grammar/phSimpleContextNC/setPlusConstr", inner.Guid, after: new { })], cache, cache));
 
         Assert.Contains(marks.Query!.Before, item => item.Kind == "environment" && item.Id == environment.Guid.ToString("D"));
+    }
+
+    private IMoAffixAllomorph NewAffixAllomorph(LcmCache cache, int environments, out Guid[] ids)
+    {
+        var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+        var allomorph = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+        entry.AlternateFormsOS.Add(allomorph);
+        ids = [.. Enumerable.Range(0, environments).Select(_ => Guid.NewGuid())];
+        foreach (var id in ids) allomorph.PhoneEnvRC.Add(NewEnvironment(cache, id));
+        return allomorph;
+    }
+
+    [Fact]
+    public void BothAffixAllomorphKindStringsNarrowAnEnvironmentListEdit()
+    {
+        using var cache = pristine.NewScratch();
+        IMoAffixAllomorph allomorph = null!;
+        Guid[] ids = [];
+        Edit(cache, () => allomorph = NewAffixAllomorph(cache, 2, out ids));
+
+        foreach (var verb in new[] { "addRefPhoneEnv", "removeRefPhoneEnv" })
+        {
+            var marks = Single(AffectedMarks.Compute([Op("grammar/moAffixAllomorph/" + verb, allomorph.Guid, after: new { member = Id(ids[0]) })], cache, cache));
+            Assert.Equal(Sorted(("environment", ids[0].ToString("D"), false)), Flat(marks.Query!.Before));
+        }
+    }
+
+    [Fact]
+    public void AnInfixAllomorphKeepsTheEntryMarkForAnEnvironmentListEdit()
+    {
+        using var cache = pristine.NewScratch();
+        IMoAffixAllomorph allomorph = null!;
+        Guid[] ids = [];
+        Edit(cache, () =>
+        {
+            allomorph = NewAffixAllomorph(cache, 2, out ids);
+            allomorph.PositionRS.Add(NewEnvironment(cache, Guid.NewGuid()));
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moAffixAllomorph/addRefPhoneEnv", allomorph.Guid, after: new { member = Id(ids[0]) })], cache, cache));
+
+        Assert.Contains(marks.Query!.Before, item => item.Kind != "environment");
+    }
+
+    [Fact]
+    public void AnAllomorphMissingOnOneSideKeepsTheEntryMarkForAnEnvironmentListEdit()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IMoAffixAllomorph allomorph = null!;
+        Guid[] ids = [];
+        Edit(after, () => allomorph = NewAffixAllomorph(after, 2, out ids));
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moAffixAllomorph/addRefPhoneEnv", allomorph.Guid, after: new { member = Id(ids[0]) })], before, after));
+
+        Assert.Contains(marks.Query!.After, item => item.Kind != "environment");
+    }
+
+    [Fact]
+    public void AnAllomorphOfAVariantComponentEntryKeepsTheEntryMarkForAnEnvironmentListEdit()
+    {
+        using var cache = pristine.NewScratch();
+        var (kept, added) = (Guid.NewGuid(), Guid.NewGuid());
+        Edit(cache, () =>
+        {
+            FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, kept));
+            FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, added));
+            var variant = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId);
+            var reference = cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+            variant.EntryRefsOS.Add(reference);
+            reference.RefType = LexEntryRefTags.krtVariant;
+            reference.ComponentLexemesRS.Add(cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId));
+        });
+
+        var marks = EnvironmentListEdit(cache, cache, "addRefPhoneEnv", added);
+
+        Assert.Contains(("root", pristine.Seed.FirstEntryId.ToString("D"), false), Flat(marks.Query!.Before));
+    }
+
+    [Fact]
+    public void TwoEnvironmentAddsOnOneAllomorphGoOutAsOneQuery()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (kept, first, second) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        Edit(before, () => FirstLexeme(before).PhoneEnvRC.Add(NewEnvironment(before, kept)));
+        Edit(after, () =>
+        {
+            foreach (var id in new[] { kept, first, second }) FirstLexeme(after).PhoneEnvRC.Add(NewEnvironment(after, id));
+        });
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/moStemAllomorph/addRefPhoneEnv", pristine.Seed.FirstLexemeFormId, after: new { member = Id(first) }),
+            Op("grammar/moStemAllomorph/addRefPhoneEnv", pristine.Seed.FirstLexemeFormId, after: new { member = Id(second) })], before, after);
+
+        var query = Assert.Single(marks.Queries);
+        Assert.Equal(Sorted(("environment", first.ToString("D"), false), ("environment", second.ToString("D"), false)), Flat(query.After));
+        Assert.All(query.Before, item => Assert.True(item.MayBeAbsent));
+    }
+
+    [Fact]
+    public void TwoEnvironmentRemovesOnOneAllomorphGoOutAsOneQuery()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (kept, first, second) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        Edit(before, () =>
+        {
+            foreach (var id in new[] { kept, first, second }) FirstLexeme(before).PhoneEnvRC.Add(NewEnvironment(before, id));
+        });
+        Edit(after, () =>
+        {
+            FirstLexeme(after).PhoneEnvRC.Add(NewEnvironment(after, kept));
+            NewEnvironment(after, first);
+            NewEnvironment(after, second);
+        });
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/moStemAllomorph/removeRefPhoneEnv", pristine.Seed.FirstLexemeFormId, after: new { member = Id(first) }),
+            Op("grammar/moStemAllomorph/removeRefPhoneEnv", pristine.Seed.FirstLexemeFormId, after: new { member = Id(second) })], before, after);
+
+        var query = Assert.Single(marks.Queries);
+        Assert.Equal(Sorted(("environment", first.ToString("D"), false), ("environment", second.ToString("D"), false)), Flat(query.Before));
+    }
+
+    [Fact]
+    public void AnEnvironmentEditAndAnAddOnTheSameAllomorphGoOutAsOneQuery()
+    {
+        using var cache = pristine.NewScratch();
+        var (kept, added) = (Guid.NewGuid(), Guid.NewGuid());
+        Edit(cache, () =>
+        {
+            FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, kept));
+            FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, added));
+        });
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/phEnvironment/setStringRepresentation", kept, after: new { ws = "x", text = "/ a _" }),
+            Op("grammar/moStemAllomorph/addRefPhoneEnv", pristine.Seed.FirstLexemeFormId, after: new { member = Id(added) })], cache, cache);
+
+        var query = Assert.Single(marks.Queries);
+        Assert.Equal(Sorted(("environment", kept.ToString("D"), false), ("environment", added.ToString("D"), false)), Flat(query.Before));
+        Assert.All(marks.Operations, operation => Assert.Equal(OperationDisposition.Marked, operation.Disposition));
+    }
+
+    [Fact]
+    public void EnvironmentMarksFromTwoEntriesShareOneQueryAndTheShapeOfSwhF4HoldsFiveEnvironments()
+    {
+        using var cache = pristine.NewScratch();
+        var ids = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
+        Edit(cache, () =>
+        {
+            var second = (IMoStemAllomorph)cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId).LexemeFormOA;
+            foreach (var (id, index) in ids.Select((id, index) => (id, index)))
+            {
+                var environment = NewEnvironment(cache, id);
+                (index < 3 ? FirstLexeme(cache) : second).PhoneEnvRC.Add(environment);
+            }
+        });
+
+        var marks = AffectedMarks.Compute([.. ids.Select(id => Op("grammar/phEnvironment/setStringRepresentation", id, after: new { ws = "x", text = "/ a _" }))], cache, cache);
+
+        var query = Assert.Single(marks.Queries);
+        Assert.Equal(ids.Select(id => id.ToString("D")).Order(StringComparer.Ordinal), query.Before.Select(item => item.Id!));
+        Assert.All(query.Before, item => Assert.Equal("environment", item.Kind));
     }
 
     [Fact]
