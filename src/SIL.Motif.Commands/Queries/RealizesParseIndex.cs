@@ -586,6 +586,41 @@ internal static class RealizesParseIndexCache
             "parse index not built: this query reads the parse of the corpus, and a render never builds one.",
             new Dictionary<string, string>(StringComparer.Ordinal) { ["index"] = Path.GetFileName(path) });
 
+    /// <summary>The one file, directly under the cache root, that holds the seconds per word type of the last build here.</summary>
+    internal const string BuildRateFile = "build-rate";
+
+    /// <summary>A build of fewer word types than this is dominated by start-up and does not set the rate.</summary>
+    internal const int MinTypesForRate = 200;
+
+    /// <summary>What the last build here predicts for <paramref name="types"/> word types; no number when no build has been measured.</summary>
+    internal static string EstimateText(string rateFile, int types)
+    {
+        try
+        {
+            if (File.Exists(rateFile) && double.TryParse(File.ReadAllText(rateFile).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var perType) && double.IsFinite(perType) && perType > 0)
+            {
+                var total = perType * types;
+                return $"about {(total < 90 ? $"{total:N0} s" : $"{total / 60:N1} min")} by the last build on this machine ({perType * 1000:N1} ms per word type); it varies with the grammar and the load";
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        return "no estimate: no build has been measured on this machine yet, and the time depends on the grammar";
+    }
+
+    private static void RecordRate(string rateFile, double seconds, int types)
+    {
+        if (types < MinTypesForRate || !double.IsFinite(seconds) || seconds <= 0) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(rateFile)!);
+            var temporary = rateFile + "." + Environment.ProcessId + ".tmp";
+            File.WriteAllText(temporary, (seconds / types).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+            try { File.Move(temporary, rateFile, true); }
+            catch { try { File.Delete(temporary); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { } throw; }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
     private static string Bare(string digest) => digest[(digest.IndexOf(':') + 1)..];
 
     /// <summary>The cached index when one exists for this grammar, word list and parser build; null otherwise, and nothing is built.</summary>
@@ -610,6 +645,7 @@ internal static class RealizesParseIndexCache
         IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, bool scratch = false, BuildWaiting? waiting = null)
     {
         var clock = Stopwatch.StartNew();
+        var rateFile = Path.Combine(root, BuildRateFile);
         root = FolderFor(root, scratch);
         var path = Path.Combine(root, KeyFor(grammarPath, words, builder.Identity));
         if (TryRead(path, notice) is { } hit) return (hit, false, Math.Round(clock.Elapsed.TotalSeconds, 1));
@@ -618,9 +654,11 @@ internal static class RealizesParseIndexCache
         using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
         // The process that held the lock may have written the index while this one waited.
         if (buildLock is not null && TryRead(path, notice) is { } built) return (built, false, Math.Round(clock.Elapsed.TotalSeconds, 1));
-        notice($"building parse index for {words.Count} word types (one-off per grammar, corpus and PanGloss build; a large grammar takes about a minute and a half)");
+        notice($"building parse index for {words.Count} word types (one-off per grammar, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
+        var buildClock = Stopwatch.StartNew();
         // Only the holder has a PanGloss child, bound to the holder's process; a waiter has none and kills nothing.
         var analyses = builder.Build(grammarPath, words, buildLock is null ? null : buildLock.Progress, cancellationToken);
+        RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, words.Count);
         try
         {
             var index = RealizesParseIndex.FromBatch(analyses, words);

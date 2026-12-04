@@ -247,6 +247,9 @@ public static class CorpusFormsQuery
     /// <summary>The live parse-state column name.</summary>
     public const string ParseStateColumn = "parse.state";
 
+    /// <summary>Compiles the expression against the corpus columns with no rows, so an unknown column or an operator the column cannot take is refused before any word is parsed.</summary>
+    public static void CheckExpression(QueryExpr where) => QueryExprCompiler.CompileTri(where, Spec, (_, _) => Tri.Unknown);
+
     private static readonly QuerySpec Spec = new(
         column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
         _ => false, column => column is "tokens" or "syllables" or "readings" || TwinSet.IsNumeric(column) || BaselineSet.IsNumeric(column));
