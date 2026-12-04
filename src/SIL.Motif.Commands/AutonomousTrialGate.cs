@@ -26,12 +26,13 @@ namespace SIL.Motif.Commands;
 /// <summary>Requires the newest Trial's current green gate for Autonomous Apply (ADR 0017 and ADR 0021).</summary>
 internal static class AutonomousTrialGate
 {
-    // A Guide-only or Notes-only Proposal can lose no word, so its Trial has nothing to gate.
+    // A Guide-only, Notes-only or writing-system-add-only Proposal can lose no word, so its Trial has nothing to gate.
     internal static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal) =>
         proposal.ProposalJson is { } json && ExemptOperations(project, ProposalJsonParser.Parse(json).Operations);
 
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations)
     {
+        if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations)) return true;
         if (operations.All(operation => operation.Kind != EditTextNotesOperationKinds.Set) &&
             operations.All(operation => operation.Target is null)) return false;
         var sections = ProjectReadCache.ReadSaved(project, (_, cache) => GdrReader.List(cache)
