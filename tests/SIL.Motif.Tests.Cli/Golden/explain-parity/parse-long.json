@@ -1014,5 +1014,117 @@
     "The word has outputs; the rejected paths are other candidates for the same spelling.",
     "Traced: used 0.16% of the work limit.",
     "Traced under 20,000,000 work units (the project\u0027s current limit)."
+  ],
+  "morphLine": [
+    {
+      "outputId": 0,
+      "text": "x-x-x-x-x-x-x-x-x-x-x-x-k: P1-P2-P3-P4-P5-P6-P7-P8-P9-P10-P11-P12-K",
+      "morphs": [
+        {
+          "form": "x",
+          "gloss": "P1",
+          "entry": "eXxthbmxSx2b79fItM36Rw",
+          "msa": "dPAuorQmQrO1ZEuCtI-4RQ",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P2",
+          "entry": "N7Bwq6IzQEqQyojbzWr_Ag",
+          "msa": "Lq3SeiFVSoG_HG7v5KBeGA",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P3",
+          "entry": "N58IpLKyRUC124BxC6LhIg",
+          "msa": "spNaWOvbSW6pmQ_dFXQOIw",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P4",
+          "entry": "c10Ddl9iTl2_IgtMdLITjA",
+          "msa": "0dpjDA6LSaq04EXxz9Sqhw",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P5",
+          "entry": "xQliR-_fRvKgZA3fFGAAOQ",
+          "msa": "vdynsGUrRsa1OfalWED_2g",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P6",
+          "entry": "I27_EmzCSguj0saLQqndNA",
+          "msa": "2sKKrUVqT7WLASLWTXANfg",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P7",
+          "entry": "MF0t-0RoTdSdLEKyBX2USg",
+          "msa": "-v5oI4CQSi-yKWzTYA1uyg",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P8",
+          "entry": "g76A2BSMSiGf9eOkKdg5_g",
+          "msa": "vpvoZJE3QJqsor0PBNHRCw",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P9",
+          "entry": "F6byehWPTqqAq4SpaFPu8A",
+          "msa": "OGKB08GoR-GL8lTdYqWMYg",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P10",
+          "entry": "7bFJO1PVTPau_ZqdiIBRqg",
+          "msa": "gVgKe1s0RGOF73-W3nV-BQ",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P11",
+          "entry": "IiKBIQU6SUugKWyecavZIA",
+          "msa": "OytkdJWySI6thsdF_AnvkQ",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "x",
+          "gloss": "P12",
+          "entry": "h9bbw1kYRASI1lIOxh9RwQ",
+          "msa": "tQ8dYXzmTxG14Jd8n7XawA",
+          "kind": "inflectional",
+          "category": "v"
+        },
+        {
+          "form": "k",
+          "gloss": "K",
+          "entry": "BWIBnZ8KRpyiMv6iTuh6JA",
+          "msa": "1xqcNV3RRlmZerOtBD4G8g",
+          "kind": "stem",
+          "category": "v"
+        }
+      ]
+    }
   ]
 }
