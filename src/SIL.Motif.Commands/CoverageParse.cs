@@ -27,7 +27,10 @@ internal static class CoverageParse
         try
         {
             var corpus = (resolve ?? (path => ProjectSources.Resolve(null, path)))(fwdata);
-            if (!corpus.Succeeded) return LiveParse.Stale(corpus.Refusal!.Message);
+            if (!corpus.Succeeded)
+                return LiveParse.Stale(corpus.Refusal!.Code == RefusalCodes.CorpusNoSource
+                    ? "The project has no Active corpus or word-list Source to parse; register one with: motif source add <id> --kind corpus --path <folder> --project <fwdata> --apply"
+                    : corpus.Refusal.Message);
             var words = Words(corpus.Value!.Path);
             if (words.Count == 0) return LiveParse.Stale("The project's Active corpus Sources hold no word to parse.");
             var built = RealizesParseIndexCache.GetOrBuildAt(cacheRoot, fwdata, words, builder(), notice, cancellationToken, fwdata);

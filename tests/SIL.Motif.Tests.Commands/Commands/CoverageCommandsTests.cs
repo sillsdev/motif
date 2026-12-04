@@ -495,4 +495,18 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.Equal(["recurring-open-current"], failing.Done.Accounted.Reasons);
         Assert.Equal("pass", passing.Done.Accounted.Verdict);
     }
+
+    [Fact]
+    public void AProjectWithNoCorpusSourceIsStaleWithAHintThatNamesTheSourceVerbNotAFlagCoverageLacks()
+    {
+        var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
+
+        var report = Succeeded(CoverageCommands.Coverage(request, null, null, default, new Recorded("none", []), Path.Combine(_root, "index-cache"),
+            _ => CommandOutcome<ResolvedCorpus>.Refused(new Refusal(RefusalCodes.CorpusNoSource, FailureReason.InvalidArgument,
+                "No corpus: pass --corpus <words.tsv>."))));
+
+        Assert.Equal("none", report.Measured.Source);
+        Assert.Contains("motif source add", report.Measured.StaleReason, StringComparison.Ordinal);
+        Assert.DoesNotContain("--corpus", report.Measured.StaleReason, StringComparison.Ordinal);
+    }
 }
