@@ -87,6 +87,9 @@ public sealed record QueryResult(IReadOnlyList<QueryForm> Rows, IReadOnlyList<Qu
     /// <summary>Matching rows of the stems, uses and objects sources; null for the forms source.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<QueryItem>? Items { get; init; }
+    /// <summary>How many were left out by the <c>limit</c>; null when nothing was cut. Dropping or raising the limit reads them.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("truncated"), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.RowsTruncated? Truncated { get; init; }
 }
 
 

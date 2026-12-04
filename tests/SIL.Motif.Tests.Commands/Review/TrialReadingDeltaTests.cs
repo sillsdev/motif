@@ -17,11 +17,11 @@ public sealed partial class TrialReadingDeltaTests
 {
     private static string Id(int value) => CanonicalId.FromGuid(new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
 
-    private static ReadingSignature Sig(int number, bool stem = true) => new([new ReadingMorpheme(Id(number), Id(900001), [],
+    internal static ReadingSignature Sig(int number, bool stem = true) => new([new ReadingMorpheme(Id(number), Id(900001), [],
         ReadingSenseStatus.Resolved, Id(number + 100), Id(number + 200), null, stem, null,
         [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(9), Id(8)])])]);
 
-    private static ProposalCompareExports.FormSpec Form(string form, int[] before, int[] after) =>
+    internal static ProposalCompareExports.FormSpec Form(string form, int[] before, int[] after) =>
         new(form, [], []) { BeforeSignatures = [.. before.Select(item => Sig(item))], AfterSignatures = [.. after.Select(item => Sig(item))] };
 
     private static string Publish(string project, params ProposalCompareExports.FormSpec[] forms)

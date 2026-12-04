@@ -128,13 +128,14 @@ public static class CorpusQueryCommand
         }
         var wantsDraft = request.WhatIfDraft is not null;
         if (wantsDraft && (string.IsNullOrWhiteSpace(request.WhatIfDraft) || request.WhatIfRetire is not null)) return Invalid("--at draft: names a Draft or Proposal and is not combined with retire:.");
-        if (request.Out is not null && (!wantsDraft || string.IsNullOrWhiteSpace(request.Out))) return Invalid("--out names a file and goes with --at draft:.");
+        if (request.Out is not null && string.IsNullOrWhiteSpace(request.Out)) return Invalid("--out names a file.");
         if (wantsDraft && structural?.Steps is null && string.IsNullOrWhiteSpace(request.ProjectPath)) return Invalid("--at draft: reads the Draft from the project: give --project <fwdata>.");
         var readingsOnly = wantsCauses || wantsMorphSeqs || wantsDraft || request.WhatIfRetire is { Count: > 0 };
         if (request.WhatIfRetire is { Count: 0 }) return Invalid("--at retire: needs at least one id.");
         if ((request.Where is null) == (request.QueryJson is null) && !((readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.Approved is not null || request.ApprovedAnalyses is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null) && request.Where is null && request.QueryJson is null))
             return Invalid("Give the query as --where <expression> or as --query-json, one of the two.");
         if (limit < 1) return Invalid("limit is a positive whole number.");
+        if (!ResultPaging.TryOffset(request.Cursor, out var offset)) return Invalid("cursor must be the nextCursor a previous page returned.");
         IReadOnlyList<DraftStep>? draftSteps = structural?.Steps;
         ApprovedReadingsFile.Content? approvedWords = null;
         try
@@ -183,7 +184,7 @@ public static class CorpusQueryCommand
                     var sub = request with
                     {
                         Where = QueryExprText.Print(term.Item), QueryJson = null, GrammarPath = request.BaselineGrammarPath, BaselineGrammarPath = null, At = null, Vs = null,
-                        WhatIfDraft = null, WhatIfRetire = null, Limit = int.MaxValue, GroupBy = null, Sample = null, Seed = null, Out = null, WriteWords = null,
+                        WhatIfDraft = null, WhatIfRetire = null, Limit = int.MaxValue, Cursor = null, GroupBy = null, Sample = null, Seed = null, Out = null, WriteWords = null,
                         WithCounts = false, Twin = null, Approved = null, Sum = null, CountBy = null, ByMorph = false, ApprovedAnalyses = null,
                     };
                     var inner = FormsAt(sub, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, null, entryOfForm, allowIndexBuild, null, read, structural);
@@ -433,6 +434,14 @@ public static class CorpusQueryCommand
                 { return Invalid($"write-words: '{writePath}' cannot be written: {exception.Message}"); }
                 written = new WordsWritten(writePath, rows.Count, request.WithCounts);
             }
+            WordsWritten? rowsWritten = null;
+            if (request.Out is { } rowsPath && !wantsDraft)
+            {
+                try { if (!WriteRows(rowsPath, matchedRows, request.Force)) return OutExists(rowsPath); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                { return Invalid($"out: '{rowsPath}' cannot be written: {exception.Message}"); }
+                rowsWritten = new WordsWritten(rowsPath, matchedRows.Count, true);
+            }
             CauseReport? causes = null;
             WhatIfReport? whatIf = null;
             if (readings is not null && wantsCauses)
@@ -475,9 +484,13 @@ public static class CorpusQueryCommand
             if (readings is not null && approvedWords is not null)
                 approvedReport = ApprovedReadingsComparison.Compare(approvedWords, corpus, readings, readingsReport!.Complete);
             Phase("query", queryStart);
+            // A limit of 0 is a summary that lists no rows on purpose; any other cut names what it left out.
+            int? cutBy = limit > 0 && (long)offset + limit < rows.Count ? offset + limit : null;
             return CommandOutcome<CorpusFormsResponse>.Success(new CorpusFormsResponse(CorpusFormsResponse.SchemaName, summary,
-                printed is null ? null : QueryExprText.Print(printed), matched, [.. rows.Take(limit)], phon is { Ran: true } ? phon.Report : null,
-                realizes?.Sets, readingsReport, causes, whatIf, groups, totals, sample, written, morphSeqs, byMorph, baselineReport, approvedReport, draftReport));
+                printed is null ? null : QueryExprText.Print(printed), matched, [.. rows.Skip(offset).Take(limit)], phon is { Ran: true } ? phon.Report : null,
+                realizes?.Sets, readingsReport, causes, whatIf, groups, totals, sample, written, morphSeqs, byMorph, baselineReport, approvedReport, draftReport,
+                Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
+                NextCursor: cutBy is { } next ? ResultPaging.Cursor(next) : null) { RowsWritten = rowsWritten });
         }
         catch (QueryRefusalException refused)
         {
@@ -554,6 +567,29 @@ public static class CorpusQueryCommand
             $"write-words: '{path}' exists; nothing was written. Give --force to overwrite it or name another file."));
 
     // Written beside the target and moved into place, so a failed write never leaves half a word list.
+    private static readonly System.Text.Json.JsonSerializerOptions RowJson = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new SIL.Motif.Contract.Responses.NfcStringJsonConverter(), new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    /// <summary>Writes every matched row as one JSON line; false when the file exists and force is off.</summary>
+    private static bool WriteRows(string path, IReadOnlyList<CorpusFormRow> rows, bool force)
+    {
+        var full = Path.GetFullPath(path);
+        if (File.Exists(full) && !force) return false;
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        var temp = full + ".tmp-" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        try
+        {
+            using (var writer = new StreamWriter(temp, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" })
+                foreach (var row in rows) writer.WriteLine(System.Text.Json.JsonSerializer.Serialize(row, RowJson));
+            File.Move(temp, full, overwrite: true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+        return true;
+    }
+
     private static void WriteWords(string path, IReadOnlyList<CorpusFormRow> rows, bool withCounts)
     {
         var full = Path.GetFullPath(path);

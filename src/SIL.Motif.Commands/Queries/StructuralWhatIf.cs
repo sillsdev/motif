@@ -188,7 +188,8 @@ internal static class StructuralWhatIf
             new TypesTokens((int)plan.MayLoseTypes, plan.MayLoseTokens), plan.Refusal)).ToList();
         return new StructuralWhatIfReport(draft, complete, MethodName, Caution, rows, new TypesTokens(lost, lostTokens), new TypesTokens(reduced, reducedTokens),
             new TypesTokens(capped.Count, capped.Sum()), new TypesTokens(failed.Count, failed.Sum()), new TypesTokens(candidates, candidateTokens), new TypesTokens(mayLose, mayLoseTokens),
-            plans.Count(plan => plan.Precision == StructuralPrecision.Refused), ordered.Count, [.. ordered.Take(limit)], written);
+            plans.Count(plan => plan.Precision == StructuralPrecision.Refused), ordered.Count, [.. ordered.Take(limit)], written)
+            { Truncated = ordered.Count > limit && limit > 0 ? new SIL.Motif.Contract.Responses.RowsTruncated(ordered.Count - limit, limit, ordered.Count) : null };
     }
 
     /// <summary>Writes every affected word, one line each. Without <paramref name="force"/> the file is created only if absent; false when it exists.</summary>

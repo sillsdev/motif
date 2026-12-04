@@ -83,4 +83,9 @@ public sealed record StructuralWordsWritten(string Path, int Words);
 /// <param name="Written">The <c>--out</c> file; null when not asked.</param>
 public sealed record StructuralWhatIfReport(string Draft, bool Complete, string Method, string Note, IReadOnlyList<DraftOperationRow> Operations,
     TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped, TypesTokens Failed, TypesTokens Candidates, TypesTokens MayLose, int Refused, int WordTypes,
-    IReadOnlyList<StructuralWord> Words, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuralWordsWritten? Written = null);
+    IReadOnlyList<StructuralWord> Words, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuralWordsWritten? Written = null)
+{
+    /// <summary>What <c>--limit</c> left out of the list; null when it lists every entry.</summary>
+    [JsonPropertyName("truncated"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.RowsTruncated? Truncated { get; init; }
+}

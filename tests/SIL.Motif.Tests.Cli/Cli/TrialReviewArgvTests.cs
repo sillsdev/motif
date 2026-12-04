@@ -621,6 +621,55 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public void OutWritesEveryWitnessAndLossRowOfATrialLargerThanOnePageAndTheSummaryCountsMatchTheLines()
+    {
+        var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);
+        var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
+            with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
+            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
+        var words = Enumerable.Range(0, 450).Select(index => "w" + index.ToString("D4")).ToArray();
+        var seed = SeedTrial(_ => (
+            words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Parsed(word, a))).ToArray(),
+            words.Select(word => new TrialReviewObservation("case-" + word, word, "no-analysis", Parsed(word))).ToArray()), words,
+            expectedLosses: words);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "rows.jsonl");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var code = SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file,
+                "--json"], output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.Equal(0, code);
+            var lines = File.ReadAllLines(file);
+            var parsed = lines.Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            Assert.Equal(450, parsed.Count(line => line.GetProperty("kind").GetString() == "retirement"));
+            var lossRows = parsed.Where(line => line.GetProperty("kind").GetString() == "loss" &&
+                line.GetProperty("flag").GetString() == "new-word-failures").ToArray();
+            Assert.NotEmpty(lossRows);
+            using var summary = JsonDocument.Parse(output.ToString());
+            var witnesses = parsed.Where(line => line.GetProperty("kind").GetString() == "witness").Select(line => line.GetProperty("row")).ToArray();
+            Assert.Equal(words.Length, witnesses.Length);
+            Assert.Equal(Enumerable.Range(1, words.Length), witnesses.Select(row => row.GetProperty("explicitInput").GetProperty("ordinal").GetInt32()));
+            Assert.Equal(words, witnesses.Select(row => row.GetProperty("explicitInput").GetProperty("submittedForm").GetString()));
+            Assert.Equal(parsed.Length - witnesses.Length, parsed.TakeWhile(line => line.GetProperty("kind").GetString() != "witness").Count());
+            Assert.Equal(words.Length, summary.RootElement.GetProperty("witnessRows").GetInt32());
+            Assert.Equal(seed.Job, summary.RootElement.GetProperty("trialJobId").GetString());
+            Assert.Equal(lines.Length, summary.RootElement.GetProperty("rows").GetInt32());
+            Assert.Equal(lossRows.Length, summary.RootElement.GetProperty("lossLists").EnumerateArray().First(list => list.GetProperty("flag").GetString() == "new-word-failures").GetProperty("written").GetInt32());
+            Assert.Equal(new FileInfo(file).Length, summary.RootElement.GetProperty("bytes").GetInt64());
+            Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant(),
+                summary.RootElement.GetProperty("sha256").GetString());
+            Assert.True(summary.RootElement.GetProperty("complete").GetBoolean());
+            Assert.Equal(450, parsed.Count(line => line.GetProperty("kind").GetString() == "witness"));
+            Assert.All(summary.RootElement.GetProperty("lossLists").EnumerateArray(), list =>
+                Assert.Equal(list.GetProperty("totalMatching").GetInt64(), list.GetProperty("written").GetInt64()));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
     public void OutWritesEveryRetirementRowInOneCallExactlyAsTheCursorPagesReturnThem()
     {
         var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);

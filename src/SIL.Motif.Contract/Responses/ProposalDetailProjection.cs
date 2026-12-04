@@ -225,7 +225,7 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? OperationTotal { get; init; }
 
-    /// <summary>True when <see cref="Operations"/> is a cut of a longer list (an explicit page was asked for); null when it lists every operation.</summary>
+    /// <summary>True when more operations follow this page, exactly when <see cref="NextCursor"/> is set; null on the last page and when it lists every operation.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OperationsTruncated { get; init; }
 
@@ -265,7 +265,7 @@ public sealed record ProposalDetailProjection(
         return this with
         {
             Operations = page, OperationTotal = Operations.Count, OperationOffset = offset,
-            OperationsTruncated = page.Count < Operations.Count ? true : null,
+            OperationsTruncated = offset + page.Count < Operations.Count ? true : null,
             NextCursor = ResultPaging.NextCursor(offset, page.Count, Operations.Count),
         };
     }

@@ -215,6 +215,38 @@ public sealed class ReadingsSubjectTests
     }
 
     [Fact]
+    public void ManifestsHoldEveryRowOfADeltaLargerThanAnyDefaultCapAndTheReceiptCountsMatchTheLines()
+    {
+        const int Words = 1250;
+        using var fixture = new ReviewAcceptanceFixture();
+        const string job = "job/00000000-0000-0000-0000-0000000000b7";
+        var forms = Enumerable.Range(0, Words).Select(index => TrialReadingDeltaTests.Form("lost" + index.ToString("D5"), [index + 1], []))
+            .Concat(Enumerable.Range(0, Words).Select(index => TrialReadingDeltaTests.Form("gain" + index.ToString("D5"), [], [Words + index + 1])))
+            .ToArray();
+        var published = SIL.Motif.Commands.ProjectStoreCommand.Run<string>(fixture.Project, SIL.Motif.Host.MotifProductVersion.CurrentText, (database, located) =>
+        {
+            ProposalCompareExports.AddTrial(database, located, forms, jobId: job);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(published.Succeeded, published.Refusal?.Message);
+        using var directory = new TempDirectory();
+
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(fixture.Project, "readings", "trial:" + job,
+            Out: directory.Path, Format: "manifests", In: "trial:" + job, Vs: "baseline"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var manifests = outcome.Value!["manifests"]!.AsArray();
+        var retired = File.ReadAllLines(Path.Combine(directory.Path, "expect-retired.jsonl"));
+        var added = File.ReadAllLines(Path.Combine(directory.Path, "expect-added.jsonl"));
+        Assert.Equal(Words, retired.Length);
+        Assert.Equal(Words, added.Length);
+        Assert.Equal(retired.Length, (int)(long)manifests[0]!["rows"]!);
+        Assert.Equal(added.Length, (int)(long)manifests[1]!["rows"]!);
+        Assert.Equal(File.ReadAllLines(Path.Combine(directory.Path, "remapped.jsonl")).Length, (int)(long)outcome.Value["remapped"]!["rows"]!);
+    }
+
+    [Fact]
     public void AnotherSubjectRefusesTheManifestsFormat()
     {
         using var fixture = new ReviewAcceptanceFixture();
