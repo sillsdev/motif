@@ -655,7 +655,7 @@ public static partial class ProposalCommands
                                 (input, operations) = step.Build(cache, proposalId);
                             }
                         }
-                        if (agent) RefuseAgentApprovals(operations, cache);
+                        if (agent) RefuseAgentApprovals(operations);
                         CanonicalId? labeledEntity = null;
                         if (step.Label is { } labelForPrincipal && step.Verb == PhonologicalRuleComposerVerb)
                         {

@@ -42,48 +42,50 @@ public static partial class ProposalCommands
     /// <summary>Whether an agent is calling: over MCP, or at the CLI with --autonomous.</summary>
     private static bool IsAgentCall => SIL.Motif.Host.CallerIdentity.IsAgent;
 
-    // An agent never stages or copies the default user's evaluation or a Source occurrence approval.
-    internal static Refusal? AgentApprovalRefusal(IEnumerable<OperationEnvelope> operations, LcmCache? cache)
+    // An agent never stages, copies or clears an approval; the operation kinds decide it.
+    internal static Refusal? AgentApprovalRefusal(IEnumerable<OperationEnvelope> operations)
     {
         var approval = operations.FirstOrDefault(operation => operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or
-            WfiAnalysisOperationKinds.RemoveRefEvaluations or ScriptureApprovalOperationKinds.Approve ||
-            WritesApprovalsField(operation) || IsPersonAnswer(operation) ||
-            cache is not null && WritesApprovalsItem(operation, cache));
+            WfiAnalysisOperationKinds.RemoveRefEvaluations or ScriptureApprovalOperationKinds.Approve or
+            ScriptureApprovalOperationKinds.Clear || WritesApprovalsField(operation) || IsPersonAnswer(operation));
         if (approval is null) return null;
         return new Refusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
-            "Only a person approves words: this call would stage " + approval.Kind + ", the default user's approval. " +
+            "Only a person approves words: this call would stage " + approval.Kind + ", a change to the default user's approval. " +
             "Run the verb as a person, without --autonomous, or answer a change of the newest Trial: " +
             "{\"decision\":\"approve\",\"change\":\"<changeId>\"}.");
     }
 
-    private static void RefuseAgentApprovals(IReadOnlyList<OperationEnvelope> operations, LcmCache cache)
+    /// <summary>
+    /// A HumanOnly command, run by an agent, is refused from the catalog's own classification. Apply is the one named
+    /// exception until the owner decides whether an agent may apply a person's staged approvals.
+    /// </summary>
+    public static Refusal? AgentHumanOnlyRefusal(SIL.Motif.Commands.Catalog.CommandDescriptor command)
     {
-        if (AgentApprovalRefusal(operations, cache) is { } refusal)
+        ArgumentNullException.ThrowIfNull(command);
+        if (command.Agent != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly || !IsAgentCall ||
+            command.Name is "apply --proposal" or "apply --all-pending") return null;
+        return new Refusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
+            "'" + command.Name + "' is person-only: an agent (MCP, MOTIF_AUTONOMOUS or --autonomous) never runs it. " +
+            "Ask the person to run it without --autonomous.");
+    }
+
+    private static void RefuseAgentApprovals(IReadOnlyList<OperationEnvelope> operations)
+    {
+        if (AgentApprovalRefusal(operations) is { } refusal)
             throw new AnswerRefusal(refusal.Code, refusal.Reason, refusal.Message);
     }
 
-    // A generic write to the approvals field is an approval written by hand.
+    // A generic write to the approvals field is an approval written by hand; the name compares without case.
     private static bool WritesApprovalsField(OperationEnvelope operation) =>
         operation.Kind.StartsWith("customField/", StringComparison.Ordinal) && operation.After is { ValueKind: JsonValueKind.Object } after &&
         after.TryGetProperty("field", out var field) && field.ValueKind == JsonValueKind.String &&
-        field.GetString()!.EndsWith(SIL.Motif.Runner.Operations.ScriptureApprovalFields.ApprovalsField, StringComparison.Ordinal);
+        field.GetString()!.EndsWith(SIL.Motif.Runner.Operations.ScriptureApprovalFields.ApprovalsField, StringComparison.OrdinalIgnoreCase);
 
     // A person's Answer (approve, disapprove or endorse) is a person's opinion; Apply stores it as one.
     private static bool IsPersonAnswer(OperationEnvelope operation) =>
         operation.Kind == SIL.Motif.Contract.Model.AnswerOperations.RecordKind && operation.After is { ValueKind: JsonValueKind.Object } after &&
         after.TryGetProperty("by", out var by) && by.ValueKind == JsonValueKind.String &&
         by.GetString() == SIL.Motif.Contract.Model.AnswerAuthors.Person;
-
-    // An operation on an approvals sub-item (an Item in the approvals list) edits an approval.
-    private static bool WritesApprovalsItem(OperationEnvelope operation, LcmCache cache)
-    {
-        foreach (var id in new[] { operation.Target, operation.EntityId })
-            if (id is { } known && cache.ServiceLocator.ObjectRepository.TryGetObject(known.ToGuid(), out var found) &&
-                found is ICmPossibility { Description: { } description } &&
-                description.get_String(cache.DefaultAnalWs).Text == SIL.Motif.Runner.Operations.ScriptureApprovalFields.ItemDescription)
-                return true;
-        return false;
-    }
 
     // An Answer intent of the decision verb becomes an Answer step; any other intent goes to its composer.
     private static bool TryAnswerStep(AnswerSession? answers, string verb, JsonElement intent, out ComposeStep step)

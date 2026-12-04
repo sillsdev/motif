@@ -610,7 +610,7 @@ public static class PendingChanges
             return RefusePut("change.cannot-compose", exception.Message,
                 ("changeId", change.ChangeId), ("wordformId", change.WordformId));
         }
-        if (SIL.Motif.Host.CallerIdentity.IsAgent && ProposalCommands.AgentApprovalRefusal(operations, cache) is { } approval)
+        if (SIL.Motif.Host.CallerIdentity.IsAgent && ProposalCommands.AgentApprovalRefusal(operations) is { } approval)
             return CommandOutcome<PutDetails>.Refused(approval);
         var removed = RemoveChange(draft, change.ChangeId);
         if (occupied.ChangeId is { } occupiedId && occupiedId != change.ChangeId)

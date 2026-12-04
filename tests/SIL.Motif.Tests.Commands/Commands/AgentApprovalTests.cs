@@ -154,10 +154,9 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         var other = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), "customField/setString",
             target: SIL.Motif.Contract.Ids.CanonicalId.Mint(),
             after: JsonSerializer.SerializeToElement(new { field = "Other", ws = "en", text = "fine" }));
-        using var cache = _fixture.NewScratch();
 
-        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([write], cache)?.Code);
-        Assert.Null(ProposalCommands.AgentApprovalRefusal([other], cache));
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([write])?.Code);
+        Assert.Null(ProposalCommands.AgentApprovalRefusal([other]));
     }
 
     [Fact]
@@ -195,8 +194,59 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
             target: SIL.Motif.Contract.Ids.CanonicalId.Mint(),
             after: JsonSerializer.SerializeToElement(new { field = "MotifApprovals", ws = "en", text = "forged" }));
 
-        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([Answer("person")], null)?.Code);
-        Assert.Null(ProposalCommands.AgentApprovalRefusal([Answer("assistant")], null));
-        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([forgedField], null)?.Code);
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([Answer("person")])?.Code);
+        Assert.Null(ProposalCommands.AgentApprovalRefusal([Answer("assistant")]));
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([forgedField])?.Code);
+    }
+
+    [Theory]
+    [InlineData("MotifApprovals")]
+    [InlineData("motifapprovals")]
+    [InlineData("MOTIFAPPROVALS")]
+    [InlineData("Custom-MotifApprovals")]
+    public void TheApprovalsFieldNameIsMatchedWithoutCase(string field)
+    {
+        var write = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), "customField/setString",
+            target: SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            after: JsonSerializer.SerializeToElement(new { field, ws = "en", text = "forged" }));
+
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([write])?.Code);
+    }
+
+    [Fact]
+    public void AnAgentCannotClearAPersonsOccurrenceApproval()
+    {
+        var clear = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            SIL.Motif.Runner.Operations.ScriptureApprovalOperationKinds.Clear, target: SIL.Motif.Contract.Ids.CanonicalId.Mint());
+
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([clear])?.Code);
+    }
+
+    [Fact]
+    public void AnApprovalsSubItemIsRecognisedByOperationKindNotByItsDescription()
+    {
+        // A rename of any item is not an approval write, whatever the item's Description says.
+        var rename = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), "lists/item/setName",
+            target: SIL.Motif.Contract.Ids.CanonicalId.Mint(), after: JsonSerializer.SerializeToElement(new { ws = "en", text = "x" }));
+
+        Assert.Null(ProposalCommands.AgentApprovalRefusal([rename]));
+    }
+
+    [Theory]
+    [InlineData("compose", true)]
+    [InlineData("batch", true)]
+    [InlineData("intent", true)]
+    [InlineData("intent", false)]
+    public void AnAgentsClearOfAnOccurrenceApprovalIsRefusedOnEveryRouteAndAPersonsIsNot(string route, bool autonomous)
+    {
+        var world = World_();
+        Stage(world, "MAT 1:1#2", world.LampA);
+        Applied(world.Path);
+        var clear = JsonSerializer.Serialize(new { source = "WEB", anchor = "MAT 1:1#2", action = "Clear" });
+
+        var result = Run(route, world, OccurrenceVerb, clear, autonomous);
+
+        if (autonomous) Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, result.Refusal?.Code);
+        else Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);
     }
 }
