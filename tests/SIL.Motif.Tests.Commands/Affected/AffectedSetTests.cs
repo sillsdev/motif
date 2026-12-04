@@ -115,9 +115,9 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     [Fact]
     public void ARefusedBuildMakesTheWholeCorpusTheSetWithTheBuildsReason()
     {
-        var set = AffectedSet.Compute(Words("a", "b"), Marked(out _), Run(whole: "build-refused:construct.guess-roots"));
-        Assert.Equal("build-refused:construct.guess-roots", set.WholeCorpusReason);
-        Assert.All(set.Rows, row => Assert.Equal("build-refused:construct.guess-roots", row.Fallback));
+        var set = AffectedSet.Compute(Words("a", "b"), Marked(out _), Run(whole: "build-refused:construct.unsupported"));
+        Assert.Equal("build-refused:construct.unsupported", set.WholeCorpusReason);
+        Assert.All(set.Rows, row => Assert.Equal("build-refused:construct.unsupported", row.Fallback));
     }
 
     [Fact]

@@ -43,6 +43,9 @@ internal static class AffectedFallbacks
     /// <summary>No marked screen backend answered, so every word is in the set.</summary>
     public const string ScreenUnavailable = "screen-unavailable";
 
+    /// <summary>The screen did not report guessRoots.effective == false, so its no is not the guess-off answer the set relies on and every word is in the set.</summary>
+    public const string ScreenGuessRoots = "screen-guess-roots-on";
+
     /// <summary>An operation's kind cannot be marked, so every word is in the set.</summary>
     public const string Unmarkable = "unmarkable";
 
