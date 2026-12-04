@@ -17,7 +17,7 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="SegmentTest"><c>engine</c> (the default) or <c>identity</c>, how <c>phon</c> and <c>env</c> match a segment; overrides the document's <c>segmentTest</c>.</param>
 /// <param name="ProjectPath">A FieldWorks project whose lexicon and stored analyses <c>realizes</c> reads, and whose entries name the morphs of a reading; with <paramref name="GrammarPath"/> both sources are used.</param>
 /// <param name="Thorough">Whether <c>realizes</c> at the <c>generated</c> tier takes three probe roots per rule environment instead of two.</param>
-/// <param name="GroupBy"><c>cause</c> (the words with more than one reading, by why), or one or two comma-separated columns (<c>parse.state</c>, <c>readings</c>, <c>shape</c>, <c>syllables</c>, <c>fold</c>, <c>initial:n</c>, <c>final:n</c>, <c>tokens</c>, <c>form</c>): types and tokens per distinct value.</param>
+/// <param name="GroupBy"><c>cause</c> (the words with more than one reading, by why), or one or two comma-separated columns (<c>parse.state</c>, <c>readings</c>, <c>shape</c>, <c>syllables</c>, <c>fold</c>, <c>initial:n</c>, <c>final:n</c>, <c>tokens</c>, <c>form</c>, or <c>suffix:&lt;pattern&gt;</c>, the end of the form that an end-anchored regular expression matches, starting on a segment boundary, such as <c>suffix:aan|an|in</c>; no comma in the pattern): types and tokens per distinct value.</param>
 /// <param name="At">The grammar state the corpus is parsed at: <c>baseline</c>, a Proposal id, <c>draft:&lt;name&gt;</c>, <c>trial:&lt;jobId&gt;</c>, <c>file:&lt;fwdata&gt;</c> or <c>retire:&lt;ids&gt;</c>. A Draft or retire state answers what would change, an estimate; a Proposal with no current Trial copy is read from a scratch build.</param>
 /// <param name="Vs">The grammar state to compare with, so the <c>base.</c> columns and <c>change</c> exist: <c>baseline</c>, a Proposal id, <c>trial:&lt;jobId&gt;</c> or <c>file:&lt;fwdata&gt;</c>.</param>
 /// <param name="WhatIfRetire">Resolved from an <c>at</c> of <c>retire:</c>; never sent by a person.</param>
@@ -307,6 +307,9 @@ public static class CorpusFormsQuery
     /// <summary>Whether a name is a column a corpus word has, so it can be grouped by.</summary>
     public static bool IsGroupColumn(string column) =>
         column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
+
+    /// <summary>Whether a name is a column the corpus <c>forms</c> grouping takes: a column of the words, or <c>suffix:&lt;pattern&gt;</c>.</summary>
+    public static bool IsCorpusGroupColumn(string column) => IsGroupColumn(column) || SuffixColumn.IsColumn(column);
 
     /// <summary>The value a group key shows for a word with no value in the column.</summary>
     public const string NoValue = "(none)";

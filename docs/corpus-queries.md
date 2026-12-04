@@ -57,6 +57,12 @@ motif query corpus forms --corpus words.tsv forms where 'form ~ ".*ing$"' --grou
   none             38       402
 ```
 
+`--group-by suffix:<pattern>` groups by the end of the form that a non-backtracking regular expression matches. Give an alternation such as `suffix:aan|an|in`: it is anchored at the end of the form, the match starts on a segment boundary and never on a combining mark, the earliest start wins (the longest suffix the pattern allows), and a form no alternative ends is `(none)`. Pair it with `parse.state` and `--at baseline` for a suffix inventory with types and tokens per Baseline parse state. A pattern has no comma. For suffixes of one fixed length, `--group-by final:3,parse.state` needs no pattern.
+
+```text
+motif query corpus forms --corpus words.tsv forms --at baseline --project Testlang.fwdata --group-by suffix:aan|an|in,parse.state
+```
+
 ## Seeded samples and word files
 
 `--sample <n> --seed <s>` keeps n matching words, chosen by a hash of the seed and the form, so the same seed gives the same words. `--write-words <file>` writes every match (or the sample), one per line, and `--with-counts` adds the count. An existing file is not overwritten unless you pass `--force`. Use a word file as the `--words` list of a Trial.

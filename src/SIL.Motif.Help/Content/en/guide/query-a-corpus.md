@@ -36,7 +36,7 @@ If an item matches no morph in any reading, Motif refuses the query. A misspelt 
 
 ## Count and group
 
-`--group-by` counts types and tokens for each value of a column, such as `parse.state`, `readings` or `shape`. `--group-by cause` groups the words that have more than one reading by the reason. `--count-by morph-seq` lists the distinct morph chains.
+`--group-by` counts types and tokens for each value of a column, such as `parse.state`, `readings` or `shape`. `--group-by cause` groups the words that have more than one reading by the reason. `--group-by suffix:<pattern>` groups by the end of the form a regular expression matches, so `--group-by suffix:aan|an|in,parse.state --at baseline` gives an inventory of types and tokens per suffix and Baseline parse state in one call. `--count-by morph-seq` lists the distinct morph chains.
 
 ```powershell
 motif query --corpus words.tsv forms where 'form ~ ".*ing$"' --group-by parse.state --sum tokens --at file:Testlang.fwdata
