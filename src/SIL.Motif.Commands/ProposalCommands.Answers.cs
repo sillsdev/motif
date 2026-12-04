@@ -42,17 +42,23 @@ public static partial class ProposalCommands
     /// <summary>Whether an agent is calling: over MCP, or at the CLI with --autonomous.</summary>
     private static bool IsAgentCall => SIL.Motif.Host.CallerIdentity.IsAgent;
 
-    // An agent never stages the default user's evaluation or a Source occurrence approval.
-    private static void RefuseAgentApprovals(IReadOnlyList<OperationEnvelope> operations, LcmCache cache)
+    // An agent never stages or copies the default user's evaluation or a Source occurrence approval.
+    internal static Refusal? AgentApprovalRefusal(IEnumerable<OperationEnvelope> operations, LcmCache? cache)
     {
         var approval = operations.FirstOrDefault(operation => operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or
             WfiAnalysisOperationKinds.RemoveRefEvaluations or ScriptureApprovalOperationKinds.Approve ||
-            WritesApprovals(operation, cache));
-        if (approval is null) return;
-        throw new AnswerRefusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
+            cache is not null && WritesApprovals(operation, cache));
+        if (approval is null) return null;
+        return new Refusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
             "Only a person approves words: this call would stage " + approval.Kind + ", the default user's approval. " +
             "Run the verb as a person, without --autonomous, or answer a change of the newest Trial: " +
             "{\"decision\":\"approve\",\"change\":\"<changeId>\"}.");
+    }
+
+    private static void RefuseAgentApprovals(IReadOnlyList<OperationEnvelope> operations, LcmCache cache)
+    {
+        if (AgentApprovalRefusal(operations, cache) is { } refusal)
+            throw new AnswerRefusal(refusal.Code, refusal.Reason, refusal.Message);
     }
 
     // A generic write to the approvals field, or to an approvals sub-item, is an approval written by hand.

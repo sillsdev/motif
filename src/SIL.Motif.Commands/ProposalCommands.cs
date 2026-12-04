@@ -949,6 +949,8 @@ public static partial class ProposalCommands
                 var canonicalId = CanonicalId.Parse(id);
                 var (record, envelope) = repository.GetFinalized(canonicalId);
                 var manifest = ProposalRecordMapping.ToManifest(record);
+                if (SIL.Motif.Host.CallerIdentity.IsAgent && AgentApprovalRefusal(envelope.Operations, null) is { } copiedApproval)
+                    return CommandOutcome<ReopenedResponse>.Refused(copiedApproval);
                 if (record.Status == ManifestStatus.Applied)
                     return CommandOutcome<ReopenedResponse>.Refused(new Refusal(
                         "proposal.already-applied", FailureReason.Refused,
@@ -1259,6 +1261,8 @@ public static partial class ProposalCommands
                 sourceId = NormalizeId(request.SourceProposalId);
                 var (record, envelope) = repository.GetFinalized(CanonicalId.Parse(sourceId));
                 var manifest = ProposalRecordMapping.ToManifest(record);
+                if (SIL.Motif.Host.CallerIdentity.IsAgent && AgentApprovalRefusal(envelope.Operations, null) is { } copiedApproval)
+                    return CommandOutcome<DuplicatedResponse>.Refused(copiedApproval);
 
                 var newProposalId = CanonicalId.Mint();
                 var draft = new DraftDocument
@@ -1483,6 +1487,8 @@ public static partial class ProposalCommands
                 sourceId = NormalizeId(request.SourceProposalId);
                 var (record, envelope) = repository.GetFinalized(CanonicalId.Parse(sourceId));
                 var manifest = ProposalRecordMapping.ToManifest(record);
+                if (SIL.Motif.Host.CallerIdentity.IsAgent && AgentApprovalRefusal(envelope.Operations, null) is { } copiedApproval)
+                    return CommandOutcome<ProposalSplitResponse>.Refused(copiedApproval);
                 var sourceOperations = envelope.Operations.Select(ToDraftOperation).ToList();
                 var allIds = sourceOperations.Select(o => o.OperationId).ToList();
 

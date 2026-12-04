@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
@@ -12,8 +13,12 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>An agent's compose call never stages the default user's evaluation or a Source occurrence approval, whichever verb makes it.</summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class AgentApprovalTests(PristineProjectFixture pristine) : SourceApprovalTestBase(pristine)
+public sealed class AgentApprovalTests : SourceApprovalTestBase
 {
+    private readonly PristineProjectFixture _fixture;
+
+    public AgentApprovalTests(PristineProjectFixture pristine) : base(pristine) => _fixture = pristine;
+
     private const string OccurrenceVerb = "compose-set-occurrence-approval";
     private const string DecisionVerb = "compose-edit-analysis-decision";
     private static int _drafts;
@@ -110,36 +115,70 @@ public sealed class AgentApprovalTests(PristineProjectFixture pristine) : Source
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AnAgentsRecordImportCannotWriteTheApprovalsField(bool mcp)
+    [InlineData("person")]
+    [InlineData("autonomous")]
+    [InlineData("mcp")]
+    public void ImportingAForgedApprovalsRowStagesNothingForItWhoeverImports(string who)
     {
         var world = World_();
         Stage(world, "MAT 1:1#2", world.LampA);
         Applied(world.Path);
-        var file = Path.Combine(world.Folder, "items.fw.md");
-        var exported = SIL.Motif.Commands.Records.RecordExportCommand.Run(new(world.Path, file, Kind: "lists/item", All: true));
+        var folder = Path.Combine(world.Folder, "items-" + who);
+        var exported = SIL.Motif.Commands.Records.RecordExportCommand.Run(new(world.Path, folder, Kind: "lists/item", All: true));
         Assert.True(exported.Succeeded, exported.Refusal?.Message);
-        var files = Directory.Exists(file) ? Directory.GetFiles(file) : [file];
-        var forged = 0;
-        foreach (var path in files)
+        var source = Directory.GetFiles(folder).Single(path => File.ReadAllText(path).Contains("custom-CmPossibility-MotifApprovals"));
+        var single = Path.Combine(world.Folder, who + "-source.fw.md");
+        var text = File.ReadAllText(source);
+        var edited = text.Replace(world.LampA.ToGuid().ToString("D"), world.LampB.ToGuid().ToString("D"))
+            .Replace("    en: \"Test\"\n", "    en: \"Test renamed\"\n");
+        Assert.NotEqual(text, edited);
+        File.WriteAllText(single, edited);
+
+        using var caller = who == "mcp" ? CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session") : null;
+        var imported = SIL.Motif.Commands.Records.RecordImportCommand.Run(
+            new RecordImportRequest(world.Path, single, DraftName: who + "-draft", Autonomous: who == "autonomous"));
+
+        Assert.True(imported.Succeeded, imported.Refusal?.Code + ": " + imported.Refusal?.Message);
+        var kinds = JsonSerializer.Serialize(imported.Value!.OperationsByKind);
+        Assert.DoesNotContain("customField/setString", kinds);
+        Assert.Contains("record-import.change-refused", JsonSerializer.Serialize(imported.Value.RefusalsByCode));
+        Assert.Contains("setName", kinds);
+    }
+
+    [Fact]
+    public void AnAgentsComposedWriteToTheApprovalsFieldOrAnApprovalOperationIsRefusedByEffect()
+    {
+        var write = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), "customField/setString",
+            target: SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            after: JsonSerializer.SerializeToElement(new { field = "MotifApprovals", ws = "en", text = "forged" }));
+        var other = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), "customField/setString",
+            target: SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            after: JsonSerializer.SerializeToElement(new { field = "Other", ws = "en", text = "fine" }));
+        using var cache = _fixture.NewScratch();
+
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([write], cache)?.Code);
+        Assert.Null(ProposalCommands.AgentApprovalRefusal([other], cache));
+    }
+
+    [Fact]
+    public void AnAgentCannotDuplicateAPersonsApprovalIntoItsOwnProposal()
+    {
+        var world = World_();
+        var created = ProposalCommands.New(new(world.Path, Version, "person-p", "Person"));
+        Assert.True(created.Succeeded);
+        Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(world.Path, Version, created.Value!.ProposalId, "A person approves lamp.")).Succeeded);
+        Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, "person-p", StoredAnalysis(world))).Succeeded);
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(world.Path, Version, "person-p"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var id = finalized.Value!.ProposalId;
+
+        using (CallerIdentity.EnterAutonomousCli())
         {
-            var text = File.ReadAllText(path);
-            var edited = System.Text.RegularExpressions.Regex.Replace(text, @"(custom-CmPossibility-MotifApprovals[^\n]*?:\s*)[^\n]*",
-                "$1forged-approval-row");
-            if (edited == text) continue;
-            File.WriteAllText(path, edited);
-            forged++;
+            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
+                ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "agent-dup")).Refusal?.Code);
+            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
+                ProposalCommands.Reopen(new ReopenRequest(world.Path, Version, "agent-reopen", id)).Refusal?.Code);
         }
-        Assert.True(forged > 0, "the export should list the approvals row");
-
-        using var caller = mcp ? CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session") : null;
-        var imported = SIL.Motif.Commands.Records.RecordImportCommand.Run(Directory.Exists(file)
-            ? new RecordImportRequest(world.Path, null, DirPath: file, Autonomous: !mcp)
-            : new RecordImportRequest(world.Path, file, Autonomous: !mcp));
-
-        var plan = imported.Value;
-        var stagedAnything = plan is not null && (plan.OperationCount > 0 || plan.Dir?.Updated > 0);
-        Assert.False(stagedAnything, "a forged approvals row must stage nothing");
+        Assert.True(ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "person-dup")).Succeeded);
     }
 }
