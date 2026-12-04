@@ -86,9 +86,9 @@ public static class RejectionTraceQuery
     /// <summary>Runs the capture on an exact grammar and projects it; the seam the tests drive without a project.</summary>
     internal static CommandOutcome<RejectionTraceResponse> Run(
         IPanGlossInvoker invoker, string grammarPath, string projectPath, string word, int maxPaths,
-        string tracedAgainst, CancellationToken cancellationToken, ParserWorkLimit? workLimit = null)
+        string tracedAgainst, CancellationToken cancellationToken, ParserWorkLimit? workLimit = null, int? wordTimeoutMs = null)
     {
-        return RunDescribed(invoker, grammarPath, projectPath, word, maxPaths, tracedAgainst, cancellationToken, workLimit).Result;
+        return RunDescribed(invoker, grammarPath, projectPath, word, maxPaths, tracedAgainst, cancellationToken, workLimit, wordTimeoutMs).Result;
     }
 
     /// <summary>
@@ -97,9 +97,9 @@ public static class RejectionTraceQuery
     /// </summary>
     internal static (CommandOutcome<RejectionTraceResponse> Result, IReadOnlyList<string>? DescribedRejectReasons) RunDescribed(
         IPanGlossInvoker invoker, string grammarPath, string projectPath, string word, int maxPaths,
-        string tracedAgainst, CancellationToken cancellationToken, ParserWorkLimit? workLimit = null)
+        string tracedAgainst, CancellationToken cancellationToken, ParserWorkLimit? workLimit = null, int? wordTimeoutMs = null)
     {
-        var outcome = invoker.RunAsync(new PanGlossRequest.RejectionTrace(grammarPath, word, maxPaths) { WorkLimit = workLimit },
+        var outcome = invoker.RunAsync(new PanGlossRequest.RejectionTrace(grammarPath, word, maxPaths) { WorkLimit = workLimit, WordTimeoutMs = wordTimeoutMs },
             "rejection-trace:" + word, cancellationToken).GetAwaiter().GetResult();
         return (Shape(outcome, projectPath, word, maxPaths, tracedAgainst),
             (outcome as PanGlossOutcome.Completed)?.DescribedRejectReasons);

@@ -187,7 +187,7 @@ public sealed class WhyLostTests
     [Fact]
     public void ARejectionTraceSentenceExistsForAnAllomorphBlock()
     {
-        var sentence = RejectionTraceSentences.For("allomorph_blocked", rejection: true);
+        var sentence = RejectionTraceSentences.For("allomorph_blocked", kind: "reject");
 
         Assert.DoesNotContain("has no sentence", sentence, StringComparison.Ordinal);
         Assert.Contains("earlier allomorph", sentence, StringComparison.Ordinal);
@@ -196,7 +196,7 @@ public sealed class WhyLostTests
     [Fact]
     public void ARejectionTraceSentenceExistsForAnUncoverableRequiredSlot()
     {
-        var sentence = RejectionTraceSentences.For("required_slot_uncoverable", rejection: true);
+        var sentence = RejectionTraceSentences.For("required_slot_uncoverable", kind: "reject");
 
         Assert.Equal("This template can't produce this word: its required slot holds no rule for any of the word's affixes.",
             sentence);

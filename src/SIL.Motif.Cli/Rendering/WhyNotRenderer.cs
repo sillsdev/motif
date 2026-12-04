@@ -24,6 +24,7 @@ internal static class WhyNotRenderer
             if (candidate.Stop is { } stop)
                 text.AppendLine($"   Could not tell ({stop}).{(candidate.StopNote is { } note ? " " + note : "")}");
         }
+        foreach (var note in response.Notes) text.AppendLine("\nNote: " + note);
         if (response.Bound.MorphsOmitted > 0 || response.Bound.SentencesShortened > 0)
             text.AppendLine($"\nLeft out here: {N(response.Bound.MorphsOmitted)} morph(s), {N(response.Bound.SentencesShortened)} sentence(s) cut short; see --json.");
         return text.ToString();
@@ -71,12 +72,13 @@ internal static class WhyNotRenderer
             text.AppendLine($"   None of the {N(choices.Count)} environments of allomorph {environment.AllomorphId} is met:");
             foreach (var choice in choices)
                 text.AppendLine($"     environment{(choice.Index is { } at ? " " + at.ToString(CultureInfo.InvariantCulture) : "")}" +
-                    $" {choice.Text ?? "(no text)"}; FieldWorks: {choice.FieldWorksGuid ?? WhyNotTarget.NoFieldWorksTarget}.");
+                    $" {choice.Text ?? "(no text)"}{(choice.Side is { } choiceSide ? $", unmet on the {SideText(choiceSide)}" : "")}; FieldWorks: {choice.FieldWorksGuid ?? WhyNotTarget.NoFieldWorksTarget}.");
             return;
         }
         text.AppendLine($"   Environment{(environment.Index is { } index ? " " + index.ToString(CultureInfo.InvariantCulture) : "")}" +
             (environment.Text is { } authored ? " " + authored : "") +
             $" of allomorph {environment.AllomorphId}" +
+            (environment.Side is { } side ? $", unmet on the {SideText(side)}" : "") +
             (environment.Left is not null || environment.Right is not null
                 ? $", checked around [{environment.Left}|{environment.Right}]" : "") +
             $"; FieldWorks: {environment.FieldWorksTarget}.");
@@ -90,6 +92,8 @@ internal static class WhyNotRenderer
         if (morph.FormGuid is { } form) parts.Add("form " + form);
         return parts.Count == 0 ? WhyNotTarget.NoFieldWorksTarget : string.Join(", ", parts);
     }
+
+    private static string SideText(string side) => side == "both" ? "left and right" : side;
 
     private static string N(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
 

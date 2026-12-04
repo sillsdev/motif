@@ -319,6 +319,9 @@ public abstract record PanGlossRequest
         /// <summary>The per-word work limit to pass; null leaves the parser's own default.</summary>
         public ParserWorkLimit? WorkLimit { get; init; }
 
+        /// <summary>The wall-clock limit in milliseconds for the word; null leaves the parser's own default.</summary>
+        public int? WordTimeoutMs { get; init; }
+
         public override string Subcommand => "parse";
 
         internal override void Validate()
@@ -339,9 +342,14 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add(Path.Combine(scratch, ArtifactName));
             startInfo.ArgumentList.Add("--trace-max-paths");
             startInfo.ArgumentList.Add(MaxPaths.ToString(CultureInfo.InvariantCulture));
-            if (WorkLimit is null) return;
-            startInfo.ArgumentList.Add("--work-cap");
-            startInfo.ArgumentList.Add(WorkLimit.ToWorkCapArgument());
+            if (WorkLimit is not null)
+            {
+                startInfo.ArgumentList.Add("--work-cap");
+                startInfo.ArgumentList.Add(WorkLimit.ToWorkCapArgument());
+            }
+            if (WordTimeoutMs is not { } timeout) return;
+            startInfo.ArgumentList.Add("--word-timeout-ms");
+            startInfo.ArgumentList.Add(timeout.ToString(CultureInfo.InvariantCulture));
         }
 
         internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
@@ -390,6 +398,9 @@ public abstract record PanGlossRequest
         /// <summary>The time PanGloss may spend on each concrete morph sequence before it answers unknown.</summary>
         public const int SequenceTimeoutMs = 30_000;
 
+        /// <summary>The per-word work limit the why-not runs under.</summary>
+        public static ParserWorkLimit WorkLimit => ParserWorkLimit.Default;
+
         /// <summary>The scratch file name the candidates are written to.</summary>
         public const string ExpectArtifactName = "expect.json";
 
@@ -424,7 +435,7 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add(Path.Combine(scratch, ExpectArtifactName));
             startInfo.ArgumentList.Add("--json");
             startInfo.ArgumentList.Add("--work-cap");
-            startInfo.ArgumentList.Add(ParserWorkLimit.Default.ToWorkCapArgument());
+            startInfo.ArgumentList.Add(WorkLimit.ToWorkCapArgument());
             startInfo.ArgumentList.Add("--word-timeout-ms");
             startInfo.ArgumentList.Add(SequenceTimeoutMs.ToString(CultureInfo.InvariantCulture));
         }

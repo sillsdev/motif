@@ -5,7 +5,7 @@
   "producer": {
     "parserVersion": "<parser>",
     "parserBuild": "<parser>",
-    "schema": "pangloss.diagnostic 2",
+    "schema": "pangloss.diagnostic 3",
     "mode": "lineage",
     "grammarHash": "55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3",
     "grammarHashSemantics": "snapshot-semantic-sha256-v1"
@@ -798,28 +798,175 @@
       "pathId": 1,
       "parentPathId": 22,
       "depth": 12,
-      "outcome": "unresolved",
-      "attribution": "unknown",
-      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
-      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+      "outcome": "observed",
+      "attribution": "observed",
+      "earliestRejection": {
+        "eventId": 0,
+        "direction": "analysis",
+        "stage": "template",
+        "reason": "optional_slot_skipped",
+        "subject": {
+          "kind": "slot",
+          "key": "<parser-commit>:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:slot:0:0",
+          "quality": "compiled",
+          "bindingStatus": "exact",
+          "resolved": true,
+          "ids": [
+            {
+              "id": "SScCiuheSru9U9WQOR1vNA",
+              "kind": "slot",
+              "relation": "slot",
+              "ordinal": 11,
+              "isSubject": true
+            }
+          ]
+        },
+        "related": [
+          {
+            "role": "tested_template",
+            "object": {
+              "kind": "template",
+              "key": "5f1c312e-e197-4161-867a-ee37c7bfefd4",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "XxwxLuGXQWGGeu43x7_v1A",
+                  "kind": "template",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          }
+        ],
+        "operands": {
+          "clause": "optional_slot",
+          "eligibleTemplates": "unavailable",
+          "kind": "template_slot",
+          "status": "captured"
+        },
+        "sentence": "An optional template slot was skipped. This is an observation, not a stop."
+      },
+      "sentence": "An optional template slot was skipped. This is an observation, not a stop."
     },
     {
       "pathId": 3,
       "parentPathId": 20,
       "depth": 11,
-      "outcome": "unresolved",
-      "attribution": "unknown",
-      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
-      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+      "outcome": "observed",
+      "attribution": "observed",
+      "earliestRejection": {
+        "eventId": 1,
+        "direction": "analysis",
+        "stage": "template",
+        "reason": "optional_slot_skipped",
+        "subject": {
+          "kind": "slot",
+          "key": "<parser-commit>:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:slot:0:1",
+          "quality": "compiled",
+          "bindingStatus": "exact",
+          "resolved": true,
+          "ids": [
+            {
+              "id": "gXjGKxHAQDSI24TKXpA_sg",
+              "kind": "slot",
+              "relation": "slot",
+              "ordinal": 10,
+              "isSubject": true
+            }
+          ]
+        },
+        "related": [
+          {
+            "role": "tested_template",
+            "object": {
+              "kind": "template",
+              "key": "5f1c312e-e197-4161-867a-ee37c7bfefd4",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "XxwxLuGXQWGGeu43x7_v1A",
+                  "kind": "template",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          }
+        ],
+        "operands": {
+          "clause": "optional_slot",
+          "eligibleTemplates": "unavailable",
+          "kind": "template_slot",
+          "status": "captured"
+        },
+        "sentence": "An optional template slot was skipped. This is an observation, not a stop."
+      },
+      "sentence": "An optional template slot was skipped. This is an observation, not a stop."
     },
     {
       "pathId": 5,
       "parentPathId": 20,
       "depth": 11,
-      "outcome": "unresolved",
-      "attribution": "unknown",
-      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
-      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+      "outcome": "observed",
+      "attribution": "observed",
+      "earliestRejection": {
+        "eventId": 2,
+        "direction": "analysis",
+        "stage": "template",
+        "reason": "optional_slot_skipped",
+        "subject": {
+          "kind": "slot",
+          "key": "<parser-commit>:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:slot:0:0",
+          "quality": "compiled",
+          "bindingStatus": "exact",
+          "resolved": true,
+          "ids": [
+            {
+              "id": "SScCiuheSru9U9WQOR1vNA",
+              "kind": "slot",
+              "relation": "slot",
+              "ordinal": 11,
+              "isSubject": true
+            }
+          ]
+        },
+        "related": [
+          {
+            "role": "tested_template",
+            "object": {
+              "kind": "template",
+              "key": "5f1c312e-e197-4161-867a-ee37c7bfefd4",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "XxwxLuGXQWGGeu43x7_v1A",
+                  "kind": "template",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          }
+        ],
+        "operands": {
+          "clause": "optional_slot",
+          "eligibleTemplates": "unavailable",
+          "kind": "template_slot",
+          "status": "captured"
+        },
+        "sentence": "An optional template slot was skipped. This is an observation, not a stop."
+      },
+      "sentence": "An optional template slot was skipped. This is an observation, not a stop."
     },
     {
       "pathId": 8355,

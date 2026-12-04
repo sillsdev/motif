@@ -693,7 +693,7 @@ internal static class Program
         {
             ["serve"] = new { schema = "pangloss.serve", schemaVersion = 4, form = "jsonl" },
             ["batchTsv"] = new { schema = "pangloss.batch-tsv", schemaVersion = 5, form = "tsv" },
-            ["diagnostic"] = new { schema = "pangloss.diagnostic", schemaVersion = 2, modes = new[] { "lineage" } },
+            ["diagnostic"] = new { schema = "pangloss.diagnostic", schemaVersion = 3, modes = new[] { "lineage" } },
         };
         var ops = new Dictionary<string, object>();
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, ServeGenerateSentinel)))

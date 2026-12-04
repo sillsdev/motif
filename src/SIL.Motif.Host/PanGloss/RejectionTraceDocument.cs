@@ -17,7 +17,7 @@ public sealed record RejectionTraceDocument(JsonElement Header, IReadOnlyList<Js
     /// <summary>The wire schema version Motif reads.</summary>
     public const int SchemaVersion = PanGlossInterfaceVersions.RejectionTraceSchemaVersion;
 
-    /// <summary>The schema id and version as one display string, such as <c>pangloss.diagnostic 2</c>.</summary>
+    /// <summary>The schema id and version as one display string, such as <c>pangloss.diagnostic 3</c>.</summary>
     public static readonly string Format = $"{SchemaId} {SchemaVersion}";
 
     private static readonly HashSet<string> KnownTypes =
@@ -77,7 +77,8 @@ public sealed record RejectionTraceDocument(JsonElement Header, IReadOnlyList<Js
             version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) || number != SchemaVersion)
         {
             error = $"The capture's schema is '{(schema.ValueKind == JsonValueKind.String ? schema.GetString() : "missing")}'" +
-                $" version {(version.ValueKind == JsonValueKind.Number ? version.GetRawText() : "missing")}, not {Format}.";
+                $" version {(version.ValueKind == JsonValueKind.Number ? version.GetRawText() : "missing")}, not {Format}." +
+                " Motif reads only that version; update PanGloss and Motif together.";
             return false;
         }
         document = new RejectionTraceDocument(records[0], records.Skip(1).Take(records.Count - 2).ToArray(), records[^1]);

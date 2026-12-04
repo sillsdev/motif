@@ -34,7 +34,8 @@ public sealed record WhyNotMorph(
 /// <param name="Index">The environment's 0-based place in the allomorph's list, or null.</param>
 /// <param name="FieldWorksGuid">The environment's FieldWorks guid, or null.</param>
 /// <param name="Text">The authored environment text such as <c>/ _ #</c>, or null.</param>
-public sealed record WhyNotEnvironmentChoice(int? Index, string? FieldWorksGuid, string? Text);
+/// <param name="Side">The side of the allomorph that failed, <c>left</c>, <c>right</c> or <c>both</c>, when the rejection trace named it; null otherwise.</param>
+public sealed record WhyNotEnvironmentChoice(int? Index, string? FieldWorksGuid, string? Text, string? Side = null);
 
 /// <summary>The grammar object a fix would touch, with its FieldWorks identity when the parser supplies one.</summary>
 /// <param name="Type">The object's kind, such as <c>affix</c>, <c>allomorph</c> or <c>environment</c>.</param>
@@ -56,9 +57,10 @@ public sealed record WhyNotTarget(string Type, string? Id, string? FieldWorksGui
 /// <param name="FieldWorksTarget">The guid, or the sentence <c>no FieldWorks target yet</c>.</param>
 /// <param name="Text">The authored environment text, or null when PanGloss supplied none.</param>
 /// <param name="Choices">Every failed environment when the allomorph's environments are any-of and several failed; empty otherwise.</param>
+/// <param name="Side">The side of the allomorph that failed, <c>left</c>, <c>right</c> or <c>both</c>, when the rejection trace named it; null otherwise.</param>
 public sealed record WhyNotEnvironment(
     string AllomorphId, int? Index, string? Left, string? Right, string? FieldWorksGuid, string FieldWorksTarget,
-    string? Text = null, IReadOnlyList<WhyNotEnvironmentChoice>? Choices = null);
+    string? Text = null, IReadOnlyList<WhyNotEnvironmentChoice>? Choices = null, string? Side = null);
 
 /// <summary>One feature path that did not match.</summary>
 /// <param name="Path">The feature path.</param>
@@ -70,7 +72,7 @@ public sealed record WhyNotFeature(string Path, string Required, string Actual);
 /// <param name="Kind">The failure kind, such as <c>no_morph_match</c>.</param>
 /// <param name="Plain">One English sentence from PanGloss, shortened to <see cref="WhyNotLimits.MaxSentence"/> characters.</param>
 /// <param name="Position">The 0-based position in the candidate, or null when the failure is about the whole word.</param>
-/// <param name="Provenance"><c>hc_reported</c> when HermitCrab raised it, <c>derived</c> when PanGloss inferred it, null when the report says neither.</param>
+/// <param name="Provenance"><c>hc_reported</c> when HermitCrab raised it, <c>derived</c> when PanGloss inferred it, <c>trace_recorded</c> when Motif took it from the word's rejection trace, null when the report says none.</param>
 /// <param name="Morphs">The morphs involved, at most <see cref="WhyNotLimits.MaxMorphs"/>.</param>
 /// <param name="MorphsOmitted">How many involved morphs the cap left out.</param>
 /// <param name="Target">The grammar object a fix would touch, or null when no single object applies.</param>
@@ -151,4 +153,7 @@ public sealed record WhyNotResponse(
 {
     /// <summary>The word's spelling in the project's other vernacular writing system, read from the same wordform; null when it has none.</summary>
     public string? ScriptSpelling { get; init; }
+
+    /// <summary>Things worth knowing about how the answer was made, such as a rejection trace that could not run.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
 }
