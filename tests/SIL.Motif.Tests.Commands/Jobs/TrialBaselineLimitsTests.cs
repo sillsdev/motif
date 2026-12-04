@@ -26,7 +26,11 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         _parser = FakeParser.CopyRecordingInvocations(Path.Combine(_project.ManagedRoot, "parser"));
     }
 
-    public void Dispose() => _project.Dispose();
+    public void Dispose()
+    {
+        TrialBaselines.BusyBackoffForTests.Value = null;
+        _project.Dispose();
+    }
 
     [Theory]
     [InlineData(false, 10_000)]
@@ -198,6 +202,95 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         Assert.Contains("rerun", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         Assert.Empty(new JobRepository(database).ListActive());
+    }
+
+    [Fact]
+    public void ABeforeSideBlockedByAnotherWriterIsRetriedUntilTheLockIsReleased()
+    {
+        TrialBaselines.BusyBackoffForTests.Value = Enumerable.Repeat(TimeSpan.FromMilliseconds(150), 40).ToArray();
+        var attempts = 0;
+        Thread? release = null;
+        MotifDatabase? database = null;
+
+        var result = TrialWorkflow.Enqueue(WithReview(NewRequest("busy-then-free")), _ =>
+        {
+            database ??= ProjectMotifDatabase.Open(_project.FwDataPath);
+            if (++attempts == 1)
+            {
+                var holder = database.OpenConnection();
+                var held = holder.BeginTransaction();
+                release = new Thread(() =>
+                {
+                    Thread.Sleep(2500);
+                    held.Rollback();
+                    held.Dispose();
+                    holder.Dispose();
+                });
+                release.Start();
+            }
+            using var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            { DataSource = database.FullPath, Pooling = false, DefaultTimeout = 1 }.ToString());
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "BEGIN IMMEDIATE; ROLLBACK;";
+            command.ExecuteNonQuery();
+            return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], ""));
+        }, BaselineMode.BestEffort, _parser);
+        release!.Join();
+        database!.Dispose();
+
+        Assert.True(attempts > 1, "the busy attempt was not retried: " + result.Refusal?.Message + result.Value?.BaselineWarning);
+        Assert.NotEqual(RefusalCodes.TrialBaselineUnavailable, result.Refusal?.Code);
+    }
+
+    [Fact]
+    public void ABeforeSideThatStaysBusyRefusesAfterTheBoundedRetries()
+    {
+        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        var attempts = 0;
+
+        var refused = TrialWorkflow.Enqueue(WithReview(NewRequest("always-busy")), _ =>
+        {
+            attempts++;
+            throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
+        }, BaselineMode.BestEffort, _parser);
+
+        Assert.Equal(3, attempts);
+        Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Code);
+    }
+
+    [Fact]
+    public void CancellingDuringTheBusyBackoffEndsTheWaitAtOnce()
+    {
+        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromSeconds(60)];
+        using var cancel = new CancellationTokenSource();
+        var attempts = 0;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => TrialWorkflow.Enqueue(WithReview(NewRequest("cancelled")), _ =>
+        {
+            if (++attempts == 1) cancel.CancelAfter(200);
+            throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
+        }, BaselineMode.BestEffort, _parser, cancellationToken: cancel.Token));
+
+        Assert.Equal(1, attempts);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), "the backoff ignored the cancellation");
+    }
+
+    [Fact]
+    public void ABeforeSideThatFailsForAnotherReasonIsNotRetried()
+    {
+        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        var attempts = 0;
+
+        var refused = TrialWorkflow.Enqueue(WithReview(NewRequest("not-busy")), _ =>
+        {
+            attempts++;
+            throw new Microsoft.Data.Sqlite.SqliteException("disk I/O error", 10);
+        }, BaselineMode.BestEffort, _parser);
+
+        Assert.Equal(1, attempts);
+        Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Code);
     }
 
     [Fact]
