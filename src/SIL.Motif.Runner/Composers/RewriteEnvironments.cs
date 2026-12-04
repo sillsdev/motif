@@ -84,7 +84,8 @@ public static class PhonemeEnvironmentSegmenter
     /// <param name="Text">The substring.</param>
     /// <param name="Phoneme">The phoneme a <c>phoneme</c> piece spells.</param>
     /// <param name="IsOld">Whether the matched code is in the old writing system only.</param>
-    public sealed record Piece(string Kind, string Text, IPhPhoneme? Phoneme = null, bool IsOld = false);
+    /// <param name="InOld">Whether the matched code is a code of the old writing system, even when the new one spells it the same.</param>
+    public sealed record Piece(string Kind, string Text, IPhPhoneme? Phoneme = null, bool IsOld = false, bool InOld = false);
 
     /// <summary>The two sides of an environment, or why the string is not of the form <c>/ left _ right</c>.</summary>
     /// <param name="Left">Pieces of the left context.</param>
@@ -93,19 +94,19 @@ public static class PhonemeEnvironmentSegmenter
     public sealed record Segmentation(IReadOnlyList<Piece> Left, IReadOnlyList<Piece> Right, string? Error);
 
     /// <summary>A spelling's phoneme, with whether it is a code of the old writing system only.</summary>
-    public sealed record CodeIndex(IReadOnlyDictionary<string, (IPhPhoneme? Phoneme, bool IsOld)> Codes);
+    public sealed record CodeIndex(IReadOnlyDictionary<string, (IPhPhoneme? Phoneme, bool IsOld, bool InOld)> Codes);
 
     /// <summary>Indexes the first phoneme set's codes in both writing systems; a spelling two phonemes share maps to a null phoneme.</summary>
     public static CodeIndex Index(LcmCache cache, int oldWs, int newWs)
     {
-        var codes = new Dictionary<string, (IPhPhoneme?, bool)>(StringComparer.Ordinal);
+        var codes = new Dictionary<string, (IPhPhoneme?, bool, bool)>(StringComparer.Ordinal);
         foreach (var phoneme in SoundSystemAuthoring.FirstSet(cache).PhonemesOC)
             foreach (var code in phoneme.CodesOS)
             {
                 var oldSpelling = Spelling(code, oldWs);
                 var newSpelling = Spelling(code, newWs);
-                if (newSpelling is not null) Add(codes, newSpelling, phoneme, false);
-                if (oldSpelling is not null && oldSpelling != newSpelling) Add(codes, oldSpelling, phoneme, true);
+                if (newSpelling is not null) Add(codes, newSpelling, phoneme, false, newSpelling == oldSpelling);
+                if (oldSpelling is not null && oldSpelling != newSpelling) Add(codes, oldSpelling, phoneme, true, true);
             }
         return new(codes);
     }
@@ -125,10 +126,10 @@ public static class PhonemeEnvironmentSegmenter
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
-    private static void Add(Dictionary<string, (IPhPhoneme?, bool)> codes, string spelling, IPhPhoneme phoneme, bool isOld)
+    private static void Add(Dictionary<string, (IPhPhoneme?, bool, bool)> codes, string spelling, IPhPhoneme phoneme, bool isOld, bool inOld)
     {
-        if (codes.TryGetValue(spelling, out var held) && (held.Item1 is null || held.Item1 != phoneme)) codes[spelling] = (null, isOld);
-        else codes[spelling] = (phoneme, isOld);
+        if (codes.TryGetValue(spelling, out var held) && (held.Item1 is null || held.Item1 != phoneme)) codes[spelling] = (null, isOld, inOld || held.Item3);
+        else codes[spelling] = (phoneme, isOld, inOld);
     }
 
     /// <summary>Splits a stored string into its two sides and pieces.</summary>
@@ -160,8 +161,8 @@ public static class PhonemeEnvironmentSegmenter
             var code = ordered.FirstOrDefault(candidate => string.CompareOrdinal(text, at, candidate, 0, candidate.Length) == 0);
             if (code is not null)
             {
-                var (phoneme, isOld) = index.Codes[code];
-                pieces.Add(phoneme is null ? new("unmatched", code) : new("phoneme", code, phoneme, isOld));
+                var (phoneme, isOld, inOld) = index.Codes[code];
+                pieces.Add(phoneme is null ? new("unmatched", code) : new("phoneme", code, phoneme, isOld, inOld));
                 at += code.Length;
                 continue;
             }
@@ -232,7 +233,7 @@ public static class RewriteEnvironmentsComposer
             var dropped = 0;
             if (failure is null && drop.Count > 0)
             {
-                bool Dropped(PhonemeEnvironmentSegmenter.Piece piece) => piece is { Kind: "phoneme", IsOld: true } && drop.Contains(piece.Text);
+                bool Dropped(PhonemeEnvironmentSegmenter.Piece piece) => piece is { Kind: "phoneme", InOld: true } && drop.Contains(piece.Text);
                 var emptied = new List<string>();
                 IReadOnlyList<PhonemeEnvironmentSegmenter.Piece> Keep(IReadOnlyList<PhonemeEnvironmentSegmenter.Piece> side, string name)
                 {
@@ -252,6 +253,14 @@ public static class RewriteEnvironmentsComposer
             {
                 var bad = all.FirstOrDefault(piece => piece.Kind == "unmatched");
                 if (bad is not null) failure = $"holds '{bad.Text}', which is not a code of any phoneme in '{intent.From}' or '{intent.To}', a [class] or '#' (optional parentheses and '+' cannot be rewritten)";
+            }
+            if (failure is null)
+            {
+                var carried = all.FirstOrDefault(piece => piece is { Kind: "phoneme", IsOld: false, InOld: true } && InForeignScript(cache, piece.Text, newWs));
+                if (carried is not null)
+                    failure = $"holds '{carried.Text}', a code of phoneme {UnusedObjects.Describe(carried.Phoneme!)} that is spelled the same in '{intent.From}' and " +
+                              $"'{intent.To}' but is not written in the script of '{intent.To}', so it would stay in the old script; give that phoneme a '{intent.To}' code " +
+                              $"that differs, or pass it in drop, or retire it";
             }
             if (failure is null && dropped == 0 && !all.Any(piece => piece is { Kind: "phoneme", IsOld: true }))
             {
@@ -293,6 +302,27 @@ public static class RewriteEnvironmentsComposer
         return new(builder.Operations, results);
     }
 
+    // ICU UScriptCode values for the script subtags a phonemic writing system is likely to declare.
+    private static readonly Dictionary<string, int> ScriptCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Arab"] = 2, ["Cyrl"] = 8, ["Deva"] = 10, ["Grek"] = 14, ["Latn"] = 25, ["Taml"] = 35,
+    };
+
+    // Letters or marks outside the target's script subtag; no subtag or an unlisted one, no judgement.
+    private static bool InForeignScript(LcmCache cache, string code, int newWs)
+    {
+        var tag = cache.WritingSystemFactory.GetStrFromWs(newWs);
+        var subtag = tag.Split('-').Skip(1).FirstOrDefault(part => part.Length == 4 && char.IsLetter(part[0]));
+        if (subtag is null || !ScriptCodes.TryGetValue(subtag, out var target)) return false;
+        foreach (var rune in code.EnumerateRunes())
+        {
+            var script = Icu.Character.GetIntPropertyValue(rune.Value, Icu.Character.UProperty.SCRIPT);
+            if (script is 0 or 1) continue;
+            if (script != target) return true;
+        }
+        return false;
+    }
+
     /// <summary>Builds the writes, or throws one refusal that lists every environment that cannot be rewritten.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, RewriteEnvironmentsIntent intent)
     {
@@ -309,7 +339,7 @@ public static class RewriteEnvironmentsComposer
             .Select(item => new ComposedRelatedObject("environment-drops", item.Environment.Value,
                 $"dropped {item.Dropped} code(s)", [item.Old, item.New!])).ToArray();
 
-    private static List<EnvironmentContext> Contexts(IReadOnlyList<PhonemeEnvironmentSegmenter.Piece> pieces, IEnumerable<IPhNaturalClass> classes)
+    internal static List<EnvironmentContext> Contexts(IReadOnlyList<PhonemeEnvironmentSegmenter.Piece> pieces, IEnumerable<IPhNaturalClass> classes)
     {
         var contexts = new List<EnvironmentContext>();
         foreach (var piece in pieces)
