@@ -2,7 +2,7 @@
   "kind": "command",
   "code": "guide decide",
   "slug": "guide-decide",
-  "title": "Record a judgement call in a Grammar Guide section",
+  "title": "Record a Guide decision",
   "description": "Appends one judgement call, or a whole JSONL batch with --from, written A or B, I am choosing A, because the reason, under the section\u0027s Decisions heading, and stages it in a Draft. The verb records the call a person or the grammar lead made; it does not make it.",
   "usage": [
     "Usage: motif guide decide --project \u003Cfwdata\u003E \u003CGDR-n\u003E --choosing \u003CA\u003E --over \u003CB\u003E --because \u003Creason\u003E [--dry-run] [--draft \u003Cname\u003E] [--json]",

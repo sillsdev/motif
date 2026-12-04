@@ -4,7 +4,6 @@
   "slug": "guide-list",
   "title": "List Grammar Guide sections",
   "description": "Lists the sections of the project\u0027s Grammar Guide from the current Baseline, each with its GDR-n number. Reads nothing until a Baseline is captured. Over MCP, motif_guide_show with no id lists the sections.",
-  "helpPage": null,
   "usage": [
     "Usage: motif guide list --project \u003Cfwdata\u003E [--json]"
   ],
