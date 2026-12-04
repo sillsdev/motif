@@ -24,8 +24,9 @@ internal interface IReadingProjector : IDisposable
 /// <summary>
 /// Measures each word type at the live grammar from the whole-corpus parse index that <c>query corpus forms --at baseline</c> uses: the same
 /// word list (the project's Active corpus Sources as listed), the same cache and the same builder, so a warm index is loaded and a cold one is
-/// built once. It reads the index once and keeps one small check per type, so the corpus is never held twice. A type whose ledger row (or the
-/// protected set) names Readings also gets the Readings its parse produced, read against the project; no other type needs the project opened.
+/// built once. It reads the index once and keeps one small check per type, so the corpus is never held twice. Every parsed type gets the count of
+/// its distinct Readings, read against the project, for the ambiguity measure; a type whose ledger row (or the protected set) names Readings
+/// also keeps the Readings its parse produced.
 /// </summary>
 internal static class CoverageParse
 {
@@ -103,9 +104,19 @@ internal static class CoverageParse
         var failed = new TypeCheck(CheckCompleteness.Partial, false, Failed: true);
         var checks = new Dictionary<string, TypeCheck>(StringComparer.Ordinal);
         var produced = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var counted = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var unfinished = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (form, word) in index.Words)
         {
             var key = Key(form, fold);
+            // A search that stopped may have missed Readings, so the type's count is a lower bound.
+            if (word.Status is IndexedStatus.Capped or IndexedStatus.TimedOut or IndexedStatus.Failed) unfinished.Add(key);
+            if (word.Analyses.Count > 0 && projector is not null)
+            {
+                if (!counted.TryGetValue(key, out var seen)) counted[key] = seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var analysis in word.Analyses)
+                    seen.Add(ReadingProjection.SenseFree(projector.Project([.. analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType))])));
+            }
             if (word.Analyses.Count > 0 && word.Status == IndexedStatus.Ok && projector is not null && needReadings.Contains(key))
             {
                 if (!produced.TryGetValue(key, out var set)) produced[key] = set = new HashSet<string>(StringComparer.Ordinal);
@@ -122,6 +133,8 @@ internal static class CoverageParse
         foreach (var (key, set) in produced)
             checks[key] = !checks.TryGetValue(key, out var sibling) || ReferenceEquals(sibling, miss)
                 ? new TypeCheck(CheckCompleteness.Complete, true, false, set) : present;
+        foreach (var (key, seen) in counted)
+            checks[key] = checks[key] with { DistinctReadings = seen.Count, ReadingsComplete = !unfinished.Contains(key) };
         return checks;
     }
 
@@ -137,9 +150,10 @@ internal static class CoverageParse
         if (compared.Length == 0 || compared.Any(pair => checks[pair.Type].ProducedReadings!.Select(ReadingProjection.SenseFree)
                 .Contains(ReadingProjection.SenseFree(pair.Reading), StringComparer.Ordinal)))
             return (checks, 0);
-        var present = new TypeCheck(CheckCompleteness.Partial, true);
         var set = compared.Select(pair => pair.Type).ToHashSet(StringComparer.Ordinal);
-        return (checks.ToDictionary(item => item.Key, item => set.Contains(item.Key) ? present : item.Value, StringComparer.Ordinal), set.Count);
+        return (checks.ToDictionary(item => item.Key, item => set.Contains(item.Key)
+            ? new TypeCheck(CheckCompleteness.Partial, true, DistinctReadings: item.Value.DistinctReadings, ReadingsComplete: item.Value.ReadingsComplete)
+            : item.Value, StringComparer.Ordinal), set.Count);
     }
 
     private static int Rank(TypeCheck check) => check.ProvedPresent ? 3 : check.Stopped ? 2 : check.Failed ? 1 : 0;

@@ -2222,7 +2222,7 @@
   },
   "coverage": {
     "title": "Measure word type coverage",
-    "description": "Reads a lane ledger, its sidecar and a pinned frequency list and reports where every word type stands (Expected, Unverified, Disposition, Open or Lost) at the live grammar, measured from the project's whole-corpus parse index (loaded or built), what is still Open by mechanism, and the three Done tests. It names the revision it measured at, takes dispositions from the ledger and the Motif store, and is not the report verb's coverage kind, the share of words the parser analysed.",
+    "description": "Reads a lane ledger, its sidecar and a pinned frequency list and reports where every word type stands (Expected, Unverified, Disposition, Open or Lost) at the live grammar, measured from the project's whole-corpus parse index (loaded or built), what is still Open by mechanism, the ambiguity of the parse (types and running words with 2 or more Readings), gold accuracy as shares (right, partly right, wrong only, over the ledger's expected Readings and the audit sample) and the three Done tests. It names the revision it measured at, takes dispositions from the ledger and the Motif store, and is not the report verb's coverage kind, the share of words the parser analysed.",
     "source": "Hand-written from command behavior."
   },
   "current get": {

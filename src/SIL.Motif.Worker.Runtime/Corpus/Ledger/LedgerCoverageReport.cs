@@ -34,6 +34,12 @@ internal sealed record LedgerCoverageReport(
 {
     public DoneResult Done { get; init; } = DoneResult.Unmeasured;
 
+    /// <summary>How many Readings the live parse gave each parsed type.</summary>
+    public AmbiguityReport Ambiguity { get; init; } = AmbiguityReport.Empty;
+
+    /// <summary>The types the ledger names expected Readings for, by whether the live parse still produces them.</summary>
+    public GoldTally Gold { get; init; }
+
     /// <summary>How the store's standing dispositions met the ledger; empty when the store holds none.</summary>
     public StoreDispositionSummary StoreDispositions { get; init; } = StoreDispositionSummary.Empty;
 }
@@ -52,6 +58,8 @@ internal static class LedgerCoverage
         Tally staleLost = default, unsupported = default;
         Tally noState = default, reach = default, curOpen = default, staleOpen = default, singletons = default, unresolved = default;
         var ranked = new List<RankedOpen>();
+        var ambiguity = AmbiguityReport.Empty;
+        GoldTally gold = default;
         foreach (var type in join.Types)
         {
             var effective = join.Blocked ? type with { Row = null } : type;
@@ -60,6 +68,8 @@ internal static class LedgerCoverage
             var decision = CoverageStateRule.Decide(effective, check);
             rows.Add(new(type, decision, check));
             if (decision.PresenceProved) reach = reach.Add(type.Weight);
+            if (LedgerAccuracy.Ambiguity(check) is { } readings) ambiguity = LedgerAccuracy.AddAmbiguity(ambiguity, decision.State, readings, type.Weight);
+            if (LedgerAccuracy.Gold(effective, check) is { } outcome) gold = gold.Add(outcome, type.Weight);
             var recurring = type.Weight >= 2;
             if (decision.State is not { } state)
             {
@@ -94,7 +104,7 @@ internal static class LedgerCoverage
             sidecar.TokenizerId, sidecar.TokenizerSha256, sidecar.Fold, sidecar.Normalization, sidecar.SourceIds, sidecar.ScopeFilter);
         var report = new LedgerCoverageReport(stamp, join, rows, byState, noState, dispositions, mechanisms, noAnalysis, wrongOnly,
             lost, reach, curOpen, staleOpen, singletons, share, ranked, unresolved, staleLost, unsupported, exact);
-        return report with { Done = DoneVerdict.Compute(report, inputs), StoreDispositions = storeSummary };
+        return report with { Done = DoneVerdict.Compute(report, inputs), StoreDispositions = storeSummary, Ambiguity = ambiguity, Gold = gold };
     }
 }
 

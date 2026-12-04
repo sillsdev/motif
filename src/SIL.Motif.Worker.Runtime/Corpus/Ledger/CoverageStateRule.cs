@@ -7,10 +7,14 @@ internal enum CheckCompleteness { Unmeasured, Partial, Complete }
 /// (see <see cref="ReadingProjection"/>); an explicit empty set proves zero Readings, and null means the Readings were not read.
 /// <see cref="Stopped"/> marks a parse that found no analysis before its work limit or timeout, so it proves neither a parse nor a
 /// miss. <see cref="Failed"/> marks a word the batch never answered: an infrastructure miss, which says nothing about the grammar.
+/// <see cref="DistinctReadings"/> counts the distinct Readings (sense left out) of every parsed type, not only those the ledger names; null
+/// means they were not read. It is a lower bound unless <see cref="ReadingsComplete"/>, which is false when a search for one of the type's
+/// forms stopped before it finished.
 /// </summary>
 internal sealed record TypeCheck(
     CheckCompleteness Completeness, bool ProvedPresent, bool AllProducedWrong = false,
-    IReadOnlyCollection<string>? ProducedReadings = null, bool Stopped = false, bool Failed = false)
+    IReadOnlyCollection<string>? ProducedReadings = null, bool Stopped = false, bool Failed = false,
+    int? DistinctReadings = null, bool ReadingsComplete = false)
 {
     public static TypeCheck Unmeasured { get; } = new(CheckCompleteness.Unmeasured, false);
 }
