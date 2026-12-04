@@ -30,8 +30,13 @@
   The test project (through SIL.Motif.Tests.Support) builds the CLI and worker apphosts its tests start.
 
 .PARAMETER SkipHygiene
-  Compile without the comment and design-token gates. For bisecting a build break only -- CI never passes this, so
-  anything it lets through fails there instead.
+  Compile without the grammar-data guard and the comment, documentation, design-token and localization gates. For
+  bisecting a build break, and for CI's linux-build job, whose sibling linux-checks job runs those gates
+  (-HygieneOnly) in parallel; the required aggregate needs both, so nothing they catch is let through.
+
+.PARAMETER HygieneOnly
+  Run the grammar-data guard and the four hygiene gates, then stop before restore and compile. CI's linux-checks job
+  runs this beside the build. Cannot be combined with -SkipHygiene or -Project.
 
 .PARAMETER FullGrammarScan
   Make the grammar-data worktree guard read every tracked file. By default, outside CI, it reads only the files that differ
@@ -66,6 +71,7 @@ param(
     [string] $Configuration = 'Debug',
     [string[]] $Project,
     [switch] $SkipHygiene,
+    [switch] $HygieneOnly,
     [switch] $FullGrammarScan,
     [switch] $NoProcessSweep,
     [switch] $Force,
@@ -76,6 +82,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = $PSScriptRoot
+if ($HygieneOnly -and ($SkipHygiene -or $Project)) { throw '-HygieneOnly cannot be combined with -SkipHygiene or -Project.' }
 $solution = Join-Path $repoRoot 'Motif.sln'
 # pwsh -File hands -Project A,B over as one string, so a comma-separated list is split here.
 $Project = @($Project | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
@@ -158,6 +165,8 @@ elseif ($env:LOCAL_NUGET_REPO) {
     Write-Host "==> LOCAL_NUGET_REPO is set but '$env:LOCAL_NUGET_REPO' does not exist -- ignoring" -ForegroundColor Yellow
 }
 
+if ($SkipHygiene) { Write-Step 'grammar-data worktree guard -- SKIPPED (-SkipHygiene)' }
+else {
 $grammarGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot -Snapshot $treeSnapshot -FullScan:$FullGrammarScan -Force:$Force
 if ($grammarGate.Skip) { Write-GateSkipped 'grammar-data worktree guard' }
 else {
@@ -171,9 +180,10 @@ else {
     }
     Complete-MotifGate $grammarGate
 }
+}
 
 if ($SkipHygiene) {
-    Write-Step 'comment and design-token hygiene -- SKIPPED (-SkipHygiene)'
+    Write-Step 'comment, documentation, design-token and localization hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
     $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-GateKey 'comment-hygiene') -Force:$Force -TreeHash $treeHash
@@ -225,6 +235,13 @@ else {
         $global:LASTEXITCODE = 0
         Complete-MotifGate $localizationGate
     }
+}
+
+if ($HygieneOnly) {
+    Write-StepTimes
+    Write-Host ''
+    Write-Host 'Hygiene OK: grammar-data guard, comment, documentation, design-token and localization gates passed.' -ForegroundColor Green
+    exit 0
 }
 
 $restoreModule = Join-Path $repoRoot 'tools/MotifRestore.psm1'
@@ -364,7 +381,7 @@ else {
 
 Write-StepTimes
 Write-Host ''
-$hygieneText = if ($SkipHygiene) { 'hygiene skipped' } else { 'comment, documentation and design-token hygiene' }
+$hygieneText = if ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation and design-token hygiene' }
 Write-Host "Build OK: $hygieneText, restore, $targetText compiles, PanGloss interface gate and Help golden all passed." -ForegroundColor Green
 exit 0
 }

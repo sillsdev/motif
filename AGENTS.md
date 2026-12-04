@@ -167,8 +167,8 @@ yourself is kept. Three things stay outside, by design:
   every file the suite churns through the user's Temp folder: the Worker, Commands and LibLcm suites took
   two to three times as long there as in a checkout excluded from scanning.
 
-`tools/Test-HermeticBuild.ps1` enforces this on CI's Ubuntu job. It runs the build and one test
-project with `HOME` read-only, so a tool that starts writing a new per-user cache fails there and
+`tools/Test-HermeticBuild.ps1` enforces this on CI's Ubuntu jobs: linux-build runs the build, and
+linux-hermetic-test runs one test project against it, each with `HOME` read-only, so a tool that starts writing a new per-user cache fails there and
 names the path.
 
 **Build and test process hygiene.** `build.ps1` and `test.ps1` take an exclusive per-worktree lock at

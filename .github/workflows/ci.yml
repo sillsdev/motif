@@ -228,10 +228,10 @@ jobs:
         run: ./tools/Select-AffectedTestProjects.ps1 -Base '${{ github.event.pull_request.base.sha }}' -Head HEAD -GitHubOutput
 
       # The Release build is the hermetic check: it compiles once, with a read-only HOME, so no second Debug compile is needed.
-      # Its Contract-project test run uses the same Release outputs (the shards run the Contract project again).
-      - name: Build under a read-only home, then test one project
+      # The hygiene gates run in linux-checks and the read-only-home test run in linux-hermetic-test, both beside this job.
+      - name: Build under a read-only home
         shell: pwsh
-        run: ./tools/Test-HermeticBuild.ps1 -Configuration Release
+        run: ./tools/Test-HermeticBuild.ps1 -Configuration Release -SkipHygiene -SkipTest
 
       # The shards' portable-package publish restores offline from the NuGet cache, so the packs are fetched here, before this
       # job saves the cache, and the shards only restore it.
@@ -279,7 +279,6 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/bundle"
-          # The Contract run above left results here; the shards write their own.
           tar -c --exclude='bin/Release/test-results*' bin/Release | zstd -T0 -3 -o "$RUNNER_TEMP/bundle/linux-build.tar.zst"
           ls -l "$RUNNER_TEMP/bundle"
 
@@ -346,9 +345,43 @@ jobs:
           ./tools/Check-GrammarData.ps1 -Mode Worktree -RepositoryRoot (Get-Location).Path
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # The comment, documentation, design-token and localization gates and the grammar-data guard: they read the source, not the
+      # compile, and linux-build skips them (-SkipHygiene).
+      - name: Hygiene gates
+        shell: pwsh
+        run: |
+          ./build.ps1 -HygieneOnly
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Verify PanGloss pin mode handling
         shell: pwsh
         run: ./tools/Test-PanGlossRelease.ps1 -RepositoryRoot (Get-Location).Path -ProbeRoot (Join-Path $env:RUNNER_TEMP 'motif-pangloss-pin-probe')
+
+  # The test half of the hermetic check: the Contract project through test.ps1 with a read-only HOME, against the uploaded
+  # Release build. It runs beside the shards, which run the Contract project again under the ordinary home.
+  linux-hermetic-test:
+    name: linux-hermetic-test
+    needs: [linux-build]
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      MSBUILDDISABLENODEREUSE: '1'
+      UseSharedCompilation: 'false'
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+      ICU_RID: linux-x64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/linux-test-host
+
+      - name: Test one project under a read-only home
+        shell: pwsh
+        run: ./tools/Test-HermeticBuild.ps1 -Configuration Release -TestOnly
 
   linux-test:
     name: linux-test (shard ${{ matrix.shard }})
@@ -470,7 +503,7 @@ jobs:
   # (unless the run is cancelled), so a failed or skipped upstream job shows here as a red check rather than a missing one.
   linux-required:
     name: build-and-test (ubuntu-22.04, linux-x64)
-    needs: [changes, linux-checks, linux-build, linux-test]
+    needs: [changes, linux-checks, linux-build, linux-hermetic-test, linux-test]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
@@ -497,12 +530,14 @@ jobs:
         env:
           CHECKS_RESULT: ${{ needs.linux-checks.result }}
           BUILD_RESULT: ${{ needs.linux-build.result }}
+          HERMETIC_RESULT: ${{ needs.linux-hermetic-test.result }}
           TEST_RESULT: ${{ needs.linux-test.result }}
           SHARDS: ${{ needs.linux-build.outputs.shards }}
         run: |
           echo "linux-build: $BUILD_RESULT; linux-test: $TEST_RESULT; shards: '$SHARDS'"
           [[ "$CHECKS_RESULT" == success ]] || { echo "::error::linux-checks did not succeed ($CHECKS_RESULT)"; exit 1; }
           [[ "$BUILD_RESULT" == success ]] || { echo "::error::linux-build did not succeed ($BUILD_RESULT)"; exit 1; }
+          [[ "$HERMETIC_RESULT" == success ]] || { echo "::error::linux-hermetic-test did not succeed ($HERMETIC_RESULT)"; exit 1; }
           [[ "$SHARDS" =~ ^[0-9]+$ ]] || { echo "::error::linux-build reported no shard count"; exit 1; }
           if [[ "$SHARDS" == 0 ]]; then
             [[ "$TEST_RESULT" == skipped ]] || { echo "::error::no shard was planned but linux-test is $TEST_RESULT"; exit 1; }
