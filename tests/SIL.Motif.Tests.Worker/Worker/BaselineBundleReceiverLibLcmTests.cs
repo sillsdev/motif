@@ -43,21 +43,23 @@ public sealed class BaselineBundleReceiverLibLcmTests(PristineProjectFixture pri
 
         using (new BaselineScratchFactory().OpenSingleUse(publication.FwDataPath))
         {
-            Assert.True(File.Exists(lockPath));
-            using var lockContent = JsonDocument.Parse(File.ReadAllText(lockPath));
+            // The open scratch's marker lives in its private staging copy, never in the published directory.
+            Assert.False(File.Exists(lockPath));
             var process = Process.GetCurrentProcess();
-            var marker = lockContent.RootElement;
-            Assert.Equal("FileLockContent:#Palaso.IO.FileLock", marker.GetProperty("__type").GetString());
-            Assert.Equal(process.Id, marker.GetProperty("PID").GetInt32());
-            Assert.Equal(process.ProcessName, marker.GetProperty("ProcessName").GetString());
-            Assert.InRange(marker.GetProperty("Timestamp").GetInt64(), process.StartTime.Ticks, DateTime.Now.Ticks);
+            File.WriteAllText(lockPath, JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["__type"] = "FileLockContent:#Palaso.IO.FileLock",
+                ["PID"] = process.Id,
+                ["ProcessName"] = process.ProcessName,
+                ["Timestamp"] = DateTime.Now.Ticks,
+            }));
 
             var reused = await receiver.PublishVerifiedAsync(retry, token, target, CancellationToken.None);
 
             Assert.Equal(publication, reused);
         }
 
-        Assert.False(File.Exists(lockPath));
+        File.Delete(lockPath);
     }
 
     public void Dispose()

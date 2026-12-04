@@ -69,8 +69,7 @@ public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunJobInput DryR
         var current = new BaselineRepository(database).GetCurrentPublished(job.ProjectKey);
         if (current is null || current.Token != completion.BaselineToken)
             throw new InvalidDataException("The Baseline changed after this Trial. Run the Trial again.");
-        var source = new DryRunSourceBinding(current.Token, current.RootDirectory, current.FwDataPath,
-            SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(current.FwDataPath));
+        var source = DryRunSourceBinding.Capture(current.Token, current.RootDirectory, current.FwDataPath);
         source.Validate();
         var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
             FrozenProposalRevision.Create(trial.ProposalJson), trial.Prerequisites ?? [], source);

@@ -7,6 +7,7 @@ public static partial class RefusalCatalog
     private static IEnumerable<RefusalSpec> SpecsJob() =>
     [
         Spec(RefusalCodes.JobParserUnavailable, FailureReason.Refused),
+        Spec(RefusalCodes.JobBaselineStagingUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.JobWaitIdentityMismatch, FailureReason.InvalidArgument),
         Spec(RefusalCodes.JobWaitKindUnsupported, FailureReason.InvalidArgument),
         Spec(RefusalCodes.JobWaitCleanupUnconfirmed, FailureReason.Busy),

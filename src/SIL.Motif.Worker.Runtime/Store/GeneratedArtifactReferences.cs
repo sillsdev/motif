@@ -2256,8 +2256,8 @@ internal static class GeneratedArtifactReferences
 
     private static void RequireDryRunSourceBindingShape(JsonElement source)
     {
-        string[] pascal = ["Token", "RootDirectory", "FwDataPath", "SourceSha256"];
-        string[] camel = ["token", "rootDirectory", "fwDataPath", "sourceSha256"];
+        string[] pascal = ["Token", "RootDirectory", "FwDataPath", "SourceSha256", "SourceFiles"];
+        string[] camel = ["token", "rootDirectory", "fwDataPath", "sourceSha256", "sourceFiles"];
         if (source.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Dry Run source binding must be an object.");
         var names = source.EnumerateObject().Select(property => property.Name).ToArray();
