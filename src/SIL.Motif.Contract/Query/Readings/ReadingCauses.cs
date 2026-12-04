@@ -17,12 +17,14 @@ public static class ReadingCause
     public const string CliticOrStemSplit = "clitic-or-stem-split";
     /// <summary>The readings have the same number of morphs but cut the word at different places.</summary>
     public const string BoundaryShift = "boundary-shift";
+    /// <summary>The readings carry different derivational affixes (a null one included), so a derivation applies in one reading that another does not, as when a class a derivation now accepts lets it stack on another.</summary>
+    public const string DerivationInteraction = "derivation-interaction";
     /// <summary>None of the above.</summary>
     public const string Other = "other";
 
     /// <summary>Every kind in priority order.</summary>
     public static IReadOnlyList<string> All { get; } =
-        [LexicalisedVsDerived, SameMorphsReordered, HomophonousAffix, SameSegmentation, CliticOrStemSplit, BoundaryShift, Other];
+        [LexicalisedVsDerived, SameMorphsReordered, HomophonousAffix, SameSegmentation, CliticOrStemSplit, BoundaryShift, DerivationInteraction, Other];
 
     /// <summary>The sub-label of <see cref="SameSegmentation"/> when every differing morph is a stem (homograph roots).</summary>
     public const string Stems = "stems";
@@ -59,6 +61,7 @@ public static class ReadingCause
         }
         if (pairs.Any(pair => IsSplit(pair.A, pair.B) || IsSplit(pair.B, pair.A))) return (CliticOrStemSplit, null);
         if (pairs.Any(pair => IsBoundaryShift(pair.A, pair.B))) return (BoundaryShift, null);
+        if (pairs.Any(pair => IsDerivationInteraction(pair.A, pair.B))) return (DerivationInteraction, null);
         return (Other, null);
     }
 
@@ -94,6 +97,13 @@ public static class ReadingCause
         if (one.Start != right.Min(morph => morph.Start) || one.End != right.Max(morph => morph.End)) return false;
         return one.Kind == MorphKinds.Stem;
     }
+
+    /// <summary>The derivational affixes of the two readings, by form and analysis, are not the same list; unplaced (null) affixes count.</summary>
+    internal static bool IsDerivationInteraction(WordReading a, WordReading b) =>
+        !Derivational(a).SequenceEqual(Derivational(b), StringComparer.Ordinal);
+
+    private static IEnumerable<string> Derivational(WordReading reading) =>
+        reading.Morphs.Where(morph => morph.Kind == MorphKinds.Derivational).Select(morph => morph.Form + "/" + morph.Msa).Order(StringComparer.Ordinal);
 
     /// <summary>The same number of morphs, cut at different places.</summary>
     internal static bool IsBoundaryShift(WordReading a, WordReading b)

@@ -378,9 +378,11 @@ public static class ProposalTrialReads
         rows = null;
         if (read.Result is not { } result) return new JsonObject { ["status"] = "unavailable", ["reason"] = read.Unavailable };
         var summary = result.Alerts.Summary;
-        rows = new JsonArray([.. result.Alerts.Rows.Select(alert => (JsonNode)new JsonObject
+        rows = new JsonArray([.. result.Alerts.Rows.Select(alert =>
         {
-            ["word"] = alert.Word, ["changeId"] = alert.ChangeId, ["group"] = alert.Group, ["kind"] = alert.Kind,
+            var row = new JsonObject { ["word"] = alert.Word, ["changeId"] = alert.ChangeId, ["group"] = alert.Group, ["kind"] = alert.Kind };
+            if (alert.Mechanism is not null) row["mechanism"] = alert.Mechanism;
+            return (JsonNode)row;
         })]);
         return new JsonObject
         {
