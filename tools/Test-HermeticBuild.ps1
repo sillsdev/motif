@@ -8,9 +8,9 @@
   so a tool that starts keeping a cache beside the user's home fails here and names the path, rather
   than surfacing later as an agent stalled on a permission prompt.
 
-  The shared packages folder is restored first under the real home, as a developer's first restore
-  fills it, and is read-only to the build afterwards. The system temporary folder stays writable:
-  every sandbox allows it. Linux and macOS only; Windows has no single home variable to redirect.
+  The shared packages folder (NUGET_PACKAGES) stays writable, so build.ps1's own restore fills it from the
+  hermetic home; every other cache build.ps1 keeps lives in the checkout. The system temporary folder stays
+  writable: every sandbox allows it. Linux and macOS only; Windows has no single home variable to redirect.
 
   .PARAMETER Configuration
   The configuration to build. Defaults to Debug.
@@ -18,26 +18,35 @@
   .PARAMETER Project
   The test project to run under the read-only home. A small one keeps the check quick.
 
+  .PARAMETER SkipHygiene
+  Passed to build.ps1: CI's linux-checks job runs the hygiene gates in parallel, so the build job skips them.
+
+  .PARAMETER SkipTest
+  Build only; CI's linux-hermetic-test job runs the test half against the uploaded build.
+
+  .PARAMETER TestOnly
+  Run only the test project, against an existing build of the same configuration (a downloaded CI build).
+
   .EXAMPLE
   pwsh tools/Test-HermeticBuild.ps1
 #>
 [CmdletBinding()]
 param(
     [string] $Configuration = 'Debug',
-    [string] $Project = 'SIL.Motif.Tests.Contract'
+    [string] $Project = 'SIL.Motif.Tests.Contract',
+    [switch] $SkipHygiene,
+    [switch] $SkipTest,
+    [switch] $TestOnly
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($IsWindows) { throw 'Test-HermeticBuild.ps1 runs on Linux and macOS.' }
+if ($SkipTest -and $TestOnly) { throw '-SkipTest and -TestOnly leave nothing to run.' }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $realHome = $env:HOME
 if ([string]::IsNullOrWhiteSpace($env:NUGET_PACKAGES)) { $env:NUGET_PACKAGES = Join-Path $realHome '.nuget/packages' }
-
-Write-Host '==> restore into the shared packages folder (real home)' -ForegroundColor Cyan
-& dotnet restore (Join-Path $repoRoot 'Motif.sln') --nologo -v q
-if ($LASTEXITCODE -ne 0) { throw 'Restore failed.' }
 
 $fakeHome = Join-Path ([IO.Path]::GetTempPath()) "motif-readonly-home-$PID"
 [IO.Directory]::CreateDirectory($fakeHome) | Out-Null
@@ -56,10 +65,14 @@ foreach ($entry in $isolated.GetEnumerator()) {
 
 $failed = $null
 try {
-    Write-Host "==> build.ps1 with HOME=$fakeHome (read-only)" -ForegroundColor Cyan
-    & pwsh -NoProfile -File (Join-Path $repoRoot 'build.ps1') -Configuration $Configuration
-    if ($LASTEXITCODE -ne 0) { $failed = 'build.ps1' }
-    else {
+    if (-not $TestOnly) {
+        Write-Host "==> build.ps1 with HOME=$fakeHome (read-only)" -ForegroundColor Cyan
+        $buildArguments = @('-Configuration', $Configuration)
+        if ($SkipHygiene) { $buildArguments += '-SkipHygiene' }
+        & pwsh -NoProfile -File (Join-Path $repoRoot 'build.ps1') @buildArguments
+        if ($LASTEXITCODE -ne 0) { $failed = 'build.ps1' }
+    }
+    if (-not $failed -and -not $SkipTest) {
         Write-Host "==> test.ps1 -Project $Project with HOME=$fakeHome (read-only)" -ForegroundColor Cyan
         & pwsh -NoProfile -File (Join-Path $repoRoot 'test.ps1') -Configuration $Configuration -SkipBuild -Project $Project
         if ($LASTEXITCODE -ne 0) { $failed = 'test.ps1' }
