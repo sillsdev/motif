@@ -66,7 +66,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     // Read-class verbs this project cannot reach, each with why.
     private static readonly Dictionary<string, string> NotMeasured = new()
     {
-        ["guide list"] = "an Autonomous-surface verb",
+        ["guide list"] = "needs a captured Baseline holding a Guide",
         ["parsimony latest"] = "needs a stored parsimony report",
         ["hand-analysis check"] = "needs a hand-analysis file naming real words",
         ["query pairs"] = "needs a corpus file or a configured corpus",

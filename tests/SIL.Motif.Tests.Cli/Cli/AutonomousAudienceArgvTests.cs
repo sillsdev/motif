@@ -140,7 +140,7 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
         Assert.Equal(0, result.ExitCode);
         foreach (var verb in new[] { "guide list", "guide check", "guide show", "guide add", "guide edit", "guide decide", "guide move", "guide refresh-tables" })
             Assert.Contains("  " + verb + " ", result.Output, StringComparison.Ordinal);
-        Assert.Contains("Only guide show, add, edit, move and refresh-tables are MCP tools", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Every guide verb is an MCP tool", result.Output, StringComparison.Ordinal);
         Assert.Contains("Note of a Text segment", result.Output, StringComparison.Ordinal);
         Assert.Contains("no Trial, no declared [gate] and no receipt, and still needs --message", result.Output, StringComparison.Ordinal);
     }
