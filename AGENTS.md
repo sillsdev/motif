@@ -68,6 +68,7 @@ references through `./build.ps1 -Project <name>`; the runtime interface gate sep
 tooling regression scripts, which a run without `-Project` still runs.
 `build.ps1` skips a gate (grammar guard, the hygiene gates, restore, compile, interface gate, Help golden) only when a hash of all its inputs and the outputs it ran against match its last pass, kept under `bin/.cache/gate-stamps` (opt-in: `build.ps1 -EnableGateStamps` marks the worktree, or set `MOTIF_GATE_STAMPS=1`; rig, lane and CI runs are strict by default; `-Force` or `MOTIF_GATE_STAMPS=0` runs everything; a failed gate, or a tree edited during the run, leaves no stamp). So after one `./build.ps1 -Project A,B`, repeat filtered runs cost no gate time, and `./test.ps1 -SkipBuild` refuses when a source is newer than the test assemblies.
 A local Debug build carries no commit sha in its version (a new HEAD would otherwise recompile every project); Release builds and CI keep it, and `MOTIF_DEBUG_SOURCE_SHA=1` restores it for a Debug build.
+A new worktree's first build starts from a saved build seed when one fits (`.stile/on-worktree-new`); see [docs/testing-changed-files.md](docs/testing-changed-files.md#build-seeds).
 A test project's `SIL.Motif.Tests.Support` reference builds the `motif` and `SIL.Motif.Worker` apphosts; a project
 that starts another apphost by path needs its own `ProjectReference` to it.
 

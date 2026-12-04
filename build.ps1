@@ -82,6 +82,10 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = $PSScriptRoot
+if (Test-Path -LiteralPath (Join-Path $repoRoot 'bin/.seed-incomplete')) {
+    Import-Module (Join-Path $repoRoot 'tools/MotifBuildSeed.psm1') -Force
+    Write-Host (Clear-MotifIncompleteSeed -RepoRoot $repoRoot)
+}
 if ($HygieneOnly -and ($SkipHygiene -or $Project)) { throw '-HygieneOnly cannot be combined with -SkipHygiene or -Project.' }
 $solution = Join-Path $repoRoot 'Motif.sln'
 # pwsh -File hands -Project A,B over as one string, so a comma-separated list is split here.
@@ -377,6 +381,13 @@ else {
         exit 1
     }
     Complete-MotifGate $helpGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
+}
+
+# A full Debug build of a clean origin/main commit is saved as a build seed (tools/MotifBuildSeed.psm1).
+if ($Configuration -eq 'Debug' -and -not $Project) {
+    Write-Step 'build seed'
+    Import-Module (Join-Path $repoRoot 'tools/MotifBuildSeed.psm1') -Force
+    Write-Host (Save-MotifBuildSeed -RepoRoot $repoRoot)
 }
 
 Write-StepTimes

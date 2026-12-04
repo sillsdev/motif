@@ -431,6 +431,7 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
         @{ Name = 'shard plan regression'; Title = 'test shard plan regression'; Script = 'MotifTestShardPlan.Tests.ps1' }
         @{ Name = 'flaky retry regression'; Title = 'failed-test retry regression'; Script = 'MotifFlakyRetry.Tests.ps1' }
         @{ Name = 'gate stamp regression'; Title = 'gate stamp and idle class regression'; Script = 'MotifGateStamp.Tests.ps1' }
+        @{ Name = 'build seed regression'; Title = 'build seed file handling regression'; Script = 'MotifBuildSeed.Tests.ps1' }
     )
     if ($All) {
         $regressions += @{ Name = 'capture screen regression'; Title = 'capture screenshot tooling regression'; Script = 'Capture-Screens.Tests.ps1' }

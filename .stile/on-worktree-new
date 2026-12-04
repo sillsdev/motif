@@ -1,0 +1,7 @@
+#!/bin/sh
+# Run by `stile worktree new` in the new worktree. Seeds bin/Debug and obj from the build seed for this commit, if there is
+# one (tools/Restore-BuildSeed.ps1); otherwise the worktree stays cold. Never fails the worktree.
+command -v pwsh >/dev/null 2>&1 || { echo "build seed: cold (no pwsh)"; exit 0; }
+[ -f tools/Restore-BuildSeed.ps1 ] || { echo "build seed: cold (tools/Restore-BuildSeed.ps1 missing)"; exit 0; }
+pwsh -NoProfile -File tools/Restore-BuildSeed.ps1 2>&1 | tail -n 1
+exit 0
