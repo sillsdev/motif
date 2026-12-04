@@ -252,13 +252,28 @@ internal static class StructuralWhatIf
         return new Plan(step, id, kind, StructuralPrecision.Candidate, note, reading => reading.Any(morph => list.Any(item => item.Matches(morph))));
     }
 
-    private const string NeedsTrial = "run a Trial";
+    private const string NeedsTrial = "run a Trial: finalize the Draft with `motif finalize --project <fwdata> --draft <name>` if it is not a Proposal, then `motif trial --project <fwdata> <proposalId> --wait`";
 
-    private static readonly string[] DerivationalRetargets =
+    private const string GainsNote = "it lists words that may lose a reading and none that would gain one, because the stored parse holds no reading the Baseline lacks";
+
+    private static readonly string[] DerivationalPosRetargets =
     [
         "grammar/moDerivAffMsa/setFromPartOfSpeech", "grammar/moDerivAffMsa/clearFromPartOfSpeech", "grammar/moDerivAffMsa/setToPartOfSpeech", "grammar/moDerivAffMsa/clearToPartOfSpeech",
+    ];
+
+    private static readonly string[] DerivationalClassRetargets =
+    [
         "grammar/moDerivAffMsa/setFromInflectionClass", "grammar/moDerivAffMsa/clearFromInflectionClass", "grammar/moDerivAffMsa/setToInflectionClass", "grammar/moDerivAffMsa/clearToInflectionClass",
     ];
+
+    private static readonly string[] CompoundKindPrefixes = ["grammar/moCompoundRule/", "grammar/moEndoCompound/", "grammar/moExoCompound/"];
+
+    /// <summary>An edit of a compound rule or the default compounding switch.</summary>
+    private static bool IsCompoundEdit(string kind) =>
+        kind == "grammar/moMorphData/setNoDefaultCompounding" || CompoundKindPrefixes.Any(prefix => kind.StartsWith(prefix, StringComparison.Ordinal));
+
+    /// <summary>A new compound rule or part: it only adds readings.</summary>
+    private static bool CreatesCompound(string kind) => kind == "grammar/moMorphData/createCompoundRule" || (IsCompoundEdit(kind) && kind.Contains("/create", StringComparison.Ordinal));
 
     private static Plan Refuse(DraftStep step, string? target, string kind, string why) =>
         new(step, target, kind, StructuralPrecision.Refused, $"'{step.Kind}' is refused: {why}; {NeedsTrial}.", null, null, RefusalCodes.QueryDraftOperationNeedsTrial);
@@ -272,8 +287,30 @@ internal static class StructuralWhatIf
     private static Plan? Placed(DraftStep step, string? target, StructureMap? structure, PlacementOverlay? overlay)
     {
         string? FirstId(string property) => step.Ids.TryGetValue(property, out var found) ? found.FirstOrDefault() : null;
-        if (DerivationalRetargets.Contains(step.Kind))
-            return Refuse(step, target, "msa", "a derivational affix changes the category or class of everything built on it, which the stored parse does not record");
+        if (CreatesCompound(step.Kind))
+            return Refuse(step, target, "compound", "a new compound rule only adds readings, and the stored parse holds none the Baseline lacks");
+        if (IsCompoundEdit(step.Kind))
+            return new Plan(step, target, "compound", StructuralPrecision.Placement,
+                $"edits a compound rule: a word is listed when any reading has two or more stems, since the parse does not name the rule that built a compound; {GainsNote} (may lose; only a Trial parse decides)",
+                null, reading => reading.Count(morph => morph.Kind == MorphKinds.Stem) >= 2);
+        var isDerivPos = DerivationalPosRetargets.Contains(step.Kind);
+        var isDerivClass = DerivationalClassRetargets.Contains(step.Kind);
+        if (isDerivPos || isDerivClass)
+        {
+            if (target is null) return Refuse(step, null, "msa", "it names no target object");
+            if (isDerivPos)
+                return new Plan(step, target, "msa", StructuralPrecision.Placement,
+                    $"retargets the derivational affix's category: a word is listed when any reading uses the affix; {GainsNote} (may lose; only a Trial parse decides)",
+                    null, reading => Uses(reading, target));
+            if (structure is null || overlay is null) return Refuse(step, target, "msa", "the project's classes could not be read");
+            var around = new HashSet<string>(structure.ClassRefsOf(target).Concat(FirstId("ref") is { } added ? [added] : [])
+                .SelectMany(cls => structure.ClassChain(cls)), StringComparer.OrdinalIgnoreCase);
+            if (overlay.RulesAbout(around) is { Count: > 0 } ruleIds)
+                return Refuse(step, target, "msa", $"phonological rule(s) {string.Join(", ", ruleIds)} require or exclude a class this change touches");
+            return new Plan(step, target, "msa", StructuralPrecision.Placement,
+                $"retargets the derivational affix's class: a word is listed when any reading uses the affix; {GainsNote} (may lose; only a Trial parse decides)",
+                null, reading => Uses(reading, target));
+        }
         if (NamesRuleOrDefault(step.Kind))
             return Refuse(step, target, "unknown", "a default inflection class or a rule's class or category conditions change which stems and forms rules reach, which the stored parse does not record");
         var isReparent = step.Kind == "grammar/moInflClass/moveToOwner";
