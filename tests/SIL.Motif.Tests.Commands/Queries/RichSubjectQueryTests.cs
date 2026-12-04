@@ -281,4 +281,41 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         Assert.Contains("zz is not a vernacular writing system", outcome.Refusal.Message, StringComparison.Ordinal);
         Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, "form@ta ~ x")).Succeeded);
     }
+
+    [Fact]
+    public void AWritingSystemIdIsReadAsTheProjectSpellsItAndTheKeyUsesIt()
+    {
+        AddTamilAlternatives();
+        var row = Read("entries", "id is " + Id(Rich.SuffixEntry), "id,form@TA,form@ta-latn")["rows"]![0]!.AsObject();
+        Assert.Equal(["id", "form@ta", "form@ta-Latn"], row.Select(pair => pair.Key));
+        Assert.Equal(["ப" + DependentSign, IndependentVowel + "ம்"], row["form@ta"]!.AsArray().Select(text => text!.GetValue<string>()));
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "form@TA ~ \"^[\\u0B85-\\u0B94]\"")));
+    }
+
+    [Fact]
+    public void FormInAWritingSystemGroupsSortsAndLeavesAtSignsInValuesAlone()
+    {
+        AddTamilAlternatives();
+        var groups = Read("entries", "morph-type is suffix", group: "form@ta")["groups"]!.AsArray();
+        Assert.Contains(groups, group => group!["form@ta"]!.GetValue<string>() == IndependentVowel + "ம்");
+        var bySort = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "form@ta exists", "id", Sort: "form@ta:desc", Limit: 200));
+        Assert.True(bySort.Succeeded, bySort.Refusal?.Message);
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(bySort.Value!));
+        Assert.Empty(Ids(Read("entries", "form@ta ~ \"a@b\" or headword is \"form@TA\"")));
+    }
+
+    [Theory]
+    [InlineData("forms@ta ~ x", "where")]
+    [InlineData("form@ ~ x", "where")]
+    public void ANearMissColumnRefusalPointsAtTheWritingSystemColumns(string where, string argument)
+    {
+        _ = Rich;
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, where));
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("form@<ws>", outcome.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("+forms@<ws>", outcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(argument, outcome.Refusal.Facts!["argument"]);
+        var group = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Group: "form@"));
+        Assert.Contains("form@<ws>", group.Refusal!.Message, StringComparison.Ordinal);
+    }
 }

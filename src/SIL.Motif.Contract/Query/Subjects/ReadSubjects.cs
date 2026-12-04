@@ -12,7 +12,7 @@ public static class ReadSubjects
     private static SubjectColumn Preset(string name, string doc, SubjectColumnKind kind = SubjectColumnKind.Multi) => new(name, kind, doc, Preset: true);
 
     /// <summary>Lexical entries: one row per ILexEntry.</summary>
-    public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss.",
+    public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss. Also reads form@<ws> (the forms in one vernacular writing system, such as form@ta) and, with --select, +forms@<ws>.",
     [
         Text("id", "The entry's canonical id."),
         Text("headword", "ILexEntry.HeadWord."),

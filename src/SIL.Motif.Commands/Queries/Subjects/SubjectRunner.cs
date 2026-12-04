@@ -61,6 +61,7 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(subject, "affected reads one Proposal and does not batch: name it with --at <proposalId>.", "batch", [], subject.Example);
         if (subject.Name == ReadSubjects.Words.Name)
             return SubjectEngine.Refuse<JsonObject>(subject, "words reads one source and does not batch: give --in and --where.", "batch", [], subject.Example);
+        query = CanonicalWritingSystems(cache, query);
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         if (plan.Value!.Needed.Select(SubjectDescriptor.WritingSystemOf).OfType<string>().FirstOrDefault(ws => !KnownWritingSystem(cache, ws)) is { } missing)
@@ -83,7 +84,30 @@ public static class SubjectRunner
     }
 
     private static bool KnownWritingSystem(LcmCache cache, string ws) =>
-        cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Any(known => string.Equals(known.Id, ws, StringComparison.OrdinalIgnoreCase));
+        cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Any(known => known.Id == ws);
+
+    // form@TA is the project's ta: ids outside quoted values take the project's spelling.
+    private static readonly System.Text.RegularExpressions.Regex WritingSystemColumn = new(@"\b(forms?)@([A-Za-z0-9\-_]+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static SubjectQuery CanonicalWritingSystems(LcmCache cache, SubjectQuery query)
+    {
+        var known = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).ToList();
+        string? Fix(string? text, bool quoted)
+        {
+            if (text is null || !text.Contains('@')) return text;
+            string Spell(string part) => WritingSystemColumn.Replace(part, match =>
+                known.FirstOrDefault(id => string.Equals(id, match.Groups[2].Value, StringComparison.OrdinalIgnoreCase)) is { } id ? $"{match.Groups[1].Value}@{id}" : match.Value);
+            if (!quoted) return Spell(text);
+            var parts = text.Split('"');
+            for (var i = 0; i < parts.Length; i += 2) parts[i] = Spell(parts[i]);
+            return string.Join('"', parts);
+        }
+        return query with
+        {
+            Where = Fix(query.Where, true), Select = Fix(query.Select, false), Having = Fix(query.Having, true), Sort = Fix(query.Sort, false),
+            Group = query.Group?.Select(name => Fix(name, false)!).ToList(),
+        };
+    }
 
     internal static CommandOutcome<JsonObject> WriteOut(SubjectPlan plan, SubjectResult result, SubjectOut output, JsonObject header)
     {
