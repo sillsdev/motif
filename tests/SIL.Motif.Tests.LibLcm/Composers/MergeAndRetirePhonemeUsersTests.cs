@@ -193,11 +193,80 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
     }
 
     [Fact]
+    public void DropReferencesStagesEachRemovalAsAVisibleOperationAndThenRetires()
+    {
+        var f = Project();
+        var cache = f.Cache;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.LangProject.PhonologicalDataOA.PhonRulesOS.Remove(f.Rule));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Remove(f.PulliEnvironment));
+        var rule = AddRule(cache, "k after sign", input: f.K, output: f.K, left: [f.Sign, f.K], right: [f.K]);
+        var signId = f.Sign.Guid;
+
+        var operations = RetirePhonemeComposer.Build(cache, new(Id(f.Sign), DropReferences: true));
+
+        Assert.Contains(operations, op => op.Kind == "grammar/phNCSegments/removeRefSegments" && op.Target == Id(f.Class));
+        Assert.Contains(operations, op => op.Kind == "grammar/phEnvironment/setStringRepresentation" && op.Target == Id(f.SignEnvironment));
+        Assert.Contains(operations, op => op.Kind == "grammar/phSegmentRule/deleteContexts");
+        Assert.Equal("grammar/phPhonemeSet/deletePhonemes", operations[^1].Kind);
+        SoundSystemComposerTests.Execute(cache, operations);
+
+        Assert.False(cache.ServiceLocator.ObjectRepository.TryGetObject(signId, out _));
+        Assert.Empty(f.Class.SegmentsRC);
+        Assert.Equal("/ க _ #".Normalize(System.Text.NormalizationForm.FormD), f.SignEnvironment.StringRepresentation.Text);
+        var read = PhonologicalRuleReader.Read(rule)!;
+        Assert.Equal([Id(f.K)], read.Left.Select(context => context.Phoneme!.Value));
+    }
+
+    [Fact]
+    public void DropReferencesRefusesAndNamesARuleWhoseInputWouldBeEmptyAndStagesNothing()
+    {
+        var f = Project();
+
+        var refusal = Assert.Throws<InvalidOperationException>(() =>
+            RetirePhonemeComposer.Build(f.Cache, new(Id(f.Sign), DropReferences: true)));
+
+        Assert.StartsWith(RetirePhonemeComposer.DropRefused, refusal.Message);
+        Assert.Contains($"rule {Id(f.Rule).Value} sign becomes k", refusal.Message);
+        Assert.Contains("input", refusal.Message);
+        Assert.Contains("Next:", refusal.Message);
+    }
+
+    [Fact]
+    public void DropReferencesRefusesAnEnvironmentWhoseSideWouldHoldOnlyBoundaries()
+    {
+        var f = Project();
+
+        var refusal = Assert.Throws<InvalidOperationException>(() =>
+            RetirePhonemeComposer.Build(f.Cache, new(Id(f.PulliPhoneme), DropReferences: true)));
+
+        Assert.StartsWith(RetirePhonemeComposer.DropRefused, refusal.Message);
+        Assert.Contains($"environment {Id(f.PulliEnvironment).Value} before pulli", refusal.Message);
+        Assert.Contains("right side", refusal.Message);
+    }
+
+    private static IPhSegmentRule AddRule(LcmCache cache, string name, IPhPhoneme input, IPhPhoneme output,
+        IReadOnlyList<IPhPhoneme> left, IReadOnlyList<IPhPhoneme> right)
+    {
+        var operations = AuthorPhonologicalRuleComposer.Build(cache, new AuthorPhonologicalRuleIntent(name,
+            PhonologicalRuleDirection.Simultaneous, [new(Phoneme: Id(input))], [new(Phoneme: Id(output))],
+            left.Select(item => new EnvironmentContext(Phoneme: Id(item))).ToArray(),
+            right.Select(item => new EnvironmentContext(Phoneme: Id(item))).ToArray()));
+        SoundSystemComposerTests.Execute(cache, operations);
+        return cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>().Single(rule => rule.Name.BestAnalysisAlternative.Text == name);
+    }
+
+    [Fact]
     public void TheRetireIntentParserIsClosed()
     {
         var phoneme = CanonicalId.Mint();
         Assert.Equal(new RetirePhonemeIntent(phoneme), RetirePhonemeIntentParser.Parse(
             JsonDocument.Parse($$"""{"phoneme":"{{phoneme.Value}}"}""").RootElement));
+        Assert.Equal(new RetirePhonemeIntent(phoneme, true), RetirePhonemeIntentParser.Parse(
+            JsonDocument.Parse($$"""{"phoneme":"{{phoneme.Value}}","dropReferences":true}""").RootElement));
+        Assert.Throws<ContractParseException>(() => RetirePhonemeIntentParser.Parse(
+            JsonDocument.Parse($$"""{"phoneme":"{{phoneme.Value}}","dropReferences":"yes"}""").RootElement));
         Assert.Throws<ContractParseException>(() => RetirePhonemeIntentParser.Parse(
             JsonDocument.Parse($$"""{"phoneme":"{{phoneme.Value}}","force":true}""").RootElement));
         Assert.Throws<ContractParseException>(() => RetirePhonemeIntentParser.Parse(JsonDocument.Parse("{}").RootElement));

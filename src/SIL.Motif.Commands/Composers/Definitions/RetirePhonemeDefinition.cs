@@ -5,7 +5,7 @@ using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Removes a phoneme that no environment, natural class, rule or affix process uses.</summary>
+/// <summary>Removes a phoneme that no environment, natural class, rule or affix process uses, or first stages its removal from each.</summary>
 internal sealed class RetirePhonemeDefinition : ComposerDefinition<RetirePhonemeIntent>
 {
     /// <inheritdoc />
@@ -19,7 +19,8 @@ internal sealed class RetirePhonemeDefinition : ComposerDefinition<RetirePhoneme
 
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
-        Field.Id("phoneme", IdRole.Target, required: true));
+        Field.Id("phoneme", IdRole.Target, required: true),
+        Field.Flag("dropReferences"));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
