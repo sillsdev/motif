@@ -5,7 +5,13 @@
   "title": "Review grammar parsimony",
   "description": "Runs a registered Parsimony measure, every measure with --measure all, or a whole group with --group grammar|text|all, over the current Baseline, or compares a completed Proposal Dry Run against that Baseline. Candidate evidence uses a private copy and stores before and after Reports. Use parsimony measures to list checks and their evidence needs.",
   "usage": [
-    "Usage: motif parsimony --project \u003Cfwdata\u003E [--measure \u003Cmeasure-id\u003E|all] [--group grammar|text|all] [--evidence-scope default-selection|project-approved] [--assessment \u003CParseTime-id\u003E ...] [--json]"
+    "Usage: motif parsimony --project \u003Cfwdata\u003E [--measure \u003Cmeasure-id\u003E|all] [--group grammar|text|all] [--evidence-scope default-selection|project-approved] [--assessment \u003CParseTime-id\u003E ...] [--json]",
+    "Usage: motif parsimony --project \u003Cfwdata\u003E [--measure \u003Cmeasure-id\u003E] --wait [--evidence-scope default-selection|project-approved] [--assessment \u003CParseTime-id\u003E ...] [--wait-timeout-ms \u003Cms\u003E] [--json]",
+    "Usage: motif parsimony --project \u003Cfwdata\u003E --measure all --wait [--evidence-scope default-selection|project-approved] [--assessment \u003CParseTime-id\u003E ...] [--wait-timeout-ms \u003Cms\u003E] [--trend \u003Ctsv\u003E] [--json]",
+    "Usage: motif parsimony --project \u003Cfwdata\u003E --rule-attempts --plan \u003Cintents.json\u003E [--json]",
+    "Usage: motif parsimony --project \u003Cfwdata\u003E --group grammar|text|all [--measure \u003Cmeasure-id\u003E] [--assessment \u003CParseTime-id\u003E ...] [--wait-timeout-ms \u003Cms\u003E] [--json]",
+    "Usage: motif parsimony --project \u003Cfwdata\u003E --dry-run \u003Cjob-id\u003E [--measure \u003Cmeasure-id\u003E] [--evidence-scope project-approved|default-selection] [--assessment \u003CParseTime-id\u003E ...] [--json]",
+    "Usage: motif parsimony --project \u003Cfwdata\u003E --dry-run \u003Cjob-id\u003E --wait [--measure \u003Cmeasure-id\u003E] [--evidence-scope project-approved|default-selection] [--assessment \u003CParseTime-id\u003E ...] [--wait-timeout-ms \u003Cms\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony/"

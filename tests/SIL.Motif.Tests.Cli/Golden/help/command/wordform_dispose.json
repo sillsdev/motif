@@ -5,7 +5,8 @@
   "title": "Give word types a disposition",
   "description": "Records that word types are names, loans, other-language words, abbreviations, numerals, non-words or misspellings, with the evidence, so Coverage can count them as accounted for. It writes Motif\u0027s store only, never the FieldWorks project.",
   "usage": [
-    "Usage: motif wordform dispose \u003Cform\u003E... --project \u003Cfwdata\u003E --as name|loan|other-language|abbreviation|numeral|non-word|misspelling --evidence \u003Ctext\u003E [--intended \u003Cform\u003E] [--replace] [--by \u003Cname\u003E] [--json]"
+    "Usage: motif wordform dispose \u003Cform\u003E... --project \u003Cfwdata\u003E --as name|loan|other-language|abbreviation|numeral|non-word|misspelling --evidence \u003Ctext\u003E [--intended \u003Cform\u003E] [--replace] [--by \u003Cname\u003E] [--json]",
+    "Usage: motif wordform dispose --from-file \u003Cpath\u003E --project \u003Cfwdata\u003E [--format tsv|jsonl|ledger|json] [--replace] [--dry-run] [--by \u003Cname\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/wordform-dispose/"

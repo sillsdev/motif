@@ -18,8 +18,17 @@ motif wordform dispose Kenya --project <fwdata> --as loan --evidence "English to
 - A call writes every form or none. `--by <name>` records who made the call, so give the lane or agent name; the recorder is recorded in the history and it defaults to the signed-in user.
 - An agent can call this on the command line and as the MCP tool `motif_wordform_dispose` (`forms`, `category`, `evidence`, `intended`, `replace`, `recorded_by`). Evidence is required on every call. It changes no grammar, and [wordform undispose](cmd:wordform%20undispose) reverses it. Read dispositions with [disposition show](cmd:disposition%20show) and [disposition list](cmd:disposition%20list).
 
+## Many forms from a file
+
+`wordform dispose --from-file <path> --project <fwdata> [--format tsv|jsonl|ledger|json] [--replace] [--dry-run] [--by <name>] [--json]` records every row of a file in one call, so a lane does not run the command once per word. It is a second form of this command: the same categories, evidence rule, contradiction refusal and `--replace`. The details are on [wordform dispose --from-file](cmd:wordform%20dispose%20--from-file); in short:
+
+- **Formats**: `tsv` (a header naming `form`, `category`, `evidence` and optionally `intended`), `jsonl` (one object per line with those fields) or `ledger` (a grammar lane ledger; only its `Disposition` rows are read). The format is detected from the first line unless `--format` sets it. `--format json` prints the results as one JSON object per row.
+- **Per-row refusals**: every row is checked before anything is written. A row with a bad category, no evidence, a missing intended form, an empty form or a contradiction is refused with its line number and a reason, and the other rows are still recorded. The command exits 2 if any row was refused.
+- **`--dry-run`**: reports the counts of added, replaced, unchanged and refused rows and the refusals, and writes nothing. Run it first.
+
 ## Related commands
 
+- [Dispose word types from a file](cmd:wordform%20dispose%20--from-file) records many forms from a TSV, JSONL or ledger file.
 - [Clear word type dispositions](cmd:wordform%20undispose) removes one.
 - [Show a word type's disposition](cmd:disposition%20show) shows what stands and what stood before.
 - [List word type dispositions](cmd:disposition%20list) pages through everything recorded.

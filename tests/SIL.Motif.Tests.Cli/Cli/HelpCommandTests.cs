@@ -32,6 +32,34 @@ public sealed class HelpCommandTests : HelpTestBase
     }
 
     [Fact]
+    public void EveryCatalogFormAppearsOnItsVerbsHelp()
+    {
+        // A second form is catalogued as "<verb> --<flag>"; the verb's help lists it.
+        var missing = CliVerbCatalog.All
+            .Where(verb => verb.UsageLines.Count > 0)
+            .Select(verb => (verb, page: verb.CommandName.Contains(" --", StringComparison.Ordinal)
+                ? verb.CommandName[..verb.CommandName.IndexOf(" --", StringComparison.Ordinal)]
+                : verb.CommandName))
+            .Where(item => CommandCatalog.All.Any(command => command.Name == item.page))
+            .SelectMany(item => item.verb.UsageLines
+                .SelectMany(line => line.Split(" OR ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                .Select(line => (item.page, line)))
+            .Where(item => item.line.StartsWith(item.page + " ", StringComparison.Ordinal))
+            .Where(item => !Run(["help", .. item.page.Split(' ')]).Output.Contains(item.line, StringComparison.Ordinal))
+            .Select(item => $"{item.page}: {item.line}")
+            .ToArray();
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void WordformDisposeHelpListsTheFromFileForm()
+    {
+        var output = Run("help", "wordform", "dispose").Output;
+        Assert.Contains("wordform dispose --from-file <path>", output, StringComparison.Ordinal);
+        Assert.Contains("--dry-run", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EveryAutonomousVerbHelpMentionsTheAutonomousFlag()
     {
         var failures = CommandCatalog.All.Where(command => command.Surface == CommandSurface.Autonomous)

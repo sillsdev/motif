@@ -427,7 +427,9 @@ public static class HelpCommand
         // A composer staged by another CLI command shows that command's usage: there is one CLI route.
         if (SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.SingleOrDefault(composer => composer.Verb == commandName)?.CliRoute is { } route)
             return UsageLines(route);
-        var exact = CliVerbCatalog.All.Where(verb => verb.CommandName == commandName).ToArray();
+        // A second form is catalogued as "<verb> --<flag>"; its usage line shows on the verb's page too.
+        var exact = CliVerbCatalog.All.Where(verb => verb.CommandName == commandName
+            || verb.CommandName.StartsWith(commandName + " --", StringComparison.Ordinal)).ToArray();
         var source = exact.Where(verb => verb.UsageLines.Count > 0).ToArray();
         if (source.Length == 0)
             source = CliVerbCatalog.All.Where(verb => exact.Any(item => item.Verb == verb.Verb)
