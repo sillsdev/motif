@@ -3,7 +3,7 @@
   "code": "compose-edit-compound-rule",
   "slug": "compose-edit-compound-rule",
   "title": "Edit a compound rule",
-  "description": "Stages changes to an endocentric or exocentric compound rule in a Draft: an explicit Disabled value, the exception features a stem needs one of to stand as each member, and the compound\u0027s inflection class. A rule that builds non-words can be switched off or limited to tagged stems; the expected value guards against stale evidence, and only a person can Apply.",
+  "description": "Stages changes to an endocentric or exocentric compound rule in a Draft: an explicit Disabled value, the part of speech of each member, the exception features a stem needs one of to stand as each member, and the compound\u0027s inflection class. A member\u0027s new category is reported in a Dry Run warning that lists the category before and after and what the change drops. A rule that builds non-words can be switched off or limited to tagged stems; the expected value guards against stale evidence, and only a person can Apply.",
   "usage": [
     "Usage: motif compose-edit-compound-rule --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
   ],

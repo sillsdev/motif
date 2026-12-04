@@ -8689,11 +8689,177 @@
                     "clearResultInflectionClass": {
                       "type": "boolean",
                       "description": "true to remove the compound\u0027s inflection class; not with resultInflectionClass."
+                    },
+                    "leftPartOfSpeech": {
+                      "type": "string",
+                      "description": "Id of the part of speech the left member takes."
+                    },
+                    "rightPartOfSpeech": {
+                      "type": "string",
+                      "description": "Id of the part of speech the right member takes."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "target"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-delete-compound-rule"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-delete-compound-rule.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Id of the compound rule."
+                    },
+                    "expectedName": {
+                      "type": "string",
+                      "description": "The rule\u0027s current name, or for a rule with no name what it joins, such as \u0022Noun \u002B Noun makes a Noun\u0022."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "expectedName"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-edit-affix-part-of-speech"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-affix-part-of-speech.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Id of the affix analysis whose part of speech changes."
+                    },
+                    "expectedPartOfSpeech": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the part of speech the analysis has now, or null when it has none."
+                    },
+                    "partOfSpeech": {
+                      "type": "string",
+                      "description": "Id of the part of speech to set."
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "from",
+                        "to"
+                      ],
+                      "description": "For a derivational analysis only: from (the category it attaches to) or to (the category it makes)."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "expectedPartOfSpeech",
+                    "partOfSpeech"
                   ]
                 },
                 "citation": {
