@@ -56,3 +56,11 @@ public static class ResultPaging
     public static IReadOnlyList<T> Window<T>(IReadOnlyList<T> all, int offset, int limit) =>
         all.Skip(offset).Take(limit).ToArray();
 }
+
+/// <summary>What a capped answer left out, under <c>truncated</c>: how many rows, and the cursor that reads them when the read pages.</summary>
+/// <param name="Rows">How many rows were left out.</param>
+/// <param name="Shown">How many rows the answer holds.</param>
+/// <param name="Total">How many rows the read matched, so a reader never counts the rows it was given to learn the total.</param>
+/// <param name="NextCursor">The cursor that reads them; absent for a read that has no paging, where dropping or raising the limit reads them.</param>
+public sealed record RowsTruncated(int Rows, int Shown, int Total,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? NextCursor = null);

@@ -56,10 +56,13 @@ public static class FormsQueryCommand
     private static FormsQueryResponse Limited(FormsQueryResponse response, int limit)
     {
         var result = response.Result;
+        int[] sizes = [result.Rows.Count, result.Groups.Count, result.Ids.Count, result.Items?.Count ?? 0, response.Sides?.Rows.Count ?? 0];
+        var omitted = sizes.Sum(size => Math.Max(0, size - limit));
         var cut = result with
         {
             Rows = [.. result.Rows.Take(limit)], Groups = [.. result.Groups.Take(limit)], Ids = [.. result.Ids.Take(limit)],
             Items = result.Items is null ? null : [.. result.Items.Take(limit)],
+            Truncated = omitted > 0 ? new SIL.Motif.Contract.Responses.RowsTruncated(omitted, sizes.Sum(size => Math.Min(size, limit)), sizes.Sum()) : null,
         };
         return response with
         {

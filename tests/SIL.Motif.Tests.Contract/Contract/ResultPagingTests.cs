@@ -96,6 +96,11 @@ public sealed class ResultPagingTests
         Assert.Equal("proposal/one", page.ProposalId);
         Assert.Null(detail.Window(20, 10).NextCursor);
         Assert.Equal(3, detail.Window(20, 10).Operations.Count);
+        Assert.True(page.OperationsTruncated);
+        Assert.Null(detail.Window(20, 10).OperationsTruncated);
+        Assert.True(detail.Window(0, 10).OperationsTruncated);
+        Assert.NotNull(detail.Window(0, 10).NextCursor);
+        Assert.Null(detail.Window(13, 10).OperationsTruncated);
         Assert.Null(detail.OperationTotal);
     }
 

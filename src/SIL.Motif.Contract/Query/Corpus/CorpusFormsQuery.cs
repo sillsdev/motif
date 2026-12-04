@@ -12,7 +12,8 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="SegmentsPath">An optional segment file of multi-character graphemes for the surface-only predicates.</param>
 /// <param name="FoldCase">Lower-case every form before counting.</param>
 /// <param name="SplitHyphens">Split running text at hyphens between letters.</param>
-/// <param name="Limit">The most rows returned; default 100.</param>
+/// <param name="Limit">The most rows one page returns; default 100. A cut names the rest in <c>truncated</c> and <c>nextCursor</c>.</param>
+/// <param name="Cursor">The <c>nextCursor</c> of the page before; the rows start there, in the same order, with the same filters.</param>
 /// <param name="SegmentTest"><c>engine</c> (the default) or <c>identity</c>, how <c>phon</c> and <c>env</c> match a segment; overrides the document's <c>segmentTest</c>.</param>
 /// <param name="ProjectPath">A FieldWorks project whose lexicon and stored analyses <c>realizes</c> reads, and whose entries name the morphs of a reading; with <paramref name="GrammarPath"/> both sources are used.</param>
 /// <param name="Thorough">Whether <c>realizes</c> at the <c>generated</c> tier takes three probe roots per rule environment instead of two.</param>
@@ -42,7 +43,7 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     string? ProjectPath = null, string? GroupBy = null, [property: JsonIgnore] IReadOnlyList<string>? WhatIfRetire = null, bool Thorough = false, string? Sum = null, int? Sample = null,
     long? Seed = null, string? WriteWords = null, bool WithCounts = false, bool Force = false, string? CountBy = null, bool Adjacent = false, bool ByMorph = false,
     IReadOnlyList<string>? Twin = null, [property: JsonIgnore] string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false,
-    [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null)
+    [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null, string? Cursor = null)
 {
     /// <summary>
     /// The approved analyses the project already holds, for a caller that has opened it: each word with one key per approved analysis (see <c>ApprovedAnalysisKey</c>),
@@ -124,7 +125,12 @@ public sealed record TypesTokens(int Types, long Tokens);
 /// <param name="Failed">Matched words the batch gave no answer for: nothing is known about them.</param>
 /// <param name="Words">The affected words, lost first then by tokens; at most the limit.</param>
 public sealed record WhatIfReport(bool Estimate, bool Exact, string Method, string Note, IReadOnlyList<string> Retire, bool Complete,
-    TypesTokens Affected, TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped, TypesTokens Failed, IReadOnlyList<WhatIfWord> Words);
+    TypesTokens Affected, TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped, TypesTokens Failed, IReadOnlyList<WhatIfWord> Words)
+{
+    /// <summary>What <c>--limit</c> left out of the list; null when it lists every entry.</summary>
+    [JsonPropertyName("truncated"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.RowsTruncated? Truncated { get; init; }
+}
 
 /// <summary>One distinct morph sequence of the matching readings (<c>--count-by morph-seq</c>).</summary>
 /// <param name="Seq">The morphs in surface order, each as its text, then <c>/</c> and its gloss when the project gives one; a morph with no placed text shows the first eight characters of its analysis id.</param>
@@ -139,7 +145,12 @@ public sealed record MorphSeqEntry(IReadOnlyList<string> Seq, int Types, long To
 /// <param name="Tokens">Their tokens.</param>
 /// <param name="Distinct">How many distinct sequences there are; <paramref name="Sequences"/> lists at most --limit (default 100) of them.</param>
 /// <param name="Sequences">The most frequent sequences, by tokens then types then sequence.</param>
-public sealed record MorphSeqReport(bool Complete, int Words, long Tokens, int Distinct, IReadOnlyList<MorphSeqEntry> Sequences);
+public sealed record MorphSeqReport(bool Complete, int Words, long Tokens, int Distinct, IReadOnlyList<MorphSeqEntry> Sequences)
+{
+    /// <summary>What <c>--limit</c> left out of the list; null when it lists every entry.</summary>
+    [JsonPropertyName("truncated"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.RowsTruncated? Truncated { get; init; }
+}
 
 /// <summary>The matching words that carry one morpheme of a <c>realizes</c> query (<c>--by-morph</c>).</summary>
 /// <param name="Morpheme">The morpheme as the realizes set names it.</param>
@@ -192,6 +203,8 @@ public sealed record WordsWritten(string Path, int Words, bool WithCounts);
 /// <param name="BaselineInfo">The corpus parse under <c>--vs</c> and whether it is complete; null when not asked. When it is not complete <c>readingsInfo.complete</c> is false too.</param>
 /// <param name="Approved">The <c>--approved</c> comparison of an approved-readings file with the grammar's readings; null when not asked.</param>
 /// <param name="WhatIfDraft">The answer for an <c>--at draft:</c> state; null when not asked.</param>
+/// <param name="Truncated">Present when <paramref name="Rows"/> stops before the last match: how many rows were left out and the cursor that reads them.</param>
+/// <param name="NextCursor">The cursor of the next page of rows; null when this page reaches the last match.</param>
 /// <param name="States">How each of <c>--at</c> and <c>--vs</c> was read: exact, a Trial copy or a scratch build, and what that costs; null when neither was given.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, string? Where, int Matched,
@@ -209,10 +222,16 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     [property: JsonPropertyName("baselineInfo"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReadingsReport? BaselineInfo = null,
     [property: JsonPropertyName("approved"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ApprovedReport? Approved = null,
     [property: JsonPropertyName("whatIfDraft"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuralWhatIfReport? WhatIfDraft = null,
-    [property: JsonPropertyName("states"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CorpusStateNote>? States = null)
+    [property: JsonPropertyName("states"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CorpusStateNote>? States = null,
+    [property: JsonPropertyName("truncated"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SIL.Motif.Contract.Responses.RowsTruncated? Truncated = null,
+    [property: JsonPropertyName("nextCursor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextCursor = null)
 {
     /// <summary>The schema name of the JSON form.</summary>
     public const string SchemaName = "motif.query.corpus-forms.v1";
+
+    /// <summary>The file <c>--out</c> wrote: every matched row, one JSON object per line, whatever <c>--limit</c> shows; null when not asked.</summary>
+    [JsonPropertyName("rowsWritten"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WordsWritten? RowsWritten { get; init; }
 }
 
 /// <summary>How one grammar state of a corpus read was obtained.</summary>

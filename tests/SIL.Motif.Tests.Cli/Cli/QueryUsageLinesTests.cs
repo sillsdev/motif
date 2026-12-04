@@ -88,6 +88,7 @@ public sealed class QueryUsageLinesTests : IDisposable
             "<ids>" => "msa:01a144f0-c9da-135e-d13a-f4d784e0d9f6",
             "<draftName|proposalId>" => "my-draft",
             "<n>" or "<1-12>" => "3",
+            "<cursor>" => SIL.Motif.Contract.Responses.ResultPaging.Cursor(1),
             _ => word,
         })];
     }

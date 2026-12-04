@@ -93,7 +93,8 @@ internal static class MorphSeqSupport
         var ordered = groups.Values.OrderByDescending(group => group.Tokens).ThenByDescending(group => group.Types)
             .ThenBy(group => string.Join(" ", group.Seq), StringComparer.Ordinal).ToList();
         return new MorphSeqReport(complete, words, tokens, ordered.Count, [.. ordered.Take(limit).Select(group => new MorphSeqEntry(group.Seq, group.Types, group.Tokens,
-            [.. group.Examples.OrderByDescending(example => example.Tokens).ThenBy(example => example.Word, StringComparer.Ordinal).Take(5).Select(example => example.Word)]))]);
+            [.. group.Examples.OrderByDescending(example => example.Tokens).ThenBy(example => example.Word, StringComparer.Ordinal).Take(5).Select(example => example.Word)]))])
+        { Truncated = ordered.Count > limit && limit > 0 ? new SIL.Motif.Contract.Responses.RowsTruncated(ordered.Count - limit, limit, ordered.Count) : null };
     }
 }
 

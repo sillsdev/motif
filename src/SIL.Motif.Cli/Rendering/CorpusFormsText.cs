@@ -104,6 +104,8 @@ internal static class CorpusFormsText
                 text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1}\t{2}\t{3} via, {4} other of {5}{6}", word.Word, word.Tokens,
                     word.Lost ? "LOST" : "reduced", word.ReadingsVia, word.ReadingsOther, word.Readings, word.MayHaveMore ? " (parse capped: may keep a hidden reading)" : "") +
                     (word.Alternative is { Count: > 0 } alternative ? "; keeps " + string.Join(" | ", alternative) : ""));
+            if (what.Truncated is { } cutWords)
+                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  TRUNCATED: {0} more words use them. Next: raise --limit to list them.", cutWords.Rows));
         }
     }
 
@@ -164,6 +166,8 @@ internal static class CorpusFormsText
             text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Sample: {0} of {1} matching words, seed {2}", sample.Count, sample.Of, sample.Seed));
         if (response.Written is { } written)
             text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Wrote {0} words to {1}{2}", written.Words, written.Path, written.WithCounts ? " (form, count)" : ""));
+        if (response.RowsWritten is { } rowsWritten)
+            text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Wrote all {0} matched rows to {1} (one JSON object per line)", rowsWritten.Words, rowsWritten.Path));
         if (response.Phon is { } phon) PhonText.Append(text, phon);
         text.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0} words match, showing {1}", response.Matched, response.Rows.Count));
         foreach (var row in response.Rows)
@@ -179,9 +183,12 @@ internal static class CorpusFormsText
                     + (twin.ParseState is null ? "" : ", " + twin.ParseState + ", " + twin.Readings?.ToString(CultureInfo.InvariantCulture) + " readings") + ")";
             text.AppendLine(line);
         }
-        var available = response.Sample?.Count ?? response.Matched;
-        if (available > response.Rows.Count && !(response.Groups is not null && response.Rows.Count == 0))
-            text.AppendLine(string.Format(CultureInfo.InvariantCulture, "TRUNCATED: showing {0} of {1} words.", response.Rows.Count, available));
+        if (response.Truncated is { } cut && response.NextCursor is { } cursor)
+        {
+            text.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                "TRUNCATED: showing {0} of {1} words, {2} more. Next: repeat the command with --cursor {3}, raise --limit, or write every match with --out <file> (every row as JSON lines) or --write-words <file> (forms only).",
+                cut.Shown, cut.Total, cut.Rows, cursor));
+        }
         return text.ToString();
     }
 }

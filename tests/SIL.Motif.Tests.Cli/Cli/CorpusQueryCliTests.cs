@@ -29,6 +29,72 @@ public sealed class CorpusQueryCliTests : IDisposable
 
     private string Words() => Write("words.tsv", Tsv(("kaon", 5), ("kaonan", 3), ("kaonin", 1), ("baha", 2), ("bahaan", 4), ("lis", 1), ("lisan", 4)));
 
+    private string ManyWords(int count) => Write("many.tsv", Tsv([.. Enumerable.Range(1, count).Select(i => ("w" + i.ToString("D3"), 1000 - i))]));
+
+    [Fact]
+    public void CorpusFormsOverTheDefaultLimitSaysItTruncatedAndTheCursorReadsTheRest()
+    {
+        var corpus = ManyWords(155);
+        var (code, json, error) = Run("query", "--corpus", corpus, "forms", "--where", "tokens > 0", "--json");
+        Assert.True(code == 0, error);
+        using var first = JsonDocument.Parse(json);
+        var root = first.RootElement;
+        Assert.Equal(155, root.GetProperty("matched").GetInt32());
+        Assert.Equal(100, root.GetProperty("rows").GetArrayLength());
+        Assert.Equal(55, root.GetProperty("truncated").GetProperty("rows").GetInt32());
+        var cursor = root.GetProperty("nextCursor").GetString()!;
+        Assert.Equal(cursor, root.GetProperty("truncated").GetProperty("nextCursor").GetString());
+
+        var (_, text, _) = Run("query", "--corpus", corpus, "forms", "--where", "tokens > 0");
+        Assert.Contains("TRUNCATED: showing 100 of 155 words, 55 more. Next: repeat the command with --cursor " + cursor, text);
+
+        var (_, rest, _) = Run("query", "--corpus", corpus, "forms", "--where", "tokens > 0", "--cursor", cursor, "--json");
+        using var second = JsonDocument.Parse(rest);
+        Assert.Equal(55, second.RootElement.GetProperty("rows").GetArrayLength());
+        Assert.False(second.RootElement.TryGetProperty("truncated", out _));
+        Assert.False(second.RootElement.TryGetProperty("nextCursor", out _));
+        var seen = root.GetProperty("rows").EnumerateArray().Concat(second.RootElement.GetProperty("rows").EnumerateArray())
+            .Select(row => row.GetProperty("form").GetString()).ToList();
+        Assert.Equal(155, seen.Distinct().Count());
+    }
+
+    [Fact]
+    public void OutWritesEveryMatchedRowWhateverTheLimitShows()
+    {
+        var corpus = ManyWords(155);
+        var file = Path.Combine(_folder, "all.jsonl");
+        var (code, json, error) = Run("query", "--corpus", corpus, "forms", "--where", "tokens > 0", "--limit", "10", "--out", file, "--json");
+        Assert.True(code == 0, error);
+        using var answer = JsonDocument.Parse(json);
+        Assert.Equal(10, answer.RootElement.GetProperty("rows").GetArrayLength());
+        Assert.Equal(155, answer.RootElement.GetProperty("rowsWritten").GetProperty("words").GetInt32());
+        var lines = File.ReadAllLines(file);
+        Assert.Equal(155, lines.Length);
+        Assert.Equal(155, lines.Select(line => JsonDocument.Parse(line).RootElement.GetProperty("form").GetString()).Distinct().Count());
+
+        var (again, _, refused) = Run("query", "--corpus", corpus, "forms", "--where", "tokens > 0", "--out", file, "--json");
+        Assert.NotEqual(0, again);
+        Assert.Contains("--force", refused + json);
+    }
+
+    [Fact]
+    public void CorpusFormsThatFitSayNothingOfTruncation()
+    {
+        var (code, json, error) = Run("query", "--corpus", ManyWords(100), "forms", "--where", "tokens > 0", "--json");
+        Assert.True(code == 0, error);
+        using var document = JsonDocument.Parse(json);
+        Assert.False(document.RootElement.TryGetProperty("truncated", out _));
+        Assert.False(document.RootElement.TryGetProperty("nextCursor", out _));
+    }
+
+    [Fact]
+    public void ABadCursorIsRefused()
+    {
+        var (code, _, error) = Run("query", "--corpus", ManyWords(3), "forms", "--where", "tokens > 0", "--cursor", "nonsense!");
+        Assert.NotEqual(0, code);
+        Assert.Contains("cursor", error);
+    }
+
     [Fact]
     public void ApprovedIsAFlagOfCorpusFormsAndAMalformedFileIsRefusedWithItsLine()
     {
@@ -166,7 +232,7 @@ public sealed class CorpusQueryCliTests : IDisposable
     }
 
     [Fact]
-    public void DraftStateNeedsAGrammarAndAProjectAndOutGoesWithIt()
+    public void DraftStateNeedsAGrammarAndAProject()
     {
         var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--at", "draft:merge", "--json");
         Assert.NotEqual(0, code);
@@ -174,9 +240,6 @@ public sealed class CorpusQueryCliTests : IDisposable
         var (noGrammarCode, noGrammarOutput, noGrammarError) = Run("query", "--corpus", Words(), "forms", "--at", "draft:merge", "--project", Write("p.fwdata", "x"), "--json");
         Assert.NotEqual(0, noGrammarCode);
         Assert.Contains("query.state-unavailable", noGrammarOutput + noGrammarError);
-        var (outCode, outOutput, outError) = Run("query", "--corpus", Words(), "forms", "--group-by", "parse.state", "--out", "x.tsv", "--json");
-        Assert.NotEqual(0, outCode);
-        Assert.Contains("--at draft:", outOutput + outError);
     }
 
     [Fact]

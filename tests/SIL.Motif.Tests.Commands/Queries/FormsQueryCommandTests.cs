@@ -46,6 +46,34 @@ public sealed class FormsQueryCommandTests
         finally { Directory.Delete(root, recursive: true); }
     }
     [Fact]
+    public void AnExplicitLimitNamesTheRowsItLeftOut()
+    {
+        var root = Path.Combine(Path.GetTempPath(), nameof(FormsQueryCommandTests), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "project.fwdata");
+        try
+        {
+            File.WriteAllText(path, "marker");
+            var rows = Enumerable.Range(0, 5).Select(i => new QueryForm("id" + i, "f" + i, "f" + i, "lexeme", "e", "", "", [], [])).ToArray();
+            ProjectStoreCommand.Run(path, "1.0", (database, _) =>
+            {
+                using var connection = database.OpenConnection();
+                using var transaction = connection.BeginTransaction();
+                QuerySnapshotStore.Replace(connection, transaction, new("trial", "grammar", "bundle", "ws",
+                    new QueryFactsReader.Snapshot(rows, [], 0)));
+                transaction.Commit();
+                return CommandOutcome<string>.Success("ok");
+            });
+            var cut = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["form"]) { Limit = 2 })).Value!.Result;
+            Assert.Equal(2, cut.Groups.Count);
+            Assert.Equal(new RowsTruncated(3, 2, 5), cut.Truncated);
+            var whole = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["form"]) { Limit = 5 })).Value!.Result;
+            Assert.Null(whole.Truncated);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void AQuerySnapshotIsSupersededOnlyByANewerTrialOfItsOwnProposal()
     {
         using var fixture = new TrialsTests.ProjectFixture(Path.GetTempPath());

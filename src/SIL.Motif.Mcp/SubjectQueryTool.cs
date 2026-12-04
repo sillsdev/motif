@@ -85,6 +85,16 @@ internal static class SubjectQueryTool
                 JsonValue value when value.TryGetValue<string>(out var template) => [template],
                 _ => null,
             }, args.Flag("no_wait"), args.Optional("sample"));
-        return ToolOutcome.From(SubjectQueryCommand.Run(request, cancellation));
+        var outcome = SubjectQueryCommand.Run(request, cancellation);
+        return ToolOutcome.From(outcome, outcome.Succeeded ? MoreRows(outcome.Value!) : null);
     }
+
+    /// <summary>The line that says a page stopped before the last row and how to read the rest; null when the page holds every row.</summary>
+    internal static string? MoreRows(JsonObject answer) =>
+        answer["nextCursor"] is { } cursor
+            ? (answer["truncated"] is JsonObject cut
+                ? $"The reply stopped at 8 KB with {cut["rows"]} rows of this page left out of {answer["total"]} matched. "
+                : $"This page is not the last of {answer["total"]} matched. ") +
+              $"Call motif_query again with the same arguments and cursor={cursor}, or add out=<file> to write every row."
+            : null;
 }

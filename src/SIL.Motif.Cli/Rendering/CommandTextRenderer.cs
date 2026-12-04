@@ -325,6 +325,8 @@ public static class CommandTextRenderer
         if (result.Evidence is { } evidence) RenderQueryEvidence(text, evidence);
         foreach (var note in (result.Notes ?? []).Take(TextListLimit)) text.AppendLine("Note: " + note);
         AppendTextListOverflow(text, result.Notes?.Count ?? 0, TextListLimit);
+        if (result.Truncated is { } cutRows)
+            text.AppendLine($"TRUNCATED: --limit left out {cutRows.Rows:N0} of {cutRows.Total:N0} rows. Next: raise --limit or drop it to read them all.");
         if (result.Rows.Count == 0 && result.Groups.Count == 0 && (result.Items is null || result.Items.Count == 0) &&
             result.Ids.Count == 0 && (result.Scores is null || result.Scores.Count == 0) &&
             result.Evidence is null && (result.Notes is null || result.Notes.Count == 0))

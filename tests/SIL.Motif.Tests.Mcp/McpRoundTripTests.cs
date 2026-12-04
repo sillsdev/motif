@@ -537,6 +537,25 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public async Task MotifQueryNamesTheCursorOfTheRowsAPageLeftOut()
+    {
+        using var project = new WalkthroughProject(pristine);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+
+        var first = await session.CallAsync("motif_query", ("from", "objects"), ("where", "class is morph_type"), ("limit", 1));
+        var result = first.GetProperty("result");
+        Assert.True(result.GetProperty("total").GetInt32() > 1);
+        var cursor = result.GetProperty("nextCursor").GetString()!;
+        Assert.Contains("cursor=" + cursor, first.GetProperty("next").GetString(), StringComparison.Ordinal);
+
+        var second = await session.CallAsync("motif_query", ("from", "objects"), ("where", "class is morph_type"), ("limit", 200), ("cursor", cursor));
+        var rest = second.GetProperty("result");
+        Assert.Equal(result.GetProperty("total").GetInt32() - 1, rest.GetProperty("rows").GetArrayLength());
+        Assert.False(rest.TryGetProperty("nextCursor", out _));
+    }
+
+    [Fact]
     public async Task KnownProjectSelectorsKeepDraftsInTheirOwnProjectsInOneSession()
     {
         using var first = new WalkthroughProject(pristine);

@@ -38,7 +38,7 @@ internal static class CorpusQueryCli
         return null;
     }
 
-    private static readonly string[] FormsFlags = ["corpus", "where", "query-json", "at", "vs", "segments", "fold-case", "split-hyphens", "limit", "project", "thorough", "segment-test", "group-by", "sum", "sample", "seed", "write-words", "with-counts", "force", "count-by", "adjacent", "by-morph", "twin", "approved", "no-wait", "out", "json"];
+    private static readonly string[] FormsFlags = ["corpus", "where", "query-json", "at", "vs", "segments", "fold-case", "split-hyphens", "limit", "cursor", "project", "thorough", "segment-test", "group-by", "sum", "sample", "seed", "write-words", "with-counts", "force", "count-by", "adjacent", "by-morph", "twin", "approved", "no-wait", "out", "json"];
 
     /// <summary>True for <c>query --corpus &lt;words&gt; forms ...</c>.</summary>
     public static bool IsForms(IReadOnlyList<string> positionals) => positionals.FirstOrDefault() == "forms" || positionals is ["corpus", "forms", ..];
@@ -92,7 +92,7 @@ internal static class CorpusQueryCli
             flags.GetValueOrDefault("count-by"), flags.TryGetValue("adjacent", out var adjacent) && adjacent != "false", flags.TryGetValue("by-morph", out var byMorph) && byMorph != "false",
             flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null,
             null, flags.GetValueOrDefault("approved"), flags.ContainsKey("no-wait"),
-            null, flags.GetValueOrDefault("out"), flags.GetValueOrDefault("at"), flags.GetValueOrDefault("vs"));
+            null, flags.GetValueOrDefault("out"), flags.GetValueOrDefault("at"), flags.GetValueOrDefault("vs"), flags.GetValueOrDefault("cursor"));
         return true;
     }
 

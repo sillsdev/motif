@@ -383,6 +383,7 @@ internal sealed class ReadingSetRetire : IRetireEstimator
         var ordered = affected.OrderByDescending(item => item.Lost).ThenByDescending(item => item.Tokens).ThenBy(item => item.Word, StringComparer.Ordinal);
         return new WhatIfReport(true, false, MethodName, Caution, [.. retire.Select(target => target.ToString())], complete,
             Sum(affected), Sum(affected.Where(item => item.Lost)), Sum(affected.Where(item => item.Reduced)), Sum(capped),
-            new TypesTokens(failed.Count, failed.Sum(item => item.Tokens)), [.. ordered.Take(limit)]);
+            new TypesTokens(failed.Count, failed.Sum(item => item.Tokens)), [.. ordered.Take(limit)])
+            { Truncated = affected.Count > limit && limit > 0 ? new SIL.Motif.Contract.Responses.RowsTruncated(affected.Count - limit, limit, affected.Count) : null };
     }
 }
