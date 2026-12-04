@@ -10,6 +10,11 @@ internal static class CorpusFormsText
 {
     private static void AppendReadings(StringBuilder text, CorpusFormsResponse response)
     {
+        if (response.Pairing is { } pairing)
+            text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Pairing: by {0} ({1}); {2} word types paired, {3} unpaired ({4} tokens){5}{6}",
+                pairing.By, pairing.Reason, pairing.Paired, pairing.Unpaired, pairing.UnpairedTokens,
+                pairing.ViaTransduction > 0 ? $"; {pairing.ViaTransduction} paired through a transduction source" : "",
+                pairing.Unpaired > 0 ? ". Unpaired words have change.kind = unpaired: neither gained nor lost." : ""));
         if (response.ReadingsInfo is { } info)
             text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Readings: {0} ({1} word types parsed; {2} capped, {3} timed out, {4} no answer, {5} unsegmentable, {8} analyses unknown to the project; morph classes {6}){7}",
                 info.Complete ? "complete" : "INCOMPLETE", info.Types, info.Capped, info.TimedOut, info.Failed, info.Unsegmentable, info.MorphClasses,
@@ -190,6 +195,7 @@ internal static class CorpusFormsText
             if (row.Matches is { Count: > 0 }) line += "\t" + PhonText.Spans(row.Matches);
             if (row.Realizes is { Count: > 0 }) line += "\t" + string.Join("; ", row.Realizes.Select(hit => "realizes " + string.Join("|", hit.Forms)));
             if (row.Vs is { } vs) line += "\t" + vs.ChangeKind + " (vs " + vs.ParseState + ", " + vs.Readings.ToString(CultureInfo.InvariantCulture) + " readings)";
+            if (row.Vs?.Form is { } vsForm && row.AtForm is { } atForm) line += "\tat " + atForm + ", vs " + vsForm;
             foreach (var twin in row.Twins ?? [])
                 line += "\t" + twin.Label + " " + twin.Form + " (" + twin.Tokens.ToString(CultureInfo.InvariantCulture) + " tokens" + (twin.InCorpus ? "" : ", not in corpus")
                     + (twin.ParseState is null ? "" : ", " + twin.ParseState + ", " + twin.Readings?.ToString(CultureInfo.InvariantCulture) + " readings") + ")";

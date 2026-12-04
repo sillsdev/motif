@@ -62,7 +62,7 @@ public static class CorpusQueryCommand
         CancellationToken cancellationToken,
         IRealizesIndexBuilder? indexBuilder = null, string? cacheRoot = null, Action<string>? notice = null, MorphCatalog? catalog = null,
         IRealizesGrammar? realizesGrammar = null, Func<MorphItem, string?>? entryOfForm = null, bool allowIndexBuild = true,
-        IDictionary<string, double>? phases = null, CatalogRead? read = null, StructuralInputs? structural = null)
+        IDictionary<string, double>? phases = null, CatalogRead? read = null, StructuralInputs? structural = null, Func<string, WordformInventory>? wordforms = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         // Every refusal that needs no grammar, project or parse comes first, so a bad flag or expression costs nothing.
@@ -73,10 +73,10 @@ public static class CorpusQueryCommand
         using var resolved = states.Value!;
         if (resolved.Notes.Count == 0)
             return FormsAt(request, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm,
-                allowIndexBuild, phases, read, structural);
+                allowIndexBuild, phases, read, structural, wordforms: wordforms);
         var timed = phases ?? new Dictionary<string, double>(StringComparer.Ordinal);
         var outcome = FormsAt(resolved.Request, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar,
-            entryOfForm, allowIndexBuild, timed, read, structural);
+            entryOfForm, allowIndexBuild, timed, read, structural, wordforms: wordforms);
         if (!outcome.Succeeded) return outcome;
         var spent = (timed.TryGetValue("index-build", out var buildMs) ? buildMs : 0);
         var notes = resolved.Notes.Select(note => note.Label == "scratch"
@@ -102,7 +102,8 @@ public static class CorpusQueryCommand
         CancellationToken cancellationToken,
         IRealizesIndexBuilder? indexBuilder, string? cacheRoot, Action<string>? notice, MorphCatalog? catalog,
         IRealizesGrammar? realizesGrammar, Func<MorphItem, string?>? entryOfForm, bool allowIndexBuild,
-        IDictionary<string, double>? phases, CatalogRead? read, StructuralInputs? structural, bool validateOnly = false)
+        IDictionary<string, double>? phases, CatalogRead? read, StructuralInputs? structural, bool validateOnly = false,
+        Func<string, WordformInventory>? wordforms = null)
     {
         if (!allowIndexBuild)
         {
@@ -317,6 +318,7 @@ public static class CorpusQueryCommand
         ReadingsReport? readingsReport = null;
         ReadingsReport? baselineReport = null;
         BaselineCells? baseline = null;
+        CorpusPairing? pairingInfo = null;
         var liveState = !string.IsNullOrWhiteSpace(request.GrammarPath) && QueryExprTools.Leaves(where).Any(leaf => leaf.Field == CorpusFormsQuery.ParseStateColumn);
         var groupsRead = !string.IsNullOrWhiteSpace(request.GrammarPath) && groupsColumns?.Any(column => column is "readings" or CorpusFormsQuery.ParseStateColumn) == true;
         var seqItems = MorphSeqSupport.ItemsOf(where);
@@ -370,18 +372,21 @@ public static class CorpusQueryCommand
                 for (var at = 0; at < retire.Count; at++)
                     if (retire[at].Kind == "id" && catalogUsed is not null && catalogUsed.HasEntry(retire[at].Id)) retire[at] = retire[at] with { Kind = "entry" };
                 var words = corpus.Words.Select(word => word.Form).ToList();
+                WordformPairing? pairing = null;
+                if (comparing) (pairing, pairingInfo) = PairWords(request.GrammarPath!, request.BaselineGrammarPath!, corpus, wordforms ?? WordformInventory.Read);
+                var atWords = pairing is null ? words : [.. words.Select(pairing.AtForm).Distinct(StringComparer.Ordinal)];
                 (RealizesParseIndex Index, bool Built, double Seconds) built;
                 var indexStart = clock.Elapsed.TotalMilliseconds;
                 try
                 {
-                    built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, words,
+                    built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, atWords,
                         indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
                         waiting: Waiting(request));
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
                 targetIdentity = comparing ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
-                readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity);
+                readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity) { IndexKey = pairing is null ? null : pairing.AtForm };
                 var reported = words;
                 if (twins is not null)
                     reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, notice, cancellationToken, request.NoWait)];
@@ -393,15 +398,17 @@ public static class CorpusQueryCommand
                     (RealizesParseIndex Index, bool Built, double Seconds) before;
                     try
                     {
-                        before = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.BaselineGrammarPath!, words,
+                        before = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.BaselineGrammarPath!,
+                            pairing is null ? words : [.. words.Select(pairing.VsForm).Distinct(StringComparer.Ordinal)],
                             indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
                             waiting: Waiting(request));
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
                     using var baselineIdentity = ReadingIdentities.OpenOrRefuse(request.BaselineGrammarPath!);
-                    var beforeReadings = new ParsedReadings(before.Index, null, baselineIdentity);
+                    var beforeReadings = new ParsedReadings(before.Index, null, baselineIdentity) { IndexKey = pairing is null ? null : pairing.VsForm };
                     baselineReport = beforeReadings.Report(words, false);
-                    baseline = BaselineCells.Bind(words, beforeReadings, readings);
+                    baseline = pairing is null ? BaselineCells.Bind(words, beforeReadings, readings)
+                        : BaselineCells.Bind(words, beforeReadings, readings, word => (pairing.IsPaired(word), pairing.AtForm(word), pairing.VsForm(word)));
                     readingsReport = WithBaseline(readingsReport, baselineReport, words.Count(word => baseline.Cell(word)?.ChangeKind == BaselineSet.Unknown));
                 }
                 if (seqItems.Count > 0)
@@ -531,6 +538,7 @@ public static class CorpusQueryCommand
             return CommandOutcome<CorpusFormsResponse>.Success(new CorpusFormsResponse(CorpusFormsResponse.SchemaName, summary,
                 printed is null ? null : QueryExprText.Print(printed), matched, [.. rows.Skip(offset).Take(limit)], phon is { Ran: true } ? phon.Report : null,
                 realizes?.Sets, readingsReport, causes, whatIf, groups, totals, sample, written, morphSeqs, byMorph, baselineReport, approvedReport, draftReport,
+                Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
                 NextCursor: cutBy is { } next ? ResultPaging.Cursor(next) : null) { RowsWritten = rowsWritten });
         }
@@ -542,6 +550,20 @@ public static class CorpusQueryCommand
         {
             return Invalid(exception.Message);
         }
+    }
+
+    // Pairs the sides by wordform when spellings or the default writing system changed, else by form.
+    private static (WordformPairing? Pairing, CorpusPairing Info) PairWords(string atPath, string vsPath, CorpusWordList corpus, Func<string, WordformInventory> read)
+    {
+        var types = corpus.Words.Count;
+        CorpusPairing ByForm(string reason) => new(PairingKinds.Form, reason, types, 0, 0);
+        WordformInventory at, vs;
+        try { (at, vs) = (read(atPath), read(vsPath)); }
+        catch (NotAProjectFileException) { return (null, ByForm("a side is not a FieldWorks project file, so it has no wordforms to pair by")); }
+        var pairing = WordformPairing.Decide(at, vs, corpus.Words.Select(word => word.Form));
+        if (pairing is null) return (null, ByForm("wordforms are spelled alike on both sides"));
+        var unpaired = corpus.Words.Where(word => !pairing.IsPaired(word.Form)).ToList();
+        return (pairing, new CorpusPairing(PairingKinds.Wordform, pairing.Reason, types - unpaired.Count, unpaired.Count, unpaired.Sum(word => (long)word.Tokens), pairing.ViaTransduction));
     }
 
     private static bool SameFile(string first, string second) =>

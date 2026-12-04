@@ -74,12 +74,14 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="Twins">The word rewritten by each <c>--twin</c> template; null when not asked or the regex does not match the word.</param>
 /// <param name="Signature">The <c>--at</c> side's reading signatures, sorted and joined by <c> | </c>; given with <c>--vs</c>, whose own side is <c>vs.signature</c>; null otherwise.</param>
 /// <param name="Vs">The word's parse under <c>--vs</c> (parseState, readings, signature) and the change from it to the <c>--at</c> parse; null when not asked.</param>
+/// <param name="AtForm">With the sides paired by wordform, the word's spelling on the <c>--at</c> side (<c>vs.form</c> is its spelling on the <c>--vs</c> side); null otherwise.</param>
 public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState = null, IReadOnlyList<QueryMatch>? Matches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesHit>? Realizes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Readings = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TwinCell>? Twins = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Signature = null,
-    [property: JsonPropertyName("vs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaselineCell? Vs = null);
+    [property: JsonPropertyName("vs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaselineCell? Vs = null,
+    [property: JsonPropertyName("atForm"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AtForm = null);
 
 /// <summary>What the corpus parse behind a readings query covers, and whether its counts can be trusted.</summary>
 /// <param name="Complete">False when a word's parse was capped, timed out or got no answer, or a morph is unknown to the project, so its readings may be fewer than the grammar's.</param>
@@ -225,6 +227,7 @@ public sealed record WordsWritten(string Path, int Words, bool WithCounts, bool 
 /// <param name="WhatIfDraft">The answer for an <c>--at draft:</c> state; null when not asked.</param>
 /// <param name="Truncated">Present when <paramref name="Rows"/> stops before the last match: how many rows were left out and the cursor that reads them.</param>
 /// <param name="NextCursor">The cursor of the next page of rows; null when this page reaches the last match.</param>
+/// <param name="Pairing">With <c>--vs</c>, how the two sides' words were paired and how many words could not be; null without <c>--vs</c>.</param>
 /// <param name="States">How each of <c>--at</c> and <c>--vs</c> was read: exact, a Trial copy or a scratch build, and what that costs; null when neither was given.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, string? Where, int Matched,
@@ -243,6 +246,7 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     [property: JsonPropertyName("approved"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ApprovedReport? Approved = null,
     [property: JsonPropertyName("whatIfDraft"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuralWhatIfReport? WhatIfDraft = null,
     [property: JsonPropertyName("states"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CorpusStateNote>? States = null,
+    [property: JsonPropertyName("pairing"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CorpusPairing? Pairing = null,
     [property: JsonPropertyName("truncated"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SIL.Motif.Contract.Responses.RowsTruncated? Truncated = null,
     [property: JsonPropertyName("nextCursor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextCursor = null)
 {
@@ -252,6 +256,24 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     /// <summary>The file <c>--out</c> wrote: every matched row, one JSON object per line, whatever <c>--limit</c> shows; null when not asked.</summary>
     [JsonPropertyName("rowsWritten"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WordsWritten? RowsWritten { get; init; }
+}
+
+/// <summary>How the words of <c>--at</c> and <c>--vs</c> were paired for <c>change.kind</c>.</summary>
+/// <param name="By"><see cref="PairingKinds.Wordform"/> or <see cref="PairingKinds.Form"/>.</param>
+/// <param name="Reason">Why that pairing: what changed between the two sides, or why wordforms could not be read.</param>
+/// <param name="Paired">Word types compared; every type when paired by form.</param>
+/// <param name="Unpaired">Word types with no wordform on both sides; they are kind <c>unpaired</c>, never gained or lost.</param>
+/// <param name="UnpairedTokens">Their tokens.</param>
+/// <param name="ViaTransduction">Word types paired through a wordform that holds the form as a recorded transduction source rather than as its main spelling.</param>
+public sealed record CorpusPairing(string By, string Reason, int Paired, int Unpaired, long UnpairedTokens, int ViaTransduction = 0);
+
+/// <summary>The two ways <c>--vs</c> pairs the words of its sides.</summary>
+public static class PairingKinds
+{
+    /// <summary>By the wordform object (its guid), because the Proposal changed wordform forms or the default vernacular writing system.</summary>
+    public const string Wordform = "wordform";
+    /// <summary>By the written form, as the corpus lists it.</summary>
+    public const string Form = "form";
 }
 
 /// <summary>How one grammar state of a corpus read was obtained.</summary>
@@ -336,7 +358,7 @@ public static class CorpusFormsQuery
             .OrderByDescending(word => word.Tokens).ThenBy(word => word.Form, StringComparer.Ordinal)
             .Select(word => new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : readings.Get(word.Form)?.State ?? "absent",
                 phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form),
-                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form)))];
+                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form)))];
     }
 
     private sealed class CorpusView(CorpusRow row, IReadingSource? readings, ReadingTests? tests, TwinSet? twins, BaselineCells? baseline) : IQueryRowView

@@ -8,7 +8,9 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="Readings">How many readings the baseline grammar gave it.</param>
 /// <param name="Signature">The word's reading signatures under the <c>--vs</c> grammar, sorted and joined by <c> | </c>.</param>
 /// <param name="ChangeKind">One of <see cref="BaselineSet.Kinds"/>, computed from the <c>--vs</c> parse to the <c>--at</c> parse.</param>
-public sealed record BaselineCell(string ParseState, int Readings, string Signature, string ChangeKind);
+/// <param name="Form">The word's spelling on the <c>--vs</c> side when the sides are paired by wordform; null when paired by form, where it is the row's form.</param>
+public sealed record BaselineCell(string ParseState, int Readings, string Signature, string ChangeKind,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Form = null);
 
 /// <summary>
 /// The comparison of <c>--vs</c> with <c>--at</c>, word by word. The columns <c>vs.parse.state</c>, <c>vs.readings</c> and <c>vs.signature</c> are the
@@ -47,11 +49,16 @@ public static class BaselineSet
     public const string FeaturesChanged = SIL.Motif.Contract.Review.ReadingMechanisms.FeaturesChanged;
     /// <summary>Neither the readings nor their analyses differ.</summary>
     public const string Same = "same";
+    /// <summary>
+    /// The word has no wordform on both sides, so it cannot be paired by wordform and nothing is known of its change. It is counted in the
+    /// header and is never gained or lost.
+    /// </summary>
+    public const string Unpaired = "unpaired";
     /// <summary>A parse stopped at the work limit or the timeout, or got no answer, so the change cannot be known.</summary>
     public const string Unknown = "unknown";
 
     /// <summary>Every kind of change, in the order the help lists them.</summary>
-    public static IReadOnlyList<string> Kinds { get; } = [Gained, Lost, Doubled, MoreReadings, FewerReadings, MsaRetarget, FeaturesChanged, ReadingsChanged, Same, Unknown];
+    public static IReadOnlyList<string> Kinds { get; } = [Gained, Lost, Doubled, MoreReadings, FewerReadings, MsaRetarget, FeaturesChanged, ReadingsChanged, Same, Unpaired, Unknown];
 
     /// <summary>The columns: <c>vs.parse.state</c>, <c>vs.readings</c>, <c>vs.signature</c> and <c>change.kind</c>.</summary>
     public static IReadOnlyList<string> Columns { get; } = ["vs.parse.state", "vs.readings", "vs.signature", ChangeKindColumn];
@@ -68,6 +75,13 @@ public static class BaselineSet
         var before = baseline ?? new WordReadings(ReadingStates.Failed, []);
         var now = target ?? new WordReadings(ReadingStates.Failed, []);
         return new BaselineCell(before.State, before.Readings.Count, SignatureText(before), Classify(before, now));
+    }
+
+    /// <summary>The cell of a word with no wordform on both sides: its own parse values and the kind <see cref="Unpaired"/>.</summary>
+    public static BaselineCell ComparePaired(WordReadings? baseline, WordReadings? target, string? vsForm, bool paired)
+    {
+        var cell = Compare(baseline, target) with { Form = vsForm };
+        return paired ? cell : cell with { ChangeKind = Unpaired };
     }
 
     private static string Classify(WordReadings before, WordReadings now)
@@ -160,6 +174,7 @@ public static class BaselineSet
 public sealed class BaselineCells
 {
     private readonly Dictionary<string, BaselineCell> _cells = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _atForms = new(StringComparer.Ordinal);
 
     /// <summary>Compares each word of the corpus under the two parses.</summary>
     public static BaselineCells Bind(IEnumerable<string> words, IReadingSource baseline, IReadingSource target)
@@ -169,8 +184,27 @@ public sealed class BaselineCells
         return cells;
     }
 
+    /// <summary>
+    /// Compares each word under the two parses, both sources keyed by the corpus word; a word the pairing leaves unpaired gets the kind
+    /// <see cref="BaselineSet.Unpaired"/>, and every cell records the word's spelling on each side.
+    /// </summary>
+    public static BaselineCells Bind(IEnumerable<string> words, IReadingSource baseline, IReadingSource target, Func<string, (bool Paired, string AtForm, string VsForm)> pairing)
+    {
+        var cells = new BaselineCells();
+        foreach (var word in words)
+        {
+            var (paired, atForm, vsForm) = pairing(word);
+            cells._cells[word] = BaselineSet.ComparePaired(baseline.Get(word), target.Get(word), vsForm, paired);
+            cells._atForms[word] = atForm;
+        }
+        return cells;
+    }
+
     /// <summary>The comparison of a word; null for a word the query did not compare.</summary>
     public BaselineCell? Cell(string word) => _cells.GetValueOrDefault(word);
+
+    /// <summary>The word's spelling on the <c>--at</c> side when the sides are paired by wordform; null when paired by form.</summary>
+    public string? AtForm(string word) => _atForms.GetValueOrDefault(word);
 
     /// <summary>The value of a comparison column for a word.</summary>
     public IReadOnlyList<string> Value(string word, string column) => BaselineSet.Value(Cell(word), column);
