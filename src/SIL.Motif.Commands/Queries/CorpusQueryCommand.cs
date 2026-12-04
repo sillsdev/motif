@@ -651,7 +651,7 @@ public static class CorpusQueryCommand
     private static readonly IRetireEstimator Retirement = new ReadingSetRetire();
 
     // The comparison column was named change before it was change.kind; the old name is refused, never read.
-    private static bool RemovedChange(string column) => column is "change" or "vs.change";
+    private static bool RemovedChange(string column) => BaselineSet.IsRemovedChangeColumn(column);
 
     private static CommandOutcome<CorpusFormsResponse> RenamedChange(string column) =>
         CommandOutcome<CorpusFormsResponse>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words,

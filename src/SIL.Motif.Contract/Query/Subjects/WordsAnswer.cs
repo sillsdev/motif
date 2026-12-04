@@ -238,7 +238,7 @@ public static class WordsAnswer
             var names = grouped ? sortable : sortable.Select(name => name switch { "parseState" => "parse.state", "changeKind" => "change.kind", _ => name }).ToArray();
             var at = Array.IndexOf(names, column);
             if (at < 0) return Refuse($"--sort reads: {string.Join(", ", names)}; add :desc to reverse.", "sort", names,
-                    subject.Example + (column is "change" or "vs.change" ? " --sort change.kind" : " --sort tokens:desc"));
+                    subject.Example + (SIL.Motif.Contract.Query.Corpus.BaselineSet.IsRemovedChangeColumn(column) ? " --sort change.kind" : " --sort tokens:desc"));
             var property = sortable[at];
             items = [.. (descending ? items.OrderByDescending(item => Sortable(item[property])) : items.OrderBy(item => Sortable(item[property])))
                 .ThenBy(item => Sortable(item["form"] ?? item["count"]), Comparer<(int, double, string)>.Default)];

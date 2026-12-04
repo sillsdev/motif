@@ -23,6 +23,9 @@ public sealed record BaselineCell(string ParseState, int Readings, string Signat
 /// </remarks>
 public static class BaselineSet
 {
+    /// <summary>Whether a name is the removed column that <see cref="ChangeKindColumn"/> replaced; it is refused, never read.</summary>
+    public static bool IsRemovedChangeColumn(string column) => column is "change" or "vs.change";
+
     /// <summary>The name of the column that holds a word's kind of change.</summary>
     public const string ChangeKindColumn = "change.kind";
 
