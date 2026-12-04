@@ -118,7 +118,7 @@ public static class ReadSubjects
         Text("fold", "The word folded to lower case without diacritics; a where or group column, not shown in rows."),
         Text("initial:n", "The first n segments, such as initial:2; a where or group column, not shown in rows."),
         Text("final:n", "The last n segments, such as final:2; a where or group column, not shown in rows."),
-        Text("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed; absent when the parse index has no row for the word, so no parse was tried."),
+        Text("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed; absent when the form is not in the parse index; failed when the parse ran but gave no answer for the word."),
         Count("readings", "How many readings the grammar at --at gives the word."),
         Text("signatures", "The readings' PanGloss signatures, sorted and joined by ' | '; given with --vs."),
         Text("change", "With --vs: gained, lost, more-readings, fewer-readings, readings-changed, features-changed, same or unknown."),
