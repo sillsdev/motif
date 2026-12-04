@@ -267,6 +267,83 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     }
 
     [Fact]
+    public void ClassConditionedAlternatesAheadOfARestrictedFormAreAcceptedButAnUnconditionedOneIsStillRefused()
+    {
+        var environment = AddEnvironment(_cache, "after vowel");
+        var class12 = AddInflectionClass(_cache, _category, "1/2");
+        var class34 = AddInflectionClass(_cache, _category, "3/4");
+        var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "ma", classes: [class12])));
+        var first = Id(Get<ILexEntry>(_cache, entry).AlternateFormsOS[0]);
+
+        // A class-conditioned form earlier in the order blocks a later one only for words of its class.
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mb", classes: [class34], placement: new Placement(first, null))));
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mc", [environment], placement: new Placement(Id(Get<ILexEntry>(_cache, entry).AlternateFormsOS[1]), null))));
+        Assert.Equal(["ma", "mb", "mc"], Get<ILexEntry>(_cache, entry).AlternateFormsOS
+            .Select(form => form.Form.BestVernacularAlternative.Text));
+
+        // An unconditioned form still shadows everything after it.
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mu", placement: new Placement(Id(Get<ILexEntry>(_cache, entry).AlternateFormsOS[2]), null))));
+        var unconditioned = Id(Get<ILexEntry>(_cache, entry).AlternateFormsOS[3]);
+        var refusal = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "md", classes: [class12], placement: new Placement(unconditioned, null))));
+        Assert.Contains("never be selected", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("no environments, inflection classes, stem name or feature requirements", refusal.Message,
+            StringComparison.Ordinal);
+
+        // An unconditioned form may not go ahead of a class-conditioned one.
+        var ahead = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mx", placement: new Placement(null, first))));
+        Assert.Contains("stop it from ever being selected", ahead.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStaleClassOnADerivationalAffixAlternateDoesNotLetALaterRestrictedFormThrough()
+    {
+        var environment = AddEnvironment(_cache, "after vowel");
+        var class12 = AddInflectionClass(_cache, _category, "1/2");
+        var derived = AddCategory(_cache, "Adjective");
+        var created = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("mi", Vern(_cache),
+            MorphType(MoMorphTypeTags.kguidMorphPrefix), "mi", Anal(_cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, _category, derived))));
+        var entry = Created(created, LexDbEntriesOperationKinds.Create);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "ma")));
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            ((IMoAffixAllomorph)Get<ILexEntry>(_cache, entry).AlternateFormsOS[0]).InflectionClassesRC
+                .Add(Get<IMoInflClass>(_cache, class12)));
+        var stale = Id(Get<ILexEntry>(_cache, entry).AlternateFormsOS[0]);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mb", [environment], placement: new Placement(stale, null))));
+
+        Assert.Contains("never be selected", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStemNameConditionedAlternateAheadOfARestrictedFormIsAccepted()
+    {
+        var environment = AddEnvironment(_cache, "after vowel");
+        var (entry, _, _) = AddStem(_cache, "tu", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, new AuthorAlternateFormIntent(entry, "tv", Vern(_cache),
+            MorphType(MoMorphTypeTags.kguidMorphStem))));
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var name = _cache.ServiceLocator.GetInstance<IMoStemNameFactory>().Create();
+            Get<IPartOfSpeech>(_cache, _category).StemNamesOC.Add(name);
+            ((IMoStemAllomorph)Get<ILexEntry>(_cache, entry).AlternateFormsOS[0]).StemNameRA = name;
+        });
+        var named = Id(Get<ILexEntry>(_cache, entry).AlternateFormsOS[0]);
+
+        var operations = AuthorAlternateFormComposer.Build(_cache, new AuthorAlternateFormIntent(entry, "tw", Vern(_cache),
+            MorphType(MoMorphTypeTags.kguidMorphStem), [environment], Placement: new Placement(named, null)));
+
+        Assert.NotEmpty(operations);
+    }
+
+    [Fact]
     public void AHyphenInTheFormIsKeptExactlyAsWrittenAndNeverAddedOrStripped()
     {
         var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
