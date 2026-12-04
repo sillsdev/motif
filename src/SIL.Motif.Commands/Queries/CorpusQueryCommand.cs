@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Phon;
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Query.Subjects;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -126,7 +127,10 @@ public static class CorpusQueryCommand
             if (groupColumns is not { Length: 1 or 2 } || groupColumns.Distinct(StringComparer.Ordinal).Count() != groupColumns.Length)
                 return Invalid("group-by is 'cause' or one or two different columns, such as parse.state or parse.state,shape.");
             if (!wantsCauses && groupColumns.FirstOrDefault(column => !CorpusFormsQuery.IsGroupColumn(column)) is { } unknown)
-                return Invalid($"group-by is 'cause' or a column of the words (form, tokens, parse.state, readings, shape, syllables, fold, initial:n, final:n), not '{unknown}'.");
+            {
+                if (RemovedChange(unknown)) return RenamedChange(unknown);
+                return Invalid($"group-by is 'cause' or a column of the words (form, tokens, parse.state, readings, shape, syllables, fold, initial:n, final:n, and with --vs change.kind, vs.parse.state, vs.readings, vs.signature), not '{unknown}'.");
+            }
         }
         if (request.Sum is not null && !string.Equals(request.Sum, "tokens", StringComparison.Ordinal)) return Invalid("sum is 'tokens'.");
         if (request.Sample is < 1) return Invalid("sample is a positive whole number.");
@@ -231,6 +235,7 @@ public static class CorpusQueryCommand
                 return Invalid($"{beyond} names template {TwinSet.Template(beyond)}, and --twin was given {twins.Count}.");
             if (twinColumns.FirstOrDefault(TwinSet.NeedsParse) is { } needsParse && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(needsParse).Refusal);
+            if (QueryExprTools.Leaves(where).Select(leaf => leaf.Field).FirstOrDefault(RemovedChange) is { } removed) return RenamedChange(removed);
             var baselineColumns = QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Where(BaselineSet.IsColumn).ToList();
             if (request.BaselineGrammarPath is { } baselinePath)
             {
@@ -644,6 +649,15 @@ public static class CorpusQueryCommand
 
     /// <summary>The estimator behind <c>--at retire:</c>; PanGloss's exact retire pass replaces it.</summary>
     private static readonly IRetireEstimator Retirement = new ReadingSetRetire();
+
+    // The comparison column was named change before it was change.kind; the old name is refused, never read.
+    private static bool RemovedChange(string column) => column is "change" or "vs.change";
+
+    private static CommandOutcome<CorpusFormsResponse> RenamedChange(string column) =>
+        CommandOutcome<CorpusFormsResponse>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words,
+            $"'{column}' is not a column. The kind of change from --vs to --at is change.kind.", "where",
+            [BaselineSet.ChangeKindColumn],
+            "motif query --corpus words.tsv forms --at <proposal> --vs baseline --group-by change.kind --sum tokens"));
 
     private static CommandOutcome<CorpusFormsResponse> Invalid(string message) =>
         CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, message));

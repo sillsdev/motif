@@ -17,7 +17,7 @@ public sealed record BaselineCell(string ParseState, int Readings, string Signat
 /// </summary>
 /// <remarks>
 /// A reading's morphology is its ordered morphs by form, MSA and inflection type, the parts a Trial's <c>SameMorphology</c> compares; its identity is the
-/// Trial's signature digest, which also holds the MSA's feature values. A word's readings are compared as multisets of morphology. Exactly one kind applies,
+/// Trial's signature digest, which also holds the MSA's feature values. A word's readings are compared as multisets: by morphology to tell a swap from a retarget, by identity (morphology where a reading has none) for <c>doubled</c>, as a Trial's second-reading evidence does. A sense-only change cannot be told from a feature change here, as the identity holds both. Exactly one kind applies,
 /// the first of: <c>unknown</c>, <c>gained</c>, <c>lost</c>, then by the change in the reading count (<c>doubled</c>, <c>more-readings</c>,
 /// <c>fewer-readings</c>), then, with the count equal, <c>same</c>, <c>features-changed</c>, <c>msa-retarget</c> and <c>readings-changed</c>.
 /// </remarks>
@@ -30,7 +30,7 @@ public static class BaselineSet
     public const string Gained = "gained";
     /// <summary>The word had a reading in the baseline and has none now. A Trial's <c>lost</c> class.</summary>
     public const string Lost = "lost";
-    /// <summary>The word parsed before, keeps every reading it had (by morphology) and has more now: a new second reading. A Trial's <c>doubled</c> class.</summary>
+    /// <summary>The word parsed before, keeps every reading it had (by identity) and has more now: a new second reading. A Trial's <c>doubled</c> class.</summary>
     public const string Doubled = "doubled";
     /// <summary>Both parse and there are more readings now, but a reading the word had is gone.</summary>
     public const string MoreReadings = "more-readings";
@@ -38,7 +38,7 @@ public static class BaselineSet
     public const string FewerReadings = "fewer-readings";
     /// <summary>Both parse with the same number of readings, but a reading's morphs differ in form or inflection type, so the readings are not the same ones.</summary>
     public const string ReadingsChanged = "readings-changed";
-    /// <summary>Both parse with the same number of readings, the same forms and inflection types, and a reading's MSA differs. A Trial's <c>msa-retarget</c> mechanism.</summary>
+    /// <summary>Both parse with the same number of readings, and each changed reading has a counterpart with the same entries and a different MSA (its allomorph and inflection type may differ too). A Trial's <c>msa-retarget</c> mechanism.</summary>
     public const string MsaRetarget = SIL.Motif.Contract.Review.ReadingMechanisms.MsaRetarget;
     /// <summary>Both parse with the same readings by morphology, but a reading's identity differs: the MSA's feature values (or the senses or derivation it carries) changed. A Trial's <c>features-changed</c> alert.</summary>
     public const string FeaturesChanged = SIL.Motif.Contract.Review.ReadingMechanisms.FeaturesChanged;
@@ -77,17 +77,46 @@ public static class BaselineSet
         if (has > had) return KeepsAll(before, now) ? Doubled : MoreReadings;
         if (has < had) return FewerReadings;
         if (!Morphologies(before).SequenceEqual(Morphologies(now), StringComparer.Ordinal))
-            return Forms(before).SequenceEqual(Forms(now), StringComparer.Ordinal) ? MsaRetarget : ReadingsChanged;
+            return Retargets(before, now) ? MsaRetarget : ReadingsChanged;
         return Identities(before).SequenceEqual(Identities(now), StringComparer.Ordinal) ? Same : FeaturesChanged;
     }
 
-    // Every reading the word had is still there by morphology, with copies counted.
+    // As the Trial's keepsAll: no reading the word had is retired, readings compared by identity digest with copies counted;
+    // a reading with no identity is compared by morphology.
     private static bool KeepsAll(WordReadings before, WordReadings now)
     {
-        var left = Morphologies(now).ToList();
-        foreach (var kept in Morphologies(before))
+        var left = Keys(now).ToList();
+        foreach (var kept in Keys(before))
             if (!left.Remove(kept)) return false;
         return true;
+    }
+
+    private static IEnumerable<string> Keys(WordReadings word) => word.Readings
+        .Select(reading => reading.Identity is { Length: > 0 } identity ? "i:" + identity : "m:" + Morphology(reading, true));
+
+    // As the Trial's msa-retarget: each reading that changed has a counterpart of the same length, entry by entry, whose MSA differs on some morph;
+    // the allomorph and inflection type may differ too.
+    private static bool Retargets(WordReadings before, WordReadings now)
+    {
+        var gone = Unmatched(before, now);
+        var added = Unmatched(now, before);
+        return gone.Count > 0 && gone.All(old => added.Any(next => old.Morphs.Count == next.Morphs.Count &&
+            old.Morphs.Zip(next.Morphs).All(SameEntry) &&
+            old.Morphs.Zip(next.Morphs).Any(pair => pair.First.Msa != pair.Second.Msa)));
+    }
+
+    // The entry when both morphs name one; with no entry known, the same form stands in for it.
+    private static bool SameEntry((ReadingMorph First, ReadingMorph Second) pair) =>
+        pair.First.Entry is { } left && pair.Second.Entry is { } right ? left == right : pair.First.Form == pair.Second.Form;
+
+    // The readings of one side with no copy on the other by morphology.
+    private static List<WordReading> Unmatched(WordReadings side, WordReadings other)
+    {
+        var left = other.Readings.Select(reading => Morphology(reading, true)).ToList();
+        var result = new List<WordReading>();
+        foreach (var reading in side.Readings)
+            if (!left.Remove(Morphology(reading, true))) result.Add(reading);
+        return result;
     }
 
     // A reading's morphology is its morphs' forms, MSAs and inflection types, as SameMorphology compares them.
@@ -96,8 +125,6 @@ public static class BaselineSet
         : string.Join("+", reading.Morphs.Select(morph => morph.Form + (withMsa ? "/" + morph.Msa : "") + "/" + morph.InflType));
 
     private static IEnumerable<string> Morphologies(WordReadings word) => word.Readings.Select(reading => Morphology(reading, true)).Order(StringComparer.Ordinal);
-
-    private static IEnumerable<string> Forms(WordReadings word) => word.Readings.Select(reading => Morphology(reading, false)).Order(StringComparer.Ordinal);
 
     // The identity is the Trial's reading signature digest; a reading without one has the empty identity.
     private static IEnumerable<string> Identities(WordReadings word) => word.Readings.Select(reading => reading.Identity ?? "").Order(StringComparer.Ordinal);

@@ -73,6 +73,16 @@ public sealed class WordsParityTests
         });
     };
 
+    [Fact]
+    public void SortingByTheRemovedChangeNameIsRefusedAndListsChangeKind()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Words(fixture, Now(fixture), vs: Base(fixture)) with { Sort = "change" };
+        var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
+        Assert.Contains("change.kind", outcome.Refusal!.Message);
+        Assert.Contains("change.kind", outcome.Refusal.Facts["next"]);
+    }
+
     [Theory]
     [MemberData(nameof(Names))]
     public void AnswersTheRecordedCaseThroughTheKeyMap(string name)

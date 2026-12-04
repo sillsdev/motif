@@ -36,9 +36,9 @@ public sealed class BaselineCompareQueryTests : IDisposable
 
     private static string[] R(params string[] morphs) => morphs;
 
-    private static readonly string[] Words = ["gain", "lose", "more", "fewer", "swap", "same", "none", "capnow", "capbase", "failnow", "slow", "mixed", "retarget"];
+    private static readonly string[] Words = ["gain", "lose", "more", "fewer", "swap", "same", "none", "capnow", "capbase", "failnow", "slow", "mixed", "retarget", "featdbl"];
 
-    private static readonly long[] Counts = [100, 50, 20, 10, 8, 6, 4, 3, 2, 1, 1, 5, 9];
+    private static readonly long[] Counts = [100, 50, 20, 10, 8, 6, 4, 3, 2, 1, 1, 5, 9, 7];
 
     // Each grammar's recording is chosen by the text of its file.
     private static readonly Dictionary<string, string[]> Recordings = new()
@@ -48,23 +48,25 @@ public sealed class BaselineCompareQueryTests : IDisposable
             Line("gain", false, false), Line("lose", false, false, R("a")), Line("more", false, false, R("a")),
             Line("fewer", false, false, R("a"), R("b")), Line("swap", false, false, R("a")), Line("same", false, false, R("a"), R("b")),
             Line("none", false, false), Line("capnow", false, false), Line("capbase", true, false, R("a")), Line("failnow", false, false, R("a")),
-            Line("slow", false, true, R("a")), Line("mixed", false, false, R("a")), Line("retarget", false, false, R("a")),
+            Line("slow", false, true, R("a")), Line("mixed", false, false, R("a")), Line("retarget", false, false, R("a")), Line("featdbl", false, false),
         ],
         ["now"] =
         [
             Line("gain", false, false, R("a")), Line("lose", false, false), Line("more", false, false, R("a"), R("b")),
             Line("fewer", false, false, R("a")), Line("swap", false, false, R("c")), Line("same", false, false, R("b"), R("a")),
             Line("none", false, false), Line("capnow", true, false), Line("capbase", false, false, R("a")),
-            Line("slow", false, false, R("a")), Line("mixed", false, false, R("b"), R("c")), Line("retarget", false, false, R("a@2")),
+            Line("slow", false, false, R("a")), Line("mixed", false, false, R("b"), R("c")), Line("retarget", false, false, R("a@2")), Line("featdbl", false, false),
         ],
-        ["feat-a"] = FeatureReadings(),
-        ["feat-b"] = FeatureReadings(),
-        ["feat-missing"] = FeatureReadings(),
+        ["feat-a"] = FeatureReadings(false),
+        ["feat-b"] = FeatureReadings(true),
+        ["feat-missing"] = FeatureReadings(false),
     };
 
     // The same readings under grammars whose identities differ only by features.
-    private static string[] FeatureReadings() =>
-        [Line("swap", false, false, R("a")), Line("same", false, false, R("a"), R("b")), Line("none", false, false)];
+    // The word featdbl has one reading, and a second one when two is set.
+    private static string[] FeatureReadings(bool two) =>
+        [Line("swap", false, false, R("a")), Line("same", false, false, R("a"), R("b")), Line("none", false, false),
+         two ? Line("featdbl", false, false, R("a"), R("c")) : Line("featdbl", false, false, R("a"))];
 
     private sealed class Recorded : IRealizesIndexBuilder
     {
@@ -116,7 +118,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
     [InlineData("fewer-readings", "fewer")]
     [InlineData("readings-changed", "swap")]
     [InlineData("msa-retarget", "retarget")]
-    [InlineData("same", "none,same")]
+    [InlineData("same", "featdbl,none,same")]
     [InlineData("unknown", "capbase,capnow,failnow,slow")]
     public void EachKindOfChangeFindsItsWords(string change, string expected)
     {
@@ -135,7 +137,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
             new Dictionary<string, int>
             {
                 ["gained"] = 1, ["lost"] = 1, ["doubled"] = 1, ["more-readings"] = 1, ["fewer-readings"] = 1,
-                ["readings-changed"] = 1, ["msa-retarget"] = 1, ["same"] = 2, ["unknown"] = 4,
+                ["readings-changed"] = 1, ["msa-retarget"] = 1, ["same"] = 3, ["unknown"] = 4,
             }, kinds);
         Assert.All(kinds.Keys, kind => Assert.Contains(kind, BaselineSet.Kinds));
     }
@@ -150,6 +152,31 @@ public sealed class BaselineCompareQueryTests : IDisposable
             Assert.NotEqual(row.Signature, row.Vs!.Signature);
             Assert.Equal(["none"], Forms(Ok(Run("change.kind = \"same\"", baseline: "feat-a", grammar: "feat-b"))).Where(form => form == "none"));
         }
+    }
+
+    [Fact]
+    public void AReadingWhoseFeaturesChangedIsRetiredSoANewReadingBesideItIsNotDoubled()
+    {
+        var response = Ok(Run("form = featdbl", baseline: "feat-a", grammar: "feat-b"));
+        Assert.Equal("more-readings", Assert.Single(response.Rows).Vs!.ChangeKind);
+    }
+
+    [Theory]
+    [InlineData("change = lost", null, null)]
+    [InlineData(null, "change", null)]
+    [InlineData("vs.change = lost", null, null)]
+    public void TheRemovedChangeNameIsRefusedNamingChangeKind(string? where, string? groupBy, string? unused)
+    {
+        Assert.Null(unused);
+        var refusal = Run(where, groupBy: groupBy).Refusal!;
+        Assert.Contains("change.kind", refusal.Message);
+        Assert.Contains("change.kind", refusal.Facts["next"]);
+    }
+
+    [Fact]
+    public void TheGroupByRefusalListsChangeKind()
+    {
+        Assert.Contains("change.kind", Run(null, groupBy: "nonsense").Refusal!.Message);
     }
 
     [Fact]
@@ -242,13 +269,13 @@ public sealed class BaselineCompareQueryTests : IDisposable
         Assert.Equal((1, 100L), (groups["gained"].Types, groups["gained"].Tokens));
         Assert.Equal((1, 50L), (groups["lost"].Types, groups["lost"].Tokens));
         Assert.Equal((4, 7L), (groups["unknown"].Types, groups["unknown"].Tokens));
-        Assert.Equal((2, 10L), (groups["same"].Types, groups["same"].Tokens));
+        Assert.Equal((3, 17L), (groups["same"].Types, groups["same"].Tokens));
         Assert.Equal((1, 20L), (groups["doubled"].Types, groups["doubled"].Tokens));
         Assert.Equal((1, 5L), (groups["more-readings"].Types, groups["more-readings"].Tokens));
         Assert.Equal((1, 10L), (groups["fewer-readings"].Types, groups["fewer-readings"].Tokens));
         Assert.Equal((1, 8L), (groups["readings-changed"].Types, groups["readings-changed"].Tokens));
         Assert.Equal((1, 9L), (groups["msa-retarget"].Types, groups["msa-retarget"].Tokens));
-        Assert.Equal(13, response.Totals!.Types);
+        Assert.Equal(14, response.Totals!.Types);
         Assert.Equal(["change.kind"], response.Groups.Columns);
     }
 
@@ -269,7 +296,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
         Recordings["cleanbase"] = [.. Words.Select(word => Line(word, false, false, R("a")))];
         Recordings["cleannow"] = [.. Words.Select(word => Line(word, false, false, R("a"), R("b")))];
         var first = Ok(Run("change.kind = doubled", baseline: "cleanbase", grammar: "cleannow"));
-        Assert.Equal(13, first.Matched);
+        Assert.Equal(14, first.Matched);
         Assert.True(first.ReadingsInfo!.Complete);
         Assert.True(first.BaselineInfo!.Complete);
         Ok(Run("change.kind = same", baseline: "cleanbase", grammar: "cleannow"));
