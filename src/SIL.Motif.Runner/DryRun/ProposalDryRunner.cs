@@ -108,6 +108,7 @@ public static class ProposalDryRunner
 
             var processBefore = AffixProcessSnapshots.Read(cache);
             var formOwnersBefore = DryRunWarnings.OwnersBefore(cache, proposal.Operations);
+            var reachBefore = DryRunWarnings.ReachBefore(cache, proposal.Operations);
             using (var batch = DeferredWrites.Begin(cache))
             {
                 foreach (var operation in operationOrder)
@@ -125,7 +126,7 @@ public static class ProposalDryRunner
             LexicalFormSemanticValidator.ValidateProposal(cache, proposal.Operations);
             InflFeatsSemanticValidator.ValidateProposal(cache, proposal.Operations);
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
-            DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, effects);
+            DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, reachBefore, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
         }
 
