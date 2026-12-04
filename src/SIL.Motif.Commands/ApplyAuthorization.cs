@@ -140,7 +140,15 @@ internal static class ApplyAuthorization
     /// <summary>Weighs the Proposal's evidence the way Apply does, without refusing or changing anything.</summary>
     public static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest,
-        string? parserPath = null)
+        string? parserPath = null) => Evaluate(database, project, record, content, manifest, parserPath, null);
+
+    /// <summary>
+    /// <see cref="Evaluate(MotifDatabase, ProjectLocator, ProposalRecord, SIL.Motif.Contract.Model.Proposal, ManifestDocument, string?)"/>
+    /// for a caller that already read the Proposal's gate Trial, so its Dry Run is not read and parsed again.
+    /// </summary>
+    internal static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
+        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest,
+        string? parserPath, Trials.TrialRead? gateTrial)
     {
         var pendingRefusal = PendingChangesRefusal(database, record.ProposalId) ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content);
         if (manifest.Anchor is null)
@@ -160,7 +168,7 @@ internal static class ApplyAuthorization
         var baseline = baselines.GetCurrent(projectKey);
 
         var boundDryRun = ProposalCommands.FindCurrentBoundDryRun(database, project, record.ProposalJson!, manifest,
-                content, out var digestStale) ?? ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath);
+                content, out var digestStale) ?? ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath, gateTrial);
         var gdrTitles = new Lazy<HashSet<string>>(() => ProjectReadCache.ReadSaved(project, (_, cache) =>
             GdrReader.List(cache).Select(item => item.Id).ToHashSet(StringComparer.Ordinal)));
         var exemptionReason = boundDryRun is null

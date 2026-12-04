@@ -559,7 +559,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
     private static SIL.Motif.Model.DryRun.DryRun PublishedDryRun(TrialsTests.ProjectFixture fixture, CanonicalId id)
     {
         var job = Trials.SelectJob(fixture.Database, ProjectWorkspaceKey.Compute(fixture.Project), id.Value);
-        return JobCommands.ParsePublishedDryRun(job!.DryRunJson!);
+        return JobCommands.ParsePublishedDryRun(new JobRepository(fixture.Database).Get(job!.JobId)!.DryRunJson!);
     }
 
     private static string TrialAnchorJson(TrialsTests.ProjectFixture fixture, CanonicalId id) =>

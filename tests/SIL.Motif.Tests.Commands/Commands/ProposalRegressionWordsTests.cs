@@ -210,7 +210,7 @@ public sealed class ProposalRegressionWordsTests : IDisposable
         Assert.True(Edit(add: ["kitabu"]).Succeeded);
         _fixture.CreateJob(_proposal.Json, "2026-09-24T14:00:00Z", "trial-b", []);
         var job = Trials.SelectJob(_fixture.Database, ProjectWorkspaceKey.Compute(_fixture.Project), _proposal.Id.Value);
-        var anchor = JobCommands.ParsePublishedDryRun(job!.DryRunJson!).Anchor;
+        var anchor = JobCommands.ParsePublishedDryRun(new JobRepository(_fixture.Database).Get(job!.JobId)!.DryRunJson!).Anchor;
         new ProposalRepository(_fixture.Database).SetAnchor(_proposal.Id, JsonSerializer.Serialize(anchor));
 
         var outcome = ProposalCommands.BuildApplyProjection(_fixture.Database, _fixture.Project, _proposal.Id.Value, force: true);

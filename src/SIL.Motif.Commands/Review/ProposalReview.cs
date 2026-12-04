@@ -190,7 +190,8 @@ public static class ProposalReview
         }
         var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
         var intentDigest = IntentDigest.Compute(proposal);
-        var trial = Trials.LatestStratifiedFor(database, project, id, parserPath);
+        var trialRead = Trials.LatestStratifiedReadFor(database, project, id, parserPath);
+        var trial = trialRead?.Record;
         var evidenceDigest = EvidenceDigestOf(trial);
         var marks = ReviewMarks.Read(database, id);
 
@@ -278,7 +279,7 @@ public static class ProposalReview
         }
 
         return new ProposalReviewResponse(id, intentDigest, revision, entries, trial,
-            ReadinessOf(database, project, record, stored ?? proposal, trial, parserPath), fits, entries.Count(entry => entry.LookedAt))
+            ReadinessOf(database, project, record, stored ?? proposal, trialRead, parserPath), fits, entries.Count(entry => entry.LookedAt))
         {
             Label = label,
             EvidenceDigest = evidenceDigest,
@@ -290,7 +291,7 @@ public static class ProposalReview
 
     // A Draft has no bound Dry Run yet; the Trial's is what Apply binds, so Review asks as though it were bound.
     private static ReadinessProjection? ReadinessOf(MotifDatabase database, ProjectLocator project,
-        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, TrialRecord? trial, string? parserPath)
+        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, Trials.TrialRead? trial, string? parserPath)
     {
         if (trial is null) return null;
         var manifest = record.DraftName is null
@@ -300,9 +301,9 @@ public static class ProposalReview
                 ProposalId = record.ProposalId.Value,
                 Status = record.Status,
                 CurrentIntentDigest = IntentDigest.Compute(content),
-                Anchor = ProposalCommands.TrialDryRun(database, project, record.ProposalId, parserPath)?.Anchor,
+                Anchor = ProposalCommands.BoundDryRunOf(trial)?.Anchor,
             };
-        return ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath).ToProjection(false);
+        return ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial).ToProjection(false);
     }
 
     private static RetirementProposalReviewProjection? ReadRetirement(MotifDatabase database,
