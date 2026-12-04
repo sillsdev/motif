@@ -50,7 +50,7 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
 
         Assert.False(composed.Succeeded);
         var message = composed.Refusal!.Message;
-        Assert.Contains(SetDefaultVernacularPreflight.NoCode, message, StringComparison.Ordinal);
+        Assert.Equal(SetDefaultVernacularPreflight.NoCode, composed.Refusal.Code);
         Assert.Contains("phoneme", message, StringComparison.Ordinal);
         Assert.True(message.Contains("(k)", StringComparison.Ordinal), message);
         Assert.Contains("compose-retire-phoneme", message, StringComparison.Ordinal);
@@ -71,6 +71,26 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
     }
 
     [Fact]
+    public void ACodeThatIsOnlyTheDottedCircleCountsAsNoCodeNotAsACollision()
+    {
+        using var cache = pristine.NewScratch();
+        AddTamilLatin(cache);
+        var latin = cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var data = cache.LangProject.PhonologicalDataOA;
+            var set = data.PhonemeSetsOS.FirstOrDefault() ?? AddPhonemeSet(cache, data);
+            AddPhoneme(cache, set, "first", latin, "\u25CC");
+            AddPhoneme(cache, set, "second", latin, "\u25CC");
+        });
+
+        var refusal = Assert.ThrowsAny<SIL.Motif.Runner.Execution.ProposalRefusalException>(() => SetDefaultVernacularPreflight.Require(cache, "ta-Latn"));
+
+        Assert.Equal(SetDefaultVernacularPreflight.NoCode, refusal.Code);
+        Assert.DoesNotContain("collision", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ASwitchRefusesTwoPhonemesWhoseNewCodesCollideAfterNfdAndListsBothWithTheMergeVerb()
     {
         using var cache = pristine.NewScratch();
@@ -85,9 +105,9 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
             AddPhoneme(cache, set, "other", latin, "k");
         });
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => SetDefaultVernacularPreflight.Require(cache, "ta-Latn"));
+        var refusal = Assert.ThrowsAny<SIL.Motif.Runner.Execution.ProposalRefusalException>(() => SetDefaultVernacularPreflight.Require(cache, "ta-Latn"));
 
-        Assert.Contains(SetDefaultVernacularPreflight.Collision, refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(SetDefaultVernacularPreflight.Collision, refusal.Code);
         Assert.Contains("(sign)", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("(vowel)", refusal.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("(other)", refusal.Message, StringComparison.Ordinal);

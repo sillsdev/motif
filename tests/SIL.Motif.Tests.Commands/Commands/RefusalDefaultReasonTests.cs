@@ -179,6 +179,8 @@ public sealed class RefusalDefaultReasonTests
         ["inflection.repeated-allomorph"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.repeated-feature"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.stem-name-conflict"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
+        ["ws.set-default.code-collision"] = "reason not determinable statically: SetDefaultVernacularRefusal carries Refused for each code",
+        ["ws.set-default.phoneme-no-code"] = "reason not determinable statically: SetDefaultVernacularRefusal carries Refused for each code",
         ["inflection.stem-name-on-affix"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.stem-name-wrong-category"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.unknown-affix-msa"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",

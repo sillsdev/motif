@@ -48,7 +48,7 @@ This is the one route page for the whole switch. It takes two Drafts, because `f
    ```sh
    motif compose-batch --project language.fwdata --draft to-latin --intents merges.json
    ```
-6. Make `ta-Latn` the default. This is the preflight. It refuses, listing each offender with the verb that fixes it, when a phoneme has no `ta-Latn` code and a natural class, rule or affix process uses it (`set-default-phoneme-no-code`: give it a code with `compose-edit-phoneme` or merge it), or when two phonemes, or a phoneme and a boundary marker, have the same code after NFD (`set-default-code-collision`: `compose-merge-phoneme` if one sound, `compose-edit-phoneme` to respell). A phoneme with no `ta-Latn` code that only environment strings use is allowed, because step 7 removes the code from the environments and step 8 removes the phoneme. The reply also warns with counts by kind of lexeme forms, allomorphs and wordforms with no `ta-Latn` form, and how many environments still hold old-script text; the warning is not a refusal, and the environment count is what step 7 rewrites.
+6. Make `ta-Latn` the default. This is the preflight. It refuses, listing each offender with the verb that fixes it, in two cases. `ws.set-default.phoneme-no-code`: a phoneme has no `ta-Latn` code and either a natural class, rule or affix process uses it (give it a code with `compose-edit-phoneme`, or merge it with `compose-merge-phoneme`) or nothing uses it at all (retire it with `compose-retire-phoneme` before this step, or merge it). `ws.set-default.code-collision`: two phonemes, or a phoneme and a boundary marker, have the same code after NFD (`compose-merge-phoneme` if one sound, `compose-edit-phoneme` to respell). A code that is only the dotted circle counts as no code. A phoneme with no `ta-Latn` code that only environment strings use is allowed, because step 7 removes the code from the environments and step 8 removes the phoneme. The reply also warns with counts by kind of lexeme forms, allomorphs and wordforms with no `ta-Latn` form, and how many environments still hold old-script text; the warning is not a refusal, and the environment count is what step 7 rewrites.
    ```sh
    motif compose-set-default-vernacular --project language.fwdata --draft to-latin --intent '{"ws":"ta-Latn"}'
    ```
@@ -61,7 +61,7 @@ This is the one route page for the whole switch. It takes two Drafts, because `f
    ```sh
    motif compose-retire-phoneme --project language.fwdata --draft to-latin --intent '{"phoneme":"<pulli id>"}'
    ```
-9. Write the Rationale, finalize, and read the Dry Run (`motif dry-run --project language.fwdata <proposalId> --wait`) and Trial (`motif trial ... --wait`). Compare the parse of the same words before and after by wordform; the converted words are different strings, so compare the counts of words that parse, not their text.
+9. Write the Rationale, finalize, and read the Dry Run (`motif dry-run --project language.fwdata <proposalId> --wait`) and Trial (`motif trial --project language.fwdata <proposalId> --wait`). Compare the parse of the same words before and after by wordform; the converted words are different strings, so compare the counts of words that parse, not their text.
 10. A person applies the Proposal. Apply needs a Correctness Assessment from the Trial, or `--force` for a reason a person accepts; without one it refuses with `apply.not-ready` naming what is missing.
     ```sh
     motif apply --proposal <proposalId> --project language.fwdata

@@ -4,6 +4,9 @@ using System.Linq;
 using System.Text;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Execution;
 
 namespace SIL.Motif.Runner.Composers;
 
@@ -15,13 +18,17 @@ namespace SIL.Motif.Runner.Composers;
 /// <c>compose-rewrite-environments</c> needs the new writing system to be the default before it can drop the code;
 /// the warning names the retire step instead.
 /// </summary>
+/// <summary>The refusal of a default switch whose phoneme codes the parser could not build an inventory from.</summary>
+internal sealed class SetDefaultVernacularRefusal(string code, string message, IReadOnlyDictionary<string, string> facts)
+    : ProposalRefusalException(code, FailureReason.Refused, message, facts);
+
 public static class SetDefaultVernacularPreflight
 {
-    /// <summary>Refusal name: a phoneme has no code in the new default.</summary>
-    public const string NoCode = "set-default-phoneme-no-code";
+    /// <summary>Refusal code: a phoneme has no code in the new default.</summary>
+    public const string NoCode = RefusalCodes.WsSetDefaultPhonemeNoCode;
 
-    /// <summary>Refusal name: two phonemes share a code in the new default after NFD.</summary>
-    public const string Collision = "set-default-code-collision";
+    /// <summary>Refusal code: two phonemes share a code in the new default after NFD.</summary>
+    public const string Collision = RefusalCodes.WsSetDefaultCodeCollision;
 
     /// <summary>The offenders in <paramref name="tag"/>, or an empty list when the switch is safe for the phoneme inventory.</summary>
     public static IReadOnlyList<string> Offenders(LcmCache cache, string tag, out IReadOnlyList<string> envOnly)
@@ -83,10 +90,11 @@ public static class SetDefaultVernacularPreflight
         var offenders = Offenders(cache, tag, out _);
         if (offenders.Count == 0) return;
         var name = offenders.Any(offender => offender.StartsWith("collision", StringComparison.Ordinal)) ? Collision : NoCode;
-        var message = new StringBuilder($"{name}: {offenders.Count} phoneme code problem(s) would stop the parser from building its inventory from '{tag}'. " +
+        var message = new StringBuilder($"{offenders.Count} phoneme code problem(s) would stop the parser from building its inventory from '{tag}'. " +
             "Fix each, then stage compose-set-default-vernacular again (forms transduce and the fixes may sit earlier in this Draft):");
         foreach (var offender in offenders) message.Append(Environment.NewLine).Append("  ").Append(offender);
-        throw new InvalidOperationException(message.ToString());
+        throw new SetDefaultVernacularRefusal(name, message.ToString(),
+            new Dictionary<string, string> { ["writingSystem"] = tag, ["offenders"] = offenders.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) });
     }
 
     /// <summary>What compose-retire-phoneme would refuse on: every user of the phoneme, by kind with ids.</summary>
@@ -103,7 +111,8 @@ public static class SetDefaultVernacularPreflight
     private static IEnumerable<string> Codes(IPhTerminalUnit unit, int ws) => unit.CodesOS
         .Select(code => code.Representation.get_String(ws).Text)
         .Where(text => !string.IsNullOrEmpty(text))
-        .Select(text => text!.Replace("◌", string.Empty).Normalize(System.Text.NormalizationForm.FormD));
+        .Select(text => text!.Replace("◌", string.Empty).Normalize(System.Text.NormalizationForm.FormD))
+        .Where(text => text.Length > 0);
 
     private static string Label(IPhPhoneme phoneme)
     {
