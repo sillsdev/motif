@@ -8,6 +8,8 @@ description: >-
 
 # Grammar
 
+Use Motif through the MCP tools; for the command line, see Help page `agents/start-here`.
+
 Grammar work is a loop of rules, not a pile of forms. A grammar that grows by listing the words that failed to
 parse passes its gate and teaches the parser nothing: the next word of the same shape fails again. The default
 path is to write the rule, test the hypothesis, check parsimony, and only then encode.
@@ -54,7 +56,9 @@ editing audit items.
 
 Ask of every package: what broader rule was tried, and was a neighbour widened or merged?
 
-## Hypothesis commands
+## Hypothesis tools
 
-`grammar-discovery-loop` records hypotheses with `motif hypothesis` verbs (`add`, `neighbours`, `test`,
-`decide`, `link`). They are released CLI commands and need no switch. `motif guide check` is an Autonomous command: set `MOTIF_AUTONOMOUS=1` or pass `--autonomous`, or it refuses with `command.autonomous-required`.
+`grammar-discovery-loop` records hypotheses with `motif_hypothesis_add`, `motif_hypothesis_neighbours`,
+`motif_hypothesis_test`, `motif_hypothesis_decide`, `motif_hypothesis_link`, `motif_hypothesis_answer` and
+`motif_hypothesis_report`, and lists them with `motif_list_hypotheses`. They are in the full profile and need no switch.
+The Guide check and the Guide's decide verb have no MCP tool yet.

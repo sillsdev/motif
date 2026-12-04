@@ -10,6 +10,7 @@ description: >-
 # Grammar discovery loop
 
 The `grammar` skill routes here first. Follow the steps in order.
+Use Motif through the MCP tools; for the command line, see Help page `agents/start-here`.
 The unit of work is a **hypothesis**: a rule plus the forms it predicts. A package is the mechanical result of
 an accepted hypothesis, never a list of unparsed words. The broader rule is tried before any list.
 
@@ -22,40 +23,41 @@ the New Testament (discovery, held-out, dev), the live grammar and speakers.
 
 ## Steps
 
-Each step names its verb; `motif help <verb>` gives the syntax. Project commands take `--project <p>.fwdata`.
+Each step names its MCP tool; the tool's description gives the arguments. Project tools take `project: "<p>.fwdata"`.
+Tools marked **full** are reached only with `--profile full`; the rest are in the default profile.
 0. **Orthography and segments** (scripts with combining signs). One segment inventory and one normal form before
    any import; queries compose to NFC, so one pattern gives one count. Done when each vowel sign is a named segment.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
-1. **Mine** the discovery set: `motif query --corpus <words.tsv> pairs --differ suffix` (MCP `motif_query_pairs`, full), and cluster the unparsed
+1. **Mine** the discovery set: `motif_query_pairs(corpus: "<words.tsv>", differ: "suffix")` (full), and cluster the unparsed
    words. Output: a pattern ledger ranked by token mass. No grammar edit. Never open held-out books.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
-2. **Neighbour check:** `motif hypothesis neighbours --project <p>.fwdata --change <x>:<y>` (MCP `motif_hypothesis_neighbours`, full). `hasPassed` means
+2. **Neighbour check:** `motif_hypothesis_neighbours(project: "<p>.fwdata", change: "<x>:<y>")` (full). `hasPassed` means
    widen or merge. Write down the neighbour (`H-3`) or `none-found`.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
-3. **State the hypothesis:** `motif hypothesis add --project <p>.fwdata --file h.json`. The broadest statement,
+3. **State the hypothesis:** `motif_hypothesis_add(project: "<p>.fwdata", hypothesis: {...})` (full). The broadest statement,
    the mechanism, at least 20 predicted forms, the falsifier.
    [references/hypothesis-record.md](references/hypothesis-record.md), [references/mechanism-ladder.md](references/mechanism-ladder.md)
 4. **Test:** run `rule-hypothesis-test`; it returns PASS, FAIL or UNDECIDED with numbers, then record it with
-   `motif hypothesis test <H-n> --project <p>.fwdata --file control.json`.
+   `motif_hypothesis_test(hypothesis_id: "<H-n>", project: "<p>.fwdata", result: {...})` (full).
 5. **Ask speakers** only what the corpus cannot settle, in batches of 5-10 word judgements; record each with
-   `motif hypothesis answer --project <p>.fwdata`. [references/ask-speakers.md](references/ask-speakers.md)
+   `motif_hypothesis_answer` (full). [references/ask-speakers.md](references/ask-speakers.md)
 6. **Encode default-first**: the rule is the default, the minority is tagged by the encoding that tags the
    fewest objects. A list only after a FAIL on record or for a lexical fact.
    [references/encode-and-record.md](references/encode-and-record.md)
-7. **Update the Guide in the same Proposal** (`motif guide edit --project <p>.fwdata`), then `hypothesis link` and `hypothesis decide` (both with `--project`).
+7. **Update the Guide in the same Proposal** (`motif_guide_edit`, full), then `motif_hypothesis_link` and `motif_hypothesis_decide` (full).
    Read [references/gdr-sync.md](references/gdr-sync.md) and [references/black-guidance.md](references/black-guidance.md) first.
-   Spelling calls (variants, rejected non-standard forms) go in the Guide section "Spelling variants and non-standard forms"; its rejected list is `motif query wordforms --where spelling-status=incorrect`.
+   Spelling calls (variants, rejected non-standard forms) go in the Guide section "Spelling variants and non-standard forms"; its rejected list is `motif_query(from: "wordforms", where: "spelling-status=incorrect")`.
 8. **Sweep weekly**: disable, Trial, bisect, delete what a rule context already implies.
    [references/encode-and-record.md](references/encode-and-record.md)
 
 ## Hard rules
 
-- A batch of 5 or more same-shape objects needs a recorded rule attempt first; `motif parsimony --rule-attempts` checks it.
+- A batch of 5 or more same-shape objects needs a recorded rule attempt first; `motif_parsimony_rule_attempts` (full) checks it.
 - Gains are attested held-out types. Generated forms are overgeneration exposure, never gains.
 - Names and loans are lexicon, reported apart. Report the size delta for every package.
 
 ## Completion
 
-Finished means: a ledger verdict (`motif hypothesis decide`), an encoding that follows it (rule for PASS; list
+Finished means: a ledger verdict (`motif_hypothesis_decide`), an encoding that follows it (rule for PASS; list
 after FAIL or for a lexical fact; questions queued for UNDECIDED), and a Guide that matches the rules as Trial
 left them. Briefs use [references/brief-template.md](references/brief-template.md).

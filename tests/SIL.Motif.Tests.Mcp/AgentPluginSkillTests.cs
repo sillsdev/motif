@@ -10,6 +10,10 @@ public sealed class AgentPluginSkillTests
 {
     private static readonly Regex ToolName = new(@"\bmotif_[a-z][a-z0-9_]*\b", RegexOptions.CultureInvariant);
     private static readonly Regex MarkdownLink = new(@"!?\[[^\]]*\]\(([^)]+)\)", RegexOptions.CultureInvariant);
+    // A `motif <verb>` call; `run: motif ...` is stored Guide text and `motif mcp` the client's server launch.
+    private static readonly Regex CliInvocation = new(@"(?<!run: )\bmotif (?!mcp\b)[a-z][a-z-]*", RegexOptions.CultureInvariant);
+    // Skills not yet converted to MCP calls; remove a name when converted, add none.
+    private static readonly string[] SkillsStillShowingCliSteps = ["motif-workflow", "parsimony-review"];
     private static readonly string[] SkillNames =
     [
         "fieldworks-expert",
@@ -44,8 +48,102 @@ public sealed class AgentPluginSkillTests
             foreach (var name in names)
             {
                 Assert.Contains(name, knownTools);
-                Assert.True(IsToolSkill(skillsRoot, file), $"Only the workflow, review, discovery-loop and rule-hypothesis skills may name tools: {file}");
+                Assert.True(IsToolSkill(skillsRoot, file), $"Only the grammar, workflow, review, discovery-loop and rule-hypothesis skills may name tools: {file}");
             }
+        }
+    }
+
+    [Fact]
+    public void ShippedSkillsShowNoCliInvocationOutsideTheUnconvertedAllowlist()
+    {
+        var skillsRoot = Path.Combine(FindRepositoryRoot(), "plugin", "skills");
+        var offenders = Directory.GetFiles(skillsRoot, "*.md", SearchOption.AllDirectories)
+            .Where(file => !SkillsStillShowingCliSteps.Contains(
+                Path.GetRelativePath(skillsRoot, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0],
+                StringComparer.Ordinal))
+            .SelectMany(file => CliInvocation.Matches(File.ReadAllText(file))
+                .Select(match => $"{Path.GetRelativePath(skillsRoot, file)}: {match.Value}"))
+            .ToArray();
+
+        Assert.True(offenders.Length == 0,
+            "Skills reach Motif through MCP; the CLI is a person's tool (Help page agents/start-here). Replace with the MCP tool, " +
+            "or say the person does it in Motif: " + string.Join("; ", offenders));
+    }
+
+    [Fact]
+    public void ToolCallExamplesInConvertedSkillsUseOnlyArgumentsTheToolSchemaDeclares()
+    {
+        var skillsRoot = Path.Combine(FindRepositoryRoot(), "plugin", "skills");
+        var schemas = AgentTools.All.ToDictionary(tool => tool.Name, tool => tool.InputSchema, StringComparer.Ordinal);
+        var checkedCalls = 0;
+        var problems = new List<string>();
+        foreach (var name in new[] { "grammar", "grammar-discovery-loop", "rule-hypothesis-test" })
+        foreach (var file in Directory.GetFiles(Path.Combine(skillsRoot, name), "*.md", SearchOption.AllDirectories))
+            foreach (var (tool, arguments) in CallExamples(File.ReadAllText(file)))
+            {
+                checkedCalls++;
+                var where = $"{Path.GetRelativePath(skillsRoot, file)}: {tool}";
+                if (!schemas.TryGetValue(tool, out var schema)) { problems.Add($"{where} is not a tool"); continue; }
+                var declared = (schema["properties"] as JsonObject)?.Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal) ?? [];
+                problems.AddRange(arguments.Where(argument => !declared.Contains(argument))
+                    .Select(argument => $"{where} has no argument '{argument}'"));
+            }
+
+        Assert.True(checkedCalls > 20, $"Expected the skills to hold call examples; found {checkedCalls}.");
+        Assert.True(problems.Count == 0, string.Join("; ", problems));
+    }
+
+    // Reads each `motif_tool(arg: value, ...)` example and yields the top-level argument names.
+    private static IEnumerable<(string Tool, List<string> Arguments)> CallExamples(string text)
+    {
+        foreach (Match start in Regex.Matches(text, @"\b(motif_[a-z][a-z0-9_]*)\(", RegexOptions.CultureInvariant))
+        {
+            var arguments = new List<string>();
+            var depth = 0;
+            var expectName = true;
+            char quote = '\0';
+            for (var i = start.Index + start.Length; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (quote != '\0') { if (c == quote) quote = '\0'; continue; }
+                if (c is '"' or '\'') { quote = c; expectName = false; continue; }
+                if (c is '(' or '[' or '{') { depth++; continue; }
+                if (c is ']' or '}') { depth--; continue; }
+                if (c == ')') { if (depth == 0) break; depth--; continue; }
+                if (depth > 0) continue;
+                if (c == ',') { expectName = true; continue; }
+                if (expectName && (char.IsLetter(c) || c == '_'))
+                {
+                    var end = i;
+                    while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_')) end++;
+                    if (end < text.Length && text[end] == ':') arguments.Add(text[i..end]);
+                    expectName = false;
+                    i = end - 1;
+                }
+                else if (!char.IsWhiteSpace(c)) expectName = false;
+            }
+            yield return (start.Groups[1].Value, arguments);
+        }
+    }
+
+    [Fact]
+    public void TheCliAllowlistNamesOnlySkillsThatStillShowCliSteps()
+    {
+        var skillsRoot = Path.Combine(FindRepositoryRoot(), "plugin", "skills");
+        foreach (var name in SkillsStillShowingCliSteps)
+            Assert.Contains(Directory.GetFiles(Path.Combine(skillsRoot, name), "*.md", SearchOption.AllDirectories),
+                file => CliInvocation.IsMatch(File.ReadAllText(file)));
+    }
+
+    [Fact]
+    public void ConvertedToolSkillsPointToTheCliRuleOnce()
+    {
+        var skillsRoot = Path.Combine(FindRepositoryRoot(), "plugin", "skills");
+        foreach (var name in new[] { "grammar", "grammar-discovery-loop", "rule-hypothesis-test" })
+        {
+            var text = File.ReadAllText(Path.Combine(skillsRoot, name, "SKILL.md"));
+            Assert.Contains("`agents/start-here`", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("act on my behalf", text, StringComparison.Ordinal);
         }
     }
 
@@ -192,7 +290,7 @@ public sealed class AgentPluginSkillTests
     {
         var relativePath = Path.GetRelativePath(skillsRoot, file);
         var skillName = relativePath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
-        return skillName is "motif-workflow" or "parsimony-review" or "grammar-discovery-loop" or "rule-hypothesis-test";
+        return skillName is "grammar" or "motif-workflow" or "parsimony-review" or "grammar-discovery-loop" or "rule-hypothesis-test";
     }
 
     private static string FindRepositoryRoot()
