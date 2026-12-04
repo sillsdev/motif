@@ -302,6 +302,35 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void EachOperationOfAMergedEnvironmentQueryCountsTheWordsOfTheMergedQuery()
+    {
+        using var cache = pristine.NewScratch();
+        var environments = new List<IPhEnvironment>();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var allomorph = (IMoStemAllomorph)cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA;
+            for (var index = 0; index < 2; index++)
+            {
+                var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+                cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+                allomorph.PhoneEnvRC.Add(environment);
+                environments.Add(environment);
+            }
+        });
+        var marks = AffectedMarks.Compute([.. environments.Select(environment => new OperationEnvelope(CanonicalId.Mint("op/"),
+            "grammar/phEnvironment/setStringRepresentation", target: CanonicalId.FromGuid(environment.Guid),
+            after: JsonSerializer.SerializeToElement(new { ws = "x", text = "/ a _" })))], cache, cache);
+        var name = marks.Queries.Single().Name;
+        Assert.EndsWith("/environments", name, StringComparison.Ordinal);
+        var screen = Run(words: [new MarkedWord("a", "maybe", [name], null), new MarkedWord("b", "maybe", [name], null), new MarkedWord("c", "no", [], null)]);
+
+        var set = AffectedSet.Compute(Words("a", "b", "c"), marks, screen);
+
+        Assert.Equal(2, set.Operations.Count);
+        Assert.All(set.Operations, operation => Assert.Equal(2, operation.Words));
+    }
+
+    [Fact]
     public void ARefusedQueryOnEitherSideMakesTheWholeCorpusTheSetAndNamesTheQuery()
     {
         var marks = Marked(out var name);
