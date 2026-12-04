@@ -1,5 +1,6 @@
 Done: unmeasured (accounted unmeasured [recurring-open-unproved, recurring-types-without-current-check]; correct unmeasured [audit-sample-absent]; stable unmeasured [protected-set-absent]).
-Grammar revision rev-a; tokenizer t@1.
+Stale: This project has no Baseline yet, so its Sources cannot be read. Run: motif baseline capture --project <fwdata>. Every state below is the ledger's, not measured.
+Ledger pinned at grammar revision rev-a; tokenizer t@1.
 
 State           current types   stale types   current tokens   stale tokens
 expected                    0             0                0              0

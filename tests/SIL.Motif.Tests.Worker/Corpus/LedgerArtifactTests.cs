@@ -36,13 +36,13 @@ public sealed class LedgerArtifactTests : IDisposable
     }
 
     [Fact]
-    public void ACheckMarkedNotComparableMayCarryAnotherPinAndNamesItsReason()
+    public void ACheckMarkedNotComparableMayCarryAnotherPinAndLeavesTheTypeStale()
     {
-        var check = new TypeCheck(CheckCompleteness.Complete, false, false, false, [], "another-pin", CheckIncomparable.RevisionIncompatible);
+        var check = new TypeCheck(CheckCompleteness.Complete, false, false, false, [], "another-pin");
 
         var report = Report([Row("a", 5, "Unverified")], [("a", 5)], new Dictionary<string, TypeCheck> { ["a"] = check });
 
-        Assert.Contains("check-revision-incompatible", report.Rows.Single().Decision.Reasons);
+        Assert.Contains("incompatible-check", report.Rows.Single().Decision.Reasons);
         Assert.Equal(StateFreshness.Stale, report.Rows.Single().Decision.Freshness);
     }
 

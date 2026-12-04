@@ -13,7 +13,12 @@ internal static class CoverageRenderer
         var text = new StringBuilder();
         var done = response.Done;
         text.AppendLine($"Done: {done.Verdict} (accounted {Describe(done.Accounted)}; correct {Describe(done.Correct)}; stable {Describe(done.Stable)}).");
-        text.AppendLine($"Grammar revision {response.Stamp.GrammarRevision}; tokenizer {response.Stamp.TokenizerId}.");
+        var measured = response.Measured;
+        text.AppendLine(measured.Source == "parse-index"
+            ? $"Measured at grammar revision {measured.GrammarRevision} from the parse index ({(measured.IndexBuilt == true ? "built now" : "loaded")}; " +
+              $"{N(measured.WordsParsed)} word forms, {N(measured.TypesNotParsed)} ledger types not in it)."
+            : $"Stale: {measured.StaleReason?.TrimEnd().TrimEnd('.')}. Every state below is the ledger's, not measured.");
+        text.AppendLine($"Ledger pinned at grammar revision {response.Stamp.GrammarRevision}; tokenizer {response.Stamp.TokenizerId}.");
         text.AppendLine();
         text.AppendLine("State           current types   stale types   current tokens   stale tokens");
         foreach (var (name, split) in States(response.ByState))

@@ -44,14 +44,16 @@ internal static class LedgerCoverage
     {
         var joined = LedgerJoiner.Join(inputs.Ledger, inputs.Sidecar, inputs.Frequency, inputs.DeclaredFrequencySha256);
         var (join, storeSummary) = StoreDispositionOverlay.Apply(joined, inputs.StoreDispositions, inputs.Sidecar.GrammarRevision);
+        // Checks carry the live grammar's revision, not the ledger's pin.
+        var measuredRevision = inputs.MeasuredRevision ?? inputs.Sidecar.GrammarRevision;
         foreach (var supplied in inputs.Checks?.Values ?? [])
             if (supplied is { Completeness: CheckCompleteness.Complete, Comparable: true, ProducedReadings: null })
                 throw new LedgerRefusalException(LedgerRefusalCode.CheckMalformed,
                     "A complete comparable check must carry an explicit produced Reading set.");
         foreach (var supplied in inputs.Checks?.Values ?? [])
-            if (supplied is { Comparable: true } && !LedgerPins.Same(supplied.GrammarPin, inputs.Sidecar.GrammarRevision))
+            if (supplied is { Comparable: true } && !LedgerPins.Same(supplied.GrammarPin, measuredRevision))
                 throw new LedgerRefusalException(LedgerRefusalCode.CheckPinMismatch,
-                    "A comparable check was not made at the report's grammar pin.");
+                    "A comparable check was not made at the grammar revision the report measured.");
         var rows = new List<CoverageRow>(join.Types.Count);
         var byState = Enum.GetValues<ReportState>().ToDictionary(state => state, _ => default(CurrentStale));
         var dispositions = new SortedDictionary<string, CurrentStale>(StringComparer.Ordinal);
@@ -110,7 +112,7 @@ internal sealed record LedgerCoverageInputs(
     LedgerFile Ledger, LedgerSidecar Sidecar, PinnedFrequencyList Frequency,
     IReadOnlyDictionary<string, TypeCheck>? Checks = null, string? DeclaredFrequencySha256 = null,
     string? AuditSampleDirectory = null, string? ProtectedSetPath = null,
-    IReadOnlyDictionary<string, StoreDisposition>? StoreDispositions = null);
+    IReadOnlyDictionary<string, StoreDisposition>? StoreDispositions = null, string? MeasuredRevision = null);
 
 internal static class LedgerPins
 {

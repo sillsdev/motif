@@ -2,20 +2,17 @@ namespace SIL.Motif.Worker.Corpus.Ledger;
 
 internal enum CheckCompleteness { Unmeasured, Partial, Complete }
 
-/// <summary>Why a check cannot be compared with the report: it was made at another grammar pin.</summary>
-internal enum CheckIncomparable { None, RevisionIncompatible }
-
 /// <summary>
 /// A saved check of one type against the report pin. <see cref="ProducedReadings"/> holds canonical
 /// Reading projections when the producer established Reading identity; an explicit empty set proves zero
 /// Readings. Null means identity was not established, which a complete comparable check may not claim.
-/// A comparable check carries the grammar pin it was made at in <see cref="GrammarPin"/>. A check that is not
-/// comparable says why in <see cref="Incomparable"/>.
+/// A comparable check carries the grammar revision it was made at in <see cref="GrammarPin"/>. A check that is not
+/// comparable says why in <see cref="Incomparable"/>. <see cref="Stopped"/> marks a parse that found no analysis before
+/// its work limit or timeout, so it proves neither a parse nor a miss.
 /// </summary>
 internal sealed record TypeCheck(
     CheckCompleteness Completeness, bool Comparable, bool ProvedPresent, bool AllProducedWrong = false,
-    IReadOnlyCollection<string>? ProducedReadings = null, string? GrammarPin = null,
-    CheckIncomparable Incomparable = CheckIncomparable.None)
+    IReadOnlyCollection<string>? ProducedReadings = null, string? GrammarPin = null, bool Stopped = false)
 {
     public static TypeCheck Unmeasured { get; } = new(CheckCompleteness.Unmeasured, false, false);
 }
@@ -24,7 +21,7 @@ internal enum ReportState { Expected, Unverified, Disposition, Open, Lost }
 
 internal enum StateFreshness { Current, Stale, Unavailable }
 
-internal enum OpenKind { None, NoAnalysis, WrongOnly, Carried, Lost, UnsupportedDisposition }
+internal enum OpenKind { None, NoAnalysis, WrongOnly, Carried, Lost, UnsupportedDisposition, ParseStopped }
 
 internal sealed record CoverageDecision(
     ReportState? State, StateFreshness Freshness, int Rule, OpenKind Open, string? Mechanism, string? DispositionKind,
@@ -73,8 +70,7 @@ internal static class CoverageStateRule
         if (type.DuplicateRows.Count > 0) reasons.Add("duplicate-normalized-key");
         if (type.RevisionIncompatible) reasons.Add("incompatible-revision");
         if (type.ConflictingTokens is not null) reasons.Add("conflicting-weight");
-        if (check.Completeness != CheckCompleteness.Unmeasured && !check.Comparable) reasons.Add(check.Incomparable == CheckIncomparable.RevisionIncompatible
-            ? "check-revision-incompatible" : "incompatible-check");
+        if (check.Completeness != CheckCompleteness.Unmeasured && !check.Comparable) reasons.Add("incompatible-check");
         if (check.Completeness == CheckCompleteness.Unmeasured) reasons.Add("check-unmeasured");
 
         var protectedReadings = row?.ExpectedReadings.Select(item => item.Canonical).Distinct(StringComparer.Ordinal).ToArray() ?? [];
@@ -96,7 +92,11 @@ internal static class CoverageStateRule
         if (missing.Length > 0) return Make(1, ReportState.Lost, StateFreshness.Current, OpenKind.Lost, lost: missing);
         var recovered = identity && protectedReadings.Length > 0;
         if (row is { State: LedgerState.Lost } && protectedReadings.Length > 0 && !recovered)
-            return Make(2, ReportState.Lost, StateFreshness.Stale, OpenKind.Lost);
+        {
+            // A Lost word that parses again names no Reading set, so it is unverified, not recovered.
+            if (present) return Make(2, ReportState.Unverified, StateFreshness.Current);
+            return Make(2, ReportState.Lost, usable && check.Stopped ? StateFreshness.Current : StateFreshness.Stale, OpenKind.Lost);
+        }
         // A store disposition is a linguist's decision, so it is current with no check.
         if (type.FromStore && dispositionKind is not null)
         {
@@ -111,6 +111,14 @@ internal static class CoverageStateRule
         if (complete) return Make(7, ReportState.Open, StateFreshness.Current, OpenKind.NoAnalysis);
 
         if (row is null) return Make(8, null, StateFreshness.Unavailable);
+        if (check.Comparable && check.Stopped)
+        {
+            reasons.Add("parse-stopped");
+            // The search ended at its limit with no analysis: a ledger disposition still stands, anything else is Open.
+            return dispositionKind is not null
+                ? Make(8, ReportState.Disposition, StateFreshness.Current, kind: dispositionKind)
+                : Make(8, ReportState.Open, StateFreshness.Current, OpenKind.ParseStopped);
+        }
         if (row.State == LedgerState.Disposition && dispositionKind is null)
         {
             reasons.Add("unsupported-disposition");

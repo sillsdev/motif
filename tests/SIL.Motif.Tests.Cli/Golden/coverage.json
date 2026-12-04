@@ -6,6 +6,12 @@
     "frequencySha256": "238c432033f4d9bd341318ea24cddf09cd7cda2c7fde44f2f725daf8ba8ab86e",
     "tokenizerId": "t@1"
   },
+  "measured": {
+    "source": "none",
+    "staleReason": "This project has no Baseline yet, so its Sources cannot be read. Run: motif baseline capture --project \u003Cfwdata\u003E",
+    "wordsParsed": 0,
+    "typesNotParsed": 0
+  },
   "done": {
     "verdict": "unmeasured",
     "accounted": {

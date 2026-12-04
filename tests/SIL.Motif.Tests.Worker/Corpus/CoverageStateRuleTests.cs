@@ -76,18 +76,39 @@ public sealed class CoverageStateRuleTests
     }
 
     [Fact]
-    public void AnUnmeasuredRecheckOfALostTypeKeepsLostStaleWithItsSingleOpenCount()
+    public void ALostTypeThatParsesAgainWithNoReadingSetIsUnverifiedNotCarriedStale()
     {
-        var unmeasuredCheck = new TypeCheck(CheckCompleteness.Partial, true, true, false, null, Revision);
+        var parses = new TypeCheck(CheckCompleteness.Partial, true, true, false, null, Revision);
 
-        var decision = Decide(Row("w", 4, "Lost", A, "missing-reading"), 4, unmeasuredCheck, out var report);
+        var decision = Decide(Row("w", 4, "Lost", A, "missing-reading"), 4, parses, out var report);
 
-        Assert.Equal((ReportState.Lost, StateFreshness.Stale, 2), (decision.State, decision.Freshness, decision.Rule));
+        Assert.Equal((ReportState.Unverified, StateFreshness.Current, 2), (decision.State, decision.Freshness, decision.Rule));
         Assert.True(decision.PresenceProved);
-        Assert.Equal(new Tally(1, 4), report.OpenByMechanism["missing-reading"].Stale);
-        Assert.Equal(new Tally(1, 4), report.Lost.Stale);
-        Assert.Equal(new Tally(1, 4), report.RecurringOpenStale);
-        Assert.Equal(default, report.RecurringOpenCurrent);
+        Assert.Equal(default, report.Lost.Stale);
+        Assert.Equal(default, report.RecurringOpenStale);
+    }
+
+    [Fact]
+    public void ALostTypeWhoseSearchStoppedWithNoAnalysisStaysLostAndCurrent()
+    {
+        var stopped = new TypeCheck(CheckCompleteness.Partial, true, false, false, null, Revision, true);
+
+        var decision = Decide(Row("w", 4, "Lost", A, "missing-reading"), 4, stopped);
+
+        Assert.Equal((ReportState.Lost, StateFreshness.Current), (decision.State, decision.Freshness));
+    }
+
+    [Fact]
+    public void ASearchThatStoppedWithNoAnalysisIsOpenAndCurrentUnlessADispositionStands()
+    {
+        var stopped = new TypeCheck(CheckCompleteness.Partial, true, false, false, null, Revision, true);
+
+        var open = Decide(Row("w", 4, "Unverified"), 4, stopped);
+        var disposed = Decide(Row("w", 4, "Disposition", cls: "name", evidence: "a place"), 4, stopped);
+
+        Assert.Equal((ReportState.Open, StateFreshness.Current, OpenKind.ParseStopped), (open.State, open.Freshness, open.Open));
+        Assert.Contains("parse-stopped", open.Reasons);
+        Assert.Equal((ReportState.Disposition, StateFreshness.Current, "name"), (disposed.State, disposed.Freshness, disposed.DispositionKind));
     }
 
     [Fact]

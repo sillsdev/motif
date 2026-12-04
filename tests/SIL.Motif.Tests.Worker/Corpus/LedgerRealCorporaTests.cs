@@ -68,7 +68,6 @@ public sealed class LedgerRealCorporaTests(ITestOutputHelper output)
             var project = new SIL.Motif.Contract.Projects.ProjectLocator(registered, Path.GetFileNameWithoutExtension(registered));
             using var database = SIL.Motif.Host.Store.MotifDatabase.OpenOwned(storePath, project,
                 SIL.Motif.Host.Store.MotifSchema.CurrentSchema, new Version(1, 0));
-            checks = TypeCheckProducer.FromStore(new SIL.Motif.Worker.Store.AssessmentRepository(database), sidecar.GrammarRevision);
             storeDispositions = StoreDispositionReader.Read(new SIL.Motif.Worker.Store.WordTypeDispositionRepository(database));
         }
         var withoutStore = LedgerCoverage.Build(new(ledger, sidecar, frequency, checks, declaredFrequency));

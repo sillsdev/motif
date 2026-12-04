@@ -592,6 +592,9 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
 /// project's texts, nor the file's name or place), the corpus's word types, the parser build and the batch options that shape an answer.
 /// An entry is shared by every project copy with the same grammar, so there is one tier, held under a size cap and evicted by last use.
 /// </summary>
+/// <summary>An index with how it was got, and the digest of the grammar it answers for.</summary>
+internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double Seconds, string GrammarDigest);
+
 internal static class RealizesParseIndexCache
 {
     /// <summary>Where the indexes are kept.</summary>
@@ -751,16 +754,24 @@ internal static class RealizesParseIndexCache
     public static (RealizesParseIndex Index, bool Built, double Seconds) GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
         IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null)
     {
+        var result = GetOrBuildAt(root, grammarPath, words, builder, notice, cancellationToken, project, waiting);
+        return (result.Index, result.Built, result.Seconds);
+    }
+
+    /// <summary>The same as <see cref="GetOrBuild"/>, and the digest of the grammar the index answers for, which names the revision a caller measured at.</summary>
+    public static ParseIndexAt GetOrBuildAt(string root, string grammarPath, IReadOnlyList<string> words,
+        IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null)
+    {
         var clock = Stopwatch.StartNew();
         var rateFile = Path.Combine(root, BuildRateFile);
         using var grammar = builder.Prepare(grammarPath, cancellationToken);
         var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
-        if (TryRead(path, notice) is { } hit) return (hit, false, Math.Round(clock.Elapsed.TotalSeconds, 1));
+        if (TryRead(path, notice) is { } hit) return new(hit, false, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
         if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
         Directory.CreateDirectory(root);
         using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
         // The process that held the lock may have written the index while this one waited.
-        if (buildLock is not null && TryRead(path, notice) is { } built) return (built, false, Math.Round(clock.Elapsed.TotalSeconds, 1));
+        if (buildLock is not null && TryRead(path, notice) is { } built) return new(built, false, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
         notice($"building parse index for {words.Count} word types (one-off per grammar content, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
         var buildClock = Stopwatch.StartNew();
         // Only the holder has a PanGloss child, bound to the holder's process; a waiter has none and kills nothing.
@@ -772,13 +783,13 @@ internal static class RealizesParseIndexCache
             if (IsTransient(index))
             {
                 notice("not keeping this parse index: some words timed out or got no answer, which can pass on a quieter machine; the next query parses again");
-                return (index, true, Math.Round(clock.Elapsed.TotalSeconds, 1));
+                return new(index, true, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
             }
             var temporary = path + "." + Environment.ProcessId + ".tmp";
             using (var stream = File.Create(temporary)) index.Write(stream);
             File.Move(temporary, path, true);
             Prune(root, path);
-            return (index, true, Math.Round(clock.Elapsed.TotalSeconds, 1));
+            return new(index, true, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
         }
         finally
         {
