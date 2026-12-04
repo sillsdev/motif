@@ -9,7 +9,7 @@ namespace SIL.Motif.Runner.Composers;
 
 /// <summary>
 /// Warns, before a writing system becomes the vernacular default, how many grammar objects have no form in it. The
-/// parser reads only the default writing system, so a lexeme form, allomorph, phoneme code or wordform with no form
+/// parser reads only the default writing system, so a lexeme form, allomorph or wordform with no form
 /// there is invisible to it, and an environment written in another script cannot be segmented by the new phoneme
 /// codes; the next parse then stops at the compile report.
 /// </summary>
@@ -34,25 +34,28 @@ public static class SetDefaultVernacularWarning
             if (!LacksForm(form.Form, ws)) continue;
             if (form.OwningFlid == LexEntryTags.kflidLexemeForm) lexemeForms++; else allomorphs++;
         }
-        var codes = cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
-            .SelectMany(phoneme => phoneme.CodesOS).ToArray() ?? [];
-        var phonemeCodes = codes.Count(code => LacksForm(code.Representation, ws));
-        var environments = current is null ? 0 : UnconvertedEnvironments(cache, current.Handle, ws);
+        var environmentIds = current is null ? [] : UnconvertedEnvironments(cache, current.Handle, ws);
+        var environments = environmentIds.Count;
         var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
             .Count(word => LacksForm(word.Form, ws));
 
         var counts = new (int Count, string Label)[]
         {
-            (phonemeCodes, "phoneme codes"), (lexemeForms, "lexeme forms"), (allomorphs, "allomorphs"), (wordforms, "wordforms"),
+            (lexemeForms, "lexeme forms"), (allomorphs, "allomorphs"), (wordforms, "wordforms"),
         }.Where(entry => entry.Count > 0).ToArray();
-        if (counts.Length == 0 && environments == 0) return [];
+        SetDefaultVernacularPreflight.Offenders(cache, tag, out var envOnly);
+        if (counts.Length == 0 && environments == 0 && envOnly.Count == 0) return [];
         var parts = new List<string>();
         if (counts.Length > 0)
             parts.Add($"{string.Join(", ", counts.Select(entry => $"{entry.Count} {entry.Label}"))} have no {tag} form");
         if (environments > 0)
-            parts.Add($"about {environments} environments still hold old codes or text the {tag} phoneme codes cannot segment");
+            parts.Add($"about {environments} environments still hold old codes or text the {tag} phoneme codes cannot segment " +
+                $"(first ids: {string.Join(", ", environmentIds.Take(10))}); compose-rewrite-environments rewrites or refuses each one it can read, " +
+                "and an environment it leaves in the old script stops the parser, so run it and read its reply before Apply");
+        parts.AddRange(envOnly);
         return [new(Kind, tag, $"{string.Join("; ", parts)}. The parser will read {tag} and fail on them. Order in one Draft: forms transduce, " +
-            "then compose-edit-phoneme for any phoneme code the converter got wrong, then compose-set-default-vernacular, and last compose-rewrite-environments.")];
+            "then compose-edit-phoneme or compose-merge-phoneme for any phoneme code the converter got wrong or shares, then compose-set-default-vernacular, " +
+            "then compose-rewrite-environments, and last compose-retire-phoneme for a phoneme with no code.")];
     }
 
     // A form that has text in another writing system but none in this one.
@@ -62,11 +65,11 @@ public static class SetDefaultVernacularWarning
             !string.IsNullOrEmpty(field.GetStringFromIndex(index, out _).Text));
 
     // Environments the rewrite would still change or refuse, segmented as PhonemeEnvironmentSegmenter does.
-    private static int UnconvertedEnvironments(LcmCache cache, int oldWs, int newWs)
+    private static IReadOnlyList<string> UnconvertedEnvironments(LcmCache cache, int oldWs, int newWs)
     {
-        if (cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS.Count is not > 0) return 0;
+        if (cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS.Count is not > 0) return [];
         var index = PhonemeEnvironmentSegmenter.Index(cache, oldWs, newWs);
-        var count = 0;
+        var ids = new List<string>();
         foreach (var environment in cache.ServiceLocator.GetInstance<IPhEnvironmentRepository>().AllInstances())
         {
             var text = environment.StringRepresentation?.Text;
@@ -74,8 +77,8 @@ public static class SetDefaultVernacularWarning
             var segmented = PhonemeEnvironmentSegmenter.Segment(cache, text, index);
             if (segmented.Error is not null ||
                 segmented.Left.Concat(segmented.Right).Any(piece => piece.Kind == "unmatched" || piece is { Kind: "phoneme", IsOld: true }))
-                count++;
+                ids.Add(SoundSystemAuthoring.Id(environment).Value);
         }
-        return count;
+        return ids;
     }
 }

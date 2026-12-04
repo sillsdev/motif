@@ -24,28 +24,102 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
     private static ComposeStepRequest Step(string verb, object intent, string label) =>
         new(verb, JsonSerializer.SerializeToElement(intent), label, null);
 
-    [Fact]
-    public void SwitchingToAWritingSystemWithNoFormsCountsWhatTheParserWillNotSee()
+    private static ComposeStepRequest Author(string name, params string[] codes) =>
+        Step("compose-author-phoneme", new { name, representations = codes }, name);
+
+    private static ComposeStepRequest AddLatin() =>
+        Step("compose-add-vernacular-writing-system", new { ws = "ta-Latn", name = "Tamil (phonemic)" }, "add");
+
+    private static ComposeStepRequest SetDefault() => Step("compose-set-default-vernacular", new { ws = "ta-Latn" }, "default");
+
+    private static string NewDraft(PristineProjectFixture pristine, string name)
     {
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "warn", "Warn")).Succeeded);
-        var composed = ProposalCommands.Compose(new(path, Version, "warn",
-        [
-            Step("compose-author-phoneme", new { name = "k", representations = new[] { "k" } }, "k"),
-            Step("compose-add-vernacular-writing-system", new { ws = "ta-Latn", name = "Tamil (phonemic)" }, "add"),
-            Step("compose-set-default-vernacular", new { ws = "ta-Latn" }, "default"),
-        ], null));
-        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        Assert.True(ProposalCommands.New(new(path, Version, name, name)).Succeeded);
+        return path;
+    }
 
-        var warning = Assert.Single(composed.Value!.Intents[^1].RelatedObjects ?? []);
+    [Fact]
+    public void ASwitchRefusesAPhonemeWithNoCodeInTheNewDefaultAndNamesTheFix()
+    {
+        var path = NewDraft(pristine, "nocode");
 
-        Assert.Equal(SetDefaultVernacularWarning.Kind, warning.Kind);
-        Assert.Contains("1 phoneme codes", warning.Name, StringComparison.Ordinal);
-        Assert.Contains("have no ta-Latn form", warning.Name, StringComparison.Ordinal);
-        Assert.Contains("forms transduce", warning.Name, StringComparison.Ordinal);
-        Assert.Empty(composed.Value.Intents[1].RelatedObjects ?? []);
+        var composed = ProposalCommands.Compose(new(path, Version, "nocode", [Author("k", "k"), AddLatin(), SetDefault()], null));
+
+        Assert.False(composed.Succeeded);
+        var message = composed.Refusal!.Message;
+        Assert.Contains(SetDefaultVernacularPreflight.NoCode, message, StringComparison.Ordinal);
+        Assert.Contains("phoneme", message, StringComparison.Ordinal);
+        Assert.Contains("(k)", message, StringComparison.Ordinal);
+        Assert.Contains("compose-retire-phoneme", message, StringComparison.Ordinal);
+    }
+
+    private static IPhPhoneme AddPhoneme(LcmCache cache, IPhPhonemeSet set, string name, int ws, params string[] latin)
+    {
+        var phoneme = cache.ServiceLocator.GetInstance<IPhPhonemeFactory>().Create();
+        set.PhonemesOC.Add(phoneme);
+        phoneme.Name.set_String(cache.DefaultAnalWs, name);
+        foreach (var text in latin)
+        {
+            var code = cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create();
+            phoneme.CodesOS.Add(code);
+            code.Representation.set_String(ws, text);
+        }
+        return phoneme;
+    }
+
+    [Fact]
+    public void ASwitchRefusesTwoPhonemesWhoseNewCodesCollideAfterNfdAndListsBothWithTheMergeVerb()
+    {
+        using var cache = pristine.NewScratch();
+        AddTamilLatin(cache);
+        var latin = cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var data = cache.LangProject.PhonologicalDataOA;
+            var set = data.PhonemeSetsOS.FirstOrDefault() ?? AddPhonemeSet(cache, data);
+            AddPhoneme(cache, set, "sign", latin, "\u0101");
+            AddPhoneme(cache, set, "vowel", latin, "a\u0304");
+            AddPhoneme(cache, set, "other", latin, "k");
+        });
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => SetDefaultVernacularPreflight.Require(cache, "ta-Latn"));
+
+        Assert.Contains(SetDefaultVernacularPreflight.Collision, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("(sign)", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("(vowel)", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("(other)", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("compose-merge-phoneme", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APhonemeWithNoNewCodeThatOnlyAnEnvironmentStringUsesIsAllowedAndWarnedAbout()
+    {
+        using var cache = pristine.NewScratch();
+        AddTamilLatin(cache);
+        var old = cache.DefaultVernWs;
+        var latin = cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var data = cache.LangProject.PhonologicalDataOA;
+            var set = data.PhonemeSetsOS.FirstOrDefault() ?? AddPhonemeSet(cache, data);
+            AddPhoneme(cache, set, "k", latin, "k");
+            var pulli = AddPhoneme(cache, set, "pulli", latin);
+            pulli.CodesOS.Add(cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create());
+            pulli.CodesOS[0].Representation.set_String(old, "\u0bcd");
+            var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            data.EnvironmentsOS.Add(environment);
+            environment.StringRepresentation = TsStringUtils.MakeString("/ \u0bcd_", old);
+        });
+
+        SetDefaultVernacularPreflight.Require(cache, "ta-Latn");
+        var warning = Assert.Single(SetDefaultVernacularWarning.Read(cache, "ta-Latn"));
+
+        Assert.Contains("pulli", warning.Name, StringComparison.Ordinal);
+        Assert.Contains("compose-retire-phoneme", warning.Name, StringComparison.Ordinal);
+        Assert.Contains("compose-retire-phoneme refuses while 1 users remain: 1 environment (", warning.Name, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -61,7 +135,7 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
     {
         var warnings = SetDefaultVernacularWarning.Read(cache, tag);
         if (warnings.Count == 0) return new Dictionary<string, int>();
-        return Regex.Matches(warnings[0].Name, @"(\d+) (phoneme codes|environments|lexeme forms|allomorphs|wordforms)")
+        return Regex.Matches(warnings[0].Name, @"(\d+) (environments|lexeme forms|allomorphs|wordforms)")
             .ToDictionary(match => match.Groups[2].Value, match => int.Parse(match.Groups[1].Value));
     }
 
@@ -119,7 +193,6 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
         Assert.Equal(Count(before, "lexeme forms") + 1, Count(counts, "lexeme forms"));
         Assert.Equal(Count(before, "allomorphs") + 1, Count(counts, "allomorphs"));
         Assert.Equal(Count(before, "wordforms") + 1, Count(counts, "wordforms"));
-        Assert.Equal(Count(before, "phoneme codes") + 1, Count(counts, "phoneme codes"));
         Assert.Equal(Count(before, "environments") + 2, Count(counts, "environments"));
 
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -134,7 +207,6 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
         Assert.Equal(Count(before, "lexeme forms"), Count(after, "lexeme forms"));
         Assert.Equal(Count(before, "allomorphs"), Count(after, "allomorphs"));
         Assert.Equal(Count(before, "wordforms"), Count(after, "wordforms"));
-        Assert.Equal(Count(before, "phoneme codes"), Count(after, "phoneme codes"));
         // The Latin environment is now spelled with a code letter; the script one still is not.
         Assert.Equal(Count(before, "environments") + 1, Count(after, "environments"));
     }
@@ -170,8 +242,7 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
 
         var counts = Counts(cache, "ta-Latn");
 
-        Assert.Equal(0, Count(counts, "lexeme forms") + Count(counts, "allomorphs") + Count(counts, "wordforms") +
-            Count(counts, "phoneme codes"));
+        Assert.Equal(0, Count(counts, "lexeme forms") + Count(counts, "allomorphs") + Count(counts, "wordforms"));
         Assert.True(environments >= 0);
     }
 }
