@@ -110,6 +110,28 @@ public sealed class AssessCountsAndPagingTests
     }
 
     [Fact]
+    public void TheFullJsonEqualsASerialBuildNodeForNodeIncludingWorkShares()
+    {
+        var response = Big(1500);
+        response = response with
+        {
+            Words = response.Words.Select((word, index) => word with
+            {
+                ParserWork = 10 + index % 7, BaselineWorkUnits = 5 + index % 11,
+            }).ToArray(),
+        };
+
+        var parallel = AssessSummary.Full(response, degree: 8)["words"]!.AsArray();
+        var serial = AssessSummary.Full(response, degree: 1)["words"]!.AsArray();
+
+        Assert.Equal(response.Words.Select(word => word.Word),
+            parallel.Select(node => node!["word"]!.GetValue<string>()));
+        Assert.NotNull(parallel[3]!["workSharePercent"]);
+        Assert.NotNull(parallel[3]!["workSharePointsDelta"]);
+        Assert.Equal(serial.Select(node => node!.ToJsonString()), parallel.Select(node => node!.ToJsonString()));
+    }
+
+    [Fact]
     public void AConcisePageStaysSmallForAThousandWords()
     {
         var page = AssessSummary.Page(Big(1000), offset: 0, limit: 25, detailed: false);

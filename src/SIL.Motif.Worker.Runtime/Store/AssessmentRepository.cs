@@ -598,12 +598,15 @@ public sealed class AssessmentRepository : IAssessmentRepository
     private static PreparedAssessment Prepare(NewAssessmentRecord assessment)
     {
         var rows = (assessment.Material as AssessmentRecordMaterial.Words)?.Rows ?? [];
-        var words = new List<object?[]>(rows.Count);
-        var analyses = new List<(int, object?[])>();
-        for (var wordIndex = 0; wordIndex < rows.Count; wordIndex++)
+        var wordRows = new object?[rows.Count][];
+        var wordAnalyses = new (int, object?[])[rows.Count][];
+        // Serializing and compressing each word is independent, so the rows are built in parallel and kept in order.
+        try
+        {
+        Parallel.For(0, rows.Count, new ParallelOptions { MaxDegreeOfParallelism = PrepareParallelism }, wordIndex =>
         {
             var word = rows[wordIndex];
-            words.Add(
+            wordRows[wordIndex] =
             [
                 null, assessment.AssessmentId, wordIndex, word.Word, word.Outcome, word.ElapsedMs, word.ElapsedNs,
                 word.RawSignature,
@@ -617,17 +620,26 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 word.AnalysisComparison is null ? null
                     : Compress(JsonSerializer.Serialize(word.AnalysisComparison, ParseMorphEvidence.JsonOptions)),
                 word.ParserWork, word.LowercaseOf,
-            ]);
-            for (var analysisIndex = 0; analysisIndex < word.Analyses.Count; analysisIndex++)
+            ];
+            var own = new (int, object?[])[word.Analyses.Count];
+            for (var analysisIndex = 0; analysisIndex < own.Length; analysisIndex++)
             {
                 var analysis = word.Analyses[analysisIndex];
-                analyses.Add((wordIndex,
+                own[analysisIndex] = (wordIndex,
                 [
                     null, analysisIndex, analysis.CategoryGuid, JsonSerializer.Serialize(analysis.MorphemeGuids),
                     analysis.RootIndex, analysis.IdentityDigest,
-                ]));
+                ]);
             }
+            wordAnalyses[wordIndex] = own;
+        });
         }
+        catch (AggregateException failure) when (failure.InnerExceptions.Count > 0)
+        {
+            ExceptionDispatchInfo.Capture(failure.InnerExceptions[0]).Throw();
+        }
+        var words = new List<object?[]>(wordRows);
+        var analyses = wordAnalyses.SelectMany(own => own).ToList();
         var wordsMaterial = assessment.Material as AssessmentRecordMaterial.Words;
         object?[][] timings = wordsMaterial is null ||
             (wordsMaterial.ObjectTimings.Count == 0 && wordsMaterial.TimingEvidence is null)
@@ -1204,34 +1216,57 @@ public sealed class AssessmentRepository : IAssessmentRepository
             prepared.Analyses.Select(analysis => analysis.Values).ToArray());
     }
 
+    private static readonly int PrepareParallelism = Math.Clamp(Environment.ProcessorCount, 1, 8);
+
     // Many rows per statement keep the write lock to a few statements per hundred words.
     private const int RowsPerStatement = 100;
 
     private static void InsertRows(SqliteConnection connection, SqliteTransaction transaction, string table,
         IReadOnlyList<string> columns, IReadOnlyList<object?[]> rows, string suffix = "")
     {
-        for (var start = 0; start < rows.Count; start += RowsPerStatement)
+        // The full-batch statement is compiled once and re-run; a shorter remainder gets its own statement.
+        var fullBatches = rows.Count / RowsPerStatement;
+        var remainder = rows.Count % RowsPerStatement;
+        if (fullBatches > 0)
         {
-            var count = Math.Min(RowsPerStatement, rows.Count - start);
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            var sql = new StringBuilder("INSERT INTO ").Append(table).Append(" (")
-                .AppendJoin(", ", columns).Append(") VALUES ");
-            for (var row = 0; row < count; row++)
-            {
-                sql.Append(row == 0 ? "(" : ", (");
-                for (var column = 0; column < columns.Count; column++)
-                {
-                    var name = "$p" + row.ToString(CultureInfo.InvariantCulture) + "_" +
-                        column.ToString(CultureInfo.InvariantCulture);
-                    sql.Append(column == 0 ? name : ", " + name);
-                    command.Parameters.AddWithValue(name, rows[start + row][column] ?? DBNull.Value);
-                }
-                sql.Append(')');
-            }
-            command.CommandText = sql.Append(suffix).Append(';').ToString();
-            command.ExecuteNonQuery();
+            using var command = BatchCommand(connection, transaction, table, columns, RowsPerStatement, suffix);
+            for (var batch = 0; batch < fullBatches; batch++) RunBatch(command, columns.Count, rows, batch * RowsPerStatement, RowsPerStatement);
         }
+        if (remainder > 0)
+        {
+            using var command = BatchCommand(connection, transaction, table, columns, remainder, suffix);
+            RunBatch(command, columns.Count, rows, fullBatches * RowsPerStatement, remainder);
+        }
+    }
+
+    private static SqliteCommand BatchCommand(SqliteConnection connection, SqliteTransaction transaction, string table,
+        IReadOnlyList<string> columns, int count, string suffix)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        var sql = new StringBuilder("INSERT INTO ").Append(table).Append(" (").AppendJoin(", ", columns).Append(") VALUES ");
+        for (var row = 0; row < count; row++)
+        {
+            sql.Append(row == 0 ? "(" : ", (");
+            for (var column = 0; column < columns.Count; column++)
+            {
+                var name = "$p" + (row * columns.Count + column).ToString(CultureInfo.InvariantCulture);
+                sql.Append(column == 0 ? name : ", " + name);
+                command.Parameters.Add(command.CreateParameter()).ParameterName = name;
+            }
+            sql.Append(')');
+        }
+        command.CommandText = sql.Append(suffix).Append(';').ToString();
+        command.Prepare();
+        return command;
+    }
+
+    private static void RunBatch(SqliteCommand command, int columnCount, IReadOnlyList<object?[]> rows, int start, int count)
+    {
+        for (var row = 0; row < count; row++)
+            for (var column = 0; column < columnCount; column++)
+                command.Parameters[row * columnCount + column].Value = rows[start + row][column] ?? DBNull.Value;
+        command.ExecuteNonQuery();
     }
 
     private sealed record StoredTimings(IReadOnlyList<AssessmentObjectTiming> Rows, AssessmentTimingEvidence? Evidence);
