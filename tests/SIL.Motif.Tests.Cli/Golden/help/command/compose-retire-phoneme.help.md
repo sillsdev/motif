@@ -1,4 +1,4 @@
-# Remove a phoneme
+# Remove a phoneme nothing uses
 
 Use this command to delete a phoneme that no environment, natural class, rule or affix process uses, such as a Tamil pulli once its environments are rewritten or dropped. A phoneme something uses is not removed by default and nothing is rewritten on the way: the command refuses and lists every user. Add `dropReferences` to stage the removal of the phoneme from every user first (below), or use `compose-merge-phoneme` to fold a used phoneme into another instead.
 

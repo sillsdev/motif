@@ -1773,11 +1773,12 @@
   },
   "compose-retire-phoneme": {
     "title": "Remove a phoneme nothing uses",
-    "description": "Stages the removal of a phoneme and its codes when no environment, natural class, rule or affix process uses it; an environment whose text writes one of its codes counts. Otherwise it refuses and lists every user (kind, id, text). Dry Run and Trial before a person Applies the Proposal.",
+    "description": "Stages the removal of a phoneme and its codes when no environment, natural class, rule or affix process uses it; an environment whose text writes one of its codes counts. Otherwise it refuses and lists every user (kind, id, text), unless dropReferences stages the removal of the phoneme from each user first. Dry Run and Trial before a person Applies the Proposal.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
-      "phoneme": "Id of the phoneme to remove."
+      "phoneme": "Id of the phoneme to remove.",
+      "dropReferences": "Optional true to stage the removal of the phoneme from every natural class, rule and environment that uses it before it is deleted; refused, naming each object, when that would leave a rule side or an environment side empty."
     },
     "goals": [
       "Delete a phoneme the language does not have",

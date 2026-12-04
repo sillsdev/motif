@@ -6589,6 +6589,10 @@
                     "phoneme": {
                       "type": "string",
                       "description": "Id of the phoneme to remove."
+                    },
+                    "dropReferences": {
+                      "type": "boolean",
+                      "description": "Optional true to stage the removal of the phoneme from every natural class, rule and environment that uses it before it is deleted; refused, naming each object, when that would leave a rule side or an environment side empty."
                     }
                   },
                   "additionalProperties": false,
