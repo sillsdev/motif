@@ -26,6 +26,13 @@ public sealed record ProposalOperationView(
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public OperationPlacementView? Placement { get; init; }
 
+    /// <summary>
+    /// True when the operation belongs to an Answer: the <c>analysis/answer/record</c> operation or a FieldWorks write an Answer made.
+    /// Answers stay out of the intent digest, so a reader that hashes a Proposal's grammar operations leaves these out. Omitted when false.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Answer { get; init; }
+
     /// <summary>The composer that made this operation, from the Proposal's composer provenance; null when none recorded it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Composer { get; init; }
@@ -65,6 +72,7 @@ public sealed record ProposalOperationView(
             Placement = operation.Placement is { } placement
                 ? new OperationPlacementView(placement.After?.Value, placement.Before?.Value) : null,
             StorageIdOverride = operation.StorageIdOverride?.Value,
+            Answer = SIL.Motif.Contract.Model.AnswerOperations.IsAnswer(operation),
         };
 }
 
