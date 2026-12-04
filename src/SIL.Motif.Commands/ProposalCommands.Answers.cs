@@ -63,8 +63,8 @@ public static partial class ProposalCommands
     {
         ArgumentNullException.ThrowIfNull(command);
         if (command.Agent != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly || !IsAgentCall ||
-            command.Name is "apply --proposal" or "apply --all-pending") return null;
-        return new Refusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
+            command.Name is "apply --proposal" or "apply --all-pending") return null; // #1223 item 1: owner has yet to decide agent Apply
+        return new Refusal(RefusalCodes.AgentHumanOnly, FailureReason.Refused,
             "'" + command.Name + "' is person-only: an agent (MCP, MOTIF_AUTONOMOUS or --autonomous) never runs it. " +
             "Ask the person to run it without --autonomous.");
     }

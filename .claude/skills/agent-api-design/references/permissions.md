@@ -24,6 +24,6 @@ How the routes are guarded (one check, by effect, in `ProposalCommands.AgentAppr
 - It refuses by operation kind: `addRefEvaluations`, `removeRefEvaluations`, `scripture/source/approveOccurrence`,
   `scripture/source/clearOccurrence`, a `customField/*` write to `MotifApprovals` (name compared without case), and a
   person's `answer/record`. It never matches an item's Description.
-- Every `HumanOnly` verb is also refused to an agent at the CLI, from the catalog (`ProposalCommands.AgentHumanOnlyRefusal`),
+- Every `HumanOnly` verb is also refused to an agent at the CLI, as `agent.human-only`, from the catalog (`ProposalCommands.AgentHumanOnlyRefusal`),
   so a new `HumanOnly` verb needs no extra guard. Apply is the one exception for now; the owner has yet to decide
   whether an agent may apply a person's staged approvals (#1223).

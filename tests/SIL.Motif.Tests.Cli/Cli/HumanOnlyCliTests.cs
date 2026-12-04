@@ -33,14 +33,14 @@ public sealed class HumanOnlyCliTests : IDisposable
 
             var refused = CliInProcess.RunCommandLine(start, line);
 
-            Assert.Contains("compose.approve-person-only", refused.Error + refused.Output);
+            Assert.Contains("agent.human-only", refused.Error + refused.Output);
             Assert.Contains("\"next\"", refused.Error + refused.Output);
         }
 
         var person = CliInProcess.RunCommandLine(
             CliProcess.CreateStartInfo(Path.Combine(_root, "machine"), FakeParser.ExecutablePath, developerCommands: true),
             verb + " --project " + project);
-        Assert.DoesNotContain("compose.approve-person-only", person.Error + person.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("agent.human-only", person.Error + person.Output, StringComparison.Ordinal);
     }
 
     [Fact]

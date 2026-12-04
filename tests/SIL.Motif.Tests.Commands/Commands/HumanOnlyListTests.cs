@@ -47,10 +47,10 @@ public sealed class HumanOnlyListTests
         {
             Assert.Null(ProposalCommands.AgentHumanOnlyRefusal(command));
             using (CallerIdentity.EnterAutonomousCli())
-                Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.ComposeApprovePersonOnly,
+                Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.AgentHumanOnly,
                     ProposalCommands.AgentHumanOnlyRefusal(command)?.Code);
             using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session"))
-                Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.ComposeApprovePersonOnly,
+                Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.AgentHumanOnly,
                     ProposalCommands.AgentHumanOnlyRefusal(command)?.Code);
         }
         Assert.Contains(humanOnly, command => command.Name == "store restore");
@@ -67,6 +67,6 @@ public sealed class HumanOnlyListTests
     [Fact]
     public void ThePersonOnlyRefusalCarriesANextStepForThePerson()
     {
-        Assert.Equal(NextStep.AskPerson, RefusalCatalog.Specs[RefusalCodes.ComposeApprovePersonOnly].Next?.Command);
+        Assert.Equal(NextStep.AskPerson, RefusalCatalog.Specs[RefusalCodes.AgentHumanOnly].Next?.Command);
     }
 }

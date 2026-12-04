@@ -83,7 +83,7 @@ public sealed class AgentApprovalCliTests : IDisposable
             "--wordform-id", CanonicalId.FromGuid(text.AnalysedWordformId).Value,
             "--stored-analysis-id", CanonicalId.FromGuid(text.ApprovedAnalysisId).Value, "--json");
 
-        if (autonomous) Assert.Contains("compose.approve-person-only", put.Output + put.Error);
+        if (autonomous) Assert.Contains("agent.human-only", put.Output + put.Error);
         else Assert.True(put.ExitCode == 0, put.Output + put.Error);
     }
 }
