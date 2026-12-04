@@ -32,18 +32,15 @@ public sealed record CheckedProposalText(string Text, IReadOnlyList<TextFinding>
 /// <summary>
 /// Checks a Proposal's Rationale or Comment as FieldWorks Markdown (ADR 0006). Unmarked text is the project's default
 /// analysis writing system. Every error the parser reports is a finding unless it is only a spelling note or a code
-/// span, which is plain analysis text (ADR 0006 rule 8), and so are a link to a deleted object and what a CommonMark reader would show differently from FieldWorks: a list that starts
-/// inside a paragraph, or a numbered list FieldWorks would renumber. The text is stored as written; when it is clean,
-/// line endings become LF, trailing whitespace at its end goes and a path link gains its <c>guid=</c>, and only if
+/// span, which is plain analysis text (ADR 0006 rule 8), and so are a link to a deleted object and what a CommonMark reader would show differently from FieldWorks: a numbered list FieldWorks would renumber.
+/// The text is stored as written; when it is clean, a list that starts on the line after a paragraph line gets the
+/// blank line before it that FieldWorks needs to read it as a list (the author's intent is plain), line endings become LF, trailing whitespace at its end goes and a path link gains its <c>guid=</c>, and only if
 /// reading the tidied text gives the same paragraphs.
 /// </summary>
 public static class ProposalTextChecker
 {
     /// <summary>A <c>motif-query</c> or <c>motif-show</c> fence with no closing fence, which would hide all text after it.</summary>
     public const string BlockUnclosed = "motif.block.unclosed";
-
-    /// <summary>A list that starts on the line after a paragraph line, which FieldWorks reads as part of the paragraph.</summary>
-    public const string ListNeedsBlankLine = "motif.list.needs-blank-line";
 
     /// <summary>A numbered list that starts at a number other than 1, which FieldWorks numbers from 1.</summary>
     public const string ListRenumbered = "motif.list.renumbered";
@@ -108,6 +105,17 @@ public static class ProposalTextChecker
         var warnings = blocks.Where(d => d.Kind != GuideBlockDiagnosticKind.UnclosedBlock)
             .Select(d => $"line {d.Line}: {d.Message} The block is kept as written.").ToArray();
         if (findings.Count > 0) return new CheckedProposalText(text, findings) { Warnings = warnings };
+        var spaced = WithBlankLinesBeforeLists(text, parsed);
+        if (spaced != text)
+        {
+            // The blank line is what FieldWorks needs; the new text must read clean, or it is kept as written.
+            var rechecked = Check(spaced, cache, projectName);
+            return new CheckedProposalText(rechecked.IsClean ? rechecked.Text : text, rechecked.Findings)
+            {
+                Warnings = warnings,
+                ProjectUnavailable = rechecked.ProjectUnavailable,
+            };
+        }
         return new CheckedProposalText(Tidied(text, parsed, options), []) { Warnings = warnings };
     }
 
@@ -142,25 +150,38 @@ public static class ProposalTextChecker
         diagnostic.Id == MarkdownDiagnosticIds.UnsupportedMarkup &&
         codeSpans.Any(span => span.Start <= diagnostic.Start && diagnostic.End <= span.End);
 
-    // CommonMark starts a list right after a paragraph line and keeps its first number; FieldWorks does neither.
+    // CommonMark starts a list right after a paragraph line; FieldWorks needs a blank line there.
+    private static string WithBlankLinesBeforeLists(string text, MarkdownParseResult parsed)
+    {
+        var inserts = new List<(int At, string Eol)>();
+        Block? previous = null;
+        foreach (var block in Markdig.Markdown.Parse(parsed.Source))
+        {
+            if (block is ListBlock list && previous is ParagraphBlock paragraph && LastLine(parsed.Source, paragraph) + 1 == list.Line)
+            {
+                var lineStart = parsed.Source.LastIndexOf('\n', Math.Max(list.Span.Start - 1, 0)) + 1;
+                inserts.Add((lineStart, lineStart >= 2 && parsed.Source[lineStart - 2] == '\r' ? "\r\n" : "\n"));
+            }
+            previous = block;
+        }
+        if (inserts.Count == 0 || parsed.Source.Length != text.Length) return text;
+        var spaced = new StringBuilder(text);
+        foreach (var (at, eol) in inserts.OrderByDescending(item => item.At)) spaced.Insert(at, eol);
+        return spaced.ToString();
+    }
+
+    // CommonMark keeps a list's first number; FieldWorks numbers every list from 1.
     private static IEnumerable<MarkdownDiagnostic> Structure(MarkdownParseResult parsed)
     {
-        var document = Markdig.Markdown.Parse(parsed.Source);
-        Block? previous = null;
-        foreach (var block in document)
+        foreach (var block in Markdig.Markdown.Parse(parsed.Source))
         {
             if (block is ListBlock list)
             {
-                if (previous is ParagraphBlock paragraph && LastLine(parsed.Source, paragraph) + 1 == list.Line)
-                    yield return parsed.CreateDiagnostic(ListNeedsBlankLine, MarkdownSeverity.Error,
-                        "This list starts on the line after a paragraph, so FieldWorks reads it as part of the paragraph. " +
-                        "Put a blank line before it.", list.Span.Start, list.Span.Start + 1);
-                else if (list.IsOrdered && list.OrderedStart is { } start && start.TrimStart('0') != "1")
+                if (list.IsOrdered && list.OrderedStart is { } start && start.TrimStart('0') != "1")
                     yield return parsed.CreateDiagnostic(ListRenumbered, MarkdownSeverity.Error,
                         $"This numbered list starts at {start}, and FieldWorks numbers every list from 1. Start it at 1, " +
                         "or write the numbers as text.", list.Span.Start, list.Span.Start + start.Length);
             }
-            previous = block;
         }
     }
 

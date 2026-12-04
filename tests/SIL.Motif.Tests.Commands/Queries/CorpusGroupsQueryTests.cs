@@ -264,7 +264,7 @@ public sealed class CorpusGroupsQueryTests : IDisposable
     [Fact]
     public void AWordTheParseHasNoEntryForGroupsAsFailedLikeTheReportCountsIt()
     {
-        var corpus = CorpusWordList.ParseTsv("kaon\t3\tparsed\nbaha\t1\n");
+        var corpus = CorpusWordList.ParseTsv("form\tcount\tstate\nkaon\t3\tparsed\nbaha\t1\n");
         var rows = CorpusFormsQuery.Run(corpus, null, null);
         var groups = CorpusFormsQuery.Group(corpus, rows, ["parse.state"], new NoIndex());
         Assert.Equal("failed", Assert.Single(groups.Groups).Key);

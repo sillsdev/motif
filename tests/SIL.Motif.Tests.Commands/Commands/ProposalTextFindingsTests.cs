@@ -340,8 +340,36 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
     }
 
     [Theory]
-    [InlineData("**Evidence:**\n- a\n- b", ProposalTextChecker.ListNeedsBlankLine, 2)]
-    [InlineData("Intro\n1. a\n2. b", ProposalTextChecker.ListNeedsBlankLine, 2)]
+    [InlineData("**Evidence:**\n- a\n- b", "**Evidence:**\n\n- a\n- b")]
+    [InlineData("Intro\n1. a\n2. b", "Intro\n\n1. a\n2. b")]
+    [InlineData("Intro\r\n- a\r\n- b", "Intro\n\n- a\n- b")]
+    public void AListStartingOnTheLineAfterAParagraphGetsItsBlankLineAndIsClean(string text, string expected)
+    {
+        using var scratch = pristine.NewScratch();
+        var path = scratch.ProjectId.Path;
+        var (_, proposal) = Draft(path, "blank-line");
+
+        var written = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, proposal, text));
+
+        Assert.Empty(written.Value!.Findings);
+        Assert.Equal(expected, Show(path, proposal).Rationale!.Markdown);
+    }
+
+    [Fact]
+    public void FinalizeSucceedsOnARationaleWhoseListLacksABlankLine()
+    {
+        using var scratch = pristine.NewScratch();
+        var path = scratch.ProjectId.Path;
+        var (name, id) = Draft(path, "finalize-blank-line");
+        ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "Why:\n- a\n- b"));
+
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.Equal("Why:\n\n- a\n- b", Show(path, id).Rationale!.Markdown);
+    }
+
+    [Theory]
     [InlineData("1. x\n\ny\n\n2. z", ProposalTextChecker.ListRenumbered, 5)]
     [InlineData("3. a\n4. b", ProposalTextChecker.ListRenumbered, 1)]
     public void AListACommonMarkReaderWouldShowDifferentlyIsAFindingAndTheTextIsKeptAsWritten(string text, string id, int line)
