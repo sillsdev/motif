@@ -46,6 +46,27 @@ public sealed class OutputBoundsCliTests : IDisposable
         return path;
     }
 
+    private sealed record SamplePage(IReadOnlyList<string> Rows, string? NextStep);
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(1500)]
+    public void ADefaultPageFitsTheBudgetWithItsNextStepHoweverLongTheProjectPath(int pathLength)
+    {
+        var flags = new Dictionary<string, string> { ["project"] = "/" + new string('p', pathLength) };
+        var rows = Enumerable.Range(0, 200).Select(_ => new string('r', 60)).ToArray();
+
+        var page = SIL.Motif.Cli.PagingFlags.Paged(new SamplePage(rows, null),
+            new SIL.Motif.Cli.PagingWindow(0, 200), flags, "sample",
+            (all, offset, count) => all with { Rows = all.Rows.Skip(offset).Take(count).ToArray() },
+            all => all.Rows.Count, (cut, step) => cut with { NextStep = step(SIL.Motif.Contract.Responses.ResultPaging.Cursor(cut.Rows.Count)) },
+            (cut, _) => cut).Value!;
+
+        var printed = SIL.Motif.Contract.Responses.ProjectionJson.Serialize(page) + Environment.NewLine;
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(printed), 1, SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
+        Assert.NotNull(page.NextStep);
+    }
+
     [Fact]
     public void TheNextStepQuotesAPathWithSpacesAndKeepsOtherFlags()
     {

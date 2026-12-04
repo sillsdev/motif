@@ -989,8 +989,8 @@ try
                         ? new ShowRecordGrouping(flags.GetValueOrDefault("sort", "path"), flags.ContainsKey("refused")) : null,
                     flags.GetValueOrDefault("select"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")))
                 .Map(detail => detail.Out is not null || detail.Intents is not null ? detail
-                    : PagingFlags.Page(showWindow, flags, detail.Window).WithNextStep(
-                        next => PagingFlags.NextCommand("show", positionals, flags, next, flags.ContainsKey("limit") ? showWindow.Limit : null))));
+                    : PagingFlags.Page(showWindow, flags, detail.Window, page => page.WithNextStep(
+                        next => PagingFlags.NextCommand("show", positionals, flags, next, flags.ContainsKey("limit") ? showWindow.Limit : null)))));
             break;
 
         case "pending-changes":
