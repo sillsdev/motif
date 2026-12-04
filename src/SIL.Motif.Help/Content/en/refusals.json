@@ -10,6 +10,10 @@
     "why": "The saved copy of the project that the Baseline needs is not available, so this cannot be measured. Take a fresh Baseline.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "phonological-rule.excluded-classes-any-of": {
+    "why": "A rule that excludes two or more inflection classes excludes no word. HermitCrab puts every inflection class in one any-of group and excludes a word only when it carries every named member of the group; a stem has one class. A class with subclasses counts as itself plus its subclasses. Tag the stems to exclude with one exception feature and exclude that feature, or merge the classes into one.",
+    "source": "Hand-written from Machine MprFeatureSet.IsMatchExcluded and FieldWorks HCLoader (sillsdev/motif#954)."
+  },
   "project.busy": {
     "why": "Another Motif task holds this project, so it cannot be used yet. Wait about ten seconds.",
     "source": "Hand-written from the Motif MCP refusal advice."

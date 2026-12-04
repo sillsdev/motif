@@ -732,6 +732,63 @@ public sealed class GrammarCheckQueryTests : IDisposable
     }
 
     [Fact]
+    public void ARuleThatExcludesTwoInflectionClassesIsAnAdvisoryAndOneThatExcludesOneClassIsNot()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        Guid bad = default;
+        Guid fine = default;
+        using (var cache = loader.LoadCache(fwDataPath))
+        {
+            var services = cache.ServiceLocator;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var category = services.GetInstance<IPartOfSpeechFactory>().Create();
+                cache.LangProject.PartsOfSpeechOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(category);
+                category.Name.set_String(cache.DefaultAnalWs, "Noun");
+                var classes = new[] { "NC-A", "NC-B" }.Select(name =>
+                {
+                    var made = services.GetInstance<IMoInflClassFactory>().Create();
+                    category.InflectionClassesOC.Add(made);
+                    made.Name.set_String(cache.DefaultAnalWs, name);
+                    return made;
+                }).ToArray();
+                cache.LangProject.PhonologicalDataOA.PhonRuleFeatsOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+                IPhRegularRule Rule(string name, params IMoInflClass[] excluded)
+                {
+                    var rule = services.GetInstance<IPhRegularRuleFactory>().Create();
+                    cache.LangProject.PhonologicalDataOA.PhonRulesOS.Add(rule);
+                    rule.Name.set_String(cache.DefaultAnalWs, name);
+                    var rhs = services.GetInstance<IPhSegRuleRHSFactory>().Create();
+                    rule.RightHandSidesOS.Add(rhs);
+                    foreach (var item in excluded)
+                    {
+                        var wrapper = services.GetInstance<IPhPhonRuleFeatFactory>().Create();
+                        cache.LangProject.PhonologicalDataOA.PhonRuleFeatsOA.PossibilitiesOS.Add(wrapper);
+                        wrapper.ItemRA = item;
+                        rhs.ExclRuleFeatsRC.Add(wrapper);
+                    }
+                    return rule;
+                }
+                bad = Rule("excludes both", classes).Guid;
+                fine = Rule("excludes one", classes[0]).Guid;
+            });
+            loader.Save(cache);
+        }
+
+        Capture(fwDataPath);
+        var check = Check(fwDataPath);
+
+        var advisory = Assert.Single(check.Advisories, item => item.Code == GrammarCheckAdvisoryCodes.RuleExcludedClassesAnyOf);
+        Assert.Equal(CanonicalId.FromGuid(bad).Value, Assert.Single(advisory.Objects!).Id);
+        Assert.Contains("'NC-A'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("'NC-B'", advisory.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(check.Advisories.SelectMany(item => item.Objects ?? []), item => item.Id == CanonicalId.FromGuid(fine).Value);
+        Assert.DoesNotContain(check.Findings, finding => finding.Code == GrammarCheckAdvisoryCodes.RuleExcludedClassesAnyOf);
+    }
+
+    [Fact]
     public void AnEnvironmentNoFormReferencesIsAnOrphanAdvisoryButAReferencedOneIsNot()
     {
         var fwDataPath = _pristine.CopyProjectFile();
@@ -888,7 +945,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var advisoryCodes = new[]
         {
             ComposeAdvisoryCodes.WholeWordEnvironment, ComposeAdvisoryCodes.OneStemInflectionClass,
-            GrammarCheckAdvisoryCodes.OrphanEnvironment,
+            GrammarCheckAdvisoryCodes.OrphanEnvironment, GrammarCheckAdvisoryCodes.RuleExcludedClassesAnyOf,
         };
         Assert.DoesNotContain(check.Findings, finding => advisoryCodes.Contains(finding.Code));
         Assert.DoesNotContain(check.Summary, row => advisoryCodes.Contains(row.Code));

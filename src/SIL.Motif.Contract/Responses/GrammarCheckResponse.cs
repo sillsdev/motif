@@ -148,4 +148,7 @@ public static class GrammarCheckAdvisoryCodes
 
     /// <summary>An environment that no allomorph references.</summary>
     public const string OrphanEnvironment = "grammar.orphan-environment";
+
+    /// <summary>A phonological rule excludes two or more inflection classes, so HermitCrab excludes no word.</summary>
+    public const string RuleExcludedClassesAnyOf = "grammar.rule-excluded-classes-any-of";
 }

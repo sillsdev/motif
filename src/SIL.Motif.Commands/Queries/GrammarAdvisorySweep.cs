@@ -5,6 +5,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands.Queries;
@@ -40,6 +41,18 @@ internal static class GrammarAdvisorySweep
                 ProposalCommands.OneStemInflectionClassMessage(name, "in this grammar"))
             {
                 Objects = [new GrammarCheckAdvisoryObject(CanonicalId.FromGuid(inflectionClass.Guid).Value, name)],
+            });
+        }
+        foreach (var (rule, number, members) in RuleFeatureGroups.Find(cache).OrderBy(item => item.Rule.Guid).ThenBy(item => item.RightHandSide))
+        {
+            var ruleName = rule.Name.BestAnalysisAlternative.Text ?? CanonicalId.FromGuid(rule.Guid).Value;
+            advisories.Add(new GrammarCheckAdvisory(GrammarCheckAdvisoryCodes.RuleExcludedClassesAnyOf,
+                $"Phonological rule '{ruleName}' (right-hand side {number}) excludes {members.Count} inflection classes " +
+                $"({string.Join(", ", members.Select(c => $"'{RuleFeatureGroups.Name(c)}'"))}). HermitCrab excludes a word only when it carries " +
+                "every one of them and a stem has one class, so the rule excludes nothing. Tag the stems to exclude " +
+                "with one exception feature and exclude that feature, or merge the classes into one.")
+            {
+                Objects = [new GrammarCheckAdvisoryObject(CanonicalId.FromGuid(rule.Guid).Value, ruleName)],
             });
         }
         foreach (var hit in CompoundStemNameAdvisories.Find(cache))

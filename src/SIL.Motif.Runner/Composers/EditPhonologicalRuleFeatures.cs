@@ -129,6 +129,7 @@ public static class EditPhonologicalRuleFeaturesComposer
                     $"'{ConstructName}': '{id.Value}' in '{field}' is neither an exception feature nor an inflection class.");
             items.Add(item);
         }
+        if (field == "excludedFeatures") RuleFeatureGroups.RequireExcludable(items, field);
         return items;
     }
 }

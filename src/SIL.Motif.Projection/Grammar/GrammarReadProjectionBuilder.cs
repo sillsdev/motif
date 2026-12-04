@@ -29,6 +29,7 @@ public static class GrammarReadProjectionBuilder
             facts["rightHandSideCount"] = (rule as IPhRegularRule)?.RightHandSidesOS.Count;
             facts["intent"] = PhonologicalRuleReader.Read(rule) is { } intent
                 ? PhonologicalRuleReader.ToJson(intent) : null;
+            if (rule is IPhRegularRule regular) facts["featureGroups"] = RuleFeatureGroups.Describe(regular);
         }
         return facts;
     }

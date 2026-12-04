@@ -10,7 +10,7 @@ motif compose-edit-phonological-rule-features --project language.fwdata --draft 
 - `requiredFeatures`: the word must carry all of them. A rule that requires none applies to every word.
 - `excludedFeatures`: the word must carry none of them.
 - `inputCategories`: part-of-speech ids; the rule applies only to words of one of them or of a subcategory. An empty list admits every category. FieldWorks stores required categories only, so there is no excluded form; to keep a rule off one category, list the categories it should apply to (Black 2025, section 6.1.2.2.1).
-- Each id in the two feature sets is an exception feature from the project's Exception Features list or an inflection class. A feature cannot be both required and excluded.
+- Each id in the two feature sets is an exception feature from the project's Exception Features list or an inflection class. A feature cannot be both required and excluded. Excluding two or more inflection classes, or one class that has subclasses, is refused with `phonological-rule.excluded-classes-any-of`: HermitCrab excludes a word only when it carries every one of them, and a stem has one class. Exclude one exception feature the stems carry, or merge the classes.
 
 Tag the stems first with `compose-edit-exception-features`. FieldWorks keeps a rule feature item for each feature a rule uses; the command creates it when it is missing. This is the principled way to make a sound change skip a few stems before you write a separate rule or a duplicate stem (Black 2025, section 6.1.2.2.2).
 

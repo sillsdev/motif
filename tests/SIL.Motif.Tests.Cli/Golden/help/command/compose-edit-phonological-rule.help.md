@@ -21,7 +21,7 @@ For an agent, read `motif_query(from="objects", where="class is phonological_rul
 motif compose-edit-phonological-rule --project language.fwdata --draft sequence-rule --intent '{"rule":"<rule-id>","output":[{"phoneme":"<n-id>"},{"phoneme":"<k-id>"}],"expected":{"output":[{"phoneme":"<m-id>"},{"phoneme":"<d-id>"}]}}'
 ```
 
-A detailed read also returns `rightHandSideCount`. An `intent` of null means a context or applicability reference cannot be represented by this composer. Multiple right-hand sides return all outcomes in order, including each case's required and excluded features and input categories.
+A detailed read also returns `rightHandSideCount` and `featureGroups`: for each right-hand side, each group of required or excluded features with its `matchType` (`any` for inflection classes, `all` for exception features), its `features`, and its `effect`; an excluded any-of group with two or more members also carries `excludesNoWord`: true. An `intent` of null means a context or applicability reference cannot be represented by this composer. Multiple right-hand sides return all outcomes in order, including each case's required and excluded features and input categories.
 
 Feature and alpha rules read back faithfully. The returned variable names are stored constraint identities: reuse those names in replacement parts to preserve sharing with Input or contexts you leave in place. A variable may occur once or have only negative references; replacing Input when it holds every reference can recreate its stored identity while preserving sharing. Read `motif help guide:encoding/feature-rules --full` for feature change, polarity and parser limitations.
 
