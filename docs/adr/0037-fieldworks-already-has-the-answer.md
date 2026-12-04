@@ -1,6 +1,6 @@
 # 0037. FieldWorks already has the answer
 
-**Status:** Accepted, 2026-11-30.
+**Status:** Accepted, 2026-11-30. D5 added 2026-12-04.
 
 ## Context
 
@@ -78,6 +78,28 @@ would model it, and the motif-cli lead records the FieldWorks answer on the issu
   equal) and lists each pair it kept apart in the Dry Run. The result is plain LibLCM data.
 - **Interop cost:** none. FLEx, C# Hermit Crab and PanGloss read the result as written. Motif drops the exception
   if LibLCM adopts the same rule.
+
+### D5. A refusal or warning grounded in FieldWorks or engine behaviour needs three things first
+
+D1 to D4 stop Motif inventing structure. A refusal or warning that says "FieldWorks does X" or "the engine does X"
+is a different risk: it can be wrong while the code reading behind it is right. Before one lands, its PR shows:
+
+1. **Intent from a definition.** The LibLCM data model's text, Black's HermitCrab documentation, the FLEx UI or the
+   grammar sketch, or an open LT- ticket. Engine code is not a definition: it says what the engine does, not what
+   FieldWorks means.
+2. **Behaviour from a run.** An fpc (fieldworks-parser-conformance) fixture run on the C# reference. When the run and
+   a reading of the code disagree, the run wins.
+3. **The conformance lead's verdict:** intended, a Machine defect, or a FieldWorks defect. Only "intended" justifies
+   refusing; the other two are fixed where the defect is.
+
+The refusal's entry in `refusals.json` carries `grounding` with the fpc case, and a test fails when that case is not in
+the pinned case list (`evals/fpc-cases.lock.json`). A `why` that names HermitCrab without a `grounding` also fails.
+
+Two cases motivated this. In #954 the code was read correctly, but Motif took HermitCrab's behaviour for FieldWorks'
+intent: Black, the data model and the FLEx sketch all say the opposite, so the engine was the defective side. In #1187
+two agents read HCLoader's logged warning as a dropped slot and refused same-named slots; the conformance oracle had
+been run and it parsed the words, but the run was filed as a reference defect instead of being believed
+(fpc `edge-cases/duplicate-slot-name`).
 
 ## Consequences
 
