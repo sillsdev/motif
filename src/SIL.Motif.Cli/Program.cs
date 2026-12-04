@@ -1364,7 +1364,8 @@ try
                 if (waited.Value is { Status: SIL.Motif.Contract.Jobs.JobStatus.Completed })
                 {
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-                    var trialReview = TrialReviewReads.ReadJob(trialProject, CliProductVersion(), positionals[0], trialJobId);
+                    var trialReview = TrialReviewReads.ReadJobAfterWait(
+                        trialProject, CliProductVersion(), positionals[0], trialJobId, trialWaitTimeout, cancellationToken);
                     var rendered = RenderCommand(TrialCostCli.Apply(trialReview, trialCostTop));
                     if (flags.ContainsKey("verbose"))
                         WriteTrialPhases(trialProject, positionals[0], trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted), error);
