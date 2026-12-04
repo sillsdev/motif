@@ -90,7 +90,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     {
         var class12 = AddInflectionClass(_cache, _category, "1/2");
         var class34 = AddInflectionClass(_cache, _category, "3/4");
-        var environment = AddEnvironment(_cache, "before vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var entryProposal = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent(
             "m", Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "CL1", Anal(_cache),
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _category), null, [class34], null)));
@@ -130,7 +130,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     public void EveryLinkDependsOnTheFormCreate_AndTheCreateNamesThePlacement()
     {
         var class12 = AddInflectionClass(_cache, _category, "1/2");
-        var environment = AddEnvironment(_cache, "before vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
         ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mu")));
         var existing = Id(Assert.Single(Get<ILexEntry>(_cache, entry).AlternateFormsOS));
@@ -152,7 +152,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     [Fact]
     public void AStemAlternate_TakesEnvironmentsButNotInflectionClasses()
     {
-        var environment = AddEnvironment(_cache, "after vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var class12 = AddInflectionClass(_cache, _category, "1/2");
         var (entry, _, _) = AddStem(_cache, "tu", _category, class12);
         var stem = new AuthorAlternateFormIntent(entry, "tw", Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphStem),
@@ -242,7 +242,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     [Fact]
     public void AnOrderThatLetsAnUnrestrictedFormShadowARestrictedOneIsRefusedWithTheNextStep()
     {
-        var environment = AddEnvironment(_cache, "after vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
         ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mu")));
         var plain = Id(Assert.Single(Get<ILexEntry>(_cache, entry).AlternateFormsOS));
@@ -269,7 +269,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     [Fact]
     public void ClassConditionedAlternatesAheadOfARestrictedFormAreAcceptedButAnUnconditionedOneIsStillRefused()
     {
-        var environment = AddEnvironment(_cache, "after vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var class12 = AddInflectionClass(_cache, _category, "1/2");
         var class34 = AddInflectionClass(_cache, _category, "3/4");
         var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
@@ -291,7 +291,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         var refusal = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
             Prefix(entry, "md", classes: [class12], placement: new Placement(unconditioned, null))));
         Assert.Contains("never be selected", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("no environments, inflection classes, stem name or feature requirements", refusal.Message,
+        Assert.Contains("no environments, positions, inflection classes, stem name or feature requirements", refusal.Message,
             StringComparison.Ordinal);
 
         // An unconditioned form may not go ahead of a class-conditioned one.
@@ -303,7 +303,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     [Fact]
     public void AStaleClassOnADerivationalAffixAlternateDoesNotLetALaterRestrictedFormThrough()
     {
-        var environment = AddEnvironment(_cache, "after vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var class12 = AddInflectionClass(_cache, _category, "1/2");
         var derived = AddCategory(_cache, "Adjective");
         var created = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("mi", Vern(_cache),
@@ -325,7 +325,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     [Fact]
     public void AStemNameConditionedAlternateAheadOfARestrictedFormIsAccepted()
     {
-        var environment = AddEnvironment(_cache, "after vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var (entry, _, _) = AddStem(_cache, "tu", _category);
         ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, new AuthorAlternateFormIntent(entry, "tv", Vern(_cache),
             MorphType(MoMorphTypeTags.kguidMorphStem))));
@@ -333,6 +333,9 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         {
             var name = _cache.ServiceLocator.GetInstance<IMoStemNameFactory>().Create();
             Get<IPartOfSpeech>(_cache, _category).StemNamesOC.Add(name);
+            var region = _cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            name.RegionsOC.Add(region);
+            region.FeatureSpecsOC.Add(_cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create());
             ((IMoStemAllomorph)Get<ILexEntry>(_cache, entry).AlternateFormsOS[0]).StemNameRA = name;
         });
         var named = Id(Get<ILexEntry>(_cache, entry).AlternateFormsOS[0]);
@@ -341,6 +344,150 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
             MorphType(MoMorphTypeTags.kguidMorphStem), [environment], Placement: new Placement(named, null)));
 
         Assert.NotEmpty(operations);
+    }
+
+    private ILexEntry Entry(CanonicalId id) => Get<ILexEntry>(_cache, id);
+
+    private IMoStemName AddStemName(CanonicalId entry)
+    {
+        IMoStemName name = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            name = _cache.ServiceLocator.GetInstance<IMoStemNameFactory>().Create();
+            Get<IPartOfSpeech>(_cache, _category).StemNamesOC.Add(name);
+            var region = _cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            name.RegionsOC.Add(region);
+            region.FeatureSpecsOC.Add(_cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create());
+        });
+        return name;
+    }
+
+    [Fact]
+    public void AnUnnamedStemFormBesideAStemNamedOneIsTheElsewhereFormAndConditioned()
+    {
+        var environment = EnvironmentWithPattern("/ _ #");
+        var (entry, _, _) = AddStem(_cache, "tu", _category);
+        AuthorAlternateFormIntent Stem(string form, IReadOnlyList<CanonicalId>? environments = null, Placement? placement = null) =>
+            new(entry, form, Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphStem), environments, Placement: placement);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Stem("ta")));
+        // A name without regions is never loaded by HermitCrab, so it conditions nothing.
+        var empty = _cache.ServiceLocator.GetInstance<IMoStemNameFactory>();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var name = empty.Create();
+            Get<IPartOfSpeech>(_cache, _category).StemNamesOC.Add(name);
+            ((IMoStemAllomorph)Entry(entry).AlternateFormsOS[0]).StemNameRA = name;
+        });
+        var unnamed = Id(Entry(entry).AlternateFormsOS[0]);
+        var refused = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+            Stem("tb", [environment], new Placement(unnamed, null))));
+        Assert.Contains("never be selected", refused.Message, StringComparison.Ordinal);
+
+        var named = AddStemName(entry);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            ((IMoStemAllomorph)Entry(entry).AlternateFormsOS[0]).StemNameRA = named);
+        // The named form is conditioned; a later unnamed form is the elsewhere form, so it is conditioned too.
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Stem("tc", placement: new Placement(unnamed, null))));
+        var elsewhere = Id(Entry(entry).AlternateFormsOS[1]);
+
+        var operations = AuthorAlternateFormComposer.Build(_cache, Stem("td", [environment], new Placement(elsewhere, null)));
+
+        Assert.NotEmpty(operations);
+    }
+
+    [Fact]
+    public void AnAffixFormWithAnUnreadableEnvironmentIsUnconditionedButAStemFormKeepsItsReadableOnes()
+    {
+        var environment = EnvironmentWithPattern("/ _ #");
+        var unreadable = EnvironmentWithPattern("/ # _ zzz");
+        var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "ma", [unreadable])));
+        var first = Id(Entry(entry).AlternateFormsOS[0]);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mb", [environment], placement: new Placement(first, null))));
+
+        Assert.Contains("never be selected", refusal.Message, StringComparison.Ordinal);
+        // The new form's own unreadable environment leaves it unrestricted, so it may not precede a restricted form.
+        var (other, _, _) = AddInflectionalPrefix(_cache, "n", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(other, "na", [environment])));
+        var ahead = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+            Prefix(other, "nb", [unreadable], placement: new Placement(null, Id(Entry(other).AlternateFormsOS[0])))));
+        Assert.Contains("stop it from ever being selected", ahead.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APositionOrRequiredFeaturesConditionAnAffixAlternateAndTheRefusalNamesPositions()
+    {
+        var environment = EnvironmentWithPattern("/ _ #");
+        var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "ma")));
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mb")));
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var position = Get<IPhEnvironment>(_cache, environment);
+            ((IMoAffixAllomorph)Entry(entry).AlternateFormsOS[0]).PositionRS.Add(position);
+            var features = _cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            ((IMoAffixAllomorph)Entry(entry).AlternateFormsOS[1]).MsEnvFeaturesOA = features;
+            features.FeatureSpecsOC.Add(_cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create());
+        });
+        var (positioned, featured) = (Id(Entry(entry).AlternateFormsOS[0]), Id(Entry(entry).AlternateFormsOS[1]));
+
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mc", [environment], placement: new Placement(positioned, featured))));
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mc", [environment], placement: new Placement(featured, null))));
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => ((IMoAffixAllomorph)Entry(entry).AlternateFormsOS[1]).MsEnvFeaturesOA = null);
+        var bare = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "md", [environment], placement: new Placement(featured, null))));
+        Assert.Contains("no environments, positions, inflection classes", bare.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAffixProcessAlternateWithClassesIsConditionedOnlyForAnInflectionalEntry()
+    {
+        var environment = EnvironmentWithPattern("/ _ #");
+        var class12 = AddInflectionClass(_cache, _category, "1/2");
+        var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
+        ILexEntry owner = Entry(entry);
+        IMoAffixProcess process = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            process = _cache.ServiceLocator.GetInstance<IMoAffixProcessFactory>().Create();
+            owner.AlternateFormsOS.Add(process);
+        });
+        var placement = new Placement(Id(process), null);
+        var unclassed = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mb", [environment], placement: placement)));
+        Assert.Contains("never be selected", unclassed.Message, StringComparison.Ordinal);
+
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            process.InflectionClassesRC.Add(Get<IMoInflClass>(_cache, class12)));
+
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mb", [environment], placement: placement)));
+    }
+
+    [Fact]
+    public void ClassesConditionAnAlternateOfAnEntryWithBothAnInflectionalAndADerivationalAnalysis()
+    {
+        var environment = EnvironmentWithPattern("/ _ #");
+        var class12 = AddInflectionClass(_cache, _category, "1/2");
+        var derived = AddCategory(_cache, "Adjective");
+        var created = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("mi", Vern(_cache),
+            MorphType(MoMorphTypeTags.kguidMorphPrefix), "mi", Anal(_cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, _category, derived))));
+        var entry = Created(created, LexDbEntriesOperationKinds.Create);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var inflectional = _cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+            Entry(entry).MorphoSyntaxAnalysesOC.Add(inflectional);
+            inflectional.PartOfSpeechRA = Get<IPartOfSpeech>(_cache, _category);
+        });
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "ma", classes: [class12])));
+        var first = Id(Entry(entry).AlternateFormsOS[0]);
+
+        // The class holds in the inflectional analysis's rule, where a later restricted form can still be chosen.
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mb", [environment], placement: new Placement(first, null))));
     }
 
     [Fact]
@@ -362,7 +509,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     [Fact]
     public void ARestrictedLexemeFormBehindAnUnrestrictedAlternateIsRefusedWithTheSwapRecipe()
     {
-        var environment = AddEnvironment(_cache, "after vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var proposal = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent(
             "m", Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "CL1", Anal(_cache),
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _category), null, null, [environment])));
@@ -419,7 +566,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
         var class12 = AddInflectionClass(_cache, _category, "1/2");
         var foreignClass = AddInflectionClass(_cache, AddCategory(_cache, "Other"), "other");
-        var environment = AddEnvironment(_cache, "before vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var digest = BaselineSemanticDigest.Compute(_cache);
 
         AuthorAlternateFormIntent[] refused =
@@ -465,8 +612,8 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     [Fact]
     public void WithoutAPlacementAnUnrestrictedFormGoesLastAndARestrictedFormGoesBeforeTheFirstUnrestrictedOne()
     {
-        var environment = AddEnvironment(_cache, "before vowel");
-        var other = AddEnvironment(_cache, "before consonant");
+        var environment = EnvironmentWithPattern("/ _ #");
+        var other = EnvironmentWithPattern("/ _ #");
         var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
         string Order() => string.Join(",", Get<ILexEntry>(_cache, entry).AlternateFormsOS
             .Select(form => form.Form.BestVernacularAlternative.Text));
@@ -491,7 +638,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     [Fact]
     public void ARestrictedFormAfterTheLastRestrictedFormIsAppendedWhenNoFormIsUnrestricted()
     {
-        var environment = AddEnvironment(_cache, "before vowel");
+        var environment = EnvironmentWithPattern("/ _ #");
         var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
         ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mw", environments: [environment])));
 

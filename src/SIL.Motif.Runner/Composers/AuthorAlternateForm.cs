@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Core.Phonology;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -131,10 +132,11 @@ public static class AuthorAlternateFormComposer
         }
 
         // Any selection condition makes a form restricted, not only environments.
-        var restricted = environments.Count > 0 || classes.Count > 0 || intent.StemName is not null;
-        if (intent.Placement is null) intent = intent with { Placement = DefaultPlacement(entry, restricted) };
+        var recognizer = AllomorphBlockWarnings.Recognizer(cache);
+        var restricted = NewFormIsConditioned(cache, entry, formClass, environments, classes, intent.StemName, recognizer);
+        if (intent.Placement is null) intent = intent with { Placement = DefaultPlacement(entry, restricted, recognizer) };
         RequirePlacement(entry, intent.Placement);
-        RequireOrderThatCanBeSelected(entry, intent.Placement, restricted);
+        RequireOrderThatCanBeSelected(entry, intent.Placement, restricted, recognizer);
 
         var source = mintId ?? (() => CanonicalId.Mint());
         CanonicalId Mint() => LexicalFormAuthoring.Normalize(source());
@@ -158,11 +160,11 @@ public static class AuthorAlternateFormComposer
     }
 
     /// <summary>The gap for a form with no named neighbour.</summary>
-    private static Placement? DefaultPlacement(ILexEntry entry, bool restricted)
+    private static Placement? DefaultPlacement(ILexEntry entry, bool restricted, PhonEnvRecognizer? recognizer)
     {
         var forms = entry.AlternateFormsOS.ToList();
         if (forms.Count == 0) return null;
-        var gap = restricted && forms.FindIndex(form => !IsConditioned(form, entry)) is var blocker and >= 0 ? blocker : forms.Count;
+        var gap = restricted && forms.FindIndex(form => !IsConditioned(form, entry, recognizer)) is var blocker and >= 0 ? blocker : forms.Count;
         return new Placement(
             gap > 0 ? CanonicalId.FromGuid(forms[gap - 1].Guid) : null,
             gap < forms.Count ? CanonicalId.FromGuid(forms[gap].Guid) : null);
@@ -210,7 +212,7 @@ public static class AuthorAlternateFormComposer
     }
 
     // Selection order is pinned by AnOrderThatLetsAnUnrestrictedFormShadowARestrictedOneIsRefusedWithTheNextStep.
-    private static void RequireOrderThatCanBeSelected(ILexEntry entry, Placement? placement, bool restricted)
+    private static void RequireOrderThatCanBeSelected(ILexEntry entry, Placement? placement, bool restricted, PhonEnvRecognizer? recognizer)
     {
         var forms = entry.AlternateFormsOS.ToList();
         var gap = placement is null ? 0
@@ -221,10 +223,10 @@ public static class AuthorAlternateFormComposer
         if (entry.LexemeFormOA is { } lexeme) behind.Add(lexeme);
         if (restricted)
         {
-            if (ahead.FirstOrDefault(form => !IsConditioned(form, entry)) is { } blocker)
+            if (ahead.FirstOrDefault(form => !IsConditioned(form, entry, recognizer)) is { } blocker)
                 throw new InvalidOperationException(
                     $"'{ConstructName}': a restricted form placed after the unconditioned form '{FormText(blocker)}' would " +
-                    "never be selected, because a form with no environments, inflection classes, stem name or feature " +
+                    "never be selected, because a form with no environments, positions, inflection classes, stem name or feature " +
                     "requirements applies to every word, so it always wins when it comes earlier in the order. Place it " +
                     $"before '{FormText(blocker)}'. The lexeme form is always the last candidate and is never a placement neighbour.");
         }
@@ -240,6 +242,7 @@ public static class AuthorAlternateFormComposer
         }
     }
 
+    // Reverse check: environments only, so it may pass a dead form but never blocks a valid one.
     private static bool HasEnvironments(IMoForm form) => form switch
     {
         IMoAffixAllomorph affix => affix.PhoneEnvRC.Count > 0,
@@ -249,20 +252,43 @@ public static class AuthorAlternateFormComposer
         _ => false,
     };
 
-    // Selection conditions: environments, positions, inflection classes, stem name, MsEnvFeatures (see the PR).
-    private static bool IsConditioned(IMoForm form, ILexEntry entry) => form switch
+    private static bool NewFormIsConditioned(LcmCache cache, ILexEntry entry, MoFormConcreteClass formClass,
+        IReadOnlyList<CanonicalId> environments, IReadOnlyList<CanonicalId> classes, CanonicalId? stemName, PhonEnvRecognizer? recognizer)
     {
-        IMoAffixAllomorph affix => affix.PhoneEnvRC.Count > 0 || affix.PositionRS.Count > 0
-            || ClassesApply(entry, affix.InflectionClassesRC.Count) || affix.MsEnvFeaturesOA is { IsEmpty: false },
-        IMoStemAllomorph stem => stem.PhoneEnvRC.Count > 0 || stem.StemNameRA is not null,
+        var affix = formClass == MoFormConcreteClass.AffixAllomorph;
+        var declared = environments.Select(id => LexicalFormAuthoring.Resolve<IPhEnvironment>(cache, id, ConstructName)).ToList();
+        if (EnvironmentsCondition(declared, affix, recognizer)) return true;
+        if (affix) return classes.Count > 0 && entry.MorphoSyntaxAnalysesOC.Any(msa => msa is IMoInflAffMsa);
+        return stemName is not null || entry.AllAllomorphs.OfType<IMoStemAllomorph>().Any(HasStemName);
+    }
+
+    // An unreadable environment is dropped; an affix with one also gets a bare variant, so it is unconditioned.
+    private static bool EnvironmentsCondition(IReadOnlyCollection<IPhEnvironment> declared, bool affix, PhonEnvRecognizer? recognizer)
+    {
+        var readable = declared.Count(item => recognizer is null || recognizer.Recognize(item.StringRepresentation?.Text ?? ""));
+        return affix ? declared.Count > 0 && readable == declared.Count : readable > 0;
+    }
+
+    // Selection conditions: environments, positions, inflection classes, stem name, MsEnvFeatures (see the PR).
+    private static bool IsConditioned(IMoForm form, ILexEntry entry, PhonEnvRecognizer? recognizer) => form switch
+    {
+        IMoAffixAllomorph affix => EnvironmentsCondition([.. affix.PhoneEnvRC, .. affix.PositionRS], true, recognizer)
+            || ClassesApply(entry, affix, affix.InflectionClassesRC.Count) || affix.MsEnvFeaturesOA is { IsEmpty: false },
+        // A stem allomorph with a named sibling is the elsewhere form: HC excludes it from that name's regions.
+        IMoStemAllomorph stem => EnvironmentsCondition([.. stem.PhoneEnvRC], entry.LexemeFormOA is IMoAffixAllomorph or IMoAffixProcess, recognizer)
+            || HasStemName(stem) || entry.AllAllomorphs.OfType<IMoStemAllomorph>().Any(HasStemName),
         // A process is conditioned by its input pattern; only a bare remaining-stem input matches everything.
-        IMoAffixProcess process => process.InputOS.Any(part => part is not IPhVariable) || ClassesApply(entry, process.InflectionClassesRC.Count),
+        IMoAffixProcess process => process.InputOS.Any(part => part is not IPhVariable) || ClassesApply(entry, process, process.InflectionClassesRC.Count),
         _ => false,
     };
 
-    // HCLoader turns inflection classes into required features only for an inflectional affix MSA.
-    private static bool ClassesApply(ILexEntry entry, int classCount) =>
-        classCount > 0 && entry.MorphoSyntaxAnalysesOC.Any(msa => msa is IMoInflAffMsa);
+    // HCLoader loads a stem name only when it has a non-empty region.
+    private static bool HasStemName(IMoStemAllomorph stem) => stem.StemNameRA is { } name && name.RegionsOC.Any(region => !region.IsEmpty);
+
+    // Classes bind only in an inflectional MSA's rule, and for a circumfix only on the prefix half.
+    private static bool ClassesApply(ILexEntry entry, IMoForm form, int classCount) =>
+        classCount > 0 && entry.MorphoSyntaxAnalysesOC.Any(msa => msa is IMoInflAffMsa)
+        && !(form.MorphTypeRA?.Guid == MoMorphTypeTags.kguidMorphSuffix && entry.IsCircumfix());
 
     private static string FormText(IMoForm form) => form.Form.BestVernacularAlternative.Text ?? "?";
 
