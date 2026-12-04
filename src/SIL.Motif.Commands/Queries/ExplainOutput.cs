@@ -121,7 +121,9 @@ public static class ExplainOutput
             if (more) truncated["nextCursor"] = WriteCursor(key, next);
         }
         if (cutStrings.Count > 0) truncated["shortenedText"] = new JsonArray(cutStrings.Select(path => (JsonNode)path).ToArray());
-        truncated["note"] = "Counts and totals are whole. Page on with --cursor (--limit sets the rows per list), or write everything with --out <file>.";
+        var named = string.Join("; ", cut.Select(item => item.Path + " " + item.Array.Count + " of " + totals[item.Path] + (item.Path == "outputs" ? " (each output with its morphs)" : "")));
+        truncated["note"] = (named.Length > 0 ? "Cut to fit 8 KB: " + named + ". " : "") +
+            "Counts and totals are whole. Page on with --cursor (--limit sets the rows per list), or write everything with --out <file>.";
         document["truncated"] = truncated;
         return (document, null);
     }

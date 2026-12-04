@@ -37,7 +37,7 @@ One parse runs per project at a time on the machine. When another holds the proj
 
 ## Size and `--out`
 
-A JSON answer stops at 8 KB. Counts and totals are always whole; rows are trimmed and `truncated.nextCursor` names the rest, which `--cursor` reads from the same call. `--limit N` shows at most N rows of each list per page. `--out FILE` writes the whole answer there and replies with the file's path, size and sha256 (`--force` overwrites). A batch writes its own rows file with `--out` and answers with its bounded summary. `--format md` prints Markdown instead of text.
+A JSON answer stops at 8 KB. Counts and totals are always whole; rows are trimmed (an output is one row and takes its `morphs` with it, so a long `outputs` list shows fewer outputs, never fewer morphs of one) and `truncated.rows` and `truncated.note` name each list that was cut, with how many rows show of how many; `truncated.nextCursor` names the rest, which `--cursor` reads from the same call. `--limit N` shows at most N rows of each list per page. `--out FILE` writes the whole answer there and replies with the file's path, size and sha256 (`--force` overwrites). A batch writes its own rows file with `--out` and answers with its bounded summary. `--format md` prints Markdown instead of text.
 
 ## Writing an expected candidate
 
