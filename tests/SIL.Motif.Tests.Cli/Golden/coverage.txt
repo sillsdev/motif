@@ -21,7 +21,7 @@ Gold at grammar revision sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   wrong only   1 (0.100) / 4 (0.100)
   not parsed   1 (0.100) / 2 (0.050)
   unmeasured   1 (0.100) / 2 (0.050)
-Audit sample, over 2,000 occurrences (running words): right 1,960 (0.980), wrong only 20 (0.010), miss 10 (0.005), unmeasured 10 (0.005).
+Audit sample (occurrences, not types), over 2,000 occurrences (running words): right 1,960 (0.980), wrong only 20 (0.010), miss 10 (0.005), unmeasured 10 (0.005).
 
 Open: 1 recurring types (2 tokens), 1 singleton types.
 Open by mechanism:
