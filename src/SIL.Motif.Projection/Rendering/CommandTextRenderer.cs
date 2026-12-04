@@ -117,6 +117,8 @@ public static class CommandTextRenderer
             foreach (var op in projection.Operations)
             {
                 sb.AppendLine($"    {op.OperationId}  ({op.Kind})");
+                if (op.Answer)
+                    sb.AppendLine("      answer:    true");
                 if (op.Target is not null)
                     sb.AppendLine($"      target:    {op.Target}");
                 if (op.EntityId is not null)
