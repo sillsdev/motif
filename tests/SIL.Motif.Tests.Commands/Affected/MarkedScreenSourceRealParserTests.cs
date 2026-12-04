@@ -11,12 +11,12 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Affected;
 
-/// <summary>The marked screen run for real on a conformance grammar, once as the project ships it and once with root guessing off.</summary>
+/// <summary>The marked screen run for real on a conformance grammar, on a grammar that ships with root guessing on.</summary>
 [Collection(LcmCacheParallelCollections.Group0)]
 public sealed class MarkedScreenSourceRealParserTests
 {
     [RealParserFact]
-    public void TheRealScreenRefusesAGuessingGrammarAndAnswersMaybeAndNoOnceGuessingIsOff()
+    public void TheRealScreenAnswersMaybeAndNoOnAGuessingGrammar()
     {
         using var project = new ConformanceProject();
         using var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath);
@@ -27,16 +27,16 @@ public sealed class MarkedScreenSourceRealParserTests
         var path = PanGlossExecutableLocator();
 
         using var invoker = new PanGlossInvoker(path);
-        var refused = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(project.FwDataPath, project.FwDataPath, marks, words, null), _ => { }, default);
-        Assert.StartsWith("build-refused:before:construct.guess-roots", refused.WholeCorpusReason);
-
         var copy = Path.Combine(Path.GetTempPath(), "SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
         try
         {
             CopyDirectory(Path.GetDirectoryName(project.FwDataPath)!, copy);
             var file = Path.Combine(copy, Path.GetFileName(project.FwDataPath));
-            File.WriteAllText(file, File.ReadAllText(file).Replace("&lt;AcceptUnspecifiedGraphemes&gt;false&lt;/AcceptUnspecifiedGraphemes&gt;",
-                "&lt;GuessRoots&gt;false&lt;/GuessRoots&gt;"));
+            const string Anchor = "&lt;AcceptUnspecifiedGraphemes&gt;";
+            var text = File.ReadAllText(file);
+            Assert.Contains(Anchor, text);
+            File.WriteAllText(file, text.Replace(Anchor, "&lt;GuessRoots&gt;true&lt;/GuessRoots&gt;" + Anchor));
+            Assert.Contains("&lt;GuessRoots&gt;true&lt;/GuessRoots&gt;", File.ReadAllText(file));
             var answered = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(file, file, marks, words, null), _ => { }, default);
             Assert.Null(answered.WholeCorpusReason);
             Assert.Equal("no", answered.Words.Single(word => word.Form == "zzz").Verdict);
@@ -46,13 +46,13 @@ public sealed class MarkedScreenSourceRealParserTests
         finally { Directory.Delete(copy, recursive: true); }
     }
 
-    private static string PanGlossExecutableLocator() =>
-        SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate() ?? throw new InvalidOperationException("PanGloss is not staged.");
-
     private static void CopyDirectory(string from, string to)
     {
         Directory.CreateDirectory(to);
         foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
         foreach (var directory in Directory.GetDirectories(from)) CopyDirectory(directory, Path.Combine(to, Path.GetFileName(directory)));
     }
+
+    private static string PanGlossExecutableLocator() =>
+        SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate() ?? throw new InvalidOperationException("PanGloss is not staged.");
 }

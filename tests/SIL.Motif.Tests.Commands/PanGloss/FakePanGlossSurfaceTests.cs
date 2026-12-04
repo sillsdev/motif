@@ -150,7 +150,7 @@ public sealed class FakePanGlossSurfaceTests
             .AddArguments(start, "scratch");
 
         Assert.Equal(new[] { "screen", "project.fwdata", "words.tsv", "--query", "queries.json", "--out", "rows.jsonl",
-            "--summary-out", "summary.json" }, start.ArgumentList);
+            "--summary-out", "summary.json", "--guess=false" }, start.ArgumentList);
     }
 
     [Fact]

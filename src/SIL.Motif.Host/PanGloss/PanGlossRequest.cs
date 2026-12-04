@@ -623,6 +623,8 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add(RowsPath);
             startInfo.ArgumentList.Add("--summary-out");
             startInfo.ArgumentList.Add(SummaryPath);
+            // Guess off: HC guesses only after the lexicon misses and the gate ignores guessed readings.
+            startInfo.ArgumentList.Add("--guess=false");
         }
 
         internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
