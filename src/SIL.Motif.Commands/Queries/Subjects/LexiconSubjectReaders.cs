@@ -166,7 +166,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
         return json;
     }
 
-    // The structure the features column shows: a stem's MsFeatures, an inflectional affix's InflFeats, a derivation's FromMsFeatures.
+    // The structure the features column shows.
     private static IFsFeatStruc? FeatureStructureOf(IMoMorphSynAnalysis msa) => msa switch
     {
         IMoStemMsa stem => stem.MsFeaturesOA,

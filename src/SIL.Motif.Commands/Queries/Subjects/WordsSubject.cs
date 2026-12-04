@@ -91,7 +91,7 @@ internal static class WordsSubject
         }
     }
 
-    // True when a column of the parse is selected or sorted on, so the answer needs the parse index rather than blank cells.
+    // True when a parse column is selected or sorted on.
     private static bool NamesParse(SubjectQueryRequest request) =>
         new[] { request.Select, request.Sort }.Any(text => !string.IsNullOrWhiteSpace(text) &&
             System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\w.-])(parse\.state|readings|signatures)(?![\w-])", System.Text.RegularExpressions.RegexOptions.CultureInvariant));
