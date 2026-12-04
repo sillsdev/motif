@@ -4,6 +4,7 @@ using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Corpus;
@@ -251,14 +252,14 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
 
     private StructuralWhatIfReport Place(params DraftStep[] steps) => Place(steps, PlacementStructure());
 
-    private StructuralWhatIfReport Place(DraftStep[] steps, StructureMap? structure)
+    private StructuralWhatIfReport Place(DraftStep[] steps, StructureMap? structure, bool compound = false, string? recording = null)
     {
         var grammar = Path.Combine(_folder, "grammar.json");
         File.WriteAllText(grammar, "grammar");
         var corpus = Path.Combine(_folder, "placement.tsv");
-        File.WriteAllText(corpus, string.Concat(PlacementWords.Select((word, at) => word + "\t" + (100 - at) + "\n")));
+        File.WriteAllText(corpus, string.Concat(PlacementWords.Concat(compound ? ["tuka"] : []).Select((word, at) => word + "\t" + (100 - at) + "\n")));
         var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, null, GrammarPath: grammar, WhatIfDraft: "my-draft"),
-            null, default, new Recorded(PlacementRecording()), Path.Combine(_folder, "cache"), catalog: PlacementCatalog(), structural: new StructuralInputs(steps, structure));
+            null, default, new Recorded(recording ?? (compound ? PlacementRecording() + Line("tuka", [(StemA, "tu"), (StemB, "ka")]) + "\n" : PlacementRecording())), Path.Combine(_folder, "cache"), catalog: PlacementCatalog(), structural: new StructuralInputs(steps, structure));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!.WhatIfDraft!;
     }
@@ -371,20 +372,98 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(StructuralPrecision.Refused, Assert.Single(report.Operations).Precision);
     }
 
-    [Fact]
-    public void ADerivationalRetargetIsRefusedInItsRowWithTheRegisteredCodeAndTheOtherOperationsStillAnswer()
+    [Theory]
+    [InlineData("grammar/moDerivAffMsa/setToPartOfSpeech")]
+    [InlineData("grammar/moDerivAffMsa/clearToPartOfSpeech")]
+    [InlineData("grammar/moDerivAffMsa/setFromPartOfSpeech")]
+    [InlineData("grammar/moDerivAffMsa/clearFromPartOfSpeech")]
+    public void ADerivationalCategoryRetargetListsTheWordsWhoseReadingsUseTheAffixAndNeverCallsThemLost(string kind)
     {
-        var report = Place(
-            Step("op1", "grammar/moDerivAffMsa/setToPartOfSpeech", Deriv, ("ref", [Verb])),
-            Step("op2", "grammar/moInflAffMsa/setPartOfSpeech", AffN, ("ref", [Verb])));
-        var refused = report.Operations[0];
-        Assert.Equal(StructuralPrecision.Refused, refused.Precision);
-        Assert.Equal(RefusalCodes.QueryDraftOperationNeedsTrial, refused.Refusal);
-        Assert.Contains("grammar/moDerivAffMsa/setToPartOfSpeech", refused.Note, StringComparison.Ordinal);
-        Assert.Contains("run a Trial", refused.Note, StringComparison.Ordinal);
-        Assert.Equal(1, report.Refused);
+        var report = Place(Step("op1", kind, Deriv, ("ref", [Verb])), Step("op2", "grammar/moInflAffMsa/setPartOfSpeech", AffN, ("ref", [Verb])));
+        var row = report.Operations[0];
+        Assert.Equal((StructuralPrecision.Placement, "msa", null), (row.Precision, row.ObjectKind, row.Refusal));
+        Assert.Equal(0, report.Refused);
         Assert.Equal(0, report.Lost.Types);
-        Assert.Contains("plain", Words(report, StructuralPrecision.MayLose));
+        Assert.Equal(["chain", "dchain", "sdb"], Words(report, StructuralPrecision.MayLose).Intersect(["chain", "dchain", "sdb"]).Order(StringComparer.Ordinal));
+        Assert.Equal(3, row.MayLose.Types);
+        Assert.Contains("none that would gain one", row.Note, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("grammar/moDerivAffMsa/setFromInflectionClass")]
+    [InlineData("grammar/moDerivAffMsa/clearFromInflectionClass")]
+    [InlineData("grammar/moDerivAffMsa/setToInflectionClass")]
+    [InlineData("grammar/moDerivAffMsa/clearToInflectionClass")]
+    public void ADerivationalClassRetargetListsTheWordsWhoseReadingsUseTheAffix(string kind)
+    {
+        var report = Place(Step("op1", kind, Deriv, ("ref", [ClassQ])));
+        var row = Assert.Single(report.Operations);
+        Assert.Equal((StructuralPrecision.Placement, "msa", null), (row.Precision, row.ObjectKind, row.Refusal));
+        Assert.Equal(0, report.Lost.Types);
+        Assert.Equal(["chain", "dchain", "sdb"], Words(report, StructuralPrecision.MayLose));
+        Assert.Empty(Words(report, StructuralPrecision.CandidateWord));
+    }
+
+    [Fact]
+    public void ADerivationalClassRetargetIsRefusedWhenARuleNamesAClassItTouchesOrTheStructureCannotBeRead()
+    {
+        var map = PlacementStructure();
+        map.AddRuleFeat(ClassP, G(0x777));
+        var named = Place([Step("op1", "grammar/moDerivAffMsa/setToInflectionClass", Deriv, ("ref", [ClassQ]))], map).Operations[0];
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (named.Precision, named.Refusal));
+        Assert.Contains(G(0x777), named.Note, StringComparison.Ordinal);
+        Assert.Contains("grammar/moDerivAffMsa/setToInflectionClass", named.Note, StringComparison.Ordinal);
+        var unread = Place([Step("op1", "grammar/moDerivAffMsa/setToInflectionClass", Deriv, ("ref", [ClassQ]))], null).Operations[0];
+        Assert.Equal(StructuralPrecision.Refused, unread.Precision);
+    }
+
+    [Theory]
+    [InlineData("grammar/moEndoCompound/setHeadLast")]
+    [InlineData("grammar/moEndoCompound/clearHeadLast")]
+    [InlineData("grammar/moCompoundRule/setDisabled")]
+    [InlineData("grammar/moCompoundRule/clearDisabled")]
+    [InlineData("grammar/moCompoundRule/addRefToProdRestrict")]
+    [InlineData("grammar/moCompoundRule/removeRefToProdRestrict")]
+    [InlineData("grammar/moExoCompound/setOverridingMsa")]
+    [InlineData("grammar/moMorphData/setNoDefaultCompounding")]
+    public void ACompoundRuleEditListsTheWordsWithAReadingOfTwoOrMoreStemsAndNeverCallsThemLost(string kind)
+    {
+        var report = Place([Step("op1", kind, G(0xc0))], PlacementStructure(), compound: true);
+        var row = Assert.Single(report.Operations);
+        Assert.Equal((StructuralPrecision.Placement, "compound", null), (row.Precision, row.ObjectKind, row.Refusal));
+        Assert.Equal(0, report.Lost.Types);
+        Assert.Equal(["tuka"], Words(report, StructuralPrecision.MayLose));
+        Assert.Empty(Words(report, StructuralPrecision.CandidateWord));
+        Assert.Equal(0, report.Refused);
+    }
+
+    [Theory]
+    [InlineData("grammar/moMorphData/createCompoundRule")]
+    [InlineData("grammar/moCompoundRule/createSomething")]
+    public void ANewCompoundRuleIsRefusedBecauseItOnlyAddsReadingsAndTheNoteNamesTheKindAndTheFallback(string kind)
+    {
+        var report = Place([Step("op1", kind, G(0xc0))], PlacementStructure(), compound: true);
+        var row = Assert.Single(report.Operations);
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial, "compound"), (row.Precision, row.Refusal, row.ObjectKind));
+        Assert.Contains($"'{kind}'", row.Note, StringComparison.Ordinal);
+        Assert.Contains("motif finalize --project <fwdata> --draft <name>", row.Note, StringComparison.Ordinal);
+        Assert.Contains("motif trial --project <fwdata> <proposalId> --wait", row.Note, StringComparison.Ordinal);
+        Assert.Empty(report.Words);
+    }
+
+    [Fact]
+    public void ADraftWhatIfListsExactlyTheWordsAFinalizedProposalsTrialParseChangesForTheSameDerivationalEdit()
+    {
+        // A recorded Trial parse: words that used the affix change, no other does.
+        var baseline = PlacementRecording().TrimEnd('\n').Split('\n');
+        var trial = baseline.Select(line => line.Contains(Deriv) ? line.Replace(Deriv, G(0xffe)) : line).ToArray();
+        var changed = PlacementWords.Where((word, at) => baseline[at] != trial[at]).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["chain", "dchain", "sdb"], changed);
+        var report = Place([Step("op1", "grammar/moDerivAffMsa/setToPartOfSpeech", Deriv, ("ref", [Verb]))], PlacementStructure());
+        var listed = report.Words.Select(word => word.Word).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(changed, listed);
+        Assert.Equal(0, report.Lost.Types);
+        Assert.Equal(0, report.Refused);
     }
 
     [Fact]
@@ -431,7 +510,6 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
     }
 
     [Theory]
-    [InlineData("grammar/moEndoCompound/setHeadLast")]
     [InlineData("lexical/lexEntry/clearOptional")]
     [InlineData("grammar/partOfSpeech/deleteInflectionClasses")]
     [InlineData("grammar/moInflAffMsa/addRefSlots")]
@@ -513,6 +591,16 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Assert.Equal("lexical/lexEntry/removeAlternateForm", step.Kind);
         Assert.Equal(entryId.ToString("D"), DraftSteps.GuidOf(step.Target));
         Assert.Equal([formId.ToString("D")], step.Ids["form"]);
+
+        Assert.True(ProposalCommands.Label(new LabelRequest(path, "0.1.0", "retire-alt", "Retire an alternate form")).Succeeded);
+        Assert.True(DraftRationale.Write(path, "0.1.0", "retire-alt", "The alternate form is a misspelling that no text uses, so retiring it loses no word.").Succeeded);
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "0.1.0", "retire-alt"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var asProposal = DraftSteps.Read(path, finalized.Value!.ProposalId);
+        Assert.True(asProposal.Succeeded, asProposal.Refusal?.Message);
+        var proposalStep = Assert.Single(asProposal.Value!);
+        Assert.Equal((step.Kind, step.Target), (proposalStep.Kind, proposalStep.Target));
+        Assert.Equal(step.Ids["form"], proposalStep.Ids["form"]);
 
         var missing = DraftSteps.Read(path, "no-such-draft");
         Assert.False(missing.Succeeded);
