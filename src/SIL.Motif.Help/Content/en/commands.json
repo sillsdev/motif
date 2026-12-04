@@ -1778,7 +1778,7 @@
     "fields": {
       "draft": "Draft name.",
       "phoneme": "Id of the phoneme to remove.",
-      "dropReferences": "Optional true to stage the removal of the phoneme from every natural class, rule and environment that uses it before it is deleted; refused, naming each object, when that would leave a rule side or an environment side empty."
+      "dropReferences": "Optional true to stage the removal of the phoneme from every natural class, rule and environment that uses it before it is deleted; the reply lists each rule, environment and natural class it changes with its text before and after, and deletes a rule whose whole input or output is the phoneme; refused, naming each object, when that would leave a rule context, an environment side or a natural class empty."
     },
     "goals": [
       "Delete a phoneme the language does not have",
