@@ -13,6 +13,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.InflectionFeatureConflict, FailureReason.Refused),
         Spec(RefusalCodes.InflectionRepeatedAllomorph, FailureReason.Refused),
         Spec(RefusalCodes.InflectionRepeatedFeature, FailureReason.Refused),
+        Spec(RefusalCodes.InflectionSlotNameInScope, FailureReason.Refused),
         Spec(RefusalCodes.InflectionStemNameConflict, FailureReason.Refused),
         Spec(RefusalCodes.InflectionStemNameOnAffix, FailureReason.Refused),
         Spec(RefusalCodes.InflectionStemNameWrongCategory, FailureReason.Refused),

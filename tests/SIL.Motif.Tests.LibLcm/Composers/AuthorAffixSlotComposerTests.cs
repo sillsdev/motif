@@ -3,7 +3,9 @@ using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Commands;
@@ -148,6 +150,70 @@ public sealed class AuthorAffixSlotComposerTests : IDisposable
         Assert.Contains("not the affix category or one of its ancestors or subcategories", exception.Message, StringComparison.Ordinal);
         Assert.Empty(category.AffixSlotsOC);
         Assert.Empty(unrelatedMsa.SlotsRC);
+    }
+
+    [Fact]
+    public void CopyAssignmentsFromTakesTheAffixesOfTheOriginalSlotForAnObligatoryTwin()
+    {
+        var category = GetCategory(_cache, _seed.PartOfSpeechId);
+        var original = CreateSlot(_cache, category, "Number");
+        var inOriginal = CreateInflectionalMsa(_cache, _seed.FirstEntryId, category);
+        var alsoInOriginal = CreateInflectionalMsa(_cache, _seed.FirstEntryId, category);
+        var elsewhere = CreateInflectionalMsa(_cache, _seed.FirstEntryId, category);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            inOriginal.SlotsRC.Add(original);
+            alsoInOriginal.SlotsRC.Add(original);
+        });
+
+        var operations = AuthorAffixSlotComposer.Build(_cache, new AuthorAffixSlotIntent(
+            Id(category), "Number twin", WritingSystem(_cache), false, [Id(elsewhere)], Id(original)));
+
+        var assigned = operations.Where(operation => operation.Kind == MoInflAffMsaSlotsOperationKinds.AddRefSlots)
+            .Select(operation => operation.Target).ToHashSet();
+        Assert.Equal(new HashSet<CanonicalId?> { Id(inOriginal), Id(alsoInOriginal), Id(elsewhere) }, assigned);
+        Assert.False(MoInflAffixSlotOptionalSetPayload.Parse(Assert.Single(operations,
+            operation => operation.Kind == MoInflAffixSlotOptionalOperationKinds.SetOptional).After!.Value));
+    }
+
+    [Fact]
+    public void CopyAssignmentsFromParsesAndRefusesAnUnknownSlot()
+    {
+        var id = CanonicalId.Mint().Value;
+        using var document = JsonDocument.Parse($$"""
+            {"category":"{{id}}","name":"TAM","ws":"en","optional":false,"copyAssignmentsFrom":"{{id}}"}
+            """);
+        Assert.Equal(CanonicalId.Parse(id), AuthorAffixSlotIntentParser.Parse(document.RootElement).CopyAssignmentsFrom);
+
+        var category = GetCategory(_cache, _seed.PartOfSpeechId);
+        Assert.ThrowsAny<Exception>(() => AuthorAffixSlotComposer.Build(_cache, new AuthorAffixSlotIntent(
+            Id(category), "TAM", WritingSystem(_cache), false, null, CanonicalId.Mint())));
+    }
+
+    [Fact]
+    public void ASlotNamedLikeOneInScopeIsRefusedNamingTheSlotItClashesWith()
+    {
+        var parent = GetCategory(_cache, _seed.PartOfSpeechId);
+        var child = CreateCategory(_cache, "Child category");
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => parent.SubPossibilitiesOS.Add(child));
+        var inParent = CreateSlot(_cache, parent, "Number");
+        var inChild = CreateSlot(_cache, child, "Person");
+
+        var onChild = Assert.ThrowsAny<ProposalRefusalException>(() => AuthorAffixSlotComposer.Build(_cache,
+            new AuthorAffixSlotIntent(Id(child), "Number", WritingSystem(_cache), false)));
+        Assert.Equal(RefusalCodes.InflectionSlotNameInScope, onChild.Code);
+        Assert.Equal(Id(inParent).Value, onChild.Facts["slot"]);
+        Assert.Contains(Id(inParent).Value, onChild.Message, StringComparison.Ordinal);
+
+        var onOwn = Assert.ThrowsAny<ProposalRefusalException>(() => AuthorAffixSlotComposer.Build(_cache,
+            new AuthorAffixSlotIntent(Id(child), "Person", WritingSystem(_cache), true)));
+        Assert.Equal(Id(inChild).Value, onOwn.Facts["slot"]);
+
+        // A slot of a sibling or a descendant is not in scope of the category, and another name is free.
+        Assert.NotEmpty(AuthorAffixSlotComposer.Build(_cache,
+            new AuthorAffixSlotIntent(Id(parent), "Person", WritingSystem(_cache), false)));
+        Assert.NotEmpty(AuthorAffixSlotComposer.Build(_cache,
+            new AuthorAffixSlotIntent(Id(child), "Number twin", WritingSystem(_cache), false)));
     }
 
     [Fact]
