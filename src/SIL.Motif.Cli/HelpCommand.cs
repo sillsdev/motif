@@ -353,7 +353,7 @@ public static class HelpCommand
         output.WriteLine("each part is one line of inline Markdown, so a form is written [form]{.v} (escape a literal [ * _ ` < or \\ as \\[ \\* \\_ \\` \\< \\\\), and a heading, list or fence is refused.");
         output.WriteLine("'guide move <GDR-n> [--parent <GDR-n>] [--after <GDR-n> | --before <GDR-n>]' moves a section with its subtree and keeps its number and id.");
         output.WriteLine("Only sections in the Baseline, or added earlier in the same Draft, can be edited or given decisions; 'guide add --title <text> [--parent <GDR-n>] [--after <GDR-n>] [--from-file <body.md>]' stages a new one.");
-        output.WriteLine("'guide edit' and 'guide add' stage a Draft and 'guide show' is a read; 'guide decide' needs --autonomous.");
+        output.WriteLine("'guide edit', 'guide add' and 'guide decide' stage a Draft; 'guide show', 'guide list' and 'guide check' are reads.");
         output.WriteLine("First time on a project: 'guide add --title <text>' (creates the list), apply the pending changes, 'baseline capture --project <fwdata>',");
         output.WriteLine("then 'guide check'. Guide reads show nothing until a Baseline is captured. The id of each new section is in the 'guide add --json' answer.");
         output.WriteLine("A query block's saved table (a caption and at most ten rows, shown in FieldWorks) is written only by 'guide refresh-tables [<GDR-n>]'; 'guide edit' keeps it as it is.");
@@ -368,7 +368,7 @@ public static class HelpCommand
         output.WriteLine("  guide decide GDR-4 --choosing \"-ng\" --over \"-ngo\" --because \"only after vowels\"");
         output.WriteLine("  guide move GDR-4 --parent GDR-2 --after GDR-1");
         output.WriteLine("  guide refresh-tables GDR-4                   stage the saved tables of the query blocks");
-        output.WriteLine("Only guide show, add, edit, move and refresh-tables are MCP tools; guide list, check and decide are CLI only.");
+        output.WriteLine("Every guide verb is an MCP tool; motif_guide_show with no id is guide list, and decide takes one call (the --from batch is CLI only: call motif_guide_decide once per row).");
         output.WriteLine();
         output.WriteLine("Gate rule: Autonomous Apply needs a green Trial gate, except for a Proposal whose every operation edits a Grammar Guide");
         output.WriteLine("section (add, move, edit, decide, refresh-tables, and the style a body needs) or the Note of a Text segment");

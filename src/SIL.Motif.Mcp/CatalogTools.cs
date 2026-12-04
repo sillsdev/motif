@@ -335,7 +335,7 @@ internal static class CatalogTools
             ?? throw new InvalidOperationException($"No typed handler found for '{command.Name}'.");
     }
 
-    private static async Task<ToolOutcome> Invoke(CommandDescriptor command, ServerContext context, ToolArgs args,
+    internal static async Task<ToolOutcome> Invoke(CommandDescriptor command, ServerContext context, ToolArgs args,
         CancellationToken cancellation)
     {
         var json = args.Copy();

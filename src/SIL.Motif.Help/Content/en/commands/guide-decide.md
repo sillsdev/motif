@@ -9,17 +9,17 @@
 The heading `### Decisions` is added at the end of the section when it has none, and a later call is added to the same list. To check a call without staging it, add `--dry-run` to the single form: it reads the text exactly as staging does and prints the entry that would be stored. Each part is one line and none may be blank; a part is written as text, so `*`, `_`, `[` and backslash are escaped (a raw `<` is escaped for you), and a reason that already ends in a full stop keeps it. The verb records a call; the grammar lead or linguist makes it (ADR 0004). Like `guide edit`, it stages into the pending changes, or into the named existing `--draft`, and a Guide-only Proposal is exempt from the Autonomous Trial gate.
 
 ```text
-motif guide decide --project Koro.fwdata GDR-4 --choosing "plural -ng" --over "plural -ngo" --because "-ngo only appears after vowels in the Gospel of Mark" --autonomous
+motif guide decide --project Koro.fwdata GDR-4 --choosing "plural -ng" --over "plural -ngo" --because "-ngo only appears after vowels in the Gospel of Mark"
 ```
 
 When the pending changes (or the named `--draft`) change objects of the project and the section links none of them, the decision is still staged, with a warning: the text output says `warning: GDR-n links none of the N object(s) this Proposal changes` and names up to ten of them by canonical id and operation kind, and the JSON result carries `unlinkedProposalObjects` (each with `id` and `operationKinds`) and `unlinkedProposalObjectCount`. It is a hint that the decision may be under the wrong section; link the objects from the section with `guide edit`, or file the decision under a section that links them. Other Guide-section edits and text Notes in the Proposal are not counted, and a section that links any one of the objects gets no warning.
 
-`guide decide` is an Autonomous command: pass `--autonomous` or set MOTIF_AUTONOMOUS=1. `guide edit` and `guide add` need no flag, and neither does `guide show`. An agent that edits sections and records decisions passes `--autonomous` only for `guide decide`. A value flag left without a value is refused. The section must be in the Baseline or added earlier in the same Draft with `guide add` (a first Guide is one Proposal), and the project's styles must include Heading 3 and Bulleted List, which a FieldWorks project has.
+The generated `motif_guide_decide` MCP tool takes `id`, `choosing`, `over`, `because`, `project` and an optional `draft`; it records one call per call (the `--from` batch is CLI only). Like every MCP write it runs as an agent, so the same check that guards `compose` refuses an approval, and a decision is only text in the Guide. A value flag left without a value is refused. The section must be in the Baseline or added earlier in the same Draft with `guide add` (a first Guide is one Proposal), and the project's styles must include Heading 3 and Bulleted List, which a FieldWorks project has.
 
 Any section takes a decision by its `GDR-n`, including the required section "Spelling variants and non-standard forms" under Orthography and segments, where the call about each deliberately unparsed attested form is recorded:
 
 ```text
-motif guide decide --project Koro.fwdata GDR-3 --choosing "nitakuitika is incorrect" --over "nitakuitika parses" --because "a non-standard form of nitakuitikia" --autonomous
+motif guide decide --project Koro.fwdata GDR-3 --choosing "nitakuitika is incorrect" --over "nitakuitika parses" --because "a non-standard form of nitakuitikia"
 ```
 
 ## Record many decisions at once

@@ -280,6 +280,8 @@ internal static class AgentTools
             false,
             (c, a, ct) => Task.FromResult(ReadGuide(a))),
 
+        GuideShowOrList(),
+
         new("motif_add_lexeme_form",
             string.Empty,
             AgentClass.Draft,
@@ -1554,6 +1556,31 @@ internal static class AgentTools
     {
         var fwDataPath = args.Required("path");
         return ToolOutcome.From(ProposalCommands.Open(new OpenRequest(fwDataPath, c.ProductVersion)));
+    }
+
+    // One read tool for the Grammar Guide: a section when given its id, else the list of sections.
+    private static AgentTool GuideShowOrList()
+    {
+        var show = CommandCatalog.All.Single(command => command.Name == "guide show");
+        var list = CommandCatalog.All.Single(command => command.Name == "guide list");
+        var shown = CatalogTools.Create(show);
+        var schema = shown.InputSchema.DeepClone().AsObject();
+        var required = schema["required"]!.AsArray();
+        required.Remove(required.Single(node => node!.GetValue<string>() == "id"));
+        schema["properties"]!["id"]!["description"] = "The section's GDR-n abbreviation or canonical id; leave out to list every section.";
+        return shown with
+        {
+            InputSchema = schema,
+            Requests = [typeof(GdrShowRequest), typeof(GdrListRequest)],
+            Run = (context, args, cancellation) =>
+            {
+                if (args.Has("id")) return CatalogTools.Invoke(show, context, args, cancellation);
+                if (args.Has("as_of") || args.Has("format"))
+                    throw new ToolArgumentException("tool.invalid-argument",
+                        "as_of and format read one section; give its id, or leave them out to list the sections.");
+                return CatalogTools.Invoke(list, context, args, cancellation);
+            },
+        };
     }
 
     private static ToolOutcome ReadGuide(ToolArgs args)

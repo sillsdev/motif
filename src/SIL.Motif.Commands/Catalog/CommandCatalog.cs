@@ -270,14 +270,14 @@ public static class CommandCatalog
             typeof(WritingSystemsResponse), CommandSurface.Released, AgentClass.Read),
 
         // GdrQuery: the Grammar Guide from the current Baseline.
-        new CommandDescriptor("guide list", typeof(GdrListRequest), typeof(GdrListResponse), CommandSurface.Autonomous, AgentClass.Read),
+        new CommandDescriptor("guide list", typeof(GdrListRequest), typeof(GdrListResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("guide show", typeof(GdrShowRequest), typeof(GdrShowResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("guide check", typeof(GdrCheckRequest), typeof(GdrCheckResponse), CommandSurface.Autonomous, AgentClass.Read),
+        new CommandDescriptor("guide check", typeof(GdrCheckRequest), typeof(GdrCheckResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("guide edit", typeof(GdrEditRequest), typeof(GdrEditResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("guide add", typeof(GdrAddRequest), typeof(GdrAddResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("guide move", typeof(GdrMoveRequest), typeof(GdrMoveResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("guide refresh-tables", typeof(GdrRefreshTablesRequest), typeof(GdrRefreshTablesResponse), CommandSurface.Released, AgentClass.Draft),
-        new CommandDescriptor("guide decide", typeof(GdrDecideRequest), typeof(GdrEditResponse), CommandSurface.Autonomous, AgentClass.Draft),
+        new CommandDescriptor("guide decide", typeof(GdrDecideRequest), typeof(GdrEditResponse), CommandSurface.Released, AgentClass.Draft),
 
         // SourceQuery: Motif Sources from the current Baseline and the local file, behind the developer gate
         new CommandDescriptor("source list", typeof(SourceListRequest), typeof(SourceListResponse), CommandSurface.Released, AgentClass.Read),
