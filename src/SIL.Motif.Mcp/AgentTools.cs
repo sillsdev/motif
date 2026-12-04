@@ -1794,7 +1794,8 @@ internal static class AgentTools
             wakeImmediately: true));
         if (!waited.Succeeded && (waitForTerminal || waited.Refusal!.Code is not ("job.wait-timeout" or "job.wait-cancelled")))
             return ToolOutcome.Refused(waited.Refusal!);
-        return WithTouched(TrialReviewTools.ReadJob(context, proposal, job), touched, touchedSkipped);
+        var answer = await Task.Run(() => TrialReviewTools.ReadJob(context, proposal, job, wait, cancellation));
+        return WithTouched(answer, touched, touchedSkipped);
     }
 
     /// <summary>The touched counts and any targets the match could not follow ride in the next step, beside the report.</summary>

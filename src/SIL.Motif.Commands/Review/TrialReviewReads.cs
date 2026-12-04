@@ -85,10 +85,11 @@ public static class TrialReviewReads
     /// <param name="job">The finished Trial job id.</param>
     /// <param name="timeout">How long a busy store is retried.</param>
     /// <param name="cancellationToken">Ends the retry.</param>
+    /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
-        CancellationToken cancellationToken = default) =>
-        JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job), job, timeout,
+        CancellationToken cancellationToken = default, string? parserPath = null) =>
+        JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job, parserPath), job, timeout,
             cancellationToken).GetAwaiter().GetResult();
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>
