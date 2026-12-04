@@ -19,11 +19,34 @@ public sealed class CorpusWordListTests
     }
 
     [Fact]
-    public void ATsvWithoutAHeaderTakesFormCountState_AndAMissingCountIsOne()
+    public void ATsvWithoutAHeaderTakesFormAndCount_AndAMissingCountIsOne()
     {
-        var corpus = CorpusWordList.ParseTsv("# note\n\nkaon\t4\tparsed\nbaha\n");
+        var corpus = CorpusWordList.ParseTsv("# note\n\nkaon\t4\nbaha\n");
         Assert.Equal((1L, 4L), (corpus.Words[0].Tokens, corpus.Words[1].Tokens));
-        Assert.Equal("parsed", corpus.Words[1].ParseState);
+        Assert.Null(corpus.Words[1].ParseState);
+    }
+
+    [Fact]
+    public void AThirdColumnWithoutAHeaderIsRefusedNamingTheLayout()
+    {
+        var failure = Assert.Throws<CorpusFormatException>(() => CorpusWordList.ParseTsv("kaon\t4\nabc\t3\ttext1\n", source: "words.tsv"));
+        Assert.Contains("words.tsv line 2", failure.Message);
+        Assert.Contains("word<TAB>count", failure.Message);
+    }
+
+    [Fact]
+    public void AHeaderWithoutAStateColumnIgnoresAThirdColumn()
+    {
+        var corpus = CorpusWordList.ParseTsv("form\tcount\tsource\nabc\t3\ttext1\n");
+        Assert.Null(corpus.Words[0].ParseState);
+    }
+
+    [Fact]
+    public void AnUnknownStateUnderAHeaderIsRefusedWithItsLine()
+    {
+        var failure = Assert.Throws<CorpusFormatException>(() => CorpusWordList.ParseTsv("form\tcount\tstate\nabc\t1\ttext1\n", source: "words.tsv"));
+        Assert.Contains("words.tsv line 2", failure.Message);
+        Assert.Contains("'text1'", failure.Message);
     }
 
     [Fact]
