@@ -57,6 +57,7 @@ This is the one route page for the whole switch. It takes two Drafts, because `f
    motif compose-rewrite-environments --project language.fwdata --draft to-latin --intent '{"from":"ta","to":"ta-Latn","drop":["்"]}'
    ```
 8. Retire the phoneme that has no `ta-Latn` code (the pulli). It checks that no environment, natural class, rule or affix process uses it, so it follows step 7. Refusal `phoneme-retire-in-use` lists each user (kind, id, text); repoint or remove each, or merge the phoneme with `compose-merge-phoneme`.
+   PLACEHOLDER (coordinator to replace on merge of branch `fix/tamil-w2-env-pulli`): the step that retires a phoneme while rules, a natural class and rule contexts still use it, and that rewrites environments a vowel sign or the pulli alone made unreadable. Until it lands the retire is refused for such a phoneme; the set-default reply names every user by kind and id.
    ```sh
    motif compose-retire-phoneme --project language.fwdata --draft to-latin --intent '{"phoneme":"<pulli id>"}'
    ```
