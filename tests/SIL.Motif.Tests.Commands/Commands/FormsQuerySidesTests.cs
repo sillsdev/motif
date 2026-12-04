@@ -303,6 +303,52 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(RefusalCodes.QueryStateInvalid, draft.Code);
     }
 
+    // A file whose forms differ from the project's Baseline: it has the stem baha the project lacks.
+    private string DifferentFile(TrialsTests.ProjectFixture fixture)
+    {
+        var baseline = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
+        var folder = Path.Combine(_root, "other-" + Guid.NewGuid().ToString("N"));
+        CopyDirectory(Path.GetDirectoryName(baseline.FwDataPath)!, folder);
+        var file = Path.Combine(folder, Path.GetFileName(baseline.FwDataPath));
+        GroupCorpusFixture.AddBahaStem(file);
+        return file;
+    }
+
+    private static bool HasStem(FormsQueryResponse response, string form) =>
+        response.Sides!.Rows.Any(row => (row.At ?? row.Vs)!.Form is { Kind: "lexeme" } stem && stem.Form == form);
+
+    [Fact]
+    public void AFileStateReadsTheFilesFormsWithoutAProject()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        InstallBaseline(fixture);
+        var file = DifferentFile(fixture);
+        var baseline = Run(fixture, Forms("baseline"));
+        Assert.False(HasStem(baseline, "baha"));
+        var withProject = Run(fixture, Forms("file:" + file));
+        Assert.True(HasStem(withProject, "baha"));
+        // No project at all: the file is read in place, with no store to open.
+        var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest("", "test", Forms("file:" + file)), null, null, new NewParse(),
+            Path.Combine(_root, "parse-cache-" + Guid.NewGuid().ToString("N")));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.True(HasStem(outcome.Value!, "baha"));
+        Assert.Equal("file:" + file, outcome.Value!.Sides!.States[0].Source);
+    }
+
+    [Fact]
+    public void TwoFileStatesCompareWithoutAProjectAndAMixedPairStillNeedsOne()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        InstallBaseline(fixture);
+        var file = DifferentFile(fixture);
+        var baseline = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
+        var cache = Path.Combine(_root, "parse-cache-" + Guid.NewGuid().ToString("N"));
+        var both = FormsQueryCommand.RunBuilt(new FormsQueryRequest("", "test", Forms("file:" + file, "file:" + baseline.FwDataPath)), null, null, new NewParse(), cache);
+        Assert.True(both.Succeeded, both.Refusal?.Message);
+        var mixed = FormsQueryCommand.RunBuilt(new FormsQueryRequest("", "test", Forms("file:" + file, "baseline")), null, null, new NewParse(), cache);
+        Assert.False(mixed.Succeeded);
+    }
+
     [Fact]
     public void SortingAndFilteringReadAtUnprefixedAndVsWithThePrefix()
     {

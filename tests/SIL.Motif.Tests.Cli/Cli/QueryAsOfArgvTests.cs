@@ -30,6 +30,25 @@ public sealed class QueryAsOfArgvTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public async Task AFileStateNeedsNoProjectButAMissingFileIsRefusedWithItsCode()
+    {
+        Directory.CreateDirectory(_root);
+        var missing = Path.Combine(_root, "absent.fwdata");
+        var result = await CliProcess.RunAsync(_root, null, false, ["query", "forms", "--at", "file:" + missing, "--json"]);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("query.state-unavailable", result.Output + result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AFileStateMixedWithAStoredStateStillNeedsTheProject()
+    {
+        Directory.CreateDirectory(_root);
+        var result = await CliProcess.RunAsync(_root, null, false, ["query", "forms", "--at", "file:" + Path.Combine(_root, "a.fwdata"), "--vs", "baseline", "--json"]);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.DoesNotContain("query.state-unavailable", result.Output + result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task VsAndSortWithoutAtAreRefusedAsInvalid()
     {
         var result = await Run("--vs", "baseline", "--json");

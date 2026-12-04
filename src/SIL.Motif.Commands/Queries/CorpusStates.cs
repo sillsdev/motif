@@ -175,6 +175,9 @@ internal sealed class CorpusStates : IDisposable
     {
         if (state.Kind == QueryStateKind.File)
         {
+            if (!File.Exists(state.Value))
+                return Fail(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused, $"--{flag} {state} names a file that does not exist.",
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["next"] = $"motif query forms --{flag} file:<fwdata> (the path of an existing .fwdata file)" }));
             Notes.Add(new CorpusStateNote(flag, state.ToString(), "exact", null));
             return Ok(state.Value);
         }

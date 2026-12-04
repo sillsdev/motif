@@ -36,13 +36,15 @@ internal static class FormsQuerySides
             return Refuse(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
                 query.Vs is not null ? "--vs compares with --at; give --at too." : "--sort reads one state; give --at (baseline, a Proposal id, trial:<jobId>, file:<fwdata> or retire:<ids>).", NextFacts);
         if (Invalid(query) is { } invalid) return Refuse(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument, invalid, null);
+        // A file: state is read in place: no project, no store.
+        if (FormsQueryCommand.ReadsFilesOnly(query)) return Run(request, null, parserPath, indexBuilder, cacheRoot);
         return ProjectStoreCommand.ReadExisting(request.FwDataPath,
             Refuse(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                 "The project has no Motif store, so there is no Baseline or Trial to read at."),
             (database, project) => Run(request, project, parserPath, indexBuilder, cacheRoot));
     }
 
-    private static CommandOutcome<FormsQueryResponse> Run(FormsQueryRequest request, ProjectLocator project, string? parserPath,
+    private static CommandOutcome<FormsQueryResponse> Run(FormsQueryRequest request, ProjectLocator? project, string? parserPath,
         IRealizesIndexBuilder? indexBuilder, string? cacheRoot)
     {
         var query = request.Query;
@@ -65,8 +67,11 @@ internal static class FormsQuerySides
                 "A draft: state is an estimate over the Baseline's corpus parse and gives no parse per form; read it with query corpus forms --at draft:<name>.", NextFacts);
         try
         {
-            var folded = query.Fold?.Split(',', StringSplitOptions.TrimEntries).Contains(QueryFold.ProjectToken) == true
-                ? query with { Fold = QueryFold.ResolveProject(query.Fold, FormsQueryCommand.ProjectFold(project)) } : query;
+            var projectFold = query.Fold?.Split(',', StringSplitOptions.TrimEntries).Contains(QueryFold.ProjectToken) == true;
+            if (projectFold && project is null)
+                return Refuse(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
+                    "--fold project reads the project's configured fold, and file: states name no project; give --project <fwdata> with a Motif store, or name the fold set (nfc, case, from>to).", NextFacts);
+            var folded = projectFold ? query with { Fold = QueryFold.ResolveProject(query.Fold, FormsQueryCommand.ProjectFold(project!)) } : query;
             var at = Read(QuerySideNames.At, request, states, states.At!, project, parserPath, indexBuilder, cacheRoot);
             var vs = both ? Read(QuerySideNames.Vs, request, states, states.Vs!, project, parserPath, indexBuilder, cacheRoot) : null;
             return Evaluate(folded, at, vs, conditions, sort);
@@ -106,7 +111,7 @@ internal static class FormsQuerySides
     private static string Cost(double? seconds) => seconds is { } built and > 0 ? $"; building the parse index took {built:N1} s" : "; its parse index was already cached";
 
     // A state's parse is its grammar's own parse index, the one corpus forms reads.
-    private static ReadSide Read(string name, FormsQueryRequest request, CorpusStates states, CorpusStates.StateSide side, ProjectLocator project,
+    private static ReadSide Read(string name, FormsQueryRequest request, CorpusStates states, CorpusStates.StateSide side, ProjectLocator? project,
         string? parserPath, IRealizesIndexBuilder? indexBuilder, string? cacheRoot)
     {
         SideCacheReader.Side read;
@@ -114,7 +119,7 @@ internal static class FormsQuerySides
         var words = read.Rows.Where(row => row.IsWord).Select(row => row.Form.Form.Normalize(NormalizationForm.FormC)).Distinct(StringComparer.Ordinal).ToList();
         ParsedReadings? parsed = null;
         double? spent = null;
-        var catalog = MorphCatalog.Load(request.FwDataPath, side.Path, out var catalogFailure);
+        var catalog = MorphCatalog.Load(side.State.Kind == QueryStateKind.File ? null : request.FwDataPath, side.Path, out var catalogFailure);
         var retire = side.Retire is { Count: > 0 } ids ? Targets(ids, catalog, catalogFailure) : [];
         if (words.Count > 0)
         {
@@ -122,7 +127,7 @@ internal static class FormsQuerySides
             try
             {
                 built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, side.Path, words, indexBuilder ?? RealizesQuery.BatchBuilder(parserPath),
-                    _ => { }, CancellationToken.None, project.FullFwDataPath);
+                    _ => { }, CancellationToken.None, project?.FullFwDataPath);
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
             parsed = new ParsedReadings(built.Index, catalog);
