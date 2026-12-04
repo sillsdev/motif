@@ -147,7 +147,7 @@ public static partial class ProposalCommands
                 using var document = JsonDocument.Parse(request.IntentJson);
                 if (!AnswerIntentParser.IsAnswer(document.RootElement))
                     return ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-                        DraftComposers["compose-edit-analysis-decision"]);
+                        DraftComposers["compose-edit-analysis-decision"], request.Autonomous);
                 answers = [AnswerIntentParser.Parse(document.RootElement)];
             }
         }
@@ -263,14 +263,14 @@ public static partial class ProposalCommands
     }
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeSoundSystem(string path, string version,
-        string draftName, string intentJson, IComposerDefinition composer) =>
+        string draftName, string intentJson, IComposerDefinition composer, bool agent = false) =>
         ProjectStoreCommand.Run(path, version, (database, project) =>
         {
             try
             {
                 using var document = JsonDocument.Parse(intentJson);
                 return Single(ComposeStepsIntoDraft(database, project, draftName,
-                    [ComposeStep.From(composer, document.RootElement.Clone())]));
+                    [ComposeStep.From(composer, document.RootElement.Clone())], agent: agent));
             }
             catch (Exception ex) when (SqliteConnections.IsBusy(ex))
             {
@@ -490,8 +490,9 @@ public static partial class ProposalCommands
     private static CommandOutcome<ComposedOperationsResponse[]> ComposeStepsIntoDraft(
         MotifDatabase database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
         bool describeBatchFailure = false, IReadOnlyList<string>? remove = null, List<ComposeAdvisory>? advisories = null,
-        bool validateOnly = false)
+        bool validateOnly = false, bool agent = false)
     {
+        agent |= IsAgentCall;
         using var composeScope = ComposeProjectScope.Ensure(database, project);
         try
         {
@@ -654,6 +655,7 @@ public static partial class ProposalCommands
                                 (input, operations) = step.Build(cache, proposalId);
                             }
                         }
+                        if (agent) RefuseAgentApprovals(operations, cache);
                         CanonicalId? labeledEntity = null;
                         if (step.Label is { } labelForPrincipal && step.Verb == PhonologicalRuleComposerVerb)
                         {

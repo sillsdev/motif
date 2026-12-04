@@ -3121,7 +3121,6 @@
                       "enum": [
                         "approve",
                         "disapprove",
-                        "unknown",
                         "misspelled",
                         "clear-misspelled",
                         "add-reading"
@@ -3138,10 +3137,6 @@
                     "rationale": {
                       "type": "string",
                       "description": "Why; required when the Answer asks to overturn a person\u0027s decision, which stays pending until a person records it."
-                    },
-                    "analysis": {
-                      "type": "string",
-                      "description": "Id of a stored analysis; required for approve, disapprove and unknown."
                     },
                     "wordform": {
                       "type": "string",

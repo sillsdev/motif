@@ -58,11 +58,11 @@ public static partial class ProposalCommands
                     throw new InvalidOperationException($"'{request.Verb}' is not a composing verb.");
                 using var document = JsonDocument.Parse(request.IntentJson);
                 var intent = document.RootElement.Clone();
-                var step = TryAnswerStep(new AnswerSession(database, project, request.DraftName, request.Autonomous),
+                var step = TryAnswerStep(new AnswerSession(database, project, request.DraftName, request.Autonomous || IsAgentCall),
                     request.Verb, intent, out var answerStep)
                     ? answerStep with { Citation = request.Citation }
                     : ComposeStep.From(composer, intent, request.Citation);
-                return Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step]));
+                return Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step], agent: request.Autonomous));
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -107,7 +107,7 @@ public static partial class ProposalCommands
                         return (text, found);
                     });
                 }
-                steps = ParseBatch(intentsJson, problems, new AnswerSession(database, project, request.DraftName, request.Autonomous), out var entries);
+                steps = ParseBatch(intentsJson, problems, new AnswerSession(database, project, request.DraftName, request.Autonomous || IsAgentCall), out var entries);
                 foreach (var (item, position) in expanded.Select((item, position) => (item, position)))
                     if (item.Code is not null && position < entries.Count)
                         problems.Add(new(position, entries[position].Verb, item.Field!, item.Message!, item.Code));
@@ -131,7 +131,7 @@ public static partial class ProposalCommands
             }
             var advisories = IntentAdvisories(steps);
             var outcome = ComposeStepsIntoDraft(database, project, request.DraftName, steps, describeBatchFailure: true,
-                advisories: advisories, validateOnly: request.ValidateOnly);
+                advisories: advisories, validateOnly: request.ValidateOnly, agent: request.Autonomous);
             if (!outcome.Succeeded)
                 return CommandOutcome<ComposedBatchResponse>.Refused(outcome.Refusal!);
             var response = BatchResponse(request.DraftName, steps, outcome.Value!, advisories);
@@ -165,7 +165,7 @@ public static partial class ProposalCommands
                     var step = request.Steps[index];
                     if (TryBuildStep(problems, index, step.Verb, step.Intent,
                             step.As is null ? null : JsonSerializer.SerializeToElement(step.As), labels,
-                            () => step.Cite, new AnswerSession(database, project, request.Proposal, request.Autonomous)) is { } built)
+                            () => step.Cite, new AnswerSession(database, project, request.Proposal, request.Autonomous || IsAgentCall)) is { } built)
                         steps.Add(built);
                 }
                 if (problems.Count > 0) throw new BatchPreflightException(problems);
@@ -181,7 +181,7 @@ public static partial class ProposalCommands
             }
             var advisories = IntentAdvisories(steps);
             var outcome = ComposeStepsIntoDraft(database, project, request.Proposal, steps,
-                describeBatchFailure: true, remove: request.Remove, advisories: advisories);
+                describeBatchFailure: true, remove: request.Remove, advisories: advisories, agent: request.Autonomous);
             return outcome.Succeeded
                 ? CommandOutcome<ComposedBatchResponse>.Success(
                     BatchResponse(request.Proposal, steps, outcome.Value!, advisories))

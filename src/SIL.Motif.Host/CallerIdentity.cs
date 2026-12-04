@@ -25,6 +25,19 @@ public static class CallerIdentity
     /// <summary>The identity of the MCP caller whose tool call is running, or <see langword="null"/> at the CLI.</summary>
     public static string? McpCaller => Named.Value is { } named && IsMcp(named) ? named : null;
 
+    private static readonly AsyncLocal<bool> AutonomousCli = new();
+
+    /// <summary>Marks this flow as an agent's CLI call (--autonomous or MOTIF_AUTONOMOUS) until the result is disposed.</summary>
+    public static IDisposable EnterAutonomousCli()
+    {
+        var previous = AutonomousCli.Value;
+        AutonomousCli.Value = true;
+        return new RestoreAutonomous(previous);
+    }
+
+    /// <summary>Whether an agent is calling: over MCP, or at the CLI with --autonomous.</summary>
+    public static bool IsAgent => McpCaller is not null || AutonomousCli.Value;
+
     /// <summary>The identity to record as the creator of a new Draft or Proposal.</summary>
     public static string Creator
     {
@@ -46,6 +59,11 @@ public static class CallerIdentity
     /// caller is held to its own work; the CLI is a person's and may touch any, and a creator never recorded counts as someone else's.
     /// </summary>
     public static bool MayChange(string? creator) => McpCaller is not { } caller || string.Equals(caller, creator, StringComparison.Ordinal);
+
+    private sealed class RestoreAutonomous(bool previous) : IDisposable
+    {
+        public void Dispose() => AutonomousCli.Value = previous;
+    }
 
     private sealed class Restore(string? previous) : IDisposable
     {

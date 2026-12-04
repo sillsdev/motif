@@ -254,7 +254,7 @@ public static partial class RecordImportCommand
             ["recordImport"] = JsonNode.Parse(summary.GetRawText()),
             ["refusedChanges"] = found.RefusedChanges + found.Count(RefusedStatus),
             ["lexicon"] = lexicon,
-        }));
+        }), request.Autonomous);
         if (!outcome.Succeeded)
         {
             var discarded = ProposalCommands.DiscardNamedDraft(

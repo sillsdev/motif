@@ -160,6 +160,7 @@ var commandPolicy = CommandSurfacePolicy.FromEnvironment(
     environment.GetValueOrDefault(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable),
     autonomousValue: environment.GetValueOrDefault(CommandSurfacePolicy.AutonomousEnvironmentVariable),
     autonomousFlag: autonomousFlag);
+using var autonomousScope = commandPolicy.AutonomousEnabled ? SIL.Motif.Host.CallerIdentity.EnterAutonomousCli() : null;
 
 if (args.Length > 0 && args[0] == "help")
     return HelpCommand.Run(args[1..], commandPolicy, output, error);
@@ -528,7 +529,7 @@ try
                 flags.ContainsKey("strict"), flags.GetValueOrDefault("dir"), flags.ContainsKey("rows") || flags.ContainsKey("cursor") ? true : null,
                 flags.ContainsKey("refused-only") ? true : null, flags.GetValueOrDefault("report"),
                 flags.GetValueOrDefault("source"), flags.GetValueOrDefault("revision"), flags.GetValueOrDefault("licence"),
-                flags.ContainsKey("limit") ? importWindow.Limit : null)),
+                flags.ContainsKey("limit") ? importWindow.Limit : null, commandPolicy.AutonomousEnabled)),
                 flags.GetValueOrDefault("report")));
             break;
 
@@ -2947,6 +2948,9 @@ try
         case "wordform":
         {
             var wordformCommand = positionals.Count > 0 ? positionals[0] : "";
+            if (commandPolicy.AutonomousEnabled && flags.ContainsKey("by"))
+                return Usage("--by cannot be used with --autonomous: an Autonomous call is recorded as the Motif assistant.", asJson);
+            var dispositionBy = commandPolicy.AutonomousEnabled ? SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant : flags.GetValueOrDefault("by");
             if (wordformCommand == "dispose" && flags.ContainsKey("from-file"))
             {
                 if (!flags.TryGetValue("project", out var bulkProject) || positionals.Count != 1 ||
@@ -2964,7 +2968,7 @@ try
                 }
                 var bulk = WordTypeDispositionCommands.RecordFromFile(new DisposeFromFileRequest(bulkProject, CliProductVersion(),
                     flags["from-file"], inputFormat, flags.ContainsKey("replace"), flags.ContainsKey("dry-run"),
-                    outputLines, flags.GetValueOrDefault("by")));
+                    outputLines, dispositionBy));
                 result = RenderCommand(bulk, successAsJson: !outputLines);
                 if (outputLines && bulk.Succeeded)
                     result = result with { Output = DispositionRenderer.RenderFromFileLines(bulk.Value!) };
@@ -2988,14 +2992,14 @@ try
             if (wordformCommand == "undispose")
             {
                 result = RenderCommand(WordTypeDispositionCommands.Clear(new UndisposeWordFormsRequest(wordformProject,
-                    CliProductVersion(), wordForms, flags.GetValueOrDefault("reason"), flags.GetValueOrDefault("by"))));
+                    CliProductVersion(), wordForms, flags.GetValueOrDefault("reason"), dispositionBy)));
                 break;
             }
             if (!flags.TryGetValue("as", out var wordformCategory) || !flags.TryGetValue("evidence", out var wordformEvidence))
                 return Usage(UsageLineFor("wordform dispose"), asJson);
             result = RenderCommand(WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(wordformProject,
                 CliProductVersion(), wordForms, wordformCategory, wordformEvidence, flags.GetValueOrDefault("intended"),
-                flags.ContainsKey("replace"), flags.GetValueOrDefault("by"))));
+                flags.ContainsKey("replace"), dispositionBy)));
             break;
         }
 

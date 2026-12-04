@@ -758,11 +758,10 @@ internal static class AgentTools
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
-                ("decision", Schema.String("The decision to record.", "approve", "disapprove", "unknown", "misspelled", "clear-misspelled", "add-reading"), false),
+                ("decision", Schema.String("The decision to record.", "approve", "disapprove", "misspelled", "clear-misspelled", "add-reading"), false),
                 ("change", Schema.String("Id of a change in the Proposal's newest Trial: answers that one change as the Motif assistant."), false),
                 ("group", Schema.String("Id of a signature group in the newest Trial: answers every change in it."), false),
                 ("rationale", Schema.String("Why; required when the Answer asks to overturn a person's decision, which stays pending until a person records it."), false),
-                ("analysis", Schema.String("Id of a stored analysis; required for approve, disapprove and unknown."), false),
                 ("wordform", Schema.String("Id of a wordform; required for misspelled, clear-misspelled and add-reading."), false),
                 ("intended_form", Schema.Object(
                     ("form", Schema.String("The intended spelling."), true),
@@ -780,7 +779,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAnalysisDecision(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                a.IntentJson("decision", "analysis", "wordform", "morphs", "intendedForm", "note", "change", "group", "rationale"),
+                a.IntentJson("decision", "wordform", "morphs", "intendedForm", "note", "change", "group", "rationale"),
                 Autonomous: true)),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAnalysisDecisionRequest)] },
         new("motif_parsimony_record_types",
@@ -1529,7 +1528,7 @@ internal static class AgentTools
             context.ProjectPath, file, args.Optional("draft"), args.Optional("cursor"),
             args.OptionalBoolean("strict") ?? false, dir, dir is not null && (args.Has("cursor") || args.OptionalBoolean("rows") == true) ? true : null,
             args.OptionalBoolean("refused_only") == true ? true : null, null, args.Optional("source"),
-            args.Optional("revision"), args.Optional("licence"), args.OptionalInt("limit"))));
+            args.Optional("revision"), args.Optional("licence"), args.OptionalInt("limit"), Autonomous: true)));
     }
 
     private static ToolOutcome StartProposal(ServerContext context, ToolArgs args)

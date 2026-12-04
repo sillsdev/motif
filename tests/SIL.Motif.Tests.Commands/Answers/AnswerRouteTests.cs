@@ -313,6 +313,64 @@ public sealed class AnswerRouteTests : IDisposable
     }
 
     [Fact]
+    public void AnAssistantsMisspelledAgainstAPersonsApprovalOfAnotherReadingIsACorrection()
+    {
+        var (proposal, draft) = Setup();
+        Store(database => new CorpusWordOpinionRepository(database).Record(
+            [new CorpusWordOpinion(WordTypeKey.Of(Word), Word, JsonSerializer.Serialize(Sig(3)), CorpusWordOpinionAgents.Person, "approve", null, "other-proposal", null)],
+            DateTime.UtcNow));
+
+        var bare = Route("compose", draft, Intent("misspelled"), autonomous: true);
+        Assert.Equal(RefusalCodes.AnalysisDecisionRationaleRequired, bare.Refusal!.Code);
+        Assert.True(Route("compose", draft, Intent("misspelled", "it is a typo"), autonomous: true).Succeeded);
+
+        var envelope = Envelope(draft);
+        Assert.Equal(RefusalCodes.ApplyPendingCorrections, ApplyAuthorization.PendingCorrectionsRefusal(envelope)!.Code);
+        Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
+        Assert.Null(Standing());
+    }
+
+    [Fact]
+    public void APersonsMisspelledAnswerKeepsTheIntendedFormOfAStandingMisspelling()
+    {
+        var (proposal, draft) = Setup();
+        Disposition(DispositionCategory.Misspelling, "kitu", "person");
+        Assert.True(Route("compose", draft, Intent("misspelled"), autonomous: false).Succeeded);
+
+        Store(database => AnswerStoreWriter.Carry(database, proposal, Envelope(draft)));
+
+        var standing = Standing()!;
+        Assert.Equal((DispositionCategories.Wire(DispositionCategory.Misspelling), "kitu"), (standing.Category, standing.Intended));
+    }
+
+    [Fact]
+    public void APersonsMisspelledAnswerDoesNotInheritTheIntendedFormOfAnAssistantsRow()
+    {
+        var (proposal, draft) = Setup();
+        Disposition(DispositionCategory.Misspelling, "kitu", "Motif assistant");
+        Assert.True(Route("compose", draft, Intent("misspelled"), autonomous: false).Succeeded);
+
+        Store(database => AnswerStoreWriter.Carry(database, proposal, Envelope(draft)));
+
+        var standing = Standing()!;
+        Assert.Equal((DispositionCategories.Wire(DispositionCategory.NonWord), null, "person"), (standing.Category, standing.Intended, standing.RecordedBy));
+    }
+
+    [Fact]
+    public void AnAssistantsAgreeingRationaleOnAPersonsRowIsMarkedAsTheAssistants()
+    {
+        var (proposal, draft) = Setup();
+        Disposition(DispositionCategory.Misspelling, "kitu", "person");
+        Assert.True(Route("compose", draft, Intent("misspelled", "the corpus spells it kitu"), autonomous: true).Succeeded);
+
+        Store(database => AnswerStoreWriter.Carry(database, proposal, Envelope(draft)));
+
+        var standing = Standing()!;
+        Assert.Equal("person", standing.RecordedBy);
+        Assert.Contains("Motif assistant: the corpus spells it kitu", standing.Evidence);
+    }
+
+    [Fact]
     public void AnAnswerOperationWhoseRecordWasRemovedBlocksApplyAndIsNamed()
     {
         var marker = JsonSerializer.SerializeToElement(new { answer = new { change = "gone", by = AnswerAuthors.Person, correction = false } });

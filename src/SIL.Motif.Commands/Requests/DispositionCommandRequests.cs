@@ -7,18 +7,18 @@ namespace SIL.Motif.Commands.Requests;
 /// <param name="Evidence">What was seen that justifies the disposition. It cannot be empty.</param>
 /// <param name="Intended">For a misspelling, the one word the form was meant to be. Required for misspelling and refused for every other category.</param>
 /// <param name="Replace">Use only when a form already stands with a different disposition that this call should end and replace; otherwise leave it off and such a form is refused.</param>
-/// <param name="RecordedBy">The person or agent recording it; defaults to the signed-in user.</param>
+/// <param name="RecordedBy">The person or agent recording it; defaults to the signed-in user. Over MCP it is always the Motif assistant and is not an argument.</param>
 public sealed record DisposeWordFormsRequest(
     string FwDataPath, string ProductVersion, IReadOnlyList<string> Forms, string Category, string Evidence,
-    string? Intended = null, bool Replace = false, string? RecordedBy = null);
+    string? Intended = null, bool Replace = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] string? RecordedBy = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="Forms">The word forms whose standing disposition to clear.</param>
 /// <param name="Reason">Why it is cleared; kept in the history.</param>
-/// <param name="RecordedBy">The person or agent clearing it; defaults to the signed-in user.</param>
+/// <param name="RecordedBy">The person or agent clearing it; defaults to the signed-in user. Over MCP it is always the Motif assistant and is not an argument.</param>
 public sealed record UndisposeWordFormsRequest(
-    string FwDataPath, string ProductVersion, IReadOnlyList<string> Forms, string? Reason = null, string? RecordedBy = null);
+    string FwDataPath, string ProductVersion, IReadOnlyList<string> Forms, string? Reason = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] string? RecordedBy = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
@@ -44,7 +44,7 @@ public sealed record ListDispositionsRequest(
 /// <param name="Replace">Use only when a row's form already stands with a different disposition that the row should end and replace; otherwise leave it off and such a row is refused.</param>
 /// <param name="DryRun">Report what would change and write nothing.</param>
 /// <param name="AllRows">Use only when a result for every row is needed, which is large for a big file; otherwise leave it off and the response has the counts and refusals.</param>
-/// <param name="RecordedBy">The person or agent recording them; defaults to the signed-in user.</param>
+/// <param name="RecordedBy">The person or agent recording them; defaults to the signed-in user. Over MCP it is always the Motif assistant and is not an argument.</param>
 public sealed record DisposeFromFileRequest(
     string FwDataPath, string ProductVersion, string FilePath, string? InputFormat = null, bool Replace = false,
-    bool DryRun = false, bool AllRows = false, string? RecordedBy = null);
+    bool DryRun = false, bool AllRows = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] string? RecordedBy = null);

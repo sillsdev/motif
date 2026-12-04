@@ -53,10 +53,12 @@ internal static class AnswerComposer
     /// <param name="storedAssistant">The assistant's standing decision on the change's word and Reading in the Motif store, or null.</param>
     /// <param name="isTaken">Says whether an id is already used outside the project.</param>
     /// <param name="standing">The word's standing disposition in the Motif store, or null.</param>
+    /// <param name="personApprovesAny">Whether a person's standing decision in the Motif store approves any Reading of the change's word, or null.</param>
     /// <param name="pendingCorrection">The assistant's pending Correction of the change in the Draft, which a person's Answer settles and records.</param>
     internal static ComposedAnswer Build(LcmCache cache, TrialChange change, AnswerIntent intent, bool assistant,
         Func<TrialChange, string?> storedPerson, Func<TrialChange, string?> storedAssistant, Func<CanonicalId, bool>? isTaken,
-        Func<TrialChange, AnswerRecord?>? pendingCorrection = null, Func<TrialChange, WordTypeDisposition?>? standing = null)
+        Func<TrialChange, AnswerRecord?>? pendingCorrection = null, Func<TrialChange, WordTypeDisposition?>? standing = null,
+        Func<TrialChange, bool>? personApprovesAny = null)
     {
         var by = assistant ? AnswerAuthors.Assistant : AnswerAuthors.Person;
         var wordform = FindWordform(cache, change.Word);
@@ -75,12 +77,13 @@ internal static class AnswerComposer
                     new AnalysisChangeIntent(AnalysisChangeKinds.IncorrectSpelling, CanonicalId.FromGuid(wordform!.Guid), null)));
             if (assistant)
             {
-                // The assistant overturns a person's other disposition of the word, or a person's approval.
+                // A person's other disposition of the word, or approval of any Reading, makes it a Correction.
                 var person = standing?.Invoke(change) is { } row && row.RecordedBy != CorpusWordOpinionAgents.Assistant ? row : null;
                 var human = HumanDecision(cache, wordform, reading) ?? (held ? null : storedPerson(change));
+                var approvesOther = human is null && (held ? HumanApprovesAny(cache, wordform!) : personApprovesAny?.Invoke(change) == true);
                 correction = (person is not null && person.Category != DispositionCategories.Wire(DispositionCategory.Misspelling) &&
-                    person.Category != DispositionCategories.Wire(DispositionCategory.NonWord)) || human == AnswerDecisions.Approve;
-                if (correction) RequireRationale(intent, change, human ?? person!.Category);
+                    person.Category != DispositionCategories.Wire(DispositionCategory.NonWord)) || human == AnswerDecisions.Approve || approvesOther;
+                if (correction) RequireRationale(intent, change, human ?? (approvesOther ? AnswerDecisions.Approve : person!.Category));
             }
         }
         else
@@ -231,6 +234,13 @@ internal static class AnswerComposer
                 case Opinions.disapproves: return AnswerDecisions.Disapprove;
             }
         return null;
+    }
+
+    // Whether a person approved any Reading of the word in the project.
+    private static bool HumanApprovesAny(LcmCache cache, IWfiWordform wordform)
+    {
+        var user = cache.LangProject.DefaultUserAgent;
+        return wordform.AnalysesOC.Any(analysis => analysis.GetAgentOpinion(user) == Opinions.approves);
     }
 
     internal static ParseAnalysis ToReading(ReadingSignature signature) => new(signature.Morphemes

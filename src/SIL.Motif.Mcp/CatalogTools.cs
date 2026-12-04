@@ -315,6 +315,15 @@ internal static class CatalogTools
             .Select(p => (JsonNamingPolicy.CamelCase.ConvertName(p.Name), FieldSchema(p.PropertyType), false)).ToArray());
     }
 
+    // An MCP agent's disposition is the Motif assistant's, never a person's.
+    private static object AsAssistant(object request) => request switch
+    {
+        DisposeWordFormsRequest dispose => dispose with { RecordedBy = CorpusWordOpinionAgents.Assistant },
+        UndisposeWordFormsRequest undispose => undispose with { RecordedBy = CorpusWordOpinionAgents.Assistant },
+        DisposeFromFileRequest file => file with { RecordedBy = CorpusWordOpinionAgents.Assistant },
+        _ => request,
+    };
+
     internal static MethodInfo Handler(CommandDescriptor command)
     {
         return typeof(CommandCatalog).Assembly.GetTypes().Where(type => type.IsAbstract && type.IsSealed)
@@ -352,6 +361,7 @@ internal static class CatalogTools
         object request;
         try { request = json.Deserialize(command.RequestType, Json)!; }
         catch (JsonException exception) { throw new ToolArgumentException("tool.invalid-argument", exception.Message); }
+        request = AsAssistant(request);
         var method = Handler(command);
         var parameters = method.GetParameters().Select((parameter, index) => index == 0 ? request :
             parameter.ParameterType == typeof(CancellationToken) ? cancellation :
