@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Tests.PanGloss;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -109,7 +110,7 @@ public sealed class RejectionTraceTests
         {
             var header = new JsonObject
             {
-                ["type"] = "header", ["schema"] = "pangloss.diagnostic", ["schemaVersion"] = 2, ["mode"] = "lineage",
+                ["type"] = "header", ["schema"] = "pangloss.diagnostic", ["schemaVersion"] = 3, ["mode"] = "lineage",
                 ["parserVersion"] = "0.27.0", ["parserBuild"] = Build,
                 ["grammar"] = new JsonObject { ["hash"] = Hash, ["semantics"] = "snapshot-semantic-sha256-v1" },
             };
@@ -158,7 +159,7 @@ public sealed class RejectionTraceTests
             .Authored("template", 14).Allomorph("a0", 31, 30, 32)
             .Structural("stratum", "0")
             .Path(0, "intermediate", parent: null)
-            .Path(1, "unresolved")
+            .Path(1, "observed", firstReject: 0)
             .Event(0, 1, "observe", "lookup", "lookup_completed", Lookup(1), ("subject", "stratum", Key("stratum", "0")),
                 ("candidate", "allomorph", Key("allomorph", "a0")))
             .Path(2, "rejected", firstReject: 1)
@@ -169,9 +170,10 @@ public sealed class RejectionTraceTests
         var response = Project(trace.Completed());
 
         Assert.Equal(2, response.Paths.Count);
-        var unresolved = response.Paths.Single(p => p.Outcome == "unresolved");
-        Assert.Equal("unknown", unresolved.Attribution);
-        Assert.Null(unresolved.EarliestRejection);
+        var observed = response.Paths.Single(p => p.Outcome == "observed");
+        Assert.Equal("observed", observed.Attribution);
+        Assert.Equal("lookup_completed", observed.EarliestRejection!.Reason);
+        Assert.EndsWith("This is an observation, not a stop.", observed.Sentence, StringComparison.Ordinal);
         var rejected = response.Paths.Single(p => p.Outcome == "rejected");
         Assert.Equal("applicable_templates_not_applied", rejected.EarliestRejection!.Reason);
         Assert.Equal("rejected", rejected.Attribution);
@@ -335,7 +337,7 @@ public sealed class RejectionTraceTests
     [Fact]
     public void AnIncompleteSearchSaysAPathWithoutAStopIsNotADeadEnd()
     {
-        var trace = new Trace { SearchStatus = "stopped" }.Path(0, "intermediate", parent: null).Path(1, "unresolved");
+        var trace = new Trace { SearchStatus = "stopped" }.Path(0, "intermediate", parent: null).Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "budget", new JsonObject { ["kind"] = "none", ["status"] = "captured" });
 
         var response = Project(trace.Completed());
 
@@ -369,7 +371,7 @@ public sealed class RejectionTraceTests
         {
             SearchStatus = "stopped", StopReasons = ["work_limit"],
             WorkCap = new JsonObject { ["state"] = "bounded", ["value"] = 2000 },
-        }.Path(0, "intermediate", parent: null).Path(1, "unresolved").Completed());
+        }.Path(0, "intermediate", parent: null).Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "budget", new JsonObject { ["kind"] = "none", ["status"] = "captured" }).Completed());
         foreach (var response in new[] { finished, stopped })
         {
             var json = SIL.Motif.Contract.Responses.ProjectionJson.Serialize(response);
@@ -398,7 +400,7 @@ public sealed class RejectionTraceTests
         {
             SearchStatus = "stopped", StopReasons = ["work_limit"],
             WorkCap = new JsonObject { ["state"] = "bounded", ["value"] = 2000 },
-        }.Path(0, "intermediate", parent: null).Path(1, "unresolved");
+        }.Path(0, "intermediate", parent: null).Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "budget", new JsonObject { ["kind"] = "none", ["status"] = "captured" });
 
         var response = Project(trace.Completed());
 
@@ -411,7 +413,7 @@ public sealed class RejectionTraceTests
     [Fact]
     public void AWorkLimitStopWithNoRecordedLimitStillGivesNoCount()
     {
-        var trace = new Trace { SearchStatus = "stopped", StopReasons = ["work_limit"] }.Path(1, "unresolved");
+        var trace = new Trace { SearchStatus = "stopped", StopReasons = ["work_limit"] }.Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "budget", new JsonObject { ["kind"] = "none", ["status"] = "captured" });
 
         var response = Project(trace.Completed());
 
@@ -423,7 +425,7 @@ public sealed class RejectionTraceTests
     public void ASearchStoppedForAnotherReasonIsNotCalledAWorkLimit()
     {
         var response = Project(new Trace { SearchStatus = "stopped", StopReasons = ["time_limit"] }
-            .Path(1, "unresolved").Completed());
+            .Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "budget", new JsonObject { ["kind"] = "none", ["status"] = "captured" }).Completed());
 
         Assert.False(response.Search.WorkLimitReached);
         Assert.Equal("search stopped (time_limit)", response.Search.Description);
@@ -432,7 +434,7 @@ public sealed class RejectionTraceTests
     [Fact]
     public void ACompleteSearchStillSaysSearchComplete()
     {
-        var response = Project(new Trace().Path(1, "unresolved").Completed());
+        var response = Project(new Trace().Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "budget", new JsonObject { ["kind"] = "none", ["status"] = "captured" }).Completed());
 
         Assert.Equal("search complete", response.Search.Description);
     }
@@ -512,7 +514,7 @@ public sealed class RejectionTraceTests
     public void AnUnknownSchemaRecordTypeOrMissingFooterFailsVisibly()
     {
         var good = new Trace().Path(0, "intermediate", parent: null).Completed().Output;
-        var wrongSchema = new PanGlossOutcome.Completed(good.Replace("\"schemaVersion\":2", "\"schemaVersion\":3"), "", TimeSpan.Zero);
+        var wrongSchema = new PanGlossOutcome.Completed(good.Replace("\"schemaVersion\":3", "\"schemaVersion\":4"), "", TimeSpan.Zero);
         var unknownType = new PanGlossOutcome.Completed(good.Replace("\"type\":\"path\"", "\"type\":\"surprise\""), "", TimeSpan.Zero);
         var lines = good.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var noFooter = new PanGlossOutcome.Completed(string.Join('\n', lines.Take(lines.Length - 1)), "", TimeSpan.Zero);
@@ -540,6 +542,263 @@ public sealed class RejectionTraceTests
             RefusalCodes.ExplainPathsCaptureLimit,
         })
             Assert.True(RefusalCatalog.Specs.ContainsKey(code), code);
+    }
+
+    private static JsonObject Unmet(params (int Environment, string Side)[] unmet) => new()
+    {
+        ["kind"] = "environment_unmet", ["status"] = "captured", ["span"] = null,
+        ["unmet"] = new JsonArray(unmet.Select(u => (JsonNode)new JsonObject
+        {
+            ["environment"] = new JsonObject { ["kind"] = "environment", ["key"] = G(u.Environment) },
+            ["side"] = u.Side,
+        }).ToArray()),
+    };
+
+    private static JsonObject NoOperands() => new() { ["kind"] = "none", ["status"] = "captured" };
+
+    private static Trace EnvironmentUnmetTrace(params (int Environment, string Side)[] unmet) => new Trace()
+        .Path(0, "intermediate", parent: null).Allomorph("a0", 0x111, 0x100, 0x102)
+        .Authored("environment", 17).Authored("environment", 18)
+        .Path(1, "rejected", firstReject: 0)
+        .Event(0, 1, "reject", "validity", "environment_unmet", Unmet(unmet), ("subject", "allomorph", Key("allomorph", "a0")));
+
+    [Fact]
+    public void AnUnmetEnvironmentNamesTheAllomorphTheEnvironmentAndTheFailingSide()
+    {
+        var response = Project(EnvironmentUnmetTrace((17, "left")).Completed());
+
+        var stop = response.Paths.Single().EarliestRejection!;
+        Assert.Equal("environment_unmet", stop.Reason);
+        var unmet = Assert.Single(stop.Unmet!);
+        Assert.Equal("left", unmet.Side);
+        Assert.Equal(Canon(17), unmet.Environment.Ids.Single().Id);
+        Assert.Equal($"Allomorph {Canon(0x111)}: environment {Canon(17)} unmet on the left.", stop.Sentence);
+        Assert.Equal(stop.Sentence, response.Paths.Single().Sentence);
+    }
+
+    [Fact]
+    public void SeveralUnmetEnvironmentsListEachWithItsSideAndABothSideReadsLeftAndRight()
+    {
+        var response = Project(EnvironmentUnmetTrace((17, "right"), (18, "both")).Completed());
+
+        var stop = response.Paths.Single().EarliestRejection!;
+        Assert.Equal(["right", "both"], stop.Unmet!.Select(u => u.Side));
+        Assert.Contains($"environment {Canon(17)} unmet on the right; environment {Canon(18)} unmet on the left and right", stop.Sentence);
+    }
+
+    [Fact]
+    public void UnmetEnvironmentsAreCappedAndTheOmissionIsCounted()
+    {
+        var many = Enumerable.Range(0, RejectionTraceLimits.UnmetEnvironmentCap + 3).Select(_ => (17, "left")).ToArray();
+
+        var stop = Project(EnvironmentUnmetTrace(many).Completed()).Paths.Single().EarliestRejection!;
+
+        Assert.Equal(RejectionTraceLimits.UnmetEnvironmentCap, stop.Unmet!.Count);
+        Assert.Equal(3, stop.UnmetOmitted);
+        Assert.EndsWith("; and 3 more.", stop.Sentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACutPathNamesItsCeilingAndSaysTheGrammarDidNotRejectIt()
+    {
+        var trace = new Trace { SearchStatus = "stopped", StopReasons = ["work_limit"] }.Path(0, "intermediate", parent: null)
+            .Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "path_cap", NoOperands());
+
+        var path = Project(trace.Completed()).Paths.Single();
+
+        Assert.Equal("cut", path.Outcome);
+        Assert.Equal("cut", path.Attribution);
+        Assert.Equal("path_cap", path.EarliestRejection!.Reason);
+        Assert.Contains("the grammar did not reject it", path.Sentence);
+    }
+
+    [Fact]
+    public void ACutUnattributedPathIsShownPlainlyAsABugIndicator()
+    {
+        var trace = new Trace { SearchStatus = "stopped", StopReasons = ["work_limit"] }.Path(0, "intermediate", parent: null)
+            .Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "cut_unattributed", NoOperands());
+
+        var response = Project(trace.Completed());
+
+        Assert.StartsWith("BUG INDICATOR", response.Paths.Single().Sentence, StringComparison.Ordinal);
+        Assert.Contains(response.Notes, n => n.StartsWith("BUG INDICATOR", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APathRouteIsSurfacedAndAnUnconstrainedPathHasNone()
+    {
+        var trace = new Trace().Path(0, "intermediate", parent: null).Authored("category", 20)
+            .Path(1, "observed", firstReject: 0)
+            .Event(0, 1, "observe", "template", "template_ineligible", NoOperands())
+            .Path(2, "rejected", firstReject: 1)
+            .Event(1, 2, "reject", "lookup", "lookup_no_seed", NoOperands());
+        trace.Records.Single(r => r["pathId"]?.GetValue<int>() == 1 && r["type"]!.GetValue<string>() == "path")["route"] =
+            new JsonObject
+            {
+                ["names"] = new JsonArray("Noun"),
+                ["values"] = new JsonArray(new JsonObject { ["kind"] = "category", ["key"] = G(20) }),
+            };
+
+        var paths = Project(trace.Completed()).Paths;
+
+        var route = paths.Single(p => p.PathId == 1).Route!;
+        Assert.Equal(["Noun"], route.Names);
+        Assert.Equal(Canon(20), Assert.Single(route.Values).Ids.Single().Id);
+        Assert.Null(paths.Single(p => p.PathId == 2).Route);
+    }
+
+    [Fact]
+    public void AnObservedPathWithNoEventIsUnknownAndCalledAParserBug()
+    {
+        var path = Project(new Trace().Path(0, "intermediate", parent: null).Path(1, "observed").Completed()).Paths.Single();
+
+        Assert.Equal("unknown", path.Attribution);
+        Assert.Contains("does not allow", path.Unknown);
+    }
+
+    [Fact]
+    public void AVersion2CaptureIsRefusedClearlyAndNotRead()
+    {
+        var completed = new Trace().Path(0, "accepted").Completed();
+        var old = completed with { Output = completed.Output.Replace("\"schemaVersion\":3", "\"schemaVersion\":2") };
+
+        var result = RejectionTraceQuery.Shape(old, "p", "w", 16, "baseline");
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("version 2, not pangloss.diagnostic 3", result.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("update PanGloss and Motif together", result.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    private static WhyNotResponse Expected(string report)
+    {
+        Assert.True(WhyNotCandidateSpec.TryParse("sal", out var candidate, out var parseError), parseError);
+        Assert.True(WhyNotProjection.TryProject(report, "w", "baseline", [candidate!],
+            ["no_morph_match", "environment_unmet"], out var response, out var error), error);
+        return response!;
+    }
+
+    [Fact]
+    public void ExpectNamesTheUnmetEnvironmentForTheExpectedAllomorphInTheSameRejection()
+    {
+        var parser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids));
+        Assert.Equal("no_morph_match", parser.Candidates[0].Rejection!.Kind);
+        var trace = Project(EnvironmentUnmetTrace((17, "right")).Completed());
+
+        var rejection = WhyNotTraceStops.Apply(parser, trace).Candidates[0].Rejection!;
+
+        Assert.Equal("environment_unmet", rejection.Kind);
+        Assert.Equal($"Expected sal: on a path for this word, allomorph {Canon(0x111)}: environment {Canon(17)} unmet on the right.", rejection.Plain);
+        Assert.Equal("trace_recorded", rejection.Provenance);
+        Assert.Equal("right", rejection.Environment!.Side);
+        Assert.Equal(G(17), rejection.Environment.FieldWorksGuid);
+        Assert.Equal(G(0x111), rejection.Target!.FieldWorksGuid);
+        Assert.Equal(1, rejection.Position);
+    }
+
+    [Fact]
+    public void ExpectTiesAnUnmetEnvironmentOnlyToTheCandidateItNamesMostSpecificallyNotOneSharingJustTheEntry()
+    {
+        var first = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids)).Candidates[0];
+        var sameEntryOtherMsa = first with
+        {
+            Index = 1,
+            Candidate = "sal2",
+            Rejection = first.Rejection! with
+            {
+                Morphs = [new WhyNotMorph("sal2", null, G(0x100), G(0x202), G(0x211))],
+                Target = null,
+            },
+        };
+        var both = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids)) with { Candidates = [first, sameEntryOtherMsa] };
+        var trace = Project(EnvironmentUnmetTrace((17, "right")).Completed());
+
+        var result = WhyNotTraceStops.Apply(both, trace).Candidates;
+
+        Assert.Equal("environment_unmet", result[0].Rejection!.Kind);
+        Assert.Equal("no_morph_match", result[1].Rejection!.Kind);
+        Assert.Contains("(not tied to sal2)", result[1].Rejection!.Plain, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExpectKeepsTheParsersAnswerAndAddsWordStopsWhenNoUnmetEnvironmentIsTied()
+    {
+        var parser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids));
+        var trace = new Trace().Path(0, "intermediate", parent: null)
+            .Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "budget", NoOperands())
+            .Path(2, "cut", firstReject: 1).Event(1, 2, "cut", "search", "budget", NoOperands())
+            .Path(3, "rejected", firstReject: 2).Event(2, 3, "reject", "validity", "validity_rejected", NoOperands());
+
+        var rejection = WhyNotTraceStops.Apply(parser, Project(trace.Completed())).Candidates[0].Rejection!;
+
+        Assert.Equal("no_morph_match", rejection.Kind);
+        Assert.EndsWith(" The word's trace also recorded: budget on 2 path(s); validity_rejected on 1 path(s).",
+            rejection.Plain, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExpectLeavesAnAcceptedCandidateAndAnUnrelatedUnmetEnvironmentUntiedToIt()
+    {
+        var accepted = Expected(WhyNotFixtures.Report(WhyNotFixtures.Accepted));
+        var trace = Project(EnvironmentUnmetTrace((17, "left")).Completed());
+        Assert.Same(accepted.Candidates[0], WhyNotTraceStops.Apply(accepted, trace).Candidates[0]);
+
+        var other = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatch));
+        var rejection = WhyNotTraceStops.Apply(other, trace).Candidates[0].Rejection!;
+        Assert.Equal("no_morph_match", rejection.Kind);
+        Assert.Contains("(not tied to sal)", rejection.Plain, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExpectAddsTheStopToAnUnknownAnswersNote()
+    {
+        var parser = Expected(WhyNotFixtures.Report(WhyNotFixtures.Unknown));
+        var trace = new Trace().Path(0, "intermediate", parent: null)
+            .Path(1, "cut", firstReject: 0).Event(0, 1, "cut", "search", "cut_unattributed", NoOperands());
+
+        var candidate = WhyNotTraceStops.Apply(parser, Project(trace.Completed())).Candidates[0];
+
+        Assert.Equal("unknown", candidate.Result);
+        Assert.Equal("unclassified_failure", candidate.Stop);
+        Assert.Contains("cut_unattributed on 1 path(s) (BUG INDICATOR", candidate.StopNote, StringComparison.Ordinal);
+    }
+
+    private sealed class CapturingInvoker(Func<PanGlossRequest, PanGlossOutcome> respond) : IPanGlossInvoker
+    {
+        public PanGlossRequest? Last { get; private set; }
+
+        public Task<PanGlossOutcome> RunAsync(
+            PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            Last = request;
+            return Task.FromResult(respond(request));
+        }
+    }
+
+    [Fact]
+    public void ExpectSaysWhyWhenTheRejectionTraceCouldNotRunAndKeepsTheParsersAnswer()
+    {
+        var parser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids));
+        var invoker = new CapturingInvoker(_ => new PanGlossOutcome.Unavailable("the parser is gone"));
+
+        var shown = WhyNotQuery.NameTraceStops(invoker, "g.fwdata", "p", "w", parser, "baseline", CancellationToken.None);
+
+        Assert.Same(parser.Candidates[0], shown.Candidates[0]);
+        var note = Assert.Single(shown.Notes);
+        Assert.StartsWith("The rejection trace could not run: ", note, StringComparison.Ordinal);
+        Assert.EndsWith("The parser's why-not answer is shown unchanged.", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExpectRunsItsTraceUnderTheWhyNotsOwnWorkLimitAndTimeout()
+    {
+        var parser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids));
+        var invoker = new CapturingInvoker(_ => EnvironmentUnmetTrace((17, "right")).Completed());
+
+        WhyNotQuery.NameTraceStops(invoker, "g.fwdata", "p", "w", parser, "baseline", CancellationToken.None);
+
+        var request = Assert.IsType<PanGlossRequest.RejectionTrace>(invoker.Last);
+        Assert.Equal(PanGlossRequest.WhyNot.WorkLimit.ToWorkCapArgument(), request.WorkLimit!.ToWorkCapArgument());
+        Assert.Equal(PanGlossRequest.WhyNot.SequenceTimeoutMs, request.WordTimeoutMs);
     }
 }
 

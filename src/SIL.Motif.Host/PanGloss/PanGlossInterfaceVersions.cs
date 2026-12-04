@@ -6,7 +6,7 @@ namespace SIL.Motif.Host.PanGloss;
 public static class PanGlossInterfaceVersions
 {
     /// <summary>The PanGloss source tag that defines the formats Motif reads.</summary>
-    public const string SourceTag = "v0.39.8";
+    public const string SourceTag = "v0.39.10";
     /// <summary>The schema id of the object returned by <c>pangloss --describe</c>.</summary>
     public const string DescribeSchemaId = "pangloss.describe";
     /// <summary>The version of the object returned by <c>pangloss --describe</c>.</summary>
@@ -24,7 +24,7 @@ public static class PanGlossInterfaceVersions
     /// <summary>The identifier advertised for bounded rejection diagnostics.</summary>
     public const string RejectionTraceSchemaId = "pangloss.diagnostic";
     /// <summary>The version of bounded rejection diagnostics.</summary>
-    public const int RejectionTraceSchemaVersion = 2;
+    public const int RejectionTraceSchemaVersion = 3;
     /// <summary>The identifier a PanGloss declares at <c>interfaces.whyNot</c> and writes in every why-not report.</summary>
     public const string WhyNotSchemaId = "pangloss.whynot";
     /// <summary>The version of every why-not report.</summary>

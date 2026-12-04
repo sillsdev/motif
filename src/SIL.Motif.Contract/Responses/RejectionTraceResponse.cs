@@ -50,6 +50,9 @@ public static class RejectionTraceLimits
     /// <summary>The most operand entries kept for one event.</summary>
     public const int OperandEntryCap = 8;
 
+    /// <summary>The most unmet environments kept for one <c>environment_unmet</c> event.</summary>
+    public const int UnmetEnvironmentCap = 8;
+
     /// <summary>The longest operand value kept, in characters.</summary>
     public const int OperandValueCap = 120;
 }
@@ -152,10 +155,11 @@ public sealed record RejectionTraceMorph(
 /// <param name="PathId">The row-local path id.</param>
 /// <param name="ParentPathId">The path this one continues, or <see langword="null"/> for a root or an omitted parent.</param>
 /// <param name="Depth">The number of lineage edges, or <see langword="null"/> when the parser did not record it.</param>
-/// <param name="Outcome"><c>rejected</c>, <c>accepted</c> or <c>unresolved</c>.</param>
+/// <param name="Outcome">The parser's outcome: <c>accepted</c>, <c>rejected</c>, <c>merged</c>, <c>observed</c> or <c>cut</c>.</param>
 /// <param name="Attribution">
-/// <c>rejected</c> names the earliest stop; <c>accepted</c> names the output; <c>unknown</c> says Motif has no
-/// recorded stop to name, and <see cref="Unknown"/> says why.
+/// <c>rejected</c>, <c>observed</c>, <c>merged</c> or <c>cut</c> names the event that stopped or observed the path;
+/// <c>accepted</c> names the output; <c>unknown</c> says Motif has no recorded event to name, which format 3 never
+/// allows, and <see cref="Unknown"/> says why.
 /// </param>
 /// <param name="OutputId">The output this path produced, when it was accepted and kept.</param>
 /// <param name="EarliestRejection">The first terminal stop on this path, or <see langword="null"/>.</param>
@@ -163,9 +167,23 @@ public sealed record RejectionTraceMorph(
 /// <param name="Sentence">One sentence saying what happened to this path.</param>
 public sealed record RejectionTracePath(
     int PathId, int? ParentPathId, int? Depth, string Outcome, string Attribution, int? OutputId,
-    RejectionTraceEvent? EarliestRejection, string? Unknown, string Sentence);
+    RejectionTraceEvent? EarliestRejection, string? Unknown, string Sentence)
+{
+    /// <summary>The part of speech the path was trying, or <see langword="null"/> while the word was unconstrained.</summary>
+    public RejectionTraceRoute? Route { get; init; }
+}
 
-/// <summary>The earliest terminal stop on a path.</summary>
+/// <summary>The part of speech a path was trying: the names the parser recorded and the grammar objects they come from.</summary>
+/// <param name="Names">The category names, such as <c>Noun</c>.</param>
+/// <param name="Values">The category objects, by canonical id where they resolve.</param>
+public sealed record RejectionTraceRoute(IReadOnlyList<string> Names, IReadOnlyList<RejectionTraceObject> Values);
+
+/// <summary>One environment of an allomorph that did not match, and the side of the allomorph that failed.</summary>
+/// <param name="Environment">The environment object, by canonical id where it resolves.</param>
+/// <param name="Side"><c>left</c>, <c>right</c> or <c>both</c>.</param>
+public sealed record RejectionTraceUnmetEnvironment(RejectionTraceObject Environment, string Side);
+
+/// <summary>The event that stopped or observed a path.</summary>
 /// <param name="EventId">The row-local event id.</param>
 /// <param name="Direction"><c>analysis</c> or <c>synthesis</c>.</param>
 /// <param name="Stage">The parser stage that owned the decision.</param>
@@ -176,7 +194,18 @@ public sealed record RejectionTracePath(
 /// <param name="Sentence">The reason in a sentence a person can read, ending with what is not established.</param>
 public sealed record RejectionTraceEvent(
     int EventId, string Direction, string Stage, string Reason, RejectionTraceObject Subject,
-    IReadOnlyList<RejectionTraceRelated> Related, IReadOnlyDictionary<string, string> Operands, string Sentence);
+    IReadOnlyList<RejectionTraceRelated> Related, IReadOnlyDictionary<string, string> Operands, string Sentence)
+{
+    /// <summary>
+    /// For <c>environment_unmet</c>: every declared environment of the subject allomorph that did not match, in
+    /// declared order, capped at <see cref="RejectionTraceLimits.UnmetEnvironmentCap"/>; null for any other reason.
+    /// </summary>
+    public IReadOnlyList<RejectionTraceUnmetEnvironment>? Unmet { get; init; }
+
+    /// <summary>How many unmet environments the cap left out; omitted from JSON when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int UnmetOmitted { get; init; }
+}
 
 /// <summary>An object an event names besides its subject.</summary>
 /// <param name="Role">The role the parser gave it, such as <c>candidate</c> or <c>tested_template</c>.</param>

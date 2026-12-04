@@ -56,6 +56,19 @@ internal static class WhyNotFixtures
           "stop": null }
         """;
 
+    /// <summary>A <c>no_morph_match</c> whose morph names its entry, analysis and form, so a trace can be tied to it.</summary>
+    internal const string NoMorphMatchWithGuids = $$$"""
+        { {{{Expect}}}, "result": "rejected", "analysis": null,
+          "failure": { "kind": "no_morph_match",
+            "plain": "No morph matches at position 1: nothing in the word can be the expected suffix `sal`.",
+            "position": 1, "hc_reason": null, "provenance": "derived",
+            "object": { "type": "affix", "id": "sal", "guid": "00000000-0000-0000-0000-000000000102" },
+            "morphs": [ {"morpheme":"sal","form_guid":"00000000-0000-0000-0000-000000000111",
+              "guid":{"entry_guid":"00000000-0000-0000-0000-000000000100","msa_guid":"00000000-0000-0000-0000-000000000102"}} ],
+            "context": null, "environment": null, "stem_name": null, "features": [], "alternatives": null },
+          "stop": null }
+        """;
+
     internal const string EnvironmentUnmet = $$"""
         { {{Expect}}, "result": "rejected", "analysis": null,
           "failure": { "kind": "environment_unmet",

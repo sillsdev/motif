@@ -36,6 +36,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             var wordsPath = Path.Combine(scratch, "words.tsv");
             File.WriteAllText(wordsPath, string.Concat(input.Words.Select(word => word + "\t1\n")), Utf8);
             var fallbacks = new List<MarkedFallback>();
+            var gates = new List<MarkedEnvGate>();
             var sides = new List<IReadOnlyList<PanGlossScreenRow>>();
             foreach (var (side, grammar, after) in new[] { ("before", input.BaselinePath, false), ("after", input.AfterPath, true) })
             {
@@ -43,9 +44,11 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
                 var run = RunSide(side, grammar, after, input, wordsPath, scratch, cancellationToken);
                 if (run.Whole is not null) return Whole(run.Whole, started);
                 fallbacks.AddRange(run.Fallbacks);
+                gates.AddRange(run.EnvGates);
                 sides.Add(run.Rows!);
             }
-            return new MarkedScreenRun(Merge(input.Words, sides[0], sides[1]), fallbacks, null, Name, (DateTime.UtcNow - started).TotalSeconds);
+            return new MarkedScreenRun(Merge(input.Words, sides[0], sides[1]), fallbacks, null, Name, (DateTime.UtcNow - started).TotalSeconds)
+            { EnvGates = gates };
         }
         finally
         {
@@ -53,7 +56,10 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         }
     }
 
-    private sealed record Side(IReadOnlyList<PanGlossScreenRow>? Rows, IReadOnlyList<MarkedFallback> Fallbacks, string? Whole);
+    private sealed record Side(IReadOnlyList<PanGlossScreenRow>? Rows, IReadOnlyList<MarkedFallback> Fallbacks, string? Whole)
+    {
+        public IReadOnlyList<MarkedEnvGate> EnvGates { get; init; } = [];
+    }
 
     private Side RunSide(string side, string grammar, bool after, MarkedScreenInput input, string wordsPath, string scratch, CancellationToken cancellationToken)
     {
@@ -80,12 +86,19 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
                   && guess.TryGetProperty("effective", out var effective) && effective.ValueKind == JsonValueKind.False))
                 return new Side(null, [], $"{AffectedFallbacks.ScreenGuessRoots}:{side}");
             var refused = new List<MarkedFallback>();
+            var gates = new List<MarkedEnvGate>();
             if (root.TryGetProperty("queries", out var queries) && queries.ValueKind == JsonValueKind.Object)
                 foreach (var query in queries.EnumerateObject())
+                {
                     if (query.Value.TryGetProperty("status", out var state) && state.GetString() == "refused")
                         refused.Add(new MarkedFallback(query.Name, side, query.Value.TryGetProperty("code", out var code) ? code.GetString() ?? "unknown" : "unknown"));
+                    if (query.Value.TryGetProperty("envGate", out var gate) && gate.ValueKind == JsonValueKind.Object)
+                        gates.Add(new MarkedEnvGate(query.Name, side,
+                            gate.TryGetProperty("status", out var gateStatus) ? gateStatus.GetString() ?? "unknown" : "unknown",
+                            gate.TryGetProperty("reason", out var gateReason) ? gateReason.GetString() : null));
+                }
             var rows = PanGlossScreenRows.Read(File.ReadLines(rowsPath), input.Words);
-            return new Side(rows, refused, null);
+            return new Side(rows, refused, null) { EnvGates = gates };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ScreenRowException)
         {

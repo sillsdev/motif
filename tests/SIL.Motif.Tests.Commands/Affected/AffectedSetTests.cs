@@ -345,6 +345,18 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ANonHeadRestrictionRefusalMakesTheOperationUnmarkableWithThatCode()
+    {
+        var marks = Marked(out var name);
+        var screen = Run(fallbacks: [new MarkedFallback(name, "after", AffectedFallbacks.NonHeadRestriction)]);
+
+        var operation = Assert.Single(AffectedSet.Compute(Words("a"), marks, screen).Operations);
+
+        Assert.Equal("unmarkable", operation.Disposition);
+        Assert.Equal("mark.unfollowable.non-head-restriction", operation.Reason);
+    }
+
+    [Fact]
     public void ARefusedBuildMakesTheWholeCorpusTheSetWithTheBuildsReason()
     {
         var set = AffectedSet.Compute(Words("a", "b"), Marked(out _), Run(whole: "build-refused:construct.unsupported"));

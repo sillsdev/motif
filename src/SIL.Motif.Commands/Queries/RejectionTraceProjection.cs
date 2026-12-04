@@ -48,6 +48,9 @@ public static class RejectionTraceProjection
             notes.Add("PanGloss stopped this word at its work limit, so the paths shown are partial; a higher limit may find more.");
         if (terminal.Count == 0)
             notes.Add("PanGloss kept no terminal path for this word.");
+        if (shown.Any(p => p.EarliestRejection?.Reason == RejectionTraceSentences.CutUnattributed))
+            notes.Add("BUG INDICATOR: a path ends in cut_unattributed, which PanGloss records only when a ceiling stopped " +
+                "the row and no site named the path it cut. Report it to PanGloss with the word and the caps; it is not a grammar finding.");
         if (outputs.Count > 0 && terminal.Any(p => Str(p, "outcome") == "rejected"))
             notes.Add("The word has outputs; the rejected paths are other candidates for the same spelling.");
 
@@ -85,21 +88,32 @@ public static class RejectionTraceProjection
         int? parent = Str(path, "parentStatus") == "retained" ? Int(path, "parentPathId") : null;
         var outputId = Int(path, "outputId");
         var firstReject = Int(path, "firstRejectEventId");
+        var route = RouteOf(Obj(path, "route"), mappings);
         if (outcome == "accepted")
             return new RejectionTracePath(id, parent, Int(path, "depth"), outcome, "accepted", outputId, null, null,
-                outputId is null ? "This path produced an output that was not kept." : $"This path produced output {outputId}.");
+                outputId is null ? "This path produced an output that was not kept." : $"This path produced output {outputId}.")
+            { Route = route };
         if (firstReject is { } eventId && events.TryGetValue(eventId, out var recorded))
         {
             var rejection = ToEvent(recorded, mappings);
-            return new RejectionTracePath(id, parent, Int(path, "depth"), outcome, "rejected", null, rejection, null,
-                rejection.Sentence);
+            var attribution = outcome is "observed" or "merged" or "cut" ? outcome : "rejected";
+            return new RejectionTracePath(id, parent, Int(path, "depth"), outcome, attribution, null, rejection, null,
+                rejection.Sentence)
+            { Route = route };
         }
         var why = outcome == "rejected"
             ? "unknown: PanGloss marked the path rejected but kept no terminal event for it"
-            : "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended";
+            : $"unknown: PanGloss recorded this {outcome} path with no event naming why, which {RejectionTraceDocument.Format} does not allow; report it to PanGloss";
         return new RejectionTracePath(id, parent, Int(path, "depth"), outcome, "unknown", null, null, why,
-            "Motif cannot name where this path stopped; " + why["unknown: ".Length..] + ".");
+            "Motif cannot name where this path stopped; " + why["unknown: ".Length..] + ".")
+        { Route = route };
     }
+
+    private static RejectionTraceRoute? RouteOf(JsonElement route, Dictionary<(string, string), JsonElement> mappings) =>
+        route.ValueKind != JsonValueKind.Object ? null
+            : new RejectionTraceRoute(Strings(route, "names"),
+                route.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array
+                    ? values.EnumerateArray().Select(v => ToObject(Str(v, "kind")!, Str(v, "key")!, mappings)).ToList() : []);
 
     private static RejectionTraceEvent ToEvent(JsonElement e, Dictionary<(string, string), JsonElement> mappings)
     {
@@ -112,10 +126,57 @@ public static class RejectionTraceProjection
         var related = refs.Where(r => Str(r, "role") != "subject")
             .Select(r => new RejectionTraceRelated(Str(r, "role")!, ToObject(Str(r, "kind")!, Str(r, "key")!, mappings)))
             .ToList();
+        var kind = Str(e, "kind") ?? "reject";
+        var operands = Obj(e, "operands");
+        var omitted = 0;
+        var unmet = reason == "environment_unmet" ? UnmetOf(operands, mappings, out omitted) : new List<RejectionTraceUnmetEnvironment>();
+        var sentence = unmet.Count > 0
+            ? UnmetSentence(subject, unmet, omitted)
+            : RejectionTraceSentences.For(reason, kind);
         return new RejectionTraceEvent(e.GetProperty("eventId").GetInt32(), Str(e, "direction")!, Str(e, "stage")!, reason,
-            subject, related, Operands(Obj(e, "operands")),
-            RejectionTraceSentences.For(reason, Str(e, "kind") == "reject"));
+            subject, related, Operands(operands), sentence)
+        { Unmet = unmet.Count > 0 ? unmet : null, UnmetOmitted = omitted };
     }
+
+    private static List<RejectionTraceUnmetEnvironment> UnmetOf(
+        JsonElement operands, Dictionary<(string, string), JsonElement> mappings, out int omitted)
+    {
+        omitted = 0;
+        var result = new List<RejectionTraceUnmetEnvironment>();
+        if (operands.ValueKind != JsonValueKind.Object || !operands.TryGetProperty("unmet", out var all) ||
+            all.ValueKind != JsonValueKind.Array) return result;
+        foreach (var item in all.EnumerateArray())
+        {
+            if (result.Count == RejectionTraceLimits.UnmetEnvironmentCap) { omitted++; continue; }
+            var environment = Obj(item, "environment");
+            if (Str(environment, "kind") is not { } kind || Str(environment, "key") is not { } key ||
+                Str(item, "side") is not { } side) continue;
+            result.Add(new RejectionTraceUnmetEnvironment(ToObject(kind, key, mappings), side));
+        }
+        return result;
+    }
+
+    private static string UnmetSentence(
+        RejectionTraceObject allomorph, IReadOnlyList<RejectionTraceUnmetEnvironment> unmet, int omitted)
+    {
+        var body = UnmetBody(allomorph, unmet, omitted);
+        return char.ToUpperInvariant(body[0]) + body[1..] + ".";
+    }
+
+    /// <summary><c>allomorph X: environment E unmet on the left</c>, with a list for several environments.</summary>
+    internal static string UnmetBody(
+        RejectionTraceObject allomorph, IReadOnlyList<RejectionTraceUnmetEnvironment> unmet, int omitted)
+    {
+        var parts = unmet.Select(u => $"environment {Label(u.Environment)} unmet on the {SideText(u.Side)}");
+        return $"allomorph {Label(allomorph)}: {string.Join("; ", parts)}" +
+            (omitted > 0 ? $"; and {omitted.ToString(CultureInfo.InvariantCulture)} more" : string.Empty);
+    }
+
+    internal static string SideText(string side) => side == "both" ? "left and right" : side;
+
+    /// <summary>A grammar object by its own canonical id when it resolves, else by its compiled key.</summary>
+    internal static string Label(RejectionTraceObject value) =>
+        value.Ids.FirstOrDefault(i => i.IsSubject)?.Id ?? value.Key;
 
     private static IReadOnlyDictionary<string, string> Operands(JsonElement operands)
     {

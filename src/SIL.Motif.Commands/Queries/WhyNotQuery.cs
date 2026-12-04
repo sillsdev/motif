@@ -60,9 +60,31 @@ public static class WhyNotQuery
             var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, lookup.Word, candidates,
                 traced.Described, cancellationToken);
             return answered.Succeeded
-                ? CommandOutcome<WhyNotResponse>.Success(answered.Value! with { ScriptSpelling = lookup.ScriptSpelling })
+                ? CommandOutcome<WhyNotResponse>.Success(
+                    NameTraceStops(invoker, traced.FwDataPath, request.ProjectPath, lookup.Word, answered.Value!,
+                        traced.Described, cancellationToken) with { ScriptSpelling = lookup.ScriptSpelling })
                 : answered;
         });
+    }
+
+    /// <summary>
+    /// When a candidate was only called <c>no_morph_match</c> or could not be answered, takes the stop PanGloss recorded for
+    /// the word in its rejection trace and puts it in the same rejection. A trace that cannot be had leaves the answer as the
+    /// parser gave it and adds a note saying why. It runs under the why-not's own work limit and timeout.
+    /// </summary>
+    internal static WhyNotResponse NameTraceStops(
+        IPanGlossInvoker invoker, string grammarPath, string projectPath, string word, WhyNotResponse response,
+        string tracedAgainst, CancellationToken cancellationToken)
+    {
+        if (!response.Candidates.Any(WhyNotTraceStops.Wants)) return response;
+        var trace = RejectionTraceQuery.Run(invoker, grammarPath, projectPath, word, RejectionTraceLimits.MaximumPaths,
+            tracedAgainst, cancellationToken, PanGlossRequest.WhyNot.WorkLimit, PanGlossRequest.WhyNot.SequenceTimeoutMs);
+        if (trace.Succeeded) return WhyNotTraceStops.Apply(response, trace.Value!);
+        return response with
+        {
+            Notes = [.. response.Notes, "The rejection trace could not run: " + trace.Refusal!.Message +
+                " The parser's why-not answer is shown unchanged."],
+        };
     }
 
     /// <summary>Asks the parser about an exact grammar and projects its answer; the seam tests drive without a project.</summary>

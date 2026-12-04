@@ -50,14 +50,25 @@ public static class RejectionTraceSentences
         ["realizational_syntactic_clash"] = "Realizational features clashed with the syntactic features.",
         ["no_generation_seed"] = "No root seed could start this generation.",
         ["prefilter_rejected"] = "A prefilter rejected the candidate.",
+        ["environment_unmet"] = "None of the environments the allomorph declares is met.",
+        ["validity_rejected"] = "A validity check with no code of its own refused the word.",
+        ["path_cap"] = "The search abandoned this path because a count or size cap was reached; the grammar did not reject it.",
+        ["budget"] = "The search abandoned this path because its work allowance or deadline was spent; the grammar did not reject it.",
+        [CutUnattributed] = "BUG INDICATOR: a ceiling stopped this row and no recording site named the path it cut. "
+            + "Report it to PanGloss with the word and the caps; it is not a grammar finding.",
     };
 
+    /// <summary>The reason PanGloss records when a ceiling stopped a row and no site named the path it cut.</summary>
+    public const string CutUnattributed = "cut_unattributed";
+
     /// <summary>The sentence for a reason; an unlisted reason still reads as a stop, naming only its code.</summary>
-    public static string For(string reason, bool rejection)
+    /// <param name="reason">The reason code.</param>
+    /// <param name="kind">The event kind: <c>reject</c>, <c>observe</c> or <c>cut</c>.</param>
+    public static string For(string reason, string kind)
     {
         var text = ByReason.TryGetValue(reason, out var known)
             ? known
             : $"The parser recorded '{reason}', which Motif has no sentence for.";
-        return rejection ? text : text + " This is an observation, not a stop.";
+        return kind == "observe" ? text + " This is an observation, not a stop." : text;
     }
 }
