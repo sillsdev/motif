@@ -16,9 +16,12 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="RightExceptionFeatures">The exact exception feature set of the right member; an empty list clears it.</param>
 /// <param name="ResultInflectionClass">The inflection class the compound takes.</param>
 /// <param name="ClearResultInflectionClass">When true, removes the compound's inflection class.</param>
+/// <param name="LeftPartOfSpeech">The part of speech the left member takes.</param>
+/// <param name="RightPartOfSpeech">The part of speech the right member takes.</param>
 public sealed record EditCompoundRuleIntent(CanonicalId Target, bool? ExpectedDisabled, bool? Disabled,
     IReadOnlyList<CanonicalId>? LeftExceptionFeatures = null, IReadOnlyList<CanonicalId>? RightExceptionFeatures = null,
-    CanonicalId? ResultInflectionClass = null, bool ClearResultInflectionClass = false);
+    CanonicalId? ResultInflectionClass = null, bool ClearResultInflectionClass = false,
+    CanonicalId? LeftPartOfSpeech = null, CanonicalId? RightPartOfSpeech = null);
 
 /// <summary>Parses the closed JSON intent for editing one compound rule.</summary>
 public static class EditCompoundRuleIntentParser
@@ -26,13 +29,15 @@ public static class EditCompoundRuleIntentParser
     private const string ConstructName = "EditCompoundRule";
 
     internal const string NothingToChange = "give 'disabled' with 'expectedDisabled', 'leftExceptionFeatures', " +
-        "'rightExceptionFeatures', 'resultInflectionClass' or 'clearResultInflectionClass'.";
+        "'rightExceptionFeatures', 'resultInflectionClass', 'clearResultInflectionClass', " +
+        "'leftPartOfSpeech' or 'rightPartOfSpeech'.";
 
     /// <summary>Reads the target and the changes; any other property is refused, and so is an intent that changes nothing.</summary>
     public static EditCompoundRuleIntent Parse(JsonElement authored)
     {
         SoundSystemIntentParsing.Object(authored, ConstructName, "target", "expectedDisabled", "disabled",
-            "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass", "clearResultInflectionClass");
+            "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass", "clearResultInflectionClass",
+            "leftPartOfSpeech", "rightPartOfSpeech");
         var hasExpected = authored.TryGetProperty("expectedDisabled", out _);
         var hasDisabled = authored.TryGetProperty("disabled", out _);
         if (hasExpected != hasDisabled)
@@ -56,7 +61,9 @@ public static class EditCompoundRuleIntentParser
                 ? SoundSystemIntentParsing.Ids(authored, "leftExceptionFeatures", ordered: false) : null,
             authored.TryGetProperty("rightExceptionFeatures", out _)
                 ? SoundSystemIntentParsing.Ids(authored, "rightExceptionFeatures", ordered: false) : null,
-            resultClass, clear);
+            resultClass, clear,
+            authored.TryGetProperty("leftPartOfSpeech", out _) ? SoundSystemIntentParsing.Id(authored, "leftPartOfSpeech") : null,
+            authored.TryGetProperty("rightPartOfSpeech", out _) ? SoundSystemIntentParsing.Id(authored, "rightPartOfSpeech") : null);
         if (!HasChange(intent))
             throw new ContractParseException($"'{ConstructName}': {NothingToChange}");
         return intent;
@@ -64,7 +71,8 @@ public static class EditCompoundRuleIntentParser
 
     internal static bool HasChange(EditCompoundRuleIntent intent) =>
         intent.Disabled is not null || intent.LeftExceptionFeatures is not null || intent.RightExceptionFeatures is not null
-        || intent.ResultInflectionClass is not null || intent.ClearResultInflectionClass;
+        || intent.ResultInflectionClass is not null || intent.ClearResultInflectionClass
+        || intent.LeftPartOfSpeech is not null || intent.RightPartOfSpeech is not null;
 
     private static bool RequiredBoolean(JsonElement authored, string propertyName)
     {

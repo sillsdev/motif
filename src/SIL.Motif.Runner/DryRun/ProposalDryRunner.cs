@@ -110,6 +110,8 @@ public static class ProposalDryRunner
             var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
             var formOwnersBefore = DryRunWarnings.OwnersBefore(cache, proposal.Operations);
             var reachBefore = DryRunWarnings.ReachBefore(cache, proposal.Operations);
+            var categoryBefore = DryRunWarnings.CategoryBefore(cache, proposal.Operations);
+            var compoundRulesBefore = DryRunWarnings.CompoundRulesBefore(cache, proposal.Operations);
             using (var batch = DeferredWrites.Begin(cache))
             {
                 foreach (var operation in operationOrder)
@@ -128,7 +130,7 @@ public static class ProposalDryRunner
             InflFeatsSemanticValidator.ValidateProposal(cache, proposal.Operations);
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
             PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
-            DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, reachBefore, effects);
+            DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, reachBefore, categoryBefore, compoundRulesBefore, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
         }
 

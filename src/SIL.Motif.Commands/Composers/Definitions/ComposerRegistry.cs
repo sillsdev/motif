@@ -57,6 +57,8 @@ internal static class ComposerDefinitions
         new SetPhonologicalRuleDisabledDefinition(),
         new DeletePhonologicalRuleDefinition(),
         new EditCompoundRuleDefinition(),
+        new DeleteCompoundRuleDefinition(),
+        new EditAffixPartOfSpeechDefinition(),
         new EditPartOfSpeechInflectionClassDefaultDefinition(),
         new EditInflectionClassParentDefinition(),
         new EditStemAllomorphStemNameDefinition(),

@@ -269,8 +269,9 @@ public sealed class ToolSurfaceTests
                 "compose-merge-boundary-markers" or "compose-edit-text-notes" or
                 "compose-delete-environment" or "compose-detach-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
                 "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-inflection-class" or
-                "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform").ToArray();
-        Assert.Equal(28, numeralEditors.Length);
+                "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform" or
+                "compose-delete-compound-rule" or "compose-edit-affix-part-of-speech").ToArray();
+        Assert.Equal(30, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.Released, command.Surface);

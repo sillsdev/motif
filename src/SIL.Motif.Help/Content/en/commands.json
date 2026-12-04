@@ -777,6 +777,25 @@
     ],
     "redirect": "Use only if a plain form or a phonological rule now does the pattern's work and every reference has moved; otherwise keep the pattern or add another with compose-author-affix-process-allomorph (guide conditioned-allomorphs)."
   },
+  "compose-delete-compound-rule": {
+    "title": "Delete a compound rule",
+    "description": "Stages deletion of one compound rule and the member and result analyses it owns, after checking its name. A Dry Run warning lists the rule's member categories and every object that refers to it or to those analyses, and nothing refuses for a reference. Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "target": "Id of the compound rule.",
+      "expectedName": "The rule's current name, or for a rule with no name what it joins, such as \"Noun + Noun makes a Noun\"."
+    },
+    "goals": [
+      "Remove a compound rule that is wrong",
+      "Clean up after compound rules were rebuilt with other member categories"
+    ],
+    "guides": [
+      "workflow",
+      "ask-the-linguist"
+    ],
+    "redirect": "Use only if the rule is wrong and no rule should replace it; otherwise switch it off with compose-edit-compound-rule, or change its member categories there. Trial known compounds first; deletion removes every word the rule builds (guide workflow)."
+  },
   "compose-delete-empty-sense": {
     "title": "Delete an empty sense",
     "description": "Deletes an empty sense and its unused analysis. An analysis containing only a part of speech is allowed when the entry has a linked variant reference; Motif stages a Draft for a person to review and Apply.",
@@ -989,6 +1008,28 @@
     ],
     "redirect": "Use only if an inflectional affix form goes on some inflection classes only; otherwise use compose-edit-derivational-affix-restriction for derivation, or a feature for agreement. Tag every form of the entry (guide feature-conditioned-slots)."
   },
+  "compose-edit-affix-part-of-speech": {
+    "title": "Retarget an affix's part of speech",
+    "description": "Sets the part of speech of one inflectional, derivational (its From or To category) or unclassified affix analysis after checking the expected current value. A Dry Run warning lists the category before and after, the senses that use the analysis, and the inflection class, features and slots the change dropped or left outside the new category; nothing refuses for them. Stem analyses use compose-set-stem-part-of-speech. Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "target": "Id of the affix analysis whose part of speech changes.",
+      "expectedPartOfSpeech": "Id of the part of speech the analysis has now, or null when it has none.",
+      "partOfSpeech": "Id of the part of speech to set.",
+      "side": "For a derivational analysis only: from (the category it attaches to) or to (the category it makes)."
+    },
+    "goals": [
+      "Move an inflectional affix to the category it really attaches to",
+      "Fix the From or To category of a derivational affix",
+      "Give an unclassified affix a category"
+    ],
+    "guides": [
+      "suffix-prefix-slots",
+      "feature-conditioned-slots"
+    ],
+    "redirect": "Use only if the evidence says the affix belongs to another category; otherwise add an analysis for the other category with compose-add-morphosyntax-analysis. Its slots and classes follow the category (guide suffix-prefix-slots)."
+  },
   "compose-edit-affix-slot": {
     "title": "Edit an affix slot",
     "description": "Changes whether an existing inflectional affix slot is optional, renames it, or both. The response lists every affix and template using the shared slot; Motif stages a Draft and never Applies it automatically. Only a person can Apply.",
@@ -1109,7 +1150,7 @@
   },
   "compose-edit-compound-rule": {
     "title": "Edit a compound rule",
-    "description": "Stages changes to an endocentric or exocentric compound rule in a Draft: an explicit Disabled value, the exception features a stem needs one of to stand as each member, and the compound's inflection class. A rule that builds non-words can be switched off or limited to tagged stems; the expected value guards against stale evidence, and only a person can Apply.",
+    "description": "Stages changes to an endocentric or exocentric compound rule in a Draft: an explicit Disabled value, the part of speech of each member, the exception features a stem needs one of to stand as each member, and the compound's inflection class. A member's new category is reported in a Dry Run warning that lists the category before and after and what the change drops. A rule that builds non-words can be switched off or limited to tagged stems; the expected value guards against stale evidence, and only a person can Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1119,9 +1160,12 @@
       "leftExceptionFeatures": "The exact exception feature ids of the left member; a stem stands there only when it carries at least one. An empty list removes the restriction.",
       "rightExceptionFeatures": "The exact exception feature ids of the right member; a stem stands there only when it carries at least one. An empty list removes the restriction.",
       "resultInflectionClass": "Id of the inflection class the compound takes; it must belong to the category the compound has or an ancestor.",
-      "clearResultInflectionClass": "true to remove the compound's inflection class; not with resultInflectionClass."
+      "clearResultInflectionClass": "true to remove the compound's inflection class; not with resultInflectionClass.",
+      "leftPartOfSpeech": "Id of the part of speech the left member takes.",
+      "rightPartOfSpeech": "Id of the part of speech the right member takes."
     },
     "goals": [
+      "Change the category of a compound rule's left or right member",
       "Limit an existing compound rule's members to tagged stems",
       "Stop compounding from making non-words",
       "Disable a compound rule that accepts any two stems",

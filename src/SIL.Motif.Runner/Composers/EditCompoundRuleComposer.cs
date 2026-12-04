@@ -56,6 +56,10 @@ public static class EditCompoundRuleComposer
 
         if (rule is not IMoBinaryCompoundRule binary)
             throw new InvalidOperationException($"'{ConstructName}': target '{intent.Target.Value}' is not a binary compound rule.");
+        if (intent.LeftPartOfSpeech is not null)
+            operations.AddRange(SetCategory(cache, binary.LeftMsaOA, "left", intent.LeftPartOfSpeech.Value));
+        if (intent.RightPartOfSpeech is not null)
+            operations.AddRange(SetCategory(cache, binary.RightMsaOA, "right", intent.RightPartOfSpeech.Value));
         if (intent.LeftExceptionFeatures is { } left)
             operations.AddRange(SetFeatures(cache, binary.LeftMsaOA, "left", left));
         if (intent.RightExceptionFeatures is { } right)
@@ -63,6 +67,18 @@ public static class EditCompoundRuleComposer
         if (intent.ResultInflectionClass is not null || intent.ClearResultInflectionClass)
             operations.AddRange(SetResultClass(cache, rule, intent));
         return operations;
+    }
+
+    /// <summary>Gives a member the category; the Dry Run warns of what that drops.</summary>
+    private static IEnumerable<OperationEnvelope> SetCategory(LcmCache cache, IMoStemMsa? member, string side, CanonicalId wanted)
+    {
+        if (member is null)
+            throw new InvalidOperationException($"'{ConstructName}': the rule has no {side} member analysis to retarget.");
+        var category = CompoundRule.ResolveCategory(cache, wanted, side);
+        if (member.PartOfSpeechRA?.Guid == category.Guid) yield break;
+        yield return new OperationEnvelope(CanonicalId.Mint(), MoStemMsaPartOfSpeechOperationKinds.SetPartOfSpeech,
+            target: CanonicalId.FromGuid(member.Guid),
+            after: JsonSerializer.SerializeToElement(new { @ref = CanonicalId.FromGuid(category.Guid).Value }), rationale: Rationale);
     }
 
     private static IEnumerable<OperationEnvelope> SetFeatures(LcmCache cache, IMoStemMsa? member, string side,

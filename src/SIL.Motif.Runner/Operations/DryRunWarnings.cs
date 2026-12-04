@@ -27,6 +27,8 @@ internal static class DryRunWarnings
         typeof(AllomorphBlockWarnings),
         typeof(MergeDisjunctiveWarnings),
         typeof(KeptApartWarnings),
+        typeof(MsaCategoryChangeWarnings),
+        typeof(CompoundRuleDeleteWarnings),
     ];
 
     /// <summary>Reads what the merge-disjunctive warning needs before any operation runs.</summary>
@@ -37,10 +39,19 @@ internal static class DryRunWarnings
     internal static Dictionary<Guid, (List<Guid> Chain, List<Guid> Subtree)> ReachBefore(LcmCache cache, IReadOnlyList<OperationEnvelope> operations) =>
         ReparentReachWarnings.Before(cache, operations);
 
+    /// <summary>Reads the part of speech and held items of each analysis a Draft retargets, before any operation runs.</summary>
+    internal static Dictionary<(Guid Msa, string Side), MsaCategoryChangeWarnings.Before> CategoryBefore(LcmCache cache, IReadOnlyList<OperationEnvelope> operations) =>
+        MsaCategoryChangeWarnings.Read(cache, operations);
+
+    /// <summary>Reads the name, members and referrers of each compound rule a Draft deletes, before any operation runs.</summary>
+    internal static Dictionary<Guid, CompoundRuleDeleteWarnings.Before> CompoundRulesBefore(LcmCache cache, IReadOnlyList<OperationEnvelope> operations) =>
+        CompoundRuleDeleteWarnings.Read(cache, operations);
+
     /// <summary>Appends every warning kind for the touched objects, after the operations have run.</summary>
     internal static void Append(LcmCache cache, IReadOnlyList<OperationEnvelope> operations, BaselineParseUse? baselineParse,
         Dictionary<Guid, (Guid Entry, string Name)> formOwnersBefore, Dictionary<Guid, (List<Guid> Chain, List<Guid> Subtree)> reachBefore,
-        List<ExpectedEffect> effects)
+        Dictionary<(Guid Msa, string Side), MsaCategoryChangeWarnings.Before> categoryBefore,
+        Dictionary<Guid, CompoundRuleDeleteWarnings.Before> compoundRulesBefore, List<ExpectedEffect> effects)
     {
         AffixProcessSemanticValidator.AppendUnparsedShapeWarnings(cache, operations, effects);
         DerivationalFeedWarnings.Append(cache, operations, effects);
@@ -52,5 +63,7 @@ internal static class DryRunWarnings
         AllomorphBlockWarnings.Append(cache, operations, effects);
         MergeDisjunctiveWarnings.Append(cache, operations, baselineParse, formOwnersBefore, effects);
         KeptApartWarnings.Append(effects);
+        MsaCategoryChangeWarnings.Append(cache, operations, categoryBefore, effects);
+        CompoundRuleDeleteWarnings.Append(operations, compoundRulesBefore, effects);
     }
 }

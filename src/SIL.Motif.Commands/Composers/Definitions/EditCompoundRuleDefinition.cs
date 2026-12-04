@@ -5,7 +5,7 @@ using SIL.Motif.Commands.Catalog;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Turns one compound rule off or on and sets its members' exception features and its result inflection class.</summary>
+/// <summary>Turns one compound rule off or on and sets its members' categories and exception features and its result inflection class.</summary>
 internal sealed class EditCompoundRuleDefinition : ComposerDefinition<EditCompoundRuleIntent>
 {
     /// <inheritdoc />
@@ -25,7 +25,9 @@ internal sealed class EditCompoundRuleDefinition : ComposerDefinition<EditCompou
         Field.Ids("leftExceptionFeatures", IdRole.Reference),
         Field.Ids("rightExceptionFeatures", IdRole.Reference),
         Field.Id("resultInflectionClass", IdRole.Reference),
-        Field.Flag("clearResultInflectionClass"));
+        Field.Flag("clearResultInflectionClass"),
+        Field.Id("leftPartOfSpeech", IdRole.Reference),
+        Field.Id("rightPartOfSpeech", IdRole.Reference));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
