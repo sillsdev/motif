@@ -93,7 +93,7 @@ public static class TrialWorkflow
                         limits, admission, writingSystem, onPartial, earlier, onDispatched, requireExplicitRefresh,
                         request.NoBackground)
                     : CommandOutcome<AssessCommandResponse>.Refused(busy),
-                mode, parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), admission);
+                mode, parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), admission, cancellationToken);
             return (touched is null && siblings is null && touchedSkipped is null) || !enqueued.Succeeded ? enqueued
                 : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with
                 {
@@ -145,14 +145,15 @@ public static class TrialWorkflow
     /// <summary>As the public overload, with the Baseline measurement supplied by the caller.</summary>
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request,
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> assess, BaselineMode mode,
-        string? expectedParserPath = null) =>
-        Enqueue(request, (words, _) => assess(words), mode, expectedParserPath);
+        string? expectedParserPath = null, CancellationToken cancellationToken = default) =>
+        Enqueue(request, (words, _) => assess(words), mode, expectedParserPath, cancellationToken: cancellationToken);
 
     /// <summary>Runs the update-gated workflow while carrying the frozen limits through the before measurement.</summary>
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request,
         Func<IReadOnlyList<string>, TrialLimits?, CommandOutcome<AssessCommandResponse>> assess, BaselineMode mode,
-        string? expectedParserPath = null, ProjectParseLease? admission = null) =>
-        EnqueueWithUpdateGate(() => EnqueueCore(request, (words, limits, _, _, _, _) => assess(words, limits), mode, expectedParserPath, admission));
+        string? expectedParserPath = null, ProjectParseLease? admission = null, CancellationToken cancellationToken = default) =>
+        EnqueueWithUpdateGate(() => EnqueueCore(request, (words, limits, _, _, _, _) => assess(words, limits), mode,
+            expectedParserPath, admission, cancellationToken));
 
     private static CommandOutcome<TrialEnqueued> EnqueueWithUpdateGate(Func<CommandOutcome<TrialEnqueued>> enqueue)
     {
@@ -166,7 +167,7 @@ public static class TrialWorkflow
 
     private static CommandOutcome<TrialEnqueued> EnqueueCore(EnqueueTrialRequest request,
         TrialBaselines.BeforeAssessor assess, BaselineMode mode,
-        string? expectedParserPath, ProjectParseLease? admission)
+        string? expectedParserPath, ProjectParseLease? admission, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         string? warning = null;
@@ -184,7 +185,7 @@ public static class TrialWorkflow
                     failure = exception.Message;
                     throw;
                 }
-            }, mode == BaselineMode.BestEffort ? reason => warning ??= reason : null, expectedParserPath, admission);
+            }, mode == BaselineMode.BestEffort ? reason => warning ??= reason : null, expectedParserPath, admission, cancellationToken);
         }
         catch (Exception) when (failed && mode == BaselineMode.Required)
         {

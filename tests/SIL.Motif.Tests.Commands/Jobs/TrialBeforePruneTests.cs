@@ -57,6 +57,54 @@ public sealed class TrialBeforePruneTests : IDisposable
     }
 
     [Fact]
+    public void ABusySecondPartitionRetriesWithTheFirstPartitionsAssessmentsStillProtectedAndKept()
+    {
+        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "busy-prune", null));
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, "1.0", "busy-prune",
+            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"));
+        Assert.True(edited.Succeeded, edited.Refusal?.Message);
+        var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", created.Value!.ProposalId,
+            Words: [SeededProject.FirstForm, SeededProject.SecondForm]);
+        Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _project.ManagedRoot).Succeeded);
+        var seen = new List<string[]>();
+        var firstIds = new List<string>();
+        AssessCommand.ByteBudgetForTests.Value = 1;
+        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10)];
+        TrialBaselines.PartitionsForTests.Value =
+        [
+            new ReviewParsePartition("one", [SeededProject.FirstForm], []),
+            new ReviewParsePartition("two", [SeededProject.SecondForm], []),
+        ];
+        try
+        {
+            var queued = TrialBaselines.EnqueueWithBaseline(request, (words, limits, writingSystem, onPartial, earlier, _) =>
+            {
+                seen.Add(earlier.ToArray());
+                if (seen.Count == 2) throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
+                var assess = TrialBaselines.Assess(_project.FwDataPath, words, _project.ManagedRoot, _parser,
+                    CancellationToken.None, limits, writingSystemId: null, onPartial: onPartial, alsoProtect: earlier);
+                if (assess.Succeeded && seen.Count == 1) firstIds.AddRange(assess.Value!.AssessmentIds);
+                return assess;
+            });
+
+            Assert.True(queued.Succeeded, queued.Refusal?.Message);
+            Assert.Equal(3, seen.Count);
+            Assert.NotEmpty(firstIds);
+            Assert.Equal(firstIds, seen[1]);
+            Assert.Equal(firstIds, seen[2]);
+            using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+            Assert.All(firstIds, id => Assert.NotNull(new AssessmentRepository(database).GetHeader(id)));
+        }
+        finally
+        {
+            AssessCommand.ByteBudgetForTests.Value = null;
+            TrialBaselines.PartitionsForTests.Value = null;
+            TrialBaselines.BusyBackoffForTests.Value = null;
+        }
+    }
+
+    [Fact]
     public void TheTrialsPartitionLoopHandsEachPartitionTheIdsMeasuredBeforeIt()
     {
         var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "prune", null));

@@ -92,7 +92,7 @@ public static class TrialBaselines
                 (words, limits, writingSystem, onPartial, earlier, onDispatched) => busy is null
                     ? Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken, limits, admission, writingSystem, onPartial, earlier, onDispatched, request.NoBackground)
                     : CommandOutcome<AssessCommandResponse>.Refused(busy),
-                onBaselineUnavailable, parserPath ?? PanGlossExecutable.TryLocate(), admission);
+                onBaselineUnavailable, parserPath ?? PanGlossExecutable.TryLocate(), admission, cancellationToken);
         });
 
     internal static CommandOutcome<BaselineCaptureResponse> EnsureCurrentBaseline(EnqueueTrialRequest request,
@@ -122,12 +122,14 @@ public static class TrialBaselines
     /// <summary>Passes one frozen limit policy to the before measurement and the queued Trial.</summary>
     internal static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,
         Func<IReadOnlyList<string>, TrialLimits?, CommandOutcome<AssessCommandResponse>> assess,
-        Action<string>? onBaselineUnavailable = null, string? expectedParserPath = null, ProjectParseLease? admission = null) =>
-        EnqueueWithBaseline(request, (words, limits, _, _, _, _) => assess(words, limits), onBaselineUnavailable, expectedParserPath, admission);
+        Action<string>? onBaselineUnavailable = null, string? expectedParserPath = null, ProjectParseLease? admission = null,
+        CancellationToken cancellationToken = default) =>
+        EnqueueWithBaseline(request, (words, limits, _, _, _, _) => assess(words, limits), onBaselineUnavailable, expectedParserPath, admission, cancellationToken);
 
     internal static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,
         BeforeAssessor assess,
-        Action<string>? onBaselineUnavailable = null, string? expectedParserPath = null, ProjectParseLease? admission = null)
+        Action<string>? onBaselineUnavailable = null, string? expectedParserPath = null, ProjectParseLease? admission = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (JobCommands.InvalidTrialWords(request) is { } invalid)
@@ -137,7 +139,32 @@ public static class TrialBaselines
                 ? CommandOutcome<JobEnqueuedResponse>.Refused(unusable)
                 : JobCommands.EnqueueTrialAdmitted(request, expectedParserPath, admission);
         return JobCommands.WithReviewInputLease(request, leased => EnqueueWithBaselineGuarded(leased, assess,
-            onBaselineUnavailable, expectedParserPath, admission));
+            onBaselineUnavailable, expectedParserPath, admission, cancellationToken));
+    }
+
+    /// <summary>The waits between before-side attempts after a busy store, about a minute in all.</summary>
+    private static readonly TimeSpan[] DefaultBusyBackoff =
+        [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(25)];
+
+    /// <summary>Lets a test shorten the waits between before-side attempts.</summary>
+    internal static readonly AsyncLocal<IReadOnlyList<TimeSpan>?> BusyBackoffForTests = new();
+
+    /// <summary>Reruns a before-side assess while the store is busy; the wait holds the parse lease.</summary>
+    // A busy attempt may leave an Assessment; the rerun reuses it or the prune drops it.
+    private static CommandOutcome<AssessCommandResponse> AssessRetryingBusy(
+        string fwDataPath, Func<CommandOutcome<AssessCommandResponse>> attempt, Action beforeRetry, CancellationToken cancellationToken)
+    {
+        var backoff = BusyBackoffForTests.Value ?? DefaultBusyBackoff;
+        for (var retry = 0; ; retry++)
+        {
+            try { return attempt(); }
+            catch (Exception exception) when (retry < backoff.Count && SqliteConnections.IsBusyInChain(exception))
+            {
+                ProjectDiagnosticLog.AppendLine(fwDataPath, $"Trial before side: the store is busy ({exception.Message}); retry {retry + 1} of {backoff.Count} in {backoff[retry].TotalSeconds:0.#} s.");
+                if (cancellationToken.WaitHandle.WaitOne(backoff[retry])) cancellationToken.ThrowIfCancellationRequested();
+                beforeRetry();
+            }
+        }
     }
 
     /// <summary>The refusal when the gate needs an unmeasured before side (any planned case), or null.</summary>
@@ -148,7 +175,8 @@ public static class TrialBaselines
 
     private static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaselineGuarded(EnqueueTrialRequest request,
         BeforeAssessor assess,
-        Action<string>? onBaselineUnavailable, string? expectedParserPath, ProjectParseLease? admission)
+        Action<string>? onBaselineUnavailable, string? expectedParserPath, ProjectParseLease? admission,
+        CancellationToken cancellationToken)
     {
         var proposal = JobCommands.FreezeTrialProposal(request);
         if (!proposal.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(proposal.Refusal!);
@@ -196,8 +224,10 @@ public static class TrialBaselines
         foreach (var partition in partitions)
         {
             beforeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            var rowsBefore = partialRows.Count;
+            var dispatchedBefore = dispatched.Count;
             CommandOutcome<AssessCommandResponse> before;
-            try { before = assess(partition.Words, request.Limits, partition.WritingSystemId, rows =>
+            try { before = AssessRetryingBusy(request.FwDataPath, () => assess(partition.Words, request.Limits, partition.WritingSystemId, rows =>
             {
                 if (request.ReviewSnapshot is not { } snapshot) return;
                 var measuredWords = rows.Select(row => new SIL.Motif.Host.Parser.AssessedWord(row.Word,
@@ -219,7 +249,13 @@ public static class TrialBaselines
                 }
                 partialRows.AddRange(observed.Values);
             }, assessmentIds, (batchWords, executable) =>
-                dispatched.Add(new(partition.WritingSystemId, executable) { Words = batchWords.ToArray() })); }
+                dispatched.Add(new(partition.WritingSystemId, executable) { Words = batchWords.ToArray() }))
+                , () =>
+                {
+                    // Only this partition's failed attempt is dropped; earlier partitions' results and protected ids stay.
+                    partialRows.RemoveRange(rowsBefore, partialRows.Count - rowsBefore);
+                    dispatched.RemoveRange(dispatchedBefore, dispatched.Count - dispatchedBefore);
+                }, cancellationToken); }
             catch (Exception exception) when (onBaselineUnavailable is not null && exception is not OperationCanceledException)
             {
                 if (BeforeSideRequired(request, exception.Message) is { } lost) return CommandOutcome<JobEnqueuedResponse>.Refused(lost);
