@@ -780,8 +780,8 @@ public sealed class CoverageCommandsTests : IDisposable
         var report = Succeeded(LiveForms(request with { AuditDirectory = directory }, "audit", GoldAnswers(), GoldWords));
 
         Assert.NotNull(report.Gold.Audit);
-        var audit = report.Gold.Audit!;
-        Assert.Equal(2000, audit.Occurrences);
+        var audit = report.Gold.Audit!.Occurrences;
+        Assert.Equal(2000, audit.Total);
         Assert.Equal((1960, 20, 10, 10), (audit.Right, audit.WrongOnly, audit.Miss, audit.Unmeasured));
         Assert.Equal(0.98, audit.RightShare, 6);
         Assert.Equal(0.01, audit.WrongOnlyShare, 6);

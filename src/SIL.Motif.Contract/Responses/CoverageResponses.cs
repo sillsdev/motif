@@ -113,22 +113,26 @@ public sealed record CoverageGoldSet(
     CoverageTally Total, CoverageTally Right, CoverageTally PartlyRight, CoverageTally WrongOnly, CoverageTally NotParsed, CoverageTally Unmeasured,
     CoverageShare RightShare, CoverageShare PartlyRightShare, CoverageShare WrongOnlyShare, CoverageShare NotParsedShare, CoverageShare UnmeasuredShare);
 
-/// <summary>
-/// The frozen audit sample by outcome, counted in occurrences (running words): the sample records no word type, and its scorer has no partly-right
-/// outcome, so there are no type counts and no partly-right count.
-/// </summary>
-/// <param name="Occurrences">Occurrences in the sample; the denominator of every share here.</param>
+/// <summary>The frozen audit sample by outcome, counted in occurrences (running words), never in word types.</summary>
+/// <param name="Total">Occurrences in the sample; the denominator of every share here.</param>
 /// <param name="Right">Occurrences scored right.</param>
 /// <param name="WrongOnly">Occurrences scored wrong-only.</param>
 /// <param name="Miss">Occurrences scored miss.</param>
 /// <param name="Unmeasured">Occurrences with no outcome bound to the live grammar revision.</param>
-/// <param name="RightShare"><paramref name="Right"/> over <paramref name="Occurrences"/>.</param>
-/// <param name="WrongOnlyShare"><paramref name="WrongOnly"/> over <paramref name="Occurrences"/>.</param>
-/// <param name="MissShare"><paramref name="Miss"/> over <paramref name="Occurrences"/>.</param>
-/// <param name="UnmeasuredShare"><paramref name="Unmeasured"/> over <paramref name="Occurrences"/>.</param>
-public sealed record CoverageAuditAccuracy(
-    long Occurrences, long Right, long WrongOnly, long Miss, long Unmeasured,
+/// <param name="RightShare"><paramref name="Right"/> over <paramref name="Total"/>.</param>
+/// <param name="WrongOnlyShare"><paramref name="WrongOnly"/> over <paramref name="Total"/>.</param>
+/// <param name="MissShare"><paramref name="Miss"/> over <paramref name="Total"/>.</param>
+/// <param name="UnmeasuredShare"><paramref name="Unmeasured"/> over <paramref name="Total"/>.</param>
+public sealed record CoverageAuditOccurrences(
+    long Total, long Right, long WrongOnly, long Miss, long Unmeasured,
     double RightShare, double WrongOnlyShare, double MissShare, double UnmeasuredShare);
+
+/// <summary>
+/// The audit sample's accuracy. The sample is a list of occurrences that records no word type and whose scorer has no partly-right outcome,
+/// so it is given only as <see cref="Occurrences"/>; there are no type counts and no partly-right count.
+/// </summary>
+/// <param name="Occurrences">The sample by outcome, in occurrences.</param>
+public sealed record CoverageAuditAccuracy(CoverageAuditOccurrences Occurrences);
 
 /// <summary>Gold accuracy as shares, over the ledger's gold set and over the audit sample.</summary>
 /// <param name="GrammarRevision">The digest of the live grammar both were measured at.</param>

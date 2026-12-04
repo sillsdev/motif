@@ -250,8 +250,8 @@ public static class CoverageCommands
         if (counts.TryGetValue("size", out var size) && size > 0)
         {
             double Ratio(string name) => (double)counts.GetValueOrDefault(name) / size;
-            audit = new(size, counts.GetValueOrDefault("right"), counts.GetValueOrDefault("wrongOnly"), counts.GetValueOrDefault("miss"),
-                counts.GetValueOrDefault("unmeasured"), Ratio("right"), Ratio("wrongOnly"), Ratio("miss"), Ratio("unmeasured"));
+            audit = new(new(size, counts.GetValueOrDefault("right"), counts.GetValueOrDefault("wrongOnly"), counts.GetValueOrDefault("miss"),
+                counts.GetValueOrDefault("unmeasured"), Ratio("right"), Ratio("wrongOnly"), Ratio("miss"), Ratio("unmeasured")));
         }
         return new(revision, "ledger types with expected Readings", set, audit);
     }

@@ -64,12 +64,12 @@ internal static class CoverageRenderer
                      ("not parsed", set.NotParsed, set.NotParsedShare), ("unmeasured", set.Unmeasured, set.UnmeasuredShare),
                  })
             text.AppendLine($"  {name,-12} {N(count.Types)} ({R(share.Types)}) / {N(count.Tokens)} ({R(share.Tokens)})");
-        if (gold.Audit is not { } audit)
+        if (gold.Audit?.Occurrences is not { } audit)
         {
             text.AppendLine("Audit sample: not measured (see done.correct reasons).");
             return;
         }
-        text.AppendLine($"Audit sample, over {N(audit.Occurrences)} occurrences (running words): right {N(audit.Right)} ({R(audit.RightShare)}), " +
+        text.AppendLine($"Audit sample (occurrences, not types), over {N(audit.Total)} occurrences (running words): right {N(audit.Right)} ({R(audit.RightShare)}), " +
             $"wrong only {N(audit.WrongOnly)} ({R(audit.WrongOnlyShare)}), miss {N(audit.Miss)} ({R(audit.MissShare)}), unmeasured {N(audit.Unmeasured)} ({R(audit.UnmeasuredShare)}).");
     }
 
