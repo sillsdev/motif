@@ -4,11 +4,6 @@
     "description": "Reads the call log Motif writes by itself and reports calls by tool, errors, refusals by code, and how often the agent followed the advice it was given. Nothing is sent anywhere.",
     "source": "Authored from the agent activity log contract."
   },
-  "add-corpus": {
-    "title": "Describe a Corpus",
-    "description": "Creates an empty Corpus and records its provenance, tokenisation, and licence capabilities. Use it before adding Documents to the Corpus.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
   "add-corpus-bundle": {
     "title": "Load a Corpus bundle",
     "description": "Reads a bundle from a fetching tool and loads each listed source as a Document in its Corpus. The Motif store keeps the fetched text with its provenance and licence details.",
@@ -174,9 +169,13 @@
       "draft": "Draft name.",
       "id": "The Source id, such as WEB. Never one used before, in any letter case, and no spaces.",
       "name": "The display name.",
-      "versification": "The versification the Context is written in, such as English or Septuagint.",
-      "context": "The books and chapters the Source covers, such as MAT-JHN; PSA 1-50.",
-      "kind": "Paratext, the only kind built so far."
+      "versification": "Paratext only: the versification the Context is written in, such as English or Septuagint.",
+      "context": "Paratext only: the books and chapters the Source covers, such as MAT-JHN; PSA 1-50.",
+      "kind": "paratext, corpus, word-list or non-word.",
+      "path": "Not Paratext: the folder or file of the Source's material, relative to the project's corpora folder.",
+      "origin": "Not Paratext, optional: where the material came from, in words.",
+      "licence": "Not Paratext, optional: the licence the material is under.",
+      "filter": "Refused with source.filter-not-applied: reads do not apply a Source filter yet."
     },
     "goals": [
       "Add a Bible translation as a Source",
@@ -2204,11 +2203,6 @@
     "description": "Reads the project's Assessment scopes and settings, including declared gate word sets. Use it to see the limits and policies Motif will use for later Trials and Autonomous Apply.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
-  "corpora": {
-    "title": "List Corpora",
-    "description": "Lists the Corpora and their recorded provenance. Use it to find a Corpus id before adding or inspecting a Document.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
   "coverage": {
     "title": "Measure word type coverage",
     "description": "Reads a lane ledger, its sidecar and a pinned frequency list and reports where every word type stands (Expected, Unverified, Disposition, Open or Lost), what is still Open by mechanism, and the three Done tests. It reads and never writes, takes saved checks and dispositions from the Motif store, and is not the report verb's coverage kind, the share of words the parser analysed.",
@@ -2326,7 +2320,7 @@
   },
   "grammar progress": {
     "title": "Show where a grammar stands",
-    "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the corpus the project declares as `[corpus] source` or of its default Selection, the review word sets of `[gate] word-sets`, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query corpus forms`, `trial` or `overview`.",
+    "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the project's corpus Sources or of its default Selection, the review word sets of `[gate] word-sets`, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query corpus forms`, `trial` or `overview`.",
     "source": "Authored from the typed grammar progress contract."
   },
   "group": {
@@ -2934,14 +2928,9 @@
     "description": "Reads one saved Proposal or Draft by id, with its status, label, Rationale, Comments and operations; --current adds the value each change's field holds now, and an Applied Proposal carries its appliedRecord: the effects and evidence counts Apply saved. It returns the first 10 operations and names the next offset, and --limit, --offset, --page and --all read the rest. In JSON Comments, missing findings means unchecked, [] means checked and clean, and a non-empty array lists findings, and --select intents writes its intents as the file compose-batch reads.",
     "source": "Authored from the typed command contract."
   },
-  "show-corpus": {
-    "title": "Show a Corpus",
-    "description": "Reads the provenance, tokeniser, and licence capabilities recorded for one Corpus. Use it to verify what a Corpus allows before using its text as evidence.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
   "source add": {
     "title": "Add a Source",
-    "description": "Stages a new Source in the pending changes, and with --folder records its Paratext folder on this machine at once. With --apply the pending changes are applied straight away.",
+    "description": "Stages a new Source of any kind (a Paratext project, a corpus folder, a word list or a list of non-words) in the pending changes. With --folder it records a Paratext folder on this machine at once. With --apply the pending changes are applied straight away.",
     "source": "Hand-written from the ProposalCommands.Sources behavior."
   },
   "source approve": {

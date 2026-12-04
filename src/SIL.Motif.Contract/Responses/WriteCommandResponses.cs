@@ -2,7 +2,7 @@ namespace SIL.Motif.Contract.Responses;
 
 /// <summary>
 /// A Corpus created empty, with its origin and tokenisation recorded. <see cref="DerivationNote"/> is the
-/// one line <c>add-corpus</c> has always printed explaining whether derived artefacts (n-gram models,
+/// one line <c>source add</c> has always printed explaining whether derived artefacts (n-gram models,
 /// published word lists) are permitted from this Corpus, computed once here from its licence capabilities
 /// so the CLI never needs a licence-capabilities decision of its own to reproduce it.
 /// </summary>

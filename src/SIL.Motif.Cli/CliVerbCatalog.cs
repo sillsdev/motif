@@ -82,7 +82,11 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Project", "source", "source clear-folder",
             new[] { "source clear-folder --project <fwdata> <id> [--json]" }),
         new CliVerbDescriptor("Project", "source", "source add",
-            new[] { "source add --project <fwdata> <id> --name <text> --versification <name> --context <ranges> [--kind Paratext] [--folder <path>] [--apply] [--json]" }),
+            new[]
+            {
+                "source add --project <fwdata> <id> --name <text> --versification <name> --context <ranges> [--kind paratext] [--folder <path>] [--apply] [--json]",
+                "source add --project <fwdata> <id> --name <text> --kind corpus|word-list|non-word --path <folder|file> [--origin <text>] [--licence <text>] [--uri <url>] [--tokeniser <name> --tokeniser-version <v>] [--tokeniser-notes <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--apply] [--json]",
+            }),
         new CliVerbDescriptor("Project", "source", "source set-name",
             new[] { "source set-name --project <fwdata> <id> <name> [--apply] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source set-context",
@@ -586,16 +590,6 @@ public static class CliVerbCatalog
 
 
         new CliVerbDescriptor(
-            "Corpus", "add-corpus", "add-corpus",
-            new[]
-            {
-                "add-corpus --project <fwdata> --id <id> --description <text> --tokeniser <name> " +
-                "--tokeniser-version <v> [--uri <url>] [--licence <text>] [--tokeniser-notes <text>] " +
-                "[--may-derive true|false] [--may-redistribute true|false] " +
-                "[--may-use-commercially true|false] [--requires-attribution true|false] " +
-                "[--licence-basis <text>] [--json]",
-            }),
-        new CliVerbDescriptor(
             "Corpus", "add-document", "add-document",
             new[]
             {
@@ -616,11 +610,6 @@ public static class CliVerbCatalog
             new[] { "corpus-open --project <fwdata> --corpus <id> --doc <id> [--json]" }),
         new CliVerbDescriptor("Corpus", "corpus-range", "corpus-range",
             new[] { "corpus-range --project <fwdata> --corpus <id> --doc <id> --sha256 <hash> --offset <bytes> --length <bytes> [--json]" }),
-        new CliVerbDescriptor(
-            "Corpus", "corpora", "corpora", new[] { "corpora --project <fwdata> [--json]" }),
-        new CliVerbDescriptor(
-            "Corpus", "show-corpus", "show-corpus",
-            new[] { "show-corpus --project <fwdata> <corpusId> [--json]" }),
 
         new CliVerbDescriptor(
             "Jobs", "jobs", "jobs wait", new[] { "jobs wait <jobId> --project <fwdata> [--wait-terminal] [--wait-timeout-ms <ms>] [--json]" }),

@@ -12939,27 +12939,43 @@
                     },
                     "versification": {
                       "type": "string",
-                      "description": "The versification the Context is written in, such as English or Septuagint."
+                      "description": "Paratext only: the versification the Context is written in, such as English or Septuagint."
                     },
                     "context": {
                       "type": "string",
-                      "description": "The books and chapters the Source covers, such as MAT-JHN; PSA 1-50."
+                      "description": "Paratext only: the books and chapters the Source covers, such as MAT-JHN; PSA 1-50."
                     },
                     "kind": {
                       "type": "string",
                       "enum": [
-                        "Paratext",
-                        "Corpus"
+                        "paratext",
+                        "corpus",
+                        "word-list",
+                        "non-word"
                       ],
-                      "description": "Paratext, the only kind built so far."
+                      "description": "paratext, corpus, word-list or non-word."
+                    },
+                    "path": {
+                      "type": "string",
+                      "description": "Not Paratext: the folder or file of the Source\u0027s material, relative to the project\u0027s corpora folder."
+                    },
+                    "origin": {
+                      "type": "string",
+                      "description": "Not Paratext, optional: where the material came from, in words."
+                    },
+                    "licence": {
+                      "type": "string",
+                      "description": "Not Paratext, optional: the licence the material is under."
+                    },
+                    "filter": {
+                      "type": "string",
+                      "description": "Refused with source.filter-not-applied: reads do not apply a Source filter yet."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "id",
-                    "name",
-                    "versification",
-                    "context"
+                    "name"
                   ]
                 },
                 "citation": {

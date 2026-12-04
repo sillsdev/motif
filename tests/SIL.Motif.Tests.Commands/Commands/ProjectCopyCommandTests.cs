@@ -1,6 +1,9 @@
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Tests.Scripture;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
@@ -22,9 +25,11 @@ public sealed class ProjectCopyCommandTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-project-copy-" + Guid.NewGuid().ToString("N"));
     private readonly string _managedRoot;
     private readonly string _source;
+    private readonly PristineProjectFixture _pristine;
 
     public ProjectCopyCommandTests(PristineProjectFixture pristine)
     {
+        _pristine = pristine;
         _managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(_managedRoot);
         using var cache = pristine.NewScratch();
@@ -48,6 +53,169 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Assert.Equal(1L, Scalar(store, "SELECT COUNT(*) FROM Baselines;"));
         Assert.Equal(Path.GetFullPath(Destination), Scalar(store, "SELECT FullFwDataPath FROM MotifMetadata;"));
         Assert.Empty(Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(Destination)!, ".motif-copy-*"));
+    }
+
+    private static string Listed(params string[] forms) => "form\tcount\n" + string.Concat(forms.Select((form, at) => form + "\t" + (at + 1) + "\n"));
+
+    private string ProjectWithWordList(string sourcePath, bool writeFile) =>
+        ProjectWith(writeFile, new SeededSourceList.Item("W1", "W1", "", "word-list", null, null, sourcePath));
+
+    private string ProjectWith(bool writeFile, params SeededSourceList.Item[] items)
+    {
+        using var cache = _pristine.NewScratch();
+        SeededSourceList.AddList(cache, items);
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        var corpora = Path.Combine(Path.GetDirectoryName(path)!, "corpora");
+        Directory.CreateDirectory(corpora);
+        if (writeFile) File.WriteAllText(Path.Combine(corpora, "words.tsv"), Listed("aa", "bb"));
+        return path;
+    }
+
+    private string DestinationFolder => Path.GetDirectoryName(Destination)!;
+
+    private void AssertNothingLeft()
+    {
+        Assert.False(File.Exists(Destination));
+        Assert.False(Directory.Exists(Path.Combine(DestinationFolder, "corpora")));
+        Assert.Empty(Directory.Exists(DestinationFolder) ? Directory.EnumerateFileSystemEntries(DestinationFolder) : []);
+    }
+
+    [Fact]
+    public void ARelativeSourcesWordsArePresentInTheCopy()
+    {
+        var project = ProjectWithWordList("words.tsv", writeFile: true);
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(Destination)!, "corpora", "words.tsv")));
+        var forms = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Destination));
+        Assert.True(forms.Succeeded, forms.Refusal?.Message);
+        Assert.Equal(2, forms.Value!.Matched);
+        Assert.StartsWith(Path.GetDirectoryName(Destination)!, forms.Value.Corpus.Source);
+    }
+
+    [Fact]
+    public void ASourceWhoseFileIsMissingRefusesTheCopyAndLeavesNothing()
+    {
+        var project = ProjectWithWordList("words.tsv", writeFile: false);
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.False(copied.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectCopySourceMissing, copied.Refusal!.Code);
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void EditingAFileInTheCopyLeavesTheOriginalsBytesAlone()
+    {
+        var project = ProjectWithWordList("words.tsv", writeFile: true);
+        var original = Path.Combine(Path.GetDirectoryName(project)!, "corpora", "words.tsv");
+        var before = File.ReadAllBytes(original);
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot).Succeeded);
+
+        File.WriteAllText(Path.Combine(DestinationFolder, "corpora", "words.tsv"), Listed("changed"));
+
+        Assert.Equal(before, File.ReadAllBytes(original));
+    }
+
+    [Fact]
+    public void NestedFoldersOfTheCorporaFolderAreCopied()
+    {
+        var project = ProjectWithWordList("words.tsv", writeFile: true);
+        var deep = Path.Combine(Path.GetDirectoryName(project)!, "corpora", "one", "two");
+        Directory.CreateDirectory(deep);
+        File.WriteAllText(Path.Combine(deep, "deep.tsv"), Listed("cc"));
+
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot).Succeeded);
+
+        Assert.Equal(Listed("cc"), File.ReadAllText(Path.Combine(DestinationFolder, "corpora", "one", "two", "deep.tsv")));
+    }
+
+    [Fact]
+    public void AnAbsoluteSourceIsSharedNotCopied()
+    {
+        var elsewhere = Path.Combine(_root, "elsewhere", "abs.tsv");
+        Directory.CreateDirectory(Path.GetDirectoryName(elsewhere)!);
+        File.WriteAllText(elsewhere, Listed("dd"));
+        var project = ProjectWithWordList(elsewhere, writeFile: false);
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        Assert.False(File.Exists(Path.Combine(DestinationFolder, "corpora", "abs.tsv")));
+        var forms = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Destination));
+        Assert.Equal(elsewhere, forms.Value!.Corpus.Source);
+    }
+
+    [Fact]
+    public void ASourcePathThatLeavesTheCorporaFolderRefusesTheCopy()
+    {
+        var project = ProjectWithWordList("../outside.tsv", writeFile: false);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, "outside.tsv"), Listed("ee"));
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopyCorporaUnsupported, copied.Refusal?.Code);
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void ASymbolicLinkInTheCorporaFolderRefusesTheCopy()
+    {
+        var project = ProjectWithWordList("words.tsv", writeFile: true);
+        var corpora = Path.Combine(Path.GetDirectoryName(project)!, "corpora");
+        File.CreateSymbolicLink(Path.Combine(corpora, "link.tsv"), Path.Combine(corpora, "words.tsv"));
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopyCorporaUnsupported, copied.Refusal?.Code);
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void ASourceWithAnErrorRefusesTheCopyBecauseItsFileCannotBeChecked()
+    {
+        var project = ProjectWith(true,
+            new SeededSourceList.Item("W1", "W1", "", "word-list", null, null, "words.tsv"),
+            new SeededSourceList.Item("W1", "W1 again", "", "word-list", null, null, "words.tsv"));
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopySourcesUnreadable, copied.Refusal?.Code);
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void AFailureHalfWayThroughTheCorporaFolderLeavesNothingBehind()
+    {
+        var project = ProjectWithWordList("words.tsv", writeFile: true);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, "corpora", "more.tsv"), Listed("ff"));
+        var seen = 0;
+        CorpusFolderCopy.FileCopied = _ => { if (++seen == 1) throw new InvalidOperationException("injected"); };
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot));
+        }
+        finally { CorpusFolderCopy.FileCopied = null; }
+
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void ACorporaFolderThatExistedBeforeTheCopyIsKeptWhenTheCopyRefuses()
+    {
+        var project = ProjectWithWordList("words.tsv", writeFile: false);
+        var existing = Path.Combine(DestinationFolder, "corpora");
+        Directory.CreateDirectory(existing);
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopySourceMissing, copied.Refusal?.Code);
+        Assert.True(Directory.Exists(existing));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(existing));
     }
 
     [Fact]

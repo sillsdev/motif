@@ -14,11 +14,11 @@ Choose **Tools → Corpus** to open the Corpus viewer. It opens in its own windo
 
 ## Work with a Corpus on the command line
 
-- [Describe a Corpus](cmd:add-corpus) records a Corpus with its provenance and licence.
+- [Add a Source](cmd:source%20add) with `--kind corpus` registers a Corpus with its origin, licence, provenance and filter.
 - [Add a Corpus Document](cmd:add-document) reads one file or web page and stores it as a Document.
 - [Load a Corpus bundle](cmd:add-corpus-bundle) records a Corpus and its Documents from a bundle that a fetching tool wrote.
-- [List Corpora](cmd:corpora) and [Show a Corpus](cmd:show-corpus) read what is recorded.
+- [List Sources](cmd:source%20list) and [Show one Source](cmd:source%20show) read what is recorded.
 
 ## Ask what a Corpus shows about your grammar
 
-You can also search a plain word list or a folder of text files without recording a Corpus first. [Query a corpus](guide:query-a-corpus) shows how. You can put the same queries in the Grammar Guide, where they run when you read the section. See [Query blocks in the Grammar Guide](guide:guide-query-blocks).
+You can also search a plain word list or a folder of text files without registering a Source first, by giving `--corpus <path>`; `--corpus source:<id>` reads one registered Source, and with no `--corpus` a verb reads every corpus and word-list Source. [Query a corpus](guide:query-a-corpus) shows how. You can put the same queries in the Grammar Guide, where they run when you read the section. See [Query blocks in the Grammar Guide](guide:guide-query-blocks).

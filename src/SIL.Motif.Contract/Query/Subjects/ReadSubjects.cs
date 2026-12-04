@@ -170,7 +170,7 @@ public static class ReadSubjects
     public static readonly SubjectDescriptor Affected = new("affected", "WfiWordform", "One row per word of every Text and the declared corpus that a Proposal's change could alter the parse of; every other word is certain not to change. A superset, never a sample.",
     [
         Text("form", "The word as it is spelled in the set: NFD, so the rows of a set and its digest agree on one normalization."),
-        Many("source", "Where the word is read: texts for a wordform of the project, corpus for a word of the declared [corpus] source, operation for a word a change names."),
+        Many("source", "Where the word is read: texts for a wordform of the project, corpus for a word of the declared corpus Sources, operation for a word a change names."),
         Many("objects", "The marked queries that reach the word, each named <operationId>/<objectId>; empty when the word is in the set by a fallback."),
         Text("fallback", "Why the word is in the set without a marked answer: screen-unavailable, a screen that did not report root guessing off (screen-guess-roots-on), a refused build or query, an unmarkable change, or undecided with the screen's reason."),
     ], ["form", "source", "objects", "fallback"], "form", "motif query affected --project <fwdata> --at <proposalId>");

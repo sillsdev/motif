@@ -1,13 +1,19 @@
 namespace SIL.Motif.Scripture;
 
-/// <summary>What kind of material a Source is. Only <see cref="Paratext"/> is built; the other is recorded so the list can already say it.</summary>
+/// <summary>What kind of material a Source is.</summary>
 public enum SourceKind
 {
     /// <summary>A whole Paratext project folder.</summary>
     Paratext,
 
-    /// <summary>A folder of plain text files, whose Context will be glob patterns (not built yet).</summary>
+    /// <summary>A folder of plain-text or JSONL Documents.</summary>
     Corpus,
+
+    /// <summary>A word list: one word per line, kept as a file.</summary>
+    WordList,
+
+    /// <summary>A list of non-words (misspellings, noise): one per line, kept as a file.</summary>
+    NonWord,
 }
 
 /// <summary>Whether a Source is in use. A Source is never deleted, so removing one only marks it.</summary>
@@ -31,6 +37,10 @@ public enum SourceStatus
 /// <param name="VersificationName">The versification name as stored, such as <c>English</c>; empty when the item has none.</param>
 /// <param name="Context">The parsed Context; null when <see cref="Error"/> is set.</param>
 /// <param name="Error">A readable reason the item is unusable, or null when it is fine.</param>
+/// <param name="Origin">Where a non-scripture Source's material came from; empty when the item has none.</param>
+/// <param name="Licence">The licence text of a non-scripture Source; empty when the item has none.</param>
+/// <param name="Filter">The query expression that selects the words of a non-scripture Source, stored verbatim; empty for no filter.</param>
+/// <param name="Path">The folder or file of a non-scripture Source, relative to the project's corpora folder or absolute; empty for a Paratext Source.</param>
 /// <param name="Status">Active or Removed; Active when the item does not say. A Removed item is still returned so callers can hide it and never reuse its id.</param>
 public sealed record SourceListEntry(
     string Id,
@@ -40,7 +50,11 @@ public sealed record SourceListEntry(
     string VersificationName,
     ScriptureContext? Context,
     string? Error,
-    SourceStatus Status = SourceStatus.Active)
+    SourceStatus Status = SourceStatus.Active,
+    string Origin = "",
+    string Licence = "",
+    string Filter = "",
+    string Path = "")
 {
     /// <summary>Whether the item can be used as it is.</summary>
     public bool IsValid => Error is null;

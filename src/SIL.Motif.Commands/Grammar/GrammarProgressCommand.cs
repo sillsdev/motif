@@ -15,6 +15,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Scripture;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Store;
 
@@ -27,7 +28,7 @@ namespace SIL.Motif.Commands.Grammar;
 /// unavailable with the reason, and one measured before the project was last saved says it is stale and how old.
 /// </summary>
 /// <remarks>
-/// The measures are the ordered <c>Rows</c> of <see cref="Run(GrammarProgressRequest, DateTimeOffset, Func{ProjectLocator, BaselineRecord?, long, StructureDebt}?, Func{string, IReadOnlyList{string}, RealizesParseIndex?}?)"/>;
+/// The measures are the ordered <c>Rows</c> of <see cref="Run(GrammarProgressRequest)"/>;
 /// a measure added later, such as a may-parse screen over the whole corpus, is one more row there and changes no shape.
 /// </remarks>
 public static class GrammarProgressCommand
@@ -46,7 +47,8 @@ public static class GrammarProgressCommand
 
     internal static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request, DateTimeOffset now,
         Func<ProjectLocator, BaselineRecord?, long, StructureDebt>? structureSource,
-        Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex = null)
+        Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex = null,
+        Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? readSources = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
@@ -58,7 +60,7 @@ public static class GrammarProgressCommand
                 if (!current.Succeeded) return CommandOutcome<GrammarProgressResponse>.Refused(current.Refusal!);
                 var evidence = current.Value!;
                 var rows = new List<GrammarProgressMeasure>();
-                rows.AddRange(ParseMeasures(database, project, evidence, now, corpusIndex));
+                rows.AddRange(ParseMeasures(database, project, evidence, now, corpusIndex, readSources));
                 rows.Add(StructureDebtRow(project, evidence, now, structureSource));
                 rows.AddRange(ProcessMeasures(database, project, now));
                 return CommandOutcome<GrammarProgressResponse>.Success(new GrammarProgressResponse(
@@ -82,13 +84,19 @@ public static class GrammarProgressCommand
     private const string ParseSource = "The stored corpus parse: the Assessment recorded for the current Baseline over the default Selection";
 
     private static IEnumerable<GrammarProgressMeasure> ParseMeasures(MotifDatabase database, ProjectLocator project,
-        CurrentEvidenceSnapshot evidence, DateTimeOffset now, Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
+        CurrentEvidenceSnapshot evidence, DateTimeOffset now, Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex,
+        Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? readSources)
     {
         var (configuration, configurationProblem) = ReadConfiguration(project);
-        if (configuration?.CorpusSource is { } corpusSource)
+        if (ProjectSources.Declares(project.FullFwDataPath, readSources))
         {
-            foreach (var measure in CorpusMeasures(database, project, corpusSource, corpusIndex)) yield return measure;
-            yield break;
+            var declared = ProjectSources.Resolve(null, project.FullFwDataPath, "--corpus", readSources);
+            if (declared.Succeeded)
+            {
+                foreach (var measure in CorpusMeasures(database, project, declared.Value!, corpusIndex)) yield return measure;
+                yield break;
+            }
+            configurationProblem = (configurationProblem is null ? "" : configurationProblem + " ") + declared.Refusal!.Message;
         }
 
         var assessment = evidence.MatchingAssessment;
@@ -180,8 +188,8 @@ public static class GrammarProgressCommand
 
     private static string NoCorpusMessage(ProjectLocator project, string? configurationProblem) =>
         "The project declares no corpus and has no default Selection. " +
-        $"Declare the corpus in {Path.GetFileName(ProjectConfigurationReader.PathFor(project))}: [corpus] source = \"<words.tsv or folder>\" " +
-        "(the word list that `query corpus forms` reads when it is given no --corpus, a path relative to that file), then run once " +
+        "Register the corpus as a Source: `motif source add <id> --kind corpus --path <words.tsv or folder>` and apply it " +
+        "(the word list that `query corpus forms` reads when it is given no --corpus), then run once " +
         $"`{StoreParseCommand}` to store its parse. " +
         "Or choose Texts for a default Selection, then assess." + (configurationProblem is null ? "" : " " + configurationProblem);
 
@@ -190,14 +198,14 @@ public static class GrammarProgressCommand
 
     private const string StoreParseFold = " Pass no --fold-case or --split-hyphens: the stored parse index is keyed on the words as listed, and progress reads them as listed.";
 
-    private const string CorpusParseSource = "The stored parse index of the corpus named by [corpus] source in the project configuration, " +
+    private const string CorpusParseSource = "The stored parse index of the corpus Sources of the project, " +
         "cached for the current grammar and PanGloss build";
 
     private const string CorpusNoApprovals =
         "The corpus parse index holds no approved readings; approved readings are measured on a default Selection's stored parse.";
 
     // Measures of a declared corpus, read from its cached parse index.
-    private static IEnumerable<GrammarProgressMeasure> CorpusMeasures(MotifDatabase database, ProjectLocator project, string source,
+    private static IEnumerable<GrammarProgressMeasure> CorpusMeasures(MotifDatabase database, ProjectLocator project, ResolvedCorpus source,
         Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
     {
         var grammarSha = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.Exists(project.FullFwDataPath)
@@ -245,22 +253,22 @@ public static class GrammarProgressCommand
             "; the outcome of each word.", GrammarProgressMeasures.WordsAtWorkCap);
     }
 
-    private static (StoredParse? Parse, string? Missing) ReadCorpusParse(ProjectLocator project, string source,
+    private static (StoredParse? Parse, string? Missing) ReadCorpusParse(ProjectLocator project, ResolvedCorpus source,
         Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
     {
-        var paths = ProjectCorpusSource.Absolute(project, source).ToList();
+        var paths = CorpusWordList.SplitSources(source.Path).ToList();
         CorpusWordList corpus;
         try { corpus = CorpusWordList.LoadMany(paths, new CorpusOptions(), out _); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
         {
-            return (null, $"The corpus named by [corpus] source = \"{source}\" could not be read: {exception.Message}");
+            return (null, $"The corpus Sources {string.Join(", ", source.Sources)} could not be read: {exception.Message}");
         }
         var words = corpus.Words.Select(word => word.Form).ToList();
-        if (words.Count == 0) return (null, $"The corpus named by [corpus] source = \"{source}\" holds no word.");
+        if (words.Count == 0) return (null, $"The corpus Sources {string.Join(", ", source.Sources)} hold no word.");
         var index = (corpusIndex ?? CachedIndex)(project.FullFwDataPath, words);
         if (index is null)
-            return (null, $"No stored parse of the corpus \"{source}\" matches the current grammar and PanGloss build. Run once: " +
-                $"`{StoreParseCommand}`, which reads the corpus named by [corpus] source, parses it and stores the index." + StoreParseFold);
+            return (null, $"No stored parse of the corpus Sources {string.Join(", ", source.Sources)} matches the current grammar and PanGloss build. Run once: " +
+                $"`{StoreParseCommand}`, which reads the project's corpus Sources, parses them and stores the index." + StoreParseFold);
         var measured = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
         foreach (var word in words)
         {
@@ -277,7 +285,7 @@ public static class GrammarProgressCommand
         }
         var digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
             string.Join("\n", corpus.Words.Select(word => word.Form + "\t" + word.Tokens.ToString(CultureInfo.InvariantCulture))))));
-        return (new StoredParse("corpus: " + source, digest, words,
+        return (new StoredParse("corpus: " + source.Path, digest, words,
             corpus.Words.ToDictionary(word => word.Form, word => (int)Math.Min(word.Tokens, int.MaxValue), StringComparer.Ordinal),
             measured, null, null), null);
     }

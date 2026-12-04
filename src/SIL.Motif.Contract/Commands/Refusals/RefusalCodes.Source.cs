@@ -22,7 +22,13 @@ public static partial class RefusalCodes
     public const string SourceContextInvalid = "source.context-invalid";
     /// <summary>The versification is not one of the built-in names.</summary>
     public const string SourceVersificationUnknown = "source.versification-unknown";
-    /// <summary>The Source kind is modelled but not built.</summary>
+    /// <summary>A Source that is not Paratext names no path to its material.</summary>
+    public const string SourcePathMissing = "source.path-missing";
+    /// <summary>The filter of a Source is not a query expression.</summary>
+    public const string SourceFilterNotApplied = "source.filter-not-applied";
+    /// <summary>A verb that reads a corpus was given none and the project has no corpus or word-list Source.</summary>
+    public const string CorpusNoSource = "corpus.no-source";
+    /// <summary>The Source kind is not one of paratext, corpus, word-list or non-word.</summary>
     public const string SourceKindUnsupported = "source.kind-unsupported";
     /// <summary>The Source's text has no word at this location, so there is no Occurrence to approve or clear.</summary>
     public const string SourceOccurrenceNotFound = "source.occurrence-not-found";

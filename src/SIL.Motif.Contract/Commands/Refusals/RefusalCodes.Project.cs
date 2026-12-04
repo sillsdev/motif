@@ -10,6 +10,12 @@ public static partial class RefusalCodes
     public const string ProjectCopyNotRegistered = "project.copy-not-registered";
     /// <summary>A file of the copy could not be written, and what the command had written was removed.</summary>
     public const string ProjectCopyFailed = "project.copy-failed";
+    /// <summary>A Source's file is missing from the source project's corpora folder, so the copy would hold an empty Source; nothing was kept.</summary>
+    public const string ProjectCopySourceMissing = "project.copy-source-missing";
+    /// <summary>The copy's Sources could not be checked for their files, so no copy was kept.</summary>
+    public const string ProjectCopySourcesUnreadable = "project.copy-sources-unreadable";
+    /// <summary>A Source path outside corpora, or a symbolic link in it, is not carried by a copy, so no copy was kept.</summary>
+    public const string ProjectCopyCorporaUnsupported = "project.copy-corpora-unsupported";
     public const string ProjectBackupUnreadable = "project.backup-unreadable";
     public const string ProjectBusy = "project.busy";
     public const string ProjectStartupBusy = "project.startup-busy";

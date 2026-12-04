@@ -165,35 +165,6 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
             Assert.Equal(digest, stored.ContentSha256);
             Assert.Equal("CC0", stored.Licence);
         }
-        var read = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
-            "show-corpus", corpusId, "--project", project, "--json");
-        Assert.True(read.ExitCode == 0, read.FailureDetails);
-        var detail = Json<CorpusDetailProjection>(read);
-        Assert.Equal(corpusId, detail.CorpusId);
-        Assert.Equal(digest, Assert.Single(detail.Documents).ContentSha256);
-    }
-
-    [Fact]
-    public async Task ReleasedAddCorpusReturnsTypedJsonAndStoresItsProvenance()
-    {
-        var project = pristine.CopyProjectFile();
-        var result = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
-            "add-corpus", "--project", project, "--id", "empty-corpus", "--description", "Local source",
-            "--tokeniser", "whitespace", "--tokeniser-version", "1", "--licence", "CC0", "--json");
-        Assert.True(result.ExitCode == 0, result.FailureDetails);
-        Assert.Empty(result.Error);
-        var added = Json<CorpusAddedResponse>(result);
-        Assert.Equal("empty-corpus", added.CorpusId);
-        Assert.Equal("Local source", added.Description);
-        Assert.Equal("CC0", added.Licence);
-        Assert.Equal("whitespace", added.Tokeniser);
-        using var database = OpenDatabase(project);
-        var stored = Assert.IsType<StoredCorpus>(new SqliteCorpusStore(database).Load(added.CorpusId));
-        Assert.Empty(stored.Documents);
-        Assert.Equal(added.Description, stored.Provenance.Origin.Description);
-        Assert.Equal(added.Licence, stored.Provenance.Origin.Licence);
-        Assert.Equal(added.Tokeniser, stored.Provenance.Tokenisation.Method);
-        Assert.Equal(added.TokeniserVersion, stored.Provenance.Tokenisation.Version);
     }
 
     private static T Json<T>(CliProcessResult result) where T : class =>

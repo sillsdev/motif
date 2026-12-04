@@ -16,7 +16,7 @@ public static class CorpusQueryCommand
         ArgumentNullException.ThrowIfNull(request);
         var differ = request.Differ?.Trim().ToLowerInvariant() switch { "suffix" => PairsDiffer.Suffix, "prefix" => PairsDiffer.Prefix, _ => (PairsDiffer?)null };
         if (differ is null) return Refuse(RefusalCodes.QueryCorpusInvalid, "differ must be 'suffix' or 'prefix'.");
-        var resolved = ProjectCorpusSource.Resolve(request.CorpusPath, request.ProjectPath);
+        var resolved = ProjectSources.Resolve(request.CorpusPath, request.ProjectPath);
         if (!resolved.Succeeded) return CommandOutcome<PairsQueryResponse>.Refused(resolved.Refusal!);
         CorpusWordList corpus;
         try
@@ -275,7 +275,7 @@ public static class CorpusQueryCommand
             if (!stepsRead.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(stepsRead.Refusal!);
             draftSteps = stepsRead.Value!;
         }
-        var resolved = ProjectCorpusSource.Resolve(request.CorpusPath, request.ProjectPath);
+        var resolved = ProjectSources.Resolve(request.CorpusPath, request.ProjectPath);
         if (!resolved.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(resolved.Refusal!);
         var corpusPath = resolved.Value!.Path;
         CorpusWordList corpus;

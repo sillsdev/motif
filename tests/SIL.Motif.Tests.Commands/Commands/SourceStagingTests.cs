@@ -9,6 +9,7 @@ using SIL.Motif.Runner.Operations;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
@@ -137,7 +138,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
                         entityId: CanonicalId.Mint(), target: CanonicalId.FromGuid(cache.LangProject.Guid),
                         after: JsonSerializer.SerializeToElement(new
                         {
-                            id = "Web", name = "By hand", versification = "English", context = "GEN", kind = "Paratext",
+                            id = "Web", name = "By hand", versification = "English", context = "GEN", kind = "paratext",
                         })), []));
             new FwDataProjectLoader().Save(cache);
         }
@@ -147,6 +148,33 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
 
         Assert.Equal(RefusalCodes.ApplyChangeNoLongerFits, applied.Refusal?.Code);
         Assert.Equal("By hand", Assert.Single(Read(path)).Name);
+    }
+
+    [Fact]
+    public void AStoredCorpusWithNoSourceReadsAsNoSourceAndAStagedAddOfItsIdAdoptsIt()
+    {
+        var path = Project();
+        var stored = CorpusCommands.AddCorpus(new SIL.Motif.Commands.Requests.AddCorpusRequest(path, MotifProductVersion.CurrentText, "OLD",
+            "made before Sources", null, null, SIL.Motif.Host.Corpus.LicenceCapabilities.Unknown(), "motif-basic", "1", null));
+        Assert.True(stored.Succeeded, stored.Refusal?.Message);
+
+        var read = SIL.Motif.Commands.Queries.ProjectSources.Resolve(null, path);
+        Assert.Equal(RefusalCodes.CorpusNoSource, read.Refusal?.Code);
+
+        var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "OLD", "Old corpus", "", "", Kind: "corpus", Path: "old"));
+        Assert.True(added.Succeeded, added.Refusal?.Code + ": " + added.Refusal?.Message);
+        Assert.Single(Pending(path).Changes);
+    }
+
+    [Fact]
+    public void AFilterIsRefusedAtStagingAndLeavesTheDraftAlone()
+    {
+        var path = Project();
+
+        var refused = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "CRP", "Corpus", "", "", Kind: "corpus", Path: "c", Filter: "form ~ \"a.*\""));
+
+        Assert.Equal(RefusalCodes.SourceFilterNotApplied, refused.Refusal?.Code);
+        Assert.Empty(Pending(path).Changes);
     }
 
     private string Project()

@@ -42,7 +42,7 @@ public sealed class SourceQueryTests(PristineProjectFixture pristine) : IDisposa
         Assert.Equal(["WEB", "CEB", "BAD"], listed.Value.Sources.Select(source => source.Id));
         Assert.Equal(["WEB", "CEB", "OLD", "BAD"], all.Value!.Sources.Select(source => source.Id));
         var web = listed.Value.Sources[0];
-        Assert.Equal("Paratext", web.Kind);
+        Assert.Equal("paratext", web.Kind);
         Assert.Equal("Active", web.Status);
         Assert.Equal("English", web.Versification);
         Assert.Equal(new SourceContextRange("GEN", "all"), web.ContextRanges[0]);

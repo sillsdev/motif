@@ -68,9 +68,9 @@ public static class CorpusScreen
         if (!located.Succeeded) return CommandOutcome<CorpusScreenResult>.Refused(located.Refusal!);
         var project = located.Value!;
         ResolvedCorpus? declared = null;
-        if (!string.IsNullOrWhiteSpace(request.CorpusPath) || ProjectCorpusSource.Declares(request.ProjectPath))
+        if (!string.IsNullOrWhiteSpace(request.CorpusPath) || ProjectSources.Declares(request.ProjectPath))
         {
-            var resolved = ProjectCorpusSource.Resolve(request.CorpusPath, request.ProjectPath);
+            var resolved = ProjectSources.Resolve(request.CorpusPath, request.ProjectPath);
             if (!resolved.Succeeded) return CommandOutcome<CorpusScreenResult>.Refused(resolved.Refusal!);
             declared = resolved.Value!;
         }
@@ -106,7 +106,7 @@ public static class CorpusScreen
         var notes = new List<string>(read.Value.Notes)
         {
             declared is null ? "The corpus is the word types of the project's Texts, with their token counts; indexed corpora are not read yet."
-                : declared.FromConfiguration ? declared.Statement : $"corpus: {declared.Path}",
+                : declared.Sources.Count > 0 ? declared.Statement : $"corpus: {declared.Path}",
         };
         if (undecided.Count > 0)
             notes.Add("Undecided words are not counted as parsed or as unparsed; a stopped parse is a lower bound (ADR 0019 D8).");

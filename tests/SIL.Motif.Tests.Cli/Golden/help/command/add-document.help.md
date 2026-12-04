@@ -18,5 +18,5 @@ Human output confirms the Corpus and Document ids and shows the title, source, c
 
 ## Related commands
 
-- [Describe a Corpus](cmd:add-corpus) records the shared provenance and tokeniser.
-- [Show a Corpus](cmd:show-corpus) reads its provenance and licence capabilities.
+- [Add a Source](cmd:source%20add) with `--kind corpus` records the shared provenance and tokeniser.
+- [Show one Source](cmd:source%20show) reads its provenance and licence capabilities.

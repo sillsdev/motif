@@ -65,6 +65,20 @@ internal static class SourceComposerSupport
                 $"The Context is not valid. {error}", ("error", error));
     }
 
+    /// <summary>Throws unless a Source that is not Paratext names its path and its filter, if any, is a query expression.</summary>
+    public static void RequireCorpusFields(AddSourceIntent intent)
+    {
+        if (intent.Path.Length == 0)
+            throw SourceRefusalException.Of(RefusalCodes.SourcePathMissing, FailureReason.InvalidArgument,
+                $"A {intent.Kind} Source needs a path: the folder or file of its material, relative to the project's corpora folder.", ("kind", intent.Kind));
+        if (intent.Versification.Length > 0 || intent.Context.Length > 0)
+            throw SourceRefusalException.Of(RefusalCodes.SourceKindUnsupported, FailureReason.InvalidArgument,
+                $"A {intent.Kind} Source has no versification or Context.", ("kind", intent.Kind));
+        if (intent.Filter.Length > 0)
+            throw SourceRefusalException.Of(RefusalCodes.SourceFilterNotApplied, FailureReason.InvalidArgument,
+                "Reads do not apply a Source's filter yet, so it would be read whole. Leave --filter out and narrow a read with --where.", ("filter", intent.Filter));
+    }
+
     /// <summary>Throws for an id that is empty, has spaces, or is taken; a removed Source's id is never reused.</summary>
     public static void RequireFreshId(LcmCache cache, string id)
     {

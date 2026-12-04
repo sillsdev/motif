@@ -1,6 +1,6 @@
 # Show one Source
 
-`source show <id>` reads one Source from the current Baseline: its Context as book and chapter ranges, how many chapters that is, its status, and the folder recorded for it on this machine (or none). The id is matched ignoring case. A Removed Source can still be shown.
+`source show <id>` reads one Source from the current Baseline: its kind, status and, for a Paratext Source, its Context as book and chapter ranges, how many chapters that is and the folder recorded for it on this machine (or none). Any other Source shows its path, origin, licence and filter; a corpus Source also shows its provenance, licence capabilities and Documents from its corpus sidecar. The id is matched ignoring case. A Removed Source can still be shown.
 
 ## Example
 

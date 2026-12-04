@@ -72,39 +72,41 @@ public sealed class CorpusScreenTests(PristineProjectFixture pristine) : IDispos
 
     private static string Listed(params (string Form, int Count)[] rows) => "form\tcount\n" + string.Concat(rows.Select(row => row.Form + "\t" + row.Count + "\n"));
 
+    private static void AddWordList(string project, string file, string text)
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(project)!, "corpora");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, file), text);
+        using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadCache(project))
+        {
+            SIL.Motif.Tests.Scripture.SeededSourceList.AddList(cache,
+                new SIL.Motif.Tests.Scripture.SeededSourceList.Item("L1", "Listed", "", "word-list", null, null, file));
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+        }
+        var root = Directory.CreateTempSubdirectory("screen-baseline").FullName;
+        Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand
+            .Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(project), root).Succeeded);
+    }
+
     [Fact]
-    public void ADeclaredCorpusIsScreenedInPlaceOfTheTextsAndTheNotesSaySo()
+    public void ARegisteredSourceIsScreenedInPlaceOfTheTextsAndTheNotesSaySo()
     {
         var project = GroupCorpusFixture.Create(pristine);
-        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[corpus]\nsource = \"listed.tsv\"\n");
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, "listed.tsv"), Listed(("bahaan", 7), ("kaonan", 2)));
+        AddWordList(project, "listed.tsv", Listed(("bahaan", 7), ("kaonan", 2)));
 
         var outcome = Screen(project, new RecordedBuilder());
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(["bahaan", "kaonan"], outcome.Value!.Rows.Select(row => row.Word));
         Assert.Equal(9, outcome.Value.Summary.Tokens.MayParse);
-        Assert.Contains(outcome.Value.Summary.Notes, note => note.StartsWith("corpus: ") && note.EndsWith("listed.tsv (from [corpus] source)"));
+        Assert.Contains(outcome.Value.Summary.Notes, note => note.StartsWith("corpus: ") && note.EndsWith("listed.tsv (from Sources: L1)"));
     }
 
     [Fact]
-    public void AConfigurationThatCannotBeReadIsRefusedWithItsProblemAndTheTextsAreNotScreened()
+    public void AGivenCorpusWinsOverTheRegisteredSource()
     {
         var project = GroupCorpusFixture.Create(pristine);
-        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[corpus\n");
-
-        var outcome = Screen(project, new RecordedBuilder());
-
-        Assert.False(outcome.Succeeded);
-        Assert.Contains("could not be read", outcome.Refusal!.Message);
-        Assert.DoesNotContain("No corpus", outcome.Refusal.Message);
-    }
-
-    [Fact]
-    public void AGivenCorpusWinsOverTheDeclaredOne()
-    {
-        var project = GroupCorpusFixture.Create(pristine);
-        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[corpus]\nsource = \"gone.tsv\"\n");
+        AddWordList(project, "gone.tsv", Listed(("zzz", 1)));
         var given = Path.Combine(Path.GetDirectoryName(project)!, "given.tsv");
         File.WriteAllText(given, Listed(("baha", 4)));
 

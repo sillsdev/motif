@@ -14,12 +14,14 @@ namespace SIL.Motif.Scripture;
 /// <item><description>Item Abbreviation: the Source id (for example <c>WEB</c>). It must be present and unique, compared ignoring case.</description></item>
 /// <item><description>Item Name: the display name.</description></item>
 /// <item><description>Item Description: the Context string, in Machine's range grammar (for example <c>GEN-ROM; 1CO 13-15</c>), as plain text with no formatting.</description></item>
-/// <item><description>Custom string field <see cref="KindField"/> on CmPossibility: <c>Paratext</c> or <c>Corpus</c>. Absent or empty means Paratext.</description></item>
+/// <item><description>Custom string field <see cref="KindField"/> on CmPossibility: <c>paratext</c>, <c>corpus</c>, <c>word-list</c> or <c>non-word</c>, read ignoring case. Absent or empty means Paratext.</description></item>
 /// <item><description>Custom string field <see cref="VersificationField"/> on CmPossibility: one of the built-in versification names in <see cref="Versifications"/>.</description></item>
 /// <item><description>Custom string field <see cref="StatusField"/> on CmPossibility: <c>Active</c> or <c>Removed</c>. Absent or empty means Active.
 /// A Source is never deleted: removing one sets Removed, and the item keeps its id and Context. A Removed id is never reused.</description></item>
 /// </list>
-/// The folder of a Source is not stored here: it differs per machine and lives in <see cref="ScriptureLocalStore"/>.
+/// A Source that is not Paratext has no versification or Context; it holds its description (Description), and custom string fields
+/// <see cref="OriginField"/>, <see cref="LicenceField"/>, <see cref="FilterField"/> and <see cref="PathField"/>.
+/// The folder of a Paratext Source is not stored here: it differs per machine and lives in <see cref="ScriptureLocalStore"/>.
 /// The custom fields are created like the human-judgement fields: <c>IFwMetaDataCacheManaged.AddCustomField</c> with
 /// class CmPossibility, type String, writing-system selector analysis, no destination class.
 /// </remarks>
@@ -37,11 +39,40 @@ public static class SourceListFormat
     /// <summary>The internal name of the custom field that holds the status (<c>Active</c> or <c>Removed</c>).</summary>
     public const string StatusField = SIL.Motif.Runner.Operations.ScriptureSourceFields.StatusField;
 
+    /// <summary>The internal name of the custom field that holds a Source's origin.</summary>
+    public const string OriginField = SIL.Motif.Runner.Operations.ScriptureSourceFields.OriginField;
+
+    /// <summary>The internal name of the custom field that holds a Source's licence.</summary>
+    public const string LicenceField = SIL.Motif.Runner.Operations.ScriptureSourceFields.LicenceField;
+
+    /// <summary>The internal name of the custom field that holds a Source's filter.</summary>
+    public const string FilterField = SIL.Motif.Runner.Operations.ScriptureSourceFields.FilterField;
+
+    /// <summary>The internal name of the custom field that holds a Source's path.</summary>
+    public const string PathField = SIL.Motif.Runner.Operations.ScriptureSourceFields.PathField;
+
     /// <summary>The CmPossibility class name the custom fields belong to.</summary>
     public const string FieldOwnerClass = SIL.Motif.Runner.Operations.ScriptureSourceFields.FieldOwnerClass;
 
     /// <summary>The kind written as stored text.</summary>
-    public static string KindText(SourceKind kind) => kind.ToString();
+    public static string KindText(SourceKind kind) => kind switch
+    {
+        SourceKind.WordList => "word-list",
+        SourceKind.NonWord => "non-word",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
+
+    /// <summary>Every kind, as the stored text people write.</summary>
+    public static IReadOnlyList<string> KindTexts { get; } = Enum.GetValues<SourceKind>().Select(KindText).ToArray();
+
+    /// <summary>The kind a stored text names, compared ignoring case; false when it names none.</summary>
+    public static bool TryParseKind(string text, out SourceKind kind)
+    {
+        foreach (var candidate in Enum.GetValues<SourceKind>())
+            if (string.Equals(KindText(candidate), text.Trim(), StringComparison.OrdinalIgnoreCase)) { kind = candidate; return true; }
+        kind = SourceKind.Paratext;
+        return false;
+    }
 
     /// <summary>The status written as stored text.</summary>
     public static string StatusText(SourceStatus status) => status.ToString();

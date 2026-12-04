@@ -11,7 +11,7 @@ internal static class TrialSiblingsCli
 
     /// <summary>
     /// The request when siblings are asked for, null when they are not or when <paramref name="refusal"/> is set. Any sibling
-    /// option asks for siblings, and siblings need a corpus-types file or the project's <c>[corpus] source</c>, which the command checks.
+    /// option asks for siblings, and siblings need a corpus-types file or the project's corpus Sources, which the command checks.
     /// </summary>
     internal static TrialSiblingsRequest? Read(IReadOnlyDictionary<string, string> flags, out Refusal? refusal)
     {
@@ -27,7 +27,7 @@ internal static class TrialSiblingsCli
         var path = flags.GetValueOrDefault("corpus-types");
         if (path is "" or "true")
         {
-            refusal = Invalid("--corpus-types needs a file. Next: pass --corpus-types <file>, leave it out to sample the project's [corpus] source, " +
+            refusal = Invalid("--corpus-types needs a file. Next: pass --corpus-types <file>, leave it out to sample the project's corpus Sources, " +
                 "or leave the sibling options out.");
             return null;
         }

@@ -1,6 +1,6 @@
 # List Sources
 
-`source list` reads the project's "Motif Sources" list from the current Baseline and prints one row per Source: its id, name, status, Context, and the reason when the item cannot be used. A bad item never hides the others.
+`source list` reads the project's "Motif Sources" list from the current Baseline and prints one row per Source: its id, name, status, kind, Context or path, and the reason when the item cannot be used. A bad item never hides the others.
 
 ## Example
 

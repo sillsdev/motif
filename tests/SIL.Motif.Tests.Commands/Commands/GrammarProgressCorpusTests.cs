@@ -1,6 +1,8 @@
 using System.Text.Json;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Scripture;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using Xunit;
@@ -44,16 +46,14 @@ public sealed class GrammarProgressCorpusTests : IDisposable
     private void Configure(OverviewMeasuresFixture fixture, string toml, string tsv = "form\tcount\na\t150\nb\t25\nc\t6\nd\t3\n")
     {
         var directory = Path.GetDirectoryName(fixture.FwDataPath)!;
-        File.WriteAllText(Path.Combine(directory, "types.tsv"), tsv);
+        Directory.CreateDirectory(Path.Combine(directory, "corpora"));
+        File.WriteAllText(Path.Combine(directory, "corpora", "types.tsv"), tsv);
         WriteManifest(Path.Combine(directory, "gold.jsonl"), "a", "c");
         WriteManifest(Path.Combine(directory, "bad.jsonl"), "d", "b");
         File.WriteAllText(Path.ChangeExtension(fixture.FwDataPath, ".motif.toml"), toml);
     }
 
     private const string FullConfiguration = """
-        [corpus]
-        source = "types.tsv"
-
         [gate]
         word-sets = ["gold", "bad"]
 
@@ -70,8 +70,13 @@ public sealed class GrammarProgressCorpusTests : IDisposable
         manifest = "bad.jsonl"
         """;
 
-    private static GrammarProgressResponse Read(OverviewMeasuresFixture fixture, Func<string, IReadOnlyList<string>, RealizesParseIndex?>? index) =>
-        GrammarProgressCommand.Run(new GrammarProgressRequest(fixture.FwDataPath), Now, (_, _, _) => Debt, index).Value!;
+    private static Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>> Declared(string path = "types.tsv") =>
+        _ => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(
+            [new SourceListEntry("T1", "Types", SourceKind.WordList, "", "", null, null, Path: path)]);
+
+    private static GrammarProgressResponse Read(OverviewMeasuresFixture fixture, Func<string, IReadOnlyList<string>, RealizesParseIndex?>? index,
+        Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? sources = null) =>
+        GrammarProgressCommand.Run(new GrammarProgressRequest(fixture.FwDataPath), Now, (_, _, _) => Debt, index, sources).Value!;
 
     private static GrammarProgressMeasure Measure(GrammarProgressResponse response, string id) => response.Measures.Single(m => m.Id == id);
 
@@ -87,7 +92,7 @@ public sealed class GrammarProgressCorpusTests : IDisposable
             Assert.Equal(fixture.FwDataPath, grammar);
             asked = words;
             return Index(words);
-        });
+        }, Declared());
 
         Assert.Equal(["a", "b", "c", "d"], asked);
         var types = Measure(response, "2");
@@ -105,7 +110,7 @@ public sealed class GrammarProgressCorpusTests : IDisposable
         Assert.Equal(["c"], gold.GetProperty("lost").EnumerateArray().Select(w => w.GetString()));
         var negatives = Measure(response, "8").Value!.Value;
         Assert.Equal(["b"], negatives.GetProperty("acceptedWords").EnumerateArray().Select(w => w.GetString()));
-        Assert.Contains("[corpus] source", Measure(response, "1").Source);
+        Assert.Contains("corpus Sources of the project", Measure(response, "1").Source);
     }
 
     [Fact]
@@ -114,7 +119,7 @@ public sealed class GrammarProgressCorpusTests : IDisposable
         using var fixture = LaneProject();
         Configure(fixture, FullConfiguration);
 
-        var response = Read(fixture, (_, words) => Index(words));
+        var response = Read(fixture, (_, words) => Index(words), Declared());
 
         var approved = Measure(response, "7b");
         Assert.Equal(GrammarProgressStatus.Unavailable, approved.Status);
@@ -129,7 +134,7 @@ public sealed class GrammarProgressCorpusTests : IDisposable
         using var fixture = LaneProject();
         Configure(fixture, FullConfiguration);
 
-        var response = Read(fixture, (_, _) => null);
+        var response = Read(fixture, (_, _) => null, Declared());
 
         foreach (var id in new[] { "1", "2", "3", "7a", "7b", "8", "9", "11a", "11b" })
         {
@@ -152,9 +157,7 @@ public sealed class GrammarProgressCorpusTests : IDisposable
         {
             var measure = Measure(response, id);
             Assert.Equal(GrammarProgressStatus.Unavailable, measure.Status);
-            Assert.Contains("[corpus]", measure.Reason);
-            Assert.Contains("source = ", measure.Reason);
-            Assert.Contains(".motif.toml", measure.Reason);
+            Assert.Contains("motif source add", measure.Reason);
         }
     }
 
@@ -162,9 +165,9 @@ public sealed class GrammarProgressCorpusTests : IDisposable
     public void ADeclaredCorpusThatCannotBeReadSaysWhichFile()
     {
         using var fixture = LaneProject();
-        Configure(fixture, FullConfiguration.Replace("types.tsv", "missing.tsv"));
+        Configure(fixture, FullConfiguration);
 
-        var response = Read(fixture, (_, words) => Index(words));
+        var response = Read(fixture, (_, words) => Index(words), Declared("missing.tsv"));
 
         var reason = Measure(response, "2").Reason!;
         Assert.Contains("missing.tsv", reason);

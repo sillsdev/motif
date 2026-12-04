@@ -1,110 +1,142 @@
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
-using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Tests.Scripture;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>A project's <c>[corpus] source</c> is the corpus of every verb that takes <c>--corpus</c> when the flag is left out.</summary>
-public sealed class CorpusSourceDefaultTests : IDisposable
+/// <summary>A project's corpus and word-list Sources are the corpus of every verb that takes <c>--corpus</c> when the flag is left out.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _folder = Directory.CreateTempSubdirectory("corpus-default").FullName;
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.CorpusDefault", Guid.NewGuid().ToString("N"));
 
-    public void Dispose() => Directory.Delete(_folder, true);
-
-    private string Project(string? toml)
+    public void Dispose()
     {
-        File.WriteAllText(Path.Combine(_folder, "words.tsv"), Listed("kaon", "kaonan", "bahaan"));
-        var project = Path.Combine(_folder, "lane.fwdata");
-        File.WriteAllText(project, "marker");
-        if (toml is not null) File.WriteAllText(Path.Combine(_folder, "lane.motif.toml"), toml);
-        return project;
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 
     private static string Listed(params string[] forms) => "form\tcount\n" + string.Concat(forms.Select((form, at) => form + "\t" + (at + 1) + "\n"));
 
-    private const string Declared = "[corpus]\nsource = \"words.tsv\"\n";
+    private string Project(params SeededSourceList.Item[] sources)
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddList(cache, sources);
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().Save(cache);
+        var corpora = Path.Combine(Path.GetDirectoryName(path)!, "corpora");
+        Directory.CreateDirectory(corpora);
+        File.WriteAllText(Path.Combine(corpora, "words.tsv"), Listed("kaon", "kaonan", "bahaan"));
+        File.WriteAllText(Path.Combine(corpora, "other.tsv"), Listed("zzz"));
+        var root = Path.Combine(_root, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        return path;
+    }
+
+    private static SeededSourceList.Item Words(string id, string kind = "word-list", string path = "words.tsv", string? status = null) =>
+        new(id, id, "", kind, null, status, path);
 
     [Fact]
-    public void FormsWithoutTheFlagReadsTheDeclaredCorpusAndSaysSo()
+    public void FormsWithoutTheFlagReadsTheSourcesAndSaysSo()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \"kaon.*\"", ProjectPath: Project(Declared)));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \"kaon.*\"", ProjectPath: Project(Words("W1"))));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(2, outcome.Value!.Matched);
-        Assert.Equal(Path.Combine(_folder, "words.tsv"), outcome.Value.Corpus.Source);
-        Assert.Equal("[corpus] source", outcome.Value.Corpus.Origin);
+        Assert.EndsWith("words.tsv", outcome.Value.Corpus.Source);
+        Assert.Equal("Sources: W1", outcome.Value.Corpus.Origin);
     }
 
     [Fact]
-    public void FormsWithTheFlagUsesTheFlagAndSaysNothingOfTheConfiguration()
+    public void ASourceNamedAfterSourceColonIsTheOnlyOneRead()
     {
-        var other = Path.Combine(_folder, "other.tsv");
-        File.WriteAllText(other, Listed("zzz"));
+        var project = Project(Words("W1"), Words("W2", "corpus", "other.tsv"));
 
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(other, "form ~ \".*\"", ProjectPath: Project(Declared)));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest("source:w2", "form ~ \".*\"", ProjectPath: project));
+
+        Assert.Equal(1, outcome.Value!.Matched);
+        Assert.Equal("Sources: W2", outcome.Value.Corpus.Origin);
+    }
+
+    [Fact]
+    public void NonWordAndRemovedSourcesAreNotRead()
+    {
+        var project = Project(Words("W1"), Words("N1", "non-word", "other.tsv"), Words("R1", "corpus", "other.tsv", "Removed"));
+
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: project));
+
+        Assert.Equal(3, outcome.Value!.Matched);
+        Assert.Equal("Sources: W1", outcome.Value.Corpus.Origin);
+    }
+
+    [Fact]
+    public void FormsWithAPathUsesThePathAndSaysNothingOfTheSources()
+    {
+        var project = Project(Words("W1"));
+        var other = Path.Combine(Path.GetDirectoryName(project)!, "corpora", "other.tsv");
+
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(other, "form ~ \".*\"", ProjectPath: project));
 
         Assert.Equal(1, outcome.Value!.Matched);
         Assert.Null(outcome.Value.Corpus.Origin);
     }
 
     [Fact]
-    public void PairsWithoutTheFlagReadsTheDeclaredCorpus()
+    public void PairsWithoutTheFlagReadsTheSources()
     {
-        var outcome = CorpusQueryCommand.Pairs(new PairsQueryRequest(null, "suffix", ProjectPath: Project(Declared)));
+        var outcome = CorpusQueryCommand.Pairs(new PairsQueryRequest(null, "suffix", ProjectPath: Project(Words("W1"))));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        Assert.Equal("[corpus] source", outcome.Value!.Corpus.Origin);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("[apply]\npurge-on-apply = true\n")]
-    public void WithNeitherTheRefusalNamesTheFlagAndTheKey(string? toml)
-    {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Project(toml)));
-
-        Assert.False(outcome.Succeeded);
-        Assert.Contains("--corpus", outcome.Refusal!.Message);
-        Assert.Contains("[corpus] source", outcome.Refusal.Message);
+        Assert.Equal("Sources: W1", outcome.Value!.Corpus.Origin);
     }
 
     [Fact]
-    public void AMissingProjectIsRefusedAsAMissingProjectWhateverTheCorpus()
+    public void WithNoSourceTheRefusalIsCorpusNoSourceAndNamesSourceAdd()
     {
-        var outcome = CorpusQueryCommand.Pairs(new PairsQueryRequest(null, "suffix", ProjectPath: Path.Combine(_folder, "nope.fwdata")));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Project()));
 
-        Assert.Equal("project.not-found", outcome.Refusal!.Code);
+        Assert.Equal("corpus.no-source", outcome.Refusal!.Code);
+        Assert.Contains("source add", outcome.Refusal.Message);
     }
 
     [Fact]
-    public void WithNoProjectEitherTheRefusalNamesTheFlagAndTheKey()
+    public void AnUnknownSourceIsRefusedAsNotFound()
     {
-        var outcome = CorpusQueryCommand.Pairs(new PairsQueryRequest(null, "suffix"));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest("source:nope", "form ~ \".*\"", ProjectPath: Project(Words("W1"))));
 
-        Assert.Contains("--corpus", outcome.Refusal!.Message);
-        Assert.Contains("[corpus] source", outcome.Refusal.Message);
-        Assert.Contains("--project", outcome.Refusal.Message);
+        Assert.Equal("source.not-found", outcome.Refusal!.Code);
     }
 
     [Fact]
-    public void ADeclaredPathThatIsMissingIsRefusedByName()
+    public void ASourcePathThatIsMissingIsRefusedByName()
     {
-        var project = Project("[corpus]\nsource = \"gone.tsv\"\n");
-
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: project));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Project(Words("W1", path: "gone.tsv"))));
 
         Assert.Contains("gone.tsv", outcome.Refusal!.Message);
         Assert.Contains("does not exist", outcome.Refusal.Message);
     }
 
     [Fact]
-    public void TrialSiblingsWithoutTheFileReadTheDeclaredCorpus()
+    public void WithNoProjectEitherTheRefusalNamesTheFlagAndTheProject()
     {
-        var request = new EnqueueTrialRequest(Project(Declared), "v", "p") { Words = ["kaon"], Siblings = new TrialSiblingsRequest(null) };
+        var outcome = CorpusQueryCommand.Pairs(new PairsQueryRequest(null, "suffix"));
+
+        Assert.Contains("--corpus", outcome.Refusal!.Message);
+        Assert.Contains("--project", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void TrialSiblingsWithoutTheFileReadTheSources()
+    {
+        var request = new EnqueueTrialRequest(Project(Words("W1")), "v", "p") { Words = ["kaon"], Siblings = new TrialSiblingsRequest(null) };
 
         Assert.Null(TrialSiblingResolver.Check(request));
         var resolved = TrialSiblingResolver.ResolveCorpus(request);
@@ -114,34 +146,13 @@ public sealed class CorpusSourceDefaultTests : IDisposable
     }
 
     [Fact]
-    public void TrialSiblingsWithNeitherNameTheFlagAndTheKey()
+    public void TrialSiblingsWithNeitherNameTheFlagAndSourceAdd()
     {
-        var request = new EnqueueTrialRequest(Project(null), "v", "p") { Words = ["kaon"], Siblings = new TrialSiblingsRequest(null) };
+        var request = new EnqueueTrialRequest(Project(), "v", "p") { Words = ["kaon"], Siblings = new TrialSiblingsRequest(null) };
 
         var refusal = TrialSiblingResolver.Check(request);
 
         Assert.Contains("--corpus-types", refusal!.Message);
-        Assert.Contains("[corpus] source", refusal.Message);
-    }
-
-    [Fact]
-    public void ConfigShowReportsADeclaredSourceThatIsMissing()
-    {
-        var project = Project("[corpus]\nsource = \"gone.tsv\"\n");
-
-        var shown = ConfigCommands.Show(new ShowConfigRequest(project, "1.0"));
-
-        Assert.True(shown.Succeeded, shown.Refusal?.Message);
-        Assert.Equal("gone.tsv", shown.Value!.CorpusSource);
-        Assert.Contains("gone.tsv", shown.Value.CorpusSourceProblem);
-        Assert.Contains("does not exist", shown.Value.CorpusSourceProblem);
-    }
-
-    [Fact]
-    public void ConfigShowReportsNoProblemForADeclaredSourceThatExists()
-    {
-        var shown = ConfigCommands.Show(new ShowConfigRequest(Project(Declared), "1.0"));
-
-        Assert.Null(shown.Value!.CorpusSourceProblem);
+        Assert.Contains("source add", refusal.Message);
     }
 }

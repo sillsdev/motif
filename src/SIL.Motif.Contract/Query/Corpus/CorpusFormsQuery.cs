@@ -5,7 +5,7 @@ using SIL.Motif.Contract.Query.Readings;
 namespace SIL.Motif.Contract.Query.Corpus;
 
 /// <summary>Asks a plain corpus which forms satisfy a query expression, with no project (<c>motif query --corpus &lt;words&gt; forms</c>).</summary>
-/// <param name="CorpusPath">A TSV word list or a folder of .txt files; null reads the <c>[corpus] source</c> of <paramref name="ProjectPath"/>.</param>
+/// <param name="CorpusPath">A TSV word list or a folder of .txt files; null reads the corpus Sources of <paramref name="ProjectPath"/>.</param>
 /// <param name="Where">The expression text, <c>phon(C V C V)</c> or any v2 text expression; null with <paramref name="QueryJson"/>.</param>
 /// <param name="QueryJson">A <c>motif.query.v2</c> document over the <c>forms</c> source; its <c>where</c> and <c>limit</c> apply.</param>
 /// <param name="GrammarPath">The grammar PanGloss loads to segment words and name natural classes; needed by <c>phon</c> and <c>env</c>, and parsed with by <c>realizes</c>.</param>

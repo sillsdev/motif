@@ -86,7 +86,7 @@ public sealed class TrialSiblingsFlagTests
             ["trial", "--project", fixture.Project, "proposal/none", "--words", words, .. siblingFlags, "--json"]);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains(RefusalCodes.TrialSiblingsInvalid, result.Output + result.Error);
+        Assert.Contains(RefusalCodes.BaselineMissing, result.Output + result.Error);
     }
 
     [Fact]

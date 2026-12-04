@@ -27,7 +27,9 @@ public static class SourceList
         var kindField = FindField(cache, SourceListFormat.KindField);
         var versificationField = FindField(cache, SourceListFormat.VersificationField);
         var statusField = FindField(cache, SourceListFormat.StatusField);
-        var entries = lists[0].PossibilitiesOS.Select(item => ReadItem(cache, item, kindField, versificationField, statusField)).ToArray();
+        var extras = new[] { SourceListFormat.OriginField, SourceListFormat.LicenceField, SourceListFormat.FilterField, SourceListFormat.PathField }
+            .Select(name => FindField(cache, name)).ToArray();
+        var entries = lists[0].PossibilitiesOS.Select(item => ReadItem(cache, item, kindField, versificationField, statusField, extras)).ToArray();
 
         // A repeated id would make "which Source?" a guess, so every item that repeats one is unusable.
         var repeated = entries.Where(entry => entry.Id.Length > 0).GroupBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase)
@@ -37,7 +39,7 @@ public static class SourceList
             : entry).ToArray();
     }
 
-    private static SourceListEntry ReadItem(LcmCache cache, ICmPossibility item, int kindField, int versificationField, int statusField)
+    private static SourceListEntry ReadItem(LcmCache cache, ICmPossibility item, int kindField, int versificationField, int statusField, int[] extras)
     {
         var id = Real(item.Abbreviation, cache.DefaultAnalWs).Trim();
         var name = Real(item.Name, cache.DefaultAnalWs);
@@ -50,20 +52,27 @@ public static class SourceList
         var statusKnown = statusText.Length == 0
             || (Enum.TryParse(statusText, ignoreCase: true, out status) && Enum.IsDefined(status));
 
+        var origin = Custom(cache, item, extras[0]);
+        var licence = Custom(cache, item, extras[1]);
+        var filter = Custom(cache, item, extras[2]);
+        var path = Custom(cache, item, extras[3]);
+
         SourceListEntry Bad(SourceKind kind, string error) =>
-            new(id, name, kind, contextText, versificationName, null, error, status);
+            new(id, name, kind, contextText, versificationName, null, error, status, origin, licence, filter, path);
 
         if (!statusKnown)
             return Bad(SourceKind.Paratext, $"The Source status '{statusText}' is not known. Use Active or Removed.");
 
         SourceKind kind;
         if (kindText.Length == 0) kind = SourceKind.Paratext;
-        else if (!Enum.TryParse(kindText, ignoreCase: true, out kind) || !Enum.IsDefined(kind))
-            return Bad(SourceKind.Paratext, $"The Source kind '{kindText}' is not known. Use Paratext or Corpus.");
+        else if (!SourceListFormat.TryParseKind(kindText, out kind))
+            return Bad(SourceKind.Paratext, $"The Source kind '{kindText}' is not known. Use {string.Join(", ", SourceListFormat.KindTexts)}.");
 
         if (id.Length == 0) return Bad(kind, "The Source has no id. Write one in its Abbreviation.");
-        if (kind == SourceKind.Corpus)
-            return new(id, name, kind, contextText, versificationName, null, "A corpus Source is not supported yet.", status);
+        if (kind != SourceKind.Paratext)
+            return path.Length == 0
+                ? Bad(kind, $"The Source '{id}' has no path. Write the folder or file of its material in its Path field.")
+                : new(id, name, kind, contextText, versificationName, null, null, status, origin, licence, filter, path);
         if (versificationName.Length == 0)
             return Bad(kind, $"The Source '{id}' has no versification. Use one of: {string.Join(", ", SourceListFormat.Versifications.Keys)}.");
         if (!SourceListFormat.Versifications.TryGetValue(versificationName, out var versification))
@@ -93,6 +102,10 @@ public static class SourceList
         return 0;
     }
 
-    private static string Custom(LcmCache cache, ICmPossibility item, int flid) =>
-        flid == 0 ? "" : cache.DomainDataByFlid.get_StringProp(item.Hvo, flid)?.Text?.Trim() ?? "";
+    private static string Custom(LcmCache cache, ICmPossibility item, int flid)
+    {
+        if (flid == 0) return "";
+        try { return cache.DomainDataByFlid.get_StringProp(item.Hvo, flid)?.Text?.Trim() ?? ""; }
+        catch (ArgumentOutOfRangeException) { return ""; } // an unset field asks for an empty string in a writing system the project lacks
+    }
 }

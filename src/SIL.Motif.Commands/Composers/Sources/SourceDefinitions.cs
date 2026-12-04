@@ -18,6 +18,9 @@ internal static class SourceIntents
     public static ComposerExposure ExposureFor(string toolName) =>
         new(CommandSurface.Released, AgentClass.Draft, ToolName: toolName);
 
+    public static string OptionalText(JsonElement authored, string name) =>
+        authored.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+
     public static string Text(JsonElement authored, string name) =>
         authored.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? "" : throw new ArgumentException($"'{name}' is required and must be text.");
@@ -42,9 +45,13 @@ internal sealed class AddSourceDefinition : ComposerDefinition<AddSourceIntent>
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Text("id", required: true),
         Field.Text("name", required: true),
-        Field.Text("versification", required: true),
-        Field.Text("context", required: true),
-        Field.Choice("kind", [ScriptureSourceFields.Paratext, "Corpus"]));
+        Field.Text("versification"),
+        Field.Text("context"),
+        Field.Choice("kind", [ScriptureSourceFields.Paratext, .. ScriptureSourceFields.OtherKinds]),
+        Field.Text("path"),
+        Field.Text("origin"),
+        Field.Text("licence"),
+        Field.Text("filter"));
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } = SourceIntents.ExposureFor("motif_add_source");
     /// <inheritdoc />
@@ -52,24 +59,38 @@ internal sealed class AddSourceDefinition : ComposerDefinition<AddSourceIntent>
     /// <inheritdoc />
     public override AddSourceIntent Parse(JsonElement authored) => new(
         SourceIntents.Text(authored, "id").Trim(), SourceIntents.Text(authored, "name").Trim(),
-        SourceIntents.Text(authored, "versification"), SourceIntents.Text(authored, "context"),
-        authored.TryGetProperty("kind", out var kind) ? kind.GetString() ?? ScriptureSourceFields.Paratext : ScriptureSourceFields.Paratext);
+        SourceIntents.OptionalText(authored, "versification"), SourceIntents.OptionalText(authored, "context"),
+        (authored.TryGetProperty("kind", out var kind) ? kind.GetString() ?? ScriptureSourceFields.Paratext : ScriptureSourceFields.Paratext)
+            .Trim().ToLowerInvariant(),
+        SourceIntents.OptionalText(authored, "path").Trim(), SourceIntents.OptionalText(authored, "origin").Trim(),
+        SourceIntents.OptionalText(authored, "licence").Trim(), SourceIntents.OptionalText(authored, "filter").Trim());
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, AddSourceIntent intent)
     {
-        if (intent.Kind != ScriptureSourceFields.Paratext)
+        var paratext = intent.Kind == ScriptureSourceFields.Paratext;
+        if (!paratext && !ScriptureSourceFields.OtherKinds.Contains(intent.Kind))
             throw SourceRefusalException.Of(RefusalCodes.SourceKindUnsupported, FailureReason.InvalidArgument,
-                "Only a Paratext Source can be added so far; a Corpus Source is modelled but not built.", ("kind", intent.Kind));
+                $"The Source kind '{intent.Kind}' is not known. Use paratext, {string.Join(", ", ScriptureSourceFields.OtherKinds)}.", ("kind", intent.Kind));
         SourceComposerSupport.RequireFreshId(context.Cache, intent.Id);
         if (intent.Name.Length == 0) throw new ArgumentException("A Source needs a name.");
-        var (versificationName, versification) = SourceComposerSupport.Versification(intent.Versification);
-        SourceComposerSupport.RequireContext(intent.Context, versification);
+        var versificationName = "";
+        if (paratext)
+        {
+            var (name, versification) = SourceComposerSupport.Versification(intent.Versification);
+            SourceComposerSupport.RequireContext(intent.Context, versification);
+            versificationName = name;
+        }
+        else
+        {
+            SourceComposerSupport.RequireCorpusFields(intent);
+        }
         return [new OperationEnvelope(context.MintId(), ScriptureSourceOperationKinds.Create,
             entityId: context.MintId(), target: CanonicalId.FromGuid(context.Cache.LangProject.Guid),
             after: JsonSerializer.SerializeToElement(new
             {
                 id = intent.Id, name = intent.Name, versification = versificationName,
-                context = intent.Context, kind = intent.Kind,
+                context = intent.Context, kind = intent.Kind, path = intent.Path, origin = intent.Origin,
+                licence = intent.Licence, filter = intent.Filter,
             }))];
     }
 }
@@ -188,7 +209,8 @@ internal sealed class SetSourceStatusDefinition : ComposerDefinition<SetSourceSt
     }
 }
 
-internal sealed record AddSourceIntent(string Id, string Name, string Versification, string Context, string Kind);
+internal sealed record AddSourceIntent(string Id, string Name, string Versification, string Context, string Kind,
+    string Path = "", string Origin = "", string Licence = "", string Filter = "");
 internal sealed record SetSourceNameIntent(string Source, string Name);
 internal sealed record SetSourceContextIntent(string Source, string Context);
 internal sealed record SetSourceVersificationIntent(string Source, string Versification);

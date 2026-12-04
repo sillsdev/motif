@@ -193,7 +193,6 @@ public sealed class ToolSurfaceTests
         "remove-pending-change",
         "reopen --proposal",
         "review-numbers",
-        "source add",
         "source approve",
         "source clear",
         "source clear-folder",
