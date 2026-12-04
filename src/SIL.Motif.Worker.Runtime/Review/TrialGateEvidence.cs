@@ -6,6 +6,7 @@ namespace SIL.Motif.Worker.Runtime.Review;
 internal sealed class TrialGateEvidence
 {
     private readonly HashSet<string> _held = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _undecided = new(StringComparer.Ordinal);
     private readonly HashSet<string> _noParse = new(StringComparer.Ordinal);
     private readonly HashSet<string> _approved = new(StringComparer.Ordinal);
     private readonly List<TrialLostReading> _readings = [];
@@ -120,7 +121,7 @@ internal sealed class TrialGateEvidence
             // Held only when a Baseline Reading is kept and every Reading is signed; an unsigned one leaves it undecided.
             var keepsOne = exactBefore.Any(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
             if (keepsOne && novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) _held.Add(item.Word);
-            else HoldIdentityUnavailable = true;
+            else _undecided.Add(item.Word);
         }
     }
 
@@ -142,7 +143,10 @@ internal sealed class TrialGateEvidence
             pair.First.InflTypeIds.Select(Guid.Parse).SequenceEqual(pair.Second.InflTypeIds.Select(Guid.Parse)));
 
     internal IReadOnlyList<string> HeldWords => _held.Order(StringComparer.Ordinal).ToArray();
-    internal bool HoldIdentityUnavailable { get; private set; }
+    internal bool HoldIdentityUnavailable => _undecided.Count > 0;
+
+    /// <summary>Attested words whose possible new second reading cannot be decided because a Reading lacks an exact identity.</summary>
+    internal IReadOnlyList<string> HoldUndecidedWords => _undecided.Order(StringComparer.Ordinal).ToArray();
 
     internal TrialLosses Losses => new(_noParse.Order(StringComparer.Ordinal).ToArray(),
         _approved.Order(StringComparer.Ordinal).ToArray(),
