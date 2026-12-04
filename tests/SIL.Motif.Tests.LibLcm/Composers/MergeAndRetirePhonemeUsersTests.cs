@@ -396,6 +396,81 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
         return cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>().Single(rule => rule.Name.BestAnalysisAlternative.Text == name);
     }
 
+    private static IPhSegmentRule AddClassRule(LcmCache cache, string name, IPhPhoneme input, IPhNCSegments rightClass)
+    {
+        var operations = AuthorPhonologicalRuleComposer.Build(cache, new AuthorPhonologicalRuleIntent(name,
+            PhonologicalRuleDirection.Simultaneous, [new(Phoneme: Id(input))], [new(Phoneme: Id(input))],
+            [], [new EnvironmentContext(NaturalClass: Id(rightClass))]));
+        SoundSystemComposerTests.Execute(cache, operations);
+        return cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>().Single(rule => rule.Name.BestAnalysisAlternative.Text == name);
+    }
+
+    private static IPhNCSegments AddClass(LcmCache cache, string name, params IPhPhoneme[] members)
+    {
+        IPhNCSegments created = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            created = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(created);
+            created.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(name, cache.DefaultAnalWs));
+            created.Abbreviation.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(name[..2], cache.DefaultAnalWs));
+            foreach (var member in members) created.SegmentsRC.Add(member);
+        });
+        return created;
+    }
+
+    [Fact]
+    public void MergingAClassMemberIntoAVowelListsTheClassRulesAndWarnsThatTheClassNowListsAnotherClassMember()
+    {
+        var f = Project();
+        var cache = f.Cache;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.PhonologicalDataOA.PhonRulesOS.Remove(f.Rule));
+        AddClass(cache, "AllVowels", f.Vowel, f.K);
+        var rule = AddClassRule(cache, "before a sign", f.K, f.Class);
+
+        var related = MergePhonemeComposer.ReadAffectedUsers(cache, new(Id(f.Sign), Id(f.Vowel)));
+
+        var user = Assert.Single(related, item => item.Kind == NaturalClassMembershipChanges.ClassUserRuleKind);
+        Assert.Equal(Id(rule).Value, user.Id);
+        Assert.Equal([$"uses class 'Vowels': before [{SignScript}], after [{VowelScript}]"], user.Where);
+        var warning = Assert.Single(related, item => item.Kind == NaturalClassMembershipChanges.ClassGrowsKind);
+        Assert.Equal(Id(f.Class).Value, warning.Id);
+        Assert.Contains("1 rule(s) use it", warning.Name);
+        Assert.Equal([$"{VowelScript} is also in 'AllVowels'"], warning.Where);
+        Assert.NotEmpty(MergePhonemeComposer.Build(cache, new(Id(f.Sign), Id(f.Vowel))));
+    }
+
+    [Fact]
+    public void MergingIntoAVowelNoOtherClassListsGivesNoGrowthWarning()
+    {
+        var f = Project();
+        var cache = f.Cache;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.PhonologicalDataOA.PhonRulesOS.Remove(f.Rule));
+        AddClassRule(cache, "before a sign", f.K, f.Class);
+
+        var related = MergePhonemeComposer.ReadAffectedUsers(cache, new(Id(f.Sign), Id(f.Vowel)));
+
+        Assert.DoesNotContain(related, item => item.Kind == NaturalClassMembershipChanges.ClassGrowsKind);
+        Assert.Single(related, item => item.Kind == NaturalClassMembershipChanges.ClassUserRuleKind);
+    }
+
+    [Fact]
+    public void RetiringAClassMemberWithDropReferencesListsTheClassRulesBeforeAndAfterWithoutAGrowthWarning()
+    {
+        var f = Project();
+        var cache = f.Cache;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => f.Class.SegmentsRC.Add(f.K));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.PhonologicalDataOA.PhonRulesOS.Remove(f.Rule));
+        var rule = AddClassRule(cache, "before a sign", f.K, f.Class);
+
+        var changes = RetirePhonemeComposer.DropChanges(cache, new(Id(f.Sign), DropReferences: true));
+
+        var user = Assert.Single(changes, item => item.Kind == NaturalClassMembershipChanges.ClassUserRuleKind);
+        Assert.Equal(Id(rule).Value, user.Id);
+        Assert.Equal([$"uses class 'Vowels': before [{SignScript} க], after [க]"], user.Where);
+        Assert.DoesNotContain(changes, item => item.Kind == NaturalClassMembershipChanges.ClassGrowsKind);
+    }
+
     [Fact]
     public void TheRetireIntentParserIsClosed()
     {

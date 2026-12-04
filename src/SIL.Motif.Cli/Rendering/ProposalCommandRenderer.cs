@@ -251,10 +251,19 @@ public static class ProposalCommandRenderer
                 sb.AppendLine($"Derivation: {direction.Name}");
             foreach (var normalized in related.Where(item => item.Kind == EditTextNotesComposer.NormalizedKind))
                 sb.AppendLine(normalized.Name);
-            var others = related.Where(item => item.Kind != DerivationDirection.Kind && item.Kind != EditTextNotesComposer.NormalizedKind).ToArray();
+            var grows = related.Where(item => item.Kind == NaturalClassMembershipChanges.ClassGrowsKind).ToArray();
+            if (grows.Length > 0) sb.AppendLine("Warning: these natural classes now list phonemes that other natural classes also list:");
+            foreach (var item in grows)
+                sb.AppendLine($"  {item.Name} ({item.Id}): {string.Join("; ", item.Where ?? [])}");
+            var others = related.Where(item => item.Kind != DerivationDirection.Kind && item.Kind != EditTextNotesComposer.NormalizedKind &&
+                item.Kind != NaturalClassMembershipChanges.ClassGrowsKind).ToArray();
             if (others.Length > 0) sb.AppendLine("The changed slot is used by:");
             foreach (var item in others)
+            {
                 sb.AppendLine($"  {item.Kind}: {item.Name} ({item.Id})");
+                if (item.Kind == NaturalClassMembershipChanges.ClassUserRuleKind)
+                    foreach (var line in item.Where ?? []) sb.AppendLine($"    {line}");
+            }
         }
         if (r.NewlyMetRules is { Count: > 0 } newlyMet)
         {

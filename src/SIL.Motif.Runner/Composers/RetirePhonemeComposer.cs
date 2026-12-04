@@ -79,7 +79,12 @@ public static class RetirePhonemeComposer
         ArgumentNullException.ThrowIfNull(intent);
         if (!intent.DropReferences) return [];
         var phoneme = ReferenceFieldLowering.Resolve<IPhPhoneme>(cache, intent.Phoneme, "RetirePhoneme");
-        return PlanDrop(cache, phoneme, intent, null).Changes;
+        var plan = PlanDrop(cache, phoneme, intent, null).Changes;
+        var shrunk = phoneme.ReferringObjects.OfType<IPhNCSegments>().OrderBy(item => item.Guid)
+            .Select(naturalClass => new NaturalClassMembershipChanges.Change(naturalClass,
+                naturalClass.SegmentsRC.Where(member => member != phoneme).ToArray()))
+            .Where(change => change.After.Count > 0).ToArray();
+        return plan.Concat(NaturalClassMembershipChanges.Report(cache, shrunk)).ToArray();
     }
 
     private static DropPlan PlanDrop(LcmCache cache, IPhPhoneme phoneme, RetirePhonemeIntent intent, Func<CanonicalId>? mintId)
