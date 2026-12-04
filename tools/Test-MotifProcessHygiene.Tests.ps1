@@ -77,6 +77,20 @@ function Wait-ForFile {
     }
 }
 
+# An exited process or kernel thread has an empty command line: the sweep must skip it, not throw.
+$emptyOwned = & (Get-Module MotifProcessHygiene) {
+    param($repo)
+    $info = [pscustomobject]@{ Paths = @(); CommandLine = '' }
+    Test-MotifProcessOwnedByRoot -Information $info -RepoRoot $repo
+} $scriptRepoRoot
+Assert-True (-not $emptyOwned) 'An empty command line must not be treated as owned by this checkout.'
+$nullOwned = & (Get-Module MotifProcessHygiene) {
+    param($repo)
+    $info = [pscustomobject]@{ Paths = @(); CommandLine = $null }
+    Test-MotifProcessOwnedByRoot -Information $info -RepoRoot $repo
+} $scriptRepoRoot
+Assert-True (-not $nullOwned) 'A null command line must not be treated as owned by this checkout.'
+
 $rootLock = Enter-MotifWorktreeLock -RepoRoot $scriptRepoRoot -Context 'process hygiene tests'
 $savedPolicy = @{}
 foreach ($name in @('MSBUILDDISABLENODEREUSE', 'UseSharedCompilation', 'DOTNET_CLI_USE_MSBUILD_SERVER')) {

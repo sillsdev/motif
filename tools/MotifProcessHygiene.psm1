@@ -368,7 +368,7 @@ function Test-MotifProcessHasIdeAncestor {
 }
 
 function Test-MotifPathUnderRoot {
-    param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][string] $RepoRoot)
+    param([AllowNull()][AllowEmptyString()][string] $Path, [Parameter(Mandatory)][string] $RepoRoot)
     if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
     try { $candidate = [IO.Path]::GetFullPath($Path.Trim()) }
     catch { return $false }
@@ -381,7 +381,9 @@ function Test-MotifPathUnderRoot {
 }
 
 function Test-MotifCommandReferencesRoot {
-    param([Parameter(Mandatory)][string] $CommandLine, [Parameter(Mandatory)][string] $RepoRoot)
+    param([AllowNull()][AllowEmptyString()][string] $CommandLine, [Parameter(Mandatory)][string] $RepoRoot)
+    # An exited process or a kernel thread has an empty command line: it cannot reference this checkout.
+    if ([string]::IsNullOrWhiteSpace($CommandLine)) { return $false }
     $root = Get-MotifNormalizedRoot $RepoRoot
     $comparison = if ($IsWindows -or $IsMacOS) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
     # Windows command lines mix separators (bin/Release beside H:\repos), so compare with one.
