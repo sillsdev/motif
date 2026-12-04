@@ -21,20 +21,21 @@ Motif keeps the result as a parse index under its cache folder (`SIL/Motif/cache
 
 The index records, for each analysis, each morph's ids and the surface text PanGloss places it at. A matching word therefore gives the morpheme's own piece, with nothing traced.
 
-- PanGloss may not be able to place a morph. This happens with a typed null such as `span_lost_by_rule`, `span_ambiguous_copy` or `compound_unsupported`, or when the spans do not add up to the word's surface. The morph then stands in as its whole word, and the header says `piece_unplaced` or `piece_inconsistent`.
-- With `--project <fwdata>`, Motif also reads that project's stored analyses. It never writes them. The forms from both sources are joined and labelled.
+- PanGloss may not be able to place a morph. This happens with a typed null such as `span_lost_by_rule`, `span_ambiguous_copy` or `compound_unsupported`, or when the spans do not add up to the word's surface. The morph then stands in as its whole word in the set's forms. The word is still listed, because the readings name it, not the spans.
+- With `--project <fwdata>`, Motif also reads that project's stored analyses. It never writes them. Their forms join the set's forms and are labelled.
 - The morpheme is `entry:msa` or one id (an analysis or form id). These need no project. A form such as `sfx:-an` needs `--project` to name the entry. It can start with `root:`, `pfx:` or `sfx:`.
 
-The forms compile to one search over the words' surface text. The search is anchored at the start for a prefix and at the end for a suffix. The header says:
+With a parsed corpus (`--at` a grammar, `--at baseline`), the rows are exactly the word types whose readings use the morpheme (`morph(entry:ID)` or `morph(msa:ID)` ask the same of the readings, and give the same words). The count in the header is the count of rows, `matched`. The forms only label each row with the pieces it carries. Without a parse (`--project` alone), the rows are a search of the stored analyses' surface text, and the header says it can over-match.
 
-- what was searched for, and whether the set is complete;
+The header says:
+
+- whether the set is complete;
 - how many word types the parse index answered;
-- how many pieces came from spans, and how many words stand in whole;
-- that the search can over-match, because it reads characters and not the grammar's segments.
+- how many pieces came from spans, and how many words stand in whole.
 
 Each row names the forms it carries.
 
-Each of these makes the set not complete: a word the grammar cannot segment, a parse stopped at a limit, a word the batch gave no answer for, and a missing or untrusted surface piece. Motif then refuses `not realizes(...)` as `query.realizes-negation-incomplete`.
+Each of these makes the set not complete: a word the grammar cannot segment, a parse stopped at a limit, a word the batch gave no answer for. Motif then refuses `not realizes(...)` as `query.realizes-negation-incomplete`.
 
 Motif refuses the query in these cases:
 

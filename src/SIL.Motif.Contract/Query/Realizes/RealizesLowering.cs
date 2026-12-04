@@ -105,6 +105,12 @@ public static class RealizesLowering
         {
             case QueryRealizes realizes:
                 var (set, forms) = resolve(realizes);
+                // A set from readings lists exactly the words the corpus parse says use the morpheme.
+                if (set.ListedWords is { } listedWords)
+                {
+                    if (negated && !set.Complete) throw RealizesRefusals.NegationIncomplete(set);
+                    return new QueryField("form", QueryOps.In, listedWords);
+                }
                 // A stems-file morpheme no word carries matches nothing.
                 if (forms.Count == 0 && set.Reasons.Any(reason => reason.Code == AbsentReason))
                 {

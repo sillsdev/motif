@@ -158,10 +158,11 @@ internal static class RealizesQuery
                 }
                 if (merged.Forms.Count == 0) throw RealizesRefusals.NoParses(node.Morpheme, string.Join("; ", finding));
                 var forms = RealizesPatternCompiler.Normalize(merged.Terms ?? merged.Forms.Select(form => form.Form), context.FoldCase);
-                var pattern = RealizesPatternCompiler.Pattern(forms, merged.Anchor);
-                if (merged.Terms is not null) pattern = Broadness(pattern, forms, merged.Anchor, context.Corpus);
+                // Readings that name the words are the answer; the surface pieces only label the rows.
+                var pattern = merged.ExactWords is null ? RealizesPatternCompiler.Pattern(forms, merged.Anchor) : RealizesPatternCompiler.ReadingsPattern();
+                if (merged.Terms is not null && merged.ExactWords is null) pattern = Broadness(pattern, forms, merged.Anchor, context.Corpus);
                 var result = new RealizesResult(RealizesResult.SchemaName, Describe(resolved, target, text), node.Tier, merged.Complete,
-                    merged.Reasons, merged.StopReason, merged.Forms, pattern, report);
+                    merged.Reasons, merged.StopReason, merged.Forms, pattern, report, ListedWords: merged.ExactWords);
                 sets.Add(result);
                 return seen[node] = (result, forms);
             };
@@ -291,7 +292,8 @@ internal static class RealizesQuery
             terms = [.. parts.SelectMany(part => part.Terms ?? part.Forms.Select(form => RealizesPatternCompiler.Mark(form.Form, part.Anchor))).Distinct(StringComparer.Ordinal)];
             anchor = "context";
         }
-        return new RealizesVariants(forms, anchor, reasons, parts.Select(part => part.StopReason).FirstOrDefault(reason => reason is not null), Terms: terms);
+        return new RealizesVariants(forms, anchor, reasons, parts.Select(part => part.StopReason).FirstOrDefault(reason => reason is not null), Terms: terms,
+            ExactWords: parts.Select(part => part.ExactWords).FirstOrDefault(words => words is not null));
     }
 
     // The analyses of an entry in the project; null when the guid is no entry.

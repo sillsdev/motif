@@ -108,15 +108,41 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var set = Assert.Single(outcome.Value!.Realizes!);
         var form = Assert.Single(set.Forms);
         Assert.Equal(("s", "corpus-parse", 2), (form.Form, form.Source, form.Words));
-        Assert.Equal("(?:s\\z)", set.Pattern.Text);
-        Assert.Equal("context", set.Pattern.Anchor);
-        Assert.True(set.Pattern.OverBroad);
-        Assert.StartsWith("s$", set.Pattern.Broadest);
+        Assert.Equal(("readings", "", "exact"), (set.Pattern.Kind, set.Pattern.Text, set.Pattern.Segmentation));
         Assert.Equal(["tikas", "itkas"], outcome.Value.Rows.Select(row => row.Form));
         var parse = set.Parse!;
         Assert.Equal((4, 4, 2, 0, 1, 2, 0), (parse.Types, parse.Parsed, parse.WithMorpheme, parse.NoAnalysis, parse.Unsegmentable, parse.Placed, parse.WholeWord));
         Assert.True(parse.IndexBuilt);
         Assert.DoesNotContain(set.Reasons, reason => reason.Code is "piece_unplaced" or "piece_inconsistent");
+    }
+
+    // Lookalike words end in the suffix's text but read as the bare root.
+    private static string WithLookalikes(params string[] lookalikes)
+    {
+        var lines = RecordedParse.BatchAnalyses.Split('\n').Take(3).ToList();
+        foreach (var word in lookalikes)
+        {
+            var row = JsonNode.Parse(lines[1])!.AsObject();
+            row["word"] = word;
+            lines.Add(row.ToJsonString());
+        }
+        return string.Join("\n", lines);
+    }
+
+    [Fact]
+    public void TheListedWordsAreExactlyThoseWhoseReadingsUseTheMorphemeAndTheirCountIsTheHeadersCount()
+    {
+        string[] words = ["tikas", "itkas", "pas", "xs", "zas", "tika"];
+        var outcome = Run($"realizes({Suffix}, attested)", words, index: new RecordedIndex(WithLookalikes("pas", "xs", "zas")));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var set = Assert.Single(outcome.Value!.Realizes!);
+        // The old text search found pas, xs and zas as well, for they end in s.
+        Assert.Equal(["tikas", "itkas"], outcome.Value.Rows.Select(row => row.Form));
+        Assert.Equal(outcome.Value.Matched, set.Parse!.WithMorpheme);
+        Assert.True(set.Complete);
+        Assert.Equal("readings", set.Pattern.Kind);
+        var negated = Run($"not realizes({Suffix}, attested)", words, index: new RecordedIndex(WithLookalikes("pas", "xs", "zas")));
+        Assert.Equal(["pas", "tika", "xs", "zas"], negated.Value!.Rows.Select(row => row.Form).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -187,12 +213,12 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var set = Run($"realizes({Suffix}, attested)", ["tikas", "tika", "itkas"], index: index).Value!.Realizes!.Single();
         Assert.Contains(set.Forms, form => form is { Form: "tikas", Source: "corpus-parse-whole-word" });
         Assert.Contains(set.Forms, form => form is { Form: "s", Source: "corpus-parse", Words: 1 });
-        var reason = Assert.Single(set.Reasons, reason => reason.Code == "piece_unplaced");
-        Assert.Contains("span_lost_by_rule 1", reason.Detail);
-        Assert.False(set.Complete);
+        // The words come from the readings, so a morph without a span still lists its word and the set stays complete.
+        Assert.Empty(set.Reasons);
+        Assert.True(set.Complete);
         Assert.Equal((1, 1), (set.Parse!.Placed, set.Parse.WholeWord));
         var negated = Run($"not realizes({Suffix}, attested)", ["tikas", "tika", "itkas"], index: new RecordedIndex(Derived(0, LoseSpan)));
-        Assert.Equal(RefusalCodes.QueryRealizesNegationIncomplete, negated.Refusal!.Code);
+        Assert.Equal(["tika"], negated.Value!.Rows.Select(row => row.Form));
     }
 
     [Fact]
@@ -201,8 +227,8 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var index = new RecordedIndex(Derived(0, row => row["analyses"]![0]!["morphSpans"] = null));
         var set = Run($"realizes({Suffix}, attested)", ["tikas", "itkas"], index: index).Value!.Realizes!.Single();
         Assert.Contains(set.Forms, form => form is { Form: "tikas", Source: "corpus-parse-whole-word" });
-        Assert.Contains("morph_spans_null 1", Assert.Single(set.Reasons, reason => reason.Code == "piece_unplaced").Detail);
-        Assert.False(set.Complete);
+        Assert.Empty(set.Reasons);
+        Assert.True(set.Complete);
     }
 
     [Fact]
@@ -214,8 +240,8 @@ public sealed class RealizesCorpusParseTests : IDisposable
             Morpheme(row, 1)["spans"] = new JsonArray();
         }));
         var set = Run($"realizes({Suffix}, attested)", ["tikas", "itkas"], index: index).Value!.Realizes!.Single();
-        Assert.Contains("no_segment_left 1", Assert.Single(set.Reasons, reason => reason.Code == "piece_unplaced").Detail);
-        Assert.False(set.Complete);
+        Assert.Empty(set.Reasons);
+        Assert.True(set.Complete);
     }
 
     [Fact]
@@ -230,8 +256,8 @@ public sealed class RealizesCorpusParseTests : IDisposable
         }));
         var set = Run($"realizes({Suffix}, attested)", ["tikas", "itkas"], index: index).Value!.Realizes!.Single();
         Assert.Contains(set.Forms, form => form is { Form: "tikas", Source: "corpus-parse-whole-word" });
-        Assert.Contains(set.Reasons, reason => reason.Code == "piece_inconsistent");
-        Assert.False(set.Complete);
+        Assert.Empty(set.Reasons);
+        Assert.True(set.Complete);
     }
 
     [Fact]
@@ -243,7 +269,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
             Morpheme(row, 1)["spans"]![0]!["text"] = "z";
         }));
         var set = Run($"realizes({Suffix}, attested)", ["tikas", "itkas"], index: index).Value!.Realizes!.Single();
-        Assert.Contains(set.Reasons, reason => reason.Code == "piece_inconsistent");
+        Assert.Empty(set.Reasons);
         Assert.Contains(set.Forms, form => form is { Form: "tikas", Source: "corpus-parse-whole-word" });
     }
 
@@ -563,11 +589,13 @@ public sealed class RealizesCorpusParseTests : IDisposable
             runs.Add(new JsonObject { ["segments"] = new JsonArray(0, 2), ["offsets"] = new JsonArray(0, 2), ["text"] = "ti" });
             runs.Add(new JsonObject { ["segments"] = new JsonArray(2, 4), ["offsets"] = new JsonArray(2, 4), ["text"] = "ka" });
         }));
-        var set = Run($"realizes({RootMsa}, attested)", ["tikas", "tika"], index: index).Value!.Realizes!.Single();
+        var outcome = Run($"realizes({RootMsa}, attested)", ["tikas", "tika"], index: index).Value!;
+        var set = outcome.Realizes!.Single();
         Assert.Contains(set.Forms, form => form is { Form: "ti", Source: "corpus-parse" });
         Assert.Contains(set.Forms, form => form is { Form: "ka", Source: "corpus-parse" });
-        Assert.Contains("kas\\z", set.Pattern.Text);
-        Assert.Contains("\\Ati", set.Pattern.Text);
+        var labels = outcome.Rows.Single(row => row.Form == "tikas").Realizes!.Single().Forms;
+        Assert.Contains("kas$", labels);
+        Assert.Contains("^ti", labels);
     }
 
     [Fact]

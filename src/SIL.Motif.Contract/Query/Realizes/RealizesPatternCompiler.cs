@@ -85,6 +85,9 @@ public static class RealizesPatternCompiler
     public static RealizesPattern Pattern(IReadOnlyList<string> forms, string anchor) =>
         new("regex", Compile(forms, anchor), anchor, "approximate");
 
+    /// <summary>The search of a set that lists the words whose readings use the morpheme: no expression, and nothing approximate.</summary>
+    public static RealizesPattern ReadingsPattern() => new("readings", "", "readings", "exact");
+
     private static string Wrap(IReadOnlyList<string> forms, string anchor)
     {
         var body = "(?:" + string.Join("|", forms.Select(Term)) + ")";
