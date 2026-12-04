@@ -76,6 +76,8 @@ internal static class TraceDiagnosticCapture
         }
         TraceStep ResolveStep(TraceStep step) => step with
         {
+            AllomorphBlock = AllomorphBlockEvidence.Build(step.FailureEvidence?.Payload,
+                guid => AllomorphBlockEvidence.Resolve(repository, guid)),
             AttemptedMorphs = step.AttemptedMorphs.Select(Resolve).ToArray(),
             Children = step.Children.Select(ResolveStep).ToArray(),
         };
