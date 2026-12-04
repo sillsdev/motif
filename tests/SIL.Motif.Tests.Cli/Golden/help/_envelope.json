@@ -126,13 +126,13 @@
         {
           "name": "guide check",
           "summary": "Checks the Grammar Guide in the current Baseline: morphemes the lexicon lacks, interlinear lines...",
-          "gate": "Autonomous",
+          "gate": "Released",
           "helpTopic": "motif help guide check"
         },
         {
           "name": "guide decide",
           "summary": "Appends one judgement call, or a whole JSONL batch with --from, written A or B, I am choosing A,...",
-          "gate": "Autonomous",
+          "gate": "Released",
           "helpTopic": "motif help guide decide"
         },
         {
@@ -144,7 +144,7 @@
         {
           "name": "guide list",
           "summary": "Lists the sections of the project\u0027s Grammar Guide from the current Baseline, each with its GDR-n...",
-          "gate": "Autonomous",
+          "gate": "Released",
           "helpTopic": "motif help guide list"
         },
         {
