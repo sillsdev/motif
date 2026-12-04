@@ -65,6 +65,77 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
     }
 
+    // A Rationale, a Comment and finalize escape a raw tag alike.
+    [Fact]
+    public void RationaleCommentAndFinalizeShareTheOneEscapeRule()
+    {
+        const string Raw = "The <NP> node and <b>bold</b> text.";
+        var expected = ProposalTextChecker.Normalize(Raw);
+        Assert.Equal("The \\<NP> node and \\<b>bold\\</b> text.", expected);
+        var path = ProjectWithBaseline();
+        var (name, id) = Draft(path, "one-rule");
+
+        var rationale = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, Raw));
+        var comment = ProposalComments.Add(new AddCommentRequest(path, Version, id, Raw, "person-1", "agent-1"));
+
+        Assert.True(rationale.Succeeded, rationale.Refusal?.Message);
+        Assert.Empty(rationale.Value!.Findings);
+        Assert.Equal(expected, Show(path, id).Rationale!.Markdown);
+        Assert.True(comment.Succeeded, comment.Refusal?.Message);
+        Assert.Empty(comment.Value!.Findings);
+        Assert.Equal(expected, Assert.Single(Show(path, id).Comments!).Markdown);
+
+        // A Rationale stored raw before the rule is not refused at finalize, which normalises it and stores the result.
+        Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, Raw), (_, _, text) => new CheckedProposalText(text, [])).Succeeded);
+        Assert.Equal(Raw, Show(path, id).Rationale!.Markdown);
+        var before = Show(path, id).Rationale!;
+        var revisionsBefore = Revisions(path, id).Count;
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Code + ": " + finalized.Refusal?.Message);
+        var after = Show(path, id).Rationale!;
+        Assert.Equal(expected, after.Markdown);
+        // Only the text changed: no new kept version, no new update time.
+        Assert.Equal(revisionsBefore, Revisions(path, id).Count);
+        Assert.Equal(before.UpdatedUtc, after.UpdatedUtc);
+        // Written again, the stored text is already a fixed point.
+        var again = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, after.Markdown));
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        Assert.Equal(expected, Show(path, id).Rationale!.Markdown);
+    }
+
+    [Fact]
+    public void FinalizeNormalisingARationaleKeepsItsStaleMarkAndOnlyTheEscapeChanges()
+    {
+        var path = ProjectWithBaseline();
+        var (_, id) = Draft(path, "stale-kept");
+        var proposal = CanonicalId.Parse(id);
+        ProjectStoreCommand.Run(path, Version, (database, _) =>
+        {
+            var repository = new ProposalRepository(database);
+            Assert.True(repository.SetRationale(proposal, "Why <NP> here:\n- a\n- b"));
+            using var connection = database.OpenConnection();
+            using var mark = connection.CreateCommand();
+            mark.CommandText = "UPDATE Proposals SET RationaleIntentDigest = 'older-digest', RationaleUpdatedUtc = 'then' WHERE ProposalId = $id;";
+            mark.Parameters.AddWithValue("$id", id);
+            mark.ExecuteNonQuery();
+            var record = repository.Get(proposal)!;
+            var discussion = new ProposalDiscussionRepository(database);
+            var kept = discussion.ListRationaleRevisions(proposal).Count;
+
+            Assert.True(repository.NormalizeRationaleText(proposal, record.Rationale!,
+                ProposalTextChecker.Normalize(record.Rationale!), new RationaleWriteExpectation(record.Status, record.DraftName)));
+
+            var after = repository.Get(proposal)!;
+            Assert.Equal("Why \\<NP> here:\n- a\n- b", after.Rationale);
+            Assert.Equal("older-digest", after.RationaleIntentDigest);
+            Assert.Equal("then", after.RationaleUpdatedUtc);
+            Assert.Equal(kept, discussion.ListRationaleRevisions(proposal).Count);
+            Assert.False(repository.NormalizeRationaleText(proposal, record.Rationale!, "x",
+                new RationaleWriteExpectation(record.Status, record.DraftName)));
+            return CommandOutcome<string>.Success("ok");
+        });
+    }
+
     [Fact]
     public void AnEditOfARationaleChangedMeanwhileIsRefusedAndTheOtherWriteStays()
     {
@@ -182,15 +253,15 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Equal("fwmd.link.not-found", Assert.Single(added.Value!.Findings).Id);
         Assert.Equal("fwmd.link.not-found", Assert.Single(Assert.Single(Show(path, id).Comments!).Findings!).Id);
-        var edited = ProposalComments.Edit(new EditCommentRequest(path, Version, id, added.Value.CommentId, "An <b>unread</b> tag."));
+        var edited = ProposalComments.Edit(new EditCommentRequest(path, Version, id, added.Value.CommentId, MissingLink.Replace("entry-9", "entry-8", StringComparison.Ordinal)));
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Assert.NotEmpty(edited.Value!.Findings);
-        Assert.All(edited.Value.Findings, finding => Assert.Equal("fwmd.syntax.unsupported-markup", finding.Id));
+        Assert.All(edited.Value.Findings, finding => Assert.Equal("fwmd.link.not-found", finding.Id));
 
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
 
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        Assert.Equal("An <b>unread</b> tag.", Assert.Single(Show(path, id).Comments!).Markdown);
+        Assert.Equal(MissingLink.Replace("entry-9", "entry-8", StringComparison.Ordinal), Assert.Single(Show(path, id).Comments!).Markdown);
         Assert.NotEmpty(Assert.Single(Show(path, id).Comments!).Findings!);
         var onReady = ProposalComments.Add(new AddCommentRequest(path, Version, id, MissingLink, "person-1"));
         Assert.True(onReady.Succeeded, onReady.Refusal?.Message);
@@ -285,7 +356,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var path = scratch.ProjectId.Path;
         var (name, id) = Draft(path, "no-baseline");
 
-        var markup = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "Some <b>raw</b> HTML."));
+        var markup = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "Above.\n\n---\n\nBelow."));
         var link = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, MissingLink));
         var plain = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "Why it is right."));
 
@@ -543,7 +614,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, draft, "Some <b>raw</b> reason.")).Succeeded);
 
         Assert.Equal("Not yet.\nLater.", Assert.Single(Show(path, ready).Comments!).Markdown);
-        Assert.Equal("Some <b>raw</b> reason.", Assert.Single(Show(path, draft).Comments!).Markdown);
+        Assert.Equal("Some \\<b>raw\\</b> reason.", Assert.Single(Show(path, draft).Comments!).Markdown);
     }
 
     [Fact]

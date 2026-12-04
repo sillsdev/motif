@@ -13,7 +13,6 @@ public sealed class ProposalTextCheckerTests
     [InlineData("Why it is right.")]
     [InlineData("Some **bold** and *italic* prose\nover two lines.")]
     [InlineData("See [the guide](https://example.org/guide) for more.")]
-    [InlineData("Some <b>raw</b> HTML beside [entry-1](/lexicon/entry-1).")]
     [InlineData("| Form | Gloss |\n| --- | --- |\n| form-1 | gloss-1 |")]
     public void TextWithNoObjectLinkOrProjectAttributeOrWithAMarkupErrorOpensNoBaseline(string text) =>
         Assert.False(ProposalTextChecker.NeedsProject(text));
@@ -23,6 +22,7 @@ public sealed class ProposalTextCheckerTests
     [InlineData("Glosses [entry-1](/lexicon/entry-1){guid=" + Guid + "} as the corpus does.")]
     [InlineData("The form [text-1]{ws=qaa-x-one} is new.")]
     [InlineData("A [styled]{custom-style=Emphasis} word.")]
+    [InlineData("Some <b>raw</b> HTML beside [entry-1](/lexicon/entry-1).")]
     public void ALinkToAnObjectOrAWritingSystemOrStyleAttributeNeedsTheProject(string text) =>
         Assert.True(ProposalTextChecker.NeedsProject(text));
 
@@ -87,16 +87,64 @@ public sealed class ProposalTextCheckerTests
     }
 
     [Theory]
-    [InlineData("Some <b>raw</b> HTML.")]
-    [InlineData("Above.\n\n---\n\nBelow.")]
-    [InlineData("Raw <i>HTML</i> beside a `code span`.")]
-    public void RawHtmlAndAThematicBreakAreStillFindings(string text)
+    [InlineData("Some <b>raw</b> HTML.", "Some \\<b>raw\\</b> HTML.")]
+    [InlineData("Raw <i>HTML</i> beside a `code span`.", "Raw \\<i>HTML\\</i> beside a `code span`.")]
+    [InlineData("The <NP> node and <http://x.example>.", "The \\<NP> node and \\<http://x.example>.")]
+    [InlineData("A < b and a<b and <.", "A < b and a<b and <.")]
+    [InlineData("Already \\<NP> and `<b>` kept.", "Already \\<NP> and `<b>` kept.")]
+    public void ARawAngleBracketIsEscapedAndTheTextIsClean(string text, string stored)
     {
-        var findings = ProposalTextChecker.Check(text, null, null).Findings;
+        var checkedText = ProposalTextChecker.Check(text, null, null);
+
+        Assert.Empty(checkedText.Findings);
+        Assert.Equal(stored, checkedText.Text);
+        Assert.Equal(stored, ProposalTextChecker.Normalize(text));
+    }
+
+    [Theory]
+    [InlineData("<a><b><c><d><e><f> end")]
+    [InlineData("The <NP> node and <b>bold</b> text.")]
+    [InlineData("<div>\nBlock <b>x</b>\n</div>")]
+    [InlineData("<div>\nBlock \\<b>x\n</div>")]
+    [InlineData("Link <https://example.org> and <a@b.c>.")]
+    [InlineData("Plain a < b and `<c>` and \\<d>.")]
+    public void NormalizingAndCheckingTwiceChangeNothingTheSecondTime(string text)
+    {
+        var once = ProposalTextChecker.Normalize(text);
+        Assert.Equal(once, ProposalTextChecker.Normalize(once));
+        var checkedOnce = ProposalTextChecker.Check(text, null, null);
+        Assert.Equal(checkedOnce.Text, ProposalTextChecker.Check(checkedOnce.Text, null, null).Text);
+    }
+
+    [Fact]
+    public void AngleBracketsInAFencedCodeBlockAreLeftAsWritten()
+    {
+        const string Text = "Before.\n\n```\n<NP> and <b>x</b>\n```\n";
+
+        Assert.Equal(Text, ProposalTextChecker.Normalize(Text));
+    }
+
+    [Fact]
+    public void AnHtmlBlockEscapesEveryAngleBracketIncludingOneAlreadyEscaped() =>
+        Assert.Equal("\\<div>\nBlock \\\\\\<b>x\n\\</div>", ProposalTextChecker.Normalize("<div>\nBlock \\<b>x\n</div>"));
+
+    [Fact]
+    public void AQueryFenceIsKeptAsWrittenWhileTheProseAroundItIsEscaped()
+    {
+        const string Text = "A <NP> node.\n\n```motif-query\nid: x\nrun: motif query forms --where a<b\n```\n";
+
+        Assert.Equal(Text.Replace("A <NP>", "A \\<NP>", StringComparison.Ordinal), ProposalTextChecker.Normalize(Text));
+    }
+
+    [Fact]
+    public void AThematicBreakIsStillAFindingAndNormalisingLeavesItAlone()
+    {
+        const string Text = "Above.\n\n---\n\nBelow.";
+        var findings = ProposalTextChecker.Check(Text, null, null).Findings;
 
         Assert.NotEmpty(findings);
         Assert.All(findings, finding => Assert.Equal(MarkdownDiagnosticIds.UnsupportedMarkup, finding.Id));
-        Assert.DoesNotContain(findings, finding => finding.Observed?.Contains('`', StringComparison.Ordinal) == true);
+        Assert.Equal(Text, ProposalTextChecker.Normalize(Text));
     }
 
     [Fact]

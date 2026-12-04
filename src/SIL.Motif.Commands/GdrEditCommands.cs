@@ -35,6 +35,7 @@ public static class GdrEditCommands
     public static CommandOutcome<GdrEditResponse> Decide(GdrDecideRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request = Normalized(request);
         if (Entry(request) is not { } entry)
             return CommandOutcome<GdrEditResponse>.Refused(new Refusal(RefusalCodes.GdrDecisionInvalid, FailureReason.InvalidArgument,
                 "Give the option chosen, the option set aside and the reason, each on one line."));
@@ -125,7 +126,7 @@ public static class GdrEditCommands
         var decided = new List<GdrDecidedRow>();
         foreach (var row in request.Rows)
         {
-            var one = new GdrDecideRequest(request.ProjectPath, row.Section, row.Choosing, row.Over, row.Because, request.Draft);
+            var one = Normalized(new GdrDecideRequest(request.ProjectPath, row.Section, row.Choosing, row.Over, row.Because, request.Draft));
             if (Entry(one) is not { } entry)
                 return CommandOutcome<GdrDecideBatchResponse>.Refused(RowRefusal(row.Row,
                     $"Line {row.Row}: give the option chosen, the option set aside and the reason, each on one line."));
@@ -169,7 +170,7 @@ public static class GdrEditCommands
                     if (ReadWith(middle).HasErrors) high = middle; else low = middle + 1;
                 }
                 return CommandOutcome<GdrDecideBatchResponse>.Refused(RowRefusal(added[low - 1].Row,
-                    $"Line {added[low - 1].Row}: the Guide cannot read this decision: {string.Join(" ", ReadWith(low).Errors)} Escape a literal @ [ * _ ` < or \\ with a backslash."));
+                    $"Line {added[low - 1].Row}: the Guide cannot read this decision: {string.Join(" ", ReadWith(low).Errors)} Escape a literal @ [ * _ ` or \\ with a backslash."));
             }
             edits.Add(read.Edits!);
         }
@@ -195,6 +196,14 @@ public static class GdrEditCommands
         $"Line {row}: {refusal.Message} Nothing was staged.",
         refusal.Facts.Concat([new KeyValuePair<string, string>("row", row.ToString(System.Globalization.CultureInfo.InvariantCulture))])
             .GroupBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Last().Value));
+
+    /// <summary>The request with each part read by the shared Markdown rule.</summary>
+    private static GdrDecideRequest Normalized(GdrDecideRequest request) => request with
+    {
+        Choosing = ProposalTextChecker.Normalize(request.Choosing, inline: true),
+        Over = ProposalTextChecker.Normalize(request.Over, inline: true),
+        Because = ProposalTextChecker.Normalize(request.Because, inline: true),
+    };
 
     /// <summary>The judgement call as one list item with its parts as given inline Markdown, or null when a part is blank or spans lines.</summary>
     internal static string? Entry(GdrDecideRequest request)
@@ -309,7 +318,7 @@ public static class GdrEditCommands
         }
     }
 
-    private const string EscapeHint = " Escape a literal @ [ * _ ` < or \\ as \\@ \\[ \\* \\_ \\` \\< or \\\\ .";
+    private const string EscapeHint = " Escape a literal @ [ * _ ` or \\ as \\@ \\[ \\* \\_ \\` or \\\\ .";
 
     /// <summary>
     /// The Discussion body with <paramref name="entry"/> last under the Decisions heading, which it adds when absent.

@@ -33,7 +33,7 @@ public sealed record CheckedProposalText(string Text, IReadOnlyList<TextFinding>
 /// Checks a Proposal's Rationale or Comment as FieldWorks Markdown (ADR 0006). Unmarked text is the project's default
 /// analysis writing system. Every error the parser reports is a finding unless it is only a spelling note or a code
 /// span, which is plain analysis text (ADR 0006 rule 8), and so are a link to a deleted object and what a CommonMark reader would show differently from FieldWorks: a numbered list FieldWorks would renumber.
-/// The text is stored as written; when it is clean, a list that starts on the line after a paragraph line gets the
+/// A raw <c>&lt;</c> is escaped first (<see cref="Normalize"/>). The text is stored as written; when it is clean, a list that starts on the line after a paragraph line gets the
 /// blank line before it that FieldWorks needs to read it as a list (the author's intent is plain), line endings become LF, trailing whitespace at its end goes and a path link gains its <c>guid=</c>, and only if
 /// reading the tidied text gives the same paragraphs.
 /// </summary>
@@ -63,12 +63,71 @@ public static class ProposalTextChecker
     private static readonly Regex ProjectAttribute = new(@"\{[^}]*(?<![\w-])(?:ws|custom-style|style)=", RegexOptions.CultureInvariant);
 
     /// <summary>
+    /// The one place a raw <c>&lt;</c> in authored text is fixed, for a Rationale, a Comment, a Guide decision, a Guide
+    /// edit and a record field value alike: FieldWorks reads a bare tag, autolink or HTML block as unsupported markup, so
+    /// each is escaped as the reader's own fix says, a backslash before the bracket, and then reads as the literal text the
+    /// author typed. Only a finding whose fix escapes angle brackets and nothing else is applied (a code span's backticks
+    /// are never touched), so the meaning cannot change. Query and show fences are left as written.
+    /// </summary>
+    /// <param name="text">The authored text.</param>
+    /// <param name="inline">Whether the text is one inline run of Markdown (a Guide decision part) and not blocks.</param>
+    public static string Normalize(string text, bool inline = false)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.IndexOf('<', StringComparison.Ordinal) < 0) return text;
+        var options = Options(null, null);
+        var readable = MaskQueryBlocks(text);
+        for (var pass = 0; ; pass++)
+        {
+            IReadOnlyList<MarkdownDiagnostic> diagnostics;
+            string source;
+            if (inline)
+            {
+                var read = MarkdownConverter.ParseInline(readable, options);
+                (diagnostics, source) = (read.Diagnostics, read.Source);
+            }
+            else
+            {
+                var read = MarkdownConverter.Parse(readable, options);
+                (diagnostics, source) = (read.Diagnostics, read.Source);
+            }
+            if (source.Length != readable.Length) break;
+            var edits = new List<(int Start, int End, string Replacement)>();
+            foreach (var diagnostic in diagnostics.OrderBy(item => item.Start))
+            {
+                if (diagnostic.Id != MarkdownDiagnosticIds.UnsupportedMarkup || diagnostic.Severity != MarkdownSeverity.Error ||
+                    diagnostic.Observed is not { } observed || diagnostic.Replacement is not { } replacement ||
+                    observed.IndexOf('<', StringComparison.Ordinal) < 0 || observed.Contains('`') ||
+                    replacement != observed.Replace("<", "\\<", StringComparison.Ordinal) ||
+                    diagnostic.Start < 0 || diagnostic.End > readable.Length || diagnostic.End - diagnostic.Start != observed.Length ||
+                    string.CompareOrdinal(readable, diagnostic.Start, observed, 0, observed.Length) != 0) continue;
+                if (edits.Count > 0 && diagnostic.Start < edits[^1].End) continue;
+                edits.Add((diagnostic.Start, diagnostic.End, replacement));
+            }
+            if (edits.Count == 0) break;
+            // Each pass adds a backslash, so a fixed point comes in far fewer passes than the text is long.
+            if (pass > text.Length)
+                throw new InvalidOperationException("The text's raw < could not be escaped to a fixed point.");
+            var written = new StringBuilder(text);
+            var masked = new StringBuilder(readable);
+            foreach (var (start, end, replacement) in Enumerable.Reverse(edits))
+            {
+                written.Remove(start, end - start).Insert(start, replacement);
+                masked.Remove(start, end - start).Insert(start, replacement);
+            }
+            (text, readable) = (written.ToString(), masked.ToString());
+        }
+        return text;
+    }
+
+    /// <summary>
     /// Whether checking <paramref name="text"/> needs the project: it links to an object of the project or names a
     /// writing system or style, and its markup reads without an error. Other text checks the same without one.
     /// </summary>
     public static bool NeedsProject(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        text = Normalize(text);
         var parsed = MarkdownConverter.Parse(MaskQueryBlocks(text), Options(null, null));
         var codeSpans = CodeSpans(parsed);
         var errors = parsed.Diagnostics
@@ -86,6 +145,7 @@ public static class ProposalTextChecker
     public static CheckedProposalText Check(string text, LcmCache? cache, string? projectName)
     {
         ArgumentNullException.ThrowIfNull(text);
+        text = Normalize(text);
         var options = Options(cache, projectName);
         var parsed = MarkdownConverter.Parse(MaskQueryBlocks(text), options);
         var codeSpans = CodeSpans(parsed);
