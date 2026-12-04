@@ -3,6 +3,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
@@ -43,6 +44,8 @@ public sealed class BaselineScratchFactoryTests : IDisposable
 
     public void Dispose()
     {
+        try { Directory.Delete(StagingRoot, recursive: true); }
+        catch { /* best-effort: a missing staging root is the expected case */ }
         try { Directory.Delete(_root, recursive: true); }
         catch { /* best-effort: a locked native handle should not fail the test */ }
     }
@@ -129,6 +132,68 @@ public sealed class BaselineScratchFactoryTests : IDisposable
         }
 
         Assert.Equal(before, ManifestOf(_publishedRoot));
+    }
+
+    // Staging sits beside the Baseline root, outside the root a size sweep counts.
+    private string StagingRoot => _root + BaselineScratchFactory.StagingSuffix;
+
+    [Fact]
+    public void OpenSingleUse_SaveOnAStagedCacheLeavesThePublishedProjectBytesUntouched()
+    {
+        var before = ManifestOf(_publishedRoot);
+        using (var scratch = new BaselineScratchFactory().OpenSingleUse(_publishedFwDataPath))
+        {
+            ProposalDryRunner.Run(scratch, BuildSetGlossProposal("saved by a misbehaving caller"));
+            new FwDataProjectLoader().Save(scratch.PeekCache());
+        }
+
+        Assert.Equal(before, ManifestOf(_publishedRoot));
+    }
+
+    [Fact]
+    public void OpenSingleUse_AHardLinkTheFilesystemRefusesIsRefusedWithACodeAndLeavesNothingBehind()
+    {
+        var factory = new BaselineScratchFactory(null, (_, _) => 18);
+
+        var refusal = Assert.Throws<BaselineStagingException>(() => factory.OpenSingleUse(_publishedFwDataPath));
+
+        Assert.Equal("job.baseline-staging-unavailable", refusal.Code);
+        Assert.Equal("18", refusal.Facts["error"]);
+        Assert.Contains("hard link", refusal.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(StagingRoot));
+    }
+
+    [Fact]
+    public void OpenSingleUse_TwoDryRunsOpenAtOnceFromOneBaselineAndNeitherWritesIt()
+    {
+        var before = ManifestOf(_publishedRoot);
+        var factory = new BaselineScratchFactory();
+        using var first = factory.OpenSingleUse(_publishedFwDataPath);
+        using var second = factory.OpenSingleUse(_publishedFwDataPath);
+
+        var one = ProposalDryRunner.Run(first, BuildSetGlossProposal("same"));
+        var two = ProposalDryRunner.Run(second, BuildSetGlossProposal("same"));
+
+        Assert.Equal(one.EffectDigest, two.EffectDigest);
+        Assert.Equal(before, ManifestOf(_publishedRoot));
+    }
+
+    [Fact]
+    public void OpenSingleUse_StagesBesideTheBaselineRootAndRemovesAnAbandonedRunFolder()
+    {
+        var abandoned = Path.Combine(StagingRoot, "2147483646-abandoned");
+        Directory.CreateDirectory(abandoned);
+        File.WriteAllText(Path.Combine(abandoned, "left.fwdata"), "x");
+
+        using (new BaselineScratchFactory().OpenSingleUse(_publishedFwDataPath))
+        {
+            Assert.False(Directory.Exists(abandoned));
+            Assert.Single(Directory.GetDirectories(StagingRoot));
+            Assert.DoesNotContain(_publishedRoot + Path.DirectorySeparatorChar, StagingRoot + Path.DirectorySeparatorChar,
+                StringComparison.Ordinal);
+        }
+
+        Assert.False(Directory.Exists(StagingRoot));
     }
 
     [Fact]

@@ -6,20 +6,20 @@ namespace SIL.Motif.Worker.Jobs;
 /// <summary>The exact published Baseline files a Dry Run was queued against.</summary>
 /// <param name="SourceFiles">
 /// Each bound <c>WritingSystemStore/*.ldml</c>'s digest by relative name, so a failed check names the file that
-/// changed (the <c>.fwdata</c> is named when none of these differ); null for a binding recorded without them.
+/// changed (the <c>.fwdata</c> is named when none of these differ). Required: a binding queued without it is refused and
+/// its Dry Run must be run again.
 /// </param>
 public sealed record DryRunSourceBinding(BaselineToken Token, string RootDirectory, string FwDataPath,
-    string SourceSha256, IReadOnlyDictionary<string, string>? SourceFiles = null)
+    string SourceSha256, IReadOnlyDictionary<string, string> SourceFiles)
 {
     /// <summary>Two bindings are equal when every field is, comparing the per-file digests by content.</summary>
     public bool Equals(DryRunSourceBinding? other) =>
         other is not null && Token == other.Token && RootDirectory == other.RootDirectory &&
         FwDataPath == other.FwDataPath && SourceSha256 == other.SourceSha256 &&
-        (SourceFiles is null || other.SourceFiles is null
-            ? SourceFiles is null && other.SourceFiles is null
-            : SourceFiles.Count == other.SourceFiles.Count &&
-              SourceFiles.All(pair => other.SourceFiles.TryGetValue(pair.Key, out var value) && value == pair.Value));
+        SourceFiles.Count == other.SourceFiles.Count &&
+        SourceFiles.All(pair => other.SourceFiles.TryGetValue(pair.Key, out var value) && value == pair.Value);
 
+    // SourceFiles is left out: equal bindings share SourceSha256, which already covers every digest in it.
     public override int GetHashCode() => HashCode.Combine(Token, RootDirectory, FwDataPath, SourceSha256);
 
     /// <summary>Binds a published Baseline's current bytes, recording each file's digest.</summary>
@@ -31,6 +31,8 @@ public sealed record DryRunSourceBinding(BaselineToken Token, string RootDirecto
     public void Validate()
     {
         ArgumentNullException.ThrowIfNull(Token);
+        if (SourceFiles is null)
+            throw new InvalidDataException("This Dry Run job lacks frozen source or Proposal evidence. Rerun its Dry Run.");
         if (string.IsNullOrWhiteSpace(RootDirectory) || string.IsNullOrWhiteSpace(FwDataPath) ||
             !File.Exists(FwDataPath) || !Directory.Exists(RootDirectory))
             throw new FileNotFoundException("The original Baseline source for this Dry Run is unavailable.", FwDataPath);
@@ -48,8 +50,6 @@ public sealed record DryRunSourceBinding(BaselineToken Token, string RootDirecto
 
     private string DescribeChange(string project)
     {
-        if (SourceFiles is null)
-            return "a file of the Baseline (the .fwdata or a WritingSystemStore/*.ldml) differs, and this binding recorded no per-file digests.";
         var now = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestWritingSystemFiles(project);
         var changed = SourceFiles.Keys.Union(now.Keys, StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal)
             .Select(name => (SourceFiles.TryGetValue(name, out var before), now.TryGetValue(name, out var after), name) switch

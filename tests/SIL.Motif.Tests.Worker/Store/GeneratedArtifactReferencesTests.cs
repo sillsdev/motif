@@ -648,7 +648,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
         });
         var frozenProposal = FrozenProposalRevision.Create(proposalJson);
         var source = new DryRunSourceBinding(token, "/missing/private/baseline", "/missing/private/baseline/project.fwdata",
-            Digest('3'));
+            Digest('3'), new Dictionary<string, string>());
         var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion, frozenProposal, [], source);
         var completion = new DryRunJobCompletion(token, token.CapturedUtc, "known-old", source, Digest('4'));
         var anchor = new BoundDryRunAnchor(Digest('5'), Digest('6'), Digest('7'), "runner", "liblcm", "projection",
@@ -730,7 +730,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
         using var database = OpenDatabase("missing-successful-job-results.fwdata");
         var token = NewBaseline('d');
         var source = new DryRunSourceBinding(token, "/private/result-baseline", "/private/result-baseline/project.fwdata",
-            Digest('3'));
+            Digest('3'), new Dictionary<string, string>());
         var proposal = new FrozenProposalRevision(CanonicalId.Mint("proposal/").Value, Digest('1'), "{}", Digest('2'));
         var dryRunInput = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion, proposal, [], null);
         var dryRunResult = new DryRunJobCompletion(token, token.CapturedUtc, "known-old", source, Digest('4'));
@@ -874,7 +874,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
             outcome = "project-in-use",
         }, MotifJson.CreateOptions());
         var validSource = new DryRunSourceBinding(token, "/private/job-baseline", "/private/job-baseline/project.fwdata",
-            Digest('3'));
+            Digest('3'), new Dictionary<string, string>());
         var mismatchedDryRunResult = JsonSerializer.Serialize(
             new DryRunJobCompletion(token, token.CapturedUtc, "known-old", validSource, Digest('4')),
             MotifJson.CreateOptions());

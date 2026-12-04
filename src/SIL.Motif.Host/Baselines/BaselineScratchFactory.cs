@@ -1,42 +1,71 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.DryRun;
+using SIL.Motif.Runner.Execution;
 
 namespace SIL.Motif.Host.Baselines;
 
 /// <summary>
 /// Opens the <c>.fwdata</c> recorded inside an immutable, already-published Baseline directory for exactly
-/// one Dry Run, from a private per-run staging directory, without copying the project file when the
-/// filesystem allows a hard link.
+/// one Dry Run, from a private per-run staging directory on the Baseline's own filesystem.
 /// </summary>
 /// <remarks>
 /// <para>
 /// This is deliberately not <see cref="ScratchCacheFactory.CreateFromFileCopy"/>, which copies the whole
-/// project directory. A published Baseline is an immutable copy, so the large <c>.fwdata</c> need not be
-/// copied per run: the staging directory hard-links it (same filesystem) and falls back to a byte copy when
-/// the link is refused. The scratch is never saved, so nothing writes through the link.
+/// project directory. A published Baseline is an immutable copy, so the large <c>.fwdata</c> is never copied
+/// per run: the staging directory hard-links it. When the link is refused the open fails with
+/// <see cref="RefusalCodes.JobBaselineStagingUnavailable"/> and a fix hint; it never falls back to a byte
+/// copy. The scratch is never saved, and LibLCM saves by writing a temporary file and renaming it over the
+/// project, so nothing writes through the link.
 /// </para>
 /// <para>
 /// The published directory must come back unwritten, and opening it in place cannot promise that: LibLCM
 /// writes a writing system a Proposal adds (<c>WritingSystemStore/&lt;tag&gt;.ldml</c>) and refreshes
 /// <c>SharedSettings</c> into the project's own folder, and either changes the Baseline's source digest, so
-/// the Dry Run's recorded binding stops validating. Every file other than the <c>.fwdata</c> is therefore
-/// copied into the staging directory (they are a few kilobytes each) and the whole directory is removed
-/// when the scratch is disposed. The caller must never call <c>FwDataProjectLoader.Save</c> on it.
+/// the Dry Run's recorded binding stops validating. Those two folders (a few kilobytes each) are copied into
+/// the staging directory, which is removed when the scratch is disposed.
+/// </para>
+/// <para>
+/// Staging sits beside the Baseline root, in <c>&lt;root&gt;.dryrun-staging</c>, so it shares the Baseline's
+/// volume by construction and falls outside the <c>baselines</c> folder whose size is budgeted. Each
+/// run's folder is named <c>&lt;pid&gt;-&lt;guid&gt;</c>; the next open removes the folders of dead processes.
+/// On Windows a hard link shares one file's sharing state, so a concurrent reader of the published
+/// <c>.fwdata</c> can collide with the scratch's open; that is unverified there (Windows is not a required check).
 /// </para>
 /// </remarks>
 public sealed class BaselineScratchFactory
 {
-    private static readonly string StagingRoot =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.BaselineDryRun");
-
     private readonly FwDataProjectLoader _loader;
+    private readonly Func<string, string, int> _hardLink;
 
     public BaselineScratchFactory(FwDataProjectLoader? loader = null)
+        : this(loader, HardLinkFile)
+    {
+    }
+
+    /// <summary>Creates a factory whose link step is <paramref name="hardLink"/>, returning 0 or the OS error code.</summary>
+    internal BaselineScratchFactory(FwDataProjectLoader? loader, Func<string, string, int> hardLink)
     {
         _loader = loader ?? new FwDataProjectLoader();
+        _hardLink = hardLink;
     }
+
+    /// <summary>Name suffix of the staging folder that sits beside a Baseline root.</summary>
+    public const string StagingSuffix = ".dryrun-staging";
+
+    /// <summary>Delete failures the factory recorded in this process, as structured entries.</summary>
+    public static IReadOnlyList<string> StagingFailures
+    {
+        get { lock (FailureGate) return [.. Failures]; }
+    }
+
+    private static readonly object FailureGate = new();
+    private static readonly List<string> Failures = [];
 
     /// <summary>
     /// Opens <paramref name="publishedFwDataPath"/> — the <c>.fwdata</c> file recorded inside a
@@ -47,6 +76,7 @@ public sealed class BaselineScratchFactory
     /// immutable and is never written; the returned scratch works on a private staging copy that
     /// disposal removes, may be mutated freely, and must be disposed without saving.
     /// </param>
+    /// <exception cref="BaselineStagingException">The staging directory could not hard-link the project.</exception>
     public DryRunScratch OpenSingleUse(string publishedFwDataPath)
     {
         if (string.IsNullOrWhiteSpace(publishedFwDataPath))
@@ -61,8 +91,15 @@ public sealed class BaselineScratchFactory
             ?? throw new ArgumentException(
                 $"Could not determine the published Baseline directory from '{publishedFwDataPath}'.",
                 nameof(publishedFwDataPath));
+        var baselineRoot = Path.GetDirectoryName(baselineDirectory)
+            ?? throw new ArgumentException(
+                $"The published Baseline directory '{baselineDirectory}' has no root to stage beside.",
+                nameof(publishedFwDataPath));
+        var stagingRoot = baselineRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
+            StagingSuffix;
 
-        var staging = Path.Combine(StagingRoot, Guid.NewGuid().ToString("N"));
+        SweepAbandoned(stagingRoot);
+        var staging = Path.Combine(stagingRoot, Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
         LcmCache? cache = null;
         try
         {
@@ -79,50 +116,120 @@ public sealed class BaselineScratchFactory
         }
     }
 
-    // Links the .fwdata (copying it if refused) and copies the rest.
-    private static string Stage(string baselineDirectory, string publishedFwDataPath, string staging)
+    // Links the .fwdata (refusing if it cannot) and copies only the two folders LibLCM writes.
+    private string Stage(string baselineDirectory, string publishedFwDataPath, string staging)
     {
         Directory.CreateDirectory(staging);
         var staged = Path.Combine(staging, Path.GetFileName(publishedFwDataPath));
-        if (!TryHardLink(publishedFwDataPath, staged)) File.Copy(publishedFwDataPath, staged);
-        CopyTree(baselineDirectory, staging, Path.GetFullPath(publishedFwDataPath));
+        var error = _hardLink(publishedFwDataPath, staged);
+        if (error != 0)
+        {
+            throw new BaselineStagingException(
+                "A Dry Run needs to hard-link the Baseline project into a private staging folder on the same volume, " +
+                $"and the operating system refused (error {error}). Staging is '{staging}' for the Baseline at " +
+                $"'{publishedFwDataPath}'. Keep the Motif data folder on a filesystem that supports hard links " +
+                "(not a FAT/exFAT volume or a network share), then run the Dry Run again.",
+                new Dictionary<string, string>
+                {
+                    ["error"] = error.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["baseline"] = publishedFwDataPath,
+                    ["staging"] = staging,
+                });
+        }
+        foreach (var folder in new[] { "WritingSystemStore", "SharedSettings" })
+        {
+            var source = Path.Combine(baselineDirectory, folder);
+            if (Directory.Exists(source)) CopyFolder(source, Path.Combine(staging, folder));
+        }
         return staged;
     }
 
-    private static void CopyTree(string source, string destination, string linkedFwData)
+    private static void CopyFolder(string source, string destination)
     {
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.GetFiles(source))
-        {
-            if (string.Equals(Path.GetFullPath(file), linkedFwData, StringComparison.Ordinal)) continue;
-            // Ownership belongs to the Baseline's own reader, never to this private copy.
-            if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
             File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
-        }
         foreach (var directory in Directory.GetDirectories(source))
-            CopyTree(directory, Path.Combine(destination, Path.GetFileName(directory)), linkedFwData);
+            CopyFolder(directory, Path.Combine(destination, Path.GetFileName(directory)));
+    }
+
+    // Removes run folders whose owning process is gone (killed before disposal).
+    private static void SweepAbandoned(string stagingRoot)
+    {
+        if (!Directory.Exists(stagingRoot)) return;
+        foreach (var folder in Directory.GetDirectories(stagingRoot))
+        {
+            var name = Path.GetFileName(folder);
+            var dash = name.IndexOf('-');
+            if (dash <= 0 || !int.TryParse(name[..dash], out var owner) || owner == Environment.ProcessId ||
+                IsAlive(owner))
+                continue;
+            DeleteStaging(folder);
+        }
+    }
+
+    private static bool IsAlive(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     private static void DeleteStaging(string staging)
     {
-        try { Directory.Delete(staging, recursive: true); }
+        try
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+            RemoveRootWhenEmpty(Path.GetDirectoryName(staging));
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A locked native handle leaves a temp directory; it holds no Baseline data and the OS temp sweep owns it.
+            var entry = JsonSerializer.Serialize(new
+            {
+                kind = "baseline-staging-delete-failed", path = staging, error = exception.Message,
+                atUtc = DateTimeOffset.UtcNow,
+            });
+            lock (FailureGate) Failures.Add(entry);
+            try
+            {
+                var root = Path.GetDirectoryName(staging);
+                if (root is not null && Directory.Exists(root))
+                    File.AppendAllText(Path.Combine(root, "delete-failures.jsonl"), entry + "\n");
+            }
+            catch (Exception writeFailure) when (writeFailure is IOException or UnauthorizedAccessException)
+            {
+                // The in-memory list above still carries the entry.
+            }
         }
     }
 
-    private static bool TryHardLink(string existing, string link)
+    // A non-empty root is another run's, so a refused delete here is expected and not a failure.
+    private static void RemoveRootWhenEmpty(string? root)
+    {
+        if (root is null || !Directory.Exists(root) || Directory.EnumerateFileSystemEntries(root).Any()) return;
+        try { Directory.Delete(root); }
+        catch (IOException) { }
+    }
+
+    // Returns 0 on success, else the OS error code (errno, or the Win32 error).
+    private static int HardLinkFile(string existing, string link)
     {
         try
         {
-            return OperatingSystem.IsWindows()
-                ? CreateHardLinkW(link, existing, IntPtr.Zero)
-                : OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() ? LinkUnix(existing, link) == 0 : false;
+            if (OperatingSystem.IsWindows())
+                return CreateHardLinkW(link, existing, IntPtr.Zero) ? 0 : Marshal.GetLastPInvokeError();
+            return LinkUnix(existing, link) == 0 ? 0 : Marshal.GetLastPInvokeError();
         }
-        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or
+                                              BadImageFormatException)
         {
-            return false;
+            return -1;
         }
     }
 
@@ -133,3 +240,7 @@ public sealed class BaselineScratchFactory
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CreateHardLinkW(string link, string existing, IntPtr securityAttributes);
 }
+
+/// <summary>A Dry Run could not stage the Baseline privately because the filesystem refused a hard link.</summary>
+public sealed class BaselineStagingException(string message, IReadOnlyDictionary<string, string> facts)
+    : ProposalRefusalException(RefusalCodes.JobBaselineStagingUnavailable, FailureReason.Refused, message, facts);

@@ -2265,7 +2265,7 @@ internal static class GeneratedArtifactReferences
         if (names.All(name => pascal.Contains(name, StringComparer.Ordinal))) fields = pascal;
         else if (names.All(name => camel.Contains(name, StringComparer.Ordinal))) fields = camel;
         else throw new InvalidDataException("Dry Run source binding has mixed or unsupported properties.");
-        RequireObjectShape(source, "Dry Run source binding", fields, fields[..4]);
+        RequireObjectShape(source, "Dry Run source binding", fields, fields);
         var tokenName = fields[0];
         var rootName = fields[1];
         var pathName = fields[2];
