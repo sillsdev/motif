@@ -24,6 +24,7 @@ internal static class TrialCandidateParity
     internal static void Verify(LcmCache source, LcmCache candidate, Proposal proposal,
         SIL.Motif.Model.DryRun.DryRun dryRun, string root)
     {
+        proposal = AnswerOperations.WithoutAnswers(proposal);
         if (ProjectAppliedLog.TryFindByProposalId(source, proposal.ProposalId.ToGuid(), out _)) return;
         var kinds = proposal.Operations.Select(operation => operation.Kind).Distinct(StringComparer.Ordinal).ToArray();
         var ids = dryRun.ExpectedEffects.Select(effect => effect.CanonicalId.ToGuid())

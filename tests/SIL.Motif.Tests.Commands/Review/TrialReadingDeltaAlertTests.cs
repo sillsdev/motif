@@ -174,6 +174,59 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void ASenseOnlyChangeOnAWordNoPersonApprovedRaisesNoAlert()
+    {
+        var form = new ReadingDeltaInput("become", "case/become", false, [new(Sig(1).Id, Sig(1))], [new(AmbiguousSig(1).Id, AmbiguousSig(1))]);
+
+        var result = ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute([form]), 1, _ => WordOpinions.None, _ => false);
+
+        Assert.Empty(result.Alerts.Rows);
+    }
+
+    [Fact]
+    public void ASenseOnlyChangeOnAPersonApprovedWordStillRaisesApprovedChanged()
+    {
+        var form = new ReadingDeltaInput("become", "case/become", false, [new(Sig(1).Id, Sig(1))], [new(AmbiguousSig(1).Id, AmbiguousSig(1))]);
+
+        var result = ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute([form]), 1, _ => Opinions(humanApproved: [1]), _ => false);
+
+        Assert.Equal(ReadingAlertKinds.ApprovedChanged, KindOf(result, "become"));
+    }
+
+    [Fact]
+    public void AWordWithAnAnswerInTheOpenProposalLeavesTheDoubledSlopNumerator()
+    {
+        var inputs = Enumerable.Range(0, 3).Select(item => Input("w" + item, [1], [1, 2])).ToArray();
+        var answered = new HashSet<string>(StringComparer.Ordinal) { "w0", "w1" };
+
+        var result = ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute(inputs), 100, _ => WordOpinions.None, _ => false,
+            ReadingAlertTable.DefaultSlop, null, answered);
+
+        Assert.Equal(1, result.Alerts.Summary.DoubledWords);
+        Assert.Equal(100, result.Alerts.Summary.ParsedBefore);
+    }
+
+    [Fact]
+    public void AnAnsweredWordLeavesTheDoubledSlopNumeratorAndTheDenominatorIsUnchanged()
+    {
+        var inputs = Enumerable.Range(0, 3).Select(item => Input("w" + item, [1], [1, 2])).ToArray();
+        WordOpinions Answered(string word) => word switch
+        {
+            "w0" => Opinions(humanDisapproved: [2]),
+            "w1" => Opinions(assistantApproved: [1]),
+            "w2" => Opinions(spelling: true),
+            _ => WordOpinions.None,
+        };
+
+        var result = Alerts(inputs, 100, opinions: Answered);
+
+        Assert.Equal(0, result.Alerts.Summary.DoubledWords);
+        Assert.Equal(100, result.Alerts.Summary.ParsedBefore);
+        Assert.Equal(0, result.Alerts.Summary.Kinds[ReadingAlertKinds.NewlyDoubled]);
+        Assert.Equal(3, Alerts(inputs, 100).Alerts.Summary.DoubledWords);
+    }
+
+    [Fact]
     public void AnAnswerThatNamesNoChangeOfTheTrialIsUnused()
     {
         var present = Alerts([Input("lost", [1], [])], 1);
@@ -339,7 +392,7 @@ public sealed partial class TrialReadingDeltaTests
     public void ThePublishedSummaryListsAlertsFirstAndNeverCutsThemAtTheBudget()
     {
         using var fixture = new ReviewAcceptanceFixture();
-        var forms = Enumerable.Range(0, 300).Select(item => Change("wordnumber" + item, [Sig(item + 1)], [])).ToArray();
+        var forms = Enumerable.Range(0, 900).Select(item => Change("wordnumber" + item, [Sig(item + 1)], [])).ToArray();
         var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, _) =>
         {
             ProposalCompareExports.PublishExport(database, "job/acceptance", fixture.Proposal, forms);
@@ -354,8 +407,8 @@ public sealed partial class TrialReadingDeltaTests
         var summary = JsonNode.Parse(answer.Value.Json)!.AsObject();
         Assert.Equal(["schema", "state", "alerts"], summary.Take(3).Select(pair => pair.Key));
         var alerts = summary["alerts"]!.AsObject();
-        Assert.Equal(300, alerts["rows"]!.AsArray().Count);
-        Assert.Equal(300, (int)alerts["kinds"]!["lost"]!);
+        Assert.Equal(900, alerts["rows"]!.AsArray().Count);
+        Assert.Equal(900, (int)alerts["kinds"]!["lost"]!);
         Assert.Equal(0, (int)alerts["regressions"]!);
         Assert.Equal(["word", "changeId", "group", "kind", "mechanism"], alerts["rows"]![0]!.AsObject().Select(pair => pair.Key));
     }

@@ -1,0 +1,342 @@
+using System.Text.Json;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Answers;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Dispositions;
+using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>Answers recorded over every compose route, kept in the Proposal and carried at Apply, against a real project and store.</summary>
+public sealed class AnswerRouteTests : IDisposable
+{
+    private const string Word = "zzkitu";
+    private readonly ReviewAcceptanceFixture _fixture = new();
+    private int _drafts;
+
+    private static string Version => MotifProductVersion.CurrentText;
+
+    private static string Id(int value) => CanonicalId.FromGuid(new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
+
+    private static ReadingSignature Sig(int number) => new([new ReadingMorpheme(Id(number), Id(900001), [],
+        ReadingSenseStatus.Resolved, Id(number + 100), Id(number + 200), null, true, null, [])]);
+
+    public void Dispose() => _fixture.Dispose();
+
+    private string ChangeId => ReadingChangeIds.Of(Word, ReadingChangeIds.Added, Sig(2));
+
+    // A Proposal whose Trial adds a reading to a word the project lacks, reopened as a Draft.
+    private (string Proposal, string Draft) Setup()
+    {
+        string proposal = "";
+        var stored = ProjectStoreCommand.Run<string>(_fixture.Project, Version, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located,
+                [new ProposalCompareExports.FormSpec(Word, [], []) { BeforeSignatures = [], AfterSignatures = [Sig(2)] }]);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(stored.Succeeded, stored.Refusal?.Message);
+        var draft = "answers-" + _drafts++;
+        var reopened = ProposalCommands.Reopen(new ReopenRequest(_fixture.Project, Version, draft, proposal));
+        Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
+        return (proposal, draft);
+    }
+
+    private string Intent(string decision, string? rationale = null) => JsonSerializer.Serialize(new Dictionary<string, object?>
+    {
+        ["decision"] = decision, ["change"] = ChangeId, ["rationale"] = rationale,
+    }.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value));
+
+    private Proposal Envelope(string draft)
+    {
+        Proposal? read = null;
+        var outcome = ProjectStoreCommand.Run<string>(_fixture.Project, Version, (database, _) =>
+        {
+            var record = new ProposalRepository(database).GetDraft(draft);
+            read = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)));
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(outcome.Succeeded);
+        return read!;
+    }
+
+    private CommandOutcome<object> Route(string route, string draft, string intent, bool autonomous)
+    {
+        const string verb = "compose-edit-analysis-decision";
+        switch (route)
+        {
+            case "compose":
+                using (var document = JsonDocument.Parse(intent))
+                    return Erase(ProposalCommands.Compose(new ComposeRequest(_fixture.Project, Version, draft,
+                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous)));
+            case "batch":
+                return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(_fixture.Project, Version, draft,
+                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + intent + "}]}", null, false, autonomous)));
+            case "intent":
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(_fixture.Project, Version, draft, verb, intent, null, autonomous)));
+            default:
+                return Erase(ProposalCommands.ComposeEditAnalysisDecision(
+                    new ComposeEditAnalysisDecisionRequest(_fixture.Project, Version, draft, intent, autonomous)));
+        }
+    }
+
+    private static CommandOutcome<object> Erase<T>(CommandOutcome<T> outcome) where T : class =>
+        outcome.Succeeded ? CommandOutcome<object>.Success(outcome.Value!) : CommandOutcome<object>.Refused(outcome.Refusal!);
+
+    [Theory]
+    [InlineData("compose", false)]
+    [InlineData("compose", true)]
+    [InlineData("batch", false)]
+    [InlineData("batch", true)]
+    [InlineData("intent", false)]
+    [InlineData("intent", true)]
+    [InlineData("verb", false)]
+    [InlineData("verb", true)]
+    public void EveryComposeRouteRecordsTheAnswerAsThePersonOrTheAssistant(string route, bool autonomous)
+    {
+        var (_, draft) = Setup();
+
+        var result = Route(route, draft, Intent("approve"), autonomous);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        var record = Assert.Single(AnswerOperations.Records(Envelope(draft)));
+        Assert.Equal(autonomous ? AnswerAuthors.Assistant : AnswerAuthors.Person, record.By);
+        Assert.Equal(ChangeId, record.Change);
+        Assert.False(record.Held);
+    }
+
+    [Fact]
+    public void RecordingAnAnswerKeepsTheIntentDigestAndMovesTheAnswersDigest()
+    {
+        var (_, draft) = Setup();
+        var before = Envelope(draft);
+
+        Assert.True(Route("compose", draft, Intent("approve"), autonomous: false).Succeeded);
+
+        var after = Envelope(draft);
+        Assert.Equal(IntentDigest.Compute(AnswerOperations.WithoutAnswers(before)), IntentDigest.Compute(AnswerOperations.WithoutAnswers(after)));
+        Assert.NotEqual(AnswerOperations.Digest(before), AnswerOperations.Digest(after));
+    }
+
+    [Fact]
+    public void AnAssistantsEndorseIsRefusedWithAStableCode()
+    {
+        var (_, draft) = Setup();
+
+        var result = Route("compose", draft, JsonSerializer.Serialize(new { endorse = true, change = ChangeId }), autonomous: true);
+
+        Assert.Equal(RefusalCodes.AnalysisDecisionEndorsePersonOnly, result.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AnEndorseWithNothingToEndorseIsRefusedWithAStableCode()
+    {
+        var (_, draft) = Setup();
+
+        var result = Route("verb", draft, JsonSerializer.Serialize(new { endorse = true, change = ChangeId }), autonomous: false);
+
+        Assert.Equal(RefusalCodes.AnalysisDecisionNothingToEndorse, result.Refusal!.Code);
+    }
+
+    [Fact]
+    public void APersonEndorsesTheAssistantsOpinionOnAWordTheProjectDoesNotHold()
+    {
+        var (proposal, draft) = Setup();
+        var signature = JsonSerializer.Serialize(Sig(2));
+        Store(database => new CorpusWordOpinionRepository(database).Record(
+            [new CorpusWordOpinion(WordTypeKey.Of(Word), Word, signature, CorpusWordOpinionAgents.Assistant, "approve", null, "other-proposal", null)],
+            DateTime.UtcNow));
+
+        var result = Route("verb", draft, JsonSerializer.Serialize(new { endorse = true, change = ChangeId }), autonomous: false);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        var record = Assert.Single(AnswerOperations.Records(Envelope(draft)));
+        Assert.Equal((AnswerAuthors.Person, "approve", false), (record.By, record.Decision, record.Held));
+        Store(database => AnswerStoreWriter.Carry(database, proposal, Envelope(draft)));
+        Store(database => Assert.Contains(new CorpusWordOpinionRepository(database).Standing([WordTypeKey.Of(Word)])[WordTypeKey.Of(Word)],
+            row => row.Agent == CorpusWordOpinionAgents.Person && row.Decision == "approve"));
+    }
+
+    [Fact]
+    public void AnAssistantsCorrectionStaysInTheEnvelopeUntilAPersonAnswersTheChange()
+    {
+        var (_, draft) = Setup();
+        var signature = JsonSerializer.Serialize(Sig(2));
+        Store(database => new CorpusWordOpinionRepository(database).Record(
+            [new CorpusWordOpinion(WordTypeKey.Of(Word), Word, signature, CorpusWordOpinionAgents.Person, "approve", null, "other-proposal", null)],
+            DateTime.UtcNow));
+
+        var needsReason = Route("compose", draft, Intent("disapprove"), autonomous: true);
+        Assert.Equal(RefusalCodes.AnalysisDecisionRationaleRequired, needsReason.Refusal!.Code);
+        Assert.True(Route("compose", draft, Intent("disapprove", "the gloss is wrong"), autonomous: true).Succeeded);
+
+        Assert.Equal(RefusalCodes.ApplyPendingCorrections, ApplyAuthorization.PendingCorrectionsRefusal(Envelope(draft))!.Code);
+
+        Assert.True(Route("compose", draft, Intent("disapprove", "the gloss is wrong"), autonomous: false).Succeeded);
+        Assert.Null(ApplyAuthorization.PendingCorrectionsRefusal(Envelope(draft)));
+    }
+
+    [Fact]
+    public void AResolvedCorrectionIsReadBackFromThePersonsRecordInTheShownProposal()
+    {
+        var (_, draft) = Setup();
+        var signature = JsonSerializer.Serialize(Sig(2));
+        Store(database => new CorpusWordOpinionRepository(database).Record(
+            [new CorpusWordOpinion(WordTypeKey.Of(Word), Word, signature, CorpusWordOpinionAgents.Person, "approve", null, "other-proposal", null)],
+            DateTime.UtcNow));
+        Assert.True(Route("compose", draft, Intent("disapprove", "the gloss is wrong"), autonomous: true).Succeeded);
+        Assert.True(Route("compose", draft, Intent("approve"), autonomous: false).Succeeded);
+
+        var record = Assert.Single(AnswerOperations.Records(Envelope(draft)));
+
+        Assert.Equal(AnswerAuthors.Person, record.By);
+        Assert.Equal("disapprove", record.ResolvedDecision);
+        Assert.Equal("the gloss is wrong", record.ResolvedRationale);
+        Assert.Contains("resolvedRationale", record.ToPayload().GetRawText());
+    }
+
+    [Fact]
+    public void ThePreflightPassesForAnAnswerTheTrialHoldsAndRefusesOneItDoesNot()
+    {
+        var (proposal, draft) = Setup();
+        Assert.True(Route("verb", draft, Intent("approve"), autonomous: false).Succeeded);
+        var held = Envelope(draft);
+        var stranger = new Proposal(held.ContractVersions, held.ProposalId, held.Requires, [new OperationEnvelope(CanonicalId.Mint(),
+            AnswerOperations.RecordKind, target: CanonicalId.Mint(), after: new AnswerRecord(Word, "no-such-change", null, "approve",
+                AnswerAuthors.Person, false, "{}").ToPayload())]);
+
+        Assert.Null(Preflight(proposal, held));
+        Assert.Equal(RefusalCodes.AnalysisDecisionChangeNotInTrial, Preflight(proposal, stranger)!.Code);
+    }
+
+    [Fact]
+    public void AMisspelledAnswerOnAWordTheProjectDoesNotHoldIsCarriedAsANonWordAndAgainChangesNothing()
+    {
+        var (proposal, draft) = Setup();
+        Assert.True(Route("verb", draft, Intent("misspelled"), autonomous: false).Succeeded);
+        var envelope = Envelope(draft);
+
+        Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
+        Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
+
+        Store(database =>
+        {
+            var standing = new WordTypeDispositionRepository(database).Get(Word);
+            Assert.Equal(DispositionCategories.Wire(DispositionCategory.NonWord), standing!.Category);
+        });
+    }
+
+    [Fact]
+    public void AnOlderProposalsAnswerDoesNotComeBackWhenItIsAppliedAgain()
+    {
+        var (first, firstDraft) = Setup();
+        Assert.True(Route("verb", firstDraft, Intent("approve"), autonomous: false).Succeeded);
+        var olderEnvelope = Envelope(firstDraft);
+        Store(database => AnswerStoreWriter.Carry(database, first, olderEnvelope));
+        var signature = JsonSerializer.Serialize(Sig(2));
+        Store(database => new CorpusWordOpinionRepository(database).Record(
+            [new CorpusWordOpinion(WordTypeKey.Of(Word), Word, signature, CorpusWordOpinionAgents.Person, "disapprove", null, "newer-proposal", null)],
+            DateTime.UtcNow));
+
+        Store(database => AnswerStoreWriter.Carry(database, first, olderEnvelope));
+
+        Store(database => Assert.Equal("disapprove", Assert.Single(
+            new CorpusWordOpinionRepository(database).Standing([WordTypeKey.Of(Word)])[WordTypeKey.Of(Word)]).Decision));
+    }
+
+    private void Disposition(DispositionCategory category, string? intended, string by) =>
+        Store(database => new WordTypeDispositionRepository(database).Record([Word], category, "seed", intended, by, replace: true));
+
+    private WordTypeDisposition? Standing()
+    {
+        WordTypeDisposition? standing = null;
+        Store(database => standing = new WordTypeDispositionRepository(database).Get(Word));
+        return standing;
+    }
+
+    [Fact]
+    public void AnAssistantsMisspelledAnswerNeverEndsAPersonsMisspellingOrItsIntendedForm()
+    {
+        var (proposal, draft) = Setup();
+        Disposition(DispositionCategory.Misspelling, "kitu", "person");
+
+        Assert.True(Route("compose", draft, Intent("misspelled"), autonomous: true).Succeeded);
+        var envelope = Envelope(draft);
+        Assert.Null(ApplyAuthorization.PendingCorrectionsRefusal(envelope));
+        Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
+
+        var standing = Standing()!;
+        Assert.Equal((DispositionCategories.Wire(DispositionCategory.Misspelling), "person"), (standing.Category, standing.RecordedBy));
+        Assert.Equal("kitu", standing.Intended);
+    }
+
+    [Fact]
+    public void AnAssistantsMisspelledAnswerAgainstAPersonsNameIsACorrectionAndBlocksApply()
+    {
+        var (proposal, draft) = Setup();
+        Disposition(DispositionCategory.Name, null, "person");
+
+        var bare = Route("compose", draft, Intent("misspelled"), autonomous: true);
+        Assert.Equal(RefusalCodes.AnalysisDecisionRationaleRequired, bare.Refusal!.Code);
+        Assert.True(Route("compose", draft, Intent("misspelled", "it is not a name"), autonomous: true).Succeeded);
+
+        var envelope = Envelope(draft);
+        Assert.Equal(RefusalCodes.ApplyPendingCorrections, ApplyAuthorization.PendingCorrectionsRefusal(envelope)!.Code);
+        Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
+        Assert.Equal(DispositionCategories.Wire(DispositionCategory.Name), Standing()!.Category);
+    }
+
+    [Fact]
+    public void AnAutonomousCarryNeverEndsAPersonsRowWhateverTheAssistantRecorded()
+    {
+        var (proposal, _) = Setup();
+        Disposition(DispositionCategory.Loan, null, "person");
+        var assistant = new AnswerRecord(Word, "c1", null, AnswerDecisions.Misspelled, AnswerAuthors.Assistant, false, "{}");
+        var envelope = new Proposal(new Dictionary<string, string>(), CanonicalId.Mint(), null, [new OperationEnvelope(CanonicalId.Mint(),
+            AnswerOperations.RecordKind, target: CanonicalId.Mint(), after: assistant.ToPayload())]);
+
+        Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
+
+        Assert.Equal((DispositionCategories.Wire(DispositionCategory.Loan), "person"), (Standing()!.Category, Standing()!.RecordedBy));
+    }
+
+    [Fact]
+    public void AnAnswerOperationWhoseRecordWasRemovedBlocksApplyAndIsNamed()
+    {
+        var marker = JsonSerializer.SerializeToElement(new { answer = new { change = "gone", by = AnswerAuthors.Person, correction = false } });
+        var orphan = new OperationEnvelope(CanonicalId.Mint(), "analysis/wfiAnalysis/addAgentEvaluations", target: CanonicalId.Mint(), extensions: marker);
+        var envelope = new Proposal(new Dictionary<string, string>(), CanonicalId.Mint(), null, [orphan]);
+
+        Assert.Equal(RefusalCodes.ApplyOrphanedAnswerOperations, ApplyAuthorization.OrphanedAnswersRefusal(envelope)!.Code);
+        Assert.Null(ApplyAuthorization.OrphanedAnswersRefusal(Envelope(Setup().Draft)));
+    }
+
+    private Refusal? Preflight(string proposal, Proposal envelope)
+    {
+        Refusal? refusal = null;
+        Store(database => refusal = AnswerStoreWriter.Preflight(database, database.Project, proposal, envelope));
+        return refusal;
+    }
+
+    private void Store(Action<SIL.Motif.Host.Store.MotifDatabase> use)
+    {
+        var outcome = ProjectStoreCommand.Run<string>(_fixture.Project, Version, (database, _) =>
+        {
+            use(database);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+    }
+}

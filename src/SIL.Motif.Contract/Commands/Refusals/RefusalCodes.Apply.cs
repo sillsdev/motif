@@ -17,6 +17,10 @@ public static partial class RefusalCodes
     /// <summary>The save returned but the project file does not hold the change, so nothing was recorded as applied.</summary>
     public const string ApplyNotSaved = "apply.not-saved";
     public const string ApplyPendingChanges = "apply.pending-changes";
+    /// <summary>The assistant asked for a Correction of a person's decision and no person has recorded it.</summary>
+    public const string ApplyPendingCorrections = "apply.pending-corrections";
+    /// <summary>An operation of an Answer remains in the Proposal after its record was removed.</summary>
+    public const string ApplyOrphanedAnswerOperations = "apply.orphaned-answer-operations";
     /// <summary>The project has not declared an Autonomous Apply gate.</summary>
     public const string ApplyGateUndeclared = "apply.gate-undeclared";
     /// <summary>The newest Trial has no current green gate for Autonomous Apply.</summary>

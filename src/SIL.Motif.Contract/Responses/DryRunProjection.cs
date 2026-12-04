@@ -16,6 +16,13 @@ public sealed record DryRunProjection(
     string EffectDigest,
     string FootprintDigest)
 {
+    /// <summary>
+    /// The digest of the Proposal's Answers, canonically ordered. <c>intentDigest</c> covers the Proposal's grammar operations
+    /// only; Answers are excluded from it, so recording one never makes a Trial or Dry Run stale.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AnswersDigest { get; init; }
+
     public SIL.Motif.Contract.Baselines.BaselineToken? Baseline { get; init; }
 
     public bool EvidenceCurrent { get; init; }

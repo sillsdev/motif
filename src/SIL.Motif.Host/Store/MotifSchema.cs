@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 87;
+    public const int CurrentSchema = 88;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -152,7 +152,7 @@ public static class MotifSchema
             "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
             "Receipts", "Reports", "Jobs", "Baselines", "RetainedInvocations",
-            "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "RegressionLimitEdits", "ProposalRegressionWords", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
+            "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "RegressionLimitEdits", "ProposalRegressionWords", "CorpusWordOpinions", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
             "ReadOccurrences", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
             "ParsimonyFrozenViews", "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles",
@@ -707,6 +707,10 @@ public static class MotifSchema
         "ProposalRegressionWords" =>
         [C("ProposalId", "TEXT", true, 1), C("Word", "TEXT", true, 2), C("Action", "TEXT", true), C("Reason", "TEXT"),
             C("ListedBy", "TEXT", true), C("ListedUtc", "TEXT", true), C("AppliedUtc", "TEXT")],
+        "CorpusWordOpinions" =>
+        [C("FormKey", "TEXT", true, 1), C("Signature", "TEXT", true, 2), C("Agent", "TEXT", true, 3), C("ProposalId", "TEXT", true, 4),
+            C("Form", "TEXT", true), C("Source", "TEXT", true), C("Decision", "TEXT", true), C("Rationale", "TEXT"),
+            C("ReceiptId", "TEXT"), C("RecordedUtc", "TEXT", true), C("EndedUtc", "TEXT"), C("EndedKind", "TEXT")],
         "DefaultSelection" or "ParsimonySelection" => [C("Id", "INTEGER", false, 1), C("SelectionName", "TEXT", true)],
         "ParserRefusals" => [C("BaselineToken", "TEXT", false, 1), C("RefusalJson", "TEXT", true)],
         "GrammarChecks" =>
@@ -1349,6 +1353,23 @@ public static class MotifSchema
             AppliedUtc TEXT NULL,
             CHECK ((Action = 'measure') = (Reason IS NULL)),
             PRIMARY KEY (ProposalId, Word)
+        );
+
+        CREATE TABLE CorpusWordOpinions (
+            FormKey TEXT NOT NULL CHECK (length(FormKey) > 0),
+            Signature TEXT NOT NULL CHECK (length(Signature) > 0),
+            Agent TEXT NOT NULL CHECK (Agent IN ('person', 'Motif assistant')),
+            ProposalId TEXT NOT NULL,
+            Form TEXT NOT NULL,
+            Source TEXT NOT NULL CHECK (Source IN ('answer')),
+            Decision TEXT NOT NULL CHECK (Decision IN ('approve', 'disapprove')),
+            Rationale TEXT NULL,
+            ReceiptId TEXT NULL,
+            RecordedUtc TEXT NOT NULL,
+            EndedUtc TEXT NULL,
+            EndedKind TEXT NULL CHECK (EndedKind IN ('superseded', 'overturned')),
+            CHECK ((EndedUtc IS NULL) = (EndedKind IS NULL)),
+            PRIMARY KEY (FormKey, Signature, Agent, ProposalId)
         );
 
         CREATE TABLE DefaultSelection (

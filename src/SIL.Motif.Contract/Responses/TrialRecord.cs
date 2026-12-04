@@ -81,6 +81,13 @@ public sealed record TrialRecord(
     DateTimeOffset? CompletedUtc,
     TrialFreshness Freshness)
 {
+    /// <summary>
+    /// The digest of the Proposal's Answers, canonically ordered. <c>intentDigest</c> covers the Proposal's grammar operations
+    /// only; Answers are excluded from it, so recording one never makes a Trial or Dry Run stale.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AnswersDigest { get; init; }
+
     /// <summary>The population this Trial measured: its name, word count and source, as an Assess reports its own.</summary>
     public WordPopulation? Population { get; init; }
 

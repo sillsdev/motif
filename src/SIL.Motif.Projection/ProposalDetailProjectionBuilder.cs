@@ -51,6 +51,7 @@ public static class ProposalDetailProjectionBuilder
             CommentsChanged: PersonCommentIsNewer(manifest))
         {
             RecordImportRefused = RecordImportRefusedIn(envelope),
+            AnswersDigest = AnswerOperations.Records(envelope).Count > 0 ? AnswerOperations.Digest(envelope) : null,
         };
     }
 

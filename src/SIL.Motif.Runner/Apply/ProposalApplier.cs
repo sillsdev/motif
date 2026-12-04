@@ -207,12 +207,16 @@ public static class ProposalApplier
         {
             var processBefore = AffixProcessSnapshots.Read(cache);
             var operationIndex = 0;
+            var answerEffectIndexes = new HashSet<int>();
             using (var batch = DeferredWrites.Begin(cache))
             {
                 foreach (var operation in operationOrder)
                 {
                     var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage D apply");
+                    var before = effects.Count;
                     effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
+                    if (AnswerOperations.IsAnswer(operation))
+                        for (var at = before; at < effects.Count; at++) answerEffectIndexes.Add(at);
                     afterOperation?.Invoke(++operationIndex, operation);
                 }
                 batch.Complete();
@@ -226,12 +230,14 @@ public static class ProposalApplier
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
 
+            // The Dry Run leaves Answers out, so their effects are left out of the comparison with it.
+            var reviewedEffects = answerEffectIndexes.Count == 0 ? effects : effects.Where((_, at) => !answerEffectIndexes.Contains(at)).ToList();
             if (proposal.Operations.Any(operation => operation.Kind is AdhocReferenceOperationKinds.Edit or AdhocReferenceOperationKinds.Delete) &&
-                !string.Equals(ExpectedEffectSetDigest.Compute(effects), anchor.EffectDigest, StringComparison.Ordinal))
+                !string.Equals(ExpectedEffectSetDigest.Compute(reviewedEffects), anchor.EffectDigest, StringComparison.Ordinal))
             {
                 var difference = dryRunEffects is null
-                    ? $"the Dry Run's effects were not supplied to name it; Dry Run effect digest {anchor.EffectDigest}, Apply {ExpectedEffectSetDigest.Compute(effects)}"
-                    : ExpectedEffectSetDigest.DescribeFirstDifference(dryRunEffects, effects) ?? "the effect digests differ but no single effect does";
+                    ? $"the Dry Run's effects were not supplied to name it; Dry Run effect digest {anchor.EffectDigest}, Apply {ExpectedEffectSetDigest.Compute(reviewedEffects)}"
+                    : ExpectedEffectSetDigest.DescribeFirstDifference(dryRunEffects, reviewedEffects) ?? "the effect digests differ but no single effect does";
                 throw new PreconditionRefusal(PreconditionKind.EffectDrift,
                     "Apply's effects differ from the reviewed Dry Run (" + difference + "). " +
                     "The Proposal is stale; discard this cache, reload the saved project and review a fresh Dry Run.");

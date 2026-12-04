@@ -752,7 +752,7 @@ A reading change a Trial flags for a decision: a lost or changed human approval,
 _Avoid_: warning, flag, loud alert
 
 **Answer**:
-A recorded decision on an Alert: about one reading change, or a signature group of them, that a Trial found in the Affected Set. It is approve, disapprove or misspelled, with who made it (a person or the Motif assistant) and, where required, a rationale. It is an operation in the Proposal. At Apply it becomes a FieldWorks evaluation or spelling status, or, for a word FieldWorks does not hold, a record in the Motif store. A change with no Answer is undecided.
+A recorded decision on an Alert: about one reading change, or a signature group of them, that a Trial found in the Affected Set. It is approve, disapprove or misspelled, with who made it (a person or the Motif assistant) and, where required, a rationale. It is an operation in the Proposal, but not part of its `intentDigest`, which covers the Proposal's grammar operations; Answers are excluded and pinned apart by `answersDigest`, so recording one never makes a Trial stale. At Apply it becomes a FieldWorks evaluation or spelling status, or, for a word FieldWorks does not hold, a record in the Motif store. A change with no Answer is undecided.
 _Avoid_: verdict, waiver, manifest row, expectation, disposition (a word type's final state in a Corpus, a different thing)
 
 **Correction**:

@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands.Answers;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Retirement;
 using SIL.Motif.Contract.Canonicalization;
@@ -135,9 +136,27 @@ public static partial class ProposalCommands
     /// whose <see cref="ComposedOperationsResponse.CreatedObjects"/> entry names the new analysis for a later decision.
     /// </remarks>
     public static CommandOutcome<ComposedOperationsResponse> ComposeEditAnalysisDecision(
-        ComposeEditAnalysisDecisionRequest request) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-edit-analysis-decision"]);
+        ComposeEditAnalysisDecisionRequest request)
+    {
+        IReadOnlyList<AnswerIntent> answers;
+        try
+        {
+            if (request.ChangesTsv is { } tsv) answers = AnswerTsv.Parse(tsv);
+            else
+            {
+                using var document = JsonDocument.Parse(request.IntentJson);
+                if (!AnswerIntentParser.IsAnswer(document.RootElement))
+                    return ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
+                        DraftComposers["compose-edit-analysis-decision"]);
+                answers = [AnswerIntentParser.Parse(document.RootElement)];
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or SIL.Motif.Contract.Parsing.ContractParseException)
+        {
+            return CommandOutcome<ComposedOperationsResponse>.Refused(DraftInvalid(ex.Message, ("draftName", request.DraftName)));
+        }
+        return ComposeAnswers(request.FwDataPath, request.ProductVersion, request.DraftName, answers, request.Autonomous);
+    }
 
     public static CommandOutcome<ComposedOperationsResponse> ComposeOrderAllomorphs(ComposeOrderAllomorphsRequest request) =>
         ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,

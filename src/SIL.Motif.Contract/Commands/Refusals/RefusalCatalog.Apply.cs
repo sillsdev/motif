@@ -18,6 +18,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ApplyMessageRequired, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ApplyNoteUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.ApplyPendingChanges, FailureReason.Refused),
+        Spec(RefusalCodes.ApplyPendingCorrections, FailureReason.Refused),
+        Spec(RefusalCodes.ApplyOrphanedAnswerOperations, FailureReason.Refused),
         Spec(RefusalCodes.ApplyGateUndeclared, FailureReason.Refused),
         Spec(RefusalCodes.ApplyTrialGate, FailureReason.Refused),
         Spec(RefusalCodes.ApplyNotReady, FailureReason.Refused),

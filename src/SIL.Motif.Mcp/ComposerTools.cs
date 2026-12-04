@@ -79,7 +79,7 @@ internal static class ComposerTools
                 ? ToolOutcome.Refused(needsProposal)
                 : ToolOutcome.From(
                 ProposalCommands.ComposeIntent(new ComposeIntentRequest(context.ProjectPath, context.ProductVersion,
-                    args.Required(DraftArgument), verb, args.IntentJson([.. names]))),
+                    args.Required(DraftArgument), verb, args.IntentJson([.. names]), null, Autonomous: true)),
                 result => "Use createdObjects[].id values in later composer calls; Dry Run and Trial the Draft, then Finalize.")))
         { ComposerVerb = verb };
     }

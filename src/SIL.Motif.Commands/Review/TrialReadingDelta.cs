@@ -105,6 +105,24 @@ public static class TrialReadingDelta
         return null;
     }
 
+    /// <summary>
+    /// The reading changes of the Proposal's newest completed Trial, or null when it has none stored or its evidence cannot be read.
+    /// </summary>
+    internal static IReadOnlyList<ReadingDeltaForm>? NewestTrialForms(MotifDatabase database,
+        SIL.Motif.Contract.Projects.ProjectLocator project, string proposalId)
+    {
+        try
+        {
+            var receipt = Locate(database, project, new ReadTrialDeltaRequest(project.FullFwDataPath, ProposalId: proposalId));
+            return receipt is null ? null : Measure(database, receipt, new ManifestOptions(AliasCreated: false)).Forms;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or
+            UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>One Trial's measured forms with what a read needs beside them, open while the store is.</summary>
     internal sealed record TrialMeasure(TrialExportReceipt Receipt, Measured Measured, IReadOnlyDictionary<string, string>? Aliases,
         IReadingCauseSource? Causes, Lazy<AlertRead> Alerts);
@@ -134,7 +152,7 @@ public static class TrialReadingDelta
                 var (aliases, aliasRefusal) = Aliases(database, receipt, request, options);
                 if (aliasRefusal is not null) return CommandOutcome<T>.Refused(aliasRefusal.Refusal!);
                 var causes = needCauses ? BaselineCauseSource.Open(database, new JobRepository(database).Get(receipt.JobId)?.ProjectKey ?? "") : null;
-                try { return use(new TrialMeasure(receipt, measured, aliases, causes, new Lazy<AlertRead>(() => TrialAlertReader.Read(database, project, measured)))); }
+                try { return use(new TrialMeasure(receipt, measured, aliases, causes, new Lazy<AlertRead>(() => TrialAlertReader.Read(database, project, measured, receipt.JobId)))); }
                 finally { (causes as IDisposable)?.Dispose(); }
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or

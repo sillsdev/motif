@@ -187,6 +187,8 @@ internal static class StoreUpgradeSteps
             Authored: ["ProposalRegressionWords"], Derived: [], Changes: []),
         new(87, "A Proposal records who created it; the column is new and an older row reads as no creator recorded.",
             Authored: [], Derived: [], Changes: []),
+        new(88, "Answers about words the FieldWorks project does not hold are authored and are carried; the table is new and an older store holds none.",
+            Authored: ["CorpusWordOpinions"], Derived: [], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

@@ -26,8 +26,10 @@ internal static class ReadingAlertTable
     /// <param name="misspelled">Whether the Motif store marks a word, by its text in NFD, as a misspelling or a non-word.</param>
     /// <param name="slop">The doubled share at or under which newly doubled words raise no Alert.</param>
     /// <param name="answerTargets">The change ids and group ids Answers name; null when there are none to check.</param>
+    /// <param name="answeredWords">The words, in NFD, that an Answer in the open Proposal already speaks for; null when none.</param>
     internal static Result Evaluate(IReadOnlyList<ReadingDeltaForm> forms, long parsedBefore, Func<string, WordOpinions> opinions,
-        Func<string, bool> misspelled, double slop = DefaultSlop, IReadOnlyCollection<string>? answerTargets = null)
+        Func<string, bool> misspelled, double slop = DefaultSlop, IReadOnlyCollection<string>? answerTargets = null,
+        IReadOnlySet<string>? answeredWords = null)
     {
         ArgumentNullException.ThrowIfNull(forms);
         ArgumentNullException.ThrowIfNull(opinions);
@@ -47,7 +49,10 @@ internal static class ReadingAlertTable
             if (changes.Length == 0) continue;
             var word = opinions(nfd);
             var gone = misspelled(nfd) || word.SpellingIncorrect;
-            if (form.Classes.Contains(ReadingDeltaClasses.Doubled)) doubledWords.Add(form.Word);
+            var answered = gone || answeredWords?.Contains(nfd) == true || !word.HumanApproved.IsDefaultOrEmpty || !word.HumanDisapproved.IsDefaultOrEmpty ||
+                !word.AssistantApproved.IsDefaultOrEmpty || !word.AssistantDisapproved.IsDefaultOrEmpty;
+            // A word that already has an Answer is not slop: someone has looked at it.
+            if (!answered && form.Classes.Contains(ReadingDeltaClasses.Doubled)) doubledWords.Add(form.Word);
             var mechanisms = Mechanisms(form);
             foreach (var change in changes)
                 if (Kind(form, change, word, gone) is { } kind)
@@ -109,6 +114,7 @@ internal static class ReadingAlertTable
             if (approved.Any(item => Lost(item, change, form))) return ReadingAlertKinds.ApprovedLost;
             if (word.AssistantApproved.Any(item => Lost(item, change, form))) return ReadingAlertKinds.AssistantApprovedChanged;
             if (!approved.IsDefaultOrEmpty) return ReadingAlertKinds.ApprovedChanged;
+            // A sense-only change is a lexicon edit, not a parser change, so it raises no Alert.
             if (change.Side == ReadingChangeIds.Sense || form.Classes.Contains(ReadingDeltaClasses.Rejected)) return null;
             return form.Classes.Contains(ReadingDeltaClasses.Lost) ? ReadingAlertKinds.Lost : ReadingAlertKinds.Changed;
         }

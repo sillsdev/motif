@@ -19,6 +19,8 @@ namespace SIL.Motif.Contract.Canonicalization;
 /// <see cref="IntentDigest"/>'s job via the JCS reference implementation.
 /// </summary>
 /// <remarks>
+/// The operations of an Answer (see <see cref="AnswerOperations"/>) are never written, so the digest covers the
+/// Proposal's grammar operations only.
 /// Excluded fields are simply never written: <c>proposalId</c>, <c>rationale</c>,
 /// <c>confidence</c>, <c>provenance</c>, and every <c>extensions</c> object. An absent optional
 /// field is omitted entirely rather than written as JSON <c>null</c>, consistent with "omission
@@ -35,7 +37,7 @@ public static class IntentProjectionWriter
             writer.WriteStartObject();
 
             writer.WriteStartObject("contractVersions");
-            foreach (var entry in proposal.ContractVersions)
+            foreach (var entry in AnswerOperations.VersionsWithoutAnswers(proposal))
                 writer.WriteString(entry.Key, entry.Value);
             writer.WriteEndObject();
 
@@ -48,7 +50,7 @@ public static class IntentProjectionWriter
             }
 
             writer.WriteStartArray("operations");
-            foreach (var operation in proposal.Operations)
+            foreach (var operation in proposal.Operations.Where(operation => !AnswerOperations.IsAnswer(operation)))
                 WriteOperation(writer, operation);
             writer.WriteEndArray();
 

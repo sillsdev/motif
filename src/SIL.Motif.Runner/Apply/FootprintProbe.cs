@@ -32,6 +32,8 @@ public static class FootprintProbe
 {
     public static string ComputeCurrentFootprintDigest(LcmCache cache, Proposal proposal)
     {
+        // An Answer's writes are checked by Apply's own preflight, not by the Dry Run anchor.
+        proposal = AnswerOperations.WithoutAnswers(proposal);
         var entries = new List<ExpectedEffect>();
         var mintedTargets = FootprintPlan.TargetsMintedWithinProposal(proposal);
         var movedByEarlierOperation = OperationsOnObjectsMovedByEarlierMerges(cache, proposal);

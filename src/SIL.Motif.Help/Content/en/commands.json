@@ -1042,7 +1042,7 @@
   },
   "compose-edit-analysis-decision": {
     "title": "Decide an analysis",
-    "description": "Stages one human decision about an existing analysis or wordform in a Draft: approve, disapprove, return to unknown, mark the spelling incorrect with its intended form, clear that mark, or store a parser reading as an unknown analysis. It names the exact canonical identity. A person Applies it; an Autonomous run may Apply it behind the green Trial gate.",
+    "description": "Stages one human decision about an existing analysis or wordform in a Draft: approve, disapprove, return to unknown, mark the spelling incorrect with its intended form, clear that mark, or store a parser reading as an unknown analysis. It also records an Answer about a Trial change or signature group, by a person or the Motif assistant. A person Applies it; an Autonomous run may Apply it behind the green Trial gate.",
     "source": "Authored from the typed command contract.",
     "goals": [
       "Approve an analysis of a word",

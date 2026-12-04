@@ -70,7 +70,8 @@ public static class ProposalDryRunner
         if (scratch is null) throw new ArgumentNullException(nameof(scratch));
         if (plan is null) throw new ArgumentNullException(nameof(plan));
 
-        var proposal = plan.Requested;
+        // A Dry Run measures the grammar operations; an Answer is checked when Apply runs.
+        var proposal = AnswerOperations.WithoutAnswers(plan.Requested);
         ProposalOperationSlotValidator.Validate(proposal);
         var operationOrder = OperationExecutionOrder.Sort(proposal.Operations);
 

@@ -257,7 +257,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "compose-author-text", "compose-author-text",
             new[] { "compose-author-text --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-edit-analysis-decision", "compose-edit-analysis-decision",
-            new[] { "compose-edit-analysis-decision --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
+            new[] { "compose-edit-analysis-decision --draft <name> --project <fwdata> (--intent '<closed intent JSON>' | --changes-tsv <file>) [--json]" }),
         new CliVerbDescriptor("Commands", "order-allomorphs", "order-allomorphs",
             new[] { "order-allomorphs --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-batch", "compose-batch",
