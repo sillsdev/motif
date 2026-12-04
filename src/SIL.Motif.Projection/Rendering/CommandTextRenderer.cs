@@ -127,6 +127,12 @@ public static class CommandTextRenderer
                     sb.AppendLine($"      after:     {op.AfterJson}");
                 if (op.Citation is not null)
                     sb.AppendLine($"      cites:     {op.Citation}");
+                foreach (var entry in op.Entries ?? [])
+                    sb.AppendLine(entry.Missing
+                        ? $"      entry:     {entry.Id}  (not in the saved project)"
+                        : $"      entry:     {entry.Id}  {entry.Headword ?? "(no headword)"}  {entry.MorphType ?? "(no morph type)"}");
+                if (op.EntriesUnavailable is not null)
+                    sb.AppendLine($"      entriesUnavailable: {op.EntriesUnavailable}");
                 foreach (var current in op.Current ?? [])
                     sb.AppendLine($"      current:   {current.Field} {JsonSerializer.Serialize(current.Value)}");
         }

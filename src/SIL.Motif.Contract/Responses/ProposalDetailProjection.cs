@@ -45,6 +45,17 @@ public sealed record ProposalOperationView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CurrentFieldValue>? Current { get; init; }
 
+    /// <summary>
+    /// The entries the operation references, each with its headword and morph type as the saved project holds them now: the merged
+    /// entry and the survivor of a merge. Null when the operation references no entry or the project could not be read.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<EntryLabel>? Entries { get; init; }
+
+    /// <summary>Why <see cref="Entries"/> could not be read for a merge operation, such as an unreadable saved project; null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EntriesUnavailable { get; init; }
+
     /// <summary>Projects the operation's authored intent into the shared response.</summary>
     public static ProposalOperationView From(OperationEnvelope operation) =>
         new(operation.OperationId.Value, operation.Kind, operation.Target?.Value, operation.EntityId?.Value,
@@ -56,6 +67,14 @@ public sealed record ProposalOperationView(
             StorageIdOverride = operation.StorageIdOverride?.Value,
         };
 }
+
+/// <summary>An entry an operation references, named so a reader can check it without a second query.</summary>
+/// <param name="Id">The entry's canonical id.</param>
+/// <param name="Headword">The entry's headword, or null when it has none.</param>
+/// <param name="MorphType">The morph type of the entry's lexeme form, or null when it has none.</param>
+/// <param name="Missing">True when the saved project holds no entry with this id (headword and morph type are then null); omitted otherwise.</param>
+public sealed record EntryLabel(string Id, string? Headword, string? MorphType,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Missing = false);
 
 /// <summary>One field an operation changes and the value the project holds for it now.</summary>
 /// <param name="Target">The portable identity of the entity that holds the field.</param>

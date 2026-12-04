@@ -36,6 +36,18 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void AnIdListKeepsTheNamedEntriesWithTheirMorphType()
+    {
+        var all = Read("entries")["rows"]!.AsArray().Select(row => row!.AsObject()).ToArray();
+        Assert.True(all.Length >= 2);
+        var ids = all.Take(2).Select(row => row["id"]!.GetValue<string>()).ToArray();
+        var rows = Read("entries", where: $"id in {string.Join(", ", ids)}")["rows"]!.AsArray();
+        Assert.Equal(ids.Order(), rows.Select(row => row!["id"]!.GetValue<string>()).Order());
+        Assert.All(rows, row => Assert.True(row!.AsObject().ContainsKey("morphType")));
+        Assert.Equal(2, rows.Count);
+    }
+
+    [Fact]
     public void EntriesWithSensesFormsAndMsasEmbedTheirRowsWithoutTheEntry()
     {
         var answer = Read("entries", where: "headword is " + SeededProject.FirstForm, select: "id,+senses,+forms,+msas,+guid");

@@ -320,6 +320,8 @@ public static class QueryExprText
             SkipSpace();
             if (QueryOps.TakesList(op))
             {
+                if (_at < text.Length && text[_at] is '(' or '[')
+                    throw Error("A list is comma-separated values with no brackets or parentheses: write id in a,b,c.");
                 var items = new List<string> { ReadOne(forList: true) };
                 while (true)
                 {

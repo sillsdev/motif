@@ -18,7 +18,7 @@ internal static class SubjectQueryTool
     /// <summary>The <c>where</c> argument: an expression for a subject, or the selector list of the older sources.</summary>
     internal static JsonObject WhereSchema(JsonObject selectors) => new()
     {
-        ["description"] = "A where expression over the subject's columns (" + ReadSubjects.NameList() + "), such as \"morph-type is suffix and class has Class1\"; for forms, wordforms, a list of ANDed selectors.",
+        ["description"] = "A where expression over the subject's columns (" + ReadSubjects.NameList() + "), such as \"morph-type is suffix and class has Class1\"; an id list is \"id in <id>,<id>\"; for forms, wordforms, a list of ANDed selectors.",
         ["oneOf"] = new JsonArray(new JsonObject { ["type"] = "string" }, selectors),
     };
 
