@@ -121,7 +121,7 @@ public static class ReadSubjects
         Text("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed; absent when the form is not in the parse index; failed when the parse ran but gave no answer for the word."),
         Count("readings", "How many readings the grammar at --at gives the word."),
         Text("signatures", "The readings' PanGloss signatures, sorted and joined by ' | '; given with --vs."),
-        Text("change", "With --vs: gained, lost, more-readings, fewer-readings, readings-changed, features-changed, same or unknown."),
+        Text("change.kind", "With --vs: the one kind of change from --vs to --at, one of " + string.Join(", ", SIL.Motif.Contract.Query.Corpus.BaselineSet.Kinds) + "; precedence and meanings in query-corpus-forms help."),
         Text("vs.parse.state", "The parse state at --vs."),
         Count("vs.readings", "The reading count at --vs."),
         Text("vs.signatures", "The signatures at --vs."),

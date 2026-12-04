@@ -7,38 +7,51 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="ParseState">The word's parse state under the baseline grammar.</param>
 /// <param name="Readings">How many readings the baseline grammar gave it.</param>
 /// <param name="Signature">The word's reading signatures under the <c>--vs</c> grammar, sorted and joined by <c> | </c>.</param>
-/// <param name="Change">One of <see cref="BaselineSet"/>'s kinds, computed from the <c>--vs</c> parse to the <c>--at</c> parse.</param>
-public sealed record BaselineCell(string ParseState, int Readings, string Signature, string Change);
+/// <param name="ChangeKind">One of <see cref="BaselineSet.Kinds"/>, computed from the <c>--vs</c> parse to the <c>--at</c> parse.</param>
+public sealed record BaselineCell(string ParseState, int Readings, string Signature, string ChangeKind);
 
 /// <summary>
 /// The comparison of <c>--vs</c> with <c>--at</c>, word by word. The columns <c>vs.parse.state</c>, <c>vs.readings</c> and <c>vs.signature</c> are the
-/// <c>--vs</c> side's values (the plain <c>parse.state</c>, <c>readings</c> and <c>signature</c> are the <c>--at</c> side's), and <c>change</c> is one of <see cref="Kinds"/>.
+/// <c>--vs</c> side's values (the plain <c>parse.state</c>, <c>readings</c> and <c>signature</c> are the <c>--at</c> side's), and <c>change.kind</c> is one of <see cref="Kinds"/>.
 /// A word either parse could not finish (capped, timed out, no answer) is <c>unknown</c>, never gained or lost.
 /// </summary>
+/// <remarks>
+/// A reading's morphology is its ordered morphs by form, MSA and inflection type, the parts a Trial's <c>SameMorphology</c> compares; its identity is the
+/// Trial's signature digest, which also holds the MSA's feature values. A word's readings are compared as multisets of morphology. Exactly one kind applies,
+/// the first of: <c>unknown</c>, <c>gained</c>, <c>lost</c>, then by the change in the reading count (<c>doubled</c>, <c>more-readings</c>,
+/// <c>fewer-readings</c>), then, with the count equal, <c>same</c>, <c>features-changed</c>, <c>msa-retarget</c> and <c>readings-changed</c>.
+/// </remarks>
 public static class BaselineSet
 {
-    /// <summary>The word has no reading in the baseline and at least one now.</summary>
+    /// <summary>The name of the column that holds a word's kind of change.</summary>
+    public const string ChangeKindColumn = "change.kind";
+
+    /// <summary>The word has no reading in the baseline and at least one now. A Trial's <c>gained</c> class.</summary>
     public const string Gained = "gained";
-    /// <summary>The word had a reading in the baseline and has none now.</summary>
+    /// <summary>The word had a reading in the baseline and has none now. A Trial's <c>lost</c> class.</summary>
     public const string Lost = "lost";
-    /// <summary>Both parse, and the target gives more readings.</summary>
+    /// <summary>The word parsed before, keeps every reading it had (by morphology) and has more now: a new second reading. A Trial's <c>doubled</c> class.</summary>
+    public const string Doubled = "doubled";
+    /// <summary>Both parse and there are more readings now, but a reading the word had is gone.</summary>
     public const string MoreReadings = "more-readings";
     /// <summary>Both parse, and the target gives fewer readings.</summary>
     public const string FewerReadings = "fewer-readings";
-    /// <summary>Both parse with the same number of readings, but the analyses differ.</summary>
+    /// <summary>Both parse with the same number of readings, but a reading's morphs differ in form or inflection type, so the readings are not the same ones.</summary>
     public const string ReadingsChanged = "readings-changed";
-    /// <summary>Both parse with the same readings by morph and analysis, but a reading's identity differs: the MSA's feature values (or the senses or derivation it carries) changed.</summary>
-    public const string FeaturesChanged = "features-changed";
+    /// <summary>Both parse with the same number of readings, the same forms and inflection types, and a reading's MSA differs. A Trial's <c>msa-retarget</c> mechanism.</summary>
+    public const string MsaRetarget = SIL.Motif.Contract.Review.ReadingMechanisms.MsaRetarget;
+    /// <summary>Both parse with the same readings by morphology, but a reading's identity differs: the MSA's feature values (or the senses or derivation it carries) changed. A Trial's <c>features-changed</c> alert.</summary>
+    public const string FeaturesChanged = SIL.Motif.Contract.Review.ReadingMechanisms.FeaturesChanged;
     /// <summary>Neither the readings nor their analyses differ.</summary>
     public const string Same = "same";
     /// <summary>A parse stopped at the work limit or the timeout, or got no answer, so the change cannot be known.</summary>
     public const string Unknown = "unknown";
 
-    /// <summary>Every kind of change.</summary>
-    public static IReadOnlyList<string> Kinds { get; } = [Gained, Lost, MoreReadings, FewerReadings, ReadingsChanged, FeaturesChanged, Same, Unknown];
+    /// <summary>Every kind of change, in the order the help lists them.</summary>
+    public static IReadOnlyList<string> Kinds { get; } = [Gained, Lost, Doubled, MoreReadings, FewerReadings, MsaRetarget, FeaturesChanged, ReadingsChanged, Same, Unknown];
 
-    /// <summary>The columns: <c>vs.parse.state</c>, <c>vs.readings</c>, <c>vs.signature</c> and <c>change</c>.</summary>
-    public static IReadOnlyList<string> Columns { get; } = ["vs.parse.state", "vs.readings", "vs.signature", "change"];
+    /// <summary>The columns: <c>vs.parse.state</c>, <c>vs.readings</c>, <c>vs.signature</c> and <c>change.kind</c>.</summary>
+    public static IReadOnlyList<string> Columns { get; } = ["vs.parse.state", "vs.readings", "vs.signature", ChangeKindColumn];
 
     /// <summary>Whether a column name is a comparison column.</summary>
     public static bool IsColumn(string column) => Columns.Contains(column);
@@ -61,16 +74,30 @@ public static class BaselineSet
         var has = now.Readings.Count;
         if (had == 0 && has > 0) return Gained;
         if (had > 0 && has == 0) return Lost;
-        if (has > had) return MoreReadings;
+        if (has > had) return KeepsAll(before, now) ? Doubled : MoreReadings;
         if (has < had) return FewerReadings;
-        if (!Shapes(before).SequenceEqual(Shapes(now), StringComparer.Ordinal)) return ReadingsChanged;
+        if (!Morphologies(before).SequenceEqual(Morphologies(now), StringComparer.Ordinal))
+            return Forms(before).SequenceEqual(Forms(now), StringComparer.Ordinal) ? MsaRetarget : ReadingsChanged;
         return Identities(before).SequenceEqual(Identities(now), StringComparer.Ordinal) ? Same : FeaturesChanged;
     }
 
-    // A reading's shape is its PanGloss signature, else its morphs form and analysis ids; the set is order-free.
-    private static IEnumerable<string> Shapes(WordReadings word) => word.Readings
-        .Select(reading => reading.Signature ?? string.Join("+", reading.Morphs.Select(morph => morph.Form + "/" + morph.Msa)))
-        .Order(StringComparer.Ordinal);
+    // Every reading the word had is still there by morphology, with copies counted.
+    private static bool KeepsAll(WordReadings before, WordReadings now)
+    {
+        var left = Morphologies(now).ToList();
+        foreach (var kept in Morphologies(before))
+            if (!left.Remove(kept)) return false;
+        return true;
+    }
+
+    // A reading's morphology is its morphs' forms, MSAs and inflection types, as SameMorphology compares them.
+    private static string Morphology(WordReading reading, bool withMsa) => reading.Morphs.Count == 0
+        ? reading.Signature ?? ""
+        : string.Join("+", reading.Morphs.Select(morph => morph.Form + (withMsa ? "/" + morph.Msa : "") + "/" + morph.InflType));
+
+    private static IEnumerable<string> Morphologies(WordReadings word) => word.Readings.Select(reading => Morphology(reading, true)).Order(StringComparer.Ordinal);
+
+    private static IEnumerable<string> Forms(WordReadings word) => word.Readings.Select(reading => Morphology(reading, false)).Order(StringComparer.Ordinal);
 
     // The identity is the Trial's reading signature digest; a reading without one has the empty identity.
     private static IEnumerable<string> Identities(WordReadings word) => word.Readings.Select(reading => reading.Identity ?? "").Order(StringComparer.Ordinal);
@@ -97,7 +124,7 @@ public static class BaselineSet
         "vs.parse.state" => [cell.ParseState],
         "vs.signature" => [cell.Signature],
         "vs.readings" => [cell.Readings.ToString(CultureInfo.InvariantCulture)],
-        _ => [cell.Change],
+        _ => [cell.ChangeKind],
     };
 }
 

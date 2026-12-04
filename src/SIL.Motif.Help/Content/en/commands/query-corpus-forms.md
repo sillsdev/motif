@@ -187,23 +187,25 @@ motif query --corpus a.weights.json,b.weights.json forms where 'form ~ "(.*)рЎПр
 
 `--vs <state>` (`baseline`, a Proposal id, `trial:<jobId>` or `file:<path>`) parses the corpus with a second grammar (the baseline) and compares it, word by word, with `--at` (the target). It needs `--at`, and naming the same file for both is refused as `query.baseline-same-grammar`. Each grammar has its own cached parse index, keyed by the grammar, so a baseline is parsed once however many variants are compared with it. To compare several variants with one baseline, run the query once per variant with a different `--at` and the same `--vs`: one table per variant, and every run after the first reads the baseline from its cache.
 
-`--at` is the after side and `--vs` the before side; `change` is computed from `--vs` to `--at`, so `--at <proposalId> --vs baseline` says what the Proposal gained and lost. An unprefixed column (`parse.state`, `readings`, `signature`) reads the `--at` side and a `vs.` column (`vs.parse.state`, `vs.readings`, `vs.signature`) reads the `--vs` side; `signature` is a word's sorted reading signatures. The columns are those and `change`:
+`--at` is the after side and `--vs` the before side; `change.kind` is computed from `--vs` to `--at`, so `--at <proposalId> --vs baseline` says what the Proposal gained and lost. An unprefixed column (`parse.state`, `readings`, `signature`) reads the `--at` side and a `vs.` column (`vs.parse.state`, `vs.readings`, `vs.signature`) reads the `--vs` side; `signature` is a word's sorted reading signatures. The columns are those and `change.kind`.
 
-- `gained`: no reading in the baseline, at least one now.
-- `lost`: at least one reading in the baseline, none now.
-- `more-readings` and `fewer-readings`: both parse, with more or fewer readings now.
-- `readings-changed`: both parse with the same number of readings, but the analyses differ (by PanGloss's signature of each reading, else by its morphs' form and analysis ids, in any order).
-- `features-changed`: the same readings by morph and analysis ids, but a reading's identity differs: an MSA's inflection-feature values (or the senses or derivation it carries) changed. A reading's identity is the same signature a Trial compares, read from each grammar's project; the `signature` columns then end each reading with `#` and the start of that identity.
-- `same`: nothing differs.
-- `unknown`: a word that either grammar's parse stopped at the work limit, stopped at the word timeout or got no answer for. It is never `gained` or `lost`, and it makes the header say `Readings: INCOMPLETE` and `readingsInfo.complete` false, with the number of such words in the note. `baselineInfo` is the baseline parse's own report.
+`change.kind` is one closed set, and each word has exactly one kind, the first that applies in this order. A reading's morphology is its morphs in order by form, MSA and inflection type, the parts a Trial's `SameMorphology` compares; its identity is the signature digest a Trial compares, which also holds the MSA's feature values. A word's readings are compared as a multiset by morphology.
 
-The columns work in `where` (`change = lost`, `change = more-readings`), in `--group-by` (`--group-by change --sum tokens`, or `change,vs.parse.state`) and in the JSON rows: `signature` is the `--at` side's sorted reading signatures beside `parseState` and `readings`, and `vs:{parseState, readings, signature, change}` is the `--vs` side with the change; the columns without `--vs` are refused as `query.corpus-invalid`. A comparison may omit the `where`: `--group-by change --sum tokens` alone counts every word. The predicates `morph`, `seq`, `realizes` and `only-via` read the `--at` side; written `vs.morph(...)`, `vs.seq(...)`, `vs.realizes(...)` and `vs.only-via(...)` they read the `--vs` side, and a `vs.` term without `--vs` is refused as `query.corpus-invalid`.
+1. `unknown`: a word that either grammar's parse stopped at the work limit, stopped at the word timeout or got no answer for. It is never `gained` or `lost`, and it makes the header say `Readings: INCOMPLETE` and `readingsInfo.complete` false, with the number of such words in the note. `baselineInfo` is the baseline parse's own report.
+2. `gained`: no reading in the baseline, at least one now (a Trial's `gained`).
+3. `lost`: at least one reading in the baseline, none now (a Trial's `lost`).
+4. `doubled`: more readings now, and every reading the word had is still there by morphology: a new second reading (a Trial's `doubled`).
+5. `more-readings`: more readings now, but a reading the word had is gone.
+6. `fewer-readings`: fewer readings now.
+7. With the same number of readings, the first of: `same` (the same readings by morphology and identity); `features-changed` (the same readings by morphology, but a reading's identity differs: an MSA's inflection-feature values, or the senses or derivation it carries, changed, as a Trial's alert of that name; the `signature` columns then end each reading with `#` and the start of that identity); `msa-retarget` (the same forms and inflection types, a different MSA on some morph, as a Trial's mechanism of that name); `readings-changed` (a reading's form or inflection type differs, so the readings are not the same ones: a swap).
+
+The column works in `where` (`change.kind = doubled`), in `--group-by` (`--group-by change.kind --sum tokens`, or `change.kind,vs.parse.state`) and in the JSON rows: `signature` is the `--at` side's sorted reading signatures beside `parseState` and `readings`, and `vs:{parseState, readings, signature, changeKind}` is the `--vs` side with the change; the columns without `--vs` are refused as `query.corpus-invalid`. A comparison may omit the `where`: `--group-by change.kind --sum tokens` alone counts every word, and `--where 'change.kind = doubled'` lists the new second readings with no script. The predicates `morph`, `seq`, `realizes` and `only-via` read the `--at` side; written `vs.morph(...)`, `vs.seq(...)`, `vs.realizes(...)` and `vs.only-via(...)` they read the `--vs` side, and a `vs.` term without `--vs` is refused as `query.corpus-invalid`.
 
 ```powershell
 # what the variant gained and lost against the original, in types and tokens
-motif query --corpus swh.weights.json forms --at file:variant-b/swh.fwdata --vs file:base/swh.fwdata --group-by change --sum tokens
+motif query --corpus swh.weights.json forms --at file:variant-b/swh.fwdata --vs file:base/swh.fwdata --group-by change.kind --sum tokens
 # the words it lost, most frequent first
-motif query --corpus swh.weights.json forms where 'change = lost' --at file:variant-b/swh.fwdata --vs file:base/swh.fwdata --limit 50
+motif query --corpus swh.weights.json forms where 'change.kind = lost' --at file:variant-b/swh.fwdata --vs file:base/swh.fwdata --limit 50
 ```
 
 The MCP tool `motif_query_corpus_forms` takes each flag as an argument in snake_case and returns the `--json` document. `query_json` is the document itself, as an object or text, where the flag names a file; `twin` is a list. `write_words` and `out` write the file they name, as the flags do.

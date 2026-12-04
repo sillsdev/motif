@@ -279,7 +279,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
                 var kaonan = outcome.Value.Rows.Single(row => row.Form == "kaonan");
                 Assert.Equal((ReadingStates.Parsed, 1), (kaonan.ParseState, kaonan.Readings));
                 Assert.NotEmpty(kaonan.Signature!);
-                Assert.Equal((ReadingStates.Capped, "unknown"), (kaonan.Vs!.ParseState, kaonan.Vs.Change));
+                Assert.Equal((ReadingStates.Capped, "unknown"), (kaonan.Vs!.ParseState, kaonan.Vs.ChangeKind));
             }
         }
         finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }

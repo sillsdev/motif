@@ -153,7 +153,7 @@ public static class WordsAnswer
         }
         if (row["vs"] is JsonObject vs)
         {
-            mapped["change"] = vs["change"]?.DeepClone();
+            mapped["changeKind"] = vs["changeKind"]?.DeepClone();
             mapped["vs"] = new JsonObject { ["parseState"] = vs["parseState"]?.DeepClone(), ["readings"] = vs["readings"]?.DeepClone(), ["signatures"] = vs["signature"]?.DeepClone() };
         }
         return mapped;
@@ -234,8 +234,8 @@ public static class WordsAnswer
             var descending = sort.EndsWith(":desc", StringComparison.Ordinal);
             var column = sort.Replace(":desc", "", StringComparison.Ordinal).Replace(":asc", "", StringComparison.Ordinal);
             var sortable = grouped ? new[] { "count", "types", "tokens" }.Concat(group.Select(SubjectNaming.CamelCase)).ToArray()
-                : new[] { "form", "tokens", "parseState", "readings", "change", "outcome" };
-            var names = grouped ? sortable : sortable.Select(name => name == "parseState" ? "parse.state" : name).ToArray();
+                : new[] { "form", "tokens", "parseState", "readings", "changeKind", "outcome" };
+            var names = grouped ? sortable : sortable.Select(name => name switch { "parseState" => "parse.state", "changeKind" => "change.kind", _ => name }).ToArray();
             var at = Array.IndexOf(names, column);
             if (at < 0) return Refuse($"--sort reads: {string.Join(", ", names)}; add :desc to reverse.", "sort", names, subject.Example + " --sort tokens:desc");
             var property = sortable[at];

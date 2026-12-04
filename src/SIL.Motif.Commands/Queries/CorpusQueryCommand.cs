@@ -397,7 +397,7 @@ public static class CorpusQueryCommand
                     var beforeReadings = new ParsedReadings(before.Index, null, baselineIdentity);
                     baselineReport = beforeReadings.Report(words, false);
                     baseline = BaselineCells.Bind(words, beforeReadings, readings);
-                    readingsReport = WithBaseline(readingsReport, baselineReport, words.Count(word => baseline.Cell(word)?.Change == BaselineSet.Unknown));
+                    readingsReport = WithBaseline(readingsReport, baselineReport, words.Count(word => baseline.Cell(word)?.ChangeKind == BaselineSet.Unknown));
                 }
                 if (seqItems.Count > 0)
                 {
@@ -547,7 +547,7 @@ public static class CorpusQueryCommand
     {
         if (baseline.Complete && unknownWords == 0) return target;
         var note = $"The baseline grammar's parse: {baseline.Capped} words stopped at the work limit, {baseline.TimedOut} at the word timeout and {baseline.Failed} got no answer. " +
-            $"{unknownWords} word types therefore have change = unknown: they are neither gained nor lost.";
+            $"{unknownWords} word types therefore have change.kind = unknown: they are neither gained nor lost.";
         return target with { Complete = target.Complete && baseline.Complete, Note = target.Note is null ? note : target.Note + " " + note };
     }
 
