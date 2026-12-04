@@ -58,6 +58,29 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         Assert.Single(Warnings(Read("entries", "class ~ \"G1/2\"")));
     }
 
+    [Theory]
+    [InlineData("environment")]
+    [InlineData("phonological_rule")]
+    [InlineData("inflection_class")]
+    public void AnObjectsClassThatIsAGrammarObjectKindDoesNotWarnWhateverItMatches(string kind)
+    {
+        _ = Rich;
+        Assert.Empty(Warnings(Read("objects", "class = \"" + kind + "\" and uses = 0")));
+        Assert.Empty(Warnings(Read("objects", "class in " + kind + ",natural_class")));
+        Assert.Empty(Warnings(Read("objects", "class ~ \"" + kind[..4] + "\"")));
+    }
+
+    [Fact]
+    public void AnObjectsClassThatNamesNoKindWarnsAndListsTheValidKinds()
+    {
+        var wrong = Read("objects", "class = \"enviroment\"");
+        Assert.Empty(Ids(wrong));
+        var warning = Assert.Single(Warnings(wrong));
+        Assert.Contains("no class named 'enviroment'", warning, StringComparison.Ordinal);
+        Assert.Contains("did you mean 'environment'", warning, StringComparison.Ordinal);
+        Assert.Contains("The classes are: phoneme, natural_class, environment,", warning, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ManyUnknownValuesAreCappedAndTheRestCounted()
     {

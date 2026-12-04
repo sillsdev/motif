@@ -25,10 +25,12 @@ internal static class SubjectValueCheck
     };
 
     /// <summary>One warning for each value of <paramref name="where"/> that names no object; empty when every value does.</summary>
-    internal static IReadOnlyList<string> Warnings(LcmCache cache, string? where, bool foldCase)
+    internal static IReadOnlyList<string> Warnings(LcmCache cache, string subject, string? where, bool foldCase)
     {
         if (string.IsNullOrWhiteSpace(where) || !QueryExprText.TryParse(where, out var expr, out _)) return [];
-        var leaves = QueryExprTools.Leaves(expr).Where(leaf => Nouns.ContainsKey(leaf.Field)).ToList();
+        var onObjects = subject == ReadSubjects.Objects.Name;
+        // On objects, class is the fixed grammar-object kind, not an inflection class.
+        var leaves = QueryExprTools.Leaves(expr).Where(leaf => onObjects ? leaf.Field == "class" : Nouns.ContainsKey(leaf.Field)).ToList();
         if (leaves.Count == 0) return [];
         var normalize = (string text) => foldCase ? text.Normalize(System.Text.NormalizationForm.FormD).ToLowerInvariant() : text.Normalize(System.Text.NormalizationForm.FormD);
         var catalogs = new Dictionary<string, (List<string> Names, HashSet<string> Known)>(StringComparer.Ordinal);
@@ -38,7 +40,7 @@ internal static class SubjectValueCheck
             var noun = Nouns[leaf.Field];
             if (!catalogs.TryGetValue(leaf.Field, out var catalog))
             {
-                var all = Catalog(cache, leaf.Field);
+                var all = onObjects ? [.. ReadSubjects.ObjectClasses] : Catalog(cache, leaf.Field);
                 catalogs[leaf.Field] = catalog = (all, all.Select(normalize).ToHashSet(StringComparer.Ordinal));
             }
             var (names, known) = catalog;
@@ -46,15 +48,15 @@ internal static class SubjectValueCheck
             {
                 case QueryOps.Contains or QueryOps.Regex when leaf.Value is string pattern:
                     if (!AnyMatch(names, pattern, leaf.Op == QueryOps.Regex, foldCase))
-                        warnings.Add(Message(noun, pattern, names, leaf.Field, "matching"));
+                        warnings.Add(Message(noun, pattern, names, leaf.Field, "matching", onObjects));
                     break;
                 case QueryOps.Eq or QueryOps.Ne when leaf.Value is string value:
                     if (!(leaf.Field == "headword" ? SubjectFilterRules.HeadwordVariants(value) : [value]).Any(variant => known.Contains(normalize(variant.Trim()))))
-                        warnings.Add(Message(noun, value, names, leaf.Field, "named"));
+                        warnings.Add(Message(noun, value, names, leaf.Field, "named", onObjects));
                     break;
                 case QueryOps.In or QueryOps.Nin or QueryOps.Has when leaf.Value is IReadOnlyList<string> list:
                     foreach (var value in list.Where(value => !known.Contains(normalize(value.Trim()))))
-                        warnings.Add(Message(noun, value, names, leaf.Field, "named"));
+                        warnings.Add(Message(noun, value, names, leaf.Field, "named", onObjects));
                     break;
             }
         }
@@ -75,13 +77,14 @@ internal static class SubjectValueCheck
         catch (RegexMatchTimeoutException) { return true; }
     }
 
-    private static string Message(string noun, string value, List<string> names, string column, string verb)
+    private static string Message(string noun, string value, List<string> names, string column, string verb, bool listAll)
     {
         var text = column == "headword"
             ? $"no entry has headword '{value}'"
             : $"no {noun} {(verb == "matching" ? "matching" : "named")} '{value}'";
         var near = Nearest(value, names);
         if (near.Count > 0) text += "; did you mean " + string.Join(" or ", near.Select(name => $"'{name}'")) + "?";
+        if (listAll) text += (near.Count > 0 ? " " : "; ") + $"The classes are: {string.Join(", ", names)}.";
         if (column == "headword")
             text += " An affix headword keeps its FieldWorks morph-type markers (-wa for a suffix, wa- for a prefix, =wa for an enclitic), so a marked value matches only that spelling; a bare value finds every marked spelling.";
         return text;
