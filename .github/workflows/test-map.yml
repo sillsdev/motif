@@ -16,16 +16,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # One instrumented full run (about the full gate plus instrumentation). A map from a suite with failures is still uploaded: the classes that failed carry partial coverage, which
-  # -Changed treats as always selected. tools/Get-TestMap.ps1 reads completed runs.
-  test-map:
+  # The instrumented full run, dealt among MAP_SHARDS jobs by the same rule as the CI test shards (test.ps1 -RunShard, weights from
+  # tests/test-run-seconds.json). Each writes a partial map; the merge job folds them into the one artifact. A shard with failing
+  # tests still uploads its partial: the classes that failed carry partial coverage, which -Changed treats as always selected.
+  test-map-shard:
+    name: Map shard ${{ matrix.shard }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
       AVALONIA_TELEMETRY_OPTOUT: '1'
       ICU_RID: linux-x64
+      MAP_SHARDS: '5'
 
     steps:
       - uses: actions/checkout@v4
@@ -74,15 +81,50 @@ jobs:
             -CacheDirectory (Join-Path $env:RUNNER_TEMP "motif-pangloss/$env:ICU_RID")
           "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
 
-      - name: Build the coverage map (full suite under coverlet)
+      - name: Build this shard's partial map (under coverlet)
         shell: pwsh
-        run: ./test.ps1 -Configuration Release -BuildMap -MapPath bin/.cache/test-map/coverage-map.json
+        run: ./test.ps1 -Configuration Release -BuildMap -RunShard "${{ matrix.shard }}/$env:MAP_SHARDS" -MapPath bin/.cache/test-map/partial-${{ matrix.shard }}.json
 
-      - name: Upload the coverage map, keyed by the commit it measured
+      - name: Upload the partial map
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
+          name: test-map-part-${{ github.sha }}-${{ matrix.shard }}
+          path: bin/.cache/test-map/partial-${{ matrix.shard }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  # Folds the partial maps into test-map-<sha>, the artifact tools/Get-TestMap.ps1 downloads. It throws, and uploads nothing,
+  # unless every shard's partial is present and measured this commit, so a map never silently lacks a shard's classes.
+  test-map:
+    needs: test-map-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      MAP_SHARDS: '5'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-map-part-${{ github.sha }}-*
+          path: ${{ runner.temp }}/parts
+          merge-multiple: true
+
+      - name: Merge the partial maps
+        shell: pwsh
+        run: |
+          Import-Module ./tools/MotifChangedTests.psm1
+          $result = Merge-MotifCoverageMapFiles -InputDirectory (Join-Path $env:RUNNER_TEMP 'parts') `
+            -OutputPath (Join-Path $env:RUNNER_TEMP 'map/coverage-map.json') -Commit $env:GITHUB_SHA -ExpectedCount ([int] $env:MAP_SHARDS)
+          Write-Host "Merged map: $($result.Classes) classes over $($result.Files) source files."
+
+      - name: Upload the coverage map, keyed by the commit it measured
+        uses: actions/upload-artifact@v4
+        with:
           name: test-map-${{ github.sha }}
-          path: bin/.cache/test-map/coverage-map.json
+          path: ${{ runner.temp }}/map/coverage-map.json
           if-no-files-found: error
           retention-days: 14
