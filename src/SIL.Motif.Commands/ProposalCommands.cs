@@ -2056,7 +2056,7 @@ public static partial class ProposalCommands
     }
 
     private static FwDataProjectLoader ApplyLoaderFactory() =>
-        ApplyLoaderOverride.Value?.Invoke() ?? new FwDataProjectLoader();
+        ApplyLoaderOverride.Value?.Invoke() ?? new FwDataProjectLoader { KeepWritingSystemsInProject = true };
 
     /// <summary>The Correctness Assessments of one Proposal revision, newest first.</summary>
     internal static IReadOnlyList<string> CandidateAssessmentIds(
