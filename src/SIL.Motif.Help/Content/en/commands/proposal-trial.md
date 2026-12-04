@@ -32,7 +32,7 @@ Any of `--expect-retired <file>`, `--expect-added <file>`, `--max-doubled <n>`, 
 
 ## Refresh the report
 
-`--refresh-report` rebuilds the report from the retained evidence with no new parse. `--expect-loss <file>` declares intended losses after the Trial (one word per line, or a word, a TAB and an analysis id), and `--expect-declared-sets <digest>` refuses a Trial that gated other sets. It takes no check flag. `--out` writes the refreshed report as above, and its line 1 carries `lossDeclarations` whole.
+`--refresh-report` rebuilds the report from the retained evidence with no new parse. `--expect-loss <file>` declares intended losses after the Trial (one word per line, or a word, a TAB and an analysis id); an empty file declares nothing, and `--expect-declared-sets <digest>` refuses a Trial that gated other sets. It takes no check flag. `--out` writes the refreshed report as above, and its line 1 carries `lossDeclarations` whole.
 
 ## Refusals
 

@@ -39,6 +39,22 @@ public static class WordListFile
     /// is the sum over a word's lines once the word is in NFD; a word given no count has none, which is not zero.
     /// </summary>
     public static CommandOutcome<WordListContents> ResolveWithCounts(IReadOnlyList<string>? words, string? wordsFile)
+        => ResolveWithCounts(words, wordsFile, allowEmpty: false);
+
+    /// <summary>
+    /// Reads an expectation list (<c>--expect-loss</c>, <c>--expect-capped</c>, <c>--expect-gain</c>) from
+    /// <paramref name="file"/>. It reads like <see cref="Resolve"/>, except that a file with no words is the empty set,
+    /// which means nothing is expected.
+    /// </summary>
+    public static CommandOutcome<IReadOnlyList<string>> ResolveExpectation(string? file)
+    {
+        var contents = ResolveWithCounts(null, file, allowEmpty: true);
+        return contents.Succeeded
+            ? CommandOutcome<IReadOnlyList<string>>.Success(contents.Value!.Words)
+            : CommandOutcome<IReadOnlyList<string>>.Refused(contents.Refusal!);
+    }
+
+    private static CommandOutcome<WordListContents> ResolveWithCounts(IReadOnlyList<string>? words, string? wordsFile, bool allowEmpty)
     {
         var inline = words ?? [];
         if (string.IsNullOrWhiteSpace(wordsFile))
@@ -55,7 +71,7 @@ public static class WordListFile
         try
         {
             using var stream = File.OpenRead(wordsFile);
-            return Read(stream, wordsFile);
+            return Read(stream, wordsFile, allowEmpty);
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -74,7 +90,7 @@ public static class WordListFile
     /// Reads at most <see cref="MaxBytes"/> plus one sentinel byte from a caller-owned stream without closing it.
     /// The bound uses bytes actually read, independent of seek support or reported file size.
     /// </summary>
-    internal static CommandOutcome<WordListContents> Read(Stream stream, string wordsFile)
+    internal static CommandOutcome<WordListContents> Read(Stream stream, string wordsFile, bool allowEmpty = false)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[8192];
@@ -127,7 +143,7 @@ public static class WordListFile
         }
         if (multiWord.Count > 0)
             return MultiWord(multiWord, $"The words file '{Path.GetFileName(wordsFile)}'", "line", wordsFile);
-        if (words.Count == 0)
+        if (words.Count == 0 && !allowEmpty)
             return Refused(RefusalCodes.AssessWordsFileEmpty,
                 $"The words file '{Path.GetFileName(wordsFile)}' has no words; write one word per line.", wordsFile);
         var hash = "sha256:" + Convert.ToHexString(SHA256.HashData(bytes.AsSpan(0, length))).ToLowerInvariant();
