@@ -41,11 +41,18 @@ public static class SubjectFilterRules
             return field with { Value = field.Value switch { string text => Id(text), IReadOnlyList<string> list => list.Select(Id).ToArray(), var other => other } };
         if (field.Field == "headword" && field.Op is QueryOps.Eq or QueryOps.Ne && field.Value is string headword && Bare(headword))
         {
-            var variants = Markers.SelectMany(left => Markers.Select(right => left + headword.Trim() + right)).ToArray();
-            return field with { Op = field.Op == QueryOps.Eq ? QueryOps.In : QueryOps.Nin, Value = variants };
+            return field with { Op = field.Op == QueryOps.Eq ? QueryOps.In : QueryOps.Nin, Value = HeadwordVariants(headword) };
         }
         return field;
     }
+
+    /// <summary>The headwords a bare form <paramref name="headword"/> names: itself and each marked affix spelling; a form that carries a marker names only itself.</summary>
+    public static string[] HeadwordVariants(string headword) => Bare(headword)
+        ? [.. Markers.SelectMany(left => Markers.Select(right => left + headword.Trim() + right))]
+        : [headword];
+
+    /// <summary>The marker characters an affix headword carries, as a sign that a form names an affix.</summary>
+    public static string StripMarkers(string text) => text.Trim().Trim('-', '=', '~');
 
     // A bare form also names its marked affix headword; a form that carries a marker names only itself.
     private static bool Bare(string text) => text.Trim() is { Length: > 0 } trimmed && !Markers.Skip(1).Any(m => trimmed.StartsWith(m, StringComparison.Ordinal) || trimmed.EndsWith(m, StringComparison.Ordinal));
