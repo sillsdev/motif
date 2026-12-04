@@ -17,6 +17,6 @@ The command refuses, and changes nothing, when:
 - the parent already owns the class, is the class itself, or is one of its own subclasses;
 - the parent belongs to another part of speech.
 
-The Dry Run lists the old and new owner's classes before and after, and warns when a class-restricted affix would leave unclassed stems of its part of speech with no default class.
+The Dry Run lists the old and new owner's classes before and after, and warns when a class-restricted affix would leave unclassed stems of its part of speech with no default class. It also names every object whose class reach changes: the allomorphs and derivational From classes restricted to a class that gains or loses the moved class and its subclasses, and the stems, derivational output classes and part of speech defaults inside the moved subtree that different affixes now reach. Each group gives a count and five examples with ids; the warning's preview lists every object.
 
 Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Review the Dry Run effects before Finalize; only a person can Apply the Proposal.

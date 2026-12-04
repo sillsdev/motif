@@ -103,6 +103,122 @@ public sealed class InflectionClassParentTests(PristineProjectFixture pristine)
         Assert.Single(Warnings(ScratchDryRun.Of(cache, Proposal(restrict))));
     }
 
+    private static string[] ReachWarnings(SIL.Motif.Model.DryRun.DryRun dryRun) =>
+        Warnings(dryRun).Where(text => text.Contains("changes class reach", StringComparison.Ordinal)).ToArray();
+
+    [Fact]
+    public void ReparentingNamesTheAllomorphAndTheDerivationalFromClassWhoseReachChanges()
+    {
+        using var cache = pristine.NewScratch();
+        var noun = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        var parent = AddInflectionClass(cache, noun, "P");
+        var moved = AddInflectionClass(cache, noun, "C");
+        var unrelated = AddInflectionClass(cache, noun, "Z");
+        var (_, _, ni) = AddInflectionalPrefix(cache, "ni", noun);
+        var (_, _, ku) = AddInflectionalPrefix(cache, "ku", noun);
+        ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(ni, [], [parent])));
+        ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(ku, [], [unrelated])));
+        var (derivation, _, _) = AddInflectionalPrefix(cache, "mu", noun);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = Get<ILexEntry>(cache, derivation);
+            var msa = cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(msa);
+            msa.FromInflectionClassRA = Get<IMoInflClass>(cache, parent);
+        });
+
+        var warnings = ReachWarnings(ScratchDryRun.Of(cache,
+            Proposal(EditInflectionClassParentComposer.Build(cache, new(moved, parent)))));
+
+        var allomorphs = Assert.Single(warnings, text => text.Contains("allomorph restriction(s)", StringComparison.Ordinal));
+        Assert.Contains("gain C and its 0 subclasses", allomorphs, StringComparison.Ordinal);
+        Assert.Contains("allomorph ni", allomorphs, StringComparison.Ordinal);
+        Assert.Contains("(restricted to P)", allomorphs, StringComparison.Ordinal);
+        Assert.DoesNotContain("ku", allomorphs, StringComparison.Ordinal);
+        var from = Assert.Single(warnings, text => text.Contains("derivational from-class restriction(s)", StringComparison.Ordinal));
+        Assert.Contains("derivational affix", from, StringComparison.Ordinal);
+        Assert.Contains("(from class P)", from, StringComparison.Ordinal);
+        Assert.DoesNotContain("restricted to Z", string.Join("\n", warnings), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReparentingToTheTopLevelNamesWhatTheMovedSubtreeLeavesAndAnUnrelatedClassIsSilent()
+    {
+        using var cache = pristine.NewScratch();
+        var noun = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        var parent = AddInflectionClass(cache, noun, "P");
+        var moved = AddInflectionClass(cache, noun, "C");
+        var unrelated = AddInflectionClass(cache, noun, "Z");
+        ApplyOps(cache, EditInflectionClassParentComposer.Build(cache, new(moved, parent)));
+        var (_, _, ni) = AddInflectionalPrefix(cache, "ni", noun);
+        ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(ni, [], [unrelated])));
+        var stem = AddStem(cache, "mama", noun, moved);
+
+        // Only an affix restricted to Z exists, and Z is on neither owner chain: nothing to name.
+        Assert.Empty(ReachWarnings(ScratchDryRun.Of(cache, Proposal(EditInflectionClassParentComposer.Build(cache, new(moved, null))))));
+
+        var (_, _, ku) = AddInflectionalPrefix(cache, "ku", noun);
+        ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(ku, [], [parent])));
+        var warnings = ReachWarnings(ScratchDryRun.Of(cache, Proposal(EditInflectionClassParentComposer.Build(cache, new(moved, null)))));
+        Assert.Contains(warnings, text => text.Contains("allomorph restriction(s) lose C", StringComparison.Ordinal) &&
+            text.Contains("allomorph ku", StringComparison.Ordinal) && text.Contains("(restricted to P)", StringComparison.Ordinal));
+        Assert.Contains(warnings, text => text.Contains("stem class(es) are no longer reached by affixes restricted to P", StringComparison.Ordinal) &&
+            text.Contains($"stem mama (class C) [{stem.Msa.Value}]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ReparentingNamesAPhonologicalRuleFeatureAndACompoundRuleOutputClass()
+    {
+        using var cache = pristine.NewScratch();
+        var noun = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        var parent = AddInflectionClass(cache, noun, "P");
+        var moved = AddInflectionClass(cache, noun, "C");
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var phonology = cache.LangProject.PhonologicalDataOA;
+            phonology.PhonRuleFeatsOA ??= cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            var feat = cache.ServiceLocator.GetInstance<IPhPhonRuleFeatFactory>().Create();
+            phonology.PhonRuleFeatsOA.PossibilitiesOS.Add(feat);
+            feat.Name.set_String(cache.DefaultAnalWs, "classP");
+            feat.ItemRA = Get<IMoInflClass>(cache, parent);
+            var rule = cache.ServiceLocator.GetInstance<IMoEndoCompoundFactory>().Create();
+            cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(rule);
+            rule.Name.set_String(cache.DefaultAnalWs, "N-N");
+            var output = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+            rule.OverridingMsaOA = output;
+            output.InflectionClassRA = Get<IMoInflClass>(cache, moved);
+        });
+
+        var warnings = ReachWarnings(ScratchDryRun.Of(cache,
+            Proposal(EditInflectionClassParentComposer.Build(cache, new(moved, parent)))));
+
+        Assert.Contains(warnings, text => text.Contains("phonological rule feature(s) gain C", StringComparison.Ordinal) &&
+            text.Contains("phonological rule feature classP (names class P)", StringComparison.Ordinal));
+        Assert.Contains(warnings, text => text.Contains("compound rule N-N output (class C)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AClassMovedOutOfAClassThatAlsoLeavesIsJudgedAgainstTheOriginalChain()
+    {
+        using var cache = pristine.NewScratch();
+        var noun = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        var x = AddInflectionClass(cache, noun, "X");
+        var b = AddInflectionClass(cache, noun, "B");
+        var a = AddInflectionClass(cache, noun, "A");
+        ApplyOps(cache, EditInflectionClassParentComposer.Build(cache, new(b, x)));
+        ApplyOps(cache, EditInflectionClassParentComposer.Build(cache, new(a, b)));
+        AddStem(cache, "mama", noun, a);
+        var (_, _, ni) = AddInflectionalPrefix(cache, "ni", noun);
+        ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(ni, [], [x])));
+
+        var operations = EditInflectionClassParentComposer.Build(cache, new(b, null))
+            .Concat(EditInflectionClassParentComposer.Build(cache, new(a, null))).ToArray();
+        var warnings = ReachWarnings(ScratchDryRun.Of(cache, Proposal(operations)));
+
+        Assert.Contains(warnings, text => text.Contains("stem class(es) are no longer reached by affixes restricted to", StringComparison.Ordinal) &&
+            text.Contains("stem mama (class A)", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ADefaultOutsideTheRestrictedClassesStillWarnsAndNamesIt()
     {
