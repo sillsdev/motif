@@ -5,7 +5,7 @@
   "title": "Query forms",
   "description": "Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms at the Baseline or a Proposal with parse state and analyses (--at, --vs baseline), or runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema).",
   "usage": [
-    "Usage: motif query forms --project \u003Cfwdata\u003E [--where \u003Cselector\u003E] [--group \u003Ccolumns\u003E] [--min-count \u003Cn\u003E] [--distinct \u003Ccolumn\u003E] [--fold \u003Cset\u003E] [--examples \u003Cn\u003E] [--ids] [--raw-letters] [--segment-test engine|identity] [--limit \u003Cn\u003E] [--at baseline|\u003CproposalId\u003E|trial:\u003CjobId\u003E|file:\u003Cfwdata\u003E|retire:\u003Cids\u003E [--vs baseline|\u003CproposalId\u003E|trial:\u003CjobId\u003E|file:\u003Cfwdata\u003E] [--sort [vs.]\u003Ccolumn\u003E[:desc]]] [--json]"
+    "Usage: motif query forms (--project \u003Cfwdata\u003E | --at file:\u003Cfwdata\u003E [--vs file:\u003Cfwdata\u003E]) [--where \u003Cselector\u003E] [--group \u003Ccolumns\u003E] [--min-count \u003Cn\u003E] [--distinct \u003Ccolumn\u003E] [--fold \u003Cset\u003E] [--examples \u003Cn\u003E] [--ids] [--raw-letters] [--segment-test engine|identity] [--limit \u003Cn\u003E] [--at baseline|\u003CproposalId\u003E|trial:\u003CjobId\u003E|file:\u003Cfwdata\u003E|retire:\u003Cids\u003E [--vs baseline|\u003CproposalId\u003E|trial:\u003CjobId\u003E|file:\u003Cfwdata\u003E] [--sort [vs.]\u003Ccolumn\u003E[:desc]]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/query-forms/"

@@ -71,6 +71,10 @@ public static class FormsQueryCommand
         };
     }
 
+    /// <summary>Whether every state the query names (<c>--at</c> and <c>--vs</c>) is a <c>file:</c> state, which is read in place without the project or its store.</summary>
+    public static bool ReadsFilesOnly(QueryRecord query) =>
+        QueryState.FilePathOf(query.At) is not null && (query.Vs is null || QueryState.FilePathOf(query.Vs) is not null);
+
     // Any --at state reads sides; --vs and --sort name a state to read too.
     private static bool ReadsSides(QueryRecord query) => query.At is not null || query.Vs is not null || query.Sort is not null;
 

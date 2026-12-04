@@ -2606,7 +2606,9 @@ try
                 break;
             }
             QueryArguments? queryArguments;
-            if (!flags.TryGetValue("project", out var queryProject)) return Usage(queryUsage, asJson);
+            // A file: state is read in place, so --project may be left out for it (checked once the record is built).
+            var queryProject = flags.GetValueOrDefault("project", "");
+            if (queryProject.Length == 0 && QueryState.FilePathOf(flags.GetValueOrDefault("at")) is null && !flags.ContainsKey("query-json")) return Usage(queryUsage, asJson);
             if (flags.TryGetValue("query-json", out var queryJsonSource))
             {
                 if (positionals.Count != 0 || flags.Keys.Any(key => key is not ("project" or "query-json" or "json")))
@@ -2647,6 +2649,7 @@ try
                 break;
             }
             var record = queryArguments.Record;
+            if (queryProject.Length == 0 && !FormsQueryCommand.ReadsFilesOnly(record)) return Usage(queryUsage, asJson);
             if (record.At is not null || record.Vs is not null) asJson = true;
             var groups = record.Group;
             var queryOutcome = FormsQueryCommand.Run(new FormsQueryRequest(queryProject, CliProductVersion(), record));

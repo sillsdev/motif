@@ -190,8 +190,7 @@ public static class QueryRunLine
             }
             segmentTest = segmentTestText;
         }
-        if (!TryState(flags, "at", [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial], out refusal) ||
-            !TryState(flags, "vs", [QueryStateKind.Baseline], out refusal))
+        if (!TryState(flags, "at", FormsAtKinds, out refusal) || !TryState(flags, "vs", FormsVsKinds, out refusal))
             return false;
         var record = new QueryRecord(source!, selectors, List(flags, "group"), minCount, examples, flags.ContainsKey("ids"),
             flags.ContainsKey("raw-letters"), flags.GetValueOrDefault("fold"), flags.GetValueOrDefault("distinct"), null, null, null, null,
@@ -411,7 +410,15 @@ public static class QueryRunLine
     internal static string[] List(IReadOnlyDictionary<string, string> flags, string name) => flags.TryGetValue(name, out var list)
         ? list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
 
-    private static bool TryState(IReadOnlyDictionary<string, string> flags, string name, QueryStateKind[] allowed,
+    /// <summary>The states <c>query forms --at</c> reads, the ones the sides reader resolves; a <c>file:</c> state is read in place.</summary>
+    public static readonly IReadOnlyList<QueryStateKind> FormsAtKinds =
+        [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial, QueryStateKind.File, QueryStateKind.Retire];
+
+    /// <summary>The states <c>query forms --vs</c> compares with.</summary>
+    public static readonly IReadOnlyList<QueryStateKind> FormsVsKinds =
+        [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial, QueryStateKind.File];
+
+    private static bool TryState(IReadOnlyDictionary<string, string> flags, string name, IReadOnlyCollection<QueryStateKind> allowed,
         [NotNullWhen(false)] out Refusal? refusal)
     {
         refusal = null;
