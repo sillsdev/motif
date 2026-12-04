@@ -70,7 +70,7 @@ internal static class WordsSubject
                 FoldCase: request.FoldCase, Limit: all || group.Count > 0 ? int.MaxValue : Math.Max(1, wanted), ProjectPath: request.ProjectPath,
                 GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
                 Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
-            { ApprovedVs = true };
+            { ApprovedVs = true, ReadParse = request.At is not null && NamesParse(request) };
             var outcome = engine is null
                 ? CorpusQueryCommand.Forms(forms, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
                 : engine(forms);
@@ -90,6 +90,11 @@ internal static class WordsSubject
             if (textsFolder is not null && Directory.Exists(textsFolder)) Directory.Delete(textsFolder, true);
         }
     }
+
+    // True when a parse column is selected or sorted on.
+    private static bool NamesParse(SubjectQueryRequest request) =>
+        new[] { request.Select, request.Sort }.Any(text => !string.IsNullOrWhiteSpace(text) &&
+            System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\w.-])(parse\.state|readings|signatures)(?![\w-])", System.Text.RegularExpressions.RegexOptions.CultureInvariant));
 
     // The rows written one line each in the requested format, then the answer without them and with the receipt.
     private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output)

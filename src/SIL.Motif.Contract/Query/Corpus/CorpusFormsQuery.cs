@@ -55,6 +55,13 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     /// <summary>Whether <see cref="Vs"/> may be <c>approved:&lt;file&gt;</c>; only the words subject sets it, and it is not in a request's JSON.</summary>
     [JsonIgnore]
     public bool ApprovedVs { get; init; }
+
+    /// <summary>
+    /// Whether the rows must carry the parse at <see cref="At"/> even when the expression and the groups do not touch it, so a selected
+    /// <c>parse.state</c>, <c>readings</c> or <c>signatures</c> column is read from the parse index and never left blank. Only the words subject sets it.
+    /// </summary>
+    [JsonIgnore]
+    public bool ReadParse { get; init; }
 }
 
 /// <summary>One word of a corpus that satisfied the query.</summary>
@@ -193,7 +200,8 @@ public sealed record SampleInfo(int Count, long Seed, int Of);
 /// <param name="Path">The file.</param>
 /// <param name="Words">Lines written.</param>
 /// <param name="WithCounts">Whether each line carries the count.</param>
-public sealed record WordsWritten(string Path, int Words, bool WithCounts);
+/// <param name="WholeCorpus">True when no <c>--where</c> or <c>--query-json</c> filtered the words, so the file holds every word type of the corpus.</param>
+public sealed record WordsWritten(string Path, int Words, bool WithCounts, bool WholeCorpus = false);
 
 /// <summary>The words of a corpus that satisfy a query, versioned <see cref="SchemaName"/>.</summary>
 /// <param name="Schema">The schema name.</param>
@@ -326,7 +334,7 @@ public static class CorpusFormsQuery
         var outcome = QueryEngine.Execute(record, rows, Spec, phon: phon);
         return [.. outcome.Selected.Cast<CorpusView>().Select(view => view.Row.Word)
             .OrderByDescending(word => word.Tokens).ThenBy(word => word.Form, StringComparer.Ordinal)
-            .Select(word => new CorpusFormRow(word.Form, word.Tokens, readings?.Get(word.Form)?.State ?? word.ParseState,
+            .Select(word => new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : readings.Get(word.Form)?.State ?? "absent",
                 phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form),
                 Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form)))];
     }

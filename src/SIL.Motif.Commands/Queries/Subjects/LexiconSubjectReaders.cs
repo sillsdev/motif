@@ -95,6 +95,9 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
                     values["to-category"] = derivation?.ToPartOfSpeechRA is { } toCategory ? Name(toCategory) : null;
                     values["to-class"] = derivation?.ToInflectionClassRA is { } toClass ? Name(toClass) : null;
                 }
+                if (needed.Contains("features-id")) values["features-id"] = FeatureStructureOf(msa) is { } own ? Id(own) : null;
+                if (needed.Contains("to-features-id")) values["to-features-id"] = (msa as IMoDerivAffMsa)?.ToMsFeaturesOA is { } toId ? Id(toId) : null;
+                if (needed.Contains("to-features")) values["to-features"] = (msa as IMoDerivAffMsa)?.ToMsFeaturesOA is { } toFeatures ? Bracket(toFeatures) : null;
                 if (needed.Contains("guid")) values["guid"] = msa.Guid.ToString();
                 yield return new SubjectRow(Id(msa), values);
             }
@@ -162,6 +165,15 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
         if (guid) json["guid"] = msa.Guid.ToString();
         return json;
     }
+
+    // The structure the features column shows.
+    private static IFsFeatStruc? FeatureStructureOf(IMoMorphSynAnalysis msa) => msa switch
+    {
+        IMoStemMsa stem => stem.MsFeaturesOA,
+        IMoInflAffMsa inflectional => inflectional.InflFeatsOA,
+        IMoDerivAffMsa derivational => derivational.FromMsFeaturesOA,
+        _ => null,
+    };
 
     private static IEnumerable<IPartOfSpeech> Categories(IMoMorphSynAnalysis msa) => (msa switch
     {

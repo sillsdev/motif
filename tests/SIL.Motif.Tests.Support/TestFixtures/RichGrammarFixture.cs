@@ -125,4 +125,23 @@ public static class RichGrammarFixture
         loader.Save(cache);
         return result;
     }
+
+    /// <summary>Gives the stem's analysis an MsFeatures structure and the derivation a ToMsFeatures structure; returns their guids.</summary>
+    public static (Guid StemFeatures, Guid DerivationToFeatures) AddFeatureStructures(string path, RichGrammar rich)
+    {
+        var loader = new FwDataProjectLoader();
+        using var cache = loader.LoadCache(path);
+        var services = cache.ServiceLocator;
+        var result = default((Guid, Guid));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var stemMsa = (IMoStemMsa)services.GetInstance<ILexEntryRepository>().GetObject(rich.StemEntry).MorphoSyntaxAnalysesOC.Single();
+            stemMsa.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            var derivational = (IMoDerivAffMsa)services.GetInstance<IMoMorphSynAnalysisRepository>().GetObject(rich.DerivationMsa);
+            derivational.ToMsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            result = (stemMsa.MsFeaturesOA.Guid, derivational.ToMsFeaturesOA.Guid);
+        });
+        loader.Save(cache);
+        return result;
+    }
 }

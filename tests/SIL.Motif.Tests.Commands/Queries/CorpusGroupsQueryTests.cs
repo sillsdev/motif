@@ -116,6 +116,18 @@ public sealed class CorpusGroupsQueryTests : IDisposable
     }
 
     [Fact]
+    public void AWriteWordsWithNoWhereSaysItWroteTheWholeCorpus()
+    {
+        var file = Path.Combine(_folder, "out", "whole.txt");
+        var whole = Forms(new CorpusFormsRequest(Listed(), WriteWords: file));
+        Assert.True(whole.Succeeded, whole.Refusal?.Message);
+        Assert.True(whole.Value!.Written!.WholeCorpus);
+        Assert.Equal(whole.Value.Written.Words, File.ReadAllLines(file).Length);
+        var some = Forms(new CorpusFormsRequest(Listed(), "form ~ \"kaon.*\"", WriteWords: file, Force: true));
+        Assert.False(some.Value!.Written!.WholeCorpus);
+    }
+
+    [Fact]
     public void WriteWordsWritesEveryMatchNotJustTheLimitAndRefusesToOverwriteWithoutForce()
     {
         var file = Path.Combine(_folder, "out", "words.txt");

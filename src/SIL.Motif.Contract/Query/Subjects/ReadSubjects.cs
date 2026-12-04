@@ -51,6 +51,9 @@ public static class ReadSubjects
         Text("headword", "The owning entry's headword."),
         Text("to-category", "A derivation's target category."),
         Text("to-class", "A derivation's target inflection class."),
+        Text("features-id", "The canonical id of the feature structure that features shows, the featStruc a compose-author-feature-value or compose-remove-feature-value call names; null when the analysis has none."),
+        Text("to-features-id", "A derivation's ToMsFeatures structure id, the featStruc of side: to; null when it has none."),
+        Text("to-features", "A derivation's ToMsFeatures in bracketed FieldWorks notation."),
         Preset("guid", "The analysis's guid.", SubjectColumnKind.Text),
     ], ["id", "entry", "kind", "category", "class", "slots", "features", "exception-features"], "id", "motif query msas --project <fwdata>");
 
@@ -115,7 +118,7 @@ public static class ReadSubjects
         Text("fold", "The word folded to lower case without diacritics; a where or group column, not shown in rows."),
         Text("initial:n", "The first n segments, such as initial:2; a where or group column, not shown in rows."),
         Text("final:n", "The last n segments, such as final:2; a where or group column, not shown in rows."),
-        Text("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed."),
+        Text("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed; absent when the form is not in the parse index; failed when the parse ran but gave no answer for the word."),
         Count("readings", "How many readings the grammar at --at gives the word."),
         Text("signatures", "The readings' PanGloss signatures, sorted and joined by ' | '; given with --vs."),
         Text("change", "With --vs: gained, lost, more-readings, fewer-readings, readings-changed, features-changed, same or unknown."),

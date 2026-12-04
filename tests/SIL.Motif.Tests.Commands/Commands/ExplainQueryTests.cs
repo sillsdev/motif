@@ -132,6 +132,27 @@ public sealed class ExplainOutputTests
     }
 
     [Fact]
+    public void ACutOutputsListIsNamedWithItsShownCountAndSaysEachOutputKeepsItsMorphs()
+    {
+        var document = new JsonObject
+        {
+            ["word"] = "w",
+            ["outputs"] = new JsonArray(Enumerable.Range(0, 30).Select(i => (JsonNode)new JsonObject
+            {
+                ["outputId"] = i,
+                ["morphs"] = new JsonArray(Enumerable.Range(0, 5).Select(m => (JsonNode)new JsonObject { ["entry"] = new string('e', 60), ["msa"] = m }).ToArray()),
+            }).ToArray()),
+        };
+        var (fitted, refusal) = ExplainOutput.Fit(document, "key", null);
+        Assert.Null(refusal);
+        var shown = fitted!["outputs"]!.AsArray().Count;
+        Assert.InRange(shown, 1, 29);
+        Assert.All(fitted["outputs"]!.AsArray(), output => Assert.Equal(5, output!["morphs"]!.AsArray().Count));
+        var note = fitted["truncated"]!["note"]!.GetValue<string>();
+        Assert.Contains($"outputs {shown} of 30 (each output with its morphs)", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ALimitShowsAtMostThatManyRowsPerPageAndTheCursorReadsOn()
     {
         var seen = 0;
