@@ -1,11 +1,14 @@
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using Xunit;
@@ -172,9 +175,11 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
     {
         var f = Project();
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => RetirePhonemeComposer.Build(f.Cache, new(Id(f.Sign))));
+        var refusal = Assert.Throws<RetirePhonemeRefusal>(() => RetirePhonemeComposer.Build(f.Cache, new(Id(f.Sign))));
 
-        Assert.StartsWith(RetirePhonemeComposer.InUse, refusal.Message);
+        Assert.Equal(RefusalCodes.PhonemeRetireInUse, refusal.Code);
+        Assert.Contains(Id(f.Class).Value, refusal.Facts["objects"]);
+        Assert.Contains("Next:", refusal.Message);
         Assert.Contains($"natural-class {Id(f.Class).Value} Vowels", refusal.Message);
         Assert.Contains($"rule {Id(f.Rule).Value} sign becomes k", refusal.Message);
         Assert.Contains($"environment {Id(f.SignEnvironment).Value} after sign", refusal.Message);
@@ -185,9 +190,9 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
     {
         var f = Project();
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => RetirePhonemeComposer.Build(f.Cache, new(Id(f.PulliPhoneme))));
+        var refusal = Assert.Throws<RetirePhonemeRefusal>(() => RetirePhonemeComposer.Build(f.Cache, new(Id(f.PulliPhoneme))));
 
-        Assert.StartsWith(RetirePhonemeComposer.InUse, refusal.Message);
+        Assert.Equal(RefusalCodes.PhonemeRetireInUse, refusal.Code);
         Assert.Contains($"environment {Id(f.PulliEnvironment).Value} before pulli", refusal.Message);
         Assert.DoesNotContain("natural-class", refusal.Message);
     }
@@ -201,10 +206,12 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
             cache.LangProject.PhonologicalDataOA.PhonRulesOS.Remove(f.Rule));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Remove(f.PulliEnvironment));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => f.Class.SegmentsRC.Add(f.K));
         var rule = AddRule(cache, "k after sign", input: f.K, output: f.K, left: [f.Sign, f.K], right: [f.K]);
         var signId = f.Sign.Guid;
 
         var operations = RetirePhonemeComposer.Build(cache, new(Id(f.Sign), DropReferences: true));
+        var changes = RetirePhonemeComposer.DropChanges(cache, new(Id(f.Sign), DropReferences: true));
 
         Assert.Contains(operations, op => op.Kind == "grammar/phNCSegments/removeRefSegments" && op.Target == Id(f.Class));
         Assert.Contains(operations, op => op.Kind == "grammar/phEnvironment/setStringRepresentation" && op.Target == Id(f.SignEnvironment));
@@ -213,23 +220,66 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
         SoundSystemComposerTests.Execute(cache, operations);
 
         Assert.False(cache.ServiceLocator.ObjectRepository.TryGetObject(signId, out _));
-        Assert.Empty(f.Class.SegmentsRC);
+        Assert.Equal(f.K, Assert.Single(f.Class.SegmentsRC));
+        var classChange = Assert.Single(changes, item => item.Kind == "natural-class-drops");
+        Assert.Equal(Id(f.Class).Value, classChange.Id);
+        Assert.Equal([$"[{SignScript} க]", "[க]"], classChange.Where);
+        var ruleChange = Assert.Single(changes, item => item.Kind == "rule-drops");
+        Assert.Equal(Id(rule).Value, ruleChange.Id);
+        Assert.Contains("left context", ruleChange.Name);
+        Assert.Equal(["க -> க / " + SignScript + " க _ க", "க -> க / க _ க"], ruleChange.Where!.Select(text => text.Replace("  ", " ")));
+        var environmentChange = Assert.Single(changes, item => item.Kind == "environment-drops");
+        Assert.Equal(Id(f.SignEnvironment).Value, environmentChange.Id);
+        Assert.Equal([$"/ க {SignScript} _ #".Normalize(System.Text.NormalizationForm.FormD), "/ க _ #".Normalize(System.Text.NormalizationForm.FormD)],
+            environmentChange.Where!.Select(text => text.Normalize(System.Text.NormalizationForm.FormD)));
         Assert.Equal("/ க _ #".Normalize(System.Text.NormalizationForm.FormD), f.SignEnvironment.StringRepresentation.Text);
         var read = PhonologicalRuleReader.Read(rule)!;
         Assert.Equal([Id(f.K)], read.Left.Select(context => context.Phoneme!.Value));
     }
 
     [Fact]
-    public void DropReferencesRefusesAndNamesARuleWhoseInputWouldBeEmptyAndStagesNothing()
+    public void DropReferencesDeletesARuleWhoseWholeInputIsThePhonemeAndListsItsTextBefore()
     {
         var f = Project();
+        var cache = f.Cache;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Remove(f.PulliEnvironment);
+            f.Class.SegmentsRC.Add(f.K);
+        });
+        var ruleId = f.Rule.Guid;
 
-        var refusal = Assert.Throws<InvalidOperationException>(() =>
-            RetirePhonemeComposer.Build(f.Cache, new(Id(f.Sign), DropReferences: true)));
+        var operations = RetirePhonemeComposer.Build(cache, new(Id(f.Sign), DropReferences: true));
+        var changes = RetirePhonemeComposer.DropChanges(cache, new(Id(f.Sign), DropReferences: true));
 
-        Assert.StartsWith(RetirePhonemeComposer.DropRefused, refusal.Message);
-        Assert.Contains($"rule {Id(f.Rule).Value} sign becomes k", refusal.Message);
-        Assert.Contains("input", refusal.Message);
+        Assert.Contains(operations, op => op.Kind == "grammar/phPhonData/deletePhonRules" && op.Target == Id(f.Rule));
+        var change = Assert.Single(changes, item => item.Kind == "rule-deletions");
+        Assert.Equal(Id(f.Rule).Value, change.Id);
+        Assert.Contains("sign becomes k", change.Name);
+        Assert.Equal([$"{SignScript} -> க / க _ க"], change.Where);
+        SoundSystemComposerTests.Execute(cache, operations);
+        Assert.False(cache.ServiceLocator.ObjectRepository.TryGetObject(ruleId, out _));
+    }
+
+    [Fact]
+    public void DropReferencesRefusesARuleWhoseContextWouldBeEmptyAndNamesIt()
+    {
+        var f = Project();
+        var cache = f.Cache;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            cache.LangProject.PhonologicalDataOA.PhonRulesOS.Remove(f.Rule);
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Remove(f.PulliEnvironment);
+            f.Class.SegmentsRC.Add(f.K);
+        });
+        var rule = AddRule(cache, "k after sign", input: f.K, output: f.K, left: [f.Sign], right: [f.K]);
+
+        var refusal = Assert.Throws<RetirePhonemeRefusal>(() =>
+            RetirePhonemeComposer.Build(cache, new(Id(f.Sign), DropReferences: true)));
+
+        Assert.Equal(RefusalCodes.PhonemeRetireDropRefused, refusal.Code);
+        Assert.Contains(Id(rule).Value, refusal.Facts["objects"]);
+        Assert.Contains("left context", refusal.Message);
         Assert.Contains("Next:", refusal.Message);
     }
 
@@ -238,12 +288,101 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
     {
         var f = Project();
 
-        var refusal = Assert.Throws<InvalidOperationException>(() =>
+        var refusal = Assert.Throws<RetirePhonemeRefusal>(() =>
             RetirePhonemeComposer.Build(f.Cache, new(Id(f.PulliPhoneme), DropReferences: true)));
 
-        Assert.StartsWith(RetirePhonemeComposer.DropRefused, refusal.Message);
+        Assert.Equal(RefusalCodes.PhonemeRetireDropRefused, refusal.Code);
         Assert.Contains($"environment {Id(f.PulliEnvironment).Value} before pulli", refusal.Message);
         Assert.Contains("right side", refusal.Message);
+    }
+
+    [Fact]
+    public void DropReferencesListsAnInputAndOutputItemDroppedFromAMultiItemSideWithTheRuleBeforeAndAfter()
+    {
+        var f = Project();
+        var cache = f.Cache;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            cache.LangProject.PhonologicalDataOA.PhonRulesOS.Remove(f.Rule);
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Remove(f.PulliEnvironment);
+            f.Class.SegmentsRC.Add(f.K);
+        });
+        SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache, new AuthorPhonologicalRuleIntent("pair",
+            PhonologicalRuleDirection.Simultaneous, [new(Phoneme: Id(f.Sign)), new(Phoneme: Id(f.K))],
+            [new(Phoneme: Id(f.K)), new(Phoneme: Id(f.Sign))], [new(Phoneme: Id(f.K))], [new(Phoneme: Id(f.K))])));
+        var rule = cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>().Single();
+
+        var changes = RetirePhonemeComposer.DropChanges(cache, new(Id(f.Sign), DropReferences: true));
+
+        var change = Assert.Single(changes, item => item.Kind == "rule-drops");
+        Assert.Equal(Id(rule).Value, change.Id);
+        Assert.Contains("input", change.Name);
+        Assert.Contains("output", change.Name);
+        Assert.Equal([$"{SignScript} க -> க {SignScript} / க _ க", "க -> க / க _ க"], change.Where);
+    }
+
+    [Fact]
+    public void DropReferencesRefusesANaturalClassLeftWithNoMembersAndNamesTheClassAndItsUsers()
+    {
+        var f = Project();
+        var cache = f.Cache;
+        IPhEnvironment user = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            cache.LangProject.PhonologicalDataOA.PhonRulesOS.Remove(f.Rule);
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Remove(f.PulliEnvironment);
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Remove(f.SignEnvironment);
+            user = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(user);
+            user.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("after vowels", cache.DefaultAnalWs));
+            user.StringRepresentation = TsStringUtils.MakeString("/ [V] _", f.Script);
+        });
+
+        var refusal = Assert.Throws<RetirePhonemeRefusal>(() =>
+            RetirePhonemeComposer.Build(cache, new(Id(f.Sign), DropReferences: true)));
+
+        Assert.Equal(RefusalCodes.PhonemeRetireDropRefused, refusal.Code);
+        Assert.Contains($"natural-class {Id(f.Class).Value}", refusal.Message);
+        Assert.Contains("no members", refusal.Message);
+        Assert.Contains($"environment {Id(user).Value}", refusal.Message);
+    }
+
+    [Fact]
+    public void DropReferencesRefusesAndNamesAnAffixProcessThatUsesThePhoneme()
+    {
+        using var cache = pristine.NewScratch();
+        var used = AffixProcessPhoneme(cache, "z");
+        var other = AffixProcessPhoneme(cache, "y");
+        var intent = new AuthorAffixProcessIntent(CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphInfix), "AFX",
+            cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs), new(LexicalEntryMsaKind.Unclassified, Id(AffixCategory(cache))),
+            [new("c", Phoneme: Id(other)), new("rest", Remaining: true)],
+            [new(Copy: "c"), new(Insert: [Id(used)]), new(Copy: "rest")], "Synthetic process");
+        var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0", ["grammar"] = "1.0", ["lists"] = "1.0" },
+            CanonicalId.Mint(), null, AuthorAffixProcessComposer.Build(cache, intent));
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "retire-phoneme-tests");
+
+        var refusal = Assert.Throws<RetirePhonemeRefusal>(() =>
+            RetirePhonemeComposer.Build(cache, new(Id(used), DropReferences: true)));
+
+        Assert.Equal(RefusalCodes.PhonemeRetireDropRefused, refusal.Code);
+        Assert.Contains("affix-process", refusal.Facts["objects"]);
+        Assert.Contains("affix process", refusal.Message);
+    }
+
+    private static IPhPhoneme AffixProcessPhoneme(LcmCache cache, string name) =>
+        (IPhPhoneme)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(SoundSystemComposerTests.Compose(cache, [],
+            () => AuthorPhonemeComposer.Build(cache, new(name, [name]))).ToGuid());
+
+    private static IPartOfSpeech AffixCategory(LcmCache cache)
+    {
+        IPartOfSpeech category = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            category = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(category);
+            category.Name.set_String(cache.DefaultAnalWs, "Synthetic category");
+        });
+        return category;
     }
 
     private static IPhSegmentRule AddRule(LcmCache cache, string name, IPhPhoneme input, IPhPhoneme output,

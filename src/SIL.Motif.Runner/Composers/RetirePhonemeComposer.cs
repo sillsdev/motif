@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Runner.Composers;
@@ -39,8 +42,6 @@ public static class RetirePhonemeIntentParser
 /// </summary>
 public static class RetirePhonemeComposer
 {
-    /// <summary>Refusal name: something still uses the phoneme.</summary>
-    public const string InUse = "phoneme-retire-in-use";
 
     /// <summary>Composes the removal, or throws naming every user.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, RetirePhonemeIntent intent, Func<CanonicalId>? mintId = null)
@@ -49,46 +50,90 @@ public static class RetirePhonemeComposer
         ArgumentNullException.ThrowIfNull(intent);
         var phoneme = ReferenceFieldLowering.Resolve<IPhPhoneme>(cache, intent.Phoneme, "RetirePhoneme");
         if (!SoundSystemAuthoring.FirstSet(cache).PhonemesOC.Contains(phoneme))
-            throw new InvalidOperationException($"{EditPhonemeComposer.NotInInventory}: the phoneme is not a phoneme of the first phoneme set.");
+            throw new RetirePhonemeRefusal(RefusalCodes.PhonemeNotInInventory, FailureReason.NotFound,
+                "The phoneme is not a phoneme of the first phoneme set. Next: read the sound inventory for the phoneme's id.",
+                [new("phoneme", intent.Phoneme.Value, "not in the first phoneme set")]);
         var users = PhonemeUsers.References(cache, phoneme).Concat(PhonemeUsers.EnvironmentStrings(cache, phoneme))
             .DistinctBy(user => (user.Kind, user.Id)).OrderBy(user => user.Kind, StringComparer.Ordinal)
             .ThenBy(user => user.Id, StringComparer.Ordinal).ToArray();
-        if (users.Length > 0 && intent.DropReferences) return DropAndRetire(cache, phoneme, intent, mintId);
+        if (users.Length > 0 && intent.DropReferences) return PlanDrop(cache, phoneme, intent, mintId).Operations;
         if (users.Length > 0)
-            throw new InvalidOperationException(
-                $"{InUse}: phoneme {intent.Phoneme.Value} is used by {users.Length} object(s), so it is not removed. " +
-                "Repoint or remove each user first, merge the phoneme into another with compose-merge-phoneme, or pass dropReferences to stage " +
+            throw new RetirePhonemeRefusal(RefusalCodes.PhonemeRetireInUse, FailureReason.Refused,
+                $"Phoneme {intent.Phoneme.Value} is used by {users.Length} object(s), so it is not removed. " +
+                "Next: repoint or remove each user first, merge the phoneme into another with compose-merge-phoneme, or pass dropReferences to stage " +
                 "the removal of the phoneme from every class, rule and environment that uses it. Users (kind, id, text):" +
-                string.Concat(users.Select(user => $"{Environment.NewLine}  {user.Kind} {user.Id} {user.Text}")));
+                string.Concat(users.Select(user => $"{Environment.NewLine}  {user.Kind} {user.Id} {user.Text}")),
+                users.Select(user => new RetirePhonemeRefusal.Item(user.Kind, user.Id, user.Text)).ToArray());
         var builder = new SoundSystemAuthoring.Builder(mintId, "Authored by the RetirePhoneme composer.");
         builder.Add(PhonemeDeleteOperationKinds.DeletePhonemes, intent.Phoneme, new { });
         return builder.Operations;
     }
 
-    /// <summary>Refusal name: the removal would leave a rule side or an environment side empty, or cannot edit a use.</summary>
-    public const string DropRefused = "phoneme-retire-drop-refused";
+    /// <summary>The staged operations of a drop and, for each rule, environment and natural class it changes, the text before and after.</summary>
+    internal sealed record DropPlan(IReadOnlyList<OperationEnvelope> Operations, IReadOnlyList<ComposedRelatedObject> Changes);
 
-    private static IReadOnlyList<OperationEnvelope> DropAndRetire(LcmCache cache, IPhPhoneme phoneme, RetirePhonemeIntent intent, Func<CanonicalId>? mintId)
+    /// <summary>The changes <c>dropReferences</c> makes, for the compose response; empty when it is not set or nothing uses the phoneme.</summary>
+    public static IReadOnlyList<ComposedRelatedObject> DropChanges(LcmCache cache, RetirePhonemeIntent intent)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(intent);
+        if (!intent.DropReferences) return [];
+        var phoneme = ReferenceFieldLowering.Resolve<IPhPhoneme>(cache, intent.Phoneme, "RetirePhoneme");
+        return PlanDrop(cache, phoneme, intent, null).Changes;
+    }
+
+    private static DropPlan PlanDrop(LcmCache cache, IPhPhoneme phoneme, RetirePhonemeIntent intent, Func<CanonicalId>? mintId)
     {
         var builder = new SoundSystemAuthoring.Builder(mintId, "Authored by the RetirePhoneme composer with dropReferences.");
         var id = intent.Phoneme;
         var staged = new List<OperationEnvelope>();
-        var refused = new List<string>();
+        var refused = new List<RetirePhonemeRefusal.Item>();
+        var changes = new List<ComposedRelatedObject>();
         var handled = new HashSet<Guid>();
 
         foreach (var naturalClass in phoneme.ReferringObjects.OfType<IPhNCSegments>().OrderBy(item => item.Guid))
-            staged.Add(builder.Add(PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments, SoundSystemAuthoring.Id(naturalClass), new { member = id.Value }));
+        {
+            var classId = SoundSystemAuthoring.Id(naturalClass);
+            var remaining = naturalClass.SegmentsRC.Where(member => member != phoneme).ToArray();
+            if (remaining.Length == 0)
+            {
+                refused.Add(new("natural-class", classId.Value,
+                    $"{Named(naturalClass)}: removing the phoneme leaves it with no members, so every rule and environment that uses it would stop matching; " +
+                    $"users: {ClassUsers(cache, classId)}; add another member (compose-edit-natural-class) or retire the class"));
+                continue;
+            }
+            staged.Add(builder.Add(PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments, classId, new { member = id.Value }));
+            changes.Add(new("natural-class-drops", classId.Value, $"{Named(naturalClass)}: removed the phoneme from its members",
+                [Members(cache, naturalClass.SegmentsRC), Members(cache, remaining)]));
+        }
 
         foreach (var rule in cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>())
         {
             var ruleId = SoundSystemAuthoring.Id(rule);
             var read = PhonologicalRuleReader.Read(rule);
             if (read is null) continue;
-            var edit = WithoutPhoneme(read, id, out var emptied);
+            var edit = WithoutPhoneme(read, id, out var emptied, out var touched);
             if (edit is null) continue;
+            if (emptied.Count > 0 && emptied.All(side => side is "input" or "output"))
+            {
+                try
+                {
+                    var deletion = DeletePhonologicalRuleComposer.Build(cache, new(ruleId, rule.Name.BestAnalysisAlternative.Text ?? string.Empty));
+                    builder.Operations.AddRange(deletion);
+                    staged.AddRange(deletion);
+                    handled.Add(rule.Guid);
+                    changes.Add(new("rule-deletions", ruleId.Value,
+                        $"{Named(rule)}: deleted, because removing the phoneme leaves its {string.Join(" and ", emptied)} empty", [RuleText(cache, read)]));
+                }
+                catch (InvalidOperationException exception)
+                {
+                    refused.Add(new("rule", ruleId.Value, $"{Named(rule)}: removing the phoneme leaves its {string.Join(" and ", emptied)} empty and the rule cannot be deleted ({exception.Message})"));
+                }
+                continue;
+            }
             if (emptied.Count > 0)
             {
-                refused.Add($"rule {ruleId.Value} {Named(rule)}: removing the phoneme leaves its {string.Join(" and ", emptied)} empty; redesign the rule without it (compose-edit-phonological-rule) or retire the rule");
+                refused.Add(new("rule", ruleId.Value, $"{Named(rule)}: removing the phoneme leaves its {string.Join(" and ", emptied)} empty; redesign the rule without it (compose-edit-phonological-rule) or retire the rule"));
                 continue;
             }
             try
@@ -98,10 +143,17 @@ public static class RetirePhonemeComposer
                 builder.Operations.AddRange(edits);
                 staged.AddRange(edits);
                 handled.Add(rule.Guid);
+                var after = read with
+                {
+                    Input = edit.Input ?? read.Input, Output = edit.Output ?? read.Output, Left = edit.Left ?? read.Left,
+                    Right = edit.Right ?? read.Right, RightHandSides = edit.RightHandSides ?? read.RightHandSides,
+                };
+                changes.Add(new("rule-drops", ruleId.Value, $"{Named(rule)}: removed the phoneme from its {string.Join(", ", touched)}",
+                    [RuleText(cache, read), RuleText(cache, after)]));
             }
             catch (InvalidOperationException exception)
             {
-                refused.Add($"rule {ruleId.Value} {Named(rule)}: {exception.Message}");
+                refused.Add(new("rule", ruleId.Value, $"{Named(rule)}: {exception.Message}"));
             }
         }
 
@@ -117,7 +169,7 @@ public static class RetirePhonemeComposer
             if (string.IsNullOrWhiteSpace(text))
             {
                 if (phoneme.ReferringObjects.Any(user => user is IPhContextOrVar c && c.Rule == environment))
-                    refused.Add($"environment {environmentId.Value} {Named(environment)}: holds the phoneme in typed contexts but has no text to rewrite; delete or retype the environment");
+                    refused.Add(new("environment", environmentId.Value, $"{Named(environment)}: holds the phoneme in typed contexts but has no text to rewrite; delete or retype the environment"));
                 continue;
             }
             var pick = index.Select(one => PhonemeEnvironmentSegmenter.Segment(cache, text, one))
@@ -134,13 +186,13 @@ public static class RetirePhonemeComposer
             }
             if (emptySides.Count > 0)
             {
-                refused.Add($"environment {environmentId.Value} {Named(environment)} '{text.Trim()}': removing the phoneme leaves its {string.Join(" and ", emptySides)} side with nothing but boundaries; retype or delete the environment");
+                refused.Add(new("environment", environmentId.Value, $"{Named(environment)} '{text.Trim()}': removing the phoneme leaves its {string.Join(" and ", emptySides)} side with nothing but boundaries; retype or delete the environment"));
                 continue;
             }
             var stray = sides.SelectMany(side => side).FirstOrDefault(piece => piece.Kind == "unmatched");
             if (stray is not null)
             {
-                refused.Add($"environment {environmentId.Value} {Named(environment)} '{text.Trim()}': holds '{stray.Text}', which is no phoneme code, class or boundary, so the rest cannot be rewritten; retype the environment");
+                refused.Add(new("environment", environmentId.Value, $"{Named(environment)} '{text.Trim()}': holds '{stray.Text}', which is no phoneme code, class or boundary, so the rest cannot be rewritten; retype the environment"));
                 continue;
             }
             try
@@ -156,10 +208,11 @@ public static class RetirePhonemeComposer
                     left = AuthorEnvironmentComposer.ContextPayload(left), right = AuthorEnvironmentComposer.ContextPayload(right),
                 }));
                 handled.Add(environment.Guid);
+                changes.Add(new("environment-drops", environmentId.Value, $"{Named(environment)}: removed the phoneme's code(s)", [text.Trim(), pattern]));
             }
             catch (Exception exception) when (exception is InvalidOperationException or KeyNotFoundException)
             {
-                refused.Add($"environment {environmentId.Value} {Named(environment)} '{text.Trim()}': cannot be rewritten without the phoneme ({exception.Message})");
+                refused.Add(new("environment", environmentId.Value, $"{Named(environment)} '{text.Trim()}': cannot be rewritten without the phoneme ({exception.Message})"));
             }
         }
 
@@ -168,16 +221,51 @@ public static class RetirePhonemeComposer
             if (referrer is IPhNCSegments) continue;
             if (referrer is IPhContextOrVar { Rule: { } home } && handled.Contains(home.Guid)) continue;
             var (kind, owner) = ReferrerHome(referrer);
-            var line = $"{kind} {SoundSystemAuthoring.Id(owner).Value} {Named(owner)}: this use of the phoneme is one retire cannot remove (a rule Motif cannot read back, an affix process or another kind of context); edit or delete it first";
-            if (!refused.Any(item => item.StartsWith($"{kind} {SoundSystemAuthoring.Id(owner).Value} ", StringComparison.Ordinal))) refused.Add(line);
+            var ownerId = SoundSystemAuthoring.Id(owner).Value;
+            if (!refused.Any(item => item.Kind == kind && item.Id == ownerId))
+                refused.Add(new(kind, ownerId, $"{Named(owner)}: this use of the phoneme is one retire cannot remove (a rule Motif cannot read back, an affix process or another kind of context); edit or delete it first"));
         }
         if (refused.Count > 0)
-            throw new InvalidOperationException(
-                $"{DropRefused}: dropping the references to phoneme {id.Value} would leave {refused.Count} object(s) invalid or cannot be done, so nothing is staged. " +
-                "Next: fix each one below (edit the rule or environment, or retire it), then run compose-retire-phoneme again. Objects (kind, id, reason):" +
-                string.Concat(refused.Select(line => $"{Environment.NewLine}  {line}")));
+            throw new RetirePhonemeRefusal(RefusalCodes.PhonemeRetireDropRefused, FailureReason.Refused,
+                $"Dropping the references to phoneme {id.Value} would leave {refused.Count} object(s) invalid or cannot be done, so nothing is staged. " +
+                "Next: fix each one below (edit the rule or environment, add a class member, or retire it), then run compose-retire-phoneme again. Objects (kind, id, reason):" +
+                string.Concat(refused.Select(item => $"{Environment.NewLine}  {item.Kind} {item.Id} {item.Text}")),
+                refused);
         builder.Add(PhonemeDeleteOperationKinds.DeletePhonemes, id, new { }, requires: staged);
-        return builder.Operations;
+        return new(builder.Operations, changes);
+    }
+
+    private static string ClassUsers(LcmCache cache, CanonicalId classId)
+    {
+        IReadOnlyList<ComposedRelatedObject> users;
+        try { users = EditNaturalClassComposer.ReadAffectedUsers(cache, classId); }
+        catch (InvalidOperationException) { users = []; }
+        return users.Count == 0 ? "none" : string.Join(", ", users.Select(user => $"{user.Kind} {user.Id} {user.Name}"));
+    }
+
+    private static string Members(LcmCache cache, IEnumerable<IPhPhoneme> members) =>
+        "[" + string.Join(" ", members.Select(member => Label(cache, member))) + "]";
+
+    private static string Label(LcmCache cache, IPhPhoneme phoneme) =>
+        phoneme.CodesOS.Select(code => code.Representation.get_String(cache.DefaultVernWs)?.Text)
+            .FirstOrDefault(text => !string.IsNullOrWhiteSpace(text)) ?? SoundSystemAuthoring.Id(phoneme).Value;
+
+    private static string RuleText(LcmCache cache, AuthorPhonologicalRuleIntent rule)
+    {
+        string Phoneme(CanonicalId id) => SoundSystemAuthoring.RequirePhoneme(cache, id) is { } found ? Label(cache, found) : id.Value;
+        string Class(CanonicalId id) => ReferenceFieldLowering.Resolve<IPhNaturalClass>(cache, id, "RetirePhoneme")
+            .Abbreviation.BestAnalysisAlternative.Text is { Length: > 0 } abbreviation ? $"[{abbreviation}]" : id.Value;
+        string Items(IEnumerable<PhonologicalRuleItem> items) => string.Join(" ", items.Select(item =>
+            item.Phoneme is { } p ? Phoneme(p) : item.NaturalClass is { } c ? Class(c) : "?"));
+        string Contexts(IEnumerable<EnvironmentContext> contexts) => string.Join(" ", contexts.Select(context =>
+            context.Phoneme is { } p ? Phoneme(p) : context.NaturalClass is { } c ? Class(c)
+            : context.Boundary == "word" ? "#" : context.Boundary == "morpheme" ? "+" : "?"));
+        string Outcome(IEnumerable<PhonologicalRuleItem> output, IEnumerable<EnvironmentContext> left, IEnumerable<EnvironmentContext> right) =>
+            $"{Items(output)} / {Contexts(left)} _ {Contexts(right)}";
+        var outcomes = rule.RightHandSides is { Count: > 0 } sides
+            ? string.Join(" | ", sides.Select(side => Outcome(side.Output, side.Left, side.Right)))
+            : Outcome(rule.Output, rule.Left, rule.Right);
+        return $"{Items(rule.Input)} -> {outcomes}";
     }
 
     private static (string Kind, ICmObject Owner) ReferrerHome(ICmObject referrer)
@@ -206,15 +294,17 @@ public static class RetirePhonemeComposer
             .Select(ws => PhonemeEnvironmentSegmenter.Index(cache, ws, ws)).ToArray();
 
     // The parts of the rule that change when the phoneme is taken out, or null when it names the phoneme nowhere.
-    private static PhonologicalRuleParts? WithoutPhoneme(AuthorPhonologicalRuleIntent rule, CanonicalId phoneme, out List<string> emptied)
+    private static PhonologicalRuleParts? WithoutPhoneme(AuthorPhonologicalRuleIntent rule, CanonicalId phoneme, out List<string> emptied, out List<string> touched)
     {
         emptied = [];
+        var changedSides = new List<string>();
+        touched = changedSides;
         var gone = phoneme.Value;
-        var names = new List<string>();
         IReadOnlyList<PhonologicalRuleItem>? Items(IReadOnlyList<PhonologicalRuleItem> items, string side, List<string> into)
         {
             var kept = items.Where(item => item.Phoneme?.Value != gone).ToArray();
             if (kept.Length == items.Count) return null;
+            changedSides.Add(side);
             if (kept.Length == 0) into.Add(side);
             return kept;
         }
@@ -222,6 +312,7 @@ public static class RetirePhonemeComposer
         {
             var kept = contexts.Where(context => context.Phoneme?.Value != gone).ToArray();
             if (kept.Length == contexts.Count) return null;
+            changedSides.Add(side);
             if (!kept.Any(context => context.Boundary is null && context.BoundaryMarker is null)) into.Add(side);
             return kept;
         }
@@ -247,5 +338,24 @@ public static class RetirePhonemeComposer
         var singleRight = Contexts(rule.Right, "right context", emptied);
         return input is null && singleOutput is null && singleLeft is null && singleRight is null ? null
             : new(Input: input, Output: singleOutput, Left: singleLeft, Right: singleRight);
+    }
+}
+
+/// <summary>
+/// A refusal of a phoneme retire. The facts carry every object (kind, id, text) as JSON under <c>objects</c>, which the failure
+/// envelope writes as <c>detail.objects[]</c>.
+/// </summary>
+public sealed class RetirePhonemeRefusal : ProposalRefusalException
+{
+    /// <summary>One object that blocks the retire: its kind, id and the reason or text that names it.</summary>
+    public sealed record Item(string Kind, string Id, string Text);
+
+    internal RetirePhonemeRefusal(string code, FailureReason reason, string message, IReadOnlyList<Item> objects)
+        : base(code, reason, message, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["objectCount"] = objects.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["objects"] = JsonSerializer.Serialize(objects.Select(item => new { kind = item.Kind, id = item.Id, text = item.Text })),
+        })
+    {
     }
 }

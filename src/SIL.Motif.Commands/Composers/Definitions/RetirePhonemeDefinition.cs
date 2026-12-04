@@ -1,6 +1,8 @@
+using SIL.LCModel;
 using System.Text.Json;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
@@ -32,4 +34,8 @@ internal sealed class RetirePhonemeDefinition : ComposerDefinition<RetirePhoneme
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, RetirePhonemeIntent intent) =>
         RetirePhonemeComposer.Build(context.Cache, intent, context.MintId);
+
+    /// <inheritdoc />
+    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, RetirePhonemeIntent intent) =>
+        intent.DropReferences && RetirePhonemeComposer.DropChanges(cache, intent) is { Count: > 0 } changes ? changes : null;
 }
