@@ -2281,7 +2281,7 @@
   },
   "dry-run --wait": {
     "title": "Read a Dry Run",
-    "description": "Waits for a Draft or finalized Proposal's Dry Run and prints operation counts, warnings, the Baseline hash and the effects-file path. Add --effects for the full terminal list; --json keeps the full operations and effects arrays with an effectsSummary.",
+    "description": "Waits for a Draft or finalized Proposal's Dry Run and prints operation counts, warnings, the Baseline hash and the effects-file path. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields). Add --effects for the full terminal list; --json keeps the full operations and effects arrays with an effectsSummary.",
     "source": "Authored from ADR 0009 and the typed command contract."
   },
   "evidence export": {

@@ -27,6 +27,13 @@ public sealed record OperationEffectSummary(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, int>? ByComposer { get; init; }
 
+    /// <summary>
+    /// The form pairs the merges kept apart, with their entries and differing fields; null when none were. It folds the
+    /// detailed merge effect's <c>keptApart</c> preview into the concise reply.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public KeptApartSummary? KeptApart { get; init; }
+
     /// <summary>The total number of warnings before presentation limits.</summary>
     public int WarningCount { get; init; } = Warnings.Count;
 

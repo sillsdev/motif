@@ -1387,7 +1387,9 @@ internal static class AgentTools
         return ToolOutcome.From(ProposalCommands.ComposeBatch(new(context.ProjectPath, context.ProductVersion,
                 arguments.Required("draft"), arguments.IntentJson("intents"), null, arguments.Flag("validate"))),
             result => result.Validated == true
-                ? $"Validated {result.IntentTotal ?? result.Intents.Count} intents: all compose cleanly and nothing was saved. Run again without validate to stage them."
+                ? $"Validated {result.IntentTotal ?? result.Intents.Count} intents: all compose " +
+                (result.Advisories is { Count: > 0 } ? "but with advisories" : "cleanly") + " and nothing was saved. " + AdvisoryNote(result) +
+                "Run again without validate to stage them."
                 : $"Draft now has {result.OperationCount} changes from {result.IntentTotal ?? result.Intents.Count} intents; " +
                 "every operation is listed. " + AdvisoryNote(result) +
                 "Dry Run the Draft, then Finalize for a person to Apply.");

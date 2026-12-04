@@ -1,6 +1,7 @@
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Model.Effects;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Execution;
@@ -163,7 +164,7 @@ public sealed class MergeKeepsDistinctFormsTests : IDisposable
 
         var proposal = Proposal(MergeLexicalEntriesComposer.Build(_cache, new(merged.Entry, kept.Entry)));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var preview = dryRun.ExpectedEffects.Single(e => e.Preview is not null).Preview!.Value.GetProperty("keptApart");
+        var preview = dryRun.ExpectedEffects.Single(e => e.Preview is not null && e.Field != ExpectedEffect.WarningField).Preview!.Value.GetProperty("keptApart");
 
         var pair = Assert.Single(preview.EnumerateArray());
         Assert.Equal("an", pair.GetProperty("text").GetString());

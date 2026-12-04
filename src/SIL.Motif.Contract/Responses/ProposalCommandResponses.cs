@@ -146,6 +146,12 @@ public static class ComposeAdvisoryCodes
     /// earlier alternate responsible. Advisory only.
     /// </summary>
     public const string ShadowedAlternate = "compose.shadowed-alternate";
+
+    /// <summary>
+    /// An entry merge intent whose entries have equal-text forms that differ in some field, such as morph type, so the merge
+    /// keeps them apart as separate allomorphs. The same pairs the Dry Run lists as <c>keptApart</c>.
+    /// </summary>
+    public const string KeptApart = "compose.kept-apart";
 }
 
 /// <summary>

@@ -48,6 +48,14 @@ Example manifest:
 
 Scripts and external integrations call the `motif` executable and read its JSON responses. Those response shapes are defined in `SIL.Motif.Contract`, which has no LibLCM reference; the repository targets `net10.0` only. Non-.NET integrations can read the JSON contract without loading a Motif assembly. The current response types are in [`SIL.Motif.Contract.Responses`](../src/SIL.Motif.Contract/Responses/), and the shared failure envelope and exit-code mapping are defined by [`FailureEnvelope`](../src/SIL.Motif.Contract/Responses/FailureEnvelope.cs).
 
+The `motif` executable is a framework-dependent apphost, so it finds .NET only through `DOTNET_ROOT`, `/etc/dotnet/install_location_x64` or `/usr/share/dotnet`. A unit started by `systemd-run` inherits none of your shell's environment. Without a runtime the apphost prints `You must install .NET to run this application` with a `DOTNET_ROOT = <not set>` line and exits 131. That text goes to stderr, which `systemd-run` sends to the journal unless you pass `--pipe` (or `--wait --collect` and read `journalctl --user -u <unit>`). Pass the root in:
+
+```bash
+systemd-run --user --wait --pipe -E DOTNET_ROOT=$HOME/.dotnet -- /path/to/motif --version
+```
+
+An exit code of 131 with that text means the apphost found no runtime; no Motif code has run.
+
 Each `show --json` operation includes `placement` and `storageIdOverride`. An unspecified field is explicitly null. A placement object names the preceding neighbor with `after`, the following neighbor with `before`, or both. Clients comparing authored intent can detect incomplete older records by checking for both top-level fields before comparing them.
 
 Detailed `assess --json` readings carry a `signature` whose `morphemes` array is in parser order. Each morpheme identifies its entry, allomorph, MSA, and applicable inflection type. A resolved sense carries its ID. A parser result that could mean several senses sharing one MSA lists the candidates with `senseStatus: "ambiguous"`. A stored FieldWorks analysis uses its selected sense when available. Feature values name their authored role, full path, and symbolic value IDs. An empty `featureValues` array means the supported feature structures were read and had no values. A null Reading signature means canonical identity is unavailable, for example when a source reference cannot be resolved or a feature structure cannot be represented. The parser's reading positions are in `sourceIndex`, and repeated readings are retained.
