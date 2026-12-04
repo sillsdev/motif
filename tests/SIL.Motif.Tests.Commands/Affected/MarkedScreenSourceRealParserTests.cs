@@ -70,7 +70,7 @@ public sealed class MarkedScreenSourceRealParserTests
                 target: CanonicalId.FromGuid(target), after: JsonSerializer.SerializeToElement(payload));
             var marks = AffectedMarks.Compute([
                 Op("grammar/phPhonData/deleteEnvironments", Guid.Parse(unused), new { }),
-                Op("grammar/moStemAllomorph/removeRefPhoneEnv", allomorph, new { environment = CanonicalId.FromGuid(Guid.Parse(used)).Value }),
+                Op("grammar/moStemAllomorph/removeRefPhoneEnv", allomorph, new { member = CanonicalId.FromGuid(Guid.Parse(used)).Value }),
                 Op("grammar/phPhonData/deleteEnvironments", Guid.Parse(used), new { }),
             ], before, afterCache);
 
@@ -90,17 +90,74 @@ public sealed class MarkedScreenSourceRealParserTests
         }
     }
 
-    // Two environments under the phonological data; the first is the allomorph k's, the second belongs to nothing.
-    private static string WithEnvironments(string fwdata, string used, string unused)
+    [RealParserFact]
+    public void TheRealScreenAnswersTwoAllomorphEnvironmentListEditsAsOneMergedEnvironmentsQuery()
+    {
+        const string kept = "aaaaaaaa-0000-4000-8000-000000000011", removed = "aaaaaaaa-0000-4000-8000-000000000012", added = "aaaaaaaa-0000-4000-8000-000000000013";
+        string[] all = [kept, removed, added];
+        using var project = new ConformanceProject();
+        var copy = Path.Combine(Path.GetTempPath(), "SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        var afterCopy = copy + "-after";
+        try
+        {
+            CopyDirectory(Path.GetDirectoryName(project.FwDataPath)!, copy);
+            var baseline = Path.Combine(copy, Path.GetFileName(project.FwDataPath));
+            var original = File.ReadAllText(baseline).Replace("&lt;AcceptUnspecifiedGraphemes&gt;false&lt;/AcceptUnspecifiedGraphemes&gt;",
+                "&lt;GuessRoots&gt;false&lt;/GuessRoots&gt;");
+            CopyDirectory(copy, afterCopy);
+            var after = Path.Combine(afterCopy, Path.GetFileName(project.FwDataPath));
+            File.WriteAllText(baseline, KeepEnvironmentsCompiled(WithEnvironments(original, all, [kept, removed]), all));
+            File.WriteAllText(after, KeepEnvironmentsCompiled(WithEnvironments(original, all, [kept, added]), all));
+            using var before = new FwDataProjectLoader().LoadScratchCache(baseline);
+            using var afterCache = new FwDataProjectLoader().LoadScratchCache(after);
+            var allomorph = Guid.Parse("dad4fed7-93cb-46f8-b428-ef50ea86b4cf");
+            OperationEnvelope Op(string kind, string environment) => new(CanonicalId.Mint("op/"), kind,
+                target: CanonicalId.FromGuid(allomorph), after: JsonSerializer.SerializeToElement(new { member = CanonicalId.FromGuid(Guid.Parse(environment)).Value }));
+            var marks = AffectedMarks.Compute([Op("grammar/moStemAllomorph/removeRefPhoneEnv", removed), Op("grammar/moStemAllomorph/addRefPhoneEnv", added)],
+                before, afterCache);
+
+            var name = marks.Queries.Single().Name;
+            Assert.EndsWith("/environments", name, StringComparison.Ordinal);
+            Assert.All(marks.Operations, op => Assert.Equal(OperationDisposition.Marked, op.Disposition));
+            using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+            var answered = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(baseline, after, marks, ["k", "xk", "zzz"], null), _ => { }, default);
+
+            Assert.Null(answered.WholeCorpusReason);
+            Assert.Empty(answered.Fallbacks);
+            Assert.Equal("maybe", answered.Words.Single(word => word.Form == "k").Verdict);
+            Assert.Equal([name], answered.Words.Single(word => word.Form == "k").Objects);
+            Assert.Equal("no", answered.Words.Single(word => word.Form == "zzz").Verdict);
+            var set = AffectedSet.Compute(AffectedSet.Universe(["k", "xk", "zzz"], []), marks, answered);
+            Assert.Equal("maybe", answered.Words.Single(word => word.Form == "xk").Verdict);
+            Assert.All(set.Operations, operation => Assert.Equal(2, operation.Words));
+        }
+        finally
+        {
+            Directory.Delete(copy, recursive: true);
+            if (Directory.Exists(afterCopy)) Directory.Delete(afterCopy, recursive: true);
+        }
+    }
+
+    // Environments under the phonological data; the allomorph k lists those in phoneEnv.
+    private static string WithEnvironments(string fwdata, string used, string unused) => WithEnvironments(fwdata, [used, unused], [used]);
+
+    private static string WithEnvironments(string fwdata, string[] environments, string[] phoneEnv)
     {
         static string Environment(string id) => $"<rt class=\"PhEnvironment\" guid=\"{id}\" ownerguid=\"1f637ce9-c00a-42ea-8575-e047ae3d40e2\">\n" +
             "<StringRepresentation>\n<Str>\n<Run ws=\"en\">/ _</Run>\n</Str>\n</StringRepresentation>\n</rt>\n";
-        var phonData = ReplaceFirst(fwdata, "<PhonRuleFeats>",
-            $"<Environments>\n<objsur guid=\"{used}\" t=\"o\" />\n<objsur guid=\"{unused}\" t=\"o\" />\n</Environments>\n<PhonRuleFeats>");
-        var withObjects = ReplaceFirst(phonData, "<rt class=\"LexEntryType\"", Environment(used) + Environment(unused) + "<rt class=\"LexEntryType\"");
+        var list = string.Concat(environments.Select(id => $"<objsur guid=\"{id}\" t=\"o\" />\n"));
+        var phonData = ReplaceFirst(fwdata, "<PhonRuleFeats>", $"<Environments>\n{list}</Environments>\n<PhonRuleFeats>");
+        var withObjects = ReplaceFirst(phonData, "<rt class=\"LexEntryType\"", string.Concat(environments.Select(Environment)) + "<rt class=\"LexEntryType\"");
+        var refs = string.Concat(phoneEnv.Select(id => $"<objsur guid=\"{id}\" t=\"r\" />\n"));
         return ReplaceFirst(withObjects, "<IsAbstract val=\"False\" />\n<MorphType>\n<objsur guid=\"d7f713e8-e8cf-11d3-9764-00c04f186933\" t=\"r\" />\n</MorphType>\n</rt>\n<rt class=\"LexSense\" guid=\"db2caacc",
-            $"<IsAbstract val=\"False\" />\n<MorphType>\n<objsur guid=\"d7f713e8-e8cf-11d3-9764-00c04f186933\" t=\"r\" />\n</MorphType>\n<PhoneEnv>\n<objsur guid=\"{used}\" t=\"r\" />\n</PhoneEnv>\n</rt>\n<rt class=\"LexSense\" guid=\"db2caacc");
+            $"<IsAbstract val=\"False\" />\n<MorphType>\n<objsur guid=\"d7f713e8-e8cf-11d3-9764-00c04f186933\" t=\"r\" />\n</MorphType>\n<PhoneEnv>\n{refs}</PhoneEnv>\n</rt>\n<rt class=\"LexSense\" guid=\"db2caacc");
     }
+
+    private static string KeepEnvironmentsCompiled(string fwdata, string[] environments) => ReplaceFirst(fwdata,
+        "<objsur guid=\"d7f713db-e8cf-11d3-9764-00c04f186933\" t=\"r\" />\n</MorphType>\n</rt>\n<rt class=\"LexEntryInflType\" guid=\"01d4fbc1",
+        "<objsur guid=\"d7f713db-e8cf-11d3-9764-00c04f186933\" t=\"r\" />\n</MorphType>\n<PhoneEnv>\n" +
+        string.Concat(environments.Select(id => $"<objsur guid=\"{id}\" t=\"r\" />\n")) +
+        "</PhoneEnv>\n</rt>\n<rt class=\"LexEntryInflType\" guid=\"01d4fbc1");
 
     private static string ReplaceFirst(string text, string anchor, string replacement)
     {
