@@ -9,7 +9,7 @@ namespace SIL.Motif.Contract.Query;
 /// <summary>
 /// The text form of a query expression: <c>field op value</c> predicates joined by <c>and</c>, <c>or</c>, <c>not</c> and
 /// parentheses. <c>not</c> binds tighter than <c>and</c>, which binds tighter than <c>or</c>. A value is a bare word with no
-/// spaces, parentheses or quotes, or a double-quoted string; the list ops take comma-separated values.
+/// spaces, parentheses or quotes, or a double-quoted string, which holds any character; the list ops take comma-separated values.
 /// </summary>
 public static class QueryExprText
 {
@@ -348,17 +348,30 @@ public static class QueryExprText
                 _at++;
                 while (true)
                 {
-                    if (_at >= text.Length) throw Error("A quote is never closed.");
+                    if (_at >= text.Length) throw Error("A quote is never closed: a value with a space, slash or other punctuation is written between double quotes.");
                     var c = text[_at++];
                     if (c == '"') return sb.ToString();
-                    if (c == '\\' && _at < text.Length && text[_at] is '"' or '\\') c = text[_at++];
+                    if (c == '\\' && _at < text.Length && (text[_at] is '"' or '\\')) c = text[_at++];
                     sb.Append(c);
                 }
             }
+            RefuseSingleQuotes();
             while (_at < text.Length && !char.IsWhiteSpace(text[_at]) && text[_at] is not ('(' or ')' or '"') &&
                    !(forList && text[_at] == ','))
                 sb.Append(text[_at++]);
             return sb.Length == 0 ? throw Error("Expected a value.") : sb.ToString();
+        }
+
+        // A value between apostrophes is refused; an apostrophe inside a value or at one end is a letter.
+        private void RefuseSingleQuotes()
+        {
+            if (text[_at] != '\'') return;
+            var close = text.IndexOf('\'', _at + 1);
+            if (close > _at + 1 && (close + 1 == text.Length || char.IsWhiteSpace(text[close + 1]) || text[close + 1] is ')' or ','))
+                {
+                var inner = text[(_at + 1)..close];
+                throw Error($"Quote values with double quotes: \"{inner}\"; for a form that starts and ends with an apostrophe, write \"'{inner}'\".");
+            }
         }
 
         private bool TryWord(string word)

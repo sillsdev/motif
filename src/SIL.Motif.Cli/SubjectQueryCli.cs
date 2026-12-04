@@ -68,6 +68,8 @@ internal static class SubjectQueryCli
     {
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"# {answer["subject"]} at {answer["at"]}: {answer["total"]} matched\n");
+        if (answer["warnings"] is JsonArray warnings)
+            foreach (var warning in warnings) text.Append("# warning: ").Append(warning!.GetValue<string>()).Append('\n');
         if (answer["out"] is JsonObject receipt)
             text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
         var items = (answer["rows"] ?? answer["groups"]) as JsonArray;

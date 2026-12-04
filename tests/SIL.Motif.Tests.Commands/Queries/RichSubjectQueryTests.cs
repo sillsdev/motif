@@ -42,6 +42,43 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "headword is MOTIFSA", foldCase: true)));
     }
 
+    private static string[] Warnings(JsonObject answer) =>
+        answer["warnings"] is JsonArray warnings ? [.. warnings.Select(warning => warning!.GetValue<string>())] : [];
+
+    [Fact]
+    public void AClassThatNamesNothingWarnsWithASuggestionAndAValidOneWithNoRowsDoesNot()
+    {
+        var wrong = Read("entries", "class is \"SeededClas/2\"");
+        Assert.Empty(Ids(wrong));
+        var warning = Assert.Single(Warnings(wrong));
+        Assert.Contains("no class named 'SeededClas/2'", warning, StringComparison.Ordinal);
+        Assert.Contains("did you mean 'SeededClass'", warning, StringComparison.Ordinal);
+        Assert.Empty(Warnings(Read("entries", "class is \"SeededClass\" and morph-type is prefix")));
+        Assert.Empty(Warnings(Read("entries", "class ~ \"Seeded\"")));
+        Assert.Single(Warnings(Read("entries", "class ~ \"G1/2\"")));
+    }
+
+    [Fact]
+    public void ManyUnknownValuesAreCappedAndTheRestCounted()
+    {
+        var warnings = Warnings(Read("entries", "class in " + string.Join(",", Enumerable.Range(1, 13).Select(n => "zz" + n))));
+        Assert.Equal(11, warnings.Length);
+        Assert.Equal("... and 3 more unknown values", warnings[^1]);
+    }
+
+    [Fact]
+    public void ADashMarkedHeadwordThatNamesNoEntryExplainsTheMarkers()
+    {
+        var wrong = Read("entries", "headword is \"motifsa-\"");
+        Assert.Empty(Ids(wrong));
+        var warning = Assert.Single(Warnings(wrong));
+        Assert.Contains("no entry has headword 'motifsa-'", warning, StringComparison.Ordinal);
+        Assert.Contains("did you mean '-motifsa'", warning, StringComparison.Ordinal);
+        Assert.Contains("markers", warning, StringComparison.Ordinal);
+        Assert.Empty(Warnings(Read("entries", "headword is \"-motifsa\"")));
+        Assert.Empty(Warnings(Read("entries", "headword is motifsa")));
+    }
+
     [Fact]
     public void FormIsFindsAnAlternateFormThatHeadwordIsDoesNot()
     {
