@@ -30,7 +30,7 @@ public sealed class WordsParseColumnTests
     }
 
     [Fact]
-    public void AWordTheParseIndexHasNoRowForSaysAbsentAndNeverNull()
+    public void AWordTheBatchWroteNoAnswerForSaysFailedAndNeverNull()
     {
         using var fixture = new CorpusParityFixture();
         var list = Path.Combine(fixture.Folder, "adhoc.tsv");
@@ -38,6 +38,6 @@ public sealed class WordsParseColumnTests
         var request = Request(fixture, "form,parse.state") with { In = "file:" + list };
         var rows = Rows(fixture, request);
         Assert.Equal("parsed", rows.Single(row => (string?)row!["form"] == "solo")!["parseState"]!.GetValue<string>());
-        Assert.Equal("absent", rows.Single(row => (string?)row!["form"] == "missing")!["parseState"]!.GetValue<string>());
+        Assert.Equal("failed", rows.Single(row => (string?)row!["form"] == "missing")!["parseState"]!.GetValue<string>());
     }
 }
