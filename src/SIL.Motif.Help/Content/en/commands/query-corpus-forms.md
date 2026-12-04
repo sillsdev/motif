@@ -191,6 +191,7 @@ motif query --corpus a.weights.json,b.weights.json forms where 'form ~ "(.*)рЎПр
 - `lost`: at least one reading in the baseline, none now.
 - `more-readings` and `fewer-readings`: both parse, with more or fewer readings now.
 - `readings-changed`: both parse with the same number of readings, but the analyses differ (by PanGloss's signature of each reading, else by its morphs' form and analysis ids, in any order).
+- `features-changed`: the same readings by morph and analysis ids, but a reading's identity differs: an MSA's inflection-feature values (or the senses or derivation it carries) changed. A reading's identity is the same signature a Trial compares, read from each grammar's project; the `signature` columns then end each reading with `#` and the start of that identity.
 - `same`: nothing differs.
 - `unknown`: a word that either grammar's parse stopped at the work limit, stopped at the word timeout or got no answer for. It is never `gained` or `lost`, and it makes the header say `Readings: INCOMPLETE` and `readingsInfo.complete` false, with the number of such words in the note. `baselineInfo` is the baseline parse's own report.
 

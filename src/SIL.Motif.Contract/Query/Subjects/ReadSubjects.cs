@@ -118,7 +118,7 @@ public static class ReadSubjects
         Text("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed."),
         Count("readings", "How many readings the grammar at --at gives the word."),
         Text("signatures", "The readings' PanGloss signatures, sorted and joined by ' | '; given with --vs."),
-        Text("change", "With --vs: gained, lost, more-readings, fewer-readings, readings-changed, same or unknown."),
+        Text("change", "With --vs: gained, lost, more-readings, fewer-readings, readings-changed, features-changed, same or unknown."),
         Text("vs.parse.state", "The parse state at --vs."),
         Count("vs.readings", "The reading count at --vs."),
         Text("vs.signatures", "The signatures at --vs."),

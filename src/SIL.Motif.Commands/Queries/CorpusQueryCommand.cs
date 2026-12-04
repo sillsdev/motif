@@ -283,6 +283,7 @@ public static class CorpusQueryCommand
         MorphSeqPlan? seqPlan = null;
         StructureMap? draftStructure = null;
         MorphCatalog? draftCatalog = null;
+        IReadingIdentity? targetIdentity = null;
         if (usesReadings)
         {
             try
@@ -336,11 +337,14 @@ public static class CorpusQueryCommand
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
-                readings = new ParsedReadings(built.Index, catalogUsed);
+                targetIdentity = comparing ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
+                readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity);
                 var reported = words;
                 if (twins is not null)
                     reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, notice, cancellationToken, request.NoWait)];
                 readingsReport = readings.Report(reported, needsClasses);
+                targetIdentity?.Dispose();
+                targetIdentity = null;
                 if (comparing)
                 {
                     (RealizesParseIndex Index, bool Built, double Seconds) before;
@@ -351,7 +355,8 @@ public static class CorpusQueryCommand
                             RealizesParseIndexCache.IsScratch(request.BaselineGrammarPath!), waiting: Waiting(request));
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
-                    var beforeReadings = new ParsedReadings(before.Index, null);
+                    using var baselineIdentity = ReadingIdentities.OpenOrRefuse(request.BaselineGrammarPath!);
+                    var beforeReadings = new ParsedReadings(before.Index, null, baselineIdentity);
                     baselineReport = beforeReadings.Report(words, false);
                     baseline = BaselineCells.Bind(words, beforeReadings, readings);
                     readingsReport = WithBaseline(readingsReport, baselineReport, words.Count(word => baseline.Cell(word)?.Change == BaselineSet.Unknown));
@@ -386,6 +391,7 @@ public static class CorpusQueryCommand
                 }
             }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
+            finally { targetIdentity?.Dispose(); }
         }
         if (twins is not null && !twinParse) twins.Bind(corpus, null);
         PhonSession? phon = null;
