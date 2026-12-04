@@ -120,7 +120,7 @@ public static class AuthorFeatureValueComposer
         return operations;
     }
 
-    // When featStruc names a stem, inflectional or derivational analysis, the structure it already has: MsFeatures, InflFeats or FromMsFeatures.
+    // The structure an analysis id stands for.
     private static CanonicalId? StructureOfAnalysis(LcmCache cache, CanonicalId id)
     {
         if (!cache.ServiceLocator.ObjectRepository.TryGetObject(id.ToGuid(), out var found) || found is not IMoMorphSynAnalysis msa) return null;
