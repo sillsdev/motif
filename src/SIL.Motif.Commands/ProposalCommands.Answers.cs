@@ -47,7 +47,8 @@ public static partial class ProposalCommands
     {
         var approval = operations.FirstOrDefault(operation => operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or
             WfiAnalysisOperationKinds.RemoveRefEvaluations or ScriptureApprovalOperationKinds.Approve ||
-            cache is not null && WritesApprovals(operation, cache));
+            WritesApprovalsField(operation) || IsPersonAnswer(operation) ||
+            cache is not null && WritesApprovalsItem(operation, cache));
         if (approval is null) return null;
         return new Refusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
             "Only a person approves words: this call would stage " + approval.Kind + ", the default user's approval. " +
@@ -61,13 +62,21 @@ public static partial class ProposalCommands
             throw new AnswerRefusal(refusal.Code, refusal.Reason, refusal.Message);
     }
 
-    // A generic write to the approvals field, or to an approvals sub-item, is an approval written by hand.
-    private static bool WritesApprovals(OperationEnvelope operation, LcmCache cache)
+    // A generic write to the approvals field is an approval written by hand.
+    private static bool WritesApprovalsField(OperationEnvelope operation) =>
+        operation.Kind.StartsWith("customField/", StringComparison.Ordinal) && operation.After is { ValueKind: JsonValueKind.Object } after &&
+        after.TryGetProperty("field", out var field) && field.ValueKind == JsonValueKind.String &&
+        field.GetString()!.EndsWith(SIL.Motif.Runner.Operations.ScriptureApprovalFields.ApprovalsField, StringComparison.Ordinal);
+
+    // A person's Answer (approve, disapprove or endorse) is a person's opinion; Apply stores it as one.
+    private static bool IsPersonAnswer(OperationEnvelope operation) =>
+        operation.Kind == SIL.Motif.Contract.Model.AnswerOperations.RecordKind && operation.After is { ValueKind: JsonValueKind.Object } after &&
+        after.TryGetProperty("by", out var by) && by.ValueKind == JsonValueKind.String &&
+        by.GetString() == SIL.Motif.Contract.Model.AnswerAuthors.Person;
+
+    // An operation on an approvals sub-item (an Item in the approvals list) edits an approval.
+    private static bool WritesApprovalsItem(OperationEnvelope operation, LcmCache cache)
     {
-        if (operation.Kind.StartsWith("customField/", StringComparison.Ordinal) && operation.After is { ValueKind: JsonValueKind.Object } after &&
-            after.TryGetProperty("field", out var field) && field.ValueKind == JsonValueKind.String &&
-            field.GetString()!.EndsWith(SIL.Motif.Runner.Operations.ScriptureApprovalFields.ApprovalsField, StringComparison.Ordinal))
-            return true;
         foreach (var id in new[] { operation.Target, operation.EntityId })
             if (id is { } known && cache.ServiceLocator.ObjectRepository.TryGetObject(known.ToGuid(), out var found) &&
                 found is ICmPossibility { Description: { } description } &&

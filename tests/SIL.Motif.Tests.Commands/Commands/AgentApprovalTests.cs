@@ -178,7 +178,25 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
                 ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "agent-dup")).Refusal?.Code);
             Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
                 ProposalCommands.Reopen(new ReopenRequest(world.Path, Version, "agent-reopen", id)).Refusal?.Code);
+            var operations = ProposalCommands.Show(new(world.Path, Version, id)).Value!.Operations.Select(o => o.OperationId).ToList();
+            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
+                ProposalCommands.Split(new SplitRequest(world.Path, Version, id, [new SplitGroup("agent-split", operations)], Force: false)).Refusal?.Code);
         }
         Assert.True(ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "person-dup")).Succeeded);
+    }
+
+    [Fact]
+    public void AnAgentCannotCopyAPersonsAnswerButMayCopyItsOwn()
+    {
+        static SIL.Motif.Contract.Model.OperationEnvelope Answer(string by) => new(SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            SIL.Motif.Contract.Model.AnswerOperations.RecordKind, target: SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            after: JsonSerializer.SerializeToElement(new { word = "lamp", decision = "approve", by }));
+        var forgedField = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), "customField/setString",
+            target: SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            after: JsonSerializer.SerializeToElement(new { field = "MotifApprovals", ws = "en", text = "forged" }));
+
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([Answer("person")], null)?.Code);
+        Assert.Null(ProposalCommands.AgentApprovalRefusal([Answer("assistant")], null));
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, ProposalCommands.AgentApprovalRefusal([forgedField], null)?.Code);
     }
 }
