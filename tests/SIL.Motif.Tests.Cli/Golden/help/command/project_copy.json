@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "project copy",
+  "slug": "project-copy",
+  "title": "Copy a project",
+  "description": "Copies a project\u0027s saved .fwdata, WritingSystemStore, SharedSettings and .motif.toml to a new path and captures a Baseline there, so the copy reads at once. The copy has its own Motif store and tag, and carries no Proposal, Draft or Trial.",
+  "usage": [
+    "Usage: motif project copy --project \u003Cfwdata\u003E --to \u003Cnew-fwdata\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/project-copy/"
+}

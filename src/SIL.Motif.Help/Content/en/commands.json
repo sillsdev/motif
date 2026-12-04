@@ -2690,6 +2690,11 @@
     "description": "Counts approved and misspelled places in saved Texts, or eligible places in an indexed Source. Source approval counts are unavailable; read a summary or page through Passages.",
     "source": "Hand-written from the Progress counting contract."
   },
+  "project copy": {
+    "title": "Copy a project",
+    "description": "Copies a project's saved .fwdata, WritingSystemStore, SharedSettings and .motif.toml to a new path and captures a Baseline there, so the copy reads at once. The copy has its own Motif store and tag, and carries no Proposal, Draft or Trial.",
+    "source": "Hand-written from the project copy contract and command behavior."
+  },
   "project initialize": {
     "title": "Prepare a project for Motif",
     "description": "Creates Motif's reserved human judgment field in a FieldWorks project after explicit confirmation. It does not add a judgment or create a writing system.",

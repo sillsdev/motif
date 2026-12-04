@@ -117,6 +117,8 @@ public static class CliVerbCatalog
             new[] { "project tag --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "project tag", "project tag --set",
             new[] { "project tag --set <new-tag> --project <fwdata> [--json]" }),
+        new CliVerbDescriptor("Project", "project copy", "project copy",
+            new[] { "project copy --project <fwdata> --to <new-fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "project initialize", "project initialize",
             new[]
             {

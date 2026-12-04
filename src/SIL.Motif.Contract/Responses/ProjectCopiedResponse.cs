@@ -1,0 +1,14 @@
+using SIL.Motif.Contract.Baselines;
+
+namespace SIL.Motif.Contract.Responses;
+
+/// <summary>A scratch copy of a project that has its own Motif store and a captured Baseline.</summary>
+/// <param name="SourcePath">The full path of the project that was copied.</param>
+/// <param name="FwDataPath">The full path of the copy's <c>.fwdata</c>.</param>
+/// <param name="Baseline">The Baseline captured from the copy.</param>
+/// <param name="CopiedFiles">The files written beside the copy, as paths relative to its folder.</param>
+public sealed record ProjectCopiedResponse(
+    string SourcePath,
+    string FwDataPath,
+    BaselineToken Baseline,
+    IReadOnlyList<string> CopiedFiles);

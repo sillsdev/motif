@@ -236,6 +236,8 @@ public static class CommandCatalog
             { ExposeAsAgentTool = false },
         new CommandDescriptor("project tag --set", typeof(SetProjectTagRequest),
             typeof(ProjectTagResponse), CommandSurface.Released, AgentClass.Draft),
+        new CommandDescriptor("project copy", typeof(ProjectCopyRequest),
+            typeof(ProjectCopiedResponse), CommandSurface.Released, AgentClass.Draft) { ExposeAsAgentTool = false },
         new CommandDescriptor("project initialize", typeof(ProjectInitializationRequest),
             typeof(ProjectInitializationResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("selection show", typeof(ReadDefaultSelectionRequest), typeof(DefaultSelectionResponse), CommandSurface.Released, AgentClass.Read),
