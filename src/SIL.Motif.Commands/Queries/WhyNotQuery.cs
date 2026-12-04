@@ -33,16 +33,16 @@ public static class WhyNotQuery
 
     /// <summary>Explains a word with an explicitly selected parser.</summary>
     public static CommandOutcome<WhyNotResponse> Explain(
-        WhyNotRequest request, string? parserPath, CancellationToken cancellationToken = default)
+        WhyNotRequest request, string? parserPath, CancellationToken cancellationToken = default, Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Check(request) is { Candidates: null } invalid) return invalid.Refusal!;
         using var invoker = new PanGlossInvoker(parserPath);
-        return Explain(request, invoker, cancellationToken);
+        return Explain(request, invoker, cancellationToken, notice);
     }
 
     internal static CommandOutcome<WhyNotResponse> Explain(
-        WhyNotRequest request, IPanGlossInvoker invoker, CancellationToken cancellationToken)
+        WhyNotRequest request, IPanGlossInvoker invoker, CancellationToken cancellationToken, Action<string>? notice = null)
     {
         var checkedRequest = Check(request);
         if (checkedRequest.Candidates is not { } candidates) return checkedRequest.Refusal!;
@@ -51,12 +51,13 @@ public static class WhyNotQuery
         {
             using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null) return CommandOutcome<WhyNotResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken, notice);
             if (!resolved.Succeeded) return CommandOutcome<WhyNotResponse>.Refused(resolved.Refusal!);
             using var traced = resolved.Value!;
             using var copy = ScriptSpellingLookup.OpenIfNeeded(database, project, traced.FwDataPath);
             var lookup = ScriptSpellingLookup.Resolve(copy, request.Word);
             if (lookup.Refusal is not null) return CommandOutcome<WhyNotResponse>.Refused(lookup.Refusal);
+            parseLease.Release();
             var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, lookup.Word, candidates,
                 traced.Described, cancellationToken);
             return answered.Succeeded

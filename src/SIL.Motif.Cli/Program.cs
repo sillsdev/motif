@@ -3186,7 +3186,7 @@ try
                 Text("out"), flags.ContainsKey("force"), Text("cursor"), (int?)Number("limit"));
             if ((explainRequest.Cursor is not null || explainRequest.Limit is not null) && !asJson)
                 return Usage("--cursor and --limit page the JSON answer; add --json. Usage: motif " + UsageLineFor("explain"), asJson);
-            result = RunWithConsoleCancellation(token => RenderExplain(ExplainQuery.Run(explainRequest, token), explainRequest));
+            result = RunWithConsoleCancellation(token => RenderExplain(ExplainQuery.Run(explainRequest, token, error.WriteLine), explainRequest));
             break;
         }
 

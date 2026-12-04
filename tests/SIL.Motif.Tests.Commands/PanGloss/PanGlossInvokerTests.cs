@@ -1474,6 +1474,24 @@ public sealed class PanGlossInvokerTests : IDisposable
     }
 
     [Fact]
+    public async Task TwoSmallRequestsRunUnderOneAdmission()
+    {
+        var grammar = Project("one-admission");
+        FakeParser.Behave(_root, new { });
+        using var queue = NewQueue();
+        var admissions = 0;
+        queue.JobAdmitted = _ => Interlocked.Increment(ref admissions);
+        using var invoker = new PanGlossInvoker(FakeParser.ExecutablePath, queue);
+
+        var outcomes = await invoker.RunAllAsync(
+            [(new PanGlossRequest.Trace(grammar, "motifa"), "test:a"), (new PanGlossRequest.Trace(grammar, "motifb"), "test:b")],
+            CancellationToken.None);
+
+        Assert.Equal(2, outcomes.Count);
+        Assert.Equal(1, admissions);
+    }
+
+    [Fact]
     public async Task EveryLaunchRunsInsideTheAdmittedJobObject()
     {
         var project = Project("contained");

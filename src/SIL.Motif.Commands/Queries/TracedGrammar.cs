@@ -30,16 +30,16 @@ internal sealed record TracedGrammar(string FwDataPath, string TracedAgainst, st
 
     /// <summary>
     /// The one route every single-word PanGloss question takes to its grammar: the current published Baseline, or the
-    /// after state of a Proposal as <see cref="ProposalAfterGrammar.Resolve(MotifDatabase, ProjectLocator, BaselineRecord?, string, CancellationToken)"/>
+    /// after state of a Proposal as <see cref="ProposalAfterGrammar.Resolve(MotifDatabase, ProjectLocator, BaselineRecord?, string, CancellationToken, Action{string})"/>
     /// resolves it. The caller disposes the result.
     /// </summary>
     internal static CommandOutcome<TracedGrammar> Resolve(MotifDatabase database, ProjectLocator project, string? proposalId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<string>? notice = null)
     {
         var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
         if (proposalId is not null)
         {
-            var after = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, cancellationToken);
+            var after = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, cancellationToken, notice);
             if (!after.Succeeded) return CommandOutcome<TracedGrammar>.Refused(after.Refusal!);
             var value = after.Value!;
             var traced = new TracedGrammar(value.FwDataPath, value.TracedAgainst, value.TrialJobId, value.BuiltFrom,

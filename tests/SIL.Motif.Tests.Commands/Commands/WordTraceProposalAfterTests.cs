@@ -103,7 +103,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         Assert.Contains("scratch build", after.Value.Subject.BuiltFrom, StringComparison.Ordinal);
         Assert.DoesNotContain("Recorded baseline evidence", after.Value.Provenance!.Warning, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("baseline", after.Value.Before!.TracedAgainst);
-        Assert.False(Directory.Exists(Path.GetDirectoryName(tracer.Grammars[^2])), "the scratch build is deleted after the trace");
+        Assert.True(File.Exists(tracer.Grammars[^2]), "the build is kept in the after-grammar cache for the next call");
     }
 
     [Fact]
@@ -247,6 +247,106 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
             LookupOf(TrialOf(facts, TrialFreshness.Current, baseline: moved)), facts.IntentDigest, facts.Baseline)!);
         Assert.Null(ProposalAfterGrammar.WhyNotTrialCopy(
             LookupOf(TrialOf(facts, TrialFreshness.Current)), facts.IntentDigest, facts.Baseline));
+    }
+
+    private static readonly AfterGrammarCaching Caching = new("parser-a", "build-a");
+
+    private CommandOutcome<ProposalAfterGrammar> Cached(string path, string proposalId, Facts facts, AfterGrammarCaching caching,
+        BaselineRecord? current = null) =>
+        ProjectStoreCommand.Run<ProposalAfterGrammar>(path, Version, (database, located) =>
+            ProposalAfterGrammar.Resolve(database, current ?? facts.Current, located, proposalId,
+                LookupOf(null), CancellationToken.None, caching));
+
+    [Fact]
+    public void ASecondResolveOfTheSameProposalOnTheSameBaselineReadsTheCachedBuild()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+
+        var first = Cached(path, proposalId, facts, Caching);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var firstPath = first.Value!.FwDataPath;
+        Assert.False(first.Value.IsCacheHit);
+        first.Value.Dispose();
+        var builtAt = File.GetLastWriteTimeUtc(firstPath);
+
+        var second = Cached(path, proposalId, facts, Caching);
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        using var after = second.Value!;
+        Assert.True(after.IsCacheHit);
+        Assert.Equal(firstPath, after.FwDataPath);
+        Assert.Equal(builtAt, File.GetLastWriteTimeUtc(after.FwDataPath));
+        Assert.Contains(Marker, File.ReadAllText(after.FwDataPath), StringComparison.Ordinal);
+        Assert.Contains("kept from an earlier call", after.BuiltFrom, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AChangedBaselineOrParserOrBuildOrProposalMissesTheCache()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+        using (var warm = Cached(path, proposalId, facts, Caching).Value!) Assert.False(warm.IsCacheHit);
+
+        var recaptured = facts.Current with
+        {
+            Token = new BaselineToken(facts.Baseline.ProjectIdentity, facts.Baseline.SemanticSnapshotDigest,
+                facts.Baseline.ProjectionVersion, facts.Baseline.CapturedUtc, "sha256:" + new string('9', 64)),
+        };
+        using (var moved = Cached(path, proposalId, facts, Caching, recaptured).Value!) Assert.False(moved.IsCacheHit);
+        using (var parser = Cached(path, proposalId, facts, Caching with { ParserIdentity = "parser-b" }).Value!)
+            Assert.False(parser.IsCacheHit);
+        using (var build = Cached(path, proposalId, facts, Caching with { BuildIdentity = "build-b" }).Value!)
+            Assert.False(build.IsCacheHit);
+        using (var same = Cached(path, proposalId, facts, Caching).Value!) Assert.True(same.IsCacheHit);
+    }
+
+    [Fact]
+    public void AnotherProposalOnTheSameBaselineHasItsOwnEntry()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+        const string draft = "second-word";
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds another word")).Succeeded);
+        string ws;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        var input = JsonSerializer.Serialize(new
+        {
+            title = "Second", ws,
+            paragraphs = new[] { new { segments = new[] { new { text = "another.", freeTranslation = "t", notes = Array.Empty<string>() } } } },
+        });
+        Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input)).Succeeded);
+        Assert.True(DraftRationale.Write(path, Version, draft, "Another text.").Succeeded);
+        var second = ProposalCommands.Finalize(new(path, Version, draft));
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+
+        using var one = Cached(path, proposalId, facts, Caching).Value!;
+        using var two = Cached(path, second.Value!.ProposalId, facts, Caching).Value!;
+
+        Assert.False(two.IsCacheHit);
+        Assert.NotEqual(one.FwDataPath, two.FwDataPath);
+        Assert.DoesNotContain("another.", File.ReadAllText(one.FwDataPath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AJunkKeyFolderLeftByARaceDoesNotMakeResolveHandOutADeletedGrammar()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+        var key = AfterGrammarCache.Key(facts.IntentDigest, [], facts.Current.Token, Caching.ParserIdentity, Caching.BuildIdentity);
+        string? managed = facts.Current.RootDirectory;
+        while (managed is not null && Path.GetFileName(managed) != "baselines") managed = Path.GetDirectoryName(managed);
+        var users = Path.Combine(Path.GetDirectoryName(managed)!, AfterGrammarCache.FolderName, key, ".users");
+        Directory.CreateDirectory(users);
+        File.WriteAllBytes(Path.Combine(users, "x"), []);
+
+        var resolved = Cached(path, proposalId, facts, Caching);
+
+        Assert.True(resolved.Succeeded, resolved.Refusal?.Message);
+        using var after = resolved.Value!;
+        Assert.True(File.Exists(after.FwDataPath));
+        using var again = Cached(path, proposalId, facts, Caching).Value!;
+        Assert.True(again.IsCacheHit);
     }
 
     [Fact]

@@ -41,9 +41,9 @@ public static class ArtifactRetentionCommands
     // A live store is open for writing; Windows denies a read that does not share that access.
     private static readonly FileShare StoreReadShare =
         OperatingSystem.IsWindows() ? FileShare.ReadWrite | FileShare.Delete : FileShare.Read;
-    private static readonly string[] Families = ["assessment-runs", "assessment-sources", "baselines"];
+    private static readonly string[] Families = ["assessment-runs", "assessment-sources", "baselines", "after-grammars"];
 
-    /// <summary>Reads named database snapshots and the three generated-artifact families without changing them.</summary>
+    /// <summary>Reads named database snapshots and the generated-artifact families without changing them.</summary>
     public static ArtifactInventoryResponse Inventory(ArtifactInventoryRequest request) =>
         Inventory(request, MaximumEntries);
 
@@ -1898,6 +1898,7 @@ public static class ArtifactRetentionCommands
                             ? BestReason(baselineReasons) : "baseline-record";
                 return domainComplete ? "unknown-ownership" : "reference-domain-incomplete";
             }
+            if (family == "after-grammars") return "after-grammar-cache";
             if (_pathReasons.TryGetValue(path, out var pathReasons))
                 return BestReason(pathReasons);
             foreach (var ownerId in ownerIds)

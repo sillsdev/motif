@@ -62,7 +62,7 @@ public static class GenerateBatchQuery
 
     /// <summary>Generates with an explicitly selected parser.</summary>
     public static CommandOutcome<GenerateBatchResponse> Run(
-        GenerateBatchRequest request, string? parserPath, CancellationToken cancellationToken = default)
+        GenerateBatchRequest request, string? parserPath, CancellationToken cancellationToken = default, Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Check(request) is { } invalid) return invalid;
@@ -70,18 +70,18 @@ public static class GenerateBatchQuery
             return CommandOutcome<GenerateBatchResponse>.Refused(new Refusal(RefusalCodes.WordTraceParserUnavailable,
                 FailureReason.Refused, PanGlossExecutable.NotFoundMessage, ParserNotFoundFact.Mark(null, true)));
         using var invoker = new PanGlossInvoker(parserPath);
-        return Run(request, invoker, ParserExecutableIdentity.ReadVersion(parserPath), cancellationToken);
+        return Run(request, invoker, ParserExecutableIdentity.ReadVersion(parserPath), cancellationToken, notice);
     }
 
     internal static CommandOutcome<GenerateBatchResponse> Run(
-        GenerateBatchRequest request, IPanGlossInvoker invoker, string parserVersion, CancellationToken cancellationToken)
+        GenerateBatchRequest request, IPanGlossInvoker invoker, string parserVersion, CancellationToken cancellationToken, Action<string>? notice = null)
     {
         var proposalId = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null) return CommandOutcome<GenerateBatchResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken, notice);
             if (!resolved.Succeeded) return CommandOutcome<GenerateBatchResponse>.Refused(resolved.Refusal!);
             using var traced = resolved.Value!;
             var grammarPath = traced.FwDataPath;

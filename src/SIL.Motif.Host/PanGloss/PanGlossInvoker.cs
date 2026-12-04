@@ -86,64 +86,13 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     public async Task<PanGlossOutcome> RunAsync(
         PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("Required.", nameof(label));
-        if (request is PanGlossRequest.PhonologyExamples phonology)
-            request = PhonologyInvocationInputs.Freeze(phonology);
-        var cap = ResolveWallClockCap(request, wallClockCap);
-        if (cap != Timeout.InfiniteTimeSpan && cap <= TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(wallClockCap), "A cap must be positive or infinite.");
-        if (request is not PanGlossRequest.PhonologyExamples) request.Validate();
-
-        if (_executable is null)
-            return new PanGlossOutcome.Unavailable(MissingExecutableMessage) { ExecutableMissing = true };
-        try { _ = PanGlossMemoryLimit.FromEnvironment(); }
-        catch (PanGlossMemoryLimitSettingException exception) { return new PanGlossOutcome.Unavailable(exception.Message); }
-
+        var early = Prepare(ref request, label, wallClockCap, out var cap);
+        if (early is not null) return early;
         var cleanup = PanGlossCleanupScope.Current;
         try
         {
             return await _queue.RunAsync(label,
-                async (containment, token) =>
-                {
-                    using var cleanupScope = PanGlossCleanupScope.Use(cleanup);
-                    try
-                    {
-                        var surface = await VerifySurfaceAsync(_executable, containment, token).ConfigureAwait(false);
-                        var effectiveRequest = request is PanGlossRequest.Batch batch &&
-                            surface.Capabilities?.BatchTsv >= PanGlossInterfaceVersions.BatchTsvWorkColumnsVersion &&
-                            surface.Capabilities.Commands.TryGetValue("batch", out var batchCommand) &&
-                            batchCommand.Flags.ContainsKey("--work-columns")
-                                ? batch with { WorkColumns = true } : request;
-                        if (request is PanGlossRequest.WhyNot whyNot && surface.IsValid && surface.Capabilities is { } described)
-                        {
-                            if (described.WhyNotRefusal() is { } incapable)
-                                return new PanGlossOutcome.Unavailable(
-                                    $"The installed PanGloss ('{_executable}') cannot answer why-not: {incapable}.")
-                                    { Containment = containment.Report, MissingCapability = "why-not" };
-                            if (described.GuidChoiceRefusal(whyNot.Candidates) is { } noGuidChoices)
-                                return new PanGlossOutcome.Unavailable(
-                                    $"The installed PanGloss ('{_executable}') cannot read a choice named by guid alone: {noGuidChoices}.")
-                                    { Containment = containment.Report, MissingCapability = "why-not-guid-choices" };
-                            effectiveRequest = whyNot with { AnswerableKinds = described.WhyNot!.Kinds };
-                        }
-                        if (request is PanGlossRequest.RejectionTrace describedTrace && surface.IsValid &&
-                            surface.Capabilities is { DiagnosticRejectReasons: { } reasons })
-                            effectiveRequest = describedTrace with { DescribedRejectReasons = reasons };
-                        var admission = PanGlossSurface.CheckRequest(_executable, effectiveRequest, surface);
-                        if (admission.Failure is { } probeFailure)
-                            return probeFailure with { Containment = containment.Report };
-                        if (!admission.IsValid)
-                            return new PanGlossOutcome.Unavailable(admission.Message)
-                                { Containment = containment.Report };
-                        var outcome = await LaunchAsync(_executable, effectiveRequest, containment, cap, token).ConfigureAwait(false);
-                        return outcome with { Containment = containment.Report };
-                    }
-                    catch (OperationCanceledException) when (token.IsCancellationRequested)
-                    {
-                        return new PanGlossOutcome.Cancelled() { Containment = containment.Report };
-                    }
-                },
+                (containment, token) => ExecuteAsync(request, cleanup, containment, cap, token),
                 cancellationToken, request.OnAdmissionWait, JobClassFor(request),
                 (request as PanGlossRequest.Batch)?.Words.Count ?? 0).ConfigureAwait(false);
         }
@@ -154,6 +103,114 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         catch (PanGlossSlotsBusyException busy)
         {
             return new PanGlossOutcome.Unavailable(busy.Message) { SlotsBusy = true };
+        }
+    }
+
+    /// <summary>
+    /// Runs small requests one after another under a single machine-slot admission, so a caller that needs two answers
+    /// (such as both sides of a comparison) waits behind other jobs once. Stops at the first outcome that is not
+    /// <see cref="PanGlossOutcome.Completed"/>; later requests then have no outcome.
+    /// </summary>
+    public async Task<IReadOnlyList<PanGlossOutcome>> RunAllAsync(
+        IReadOnlyList<(PanGlossRequest Request, string Label)> requests, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        if (requests.Count == 0) return [];
+        var prepared = new List<(PanGlossRequest Request, TimeSpan Cap)>();
+        foreach (var (item, label) in requests)
+        {
+            var request = item;
+            if (Prepare(ref request, label, null, out var cap) is { } early) return [early];
+            if (JobClassFor(request) != PanGlossJobClass.Small)
+                throw new ArgumentException("Only small requests share one admission.", nameof(requests));
+            prepared.Add((request, cap));
+        }
+        var cleanup = PanGlossCleanupScope.Current;
+        try
+        {
+            return await _queue.RunAsync(string.Join("+", requests.Select(item => item.Label)),
+                async (containment, token) =>
+                {
+                    var outcomes = new List<PanGlossOutcome>();
+                    foreach (var (request, cap) in prepared)
+                    {
+                        var outcome = await ExecuteAsync(request, cleanup, containment, cap, token).ConfigureAwait(false);
+                        outcomes.Add(outcome);
+                        if (outcome is not PanGlossOutcome.Completed) break;
+                    }
+                    return (IReadOnlyList<PanGlossOutcome>)outcomes;
+                },
+                cancellationToken, prepared[0].Request.OnAdmissionWait, PanGlossJobClass.Small, 0).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return [new PanGlossOutcome.Cancelled()];
+        }
+        catch (PanGlossSlotsBusyException busy)
+        {
+            return [new PanGlossOutcome.Unavailable(busy.Message) { SlotsBusy = true }];
+        }
+    }
+
+    /// <summary>Validates and freezes a request; returns an outcome when it cannot run at all.</summary>
+    private PanGlossOutcome? Prepare(ref PanGlossRequest request, string label, TimeSpan? wallClockCap, out TimeSpan cap)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("Required.", nameof(label));
+        if (request is PanGlossRequest.PhonologyExamples phonology)
+            request = PhonologyInvocationInputs.Freeze(phonology);
+        cap = ResolveWallClockCap(request, wallClockCap);
+        if (cap != Timeout.InfiniteTimeSpan && cap <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(wallClockCap), "A cap must be positive or infinite.");
+        if (request is not PanGlossRequest.PhonologyExamples) request.Validate();
+
+        if (_executable is null)
+            return new PanGlossOutcome.Unavailable(MissingExecutableMessage) { ExecutableMissing = true };
+        try { _ = PanGlossMemoryLimit.FromEnvironment(); }
+        catch (PanGlossMemoryLimitSettingException exception) { return new PanGlossOutcome.Unavailable(exception.Message); }
+        return null;
+    }
+
+    private async Task<PanGlossOutcome> ExecuteAsync(PanGlossRequest request, PanGlossCleanupScope? cleanup,
+        PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token)
+    {
+        var executable = _executable!;
+        using var cleanupScope = PanGlossCleanupScope.Use(cleanup);
+        try
+        {
+            var surface = await VerifySurfaceAsync(executable, containment, token).ConfigureAwait(false);
+            var effectiveRequest = request is PanGlossRequest.Batch batch &&
+                surface.Capabilities?.BatchTsv >= PanGlossInterfaceVersions.BatchTsvWorkColumnsVersion &&
+                surface.Capabilities.Commands.TryGetValue("batch", out var batchCommand) &&
+                batchCommand.Flags.ContainsKey("--work-columns")
+                    ? batch with { WorkColumns = true } : request;
+            if (request is PanGlossRequest.WhyNot whyNot && surface.IsValid && surface.Capabilities is { } described)
+            {
+                if (described.WhyNotRefusal() is { } incapable)
+                    return new PanGlossOutcome.Unavailable(
+                        $"The installed PanGloss ('{executable}') cannot answer why-not: {incapable}.")
+                        { Containment = containment.Report, MissingCapability = "why-not" };
+                if (described.GuidChoiceRefusal(whyNot.Candidates) is { } noGuidChoices)
+                    return new PanGlossOutcome.Unavailable(
+                        $"The installed PanGloss ('{executable}') cannot read a choice named by guid alone: {noGuidChoices}.")
+                        { Containment = containment.Report, MissingCapability = "why-not-guid-choices" };
+                effectiveRequest = whyNot with { AnswerableKinds = described.WhyNot!.Kinds };
+            }
+            if (request is PanGlossRequest.RejectionTrace describedTrace && surface.IsValid &&
+                surface.Capabilities is { DiagnosticRejectReasons: { } reasons })
+                effectiveRequest = describedTrace with { DescribedRejectReasons = reasons };
+            var admission = PanGlossSurface.CheckRequest(executable, effectiveRequest, surface);
+            if (admission.Failure is { } probeFailure)
+                return probeFailure with { Containment = containment.Report };
+            if (!admission.IsValid)
+                return new PanGlossOutcome.Unavailable(admission.Message)
+                    { Containment = containment.Report };
+            var outcome = await LaunchAsync(executable, effectiveRequest, containment, cap, token).ConfigureAwait(false);
+            return outcome with { Containment = containment.Report };
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return new PanGlossOutcome.Cancelled() { Containment = containment.Report };
         }
     }
 

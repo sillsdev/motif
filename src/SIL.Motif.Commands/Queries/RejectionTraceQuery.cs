@@ -33,16 +33,16 @@ public static class RejectionTraceQuery
 
     /// <summary>Traces one word with an explicitly selected parser.</summary>
     public static CommandOutcome<RejectionTraceResponse> Parse(
-        ParseTraceRequest request, string? parserPath, CancellationToken cancellationToken = default)
+        ParseTraceRequest request, string? parserPath, CancellationToken cancellationToken = default, Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Check(request.Word, request.At, request.MaxPaths) is { } invalid) return invalid;
         using var invoker = new PanGlossInvoker(parserPath);
-        return Parse(request, invoker, cancellationToken);
+        return Parse(request, invoker, cancellationToken, notice);
     }
 
     internal static CommandOutcome<RejectionTraceResponse> Parse(
-        ParseTraceRequest request, IPanGlossInvoker invoker, CancellationToken cancellationToken)
+        ParseTraceRequest request, IPanGlossInvoker invoker, CancellationToken cancellationToken, Action<string>? notice = null)
     {
         if (Check(request.Word, request.At, request.MaxPaths) is { } invalid) return invalid;
         var maxPaths = request.MaxPaths ?? RejectionTraceLimits.DefaultMaxPaths;
@@ -52,7 +52,7 @@ public static class RejectionTraceQuery
             using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null)
                 return CommandOutcome<RejectionTraceResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken, notice);
             if (!resolved.Succeeded) return CommandOutcome<RejectionTraceResponse>.Refused(resolved.Refusal!);
             using var traced = resolved.Value!;
             ResolvedWorkLimit workLimit;
@@ -64,6 +64,7 @@ public static class RejectionTraceQuery
             {
                 return CommandOutcome<RejectionTraceResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(project, exception));
             }
+            parseLease.Release();
             var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, request.Word, maxPaths,
                 traced.Described, cancellationToken, workLimit.Limit);
             return answered.Succeeded ? CommandOutcome<RejectionTraceResponse>.Success(WithLimitNote(answered.Value!, workLimit)) : answered;
@@ -99,11 +100,21 @@ public static class RejectionTraceQuery
         IPanGlossInvoker invoker, string grammarPath, string projectPath, string word, int maxPaths,
         string tracedAgainst, CancellationToken cancellationToken, ParserWorkLimit? workLimit = null, int? wordTimeoutMs = null)
     {
-        var outcome = invoker.RunAsync(new PanGlossRequest.RejectionTrace(grammarPath, word, maxPaths) { WorkLimit = workLimit, WordTimeoutMs = wordTimeoutMs },
+        var outcome = invoker.RunAsync(TraceRequest(grammarPath, word, maxPaths, workLimit, wordTimeoutMs),
             "rejection-trace:" + word, cancellationToken).GetAwaiter().GetResult();
-        return (Shape(outcome, projectPath, word, maxPaths, tracedAgainst),
-            (outcome as PanGlossOutcome.Completed)?.DescribedRejectReasons);
+        return Describe(outcome, projectPath, word, maxPaths, tracedAgainst);
     }
+
+    /// <summary>The parser request that traces one word on an exact grammar.</summary>
+    internal static PanGlossRequest TraceRequest(string grammarPath, string word, int maxPaths, ParserWorkLimit? workLimit,
+        int? wordTimeoutMs = null) =>
+        new PanGlossRequest.RejectionTrace(grammarPath, word, maxPaths) { WorkLimit = workLimit, WordTimeoutMs = wordTimeoutMs };
+
+    /// <summary>Projects a finished capture as <see cref="RunDescribed"/> does.</summary>
+    internal static (CommandOutcome<RejectionTraceResponse> Result, IReadOnlyList<string>? DescribedRejectReasons) Describe(
+        PanGlossOutcome outcome, string projectPath, string word, int maxPaths, string tracedAgainst) =>
+        (Shape(outcome, projectPath, word, maxPaths, tracedAgainst),
+            (outcome as PanGlossOutcome.Completed)?.DescribedRejectReasons);
 
     internal static CommandOutcome<RejectionTraceResponse> Shape(
         PanGlossOutcome outcome, string projectPath, string word, int maxPaths, string tracedAgainst)
