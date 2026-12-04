@@ -49,6 +49,20 @@ function Get-MapCandidates {
     }
 }
 
+function Test-MapComplete {
+    param([string] $Path, [string] $Sha, [string] $Root)
+    try { $map = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable } catch { return "it is not valid JSON ($($_.Exception.Message))" }
+    if ($map -isnot [hashtable] -or $map.version -ne 1 -or $map.commit -ne $Sha) { return "it is not a version 1 map of $Sha" }
+    if (-not $map.ContainsKey('projects') -or -not $map.ContainsKey('incompleteRuns')) { return 'it does not record which test projects ran' }
+    if (@($map.incompleteRuns).Count -gt 0) { return "it records incomplete runs: $(@($map.incompleteRuns) -join ', ')" }
+    $missing = @(Get-MotifTestProjectNames -RepoRoot $Root -Commit $Sha | Where-Object { $_ -notin @($map.projects) })
+    if ($missing.Count -gt 0) { return "it lacks test project(s) $($missing -join ', ')" }
+    $covered = @($map.classes.Values | ForEach-Object { $_.p } | Sort-Object -Unique)
+    $silent = @(@($map.projects) | Where-Object { $_ -notin $covered })
+    if ($silent.Count -gt 0) { return "it holds no classes for project(s) $($silent -join ', ')" }
+    return $null
+}
+
 $runs = Get-MapRuns
 $staging = Join-Path ([IO.Path]::GetTempPath()) "motif-test-map-$([guid]::NewGuid().ToString('N'))"
 try {
@@ -58,6 +72,9 @@ try {
         $downloaded = Join-Path $directory 'coverage-map.json'
         # A run with no such artifact (the map job failed, or it expired) is skipped; the next older run is tried.
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $downloaded -PathType Leaf)) { continue }
+        # A map missing a test project would hide regressions there; try an older run.
+        $problem = Test-MapComplete -Path $downloaded -Sha $choice.Sha -Root $RepositoryRoot
+        if ($problem) { Write-Warning "Run $($choice.Run.databaseId) (test-map-$($choice.Sha)) skipped: $problem"; continue }
         $target = if ($OutputPath) { $OutputPath } else { Join-Path $sharedDirectory "coverage-map-$($choice.Sha).json" }
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
         $temporary = "$target.$([guid]::NewGuid().ToString('N')).tmp"
