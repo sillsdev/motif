@@ -76,7 +76,7 @@ public sealed record CoverageOpen(
 /// <param name="Tokens">The share of running words (token weight), from 0 to 1.</param>
 public sealed record CoverageShare(double? Types, double? Tokens);
 
-/// <summary>The parsed types of one group by how many distinct Readings (sense left out) the live parse gave each.</summary>
+/// <summary>The parsed types of one group by how many distinct analyses (form, analysis and inflection type ids in surface order) the live parse gave each; each analysis is one Reading before it is resolved against the project.</summary>
 /// <param name="Parsed">Types the live parse analysed; the denominator of <paramref name="AmbiguousShare"/>. It is the sum of the next three.</param>
 /// <param name="Ambiguous">Parsed types with 2 or more Readings. Certain even when a search stopped, because the Readings found are real.</param>
 /// <param name="Single">Parsed types with exactly 1 Reading, every search for the type finished.</param>
