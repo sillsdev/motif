@@ -11,4 +11,15 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
+  <!--
+    The commit sha stays out of local Debug builds. SourceLink writes it into every project's AssemblyInformationalVersion and
+    into obj/*.sourcelink.json, so with it every new HEAD (a commit, an amend, a rebase) regenerates AssemblyInfo.cs and
+    recompiles all projects: an empty commit cost a full compile. Release builds (the rig's runtime builds, packages) and CI keep
+    it, and so does MOTIF_DEBUG_SOURCE_SHA=1. MotifProductVersion and the tests accept a version with no +sha.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' != 'Release' and '$(MOTIF_DEBUG_SOURCE_SHA)' != '1' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(CI)', '^(?i:true|1|yes)$'))">
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
 </Project>
