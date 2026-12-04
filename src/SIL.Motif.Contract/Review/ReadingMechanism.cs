@@ -41,6 +41,37 @@ public static class ReadingMechanisms
     public static readonly IReadOnlyList<string> All =
         [GhostCollapse, MsaRetarget, Reanalysis, AllomorphChange, InflectionTypeChange, EntryMerge, Unclassified];
 
+    /// <summary>
+    /// Alert display only, never written to a manifest: the Reading and its counterpart name the same entries, MSAs, allomorphs and
+    /// inflection types, and only the senses they resolve to differ.
+    /// </summary>
+    public const string SenseChange = "sense-change";
+
+    /// <summary>Alert display only: the same entries, MSAs, allomorphs, inflection types and senses; only feature values or a derivation differ.</summary>
+    public const string FeaturesChanged = "features-changed";
+
+    /// <summary>
+    /// The class an Alert shows for a Reading: <see cref="Classify"/>'s class, except that an <see cref="Unclassified"/> row whose
+    /// counterpart differs only in senses or in feature values or derivation reads <see cref="SenseChange"/> or
+    /// <see cref="FeaturesChanged"/>. The manifest keeps the plain class, so its bytes and digests do not move.
+    /// </summary>
+    /// <param name="mechanism">The row's class from <see cref="ClassifyWithChange"/>.</param>
+    /// <param name="reading">The Reading the Alert is about.</param>
+    /// <param name="other">The other side's Readings of the same form.</param>
+    public static string ForAlert(string mechanism, ReadingSignature reading, IReadOnlyList<ReadingSignature> other)
+    {
+        if (mechanism != Unclassified) return mechanism;
+        foreach (var candidate in other)
+        {
+            if (candidate.Morphemes.Length != reading.Morphemes.Length || candidate.Id == reading.Id) continue;
+            if (!reading.Morphemes.Zip(candidate.Morphemes).All(pair => Same(pair.First, pair.Second))) continue;
+            return reading.Morphemes.Zip(candidate.Morphemes).Any(pair => pair.First.SenseId != pair.Second.SenseId ||
+                pair.First.SenseStatus != pair.Second.SenseStatus || !pair.First.SenseCandidates.SequenceEqual(pair.Second.SenseCandidates))
+                ? SenseChange : FeaturesChanged;
+        }
+        return Unclassified;
+    }
+
     /// <summary>Classifies a retired Reading against the added Reading it was swapped for.</summary>
     /// <param name="retired">The Reading that stopped parsing.</param>
     /// <param name="added">The Reading that started parsing.</param>

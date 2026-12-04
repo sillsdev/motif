@@ -48,8 +48,10 @@ internal static class ReadingAlertTable
             var word = opinions(nfd);
             var gone = misspelled(nfd) || word.SpellingIncorrect;
             if (form.Classes.Contains(ReadingDeltaClasses.Doubled)) doubledWords.Add(form.Word);
+            var mechanisms = Mechanisms(form);
             foreach (var change in changes)
-                if (Kind(form, change, word, gone) is { } kind) raised.Add(new ReadingAlert(form.Word, change.Id, change.Group, kind));
+                if (Kind(form, change, word, gone) is { } kind)
+                    raised.Add(new ReadingAlert(form.Word, change.Id, change.Group, kind, mechanisms.GetValueOrDefault(change.Id)));
         }
         var share = parsedBefore == 0 ? 0 : (double)doubledWords.Count / parsedBefore;
         if (share <= slop) raised.RemoveAll(alert => alert.Kind == ReadingAlertKinds.NewlyDoubled);
@@ -67,6 +69,24 @@ internal static class ReadingAlertTable
 
     /// <summary>One reading change of a word, as the Alert rules read it.</summary>
     private sealed record Change(string Id, string Group, string Side, ReadingSignature Signature, ReadingSignature? After);
+
+    // The class of each change of a word, by change id: the manifest's class, refined for display.
+    private static Dictionary<string, string> Mechanisms(ReadingDeltaForm form)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (readings, side, other) in new[]
+            { (form.Retired, ReadingChangeIds.Retired, form.Added), (form.Added, ReadingChangeIds.Added, form.Retired) })
+        {
+            var ordered = readings.Select(item => item.Signature).ToArray();
+            var otherSignatures = other.Select(item => item.Signature).ToArray();
+            var classes = ReadingMechanisms.ClassifyWithChange(ordered, otherSignatures, side == ReadingChangeIds.Retired, form.EntryMerges);
+            for (var i = 0; i < ordered.Length; i++)
+                result.TryAdd(ReadingChangeIds.Of(form.Word, side, ordered[i]), ReadingMechanisms.ForAlert(classes[i].Mechanism, ordered[i], otherSignatures));
+        }
+        foreach (var (before, after, _) in form.SenseChanges ?? [])
+            result.TryAdd(ReadingChangeIds.OfSense(form.Word, before, after), ReadingMechanisms.SenseChange);
+        return result;
+    }
 
     private static IEnumerable<Change> Changes(ReadingDeltaForm form)
     {

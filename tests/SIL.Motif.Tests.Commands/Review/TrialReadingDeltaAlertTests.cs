@@ -80,6 +80,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(ReadingChangeIds.OfSense("become", Sig(1), AmbiguousSig(1)), alert.ChangeId);
         Assert.Equal(ReadingChangeIds.GroupOfSense(Sig(1), AmbiguousSig(1)), alert.Group);
         Assert.Equal(ReadingAlertKinds.ApprovedChanged, alert.Kind);
+        Assert.Equal(ReadingMechanisms.SenseChange, alert.Mechanism);
         Assert.Equal(alert.Kind, result.ByChange[alert.ChangeId]);
     }
 
@@ -104,6 +105,8 @@ public sealed partial class TrialReadingDeltaTests
         var result = Alerts([Input("lost", [1], []), Input("changed", [2], [3]), Input("gained", [], [4]), Input("same", [5], [5])], 3);
 
         Assert.Equal(ReadingAlertKinds.Lost, KindOf(result, "lost"));
+        Assert.Equal(ReadingMechanisms.Unclassified, Assert.Single(result.Alerts.Rows, alert => alert.Word == "lost").Mechanism);
+        Assert.All(result.Alerts.Rows.Where(alert => alert.Word == "changed"), alert => Assert.Equal(ReadingMechanisms.Reanalysis, alert.Mechanism));
         Assert.Equal([ReadingAlertKinds.Changed, ReadingAlertKinds.Changed], result.Alerts.Rows.Where(alert => alert.Word == "changed").Select(alert => alert.Kind));
         Assert.DoesNotContain(result.Alerts.Rows, alert => alert.Word is "gained" or "same");
         Assert.Equal(0, result.Alerts.Summary.Regressions);
@@ -354,7 +357,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(300, alerts["rows"]!.AsArray().Count);
         Assert.Equal(300, (int)alerts["kinds"]!["lost"]!);
         Assert.Equal(0, (int)alerts["regressions"]!);
-        Assert.Equal(["word", "changeId", "group", "kind"], alerts["rows"]![0]!.AsObject().Select(pair => pair.Key));
+        Assert.Equal(["word", "changeId", "group", "kind", "mechanism"], alerts["rows"]![0]!.AsObject().Select(pair => pair.Key));
     }
 
     [Fact]

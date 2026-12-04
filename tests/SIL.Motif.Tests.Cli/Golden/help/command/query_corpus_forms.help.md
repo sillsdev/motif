@@ -80,6 +80,7 @@ With `--at file:<path>` the corpus is parsed once (the same cached parse index a
   - `same-segmentation`: every reading cuts the word at the same places with the same text, and only the entry or analysis of some morphs differs. This cause is never benign. `detail` is `stems` for homograph roots, `affixes` when only affixes differ, and `mixed` when both do or a class is unknown.
   - `clitic-or-stem-split`: one reading has a single stem over a span that another reading splits into several morphs, such as a stem and a clitic.
   - `boundary-shift`: the same number of morphs cut at different places, or the same morphs at shifted spans.
+  - `derivation-interaction`: the readings carry different derivational affixes, a null one included, so a derivation applies in one reading and not in another. Typical after a derivation's class list changes and it now stacks on another derivation (`kila` read as `ki + la + null`).
   - `other`.
 
   A word with many homograph readings and one boundary-shifted reading is `boundary-shift`, the narrower claim.

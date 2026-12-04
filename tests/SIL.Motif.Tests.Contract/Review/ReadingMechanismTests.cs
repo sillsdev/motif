@@ -46,6 +46,22 @@ public sealed class ReadingMechanismTests
     }
 
     [Fact]
+    public void AnAlertNamesASenseOnlyOrFeatureOnlySwapButTheManifestClassStaysUnclassified()
+    {
+        var plain = Reading(Morph(1), Morph(5));
+        var otherSense = Reading(Morph(1), Morph(5) with { SenseId = Id(900002) });
+        var feature = Reading(Morph(1), Morph(5) with { FeatureValues = [new(ReadingFeatureRole.Inflection, [Id(7001)], [Id(7002)])] });
+
+        Assert.Equal(ReadingMechanisms.Unclassified, ReadingMechanisms.Classify(plain, feature));
+        Assert.Equal(ReadingMechanisms.SenseChange, ReadingMechanisms.ForAlert(ReadingMechanisms.Unclassified, plain, [otherSense]));
+        Assert.Equal(ReadingMechanisms.FeaturesChanged, ReadingMechanisms.ForAlert(ReadingMechanisms.Unclassified, plain, [feature]));
+        Assert.Equal(ReadingMechanisms.Unclassified, ReadingMechanisms.ForAlert(ReadingMechanisms.Unclassified, plain, []));
+        Assert.Equal(ReadingMechanisms.MsaRetarget, ReadingMechanisms.ForAlert(ReadingMechanisms.MsaRetarget, plain, [feature]));
+        Assert.DoesNotContain(ReadingMechanisms.SenseChange, ReadingMechanisms.All);
+        Assert.DoesNotContain(ReadingMechanisms.FeaturesChanged, ReadingMechanisms.All);
+    }
+
+    [Fact]
     public void ARowWithNothingOnTheOtherSideIsUnclassified() =>
         Assert.Equal([ReadingMechanisms.Unclassified], ReadingMechanisms.ClassifyAgainst([Reading(Morph(1))], [], true));
 

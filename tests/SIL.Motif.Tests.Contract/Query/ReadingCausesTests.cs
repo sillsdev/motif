@@ -45,6 +45,16 @@ public sealed class ReadingCausesTests
     }
 
     [Fact]
+    public void ADerivationOneReadingHasAndAnotherLacksIsADerivationInteraction()
+    {
+        // kila = ki + la + a null derivation, against ki + la without it: the lexical and null spans do not place.
+        var plain = R(M("ki", "ki", 0, MorphKinds.Derivational), M("la", "la", 2, MorphKinds.Stem));
+        var stacked = R(M("ki", "ki", 0, MorphKinds.Derivational), M("la", "la", 2, MorphKinds.Stem), M("null", "", -1, MorphKinds.Derivational));
+        Assert.Equal(ReadingCause.DerivationInteraction, ReadingCause.Of([plain, stacked]));
+        Assert.Contains(ReadingCause.DerivationInteraction, ReadingCause.All);
+    }
+
+    [Fact]
     public void TheSameMorphsInAnotherOrderAreReordered()
     {
         var first = R(M("root", "kul", 0), M("caus", "ish", 3), M("recp", "an", 5));
@@ -129,7 +139,7 @@ public sealed class ReadingCausesTests
     public void ReadingsThatSegmentDifferentlyAndShareNoShapeStayOther()
     {
         var one = R(M("a", "ab", 0, MorphKinds.Stem));
-        var three = R(M("b", "a", 0, MorphKinds.Stem), M("c", "b", 1, MorphKinds.Derivational), M("d", "x", 2, MorphKinds.Stem));
+        var three = R(M("b", "a", 0, MorphKinds.Stem), M("c", "b", 1, MorphKinds.Inflectional), M("d", "x", 2, MorphKinds.Stem));
         Assert.Equal(ReadingCause.Other, ReadingCause.Of([one, three]));
     }
 

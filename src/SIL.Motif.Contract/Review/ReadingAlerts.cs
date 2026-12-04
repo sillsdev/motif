@@ -64,7 +64,8 @@ public static class ReadingAlertKinds
 /// <param name="ChangeId">The change's id, or the id an unused Answer named.</param>
 /// <param name="Group">The change's signature group, or empty for an unused Answer.</param>
 /// <param name="Kind">One of <see cref="ReadingAlertKinds"/>.</param>
-public sealed record ReadingAlert(string Word, string ChangeId, string Group, string Kind);
+/// <param name="Mechanism">The swap's class (<see cref="ReadingMechanisms"/>, plus its alert-only classes), or null for an unused Answer. A display field: no id or digest reads it.</param>
+public sealed record ReadingAlert(string Word, string ChangeId, string Group, string Kind, string? Mechanism = null);
 
 /// <summary>How many Alerts a Trial raised, and the doubling measure behind <see cref="ReadingAlertKinds.NewlyDoubled"/>.</summary>
 /// <param name="Total">Every Alert.</param>
