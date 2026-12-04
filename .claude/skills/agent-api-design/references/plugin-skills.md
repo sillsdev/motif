@@ -3,7 +3,7 @@
 Agents read the top and stop, so the top must route.
 
 1. `SKILL.md` is a short router: when to use it, the few verbs of the default path, and a link per
-   next step. Target under 60 lines (#692 brings the three oversized skills under it); no tables of every verb, no worked examples.
+   next step. Target under 60 lines; no tables of every verb, no worked examples.
 2. `references/` holds the detail, one topic per file, linked from the line that needs it.
 3. `motif help <topic>` holds verb syntax. A skill names the verb and points to Help; it never copies
    options. Prefer the one-call verb over a recipe of several calls.

@@ -23,7 +23,7 @@ Answer each item in the PR description.
 5. **Help, goldens and skills in the same PR.** Update the Help content under
    `src/SIL.Motif.Help/Content/`, the Help golden files in
    `tests/SIL.Motif.Tests.Cli/Golden/`, the MCP golden tool lists in
-   `tests/SIL.Motif.Tests.Mcp/Golden/`, and any skill that names the verb. Skill command material is
+   `tests/SIL.Motif.Tests.Mcp/Golden/`, and any skill that names the verb; grep `motif <verb>` and `motif_<tool>` in `plugin/` before you merge. Skill command material is
    generated and playbooks are authored once
    ([ADR 0009](../../../../docs/adr/0009-assistants-reach-motif-through-one-agent-api.md) D10).
 6. **Which profile, and why.** The profile source is `profiles/default.json`, embedded by

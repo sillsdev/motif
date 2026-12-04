@@ -1,6 +1,6 @@
 # 0037. FieldWorks already has the answer
 
-**Status:** Accepted, 2026-11-30. D5 added 2026-12-04.
+**Status:** Accepted, 2026-11-30.
 
 ## Context
 

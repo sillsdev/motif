@@ -19,9 +19,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$sha = (& git -C $Checkout rev-parse --verify "$Commit^{commit}").Trim()
-if ($LASTEXITCODE -ne 0) { throw "Commit '$Commit' is not in $Checkout." }
-$cases = @(& git -C $Checkout ls-tree -d --name-only $sha 'edge-cases/' | Sort-Object)
+$resolved = & git -C $Checkout rev-parse --verify --quiet "$Commit^{commit}"
+if ($LASTEXITCODE -ne 0 -or -not $resolved) { throw "Commit '$Commit' is not in $Checkout. Fetch it there first; this script never fetches." }
+$sha = $resolved.Trim()
+$cases = @(& git -C $Checkout ls-tree -d --name-only $sha 'edge-cases/')
+[Array]::Sort($cases, [StringComparer]::Ordinal)
 if ($cases.Count -eq 0) { throw "No edge-cases/ directories at $sha." }
 
 $lock = [ordered]@{
