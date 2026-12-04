@@ -40,12 +40,12 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
             ["queryReasons"] = queryReason is null ? null : new Dictionary<string, string> { [name!] = queryReason },
         });
 
-    private static string Summary(string name, string status = "followed", string? code = null, string build = "built", string? reason = null, bool guessEffective = false) =>
+    private static string Summary(string name, string status = "followed", string? code = null, string build = "built", string? reason = null, bool guessEffective = false, Dictionary<string, object?>? envGate = null) =>
         JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["guessRoots"] = new Dictionary<string, object?> { ["effective"] = guessEffective, ["source"] = "flag" },
             ["build"] = new Dictionary<string, object?> { ["status"] = build, ["reason"] = reason },
-            ["queries"] = new Dictionary<string, object?> { [name] = new Dictionary<string, object?> { ["status"] = status, ["code"] = code } },
+            ["queries"] = new Dictionary<string, object?> { [name] = new Dictionary<string, object?> { ["status"] = status, ["code"] = code, ["envGate"] = envGate } },
         });
 
     private AffectedMarks Marks(out string name)
@@ -105,6 +105,20 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
             Assert.Equal("pangloss.screen-queries", document.RootElement.GetProperty("schema").GetString());
             Assert.Equal(name, document.RootElement.GetProperty("queries")[0].GetProperty("name").GetString());
         });
+    }
+
+    [Fact]
+    public void TheEnvironmentGateAnswerOfEachSideIsReadFromTheSummary()
+    {
+        var marks = Marks(out var name);
+        var invoker = new Canned((label, screen) => (LinesFor(Words, (i, w) => Row(i, w, "no", "no")).ToArray(),
+            Summary(name, envGate: label.EndsWith("after")
+                ? new() { ["status"] = "wide", ["reason"] = "wide.circumfix" }
+                : new() { ["status"] = "applied", ["environments"] = 1, ["answeredNo"] = 3 })));
+
+        var run = Run(invoker, marks);
+
+        Assert.Equal([new MarkedEnvGate(name, "before", "applied", null), new MarkedEnvGate(name, "after", "wide", "wide.circumfix")], run.EnvGates);
     }
 
     [Fact]

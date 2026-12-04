@@ -174,6 +174,9 @@ internal static class AffectedSubject
         };
         if (set.Operations.Count > OperationsShown) header["operationsNotShown"] = set.Operations.Count - OperationsShown;
         if (fallbacks.Count > 0) header["fallbacks"] = fallbacks;
+        if (screen is { EnvGates.Count: > 0 })
+            header["envGate"] = new JsonArray([.. screen.EnvGates.Select(gate => (JsonNode)new JsonObject
+                { ["query"] = gate.Query, ["side"] = gate.Side, ["status"] = gate.Status, ["reason"] = gate.Reason })]);
         return header;
     }
 

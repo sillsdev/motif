@@ -80,6 +80,6 @@ cp bin/Release/tests/seeded-advice-raw.json \
 
 `GrammarHealth/schema-v4-stored-analysis-budget.json` is a trimmed PanGloss 0.8.3 `grammar-health` report of the mbugwe sample: three `grammar.stored-analysis.incomplete` warnings (two for one wordform) and the one `grammar.stored-analysis.budget-reached` information finding, as the parser wrote them.
 
-`pangloss-0.39.9-trace-reasons.json` is the current pin's annotated reason catalog at source commit `7169ed6743f72edcde17bfbdbaa879de2d33e662`. Its 25 codes match the `rust/crates/pg-rules/src/trace.rs` source. The earlier 0.8.11 catalog retains its original provenance.
+`pangloss-0.39.10-trace-reasons.json` is the current pin's annotated reason catalog at source commit `4e65d6ad1cd2cba8b69df111af3bbd9ba2fc219b`. Its 25 codes match the `rust/crates/pg-rules/src/trace.rs` source. The earlier 0.8.11 catalog retains its original provenance.
 
 The live `RealParserTraceTests` golden grammar still produces signature `32+PAST|sag+?d` and a completed, uncapped search on 0.10.0. Identical-input release probes at 200,000 steps observed both `NonPartialRuleProhibitedAfterFinalTemplate` and `PartialParse` on 0.8.11, and only `PartialParse` on 0.10.0. The live test pins the latter exact reasons; older raw captures remain unchanged. The Motif summary matches the new raw producer trace, so no reader suppression or relaxed assertion is needed.

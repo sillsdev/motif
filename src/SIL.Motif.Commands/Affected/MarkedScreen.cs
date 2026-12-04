@@ -21,6 +21,13 @@ internal sealed record MarkedWord(string Form, string Verdict, IReadOnlyList<str
 /// <param name="Code">The screen's refusal code.</param>
 internal sealed record MarkedFallback(string Query, string Side, string Code);
 
+/// <summary>How the environment gate answered one environment query on one side.</summary>
+/// <param name="Query">The query's name.</param>
+/// <param name="Side">before or after.</param>
+/// <param name="Status">applied, wide or unavailable, as the screen summary reported it.</param>
+/// <param name="Reason">Why the gate was wide or unavailable; null when it applied.</param>
+internal sealed record MarkedEnvGate(string Query, string Side, string Status, string? Reason);
+
 /// <summary>What the screens made of the words.</summary>
 /// <param name="Words">One answer per word the screen decided about; a word it did not answer is undecided.</param>
 /// <param name="Fallbacks">Every query a screen refused, by side.</param>
@@ -28,7 +35,11 @@ internal sealed record MarkedFallback(string Query, string Side, string Code);
 /// <param name="Backend">The name shown beside the result.</param>
 /// <param name="Seconds">The seconds the screens took.</param>
 internal sealed record MarkedScreenRun(IReadOnlyList<MarkedWord> Words, IReadOnlyList<MarkedFallback> Fallbacks, string? WholeCorpusReason,
-    string Backend, double Seconds);
+    string Backend, double Seconds)
+{
+    /// <summary>The environment gate's answer for each environment query, by side.</summary>
+    public IReadOnlyList<MarkedEnvGate> EnvGates { get; init; } = [];
+}
 
 /// <summary>The one seam of an Affected Set: marks and two grammars in, an answer per word out.</summary>
 internal interface IMarkedScreenSource
@@ -51,6 +62,9 @@ internal static class AffectedFallbacks
 
     /// <summary>A screen refused a query, so every word is in the set.</summary>
     public const string QueryRefused = "query-refused";
+
+    /// <summary>The screen's refusal for a feature a compound rule's non-head requirement names; the operation cannot be marked.</summary>
+    public const string NonHeadRestriction = "mark.unfollowable." + "non-head-restriction";
 
     /// <summary>A word the screen could not decide is in the set.</summary>
     public const string Undecided = "undecided";

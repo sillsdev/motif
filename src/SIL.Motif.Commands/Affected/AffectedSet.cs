@@ -132,7 +132,7 @@ internal static class AffectedSet
             }
         }
 
-        return new AffectedSetResult([.. rows.Values], whole, fallbacks, [.. marks.Operations.Select(operation => Summarize(operation, rows.Values, whole))],
+        return new AffectedSetResult([.. rows.Values], whole, fallbacks, [.. marks.Operations.Select(operation => Summarize(operation, rows.Values, whole, fallbacks))],
             stoppedWords, marginWords);
     }
 
@@ -144,7 +144,8 @@ internal static class AffectedSet
         return BaselineWordBudget.MostConservative(own, lower);
     }
 
-    private static OperationSummary Summarize(OperationMarks operation, IEnumerable<AffectedRow> rows, string? whole)
+    private static OperationSummary Summarize(
+        OperationMarks operation, IEnumerable<AffectedRow> rows, string? whole, IReadOnlyList<MarkedFallback> fallbacks)
     {
         var disposition = operation.Disposition switch
         {
@@ -153,6 +154,9 @@ internal static class AffectedSet
             OperationDisposition.DirectWords => "direct-words",
             _ => "unmarkable",
         };
+        if (operation is { Disposition: OperationDisposition.Marked, Query: { } marked } &&
+            fallbacks.FirstOrDefault(f => f.Query == marked.Name && f.Code == AffectedFallbacks.NonHeadRestriction) is { } restricted)
+            return new OperationSummary(operation.OperationId, operation.Kind, "unmarkable", restricted.Code, null);
         if (whole is not null && operation.Disposition != OperationDisposition.Inert)
             return new OperationSummary(operation.OperationId, operation.Kind, disposition, operation.Reason ?? whole, null);
         long? words = operation.Disposition switch
