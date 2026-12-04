@@ -1,5 +1,32 @@
 # Call-log practice
 
+## When it is required
+
+The call-log step is proportional to the change:
+
+- **Required:** a new verb or tool, a retirement, a profile change. It is the first line of the PR description.
+- **Not required:** a refusal wording tweak, a Help fix, a golden regeneration, a bug fix that adds no surface.
+
+## What to ask the log
+
+Run the usage and misuse queries in [docs/call-log.md](../../../../docs/call-log.md), or
+`motif activity --log <calls folder>` for a quick count, over the lane's MOTIF_CALL_LOG folder or the default
+one (paths below). Ask:
+
+- Which surface do the lanes use (CLI, MCP, window)? A tool nobody can reach is not evidence of use.
+- Is that what the skills prescribe? A verb in a skill that is never called, or a verb called thousands
+  of times that no skill names, means the skill or the verb is wrong.
+- Which calls repeat with the same arguments, page in a loop, or end in `user_error`? Fix the verb
+  (one call that returns the whole answer, a `next` on the refusal) before adding another.
+- Are lane scripts doing work a verb should do? Count lane `*.py` files that read the corpus or the
+  store; each cluster is a candidate verb.
+
+Cite the numbers (calls, misuse %, refusal codes, the date range) in the PR. Re-run the same query
+after the lanes switch to the build and put the delta on the issue. An absent log (`lane=unknown`, no
+`MOTIF_LANE`, zero calls on a surface) is itself a finding: fix the tag first.
+
+## The log
+
 The call log records which interfaces are actually called, and how well. The reference is
 [docs/call-log.md](../../../../docs/call-log.md); the writer is `src/SIL.Motif.Host/CallLog.cs`.
 Do not restate fields here; read that file.
