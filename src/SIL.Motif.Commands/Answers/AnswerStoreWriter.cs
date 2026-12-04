@@ -41,8 +41,15 @@ internal static class AnswerStoreWriter
         new CorpusWordOpinionRepository(database).Record(opinions, DateTime.UtcNow);
         var dispositions = new WordTypeDispositionRepository(database);
         foreach (var record in records.Where(record => record.Decision == AnswerDecisions.Misspelled))
-            dispositions.Record([record.Word], record.IntendedForm is null ? DispositionCategory.NonWord : DispositionCategory.Misspelling,
-                record.Rationale ?? $"Answer recorded in Proposal {proposalId}.", record.IntendedForm,
-                record.By == AnswerAuthors.Assistant ? CorpusWordOpinionAgents.Assistant : "person", replace: record.By != AnswerAuthors.Assistant);
+        {
+            var assistant = record.By == AnswerAuthors.Assistant;
+            // A misspelled Answer agrees with a standing misspelling, so it keeps the intended form a person's row holds.
+            var standing = dispositions.Get(record.Word);
+            var intended = record.IntendedForm ?? (standing is { RecordedBy: not CorpusWordOpinionAgents.Assistant } && standing.Category == DispositionCategories.Wire(DispositionCategory.Misspelling) ? standing.Intended : null);
+            var evidence = record.Rationale ?? $"Answer recorded in Proposal {proposalId}.";
+            dispositions.Record([record.Word], intended is null ? DispositionCategory.NonWord : DispositionCategory.Misspelling,
+                assistant ? $"{CorpusWordOpinionAgents.Assistant}: {evidence}" : evidence, intended,
+                assistant ? CorpusWordOpinionAgents.Assistant : "person", replace: !assistant);
+        }
     }
 }

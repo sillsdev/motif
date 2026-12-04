@@ -130,20 +130,20 @@ public sealed class WordformDisposeArgvTests : IDisposable
         var file = Path.Combine(_root, "agent.tsv");
         File.WriteAllLines(file, new[] { "form\tcategory\tevidence", "Nairobi\tname\ta town", "Kisumu\tloan\tborrowed" });
 
-        var dry = Json(Run("wordform", "dispose", "--from-file", file, "--project", _project, "--autonomous", "--dry-run", "--by", "swh-lane", "--json"));
+        var dry = Json(Run("wordform", "dispose", "--from-file", file, "--project", _project, "--autonomous", "--dry-run", "--json"));
         Assert.Equal((2, false, true), (dry.GetProperty("added").GetInt32(), dry.GetProperty("written").GetBoolean(), dry.GetProperty("dryRun").GetBoolean()));
         Assert.Equal(0, Json(Run("disposition", "list", "--project", _project, "--json")).GetProperty("total").GetInt32());
 
-        var written = Json(Run("wordform", "dispose", "--from-file", file, "--project", _project, "--autonomous", "--by", "swh-lane", "--json"));
+        var written = Json(Run("wordform", "dispose", "--from-file", file, "--project", _project, "--autonomous", "--json"));
         Assert.True(written.GetProperty("written").GetBoolean());
-        Assert.Equal("swh-lane", Json(Run("disposition", "show", "Nairobi", "--project", _project, "--json"))
+        Assert.Equal("Motif assistant", Json(Run("disposition", "show", "Nairobi", "--project", _project, "--json"))
             .GetProperty("current").GetProperty("recordedBy").GetString());
 
         var missing = Run("wordform", "dispose", "Mombasa", "--project", _project, "--autonomous", "--as", "name", "--json");
         Assert.NotEqual(0, missing.ExitCode);
         Assert.Equal(2, Json(Run("disposition", "list", "--project", _project, "--json")).GetProperty("total").GetInt32());
 
-        var cleared = Json(Run("wordform", "undispose", "Nairobi", "--project", _project, "--autonomous", "--reason", "wrong", "--by", "swh-lane", "--json"));
+        var cleared = Json(Run("wordform", "undispose", "Nairobi", "--project", _project, "--autonomous", "--reason", "wrong", "--json"));
         Assert.Equal(1, Json(Run("disposition", "list", "--project", _project, "--json")).GetProperty("total").GetInt32());
         Assert.NotEqual(JsonValueKind.Undefined, cleared.ValueKind);
     }
@@ -154,7 +154,26 @@ public sealed class WordformDisposeArgvTests : IDisposable
         return JsonDocument.Parse(run.Output).RootElement;
     }
 
-    private CliRun Run(params string[] arguments)
+    [Theory]
+    [InlineData("flag", "Motif assistant")]
+    [InlineData("env", "Motif assistant")]
+    [InlineData("none", "ana")]
+    public void TheRecordedDispositionIsTheAssistantsUnderAutonomousAndThePersonsOtherwise(string mode, string expected)
+    {
+        var arguments = new List<string> { "wordform", "dispose", "Kisumu", "--project", _project, "--as", "name", "--evidence", "e" };
+        if (mode == "flag") arguments.Add("--autonomous");
+        if (mode == "none") arguments.AddRange(["--by", "ana"]);
+
+        var recorded = RunWith(mode == "env" ? "1" : null, [.. arguments]);
+        Assert.True(recorded.ExitCode == 0, recorded.Error + recorded.Output);
+
+        var shown = Json(Run("disposition", "show", "Kisumu", "--project", _project, "--json"));
+        Assert.Equal(expected, shown.GetProperty("current").GetProperty("recordedBy").GetString());
+    }
+
+    private CliRun Run(params string[] arguments) => RunWith(null, arguments);
+
+    private CliRun RunWith(string? autonomousEnvironment, string[] arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli)
         {
@@ -166,6 +185,7 @@ public sealed class WordformDisposeArgvTests : IDisposable
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment[RunnerOptions.RootVariable] = _workerRoot;
         start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = null;
+        start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = autonomousEnvironment;
         using var process = Process.Start(start)!;
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();

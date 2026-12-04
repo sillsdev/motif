@@ -62,7 +62,7 @@ public static partial class ProposalCommands
                     request.Verb, intent, out var answerStep)
                     ? answerStep with { Citation = request.Citation }
                     : ComposeStep.From(composer, intent, request.Citation);
-                return Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step]));
+                return Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step], agent: request.Autonomous));
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -131,7 +131,7 @@ public static partial class ProposalCommands
             }
             var advisories = IntentAdvisories(steps);
             var outcome = ComposeStepsIntoDraft(database, project, request.DraftName, steps, describeBatchFailure: true,
-                advisories: advisories, validateOnly: request.ValidateOnly);
+                advisories: advisories, validateOnly: request.ValidateOnly, agent: request.Autonomous);
             if (!outcome.Succeeded)
                 return CommandOutcome<ComposedBatchResponse>.Refused(outcome.Refusal!);
             var response = BatchResponse(request.DraftName, steps, outcome.Value!, advisories);
@@ -181,7 +181,7 @@ public static partial class ProposalCommands
             }
             var advisories = IntentAdvisories(steps);
             var outcome = ComposeStepsIntoDraft(database, project, request.Proposal, steps,
-                describeBatchFailure: true, remove: request.Remove, advisories: advisories);
+                describeBatchFailure: true, remove: request.Remove, advisories: advisories, agent: request.Autonomous);
             return outcome.Succeeded
                 ? CommandOutcome<ComposedBatchResponse>.Success(
                     BatchResponse(request.Proposal, steps, outcome.Value!, advisories))

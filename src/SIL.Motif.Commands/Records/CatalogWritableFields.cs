@@ -47,7 +47,8 @@ public sealed class CatalogWritableFields : WritableFields
         var customs = schema.Schema.ObjectTypes.SelectMany(type => type.Fields.Select(field =>
                 (Field: field, Binding: schema.FieldBinding(type.Name, field.Name))))
             .Where(item => item.Binding is { IsCustom: true } && !item.Field.Computed &&
-                CustomFieldCatalog.TypeOf(item.Field) is { } kind && customTypes.Contains(kind))
+                CustomFieldCatalog.TypeOf(item.Field) is { } kind && customTypes.Contains(kind) &&
+                item.Binding.Value.Field != SIL.Motif.Runner.Operations.ScriptureApprovalFields.ApprovalsField)
             .Select(item => (item.Binding!.Value.DeclaringClass, item.Binding.Value.Field));
         var structures = schema.Schema.ObjectTypes.SelectMany(type => type.Fields.Where(RecordWritableFields.IsFeatureStructure)
                 .Select(field => schema.FieldBinding(type.Name, field.Name)))

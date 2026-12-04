@@ -16,10 +16,12 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Source">Where a folder's records came from, kept with the Proposal.</param>
 /// <param name="Revision">The revision of <paramref name="Source"/>, kept with the Proposal.</param>
 /// <param name="Licence">The licence of <paramref name="Source"/>, kept with the Proposal.</param>
+/// <param name="Autonomous">True when an agent, not a person, is importing; it may not stage an approval.</param>
 /// <param name="Limit">How many of each list, or for a folder how many file rows, a page holds at most. The default is <see cref="RecordImportPaging.PageSize"/>, the most is 200, and a page holds fewer when it would pass <see cref="RecordImportPaging.PageBytes"/>.</param>
 public sealed record RecordImportRequest(string ProjectPath, string? FilePath, string? DraftName = null, string? Cursor = null,
     bool Strict = false, string? DirPath = null, bool? Rows = null, bool? RefusedOnly = null, string? ReportPath = null,
-    string? Source = null, string? Revision = null, string? Licence = null, int? Limit = null)
+    string? Source = null, string? Revision = null, string? Licence = null, int? Limit = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] bool Autonomous = false)
 {
     /// <summary>The rows to skip that <see cref="Cursor"/> names, or -1 when it is not a cursor this API issued. A method, so it is not a schema property.</summary>
     public int CursorOffset() => SIL.Motif.Contract.Responses.ResultPaging.OffsetOrInvalid(Cursor);

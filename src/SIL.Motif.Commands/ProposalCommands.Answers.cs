@@ -1,3 +1,4 @@
+using SIL.LCModel;
 using SIL.Motif.Contract.Parsing;
 using System.Text.Json;
 using SIL.Motif.Commands.Review;
@@ -10,6 +11,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
@@ -26,8 +28,9 @@ public static partial class ProposalCommands
         IReadOnlyList<AnswerIntent> intents, bool assistant) =>
         ProjectStoreCommand.Run(path, version, (database, project) =>
         {
+            assistant |= IsAgentCall;
             var session = new AnswerSession(database, project, draftName, assistant);
-            var outcome = ComposeStepsIntoDraft(database, project, draftName, [.. intents.Select(session.Step)]);
+            var outcome = ComposeStepsIntoDraft(database, project, draftName, [.. intents.Select(session.Step)], agent: assistant);
             if (!outcome.Succeeded) return CommandOutcome<ComposedOperationsResponse>.Refused(outcome.Refusal!);
             var all = outcome.Value!;
             return CommandOutcome<ComposedOperationsResponse>.Success(all[^1] with
@@ -35,6 +38,37 @@ public static partial class ProposalCommands
                 Operations = [.. all.SelectMany(item => item.Operations)],
             });
         });
+
+    /// <summary>Whether an agent is calling: over MCP, or at the CLI with --autonomous.</summary>
+    private static bool IsAgentCall => SIL.Motif.Host.CallerIdentity.IsAgent;
+
+    // An agent never stages the default user's evaluation or a Source occurrence approval.
+    private static void RefuseAgentApprovals(IReadOnlyList<OperationEnvelope> operations, LcmCache cache)
+    {
+        var approval = operations.FirstOrDefault(operation => operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or
+            WfiAnalysisOperationKinds.RemoveRefEvaluations or ScriptureApprovalOperationKinds.Approve ||
+            WritesApprovals(operation, cache));
+        if (approval is null) return;
+        throw new AnswerRefusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
+            "Only a person approves words: this call would stage " + approval.Kind + ", the default user's approval. " +
+            "Run the verb as a person, without --autonomous, or answer a change of the newest Trial: " +
+            "{\"decision\":\"approve\",\"change\":\"<changeId>\"}.");
+    }
+
+    // A generic write to the approvals field, or to an approvals sub-item, is an approval written by hand.
+    private static bool WritesApprovals(OperationEnvelope operation, LcmCache cache)
+    {
+        if (operation.Kind.StartsWith("customField/", StringComparison.Ordinal) && operation.After is { ValueKind: JsonValueKind.Object } after &&
+            after.TryGetProperty("field", out var field) && field.ValueKind == JsonValueKind.String &&
+            field.GetString()!.EndsWith(SIL.Motif.Runner.Operations.ScriptureApprovalFields.ApprovalsField, StringComparison.Ordinal))
+            return true;
+        foreach (var id in new[] { operation.Target, operation.EntityId })
+            if (id is { } known && cache.ServiceLocator.ObjectRepository.TryGetObject(known.ToGuid(), out var found) &&
+                found is ICmPossibility { Description: { } description } &&
+                description.get_String(cache.DefaultAnalWs).Text == SIL.Motif.Runner.Operations.ScriptureApprovalFields.ItemDescription)
+                return true;
+        return false;
+    }
 
     // An Answer intent of the decision verb becomes an Answer step; any other intent goes to its composer.
     private static bool TryAnswerStep(AnswerSession? answers, string verb, JsonElement intent, out ComposeStep step)
@@ -48,6 +82,7 @@ public static partial class ProposalCommands
     /// <summary>The Trial an Answer is judged against, read once and only when a step runs.</summary>
     private sealed class AnswerSession(MotifDatabase database, ProjectLocator project, string draftName, bool assistant)
     {
+
         private readonly Lazy<IReadOnlyList<TrialChange>> _trial = new(() =>
         {
             var repository = new ProposalRepository(database);
@@ -59,6 +94,8 @@ public static partial class ProposalCommands
                     new Dictionary<string, string> { ["draftName"] = draftName });
             return TrialChange.Of(forms);
         });
+
+        internal bool Assistant => assistant;
 
         private readonly CorpusWordOpinionRepository _corpus = new(database);
         private readonly string _by = assistant ? AnswerAuthors.Assistant : AnswerAuthors.Person;
@@ -72,13 +109,21 @@ public static partial class ProposalCommands
             });
             return new ComposeStep(EditAnalysisDecisionVerb, "AnswerChange",
                 (cache, _) => (authored, [.. selected.Value.SelectMany(change => AnswerComposer.Build(cache, change, intent, assistant,
-                    item => StoredOpinion(item, CorpusWordOpinionAgents.Person), item => StoredOpinion(item, CorpusWordOpinionAgents.Assistant), null, PendingCorrection, StandingDisposition).Operations)]),
+                    item => StoredOpinion(item, CorpusWordOpinionAgents.Person), item => StoredOpinion(item, CorpusWordOpinionAgents.Assistant), null, PendingCorrection, StandingDisposition, PersonApprovesAny).Operations)]),
                 ReplacePrevious: (_, operation) => selected.Value.Any(change => AnswerOperations.ReplacedBy(operation, change.Id, _by)),
                 Authored: authored, Independent: true);
         }
 
         // The word's standing disposition in the Motif store.
         private WordTypeDisposition? StandingDisposition(TrialChange change) => new WordTypeDispositionRepository(database).Get(change.Word);
+
+        // Whether a person's standing decision approves any Reading of the change's word in the Motif store.
+        private bool PersonApprovesAny(TrialChange change)
+        {
+            var key = SIL.Motif.Contract.Dispositions.WordTypeKey.Of(change.Word);
+            return _corpus.Standing([key]).GetValueOrDefault(key)?
+                .Any(row => row.Agent == CorpusWordOpinionAgents.Person && row.Decision == AnswerDecisions.Approve) == true;
+        }
 
         // The assistant's pending Correction of a change in the Draft as it stands, which a person's Answer settles.
         private AnswerRecord? PendingCorrection(TrialChange change)

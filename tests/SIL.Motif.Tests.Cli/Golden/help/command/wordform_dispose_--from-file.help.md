@@ -32,7 +32,7 @@ A file over 50,000 non-blank lines or 20 MB is refused with `disposition.file-to
 
 ## Lanes and agents
 
-An agent can call this on the command line and as the MCP tool `motif_wordform_dispose_from_file`, with the same fields: `file_path` (a path the server reads, not inline rows), `input_format`, `replace`, `dry_run`, `all_rows` and `recorded_by`. Every row still needs evidence. `--by <name>` (`recorded_by`) records the lane or agent that made the call, and the recorder is recorded in each row's history. Run `--dry-run` first.
+An agent can call this on the command line and as the MCP tool `motif_wordform_dispose_from_file`, with the same fields: `file_path` (a path the server reads, not inline rows), `input_format`, `replace`, `dry_run` and `all_rows`. Every row still needs evidence. `--by <name>` records who made the call on the command line; the tool always records the Motif assistant. The recorder is recorded in each row's history. Run `--dry-run` first.
 
 ## Related commands
 

@@ -77,4 +77,15 @@ public sealed class ComposeToolTests
         var step = Tool.InputSchema["properties"]!["steps"]!["items"]!["oneOf"]![0]!["properties"]!.AsObject();
         Assert.Equal(["as", "cite", "intent", "verb"], step.Select(pair => pair.Key).Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public void TheDecisionToolOffersNoRouteThatApprovesAStoredAnalysis()
+    {
+        var tool = AgentTools.All.Single(candidate => candidate.Name == "motif_decide_analysis");
+        var properties = tool.InputSchema["properties"]!.AsObject();
+
+        Assert.False(properties.ContainsKey("analysis"));
+        var decisions = properties["decision"]!["enum"]!.AsArray().Select(node => node!.GetValue<string>()).ToArray();
+        Assert.DoesNotContain("unknown", decisions);
+    }
 }

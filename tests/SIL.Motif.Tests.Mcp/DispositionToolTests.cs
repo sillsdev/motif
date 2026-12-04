@@ -56,7 +56,7 @@ public sealed class DispositionToolTests(PristineProjectFixture pristine)
         File.WriteAllLines(file, new[] { "form\tcategory\tevidence", "Nairobi\tname\ta town", "Kisumu\tloan\tborrowed" });
 
         var dryRun = await CallWith(context, tools, "motif_wordform_dispose_from_file", path,
-            new() { ["file_path"] = file, ["dry_run"] = true, ["recorded_by"] = "swh-lane" });
+            new() { ["file_path"] = file, ["dry_run"] = true });
         Assert.False(dryRun.StructuredContent!.Value.GetProperty("result").GetProperty("written").GetBoolean());
         Assert.True(dryRun.StructuredContent!.Value.GetProperty("result").GetProperty("dryRun").GetBoolean());
 
@@ -70,10 +70,10 @@ public sealed class DispositionToolTests(PristineProjectFixture pristine)
             ("file_path", Path.GetDirectoryName(path)!));
         Assert.True(directory.IsError);
 
-        var written = await Call(context, tools, "motif_wordform_dispose_from_file", path, ("file_path", file), ("recorded_by", "swh-lane"));
+        var written = await Call(context, tools, "motif_wordform_dispose_from_file", path, ("file_path", file));
         Assert.True(written.StructuredContent!.Value.GetProperty("result").GetProperty("written").GetBoolean());
         var shown = await Call(context, tools, "motif_disposition_show", path, ("form", "Nairobi"));
-        Assert.Equal("swh-lane", shown.StructuredContent!.Value.GetProperty("result").GetProperty("current").GetProperty("recordedBy").GetString());
+        Assert.Equal("Motif assistant", shown.StructuredContent!.Value.GetProperty("result").GetProperty("current").GetProperty("recordedBy").GetString());
 
         var missing = await Call(context, tools, "motif_wordform_dispose", path, ("category", "name"));
         Assert.True(missing.IsError);
@@ -82,10 +82,17 @@ public sealed class DispositionToolTests(PristineProjectFixture pristine)
         Assert.True(emptyEvidence.IsError);
 
         var cleared = await CallWith(context, tools, "motif_wordform_undispose", path,
-            new() { ["forms"] = new[] { "Nairobi" }, ["reason"] = "wrong", ["recorded_by"] = "swh-lane" });
+            new() { ["forms"] = new[] { "Nairobi" }, ["reason"] = "wrong" });
         Assert.NotEqual(true, cleared.IsError);
         var listed = await Call(context, tools, "motif_disposition_list", path);
         Assert.Equal(1, listed.StructuredContent!.Value.GetProperty("result").GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public void NoDispositionToolTakesARecorderBecauseAnMcpAgentIsAlwaysTheAssistant()
+    {
+        foreach (var name in new[] { "motif_wordform_dispose", "motif_wordform_dispose_from_file", "motif_wordform_undispose" })
+            Assert.DoesNotContain("recorded_by", AgentTools.All.Single(tool => tool.Name == name).InputSchema["properties"]!.AsObject().Select(p => p.Key));
     }
 
     private static async Task<CallToolResult> CallWith(ServerContext context, IReadOnlyList<ExposedTool> tools, string tool,

@@ -86,17 +86,17 @@ public static partial class ProposalCommands
     /// preview is compared with the project as the stage sees it, so it can refuse by throwing <see cref="RecordImportChangedException"/>.
     /// </summary>
     internal static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
-        string recordFile, Func<LcmCache, RecordLowering> lower, bool lexicon, JsonElement? recordImport = null) =>
+        string recordFile, Func<LcmCache, RecordLowering> lower, bool lexicon, JsonElement? recordImport = null, bool agent = false) =>
         StageRecordImport(projectPath, draftName, JsonSerializer.SerializeToElement(new { recordFile }), (cache, _) => lower(cache),
             // The count travels with the Draft so a partial stage never reads as a plain success.
             lowering => JsonSerializer.SerializeToElement(new
             {
                 recordFile, recordImport, refusedChanges = lowering.Refusals.Count + lowering.PlanRefusals.Count, lexicon,
-            }));
+            }), agent);
 
     /// <summary>Stages with the Draft's recorded input and authored form chosen by the caller, as a folder import records its manifest.</summary>
     internal static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
-        JsonElement authored, Func<LcmCache, bool, RecordLowering> lower, Func<RecordLowering, JsonElement> input) =>
+        JsonElement authored, Func<LcmCache, bool, RecordLowering> lower, Func<RecordLowering, JsonElement> input, bool agent = false) =>
         ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             RecordLowering? lowering = null;
@@ -115,7 +115,7 @@ public static partial class ProposalCommands
                     // The empty step makes the batch validate the last operation against the scratch project.
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
-                var outcome = ComposeStepsIntoDraft(database, project, draftName, steps);
+                var outcome = ComposeStepsIntoDraft(database, project, draftName, steps, agent: agent);
                 return outcome.Succeeded
                     ? CommandOutcome<RecordImportStaged>.Success(new(outcome.Value![0], lowering!))
                     : CommandOutcome<RecordImportStaged>.Refused(outcome.Refusal!);
