@@ -33,7 +33,29 @@ public sealed record RejectionTraceResponse(
 {
     /// <summary>Sentences about what this evidence does and does not establish.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+
+    /// <summary>
+    /// One entry per output giving its morphs one row each, read from the lexicon of the traced grammar's project; empty when
+    /// the word has no output, the lexicon could not be read, or the request did not ask for it.
+    /// </summary>
+    public IReadOnlyList<RejectionTraceMorphLine> MorphLine { get; init; } = [];
 }
+
+/// <summary>One output's morphs as a person reads them, like an interlinear gloss line.</summary>
+/// <param name="OutputId">The output the line belongs to.</param>
+/// <param name="Text">The line, for example <c>tabu-ki: book-PL</c>: forms joined by <c>-</c>, then glosses likewise.</param>
+/// <param name="Morphs">The morphs in surface order, one row each.</param>
+public sealed record RejectionTraceMorphLine(int OutputId, string Text, IReadOnlyList<RejectionTraceMorphRow> Morphs);
+
+/// <summary>One morph of a morph line; each field is null when the parse or the lexicon does not give it.</summary>
+/// <param name="Form">The allomorph form the parse used (parts joined by <c>+</c>), else the entry's headword.</param>
+/// <param name="Gloss">The gloss of the morph's sense in the project.</param>
+/// <param name="Entry">The canonical id of the lexical entry, which tells homograph stems apart.</param>
+/// <param name="Msa">The canonical id of the morph's morphosyntactic analysis.</param>
+/// <param name="Kind">The class of the analysis: stem, inflectional, derivational or affix.</param>
+/// <param name="Category">The part of speech the analysis names (<c>From&gt;To</c> when derivational).</param>
+/// <param name="InflectionClass">The inflection class the analysis names (<c>From&gt;To</c> when derivational).</param>
+public sealed record RejectionTraceMorphRow(string? Form, string? Gloss, string? Entry, string? Msa, string? Kind, string? Category, string? InflectionClass);
 
 /// <summary>The fixed bounds of a rejection trace response.</summary>
 public static class RejectionTraceLimits

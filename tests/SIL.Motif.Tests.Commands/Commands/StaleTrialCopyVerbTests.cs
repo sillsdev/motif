@@ -1,3 +1,7 @@
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries.Subjects;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -52,14 +56,50 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         catch (UnauthorizedAccessException) { }
     }
 
+    private readonly Dictionary<string, string> _lexemeOf = [];
+
     // A Proposal that adds a word, and a failed Trial of it whose copy lacks the word.
-    private (string Path, string ProposalId, IDisposable Scratch, string DecoyPath) ProjectWithAStaleTrialCopy(TrialLimits? limits = null)
+    private (string Path, string ProposalId, IDisposable Scratch, string DecoyPath) ProjectWithAStaleTrialCopy(TrialLimits? limits = null, bool seedLexicon = false)
     {
         Directory.CreateDirectory(_root);
         var path = pristine.CopyProjectFile();
         string ws;
         using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        {
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            if (seedLexicon)
+            {
+                var services = cache.ServiceLocator;
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var noun = services.GetInstance<IPartOfSpeechFactory>().Create();
+                    cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(noun);
+                    noun.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Noun", cache.DefaultAnalWs));
+                    var nineClass = services.GetInstance<IMoInflClassFactory>().Create();
+                    noun.InflectionClassesOC.Add(nineClass);
+                    nineClass.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Class9", cache.DefaultAnalWs));
+                    // Two homograph stems: the same form, told apart only by entry.
+                    foreach (var gloss in new[] { "book", "ban" })
+                    {
+                        var entry = services.GetInstance<ILexEntryFactory>().Create();
+                        var lexeme = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                        entry.LexemeFormOA = lexeme;
+                        lexeme.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                        lexeme.Form.set_String(cache.DefaultVernWs, "tabu");
+                        _lexemeOf[gloss] = lexeme.Guid.ToString();
+                        var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+                        entry.MorphoSyntaxAnalysesOC.Add(msa);
+                        msa.PartOfSpeechRA = noun;
+                        msa.InflectionClassRA = nineClass;
+                        var sense = services.GetInstance<ILexSenseFactory>().Create();
+                        entry.SensesOS.Add(sense);
+                        sense.MorphoSyntaxAnalysisRA = msa;
+                        sense.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(gloss, cache.DefaultAnalWs));
+                    }
+                });
+                new FwDataProjectLoader().Save(cache);
+            }
+        }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);
         const string draft = "after-word";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds a word")).Succeeded);
@@ -461,6 +501,133 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.StartsWith("12,345 work units (frozen by Trial job ", outcome.Value!, StringComparison.Ordinal);
+    }
+
+    private MorphLineOutcome ParseWithMorphLine(string gloss)
+    {
+        var (path, proposalId, scratch, _) = ProjectWithAStaleTrialCopy(seedLexicon: true);
+        using var _ = scratch;
+        LexiconAnalysis chosen = default;
+        var invoker = new FakeInvoker
+        {
+            Respond = request =>
+            {
+                var lexicon = FwdataLexicon.Read(((PanGlossRequest.RejectionTrace)request).GrammarPath, withForms: true);
+                chosen = lexicon.Analyses.Single(row => row.Gloss == gloss);
+                return new PanGlossOutcome.Completed(AcceptedTrace(chosen.Entry, chosen.Msa, _lexemeOf[gloss]), string.Empty, TimeSpan.Zero);
+            },
+        };
+        var outcome = RejectionTraceQuery.Parse(new ParseTraceRequest(path, Word, proposalId, 16, MorphLine: true), invoker, CancellationToken.None);
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        return new MorphLineOutcome(outcome.Value!, chosen);
+    }
+
+    private sealed record MorphLineOutcome(RejectionTraceResponse Response, LexiconAnalysis Chosen);
+
+    [Fact]
+    public void AWordThatParsesUnderAProposalShowsAMorphRowWithFormGlossIdsAndGrammarFromTheAfterGrammar()
+    {
+        var (response, chosen) = ParseWithMorphLine("book");
+
+        var line = Assert.Single(response.MorphLine);
+        var morph = Assert.Single(line.Morphs);
+        Assert.Equal("book", morph.Gloss);
+        Assert.Equal("tabu", morph.Form);
+        Assert.Equal("tabu: book", line.Text);
+        Assert.Equal(chosen.Kind, morph.Kind);
+        Assert.Equal("Noun", morph.Category);
+        Assert.Equal("Class9", morph.InflectionClass);
+        Assert.Equal(CanonicalId.FromGuid(Guid.Parse(chosen.Msa)).Value, morph.Msa);
+        Assert.Equal(CanonicalId.FromGuid(Guid.Parse(chosen.Entry)).Value, morph.Entry);
+        Assert.Equal(1, response.Search.OutputCount);
+    }
+
+    [Fact]
+    public void TwoHomographStemsAreToldApartByEntryId()
+    {
+        var book = Assert.Single(Assert.Single(ParseWithMorphLine("book").Response.MorphLine).Morphs);
+        var ban = Assert.Single(Assert.Single(ParseWithMorphLine("ban").Response.MorphLine).Morphs);
+
+        Assert.Equal(book.Form, ban.Form);
+        Assert.NotNull(book.Entry);
+        Assert.NotEqual(book.Entry, ban.Entry);
+    }
+
+    [Fact]
+    public void AWordThatFailsToParseKeepsItsTraceAndGainsNoMorphLine()
+    {
+        var (path, proposalId, scratch, _) = ProjectWithAStaleTrialCopy(seedLexicon: true);
+        using var _ = scratch;
+        var invoker = new FakeInvoker { Respond = _ => new PanGlossOutcome.Completed(RejectedTrace(), string.Empty, TimeSpan.Zero) };
+
+        var outcome = RejectionTraceQuery.Parse(new ParseTraceRequest(path, Word, proposalId, 16, MorphLine: true), invoker, CancellationToken.None);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Empty(outcome.Value!.MorphLine);
+        Assert.Equal(0, outcome.Value.Search.OutputCount);
+        Assert.Contains(outcome.Value.Paths, trace => trace.Outcome == "rejected");
+    }
+
+    private static JsonObject TraceHeader() => new()
+    {
+        ["type"] = "header", ["schema"] = "pangloss.diagnostic", ["schemaVersion"] = 3, ["mode"] = "lineage", ["parserVersion"] = "0.27.0", ["parserBuild"] = "b0b0",
+        ["grammar"] = new JsonObject { ["hash"] = "h1", ["semantics"] = "snapshot-semantic-sha256-v1" },
+    };
+
+    private static JsonObject TraceEnd(int outputs)
+    {
+        JsonObject Count() => new() { ["value"] = 0, ["accuracy"] = "exact" };
+        return new()
+        {
+            ["type"] = "word_end", ["row"] = 0,
+            ["search"] = new JsonObject { ["status"] = "complete", ["outputCensus"] = "complete", ["outputCount"] = outputs, ["workUnits"] = 10, ["stopReasons"] = new JsonArray(), ["error"] = null },
+            ["capture"] = new JsonObject { ["coverage"] = "lineage", ["truncatedBy"] = new JsonArray(), ["omittedPaths"] = Count(), ["omittedEvents"] = Count(), ["omittedOutputs"] = Count(), ["omittedInputs"] = Count() },
+        };
+    }
+
+    private static string Lines(IEnumerable<JsonObject> records) =>
+        string.Join('\n', records.Append(new JsonObject { ["type"] = "footer", ["status"] = "complete", ["error"] = null }).Select(record => record.ToJsonString())) + "\n";
+
+    private static string RejectedTrace() => Lines(
+    [
+        TraceHeader(),
+        new() { ["type"] = "mapping", ["row"] = 0, ["object"] = new JsonObject { ["kind"] = "stratum", ["key"] = "b0b0:snapshot-semantic-sha256-v1:h1:stratum:0", ["quality"] = "synthetic", ["bindingStatus"] = "structural", ["sources"] = new JsonArray() } },
+        new() { ["type"] = "path", ["row"] = 0, ["pathId"] = 0, ["outcome"] = "intermediate", ["depth"] = 0, ["parentPathId"] = null, ["parentStatus"] = "root", ["firstRejectEventId"] = null, ["outputId"] = null, ["outputStatus"] = "not_applicable" },
+        new() { ["type"] = "path", ["row"] = 0, ["pathId"] = 1, ["outcome"] = "rejected", ["depth"] = 1, ["parentPathId"] = 0, ["parentStatus"] = "retained", ["firstRejectEventId"] = 0, ["outputId"] = null, ["outputStatus"] = "not_applicable" },
+        new()
+        {
+            ["type"] = "event", ["row"] = 0, ["eventId"] = 0, ["pathId"] = 1, ["direction"] = "analysis", ["kind"] = "reject", ["stage"] = "lookup", ["reason"] = "lookup_no_seed",
+            ["operands"] = new JsonObject { ["kind"] = "lookup", ["status"] = "captured", ["materializedCount"] = 0, ["root"] = null },
+            ["objectRefs"] = new JsonArray(new JsonObject { ["role"] = "subject", ["kind"] = "stratum", ["key"] = "b0b0:snapshot-semantic-sha256-v1:h1:stratum:0" }),
+        },
+        TraceEnd(0),
+    ]);
+
+    private static string AcceptedTrace(string entry, string msa, string form)
+    {
+        JsonObject Mapping(string kind, string guid) => new()
+        {
+            ["type"] = "mapping", ["row"] = 0,
+            ["object"] = new JsonObject
+            {
+                ["kind"] = kind, ["key"] = guid, ["quality"] = "authored", ["bindingStatus"] = "exact",
+                ["sources"] = new JsonArray(new JsonObject { ["guid"] = guid, ["kind"] = kind, ["ordinal"] = 0, ["relation"] = "authored" }),
+            },
+        };
+        return Lines(
+        [
+            TraceHeader(), Mapping("entry", entry), Mapping("msa", msa), Mapping("form", form),
+            new() { ["type"] = "path", ["row"] = 0, ["pathId"] = 0, ["outcome"] = "intermediate", ["depth"] = 0, ["parentPathId"] = null, ["parentStatus"] = "root", ["firstRejectEventId"] = null, ["outputId"] = null, ["outputStatus"] = "not_applicable" },
+            new() { ["type"] = "path", ["row"] = 0, ["pathId"] = 1, ["outcome"] = "accepted", ["depth"] = 1, ["parentPathId"] = 0, ["parentStatus"] = "retained", ["firstRejectEventId"] = null, ["outputId"] = 0, ["outputStatus"] = "retained" },
+            new() { ["type"] = "output", ["row"] = 0, ["outputId"] = 0, ["surface"] = Word, ["rootIndex"] = 0, ["projection"] = "exact",
+                ["morphs"] = new JsonArray(new JsonObject
+                {
+                    ["kind"] = "authored", ["senseResolution"] = "unique_association", ["associatedSenseGuids"] = new JsonArray(),
+                    ["entry"] = new JsonObject { ["kind"] = "entry", ["key"] = entry }, ["msa"] = new JsonObject { ["kind"] = "msa", ["key"] = msa },
+                    ["forms"] = new JsonArray(new JsonObject { ["kind"] = "form", ["key"] = form }),
+                }) },
+            TraceEnd(1),
+        ]);
     }
 
     private static void AssertTracedAfterGrammar(FakeInvoker invoker, string decoy)

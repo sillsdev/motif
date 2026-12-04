@@ -1004,5 +1004,21 @@
     "The word has outputs; the rejected paths are other candidates for the same spelling.",
     "Traced: used 0% of the work limit.",
     "Traced under 20,000,000 work units (the project\u0027s current limit)."
+  ],
+  "morphLine": [
+    {
+      "outputId": 0,
+      "text": "k: K",
+      "morphs": [
+        {
+          "form": "k",
+          "gloss": "K",
+          "entry": "BWIBnZ8KRpyiMv6iTuh6JA",
+          "msa": "1xqcNV3RRlmZerOtBD4G8g",
+          "kind": "stem",
+          "category": "v"
+        }
+      ]
+    }
   ]
 }

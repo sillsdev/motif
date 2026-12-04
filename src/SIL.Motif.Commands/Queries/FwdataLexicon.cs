@@ -14,7 +14,10 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="Kind">The class of the analysis, one of <see cref="MorphKinds"/>.</param>
 /// <param name="Gloss">The gloss of the analysis's sense.</param>
 /// <param name="RootClasses">For a stem analysis with a part of speech, the names and abbreviations of that category and of every category above it; else null.</param>
-internal readonly record struct LexiconAnalysis(string Msa, string Entry, string Kind, string? Gloss, IReadOnlyList<string>? RootClasses = null);
+/// <param name="Category">The part of speech the analysis names, as <c>From&gt;To</c> for a derivational one; null when it names none.</param>
+/// <param name="InflectionClass">The inflection class the analysis names, as <c>From&gt;To</c> for a derivational one; null when it names none.</param>
+internal readonly record struct LexiconAnalysis(string Msa, string Entry, string Kind, string? Gloss, IReadOnlyList<string>? RootClasses = null,
+    string? Category = null, string? InflectionClass = null);
 
 /// <summary>One part of speech of the project: its name and abbreviation, each null when the project has none in an analysis language.</summary>
 internal readonly record struct LexiconCategory(string? Name, string? Abbreviation);
@@ -72,6 +75,9 @@ internal sealed class FwdataLexicon
     /// <summary>The forms of the entries; null unless they were asked for.</summary>
     public LexiconForms? Forms { get; private init; }
 
+    /// <summary>The written form of each allomorph, by id (parts of a multipart form joined by <c>+</c>); empty unless the forms were asked for.</summary>
+    public IReadOnlyDictionary<string, string> AllomorphForms { get; private init; } = new Dictionary<string, string>();
+
     /// <summary>
     /// Reads the project file, retrying for about a second while FieldWorks has it busy or is between its two renames of a save, and once more
     /// when the file's length or time changed during the read. Throws <see cref="UnsupportedModelVersionException"/> for a model version it does not know.
@@ -111,6 +117,9 @@ internal sealed class FwdataLexicon
         var allomorphs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var categories = new Dictionary<string, RawCategory>(StringComparer.OrdinalIgnoreCase);
         var stemCategory = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var msaCategory = new Dictionary<string, (string? From, string? To)>(StringComparer.OrdinalIgnoreCase);
+        var msaClasses = new Dictionary<string, (string? From, string? To)>(StringComparer.OrdinalIgnoreCase);
+        var inflClasses = new Dictionary<string, RawCategory>(StringComparer.OrdinalIgnoreCase);
         var analysisWss = new List<string>();
         var allAnalysisWss = new List<string>();
         var vernacularWss = new List<string>();
@@ -170,14 +179,35 @@ internal sealed class FwdataLexicon
                     categories[guid] = category;
                     break;
                 }
-                case "MoStemMsa":
+                case "MoInflClass":
                 {
-                    msaClass[guid] = cls;
+                    var inflClass = new RawCategory();
                     Children(reader, (name, r) =>
                     {
-                        if (name == "PartOfSpeech") { var list = new List<string>(); Objsurs(r, list); if (list.Count > 0) stemCategory[guid] = list[0]; }
+                        if (name == "Name") Alternatives(r, inflClass.Name);
+                        else if (name == "Abbreviation") Alternatives(r, inflClass.Abbreviation);
                         else r.Skip();
                     });
+                    inflClasses[guid] = inflClass;
+                    break;
+                }
+                case "MoStemMsa" or "MoInflAffMsa" or "MoDerivAffMsa" or "MoUnclassifiedAffixMsa":
+                {
+                    msaClass[guid] = cls;
+                    string? from = null, to = null, fromClass = null, toClass = null;
+                    string? One(XmlReader r) { var list = new List<string>(); Objsurs(r, list); return list.Count > 0 ? list[0] : null; }
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "PartOfSpeech") { from = One(r); if (cls == "MoStemMsa" && from is not null) stemCategory[guid] = from; }
+                        else if (name == "FromPartOfSpeech") from = One(r);
+                        else if (name == "ToPartOfSpeech") to = One(r);
+                        else if (name == "InflectionClass") fromClass = One(r);
+                        else if (name == "FromInflectionClass") fromClass = One(r);
+                        else if (name == "ToInflectionClass") toClass = One(r);
+                        else r.Skip();
+                    });
+                    msaCategory[guid] = cls == "MoDerivAffMsa" ? (from, to) : (from, null);
+                    msaClasses[guid] = cls == "MoDerivAffMsa" ? (fromClass, toClass) : (fromClass, null);
                     break;
                 }
                 case "LangProject":
@@ -232,15 +262,18 @@ internal sealed class FwdataLexicon
             {
                 var sense = own.FirstOrDefault(candidate => string.Equals(candidate!.Msa, msa, StringComparison.OrdinalIgnoreCase)) ?? own.FirstOrDefault();
                 rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), sense is null ? null : GlossOf(sense.Gloss, analysisWss),
-                    stemCategory.TryGetValue(msa, out var category) ? ClassesOf(category, categories, analysisWss) : null));
+                    stemCategory.TryGetValue(msa, out var category) ? ClassesOf(category, categories, analysisWss) : null,
+                    Described(msaCategory.GetValueOrDefault(msa), categories, analysisWss), Described(msaClasses.GetValueOrDefault(msa), inflClasses, analysisWss)));
             }
         }
         var allCategories = categories.Values.Select(category => new LexiconCategory(GlossOf(category.Name, analysisWss), GlossOf(category.Abbreviation, analysisWss))).ToList();
         var lexicon = new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories };
         if (!withForms) return lexicon;
+        var allomorphForms = forms.Select(pair => (pair.Key, Text: Best(pair.Value.Form, vernacularWss)))
+            .Where(pair => pair.Text is not null).ToDictionary(pair => pair.Key, pair => pair.Text!.Normalize(NormalizationForm.FormD), StringComparer.OrdinalIgnoreCase);
         var known = entries.Select(entry => new LexiconEntry(entry.Guid, HeadWordOf(entry, forms, affixMarks, vernacularWss),
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))])).ToList();
-        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)) };
+        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)), AllomorphForms = allomorphForms };
     }
 
     // LibLCM hands back text in NFD, and the file holds NFC.
@@ -266,6 +299,14 @@ internal sealed class FwdataLexicon
             if (GlossOf(category.Abbreviation, analysisWss) is { } abbreviation) names.Add(abbreviation);
         }
         return names.Count == 0 ? null : names;
+    }
+
+    // A category or class by name, else abbreviation; a derivational analysis names both ends as From>To.
+    private static string? Described((string? From, string? To) ends, Dictionary<string, RawCategory> known, List<string> analysisWss)
+    {
+        string? Name(string? id) => id is not null && known.TryGetValue(id, out var found) ? GlossOf(found.Name, analysisWss) ?? GlossOf(found.Abbreviation, analysisWss) : null;
+        var (from, to) = (Name(ends.From), Name(ends.To));
+        return to is null ? from : $"{from ?? "?"}>{to}";
     }
 
     private static string? Best(List<(string Ws, string Text)> alternatives, List<string> order)

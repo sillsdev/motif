@@ -67,7 +67,9 @@ public static class RejectionTraceQuery
             parseLease.Release();
             var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, request.Word, maxPaths,
                 traced.Described, cancellationToken, workLimit.Limit);
-            return answered.Succeeded ? CommandOutcome<RejectionTraceResponse>.Success(WithLimitNote(answered.Value!, workLimit)) : answered;
+            if (!answered.Succeeded) return answered;
+            var noted = WithLimitNote(answered.Value!, workLimit);
+            return CommandOutcome<RejectionTraceResponse>.Success(request.MorphLine ? MorphLineProjection.Add(noted, traced.FwDataPath) : noted);
         });
     }
 
