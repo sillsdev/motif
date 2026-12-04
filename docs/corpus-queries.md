@@ -75,7 +75,7 @@ motif query corpus forms --corpus words.tsv forms where 'parse.state = none and 
 
 ## Compare two grammars: `--vs`
 
-`--vs <state>` parses the corpus with a second grammar, usually the original of a scratch copy, and compares it word by word with `--at`. The `change.kind` column takes the values `gained`, `lost`, `doubled`, `more-readings`, `fewer-readings`, `msa-retarget`, `features-changed`, `readings-changed`, `same` and `unknown`, one per word by the precedence in `motif help query-corpus-forms`.
+`--vs <state>` parses the corpus with a second grammar, usually the original of a scratch copy, and compares it word by word with `--at`. The `change.kind` column takes the values `gained`, `lost`, `doubled`, `more-readings`, `fewer-readings`, `msa-retarget`, `features-changed`, `readings-changed`, `same`, `unpaired` and `unknown`, one per word by the precedence in `motif help query-corpus-forms`. When a Proposal changes wordform spellings or the default vernacular writing system, `--vs` pairs the sides by wordform object, and a word with no wordform on both sides is `unpaired`, counted in the header and never gained or lost.
 
 ```text
 motif query corpus forms --corpus words.tsv forms --at file:variant/Testlang.fwdata --vs file:base/Testlang.fwdata --group-by change.kind --sum tokens
