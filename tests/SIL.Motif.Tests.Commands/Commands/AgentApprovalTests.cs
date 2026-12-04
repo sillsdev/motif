@@ -95,6 +95,31 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);
     }
 
+    // Guide verbs pass no agent argument, so only the caller identity turns the check on.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AStepStagedWithNoAgentArgumentIsCheckedWhenTheCallerCameInOverMcp(bool overMcp)
+    {
+        var world = World_();
+        var draft = "guide-route-" + Interlocked.Increment(ref _drafts);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Guide route")).Succeeded);
+        var approval = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            SIL.Motif.Runner.Operations.WfiAnalysisOperationKinds.AddRefEvaluations, target: world.LampA,
+            after: JsonSerializer.SerializeToElement(new { }));
+        var step = new ProposalCommands.ComposeStep(null, "guide-route", (_, _) => (JsonSerializer.SerializeToElement(new { }), [approval]));
+        using var caller = overMcp ? CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session") : null;
+
+        var result = ProjectStoreCommand.Run(world.Path, Version, (database, project) =>
+        {
+            var staged = ProposalCommands.ComposeStepsIntoDraft(database, project, draft, [step]);
+            return staged.Succeeded ? CommandOutcome<object>.Success(staged.Value!) : CommandOutcome<object>.Refused(staged.Refusal!);
+        });
+
+        if (overMcp) Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, result.Refusal?.Code);
+        else Assert.NotEqual(RefusalCodes.ComposeApprovePersonOnly, result.Refusal?.Code);
+    }
+
     [Fact]
     public void TheTypedDecisionVerbRefusesAnAutonomousApprovalAndAnAmbientCliAgent()
     {

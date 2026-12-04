@@ -444,7 +444,7 @@ public static partial class ProposalCommands
     };
 
     /// <summary>One intent composed into a Draft; an Independent step bridges what it replaces.</summary>
-    private sealed record ComposeStep(
+    internal sealed record ComposeStep(
         string? Verb,
         string Composer,
         Func<LcmCache, CanonicalId, (JsonElement Input, IReadOnlyList<OperationEnvelope> Operations)> Build,
@@ -487,7 +487,7 @@ public static partial class ProposalCommands
             : $"Intent {failure.Index} ({steps[failure.Index].Verb}): {failure.Message}";
 
     /// <summary>Composes every step from one copy and one cache load; saves all of them or none.</summary>
-    private static CommandOutcome<ComposedOperationsResponse[]> ComposeStepsIntoDraft(
+    internal static CommandOutcome<ComposedOperationsResponse[]> ComposeStepsIntoDraft(
         MotifDatabase database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
         bool describeBatchFailure = false, IReadOnlyList<string>? remove = null, List<ComposeAdvisory>? advisories = null,
         bool validateOnly = false, bool agent = false)

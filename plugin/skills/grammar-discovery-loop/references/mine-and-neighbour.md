@@ -6,7 +6,7 @@ Abugidas and other scripts with combining signs: settle the segment inventory an
 any lexicon import. Done when each vowel sign and conjunct is a named segment. `motif_query` composes the
 pattern and the corpus to NFC (motif#556 is closed), so one pattern returns one count whether it was typed in
 NFC or NFD. Check once: run the same `form ~` pattern typed both ways and compare the counts. Guide blocks that are not NFC are
-flagged by the Guide check, which has no MCP tool yet; ask the person to run it in Motif.
+flagged by `motif_guide_check`.
 
 ## 1. Mine
 

@@ -1574,7 +1574,7 @@ internal static class AgentTools
             Requests = [typeof(GdrShowRequest), typeof(GdrListRequest)],
             Run = (context, args, cancellation) =>
             {
-                if (args.Has("id")) return CatalogTools.Invoke(show, context, args, cancellation);
+                if (args.Optional("id") is not null) return CatalogTools.Invoke(show, context, args, cancellation);
                 if (args.Has("as_of") || args.Has("format"))
                     throw new ToolArgumentException("tool.invalid-argument",
                         "as_of and format read one section; give its id, or leave them out to list the sections.");

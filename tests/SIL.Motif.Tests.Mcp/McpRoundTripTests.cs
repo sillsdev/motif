@@ -255,6 +255,9 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.NotEmpty(listed.Value!.Records);
         Assert.Equal(ProjectionJson.Serialize(listed.Value),
             ProjectionJson.Serialize(ProjectionJson.Deserialize<GdrListResponse>(response.GetProperty("result").GetRawText())));
+        var withNull = await session.Client.CallToolAsync("motif_guide_show",
+            new Dictionary<string, object?> { ["project"] = project.FwDataPath, ["id"] = null });
+        Assert.True(withNull.IsError != true, withNull.StructuredContent?.ToString());
     }
 
     [Theory]
@@ -319,7 +322,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var shown = await session.CallAsync("motif_guide_show", ("id", "GDR-1"), ("as_of", staged.DraftName), ("format", "fw-md"));
         Assert.Contains("I am choosing plural -ng, because -ngo only appears after vowels.", shown.GetProperty("result").GetString(),
             StringComparison.Ordinal);
-        // Agent check runs here; the staged text is Guide text, no approval.
+        // The agent check on this route is proven in AgentApprovalTests; here the staged text is Guide text only.
         foreach (var approval in new[] { "addRefEvaluations", "removeRefEvaluations", "MotifApprovals" })
             Assert.DoesNotContain(approval, pending, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(before, File.ReadAllBytes(project.FwDataPath));
