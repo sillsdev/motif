@@ -46,16 +46,16 @@ public static class WhyLostQuery
 
     /// <summary>Compares a word with an explicitly selected parser.</summary>
     public static CommandOutcome<WhyLostResponse> Compare(
-        WhyLostRequest request, string? parserPath, CancellationToken cancellationToken = default)
+        WhyLostRequest request, string? parserPath, CancellationToken cancellationToken = default, Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Check(request) is { } invalid) return invalid;
         using var invoker = new PanGlossInvoker(parserPath);
-        return Compare(request, invoker, cancellationToken);
+        return Compare(request, invoker, cancellationToken, notice);
     }
 
     internal static CommandOutcome<WhyLostResponse> Compare(
-        WhyLostRequest request, IPanGlossInvoker invoker, CancellationToken cancellationToken)
+        WhyLostRequest request, IPanGlossInvoker invoker, CancellationToken cancellationToken, Action<string>? notice = null)
     {
         if (Check(request) is { } invalid) return invalid;
         var maxPaths = request.MaxPaths ?? DefaultPaths;
@@ -63,10 +63,10 @@ public static class WhyLostQuery
         {
             using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null) return CommandOutcome<WhyLostResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var baselineGrammar = TracedGrammar.Resolve(database, project, null, cancellationToken);
+            var baselineGrammar = TracedGrammar.Resolve(database, project, null, cancellationToken, notice);
             if (!baselineGrammar.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(baselineGrammar.Refusal!);
             using var baselineOwner = baselineGrammar.Value!;
-            var trialGrammar = TracedGrammar.Resolve(database, project, request.ProposalId, cancellationToken);
+            var trialGrammar = TracedGrammar.Resolve(database, project, request.ProposalId, cancellationToken, notice);
             if (!trialGrammar.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(trialGrammar.Refusal!);
             using var trialOwner = trialGrammar.Value!;
 
@@ -80,13 +80,7 @@ public static class WhyLostQuery
                 return CommandOutcome<WhyLostResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(project, exception));
             }
             var workLimit = limit.Limit;
-            var baseline = RejectionTraceQuery.RunDescribed(invoker, baselineGrammar.Value!.FwDataPath, request.ProjectPath,
-                request.Word, maxPaths, baselineGrammar.Value.Described, cancellationToken, workLimit);
-            if (!baseline.Result.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(baseline.Result.Refusal!);
-            var trial = RejectionTraceQuery.RunDescribed(invoker, trialGrammar.Value!.FwDataPath, request.ProjectPath,
-                request.Word, maxPaths, trialGrammar.Value.Described, cancellationToken, workLimit);
-            if (!trial.Result.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(trial.Result.Refusal!);
-
+            // Read before the slot wait, so a Draft edited while queued is not described by the later text.
             Proposal proposal;
             RegressionContext context;
             try
@@ -98,7 +92,24 @@ public static class WhyLostQuery
             {
                 return CommandOutcome<WhyLostResponse>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
             }
-            using (context)
+            using var contextOwner = context;
+
+            // The parser reads frozen copies, so the lease is not held through the slot wait.
+            parseLease.Release();
+            var outcomes = invoker.RunAllAsync(
+            [
+                (RejectionTraceQuery.TraceRequest(baselineGrammar.Value!.FwDataPath, request.Word, maxPaths, workLimit),
+                    "why-lost-baseline:" + request.Word),
+                (RejectionTraceQuery.TraceRequest(trialGrammar.Value!.FwDataPath, request.Word, maxPaths, workLimit),
+                    "why-lost-after:" + request.Word),
+            ], cancellationToken).GetAwaiter().GetResult();
+            var baseline = RejectionTraceQuery.Describe(outcomes[0], request.ProjectPath, request.Word, maxPaths,
+                baselineGrammar.Value.Described);
+            if (!baseline.Result.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(baseline.Result.Refusal!);
+            var trial = RejectionTraceQuery.Describe(outcomes.Count > 1 ? outcomes[1] : new PanGlossOutcome.Cancelled(),
+                request.ProjectPath, request.Word, maxPaths, trialGrammar.Value.Described);
+            if (!trial.Result.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(trial.Result.Refusal!);
+
             using (var forms = TrialForms.Open(trialGrammar.Value.FwDataPath))
             {
                 var shaped = Shape(request, baseline.Result.Value!, baseline.DescribedRejectReasons, trial.Result.Value!,

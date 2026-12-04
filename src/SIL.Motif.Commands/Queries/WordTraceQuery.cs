@@ -79,15 +79,16 @@ public static class WordTraceQuery
     /// <param name="onProgress">Receives one "Tracing the word" report before the trace, on the cold and the warm
     /// path alike; neither path reports finer parser progress.</param>
     /// <param name="parserPath">The parser to run, or <see langword="null"/> when none is available.</param>
+    /// <param name="notice">Hears the after-grammar build and cache lines of an explain at a Proposal.</param>
     /// <remarks>Uses the project's resident session when <see cref="TryWordSessions.Enabled"/>, else one process per word.</remarks>
     public static CommandOutcome<WordTraceResponse> Query(
         WordTraceRequest request, string? parserPath, CancellationToken cancellationToken = default,
-        Action<AssessmentProgress>? onProgress = null) =>
-        Query(request, parserPath, cancellationToken, onProgress, TryWordSessions.Enabled);
+        Action<AssessmentProgress>? onProgress = null, Action<string>? notice = null) =>
+        Query(request, parserPath, cancellationToken, onProgress, TryWordSessions.Enabled, notice);
 
     internal static CommandOutcome<WordTraceResponse> Query(
         WordTraceRequest request, string? parserPath, CancellationToken cancellationToken,
-        Action<AssessmentProgress>? onProgress, bool warm)
+        Action<AssessmentProgress>? onProgress, bool warm, Action<string>? notice = null)
     {
         if (request.AtRefusal is { } atRefusal) return CommandOutcome<WordTraceResponse>.Refused(atRefusal);
         ResolvedWorkLimit limit;
@@ -100,14 +101,14 @@ public static class WordTraceQuery
             return CommandOutcome<WordTraceResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(request.ProjectPath, exception));
         }
         using var invoker = new PanGlossInvoker(parserPath);
-        if (!warm) return Said(Query(request, new PanGlossTracer(invoker, limit.Limit), cancellationToken, onProgress), limit);
+        if (!warm) return Said(Query(request, new PanGlossTracer(invoker, limit.Limit), cancellationToken, onProgress, notice: notice), limit);
         using var tracer = TryWordSessions.TracerFor(parserPath, invoker, limit.Limit);
-        return Said(Query(request, tracer, cancellationToken, onProgress), limit);
+        return Said(Query(request, tracer, cancellationToken, onProgress, notice: notice), limit);
     }
 
     internal static CommandOutcome<WordTraceResponse> Query(
         WordTraceRequest request, IPanGlossTracer tracer, CancellationToken cancellationToken,
-        Action<AssessmentProgress>? onProgress = null, bool hostEvidence = true)
+        Action<AssessmentProgress>? onProgress = null, bool hostEvidence = true, Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(tracer);
@@ -128,7 +129,7 @@ public static class WordTraceQuery
                         FailureReason.InvalidArgument,
                         $"'{proposalId}' is not a Proposal id. Use the id motif_start_proposal or motif_proposals gave.",
                         new Dictionary<string, string> { ["proposalId"] = proposalId }));
-                var resolved = ProposalAfterGrammar.Resolve(database, project, currentBaseline, proposalId, cancellationToken);
+                var resolved = ProposalAfterGrammar.Resolve(database, project, currentBaseline, proposalId, cancellationToken, notice);
                 if (!resolved.Succeeded) return CommandOutcome<WordTraceResponse>.Refused(resolved.Refusal!);
                 after = resolved.Value!;
                 baseline = new BaselineRecord(workspaceKey, after.Baseline, after.RootDirectory, after.FwDataPath,

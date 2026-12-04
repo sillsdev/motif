@@ -140,12 +140,14 @@ public static class ExplainQuery
     };
 
     /// <summary>Runs the request with the located parser.</summary>
-    public static CommandOutcome<object> Run(ExplainRequest request, CancellationToken cancellationToken = default) =>
-        Run(request, SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), cancellationToken);
+    public static CommandOutcome<object> Run(ExplainRequest request, CancellationToken cancellationToken = default,
+        Action<string>? notice = null) =>
+        Run(request, SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), cancellationToken, notice);
 
     /// <summary>Runs the request with an explicitly selected parser.</summary>
     /// <returns>The typed response of the question asked, or a parse.already-running refusal naming the call to repeat when the project parser stayed busy.</returns>
-    public static CommandOutcome<object> Run(ExplainRequest request, string? parserPath, CancellationToken cancellationToken = default)
+    public static CommandOutcome<object> Run(ExplainRequest request, string? parserPath, CancellationToken cancellationToken = default,
+        Action<string>? notice = null)
     {
         var (kind, refusal) = Classify(request);
         if (kind is null) return CommandOutcome<object>.Refused(refusal!);
@@ -155,22 +157,22 @@ public static class ExplainQuery
         CommandOutcome<object> answered = kind.Value switch
         {
             ExplainKind.Paths => Lift(RejectionTraceQuery.Parse(
-                new ParseTraceRequest(request.ProjectPath!, request.Word!, at, request.MaxPaths), parserPath, cancellationToken)),
+                new ParseTraceRequest(request.ProjectPath!, request.Word!, at, request.MaxPaths), parserPath, cancellationToken, notice)),
             ExplainKind.Steps => Lift(WordTraceQuery.Query(
-                new WordTraceRequest(request.ProjectPath!, request.Word!, proposal), parserPath, cancellationToken)),
+                new WordTraceRequest(request.ProjectPath!, request.Word!, proposal), parserPath, cancellationToken, notice: notice)),
             ExplainKind.WordForms => Lift(FormsExplainQuery.Explain(
                 new FormsExplainRequest(request.ProjectPath!, null, [], request.Word, at, request.TimeoutMs, request.MaxWork),
-                parserPath, cancellationToken)),
+                parserPath, cancellationToken, notice)),
             ExplainKind.WhyNot => Lift(WhyNotQuery.Explain(
-                new WhyNotRequest(request.ProjectPath!, request.Word!, request.Expect!, at), parserPath, cancellationToken)),
+                new WhyNotRequest(request.ProjectPath!, request.Word!, request.Expect!, at), parserPath, cancellationToken, notice)),
             ExplainKind.WhyLost => Lift(WhyLostQuery.Compare(
-                new WhyLostRequest(request.ProjectPath!, request.Word!, at!, request.MaxPaths), parserPath, cancellationToken)),
+                new WhyLostRequest(request.ProjectPath!, request.Word!, at!, request.MaxPaths), parserPath, cancellationToken, notice)),
             ExplainKind.Morpheme => Lift(FormsExplainQuery.Explain(
                 new FormsExplainRequest(request.ProjectPath!, request.Morpheme, request.With ?? [], null, at,
-                    request.TimeoutMs, request.MaxWork), parserPath, cancellationToken)),
+                    request.TimeoutMs, request.MaxWork), parserPath, cancellationToken, notice)),
             ExplainKind.Batch => Lift(GenerateBatchQuery.Run(
                 new GenerateBatchRequest(request.ProjectPath!, request.Batch!, request.Out!, at, request.TimeoutMs,
-                    request.MaxWork, request.Force), parserPath, cancellationToken)),
+                    request.MaxWork, request.Force), parserPath, cancellationToken, notice)),
             _ => Lift(WordTraceQuery.Load(new WordTraceLoadRequest(request.Load!))),
         };
         if (kind.Value == ExplainKind.Paths && request.MaxPaths is null && answered.Value is RejectionTraceResponse plain)

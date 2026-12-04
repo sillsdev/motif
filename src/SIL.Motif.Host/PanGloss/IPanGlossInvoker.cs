@@ -18,4 +18,21 @@ public interface IPanGlossInvoker
     /// </summary>
     Task<PanGlossOutcome> RunAsync(
         PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null);
+
+    /// <summary>
+    /// Runs requests one after another and stops at the first outcome that is not <see cref="PanGlossOutcome.Completed"/>.
+    /// An invoker that queues for a machine slot overrides this to wait for the slot once for all of them.
+    /// </summary>
+    async Task<IReadOnlyList<PanGlossOutcome>> RunAllAsync(
+        IReadOnlyList<(PanGlossRequest Request, string Label)> requests, CancellationToken cancellationToken)
+    {
+        var outcomes = new List<PanGlossOutcome>();
+        foreach (var (request, label) in requests)
+        {
+            var outcome = await RunAsync(request, label, cancellationToken).ConfigureAwait(false);
+            outcomes.Add(outcome);
+            if (outcome is not PanGlossOutcome.Completed) break;
+        }
+        return outcomes;
+    }
 }

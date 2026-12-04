@@ -92,7 +92,7 @@ public static class FormsExplainQuery
 
     /// <summary>Explains with an explicitly selected parser.</summary>
     public static CommandOutcome<FormsExplainResponse> Explain(
-        FormsExplainRequest request, string? parserPath, CancellationToken cancellationToken = default)
+        FormsExplainRequest request, string? parserPath, CancellationToken cancellationToken = default, Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Check(request) is { } invalid) return invalid;
@@ -105,7 +105,7 @@ public static class FormsExplainQuery
         if (request.Word is { } word)
         {
             var traced = WordTraceQuery.Query(new WordTraceRequest(request.ProjectPath, word, proposalId), parserPath,
-                cancellationToken);
+                cancellationToken, notice: notice);
             if (!traced.Succeeded) return CommandOutcome<FormsExplainResponse>.Refused(traced.Refusal!);
             analyses = WordAnalyses(traced.Value!);
         }
@@ -114,7 +114,7 @@ public static class FormsExplainQuery
         {
             using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null) return CommandOutcome<FormsExplainResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken, notice);
             if (!resolved.Succeeded) return CommandOutcome<FormsExplainResponse>.Refused(resolved.Refusal!);
             using var traced = resolved.Value!;
             var grammarPath = traced.FwDataPath;
