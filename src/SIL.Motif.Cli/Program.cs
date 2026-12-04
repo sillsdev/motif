@@ -255,7 +255,7 @@ try
 
     // A named project is upserted into the machine store (ADR 0023 decision 4), never by a Read verb.
     if (flags.TryGetValue("project", out var projectForRegistry) && command?.Agent != AgentClass.Read &&
-        commandName is not ("project initialize" or "project tag" or "project tag --set" or "hand-analysis check"))
+        commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "hand-analysis check"))
     {
         var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot(), error);
         // An unrecorded project's jobs never run: refuse now.
@@ -3345,6 +3345,13 @@ try
             }
             if (positionals is ["tag"])
                 return Usage(UsageLineFor("project tag") + " OR " + UsageLineFor("project tag --set"), asJson);
+            if (positionals is ["copy"])
+            {
+                if (!flags.TryGetValue("project", out var copyProject) || !flags.TryGetValue("to", out var copyTo))
+                    return Usage(UsageLineFor("project copy"), asJson);
+                result = RenderCommand(ProjectCopyCommand.Copy(new ProjectCopyRequest(copyProject, copyTo)));
+                break;
+            }
             if (positionals.Count != 1 || positionals[0] != "initialize" ||
                 !flags.TryGetValue("project", out var initializationProject))
                 return Usage(UsageLineFor("project initialize"), asJson);

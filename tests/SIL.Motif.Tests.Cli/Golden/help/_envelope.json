@@ -428,6 +428,12 @@
       "group": "project",
       "verbs": [
         {
+          "name": "project copy",
+          "summary": "Copies a project\u0027s saved .fwdata, WritingSystemStore, SharedSettings and .motif.toml to a new pat...",
+          "gate": "Released",
+          "helpTopic": "motif help project copy"
+        },
+        {
           "name": "project create",
           "summary": "Usage: project create --into \u003Cfolder\u003E --name \u003CProjectName\u003E --vernacular \u003Cbcp47\u003E [--vernacular-nam...",
           "gate": "Autonomous",

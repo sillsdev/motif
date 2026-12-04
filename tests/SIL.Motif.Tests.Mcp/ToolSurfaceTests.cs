@@ -177,6 +177,7 @@ public sealed class ToolSurfaceTests
         "parsimony negative retract",
         "pending-changes",
         "preflight",
+        "project copy",
         "project create",
         "project tag",
         "project word-forming",
@@ -210,7 +211,7 @@ public sealed class ToolSurfaceTests
     ];
 
     [Fact]
-    public void OnlyTheStagersTheRestoreAndTheProjectTagReadOptOutOfToolExposure()
+    public void OnlyTheStagersTheRestoreAndTheProjectTagReadAndCopyOptOutOfToolExposure()
     {
         var optedOut = CommandCatalog.All.Where(command => !command.ExposeAsAgentTool)
             .Select(command => command.Name)
@@ -246,6 +247,7 @@ public sealed class ToolSurfaceTests
             "compose-retire-boundary-marker",
             "compose-set-stem-part-of-speech",
             "compose-tag-stems-by-query",
+            "project copy",
             "project tag",
             "store restore",
         }, optedOut);
@@ -281,7 +283,7 @@ public sealed class ToolSurfaceTests
 
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
             command.Name is not ("store backup" or "store restore") &&
-            command.Name != "project tag" && command.Name != "proposal trial" &&
+            command.Name is not ("project tag" or "project copy") && command.Name != "proposal trial" &&
             command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" &&
             command.Name != "worker stop"), command =>
             Assert.True(command.ExposeAsAgentTool));

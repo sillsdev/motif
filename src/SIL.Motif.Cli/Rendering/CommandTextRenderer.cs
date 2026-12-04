@@ -134,6 +134,7 @@ public static class CommandTextRenderer
             ProjectInitializationResponse r => RenderProjectInitialization(r),
             ProjectTagResponse r => "Project tag: " + r.Tag + Environment.NewLine,
             ProjectCreatedResponse r => RenderProjectCreated(r),
+            ProjectCopiedResponse r => RenderProjectCopied(r),
             ProjectWordFormingResponse r => RenderProjectWordForming(r),
             NamedSelectionProjection p => RenderDefaultSelection(new DefaultSelectionResponse(p)),
             ProjectSetupResponse r => r.SetupSkipped
@@ -1215,6 +1216,17 @@ public static class CommandTextRenderer
         if (r.WordFormingCharacters.Count > 0)
             sb.AppendLine($"  Word-forming beyond letters: {string.Join(" ", r.WordFormingCharacters)}");
         sb.AppendLine("A word the parser reads also needs each of these as a phoneme grapheme (compose-author-phoneme).");
+        return sb.ToString();
+    }
+
+    private static string RenderProjectCopied(ProjectCopiedResponse r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Copied '{r.SourcePath}' to '{r.FwDataPath}' and captured its Baseline.");
+        sb.AppendLine($"  Files: {string.Join(", ", r.CopiedFiles)}");
+        sb.AppendLine($"  Baseline: {r.Baseline.BundleDigest}");
+        sb.AppendLine();
+        sb.AppendLine("Next: motif overview --project \"" + r.FwDataPath + "\"");
         return sb.ToString();
     }
 
