@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
@@ -221,5 +223,62 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Limit: 500));
         Assert.False(outcome.Succeeded);
         Assert.Contains("--out", outcome.Refusal!.Message);
+    }
+
+    // After the phonemic switch an allomorph keeps its Tamil-script alternative (ta) beside the new ta-Latn form.
+    private const string DependentSign = "\u0BBE";
+    private const string IndependentVowel = "\u0B86";
+
+    private void AddTamilAlternatives()
+    {
+        _ = Rich;
+        var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
+        using var cache = loader.LoadCache(_file);
+        var manager = cache.ServiceLocator.WritingSystemManager;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var id in new[] { "ta", "ta-Latn" })
+            {
+                manager.GetOrSet(id, out var ws);
+                cache.ServiceLocator.WritingSystems.AddToCurrentVernacularWritingSystems(ws);
+            }
+            var suffix = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(Rich.SuffixEntry);
+            var lexeme = suffix.LexemeFormOA;
+            lexeme.Form.set_String(manager.GetWsFromStr("ta"), "ப" + DependentSign);
+            lexeme.Form.set_String(manager.GetWsFromStr("ta-Latn"), "pa");
+            var alternate = suffix.AlternateFormsOS.Single();
+            alternate.Form.set_String(manager.GetWsFromStr("ta"), IndependentVowel + "ம்");
+            alternate.Form.set_String(manager.GetWsFromStr("ta-Latn"), "am");
+        });
+        loader.Save(cache);
+    }
+
+    [Fact]
+    public void AFormInANamedWritingSystemIsSelectedAndFilteredOnToTellDependentSignsFromIndependentVowels()
+    {
+        AddTamilAlternatives();
+        var dependent = Read("entries", "morph-type is suffix and form@ta ~ \"[\\u0B95-\\u0BB9][\\u0BBE-\\u0BCD]\"", "id,form@ta,+forms@ta");
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(dependent));
+        var row = dependent["rows"]![0]!.AsObject();
+        Assert.Equal(["ப" + DependentSign, IndependentVowel + "ம்"], row["form@ta"]!.AsArray().Select(text => text!.GetValue<string>()));
+        var forms = row["forms@ta"]!.AsArray();
+        Assert.Equal(["lexeme", "alternate"], forms.Select(form => form!["kind"]!.GetValue<string>()));
+        Assert.Equal([IndependentVowel + "ம்"], forms.Where(form => form!["form"]!.GetValue<string>().StartsWith(IndependentVowel, StringComparison.Ordinal))
+            .Select(form => form!["form"]!.GetValue<string>()));
+        Assert.Equal(["pa"], Read("entries", "id is " + Id(Rich.SuffixEntry), "form@ta-Latn")["rows"]![0]!["form@ta-Latn"]!.AsArray()
+            .Select(text => text!.GetValue<string>()).Take(1));
+        Assert.Empty(Ids(Read("entries", "form@ta ~ \"^[\\u0B85-\\u0B94]\" and form@ta ~ \"^ழ\"")));
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "morph-type is suffix and form@ta ~ \"^[\\u0B85-\\u0B94]\"")));
+    }
+
+    [Fact]
+    public void AWritingSystemTheProjectDoesNotHaveIsRefusedWithTheOnesItHas()
+    {
+        _ = Rich;
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "form@zz ~ x"));
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("query.invalid", outcome.Refusal!.Code);
+        Assert.Contains("zz is not a vernacular writing system", outcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, "form@ta ~ x")).Succeeded);
     }
 }

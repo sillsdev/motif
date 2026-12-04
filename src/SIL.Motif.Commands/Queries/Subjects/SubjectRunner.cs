@@ -63,6 +63,12 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(subject, "words reads one source and does not batch: give --in and --where.", "batch", [], subject.Example);
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
+        if (plan.Value!.Needed.Select(SubjectDescriptor.WritingSystemOf).OfType<string>().FirstOrDefault(ws => !KnownWritingSystem(cache, ws)) is { } missing)
+        {
+            var ids = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).Order(StringComparer.Ordinal).ToList();
+            return SubjectEngine.Refuse<JsonObject>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws> and forms@<ws> name one of: {string.Join(", ", ids)}.",
+                "select", ids, $"{subject.Example} --select form@{(ids.Count > 0 ? ids[0] : "<ws>")}");
+        }
         var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed);
         var result = SubjectEngine.Run(plan.Value, rows);
         if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
@@ -75,6 +81,9 @@ public static class SubjectRunner
         if (output is null) return CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header));
         return WriteOut(plan.Value, result.Value!, output, header);
     }
+
+    private static bool KnownWritingSystem(LcmCache cache, string ws) =>
+        cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Any(known => string.Equals(known.Id, ws, StringComparison.OrdinalIgnoreCase));
 
     internal static CommandOutcome<JsonObject> WriteOut(SubjectPlan plan, SubjectResult result, SubjectOut output, JsonObject header)
     {

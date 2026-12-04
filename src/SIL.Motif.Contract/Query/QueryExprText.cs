@@ -186,7 +186,7 @@ public static class QueryExprText
         {
             SkipSpace();
             var start = _at;
-            while (_at < text.Length && (char.IsLetterOrDigit(text[_at]) || text[_at] is '.' or '-' or '_' or ':')) _at++;
+            while (_at < text.Length && (char.IsLetterOrDigit(text[_at]) || text[_at] is '.' or '-' or '_' or ':' or '@')) _at++;
             var field = text[start.._at];
             if (field.Length == 0) throw Error("Expected a column name.");
             if (field is "and" or "or" or "not") throw Error($"'{field}' is a keyword, not a column name.");
