@@ -11,6 +11,17 @@ namespace SIL.Motif.Worker.Jobs;
 public sealed record DryRunSourceBinding(BaselineToken Token, string RootDirectory, string FwDataPath,
     string SourceSha256, IReadOnlyDictionary<string, string>? SourceFiles = null)
 {
+    /// <summary>Two bindings are equal when every field is, comparing the per-file digests by content.</summary>
+    public bool Equals(DryRunSourceBinding? other) =>
+        other is not null && Token == other.Token && RootDirectory == other.RootDirectory &&
+        FwDataPath == other.FwDataPath && SourceSha256 == other.SourceSha256 &&
+        (SourceFiles is null || other.SourceFiles is null
+            ? SourceFiles is null && other.SourceFiles is null
+            : SourceFiles.Count == other.SourceFiles.Count &&
+              SourceFiles.All(pair => other.SourceFiles.TryGetValue(pair.Key, out var value) && value == pair.Value));
+
+    public override int GetHashCode() => HashCode.Combine(Token, RootDirectory, FwDataPath, SourceSha256);
+
     /// <summary>Binds a published Baseline's current bytes, recording each file's digest.</summary>
     public static DryRunSourceBinding Capture(BaselineToken token, string rootDirectory, string fwDataPath) =>
         new(token, rootDirectory, fwDataPath,
