@@ -51,6 +51,9 @@ public static class ReadSubjects
         Text("headword", "The owning entry's headword."),
         Text("to-category", "A derivation's target category."),
         Text("to-class", "A derivation's target inflection class."),
+        Text("features-id", "The canonical id of the feature structure that features shows, the featStruc a compose-author-feature-value or compose-remove-feature-value call names; null when the analysis has none."),
+        Text("to-features-id", "A derivation's ToMsFeatures structure id, the featStruc of side: to; null when it has none."),
+        Text("to-features", "A derivation's ToMsFeatures in bracketed FieldWorks notation."),
         Preset("guid", "The analysis's guid.", SubjectColumnKind.Text),
     ], ["id", "entry", "kind", "category", "class", "slots", "features", "exception-features"], "id", "motif query msas --project <fwdata>");
 

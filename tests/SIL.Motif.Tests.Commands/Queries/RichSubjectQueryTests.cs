@@ -159,6 +159,21 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         Assert.Contains("SeededVerb", categories);
     }
 
+    [Fact]
+    public void AnAnalysisNamesItsFeatureStructuresByCanonicalId()
+    {
+        _ = Rich;
+        var (stemFeatures, derivationTo) = RichGrammarFixture.AddFeatureStructures(_file, Rich);
+        var stem = Read("msas", "entry is " + Id(Rich.StemEntry), "id,features-id,to-features-id")["rows"]![0]!.AsObject();
+        Assert.Equal(Id(stemFeatures), stem["featuresId"]!.GetValue<string>());
+        Assert.Null(stem["toFeaturesId"]);
+        var derivation = Read("msas", "id is " + Rich.DerivationMsa, "id,features-id,to-features-id,to-features")["rows"]![0]!.AsObject();
+        Assert.Equal(Id(derivationTo), derivation["toFeaturesId"]!.GetValue<string>());
+        Assert.Null(derivation["featuresId"]);
+        var inflectional = Read("msas", "entry is " + Id(Rich.SuffixEntry), "id,features-id")["rows"]![0]!.AsObject();
+        Assert.Null(inflectional["featuresId"]);
+    }
+
     [Theory]
     [InlineData("affix_template", "SeededTemplate")]
     [InlineData("inflection_class", "SeededClass")]
