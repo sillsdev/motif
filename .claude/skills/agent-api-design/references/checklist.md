@@ -23,7 +23,7 @@ Answer each item in the PR description.
 5. **Help, goldens and skills in the same PR.** Update the Help content under
    `src/SIL.Motif.Help/Content/`, the Help golden files in
    `tests/SIL.Motif.Tests.Cli/Golden/`, the MCP golden tool lists in
-   `tests/SIL.Motif.Tests.Mcp/Golden/`, and any skill that names the verb. Skill command material is
+   `tests/SIL.Motif.Tests.Mcp/Golden/`, and any skill that names the verb; grep `motif <verb>` and `motif_<tool>` in `plugin/` before you merge. Skill command material is
    generated and playbooks are authored once
    ([ADR 0009](../../../../docs/adr/0009-assistants-reach-motif-through-one-agent-api.md) D10).
 6. **Which profile, and why.** The profile source is `profiles/default.json`, embedded by
@@ -38,3 +38,8 @@ Answer each item in the PR description.
 9. **What does it fold into or retire?** A new verb, flag or output field names the existing one it
    folds into or retires, or says why none fits. The PR's "API surface delta" comment
    (`tools/Get-SurfaceDelta.ps1 -Base origin/main`) shows the net count; a positive net needs this answer.
+10. **Is a refusal or warning grounded in FieldWorks or engine behaviour?** Follow
+    [grounding.md](grounding.md): a definition, an fpc run and the conformance lead's verdict, and
+    the `grounding` entry in `refusals.json`.
+11. **Does it write?** Follow [permissions.md](permissions.md): the agent and person buckets, the human-only
+    list, and a test per write route (typed verb, batch, record import).

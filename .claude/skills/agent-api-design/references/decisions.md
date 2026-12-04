@@ -10,6 +10,7 @@
 | Command material in skills is generated; playbooks are authored once | ADR 0009 D10 |
 | Surface changes carry no aliases or deprecated arguments, and use is measured locally | ADR 0009 D11 |
 | Sources are read in place, and scripture stays in Paratext | [ADR 0024](../../../../docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md) |
+| A refusal or warning grounded in FieldWorks or engine behaviour needs a definition, an fpc run and the conformance lead's verdict | [ADR 0037](../../../../docs/adr/0037-fieldworks-already-has-the-answer.md) D5 |
 | No migrations, no legacy; delete old names in the same PR | owner standing order, 2026-11-27 |
 | The window is paused and is not a reason to keep a verb | owner, 2026-11-27, epic #572 |
 
