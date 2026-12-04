@@ -185,7 +185,15 @@ public sealed record MorphemeGroup(string Morpheme, int Types, long Tokens, IRea
 /// <param name="Values">One value per grouped column, in order.</param>
 /// <param name="Types">Matching word types.</param>
 /// <param name="Tokens">Their tokens.</param>
-public sealed record ValueGroup(string Key, IReadOnlyList<string> Values, int Types, long Tokens);
+/// <param name="Changes">With <c>--vs</c>: the group's words counted per <c>change.kind</c> (<c>gained</c>, <c>lost</c>, <c>more-readings</c>, <c>unpaired</c> and the rest of <see cref="BaselineSet.Kinds"/>), in that order; a kind no word of the group has is absent, so absent means zero. Null without <c>--vs</c>.</param>
+public sealed record ValueGroup(string Key, IReadOnlyList<string> Values, int Types, long Tokens,
+    [property: JsonPropertyName("changes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ChangeKindCount>? Changes = null);
+
+/// <summary>The words of one group that have one <c>change.kind</c>.</summary>
+/// <param name="Kind">One of <see cref="BaselineSet.Kinds"/>.</param>
+/// <param name="Types">Word types of the group with that kind.</param>
+/// <param name="Tokens">Their tokens.</param>
+public sealed record ChangeKindCount(string Kind, int Types, long Tokens);
 
 /// <summary>The matching words grouped by columns (<c>--group-by parse.state</c>).</summary>
 /// <param name="Columns">The grouped columns.</param>
@@ -307,6 +315,7 @@ public static class CorpusFormsQuery
     public static ValueGroups Group(CorpusWordList corpus, IReadOnlyList<CorpusFormRow> rows, IReadOnlyList<string> columns, IReadingSource? readings = null, TwinSet? twins = null, BaselineCells? baseline = null)
     {
         var counts = new Dictionary<string, (string[] Values, int Types, long Tokens)>(StringComparer.Ordinal);
+        var kinds = new Dictionary<string, Dictionary<string, (int Types, long Tokens)>>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
             if (!corpus.TryGet(row.Form, out var word)) continue;
@@ -314,9 +323,14 @@ public static class CorpusFormsQuery
             var values = columns.Select(column => Values(view, readings, column, twins, baseline) is { Count: > 0 } found ? string.Join(",", found) : NoValue).ToArray();
             var key = string.Join(" | ", values);
             counts[key] = counts.TryGetValue(key, out var seen) ? (seen.Values, seen.Types + 1, seen.Tokens + row.Tokens) : (values, 1, row.Tokens);
+            if (baseline?.Cell(row.Form) is not { } cell) continue;
+            if (!kinds.TryGetValue(key, out var perKind)) kinds[key] = perKind = new Dictionary<string, (int, long)>(StringComparer.Ordinal);
+            perKind[cell.ChangeKind] = perKind.TryGetValue(cell.ChangeKind, out var had) ? (had.Types + 1, had.Tokens + row.Tokens) : (1, row.Tokens);
         }
         return new ValueGroups(columns, [.. counts.OrderByDescending(pair => pair.Value.Tokens).ThenBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => new ValueGroup(pair.Key, pair.Value.Values, pair.Value.Types, pair.Value.Tokens))]);
+            .Select(pair => new ValueGroup(pair.Key, pair.Value.Values, pair.Value.Types, pair.Value.Tokens,
+                baseline is null ? null : [.. BaselineSet.Kinds.Where(kind => kinds.GetValueOrDefault(pair.Key)?.ContainsKey(kind) == true)
+                    .Select(kind => new ChangeKindCount(kind, kinds[pair.Key][kind].Types, kinds[pair.Key][kind].Tokens))]))]);
     }
 
     /// <summary>Keeps <paramref name="count"/> of the rows, the ones whose hash with the seed is smallest, so the choice ignores frequency and order; returned by tokens then form.</summary>

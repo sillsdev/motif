@@ -24,4 +24,24 @@ public sealed class CauseRenderingTests
         Assert.Contains("same-segmentation [stems]: 1 words, 3 tokens; e.g. sa", text);
         Assert.Contains("  other: 1 words, 2 tokens; e.g. ug", text);
     }
+
+    [Fact]
+    public void GroupsWithVsPrintTheirChangeCountsAndGroupsWithoutItDoNot()
+    {
+        var withVs = new CorpusFormsResponse(CorpusFormsResponse.SchemaName, new CorpusSummary("c.tsv", 3, 9, "approximate", false), null, 3, [], null,
+            Groups: new ValueGroups(["parse.state"],
+            [
+                new ValueGroup("parsed", ["parsed"], 2, 7, [new ChangeKindCount("gained", 1, 5), new ChangeKindCount("lost", 1, 2)]),
+                new ValueGroup("none", ["none"], 1, 2, [new ChangeKindCount("unpaired", 1, 2)]),
+            ]));
+        var text = CorpusFormsText.Render(withVs);
+        Assert.Contains("then types/tokens per change.kind", text);
+        Assert.Contains("  parsed\t2\t7\tgained 1/5, lost 1/2", text);
+        Assert.Contains("  none\t1\t2\tunpaired 1/2", text);
+        var json = System.Text.Json.JsonSerializer.Serialize(withVs.Groups!.Groups[0]);
+        Assert.Contains("\"changes\":[{", json);
+        var without = CorpusFormsText.Render(withVs with { Groups = new ValueGroups(["parse.state"], [new ValueGroup("parsed", ["parsed"], 2, 7)]) });
+        Assert.DoesNotContain("change.kind", without);
+        Assert.Contains("  parsed\t2\t7", without);
+    }
 }

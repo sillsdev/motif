@@ -175,9 +175,15 @@ internal static class CorpusFormsText
             text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Totals: {0} types, {1} tokens", totals.Types, totals.Tokens));
         if (response.Groups is { } groups)
         {
-            text.AppendLine("Groups by " + string.Join(", ", groups.Columns) + ": types, tokens");
+            var withChanges = groups.Groups.Any(group => group.Changes is not null);
+            text.AppendLine("Groups by " + string.Join(", ", groups.Columns) + ": types, tokens" + (withChanges ? ", then types/tokens per change.kind (a kind not listed is zero)" : ""));
             foreach (var group in groups.Groups)
-                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1}\t{2}", group.Key, group.Types, group.Tokens));
+            {
+                var changes = group.Changes is { Count: > 0 } found
+                    ? "\t" + string.Join(", ", found.Select(change => string.Format(CultureInfo.InvariantCulture, "{0} {1}/{2}", change.Kind, change.Types, change.Tokens)))
+                    : "";
+                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1}\t{2}{3}", group.Key, group.Types, group.Tokens, changes));
+            }
         }
         if (response.Sample is { } sample)
             text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Sample: {0} of {1} matching words, seed {2}", sample.Count, sample.Of, sample.Seed));

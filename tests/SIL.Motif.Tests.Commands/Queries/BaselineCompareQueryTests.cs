@@ -279,6 +279,27 @@ public sealed class BaselineCompareQueryTests : IDisposable
     }
 
     [Fact]
+    public void GroupByWithVsCountsEachChangeKindPerGroupInTypesAndTokens()
+    {
+        var groups = Ok(Run(null, groupBy: "readings")).Groups!.Groups.ToDictionary(group => group.Key);
+        string Changes(string key) => string.Join(" ", groups[key].Changes!.Select(change => $"{change.Kind}={change.Types}/{change.Tokens}"));
+        // Two readings now: more is doubled, mixed is more-readings, same is same.
+        Assert.Equal("doubled=1/20 more-readings=1/5 same=1/6", Changes("2"));
+        // One reading now: gain gained, fewer, retarget, swap, and capbase and slow unknown.
+        Assert.Equal("gained=1/100 fewer-readings=1/10 msa-retarget=1/9 readings-changed=1/8 unknown=2/3", Changes("1"));
+        // No reading now: lose lost, none and featdbl same, capnow and failnow unknown.
+        Assert.Equal("lost=1/50 same=2/11 unknown=2/4", Changes("0"));
+        Assert.All(groups.Values, group => Assert.Equal(group.Types, group.Changes!.Sum(change => change.Types)));
+        Assert.Equal(groups.Values.Sum(group => group.Tokens), groups.Values.Sum(group => group.Changes!.Sum(change => change.Tokens)));
+    }
+
+    [Fact]
+    public void GroupByWithoutVsCarriesNoChangeCounts()
+    {
+        Assert.All(Ok(Run(null, groupBy: "readings", baseline: null)).Groups!.Groups, group => Assert.Null(group.Changes));
+    }
+
+    [Fact]
     public void UnknownWordsMakeTheResultIncompleteAndSaySoInTheNote()
     {
         var response = Ok(Run("change.kind = gained"));
