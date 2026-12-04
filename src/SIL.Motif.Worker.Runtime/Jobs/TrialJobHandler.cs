@@ -573,6 +573,7 @@ internal sealed class TrialJobHandler
             var batchPhase = new JobStageProgress("batch", _grammarHealth is null ? 1 : 2,
                 _grammarHealth is null ? 1 : 2, "assessment");
             var batchWait = claim.ObserveParserWait(batchPhase);
+            using var admissions = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Collect();
             var artifactLeases = new List<AssessmentArtifactLease>();
             var groups = new List<(CandidatePartition Partition, IReadOnlyList<NewAssessmentRecord> Records)>();
             var published = false;
@@ -627,6 +628,12 @@ internal sealed class TrialJobHandler
                     }
                     completedEarlier += partition.Scope.ParsedWords.Count;
                     phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
+                }
+                foreach (var admission in admissions.Entries)
+                {
+                    var runNote = $"{admission.JobClass.ToString().ToLowerInvariant()} job={admission.JobId} words={admission.Words}";
+                    phases.Add(TrialPhaseNames.ParserSlotWait, admission.Waited.TotalSeconds, runNote);
+                    phases.Add(TrialPhaseNames.ParserOverlap, admission.Overlapped.TotalSeconds, runNote);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 var finishStarted = Stopwatch.GetTimestamp();

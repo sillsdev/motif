@@ -18,7 +18,9 @@ internal sealed class TrialPhaseLog
     internal void Add(string name, double seconds, string? note = null)
     {
         _phases.TryGetValue(name, out var current);
-        _phases[name] = (current.Seconds + Math.Max(0, seconds), note ?? current.Note);
+        // Several runs in one phase each keep their note, so a summed phase can still be attributed.
+        var joined = note is null ? current.Note : current.Note is null ? note : current.Note + "; " + note;
+        _phases[name] = (current.Seconds + Math.Max(0, seconds), joined);
     }
 
     internal static double Since(long startTimestamp) => Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds;
