@@ -100,6 +100,11 @@ internal static class CorpusFormsText
             if (what.Capped.Types > 0 || what.Failed.Types > 0)
                 text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  not counted above: {0} types ({1} tokens) with a capped parse that use them, {2} types ({3} tokens) the batch gave no answer for",
                     what.Capped.Types, what.Capped.Tokens, what.Failed.Types, what.Failed.Tokens));
+            foreach (var id in what.PerId ?? [])
+                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0} alone: {1} types ({2} tokens) use it; {3} types ({4} tokens) would lose every reading; {5} types ({6} tokens) would keep fewer; {7} types ({8} tokens) capped",
+                    id.Id, id.Affected.Types, id.Affected.Tokens, id.Lost.Types, id.Lost.Tokens, id.Reduced.Types, id.Reduced.Tokens, id.Capped.Types, id.Capped.Tokens));
+            if (what.Shared is { } shared)
+                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0} types ({1} tokens) are affected by more than one id and count under each", shared.Types, shared.Tokens));
             foreach (var word in what.Words)
                 text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1}\t{2}\t{3} via, {4} other of {5}{6}", word.Word, word.Tokens,
                     word.Lost ? "LOST" : "reduced", word.ReadingsVia, word.ReadingsOther, word.Readings, word.MayHaveMore ? " (parse capped: may keep a hidden reading)" : "") +

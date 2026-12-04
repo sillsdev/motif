@@ -361,6 +361,9 @@ internal sealed class ReadingSetRetire : IRetireEstimator
     public const string MethodName = "reading-set difference over the cached corpus parse";
     public const string Caution = "estimate: confirm with a Trial";
 
+    /// <summary>Said with several ids, where a word several ids affect is counted under every one of them.</summary>
+    public const string PerIdNote = "perId counts each id alone; a word that several ids affect counts under every id, so the rows overlap and do not add up to the joint totals";
+
     /// <summary>The note that follows <see cref="Caution"/> when the project holds the retired ids but no corpus parse carries them.</summary>
     public static string UnparsedNote(IReadOnlyList<string> ids) =>
         $"carried by no corpus parse: {string.Join(", ", ids)}; retiring {(ids.Count == 1 ? "it loses" : "them loses")} no word";
@@ -370,11 +373,28 @@ internal sealed class ReadingSetRetire : IRetireEstimator
         var affected = new List<WhatIfWord>();
         var capped = new List<WhatIfWord>();
         var failed = new List<(string Word, long Tokens)>();
+        var several = retire.Count > 1;
+        var perId = retire.Select(_ => (Affected: new List<long>(), Lost: new List<long>(), Reduced: new List<long>(), Capped: new List<long>())).ToList();
+        var shared = new List<long>();
         foreach (var (word, tokens) in words)
         {
             if (readings.Get(word) is not { } entry || entry.State == ReadingStates.Failed) { failed.Add((word, tokens)); continue; }
             var count = ViaCount.Of(entry, retire);
             if (count.Via == 0) continue;
+            if (several)
+            {
+                var hit = 0;
+                for (var at = 0; at < retire.Count; at++)
+                {
+                    var own = ViaCount.Of(entry, [retire[at]]);
+                    if (own.Via == 0) continue;
+                    hit++;
+                    if (entry.MayBeIncomplete) { perId[at].Capped.Add(tokens); continue; }
+                    perId[at].Affected.Add(tokens);
+                    (own.OnlyVia ? perId[at].Lost : perId[at].Reduced).Add(tokens);
+                }
+                if (hit > 1 && !entry.MayBeIncomplete) shared.Add(tokens);
+            }
             var kept = entry.Readings.Where(reading => !reading.Morphs.Any(morph => retire.Any(target => target.Matches(morph)))).ToList();
             var line = new WhatIfWord(word, tokens, count.Readings, count.Via, count.Other, count.OnlyVia, !count.OnlyVia, entry.MayBeIncomplete,
                 count.OnlyVia ? null : [.. kept.Select(reading => reading.Signature ?? string.Join("+", reading.Morphs.Select(morph => morph.Text.Length > 0 ? morph.Text : morph.Msa[..8])))]);
@@ -382,9 +402,12 @@ internal sealed class ReadingSetRetire : IRetireEstimator
         }
         TypesTokens Sum(IEnumerable<WhatIfWord> set) { var list = set.ToList(); return new TypesTokens(list.Count, list.Sum(item => item.Tokens)); }
         var ordered = affected.OrderByDescending(item => item.Lost).ThenByDescending(item => item.Tokens).ThenBy(item => item.Word, StringComparer.Ordinal);
-        return new WhatIfReport(true, false, MethodName, Caution, [.. retire.Select(target => target.ToString())], complete,
+        static TypesTokens Of(List<long> tokens) => new(tokens.Count, tokens.Sum());
+        return new WhatIfReport(true, false, MethodName, several ? Caution + "; " + PerIdNote : Caution, [.. retire.Select(target => target.ToString())], complete,
             Sum(affected), Sum(affected.Where(item => item.Lost)), Sum(affected.Where(item => item.Reduced)), Sum(capped),
-            new TypesTokens(failed.Count, failed.Sum(item => item.Tokens)), [.. ordered.Take(limit)])
+            new TypesTokens(failed.Count, failed.Sum(item => item.Tokens)), [.. ordered.Take(limit)],
+            several ? [.. retire.Select((target, at) => new WhatIfId(target.ToString(), Of(perId[at].Affected), Of(perId[at].Lost), Of(perId[at].Reduced), Of(perId[at].Capped)))] : null,
+            several ? Of(shared) : null)
             { Truncated = affected.Count > limit && limit > 0 ? new SIL.Motif.Contract.Responses.RowsTruncated(affected.Count - limit, limit, affected.Count) : null };
     }
 }
