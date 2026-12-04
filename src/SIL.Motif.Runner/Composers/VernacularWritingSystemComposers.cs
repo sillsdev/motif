@@ -63,13 +63,17 @@ public static class SetDefaultVernacularComposer
         "Authored by the SetDefaultVernacular composer: FieldWorks' parser reads the first current vernacular writing system, " +
         "so ordering it first is how a phonemic writing system becomes the one the grammar sees (ADR 0037).";
 
-    /// <summary>Builds the one write, refusing a writing system that is not a current vernacular one unless an earlier step adds it.</summary>
+    /// <summary>
+    /// Builds the one write, refusing a writing system that is not a current vernacular one unless an earlier step adds it,
+    /// and one whose phoneme codes would stop the parser (<see cref="SetDefaultVernacularPreflight"/>).
+    /// </summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, SetDefaultVernacularIntent intent)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
         var after = JsonSerializer.SerializeToElement(new { ws = intent.WritingSystem });
         VernacularWritingSystemPayload.ParseDefault(after);
+        SetDefaultVernacularPreflight.Require(cache, intent.WritingSystem);
         return [new OperationEnvelope(CanonicalId.Mint(), LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular,
             target: CanonicalId.FromGuid(cache.LangProject.Guid), after: after, rationale: Rationale)];
     }

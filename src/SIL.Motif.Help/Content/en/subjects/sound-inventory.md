@@ -16,7 +16,7 @@ An orthography that writes numerals inside words (Cebuano `ika-14`, an ordinal p
 
 ## A script that is not one sound per letter
 
-A grapheme that stands for consonant and vowel together cannot be a phoneme code. Keep the script as a vernacular writing system, add a phonemic one with `compose-add-vernacular-writing-system`, fill it with `motif forms transduce`, make it the default with `compose-set-default-vernacular`, then rewrite the environments with `compose-rewrite-environments`, all in one Draft; the phonemes then use the phonemic spelling.
+A grapheme that stands for consonant and vowel together cannot be a phoneme code. Keep the script as a vernacular writing system, add a phonemic one with `compose-add-vernacular-writing-system`, fill it with `motif forms transduce`, make it the default with `compose-set-default-vernacular`, then rewrite the environments with `compose-rewrite-environments`. The whole route, in order, with each step's refusal, is in [writing systems](cmd:writing-systems).
 
 ## Composers, in order
 
