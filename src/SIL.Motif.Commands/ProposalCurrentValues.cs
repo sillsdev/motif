@@ -14,16 +14,22 @@ namespace SIL.Motif.Commands;
 /// </summary>
 internal static class ProposalCurrentValues
 {
-    /// <summary>Returns <paramref name="detail"/> with each operation's <c>Current</c>, or with the reason none could be read.</summary>
+    /// <summary>
+    /// Returns <paramref name="detail"/> with each merge operation's <c>Entries</c> and, when <paramref name="content"/> is given,
+    /// each operation's <c>Current</c>, from one read of the saved project; or with the reason none could be read.
+    /// </summary>
     internal static ProposalDetailProjection Attach(MotifDatabase database, ProjectLocator project,
-        ProposalDetailProjection detail, SIL.Motif.Contract.Model.Proposal content)
+        ProposalDetailProjection detail, SIL.Motif.Contract.Model.Proposal? content)
     {
+        if (content is null && ProposalEntryLabels.Wanted(detail).Count == 0) return detail;
         try
         {
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
-            var values = ProjectReadCache.ReadCurrent(project, baseline,
+            var (values, labels) = ProjectReadCache.ReadCurrent(project, baseline,
                 File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks,
-                (cache, _) => FootprintProbe.ReadCurrentValues(cache, content));
+                (cache, _) => (content is null ? null : FootprintProbe.ReadCurrentValues(cache, content), ProposalEntryLabels.Read(cache, detail)));
+            detail = ProposalEntryLabels.Apply(detail, labels, null);
+            if (values is null) return detail;
             return detail with
             {
                 Operations = detail.Operations.Select(operation => values.TryGetValue(operation.OperationId, out var effects)
@@ -39,7 +45,9 @@ internal static class ProposalCurrentValues
             or UnauthorizedAccessException or ProjectSavingException or ProjectBaselineBusyException
             or SIL.LCModel.LcmFileLockedException or SIL.Motif.Projection.ProjectWritingSystemsUnavailableException)
         {
-            return detail with { CurrentUnavailable = "The saved project could not be read: " + ex.Message };
+            var reason = "The saved project could not be read: " + ex.Message;
+            detail = ProposalEntryLabels.Apply(detail, null, reason);
+            return content is null ? detail : detail with { CurrentUnavailable = reason };
         }
     }
 }

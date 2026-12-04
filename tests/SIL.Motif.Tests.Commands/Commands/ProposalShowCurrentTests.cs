@@ -74,4 +74,69 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
         Assert.NotNull(shown.Value!.CurrentUnavailable);
         Assert.Single(shown.Value.Operations);
     }
+
+    [Fact]
+    public void AMergeOperationNamesBothEntriesWithHeadwordAndMorphTypeAndAGlossOperationNamesNone()
+    {
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, Version, "merge", "merge")).Succeeded);
+        var composed = ProposalCommands.ComposeIntent(new(_project.FwDataPath, Version, "merge", "compose-merge-lexical-entries",
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                entry = CanonicalId.FromGuid(_project.Seed.FirstEntryId).Value,
+                into = CanonicalId.FromGuid(_project.Seed.SecondEntryId).Value,
+            })));
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, "merge"));
+
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        var entries = Assert.Single(shown.Value!.Operations).Entries!;
+        Assert.Equal([CanonicalId.FromGuid(_project.Seed.FirstEntryId).Value, CanonicalId.FromGuid(_project.Seed.SecondEntryId).Value],
+            entries.Select(entry => entry.Id));
+        Assert.Equal([SeededProject.FirstForm, SeededProject.SecondForm], entries.Select(entry => entry.Headword));
+        Assert.All(entries, entry => Assert.False(string.IsNullOrEmpty(entry.MorphType)));
+        Assert.Null(Assert.Single(ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version,
+            GlossDraft("gloss", _project.Seed.FirstSenseId))).Value!.Operations).Entries);
+    }
+
+    private string MergeDraft(string name)
+    {
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, Version, name, name)).Succeeded);
+        var composed = ProposalCommands.ComposeIntent(new(_project.FwDataPath, Version, name, "compose-merge-lexical-entries",
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                entry = CanonicalId.FromGuid(_project.Seed.FirstEntryId).Value,
+                into = CanonicalId.FromGuid(_project.Seed.SecondEntryId).Value,
+            })));
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        return name;
+    }
+
+    [Fact]
+    public void AnUnreadableProjectSaysWhyAMergeOperationHasNoEntries()
+    {
+        var draft = MergeDraft("merge-unreadable");
+        File.WriteAllText(_project.FwDataPath, "not a project");
+
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft));
+
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        var operation = Assert.Single(shown.Value!.Operations);
+        Assert.Null(operation.Entries);
+        Assert.Contains("could not be read", operation.EntriesUnavailable, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CurrentAndEntriesComeFromOneReadOfTheProject()
+    {
+        var draft = MergeDraft("merge-current");
+
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true));
+
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        var operation = Assert.Single(shown.Value!.Operations);
+        Assert.Equal(2, operation.Entries!.Count);
+        Assert.Null(operation.EntriesUnavailable);
+        Assert.Null(shown.Value.CurrentUnavailable);
+    }
 }

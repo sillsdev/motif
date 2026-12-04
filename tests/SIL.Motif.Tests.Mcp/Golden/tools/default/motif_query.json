@@ -25,7 +25,7 @@
         ]
       },
       "where": {
-        "description": "A where expression over the subject\u0027s columns (entries, msas, senses, objects, uses, readings, affected or words), such as \u0022morph-type is suffix and class has Class1\u0022; for forms, wordforms, a list of ANDed selectors.",
+        "description": "A where expression over the subject\u0027s columns (entries, msas, senses, objects, uses, readings, affected or words), such as \u0022morph-type is suffix and class has Class1\u0022; an id list is \u0022id in \u003Cid\u003E,\u003Cid\u003E\u0022; for forms, wordforms, a list of ANDed selectors.",
         "oneOf": [
           {
             "type": "string"

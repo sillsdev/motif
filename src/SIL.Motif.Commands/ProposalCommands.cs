@@ -1690,9 +1690,10 @@ public static partial class ProposalCommands
                     Findings = ProposalTexts.Check(database, project, comment.Markdown).Findings,
                 }).ToArray(),
             };
+            // A record grouping lists files, not operations, so no operation row is left to carry entries.
             if (request.Records is { } grouping) return GroupByRecord(detail, grouping);
             return CommandOutcome<ProposalDetailProjection>.Success(
-                request.WithCurrent && content is not null ? ProposalCurrentValues.Attach(database, project, detail, content) : detail);
+                ProposalCurrentValues.Attach(database, project, detail, request.WithCurrent ? content : null));
         });
 
     /// <summary>Swaps a record import's operations for one row per record file.</summary>
