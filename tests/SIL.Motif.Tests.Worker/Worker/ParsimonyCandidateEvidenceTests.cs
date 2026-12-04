@@ -324,8 +324,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         bool serialSides = false, bool baselineFromAutomaticRun = false)
     {
         var proposalJson = proposalText ?? DisableProhibitionProposal(_prohibitionGuid);
-        var source = new DryRunSourceBinding(_token, _publishedRoot, _publishedFwDataPath,
-            SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(_publishedFwDataPath));
+        var source = DryRunSourceBinding.Capture(_token, _publishedRoot, _publishedFwDataPath);
         var dryRunInput = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
             FrozenProposalRevision.Create(proposalJson), [], source);
         var dryRunJob = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey,
