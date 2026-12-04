@@ -307,6 +307,66 @@ public sealed class ProcessWritingSystemRepositoryTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AddingAWritingSystemInAnApplyWritesTheSharedRepositoryOnlyWhenTheLoaderMay(bool keepInProject)
+    {
+        FwDataProjectLoader.Init();
+        var repository = Assert.IsType<SerializedGlobalWritingSystemRepository>(
+            ProcessWritingSystemRepository.CurrentOutsideScratchLoads());
+        var tag = "qaa-x-w2-" + (keepInProject ? "local" : "shared");
+        var project = _pristine.CopyProjectFile();
+        var projectStore = Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore", tag + ".ldml");
+        if (repository.Contains(tag)) repository.Remove(tag);
+        try
+        {
+            var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = keepInProject };
+            using (var cache = loader.LoadCache(project))
+            {
+                var add = new SIL.Motif.Contract.Model.Proposal(new Dictionary<string, string> { ["writingSystems"] = "1.0" },
+                    SIL.Motif.Contract.Ids.CanonicalId.Mint(), null,
+                    SIL.Motif.Runner.Composers.AddVernacularWritingSystemComposer.Build(cache, new(tag, null)));
+                SIL.Motif.Runner.Apply.ProposalApplier.Apply(cache, add, SIL.Motif.Tests.TestFixtures.ScratchDryRun.Of(cache, add).Anchor, "motif-tests");
+                loader.Save(cache);
+            }
+
+            Assert.True(File.Exists(projectStore), "the project's own store always holds the definition");
+            Assert.Equal(!keepInProject, repository.Contains(tag));
+        }
+        finally
+        {
+            if (repository.Contains(tag)) repository.Remove(tag);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EditingAnExistingWritingSystemInAnApplyWritesTheSharedRepositoryOnlyWhenTheLoaderMay(bool keepInProject)
+    {
+        FwDataProjectLoader.Init();
+        var repository = Assert.IsType<SerializedGlobalWritingSystemRepository>(
+            ProcessWritingSystemRepository.CurrentOutsideScratchLoads());
+        var font = "W2Font" + (keepInProject ? "Local" : "Shared");
+        var project = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = keepInProject };
+        string tag;
+        using (var cache = loader.LoadCache(project))
+        {
+            var writingSystem = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
+            tag = writingSystem.Id;
+            writingSystem.DefaultFont = new SIL.WritingSystems.FontDefinition(font);
+            cache.ServiceLocator.WritingSystemManager.Set(writingSystem);
+            loader.Save(cache);
+        }
+
+        var projectStore = Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore", tag + ".ldml");
+        Assert.Contains(font, File.ReadAllText(projectStore));
+        var shared = repository.Contains(tag) && repository.Get(tag).DefaultFont?.Name == font;
+        Assert.Equal(!keepInProject, shared);
+    }
+
     [Fact]
     public void ScratchCacheRestoresTheRepositorySelectedForTheProcess()
     {

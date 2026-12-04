@@ -1,8 +1,21 @@
 # Tamil phoneme codes to the phonemic Latin writing system: each code is one bare consonant or vowel, so there is no inherent a.
 # Use: motif forms transduce --from ta --to ta-Latn --converter-rules tamil-codes.rules --kinds phoneme-code ...
 # Written with \u escapes so the file survives any editor; ICU reads them in rule text.
+# The pulli gives nothing, so its phoneme gets no code here and a rewrite of environments drops it or it is retired.
+# Each vowel sign gives the same code as its independent vowel, so compose-merge-phoneme folds the pair.
 
-$sign = [\u0BBE\u0BBF\u0BC0\u0BC1\u0BC2\u0BC6\u0BC7\u0BC8\u0BCA\u0BCB\u0BCC\u0BCD];
+\u0BBE → ā ; # sign aa
+\u0BBF → i ; # sign i
+\u0BC0 → ī ; # sign ii
+\u0BC1 → u ; # sign u
+\u0BC2 → ū ; # sign uu
+\u0BC6 → e ; # sign e
+\u0BC7 → ē ; # sign ee
+\u0BC8 → ai ; # sign ai
+\u0BCA → o ; # sign o
+\u0BCB → ō ; # sign oo
+\u0BCC → au ; # sign au
+\u0BCD → ; # pulli: nothing, so the code is not staged
 
 \u0B95 → k ; # க
 \u0B99 → ṅ ; # ங

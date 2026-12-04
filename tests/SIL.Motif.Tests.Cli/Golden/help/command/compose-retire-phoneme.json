@@ -3,7 +3,7 @@
   "code": "compose-retire-phoneme",
   "slug": "compose-retire-phoneme",
   "title": "Remove a phoneme nothing uses",
-  "description": "Stages the removal of a phoneme and its codes when no environment, natural class, rule or affix process uses it; an environment whose text writes one of its codes counts. Otherwise it refuses and lists every user (kind, id, text). Dry Run and Trial before a person Applies the Proposal.",
+  "description": "Stages the removal of a phoneme and its codes when no environment, natural class, rule or affix process uses it; an environment whose text writes one of its codes counts. Otherwise it refuses and lists every user (kind, id, text), unless dropReferences stages the removal of the phoneme from each user first. Dry Run and Trial before a person Applies the Proposal.",
   "usage": [
     "Usage: motif compose-retire-phoneme --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
   ],

@@ -299,7 +299,23 @@ public class FwDataProjectLoader
     /// copy, a temp project, a read-only analysis — use <see cref="LoadScratchCache"/> instead.
     /// </remarks>
     public virtual LcmCache LoadCache(string fwDataFilePath, string? templatesFolder = null) =>
-        OpenSerialized(fwDataFilePath, () => LoadCacheCore(fwDataFilePath, templatesFolder));
+        OpenSerialized(fwDataFilePath, () =>
+        {
+            using (KeepWritingSystemsInProject ? SuppressGlobalWritingSystemPersistence() : null)
+                return LoadCacheCore(fwDataFilePath, templatesFolder);
+        });
+
+    /// <summary>
+    /// When set, a cache this loader opens saves its writing systems into the project's own <c>WritingSystemStore</c> and never into the
+    /// shared repository other projects read. The project is still persisted; only the shared copy is skipped. That covers every
+    /// writing-system change the cache saves, an edit to an existing writing system (font, keyboard, default) as much as an added one.
+    /// </summary>
+    /// <remarks>
+    /// Apply sets it. A Proposal that adds a writing system to a copy or to a project under test must not leave that
+    /// definition in the repository every other project and every later Dry Run reads: LibLCM seeds a new definition from the
+    /// shared one, so a leftover <c>ta-Latn.ldml</c> made the next project's add of <c>ta-Latn</c> refuse as already existing.
+    /// </remarks>
+    public bool KeepWritingSystemsInProject { get; init; }
 
     private static LcmCache OpenSerialized(string fwDataFilePath, Func<LcmCache> open)
     {

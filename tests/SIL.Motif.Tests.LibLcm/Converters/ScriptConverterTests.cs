@@ -109,6 +109,24 @@ public sealed class ScriptConverterTests
         Assert.Equal(expected, converter.Convert(script));
     }
 
+    [Theory]
+    [InlineData("\u0BBE", "ā")]
+    [InlineData("\u0BC1", "u")]
+    [InlineData("\u0BC8", "ai")]
+    [InlineData("\u0BCC", "au")]
+    public void TheTamilCodeRulesGiveEachVowelSignItsVowelsLetter(string sign, string expected)
+    {
+        using var converter = ScriptConverter.OpenRules(ExampleRules("tamil-codes.rules"));
+        Assert.Equal(expected, converter.Convert(sign));
+    }
+
+    [Fact]
+    public void TheTamilCodeRulesGiveTheLonePulliNothing()
+    {
+        using var converter = ScriptConverter.OpenRules(ExampleRules("tamil-codes.rules"));
+        Assert.Equal(string.Empty, converter.Convert("\u0BCD"));
+    }
+
     [Fact]
     public void TheBuiltInTransliteratorStillShowsTheArtifactsTheRulesFix()
     {

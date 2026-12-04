@@ -176,6 +176,32 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
+    public void AnEnvironmentWhoseCodeIsTheSameInAnotherScriptIsRefusedNotSkipped()
+    {
+        var (cache, from, _, _, _) = Project("/ \u0BCD _", pulliNew: "\u0BCD");
+        AddEnvironment(cache, from, "/ \u0B95 _ #");
+        var plan = RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn"));
+        Assert.Equal(["refused", "rewritten"], plan.Environments.Select(item => item.Outcome));
+        var refusal = Assert.IsType<EnvironmentRewriteRefusal>(Assert.ThrowsAny<InvalidOperationException>(
+            () => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn"))));
+        Assert.Equal("1", refusal.Facts["environmentCount"]);
+        Assert.Contains("not written in the script", plan.Environments[0].Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DropRemovesACodeThatTheNewWritingSystemSpellsTheSame()
+    {
+        var (cache, from, _, _, environment) = Project("/ \u0B95 \u0BCD _", pulliNew: "\u0BCD");
+        var plan = RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn", ["\u0BCD"]));
+        var item = Assert.Single(plan.Environments);
+        Assert.True(item.Outcome == "rewritten", item.Reason);
+        Assert.Equal("/ k _", item.New);
+        Assert.Equal(1, item.Dropped);
+        Apply(cache, plan);
+        Assert.Equal("/ k _", environment.StringRepresentation.Text);
+    }
+
+    [Fact]
     public void DropCountsAreReportedPerEnvironmentBeforeApply()
     {
         var (cache, from, _, _, _) = Project("/ \u0B95 \u0BCD \u0BCD _");
@@ -283,7 +309,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
     }
 
     // Seeds phonemes a, k and pulli (pulli has no new code), class V and one environment.
-    private (LcmCache Cache, string From, IPhPhoneme K, IPhPhoneme Pulli, IPhEnvironment Environment) Project(string text, bool makeDefault = true)
+    private (LcmCache Cache, string From, IPhPhoneme K, IPhPhoneme Pulli, IPhEnvironment Environment) Project(string text, bool makeDefault = true, string? pulliNew = null)
     {
         var cache = pristine.NewScratch();
         _caches.Add(cache);
@@ -313,7 +339,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
             var set = data.PhonemeSetsOS[0];
             var a = Make(set, "அ", "a");
             k = Make(set, Script, "k");
-            pulli = Make(set, "்", null);
+            pulli = Make(set, "்", pulliNew);
             var l = Make(set, "ள", "ḷ");
             var vowels = services.GetInstance<IPhNCSegmentsFactory>().Create();
             data.NaturalClassesOS.Add(vowels);
