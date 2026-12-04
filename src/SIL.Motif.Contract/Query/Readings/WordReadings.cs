@@ -61,7 +61,8 @@ public sealed record ReadingMorph(string Form, string Msa, string Text, int Star
 /// <summary>One reading of a word: its morphs in surface order.</summary>
 /// <param name="Morphs">The ordered morphs.</param>
 /// <param name="Signature">PanGloss's own signature of the reading when its batch gives one; null today.</param>
-public sealed record WordReading(IReadOnlyList<ReadingMorph> Morphs, string? Signature = null);
+/// <param name="Identity">The reading's canonical identity digest read against its grammar's project, the one a Trial compares; it includes the MSA's feature values. Null when the reading was not read against a project.</param>
+public sealed record WordReading(IReadOnlyList<ReadingMorph> Morphs, string? Signature = null, string? Identity = null);
 
 /// <summary>Every reading of one word type with the state of its parse.</summary>
 /// <param name="State">One of <see cref="ReadingStates"/>.</param>

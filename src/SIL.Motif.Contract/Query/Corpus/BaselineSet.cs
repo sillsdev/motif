@@ -27,13 +27,15 @@ public static class BaselineSet
     public const string FewerReadings = "fewer-readings";
     /// <summary>Both parse with the same number of readings, but the analyses differ.</summary>
     public const string ReadingsChanged = "readings-changed";
+    /// <summary>Both parse with the same readings by morph and analysis, but a reading's identity differs: the MSA's feature values (or the senses or derivation it carries) changed.</summary>
+    public const string FeaturesChanged = "features-changed";
     /// <summary>Neither the readings nor their analyses differ.</summary>
     public const string Same = "same";
     /// <summary>A parse stopped at the work limit or the timeout, or got no answer, so the change cannot be known.</summary>
     public const string Unknown = "unknown";
 
     /// <summary>Every kind of change.</summary>
-    public static IReadOnlyList<string> Kinds { get; } = [Gained, Lost, MoreReadings, FewerReadings, ReadingsChanged, Same, Unknown];
+    public static IReadOnlyList<string> Kinds { get; } = [Gained, Lost, MoreReadings, FewerReadings, ReadingsChanged, FeaturesChanged, Same, Unknown];
 
     /// <summary>The columns: <c>vs.parse.state</c>, <c>vs.readings</c>, <c>vs.signature</c> and <c>change</c>.</summary>
     public static IReadOnlyList<string> Columns { get; } = ["vs.parse.state", "vs.readings", "vs.signature", "change"];
@@ -61,13 +63,30 @@ public static class BaselineSet
         if (had > 0 && has == 0) return Lost;
         if (has > had) return MoreReadings;
         if (has < had) return FewerReadings;
-        return Signatures(before).SequenceEqual(Signatures(now), StringComparer.Ordinal) ? Same : ReadingsChanged;
+        if (!Shapes(before).SequenceEqual(Shapes(now), StringComparer.Ordinal)) return ReadingsChanged;
+        return Identities(before).SequenceEqual(Identities(now), StringComparer.Ordinal) ? Same : FeaturesChanged;
     }
 
-    // A reading is its PanGloss signature, else its morphs form and analysis ids; the set is order-free.
-    private static IEnumerable<string> Signatures(WordReadings word) => word.Readings
+    // A reading's shape is its PanGloss signature, else its morphs form and analysis ids; the set is order-free.
+    private static IEnumerable<string> Shapes(WordReadings word) => word.Readings
         .Select(reading => reading.Signature ?? string.Join("+", reading.Morphs.Select(morph => morph.Form + "/" + morph.Msa)))
         .Order(StringComparer.Ordinal);
+
+    // The identity is the Trial's reading signature digest; a reading without one has the empty identity.
+    private static IEnumerable<string> Identities(WordReadings word) => word.Readings.Select(reading => reading.Identity ?? "").Order(StringComparer.Ordinal);
+
+    // A reading shows its shape, then its identity digest start.
+    private static IEnumerable<string> Signatures(WordReadings word) => word.Readings
+        .Select(reading => (reading.Signature ?? string.Join("+", reading.Morphs.Select(morph => morph.Form + "/" + morph.Msa))) +
+            (reading.Identity is { Length: > 0 } identity ? "#" + Short(identity) : ""))
+        .Order(StringComparer.Ordinal);
+
+    // The first 12 hex characters of an identity digest, without its sha256: prefix.
+    private static string Short(string identity)
+    {
+        var hex = identity[(identity.IndexOf(':') + 1)..];
+        return hex[..Math.Min(12, hex.Length)];
+    }
 
     /// <summary>A word's reading signatures, sorted and joined by <c> | </c>; the value of the <c>signature</c> columns.</summary>
     public static string SignatureText(WordReadings word) => string.Join(" | ", Signatures(word));

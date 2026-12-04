@@ -199,7 +199,7 @@ internal sealed class CatalogRead
 }
 
 /// <summary>The cached corpus parse as <see cref="IReadingSource"/>: PanGloss's morphs, each given its entry and class from the catalog when there is one.</summary>
-internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? catalog) : IReadingSource
+internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? catalog, IReadingIdentity? identity = null) : IReadingSource
 {
     private readonly ConcurrentDictionary<string, WordReadings?> _cache = new(StringComparer.Ordinal);
 
@@ -242,7 +242,8 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             _ => indexed.Analyses.Count > 0 ? ReadingStates.Parsed : ReadingStates.None,
         };
         return new WordReadings(state, [.. indexed.Analyses.Select(analysis => new WordReading(
-            [.. analysis.Morphs.Select(morph => ToMorph(morph, analysis.Problem is not null))], analysis.Signature))]);
+            [.. analysis.Morphs.Select(morph => ToMorph(morph, analysis.Problem is not null))], analysis.Signature,
+            identity?.Identity(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)).ToList())))]);
     }
 
     private ReadingMorph ToMorph(IndexedMorph morph, bool untrusted)

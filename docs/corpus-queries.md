@@ -75,7 +75,7 @@ motif query corpus forms --corpus words.tsv forms where 'parse.state = none and 
 
 ## Compare two grammars: `--vs`
 
-`--vs <state>` parses the corpus with a second grammar, usually the original of a scratch copy, and compares it word by word with `--at`. The `change` column takes the values `gained`, `lost`, `more-readings`, `fewer-readings`, `readings-changed`, `same` and `unknown`.
+`--vs <state>` parses the corpus with a second grammar, usually the original of a scratch copy, and compares it word by word with `--at`. The `change` column takes the values `gained`, `lost`, `more-readings`, `fewer-readings`, `readings-changed`, `features-changed` (the same morphs and analyses, but an MSA's inflection-feature values differ, as a Trial counts it), `same` and `unknown`.
 
 ```text
 motif query corpus forms --corpus words.tsv forms --at file:variant/Testlang.fwdata --vs file:base/Testlang.fwdata --group-by change --sum tokens

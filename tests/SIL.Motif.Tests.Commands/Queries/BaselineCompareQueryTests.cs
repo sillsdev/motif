@@ -57,7 +57,14 @@ public sealed class BaselineCompareQueryTests : IDisposable
             Line("none", false, false), Line("capnow", true, false), Line("capbase", false, false, R("a")),
             Line("slow", false, false, R("a")),
         ],
+        ["feat-a"] = FeatureReadings(),
+        ["feat-b"] = FeatureReadings(),
+        ["feat-missing"] = FeatureReadings(),
     };
+
+    // The same readings under grammars whose identities differ only by features.
+    private static string[] FeatureReadings() =>
+        [Line("swap", false, false, R("a")), Line("same", false, false, R("a"), R("b")), Line("none", false, false)];
 
     private sealed class Recorded : IRealizesIndexBuilder
     {
@@ -114,6 +121,51 @@ public sealed class BaselineCompareQueryTests : IDisposable
         var response = Ok(Run($"change = \"{change}\""));
         Assert.Equal(expected.Split(','), Forms(response));
         Assert.All(response.Rows, row => Assert.Equal(change, row.Vs!.Change));
+    }
+
+    [Fact]
+    public void AFeatureOnlyChangeIsChangedWithItsKindAndIsVisibleInTheSignature()
+    {
+        {
+            var response = Ok(Run("change = \"features-changed\"", baseline: "feat-a", grammar: "feat-b"));
+            Assert.Equal(["same", "swap"], Forms(response));
+            var row = response.Rows.First(item => item.Form == "swap");
+            Assert.NotEqual(row.Signature, row.Vs!.Signature);
+            Assert.Equal(["none"], Forms(Ok(Run("change = \"same\"", baseline: "feat-a", grammar: "feat-b"))).Where(form => form == "none"));
+        }
+    }
+
+    [Fact]
+    public void ASignatureEndsWithTwelveLowercaseHexOfTheIdentityDigest()
+    {
+        var text = BaselineSet.SignatureText(new SIL.Motif.Contract.Query.Readings.WordReadings("parsed",
+            [new SIL.Motif.Contract.Query.Readings.WordReading([], "shape", "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]));
+        Assert.Matches("^shape#[0-9a-f]{12}$", text);
+        Assert.Equal("shape#0123456789ab", text);
+    }
+
+    [Fact]
+    public void AMissingProjectIsRefusedNamingItNotThrown()
+    {
+        var before = ReadingIdentities.Open;
+        ReadingIdentities.Open = path => File.ReadAllText(path) == "feat-missing" ? throw new FileNotFoundException("no such project", path) : before(path);
+        try
+        {
+            var outcome = Run(null, baseline: "feat-a", grammar: "feat-missing");
+            Assert.Equal(RefusalCodes.QueryStateInvalid, outcome.Refusal!.Code);
+            Assert.Contains(".fwdata", outcome.Refusal.Message);
+        }
+        finally { ReadingIdentities.Open = before; }
+    }
+
+    [Fact]
+    public void AnUnchangedGrammarIsSameWhenTheProjectIdentityIsRead()
+    {
+        {
+            var response = Ok(Run("change = \"same\"", baseline: "feat-a", grammar: "feat-a"));
+            Assert.Contains("swap", Forms(response));
+            Assert.Empty(Forms(Ok(Run("change = \"features-changed\"", baseline: "feat-a", grammar: "feat-a"))));
+        }
     }
 
     [Fact]
