@@ -119,6 +119,139 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.Equal(1, result.RunsRemoved);
     }
 
+    private static readonly UserDataSweepOptions Squeeze = new() { SourcesBudgetBytes = 1, KeepNewest = 0 };
+
+    // A run marked as owned by a store at the given path, aged by the injected clock like every other fixture.
+    private string OwnedRun(string name, int ageDays, string ownerStore)
+    {
+        var run = Run(name, ageDays);
+        File.WriteAllText(run + ".owner", ownerStore);
+        return run;
+    }
+
+    private string GarbageStore(string name)
+    {
+        var path = Path.Combine(_root, "scratch", name, name + ".motif.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "not a motif store");
+        return path;
+    }
+
+    [Fact]
+    public void ADeletedOwnerStoreNoLongerPinsSourcesAndItsRunGoesOnTheNormalAgeRuleWithItsMarker()
+    {
+        AddLiveProject("live", "run-referenced-0001");
+        var dead = Path.Combine(_root, "deleted", "b1", "b1.motif.db");
+        var oldRun = OwnedRun("run-dead-owner-0001", 8, dead);
+        var youngRun = OwnedRun("run-dead-owner-0002", 3, dead);
+        var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('b', 64), ".fwdata", "orphan");
+
+        var result = Sweep(Squeeze);
+
+        Assert.False(File.Exists(source));
+        Assert.Equal(1, result.SourcesRemoved);
+        Assert.False(Directory.Exists(oldRun));
+        Assert.False(File.Exists(oldRun + ".owner"));
+        Assert.True(Directory.Exists(youngRun));
+        Assert.Equal(1, result.RunsRemoved);
+    }
+
+    [Fact]
+    public void AnOwnerStoreThatExistsButCannotBeReadStillPinsSourcesAndItsRun()
+    {
+        AddLiveProject("live", "run-referenced-0001");
+        var run = OwnedRun("run-bad-owner-0003", 30, GarbageStore("bad"));
+        var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('c', 64), ".fwdata", "kept");
+
+        var result = Sweep(Squeeze);
+
+        Assert.True(File.Exists(source));
+        Assert.True(Directory.Exists(run));
+        Assert.Equal(0, result.SourcesRemoved + result.RunsRemoved);
+        Assert.Equal(1, result.UnreadableStores);
+        Assert.Equal(1, result.Kept!["ownerStoreUnreadable"]);
+        Assert.Equal(1, result.Kept["storeUnreadable"]);
+    }
+
+    [Fact]
+    public void ASourceAParseIsReadingIsKeptAndReportedInUseWhileADeadOwnerMarkerSitsBesideIt()
+    {
+        AddLiveProject("live", "run-referenced-0001");
+        OwnedRun("run-dead-owner-0004", 30, Path.Combine(_root, "deleted", "x.motif.db"));
+        var (source, entry) = NewSource(Path.Combine(Data, "assessment-sources"), new string('d', 64), ".fwdata", "read");
+
+        UserDataSweepResult result;
+        using (StatsCacheLock.AcquireForFile(source))
+        {
+            // Taking the lease touched the source with the real clock; put its time back on the injected one.
+            Age(entry, 30);
+            result = Sweep(Squeeze);
+        }
+
+        Assert.True(File.Exists(source));
+        Assert.Equal(0, result.SourcesRemoved);
+        Assert.Equal(1, result.Kept!["inUse"]);
+    }
+
+    [Fact]
+    public void AMissingProjectFolderKeepsEveryUnownedEntryAndSaysSo()
+    {
+        _registry.Record("absent", Path.Combine(_root, "unmounted", "p.fwdata"), Now.AddDays(-2));
+        Run("run-orphan-0005", 30);
+        NewSource(Path.Combine(Data, "assessment-sources"), new string('e', 64), ".fwdata", "kept");
+
+        var result = Sweep(Squeeze);
+
+        Assert.Equal(2, result.Kept!["projectFolderMissing"]);
+        Assert.False(result.Kept.ContainsKey("unaccounted"));
+    }
+
+    [Fact]
+    public void AGarbledMarkerIsReportedAsInvalid()
+    {
+        var run = Run("run-garbled-0006", 30);
+        File.WriteAllText(run + ".owner", "bad\0path");
+
+        var result = Sweep();
+
+        Assert.Equal(1, result.Kept!["markerInvalid"]);
+    }
+
+    [Fact]
+    public void AMarkerThatCannotBeReadIsReportedAsUnreadable()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var run = Run("run-locked-0007", 30);
+        var marker = run + ".owner";
+        File.WriteAllText(marker, "x");
+        File.SetUnixFileMode(marker, UnixFileMode.None);
+        try { File.ReadAllText(marker); return; }
+        catch (UnauthorizedAccessException) { }
+
+        var result = Sweep();
+
+        Assert.Equal(1, result.Kept!["markerUnreadable"]);
+        File.SetUnixFileMode(marker, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+
+    [Fact]
+    public void ALinkedMarkerRefusesSourceRemovalAndSaysMarkerLink()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        AddLiveProject("live", "run-referenced-0001");
+        var target = Path.Combine(_root, "marker-target.txt");
+        File.WriteAllText(target, Path.Combine(_root, "deleted", "y.motif.db"));
+        var run = Run("run-linked-0008", 1);
+        File.CreateSymbolicLink(run + ".owner", target);
+        var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('f', 64), ".fwdata", "kept");
+
+        var result = Sweep(Squeeze);
+
+        Assert.True(File.Exists(source));
+        Assert.Equal(1, result.Kept!["markerLink"]);
+        Assert.False(result.Kept.ContainsKey("unaccounted"));
+    }
+
     [Fact]
     public void AnUnreferencedSourceAndBaselineGoOnlyUnderTheBudgetAndNeverAReferencedOne()
     {

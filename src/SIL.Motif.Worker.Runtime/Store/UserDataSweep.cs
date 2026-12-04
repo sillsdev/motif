@@ -19,10 +19,13 @@ namespace SIL.Motif.Worker.Store;
 /// budget after the sweep because what is left is referenced, in use, recent or one of the newest few.
 /// </param>
 /// <param name="Kept">
-/// The entries kept, counted by reason: <c>referenced</c> by a live store, <c>unaccounted</c> while a store or Known
-/// project could not be read, <c>recent</c> (younger than the minimum age), <c>withinBudget</c>, <c>inUse</c> while
-/// a parse reads the shared sources, <c>newest</c> (one of the newest few of its family, kept whatever the budget), or
-/// <c>failed</c>.
+/// The entries kept, counted by reason: <c>referenced</c> by a live store; <c>projectFolderMissing</c> while a Known
+/// project's folder is missing (an absent drive) within the grace; <c>storeUnreadable</c> while a live store cannot be
+/// read; <c>ownerStoreUnreadable</c> for a run whose owner store exists or may exist but cannot be read;
+/// <c>markerUnreadable</c>, <c>markerInvalid</c> or <c>markerLink</c> for an owner marker that cannot be read, names no
+/// valid path or is a link; <c>recent</c> (younger than the minimum age), <c>withinBudget</c>, <c>inUse</c> while
+/// a parse reads the run or the shared sources, <c>newest</c> (one of the newest few of its family, kept whatever the
+/// budget), or <c>failed</c>.
 /// </param>
 public sealed record UserDataSweepResult(int RunsRemoved, int SourcesRemoved, int BaselinesRemoved,
     int ProjectsForgotten, long BytesRemoved, long BytesKept, int UnreadableStores, IReadOnlyList<string> Failures,
@@ -98,8 +101,9 @@ public sealed record UserDataSweepOptions
 /// only when the families exceed their budget, oldest first, once a day old. Nothing unowned goes unless every Known
 /// project is accounted for: its store was read, it has no store in a folder that exists, or its folder has been
 /// missing since a marker written by an earlier sweep for the grace. A store that cannot be read, or a project whose
-/// folder is missing (an absent drive), keeps every unowned entry. A run whose owner store is not found is kept
-/// until it is older than the grace; an unparseable marker keeps the run.
+/// folder is missing (an absent drive), keeps every unowned entry. A run whose owner store is proven absent counts as
+/// unowned: it goes on the ordinary age rule, its marker with it, and its marker no longer blocks source removal. An
+/// unparseable marker, or an owner store that exists but cannot be read, keeps the run.
 /// </remarks>
 public sealed class UserDataSweep
 {
@@ -184,7 +188,7 @@ public sealed class UserDataSweep
         }
         var liveStores = new Dictionary<string, bool>(PathComparer);
         var forgotten = 0;
-        var unaccounted = 0;
+        var missingProjects = 0;
         foreach (var project in _projects.List())
         {
             var store = Path.ChangeExtension(project.FullFwDataPath, ".motif.db");
@@ -208,7 +212,7 @@ public sealed class UserDataSweep
                 File.Delete(marker);
                 forgotten++;
             }
-            else unaccounted++;
+            else missingProjects++;
         }
 
         // A source whose use could not be recorded may be in use, so it counts as used just now for this sweep.
@@ -241,32 +245,33 @@ public sealed class UserDataSweep
         foreach (var store in _alsoLive)
             if (TryFullPath(store, out var full) && File.Exists(full)) liveStores.TryAdd(full, false);
         var tokens = new HashSet<string>(StringComparer.Ordinal);
-        var unreadable = unaccounted;
+        var unreadableStores = 0;
         foreach (var store in liveStores.Keys.ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (ReadTokens(store, tokens)) continue;
             liveStores[store] = true;
-            unreadable++;
+            unreadableStores++;
         }
+        var unreadable = missingProjects + unreadableStores;
+        var blockedBy = missingProjects > 0 ? "projectFolderMissing" : "storeUnreadable";
 
         var removable = new List<Entry>();
         var keptBy = new Dictionary<Entry, string>();
         foreach (var entry in entries)
         {
             if (tokens.Contains(entry.Key)) { keptBy[entry] = "referenced"; continue; }
-            keptBy[entry] = "unaccounted";
-            if (entry.MarkerUnreadable) continue;
+            if (entry.MarkerUnreadable) { keptBy[entry] = "markerUnreadable"; continue; }
             if (entry.OwnerStore is { } owner)
             {
-                if (!TryFullPath(owner, out var ownerPath)) continue;
+                if (!TryFullPath(owner, out var ownerPath)) { keptBy[entry] = "markerInvalid"; continue; }
                 if (liveStores.TryGetValue(ownerPath, out var ownerUnreadable))
                 {
-                    if (ownerUnreadable) continue;
+                    if (ownerUnreadable) { keptBy[entry] = "ownerStoreUnreadable"; continue; }
                 }
-                else if (unreadable > 0 || now - entry.LastWriteUtc < _options.ProjectGrace) continue;
+                else if (Probe(ownerPath) != Presence.Absent) { keptBy[entry] = "ownerStoreUnreadable"; continue; }
             }
-            else if (unreadable > 0) continue;
+            if (unreadable > 0) { keptBy[entry] = blockedBy; continue; }
             keptBy[entry] = "withinBudget";
             removable.Add(entry);
         }
@@ -374,22 +379,51 @@ public sealed class UserDataSweep
                 sourceRefusal = "inUse";
                 return;
             }
-            sourceRefusal = "unaccounted";
+            sourceRefusal = "storeUnreadable";
             var currentTokens = new HashSet<string>(StringComparer.Ordinal);
             var currentStores = new HashSet<string>(liveStores.Keys, PathComparer);
             foreach (var project in _projects.List())
             {
                 var store = Path.ChangeExtension(project.FullFwDataPath, ".motif.db");
                 if (File.Exists(store)) currentStores.Add(Path.GetFullPath(store));
-                else if (!Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath))) return;
+                else if (!Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
+                {
+                    sourceRefusal = "projectFolderMissing";
+                    return;
+                }
             }
             var runRoot = Path.Combine(_root, "assessment-runs");
             if (Directory.Exists(runRoot))
                 foreach (var owner in Directory.EnumerateFiles(runRoot, "*.owner"))
                 {
-                    if ((File.GetAttributes(owner) & FileAttributes.ReparsePoint) != 0) return;
-                    var store = File.ReadAllText(owner).Trim();
-                    if (!TryFullPath(store, out var fullStore) || !File.Exists(fullStore)) return;
+                    string store;
+                    try
+                    {
+                        if ((File.GetAttributes(owner) & FileAttributes.ReparsePoint) != 0)
+                        {
+                            sourceRefusal = "markerLink";
+                            return;
+                        }
+                        store = File.ReadAllText(owner).Trim();
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        sourceRefusal = "markerUnreadable";
+                        return;
+                    }
+                    if (!TryFullPath(store, out var fullStore))
+                    {
+                        sourceRefusal = "markerInvalid";
+                        return;
+                    }
+                    var presence = Probe(fullStore);
+                    // A store proven absent names nothing; one that may exist but cannot be seen blocks.
+                    if (presence == Presence.Absent) continue;
+                    if (presence != Presence.Present)
+                    {
+                        sourceRefusal = "ownerStoreUnreadable";
+                        return;
+                    }
                     currentStores.Add(fullStore);
                 }
             foreach (var store in currentStores)
@@ -419,6 +453,27 @@ public sealed class UserDataSweep
         {
             full = path;
             return false;
+        }
+    }
+
+    private enum Presence { Present, Absent, Unknown }
+
+    // Absent only when the file system says the path does not exist; any other failure leaves it unknown.
+    private static Presence Probe(string path)
+    {
+        try
+        {
+            File.GetAttributes(path);
+            return Presence.Present;
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return Presence.Absent;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException)
+        {
+            return Presence.Unknown;
         }
     }
 
