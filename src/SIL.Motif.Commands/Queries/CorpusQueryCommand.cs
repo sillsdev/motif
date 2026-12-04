@@ -317,7 +317,7 @@ public static class CorpusQueryCommand
         var seqItems = MorphSeqSupport.ItemsOf(where);
         var twinParse = twins is not null && !string.IsNullOrWhiteSpace(request.GrammarPath);
         var comparing = request.BaselineGrammarPath is not null;
-        var usesReadings = comparing || approvedWords is not null || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
+        var usesReadings = comparing || request.ReadParse && !string.IsNullOrWhiteSpace(request.GrammarPath) || approvedWords is not null || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
         MorphSeqPlan? seqPlan = null;
         StructureMap? draftStructure = null;
         MorphCatalog? draftCatalog = null;
