@@ -240,6 +240,12 @@ try
             "trial and apply.", flags.ContainsKey("json") || asJson);
     if (command is not null && !commandPolicy.IsAvailable(command))
         return RefuseUnavailableCommand(commandName, flags.ContainsKey("json"), error, command);
+    if (command is not null && ProposalCommands.AgentHumanOnlyRefusal(command) is { } personOnly)
+    {
+        var refused = ProposalCommandRenderer.Render(CommandOutcome<ApplyPendingResult>.Refused(personOnly), flags.ContainsKey("json"));
+        error.Write(refused.Output);
+        return refused.ExitCode;
+    }
     // One arity check from the usage lines, before any verb reads its arguments.
     if (CliPositionalArity.StrayMessage(verb, flags, positionals) is { } strayMessage)
         return Usage(strayMessage, flags.ContainsKey("json") || asJson);

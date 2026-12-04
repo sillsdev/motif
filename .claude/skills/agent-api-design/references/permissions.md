@@ -17,8 +17,13 @@ shows in the PR that the agent check covers it, with a test per route:
 2. `compose-batch`;
 3. record import (a field such as `approvals` imported from a record).
 
-What main does: the typed approval verbs are `HumanOnly`, so MCP never registers them. A compose batch and a record
-import reach `ComposeStepsIntoDraft` (`src/SIL.Motif.Commands/ProposalCommands.Batch.cs`, `ProposalCommands.RecordImport.cs`)
-without telling it the caller is an agent, so they can stage an approval that the typed verb refuses. Open PR #1182
-(`fix/agents-never-approve`) passes `agent: request.Autonomous` on those routes. Cite main and name #1182 until it lands,
-then update this file in the same PR that lands the check.
+How the routes are guarded (one check, by effect, in `ProposalCommands.AgentApprovalRefusal`, code `compose.approve-person-only`):
+
+- An agent is MCP, `MOTIF_AUTONOMOUS`, or `--autonomous` (`CallerIdentity.IsAgent`). Typed verbs, `compose`, `compose-batch`,
+  record import, `put-pending-change`, Duplicate, Reopen and Split all reach the check before anything is saved.
+- It refuses by operation kind: `addRefEvaluations`, `removeRefEvaluations`, `scripture/source/approveOccurrence`,
+  `scripture/source/clearOccurrence`, a `customField/*` write to `MotifApprovals` (name compared without case), and a
+  person's `answer/record`. It never matches an item's Description.
+- Every `HumanOnly` verb is also refused to an agent at the CLI, as `agent.human-only`, from the catalog (`ProposalCommands.AgentHumanOnlyRefusal`),
+  so a new `HumanOnly` verb needs no extra guard. Apply is the one exception for now; the owner has yet to decide
+  whether an agent may apply a person's staged approvals (#1223).
