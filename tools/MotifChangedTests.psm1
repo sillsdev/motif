@@ -303,6 +303,44 @@ function Get-MotifDeclaredClassEntries {
     return @($entries)
 }
 
+# The concrete top-level test classes in the test projects' sources: [project, full name] pairs. A class counts when its
+# own text, up to the next top-level class, carries a Fact or Theory attribute (or a derived one such as WindowsFact); a
+# project whose csproj says IsTestProject false (the paused App) is skipped.
+function Get-MotifSourceTestClasses {
+    param([Parameter(Mandatory)][string] $RepoRoot, [string] $Head)
+    $attribute = '\[\s*(?:\w+\.)*\w*(?:Fact|Theory)\w*\s*[\(\]]'
+    $candidate = '\[[^]]*(Fact|Theory)'
+    $grep = if ($Head) { @('grep', '-l', '-E', '-e', $candidate, $Head, '--', 'tests/*.cs') } else { @('grep', '-l', '-E', '--untracked', '-e', $candidate, '--', 'tests/*.cs') }
+    $result = [System.Collections.Generic.List[object]]::new()
+    $inactive = @{}
+    foreach ($line in @(& git -C $RepoRoot @grep 2>$null)) {
+        $path = if ($Head -and $line.StartsWith("${Head}:")) { $line.Substring($Head.Length + 1) } else { [string] $line }
+        if ($path -notmatch '^tests/(SIL\.Motif\.Tests\.(?!Support$)[^/]+)/') { continue }
+        $project = $Matches[1]
+        if (-not $inactive.ContainsKey($project)) {
+            $projectFile = "tests/$project/$project.csproj"
+            $projectText = if ($Head) { (& git -C $RepoRoot show "${Head}:$projectFile" 2>$null) -join "`n" }
+                elseif (Test-Path -LiteralPath (Join-Path $RepoRoot $projectFile)) { [IO.File]::ReadAllText((Join-Path $RepoRoot $projectFile)) } else { '' }
+            $inactive[$project] = $projectText -match '<IsTestProject>\s*false\s*</IsTestProject>'
+        }
+        if ($inactive[$project]) { continue }
+        $text = if ($Head) { (& git -C $RepoRoot show "${Head}:$path") -join "`n" } else { [IO.File]::ReadAllText((Join-Path $RepoRoot $path)) }
+        $namespace = if ($text -match '(?m)^\s*namespace\s+([\w.]+)\s*[;{]') { $Matches[1] } else { '' }
+        $declarations = @([regex]::Matches($text, '(?m)^([ \t]*)((?:(?:public|internal|private|protected|sealed|static|abstract|partial)\s+)*)class\s+(\w+)\s*(?![<\w])'))
+        if ($declarations.Count -eq 0) { continue }
+        $indent = ($declarations | ForEach-Object { $_.Groups[1].Length } | Measure-Object -Minimum).Minimum
+        $top = @($declarations | Where-Object { $_.Groups[1].Length -eq $indent })
+        for ($i = 0; $i -lt $top.Count; $i++) {
+            $end = if ($i + 1 -lt $top.Count) { $top[$i + 1].Index } else { $text.Length }
+            $chunk = $text.Substring($top[$i].Index, $end - $top[$i].Index)
+            if ($top[$i].Groups[2].Value -match '\b(abstract|static)\b' -or $chunk -notmatch $attribute) { continue }
+            $name = $top[$i].Groups[3].Value
+            $result.Add([pscustomobject]@{ Project = $project; Name = $(if ($namespace) { "$namespace.$name" } else { $name }) })
+        }
+    }
+    return @($result)
+}
+
 function Find-MotifQuotedMentions {
     param([string] $RepoRoot, [string] $Name)
     $pattern = '"[^"\r\n]*' + [regex]::Escape($Name).Replace('\ ', ' ')
@@ -545,6 +583,32 @@ function Select-MotifChangedTests {
                 Add-Class $name 'it starts a child process and no product source was recorded for it'
             }
         }
+    }
+    # A class the map cannot place is never skipped: a partial map or a new class would otherwise hide its tests. That is a
+    # class missing from the map, and a mapped class with no src/ file recorded (nothing a code change names selects it;
+    # run it always, as skipping it is unsound however cheap it is).
+    $selection | Add-Member -NotePropertyName UnmappedCount -NotePropertyValue 0
+    if ($anyCodeChange) {
+        $mapped = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($key in $classes.Keys) { [void] $mapped.Add(($key -split '\+')[0]) }
+        $already = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($declaredEntry in @($selection.DeclaredEntries)) { [void] $already.Add([string] $declaredEntry.Entry) }
+        $extra = [System.Collections.Generic.List[object]]::new()
+        foreach ($sourceClass in (Get-MotifSourceTestClasses -RepoRoot $RepoRoot -Head $Head)) {
+            if ($mapped.Contains($sourceClass.Name) -or $already.Contains($sourceClass.Name)) { continue }
+            $extra.Add([pscustomobject]@{ Entry = $sourceClass.Name; Project = $sourceClass.Project; Unmapped = $true })
+            $extra.Add([pscustomobject]@{ Entry = "$($sourceClass.Name)+*"; Project = $sourceClass.Project; Unmapped = $true })
+            $selection.UnmappedCount++
+        }
+        foreach ($name in $classes.Keys) {
+            $info = $classes[$name]
+            $srcFiles = @($info.f | Where-Object { ([string] $map.files[[int] $_]).StartsWith('src/', [StringComparison]::Ordinal) })
+            if ($srcFiles.Count -eq 0 -and -not ($info.ContainsKey('x') -and $info.x -eq 1) -and -not ($info.ContainsKey('u') -and $info.u -eq 1) -and -not $selection.Classes.Contains($name)) {
+                Add-Class $name 'the map records no product source for it'
+                $selection.UnmappedCount++
+            }
+        }
+        $selection.DeclaredEntries = @(@($selection.DeclaredEntries) + $extra)
     }
     if ($SmokePath -and (Test-Path -LiteralPath $SmokePath)) {
         foreach ($line in Get-Content -LiteralPath $SmokePath) {
@@ -796,9 +860,10 @@ function Write-MotifChangedSelection {
         $info = $Selection.Classes[$name]
         Write-Host ('  {0,-8} {1}  [{2}]' -f ([string] [Math]::Round($info.Seconds, 1) + 's'), $name, ($info.Reasons -join '; '))
     }
-    foreach ($declared in @($Selection.DeclaredEntries | Where-Object { $_.Entry -notmatch '\*$' })) {
+    foreach ($declared in @($Selection.DeclaredEntries | Where-Object { $_.Entry -notmatch '\*$' -and -not $_.PSObject.Properties['Unmapped'] })) {
         Write-Host ("  declared in a changed test file: {0}" -f $declared.Entry)
     }
+    if ($Selection.UnmappedCount -gt 0) { Write-Host ("  selected {0} classes the map doesn't cover" -f $Selection.UnmappedCount) -ForegroundColor Yellow }
     Write-Host ('  {0} classes, {1:N0} test-seconds, about {2:N0} s wall with {3} projects' -f
         $Selection.Classes.Count, $Plan.Seconds, $Plan.EstimatedSeconds, $Plan.Projects.Count)
 }

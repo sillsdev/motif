@@ -109,6 +109,10 @@ and Windows with developer mode.
 
 - The map holds what ran on the machine that built it. A class whose tests were all skipped there (no parser, no
   display), or in which any test failed, has partial coverage, so any code change selects it.
+- Any code change also selects every test class the map does not know (found from the Fact and Theory classes in the test
+  projects' sources, so a partial map or a new class never skips tests) and every mapped class with no `src/` file
+  recorded and no failed or child-process flag. Running those always is the cheap sound choice: no source change can
+  select them. The selection prints `selected N classes the map doesn't cover`.
 - A child that is killed instead of exiting writes no hits, and one that outlives its class is attributed to the class
   running when it exits.
 - Coverage is by file. A class that runs one method of a file depends on the whole file.

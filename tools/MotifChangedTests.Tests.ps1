@@ -28,13 +28,13 @@ try {
     Invoke-Git commit -q -m base
     $commit = (& git -C $root rev-parse HEAD).Trim()
 
-    $files = @('src/SIL.Motif.A/One.cs', 'src/SIL.Motif.A/Two.cs', 'src/SIL.Motif.B/Three.cs', 'tests/SIL.Motif.Tests.A/OneTests.cs', 'tests/SIL.Motif.Tests.A/ReadsData.cs')
+    $files = @('src/SIL.Motif.A/One.cs', 'src/SIL.Motif.A/Two.cs', 'src/SIL.Motif.B/Three.cs', 'tests/SIL.Motif.Tests.A/OneTests.cs', 'tests/SIL.Motif.Tests.A/ReadsData.cs', 'src/SIL.Motif.D/Data.cs')
     $map = [ordered]@{
         version = 1; commit = $commit; files = $files
         classes = [ordered]@{
             'T.OneTests' = [ordered]@{ p = 'SIL.Motif.Tests.A'; s = 1.5; t = 2; k = 0; x = 0; f = @(0, 3) }
             'T.TwoTests' = [ordered]@{ p = 'SIL.Motif.Tests.A'; s = 2.0; t = 2; k = 0; x = 0; f = @(1, 2) }
-            'T.ReadsData' = [ordered]@{ p = 'SIL.Motif.Tests.A'; s = 1.0; t = 1; k = 0; x = 0; f = @(4) }
+            'T.ReadsData' = [ordered]@{ p = 'SIL.Motif.Tests.A'; s = 1.0; t = 1; k = 0; x = 0; f = @(4, 5) }
             'T.Smoke' = [ordered]@{ p = 'SIL.Motif.Tests.A'; s = 0.1; t = 1; k = 0; x = 0; f = @(2) }
         }
     }
@@ -326,6 +326,35 @@ $mapPath = Join-Path $outside 'map.json'
         }
     }
     finally { Remove-Item -LiteralPath $layout -Recurse -Force -ErrorAction SilentlyContinue }
+
+    # A test class the map does not know, or one with no src/ coverage, is selected by any code change.
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/UnmappedTests.cs' "namespace T;`npublic sealed class UnmappedTests { [Fact] public void A() {} }`npublic abstract class BaseTests { [Fact] public void B() {} }`npublic sealed class MappedOuter { [Fact] public void C() {} public sealed class Inner { [Fact] public void D() {} } }`npublic sealed class Helper { }"
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/ContractTests.cs' "namespace T;`npublic sealed class ContractTests { [Theory] public void E() {} }"
+    Invoke-Git add -A
+    Invoke-Git commit -q -m 'unmapped classes'
+    $withUnmapped = (& git -C $root rev-parse HEAD).Trim()
+    $unmappedMap = [ordered]@{ version = 1; commit = $commit; files = $files; classes = [ordered]@{} }
+    foreach ($key in $map.classes.Keys) { $unmappedMap.classes[$key] = $map.classes[$key] }
+    $unmappedMap.classes['T.MappedOuter+Inner'] = [ordered]@{ p = 'SIL.Motif.Tests.A'; s = 0.5; t = 1; k = 0; x = 0; f = @(0) }
+    $unmappedMap.classes['T.ContractTests'] = [ordered]@{ p = 'SIL.Motif.Tests.A'; s = 0.2; t = 1; k = 0; x = 0; f = @() }
+    $unmappedPath = Join-Path $outside 'unmapped-map.json'
+    $unmappedMap | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $unmappedPath
+    Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.B/Three.cs') -Value '// edit'
+    $unmapped = Select-MotifChangedTests -RepoRoot $root -MapPath $unmappedPath -Base $withUnmapped -SmokePath $smoke -IgnoreMapAge
+    Assert-True (-not $unmapped.Full) "unmapped: $($unmapped.FullReasons -join '; ')"
+    Assert-True ($unmapped.Classes.Contains('T.ContractTests')) "a mapped class with no src coverage is selected: $(@($unmapped.Classes.Keys) -join ',')"
+    Assert-True (@($unmapped.DeclaredEntries.Entry) -contains 'T.UnmappedTests' -and @($unmapped.DeclaredEntries.Entry) -contains 'T.UnmappedTests+*') "a class missing from the map is selected with its nested classes: $(@($unmapped.DeclaredEntries.Entry) -join ',')"
+    foreach ($skipped in 'T.BaseTests', 'T.Helper', 'T.MappedOuter') { Assert-True (@($unmapped.DeclaredEntries.Entry) -notcontains $skipped -and -not $unmapped.Classes.Contains($skipped)) "$skipped is abstract, has no tests or is mapped through a nested class" }
+    Assert-True ($unmapped.UnmappedCount -eq 2) "the count covers the unmapped and the no-coverage class: $($unmapped.UnmappedCount)"
+    $plan = Get-MotifChangedPlan -Selection $unmapped
+    Assert-True ($plan.SelectionEntries -contains 'T.UnmappedTests+*') 'the plan runs the unmapped class'
+    # A diff with no code in it selects nothing extra.
+    Invoke-Git checkout -q -- .
+    Add-Content -LiteralPath (Join-Path $root 'docs/notes.md') -Value 'x'
+    $docsOnly = Select-MotifChangedTests -RepoRoot $root -MapPath $unmappedPath -Base $withUnmapped -SmokePath $smoke -IgnoreMapAge
+    Assert-True ($docsOnly.UnmappedCount -eq 0 -and -not $docsOnly.Classes.Contains('T.ContractTests')) 'a documentation-only diff selects no unmapped class'
+    Invoke-Git checkout -q -- .
+    Invoke-Git reset -q --hard $commit
 
     Write-Host 'Changed-files selection checks passed.' -ForegroundColor Green
 }
