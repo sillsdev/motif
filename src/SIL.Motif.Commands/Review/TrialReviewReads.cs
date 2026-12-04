@@ -75,6 +75,22 @@ public static class TrialReviewReads
             }));
         });
 
+    /// <summary>
+    /// As <see cref="ReadJob"/> for a caller whose wait has just seen the job end: the runner may still hold the store's
+    /// write lock then, so a busy store is retried until <paramref name="timeout"/> instead of ending the command.
+    /// </summary>
+    /// <param name="projectPath">The project file.</param>
+    /// <param name="productVersion">The running product version.</param>
+    /// <param name="proposal">The proposal id.</param>
+    /// <param name="job">The finished Trial job id.</param>
+    /// <param name="timeout">How long a busy store is retried.</param>
+    /// <param name="cancellationToken">Ends the retry.</param>
+    public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
+        string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
+        CancellationToken cancellationToken = default) =>
+        JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job), job, timeout,
+            cancellationToken).GetAwaiter().GetResult();
+
     /// <summary>The words a report's rows name, when the report can list them.</summary>
     /// <param name="LostWords">Words that went from analysed to no analysis, or lost a confirmed reading.</param>
     /// <param name="StoppedWords">Words stopped by a budget or timeout that had an analysis in the Baseline.</param>

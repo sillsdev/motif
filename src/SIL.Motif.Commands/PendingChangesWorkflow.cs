@@ -438,24 +438,27 @@ public static class PendingChangesWorkflow
         if (waited.Value!.Status != JobStatus.Completed)
             return CommandOutcome<MeasurePendingResult>.Refused(MeasurementIncomplete(jobId, waited.Value));
 
-        var recorded = await Task.Run(() => JobCommands.Assessments(
-            new JobAssessmentsRequest(request.ProjectPath, jobId, version))).ConfigureAwait(false);
+        // The runner may still hold the store's write lock as its job ends, so each read after the wait outlasts it.
+        var afterWait = waitTimeout ?? JobCommands.DefaultWaitTimeout;
+        var recorded = await JobWait.RunStoreWithinAsync(() => JobCommands.Assessments(
+            new JobAssessmentsRequest(request.ProjectPath, jobId, version)), jobId, afterWait, cancellationToken)
+            .ConfigureAwait(false);
         if (!recorded.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(recorded.Refusal!);
         var correctness = recorded.Value!.Assessments.LastOrDefault(item => item.Kind == AssessmentKinds.Correctness);
         if (correctness is null)
             return RefuseMeasure("trial.measurement-incomplete", "The check did not measure approved analyses.");
-        var numbers = await Task.Run(() => ReviewNumbersCommand.Read(new ReviewNumbersCommand.Request(
+        var numbers = await JobWait.RunStoreWithinAsync(() => ReviewNumbersCommand.Read(new ReviewNumbersCommand.Request(
             request.ProjectPath, request.BeforeCorrectnessAssessmentId, correctness.AssessmentId,
-            wordCount))).ConfigureAwait(false);
+            wordCount)), jobId, afterWait, cancellationToken).ConfigureAwait(false);
         if (!numbers.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(numbers.Refusal!);
-        var trial = await Task.Run(() => ProjectStoreCommand.Run(request.ProjectPath, version, (database, project) =>
+        var trial = await JobWait.RunStoreWithinAsync(() => ProjectStoreCommand.Run(request.ProjectPath, version, (database, project) =>
         {
             var record = Trials.LatestFor(database, project, current.DraftId, launcher.Options.ParserPath);
             return record is null
                 ? CommandOutcome<TrialRecord>.Refused(new Refusal("trial.measurement-incomplete",
                     FailureReason.Refused, "The Trial record could not be read. Try it again."))
                 : CommandOutcome<TrialRecord>.Success(record);
-        })).ConfigureAwait(false);
+        }), jobId, afterWait, cancellationToken).ConfigureAwait(false);
         if (!trial.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(trial.Refusal!);
         if (trial.Value!.JobId != jobId)
             return RefuseMeasure("trial.measurement-incomplete", "The Trial record could not be read. Try it again.");
