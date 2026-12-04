@@ -77,7 +77,8 @@ public abstract record PanGlossOutcome
         {
             if (exitCode == 0 && terminationSignal is null) return JobFailureCategory.None;
             var status = unchecked((uint)exitCode);
-            if (status is 0xC0000017 or 0xC000009A or 0xC000012D or 0x8007000E ||
+            if (exitCode == PanGlossError.OutOfMemoryExit ||
+                status is 0xC0000017 or 0xC000009A or 0xC000012D or 0x8007000E ||
                 HasMemoryFailureRecord(standardError))
                 return JobFailureCategory.OutOfMemory;
             return terminationSignal is not null ||
