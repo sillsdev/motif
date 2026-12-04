@@ -54,8 +54,10 @@ public static class TrialBaselines
         return ProjectStoreCommand.RunShared(request.FwDataPath, MotifProductVersion.CurrentText, (database, _) =>
         {
             using var admission = ProjectParseLease.TryAcquire(database);
-            if (admission is not null) onAdmitted?.Invoke();
-            return enqueue(admission, admission is null ? ProjectParseLease.BusyRefusal() : null);
+            var outcome = enqueue(admission, admission is null ? ProjectParseLease.BusyRefusal() : null);
+            // Started after the before-side Assessments are written, so its cold start cannot lock them out.
+            if (admission is not null && outcome.Succeeded) onAdmitted?.Invoke();
+            return outcome;
         });
     }
 
@@ -138,6 +140,12 @@ public static class TrialBaselines
             onBaselineUnavailable, expectedParserPath, admission));
     }
 
+    /// <summary>The refusal when the gate needs an unmeasured before side (any planned case), or null.</summary>
+    internal static Refusal? BeforeSideRequired(EnqueueTrialRequest request, string cause) =>
+        request.ReviewSnapshot is not { Cases.Count: > 0 } ? null : new Refusal(RefusalCodes.TrialBaselineUnavailable, FailureReason.Refused,
+            "The Trial's before side could not be measured (" + cause + "), and its gate needs it, so the Trial was not queued. " +
+            "Next: rerun the Trial.");
+
     private static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaselineGuarded(EnqueueTrialRequest request,
         BeforeAssessor assess,
         Action<string>? onBaselineUnavailable, string? expectedParserPath, ProjectParseLease? admission)
@@ -214,6 +222,7 @@ public static class TrialBaselines
                 dispatched.Add(new(partition.WritingSystemId, executable) { Words = batchWords.ToArray() })); }
             catch (Exception exception) when (onBaselineUnavailable is not null && exception is not OperationCanceledException)
             {
+                if (BeforeSideRequired(request, exception.Message) is { } lost) return CommandOutcome<JobEnqueuedResponse>.Refused(lost);
                 onBaselineUnavailable(exception.Message);
                 return JobCommands.EnqueueTrialAdmitted(ReleasedRead(RetainBefore(RefusalCodes.AssessUnavailable)), expectedParserPath, admission);
             }
@@ -230,6 +239,7 @@ public static class TrialBaselines
                     return JobCommands.EnqueueStoppedTrial(ReleasedRead(RetainBefore(before.Refusal.Code) with { Words = words }), expectedParserPath, before.Refusal);
                 if (onBaselineUnavailable is null || before.Refusal.Reason == FailureReason.Cancelled)
                     return CommandOutcome<JobEnqueuedResponse>.Refused(before.Refusal);
+                if (BeforeSideRequired(request, before.Refusal!.Message) is { } lost) return CommandOutcome<JobEnqueuedResponse>.Refused(lost);
                 onBaselineUnavailable(before.Refusal!.Message);
                 return JobCommands.EnqueueTrialAdmitted(ReleasedRead(RetainBefore(before.Refusal.Code)), expectedParserPath, admission);
             }

@@ -573,5 +573,6 @@
   "apply.pending-corrections": {"why": "The assistant asked to overturn a person's decision; a person records an answer on each of those changes, then applies.", "source": "Hand-written from the Answer rules."},
   "apply.orphaned-answer-operations": {"why": "An Answer's record was removed but its operations stayed; remove the operations too, or record the Answer again.", "source": "Hand-written from the Answer rules."},
   "analysis-decision.endorse-person-only": {"why": "Only a person endorses the assistant's opinions; run the command as a person, without --autonomous.", "source": "Hand-written from the Answer rules."},
-  "analysis-decision.nothing-to-endorse": {"why": "The assistant has no opinion on that change; answer it with approve, disapprove or misspelled instead.", "source": "Hand-written from the Answer rules."}
+  "analysis-decision.nothing-to-endorse": {"why": "The assistant has no opinion on that change; answer it with approve, disapprove or misspelled instead.", "source": "Hand-written from the Answer rules."},
+  "trial.baseline-unavailable": {"why": "The Trial's gate needs its before side, and measuring it failed (the message names the cause, often a busy project store). The Trial was not queued, so no after-side work was spent on a result the gate would refuse as unmeasured. Wait for whatever held the store to finish and rerun the Trial.", "source": "Hand-written from the Trial before-side check."}
 }

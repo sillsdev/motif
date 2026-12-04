@@ -2,6 +2,8 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
@@ -150,6 +152,93 @@ public sealed class TrialBaselineLimitsTests : IDisposable
             Assert.Null(TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds);
         }
     }
+
+    [Fact]
+    public void TheRunnerStartsOnlyAfterTheBeforeSideAssessmentsAreWritten()
+    {
+        var request = NewRequest("ordering");
+        var parsedWhenStarted = new List<bool>();
+        var queuedWhenStarted = new List<bool>();
+
+        var queued = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.BestEffort,
+            CancellationToken.None, onAdmitted: () =>
+            {
+                parsedWhenStarted.Add(FakeParser.Invocations(_parser).Contains("batch"));
+                using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+                queuedWhenStarted.Add(new JobRepository(database).ListActive().Count > 0);
+            });
+
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        Assert.Equal([true], parsedWhenStarted);
+        Assert.Equal([true], queuedWhenStarted);
+    }
+
+    [Fact]
+    public void ARefusedTrialNeverStartsTheRunner()
+    {
+        var started = false;
+        var refused = TrialWorkflow.Enqueue(NewRequest("refused") with { ProposalId = "missing" }, _project.ManagedRoot, _parser,
+            BaselineMode.BestEffort, CancellationToken.None, onAdmitted: () => started = true);
+
+        Assert.False(refused.Succeeded);
+        Assert.False(started);
+    }
+
+    [Fact]
+    public void AFailedBeforeSideRefusesATrialWhoseGateNeedsItInsteadOfQueuingTheAfterSide()
+    {
+        var request = WithReview(NewRequest("lost"));
+
+        var refused = TrialWorkflow.Enqueue(request, _ => throw new InvalidOperationException("SQLite Error 5: 'database is locked'."),
+            BaselineMode.BestEffort, _parser);
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal!.Code);
+        Assert.Contains("database is locked", refused.Refusal.Message);
+        Assert.Contains("rerun", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        Assert.Empty(new JobRepository(database).ListActive());
+    }
+
+    [Fact]
+    public void ARefusedBeforeSideAlsoRefusesATrialWhoseGateNeedsIt()
+    {
+        var refused = TrialWorkflow.Enqueue(WithReview(NewRequest("lost-refused")), _ => CommandOutcome<AssessCommandResponse>.Refused(
+            new Refusal(RefusalCodes.AssessUnavailable, FailureReason.Refused, "no before")), BaselineMode.BestEffort, _parser);
+
+        Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Code);
+    }
+
+    [Fact]
+    public void AFailedBeforeSideStillQueuesATrialWhoseGateDoesNotNeedIt()
+    {
+        var queued = TrialWorkflow.Enqueue(NewRequest("unaffected"), _ => throw new InvalidOperationException("SQLite Error 5: 'database is locked'."),
+            BaselineMode.BestEffort, _parser);
+
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        Assert.Contains("database is locked", queued.Value!.BaselineWarning);
+    }
+
+    [Fact]
+    public void ACapturedReviewWithNoRequiredCasesDoesNotNeedTheBeforeSide()
+    {
+        var empty = NewRequest("no-cases") with
+        {
+            ReviewSnapshot = new SIL.Motif.Contract.Review.FrozenReviewInputs("project", "p", "scope", "manifest", null, [], [], []),
+        };
+
+        Assert.Null(TrialBaselines.BeforeSideRequired(empty, "database is locked"));
+        Assert.Null(TrialBaselines.BeforeSideRequired(NewRequest("no-review"), "database is locked"));
+        Assert.Equal(RefusalCodes.TrialBaselineUnavailable,
+            TrialBaselines.BeforeSideRequired(WithReview(NewRequest("cases")), "database is locked")?.Code);
+    }
+
+    private static EnqueueTrialRequest WithReview(EnqueueTrialRequest request) => request with
+    {
+        ReviewInputs = new ReviewInputReference("digest"),
+        ReviewSnapshot = new SIL.Motif.Contract.Review.FrozenReviewInputs("project", request.ProposalId, "scope", "manifest", null, [], [],
+            [new SIL.Motif.Contract.Review.ReviewPlannedCase("case", "word", SeededProject.FirstForm, null, null, [], [])]),
+    };
 
     private void CapFirstFormUntil(long? workCap) => FakeParser.BehaveBesideExecutable(_parser, new
     {
