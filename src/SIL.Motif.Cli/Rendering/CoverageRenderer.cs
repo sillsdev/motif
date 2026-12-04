@@ -14,11 +14,10 @@ internal static class CoverageRenderer
         var done = response.Done;
         text.AppendLine($"Done: {done.Verdict} (accounted {Describe(done.Accounted)}; correct {Describe(done.Correct)}; stable {Describe(done.Stable)}).");
         var measured = response.Measured;
-        text.AppendLine(measured.Source == "parse-index"
-            ? $"Measured at grammar revision {measured.GrammarRevision} from the parse index ({(measured.IndexBuilt == true ? "built now" : "loaded")}; " +
-              $"{N(measured.WordsParsed)} word forms, {N(measured.TypesNotParsed)} ledger types not in it)."
-            : $"Stale: {measured.StaleReason?.TrimEnd().TrimEnd('.')}. Every state below is the ledger's, not measured.");
-        text.AppendLine($"Ledger pinned at grammar revision {response.Stamp.GrammarRevision}; tokenizer {response.Stamp.TokenizerId}.");
+        text.AppendLine($"Measured at grammar revision {measured.GrammarRevision} from the parse index ({(measured.IndexBuilt ? "built now" : "loaded")} in " +
+            $"{measured.IndexSeconds.ToString("N1", CultureInfo.InvariantCulture)} s; {N(measured.WordsParsed)} word forms, {N(measured.WordsStopped)} stopped, " +
+            $"{N(measured.WordsFailed)} failed, {N(measured.TypesNotParsed)} ledger types not in it).");
+        text.AppendLine($"Ledger pinned at grammar revision {response.Stamp.LedgerRevision}; tokenizer {response.Stamp.TokenizerId}.");
         text.AppendLine();
         text.AppendLine("State           current types   stale types   current tokens   stale tokens");
         foreach (var (name, split) in States(response.ByState))
@@ -49,7 +48,7 @@ internal static class CoverageRenderer
     private static IEnumerable<(string Name, CoverageCurrentStale Split)> States(CoverageByState state) =>
     [
         ("expected", state.Expected), ("unverified", state.Unverified), ("disposition", state.Disposition),
-        ("open", state.Open), ("lost", state.Lost),
+        ("open", state.Open), ("lost", state.Lost), ("failed", state.Failed),
     ];
 
     private static string N(long value) => value.ToString("N0", CultureInfo.InvariantCulture);

@@ -11,20 +11,21 @@ public sealed record CoverageTally(long Types, long Tokens);
 public sealed record CoverageCurrentStale(CoverageTally Current, CoverageTally Stale);
 
 /// <summary>What pins the measurement: change any of these and the numbers are not comparable.</summary>
-/// <param name="GrammarRevision">The grammar revision the ledger and sidecar record; it is the ledger's own pin, not the revision measured (see <see cref="CoverageMeasured"/>).</param>
+/// <param name="LedgerRevision">The grammar revision the ledger and sidecar record: the ledger's own pin, not the revision measured (that is <see cref="CoverageMeasured.GrammarRevision"/>).</param>
 /// <param name="LedgerSha256">The digest of the ledger file as read.</param>
 /// <param name="FrequencySha256">The digest of the frequency list as read.</param>
 /// <param name="TokenizerId">The tokenizer the frequency list was made with.</param>
-public sealed record CoverageStamp(string GrammarRevision, string LedgerSha256, string FrequencySha256, string TokenizerId);
+public sealed record CoverageStamp(string LedgerRevision, string LedgerSha256, string FrequencySha256, string TokenizerId);
 
-/// <summary>Where the states were measured: the parse of the live grammar, or nothing when that parse could not be had.</summary>
-/// <param name="Source"><c>parse-index</c> when the states come from the whole-corpus parse of the live grammar; <c>none</c> when the parse could not be built or loaded and every state is the ledger's, stale.</param>
-/// <param name="GrammarRevision">The digest of the live grammar the parse was made at; null when <paramref name="Source"/> is <c>none</c>.</param>
-/// <param name="StaleReason">Why the parse could not be had; null when it was.</param>
-/// <param name="IndexBuilt">True when this call built the parse index, false when it loaded a stored one; null when none.</param>
+/// <summary>The live parse the states were measured from.</summary>
+/// <param name="GrammarRevision">The digest of the live grammar the parse was made at; the Correct and Stable tests are held to it too.</param>
+/// <param name="IndexBuilt">True when this call built the parse index, false when it loaded a stored one.</param>
+/// <param name="IndexSeconds">Seconds this call spent getting the index; a cold build takes minutes, so warm it first (<c>query corpus forms --at baseline</c>) when a caller has a short timeout.</param>
 /// <param name="WordsParsed">How many corpus word forms the parse index holds.</param>
+/// <param name="WordsStopped">Words that stopped at a work limit or timeout with no analysis; each is Open (parse-stopped), so a reader sees how uncertain the Open count is.</param>
+/// <param name="WordsFailed">Words the batch never answered, an infrastructure miss; each is in the <c>failed</c> state, never Open. A later call parses them again.</param>
 /// <param name="TypesNotParsed">Ledger types the parse index has no word for; their state is the ledger's, stale.</param>
-public sealed record CoverageMeasured(string Source, string? GrammarRevision, string? StaleReason, bool? IndexBuilt, long WordsParsed, long TypesNotParsed);
+public sealed record CoverageMeasured(string GrammarRevision, bool IndexBuilt, double IndexSeconds, long WordsParsed, long WordsStopped, long WordsFailed, long TypesNotParsed);
 
 /// <summary>One of the three Done tests.</summary>
 /// <param name="Verdict"><c>pass</c>, <c>fail</c> or <c>unmeasured</c>.</param>
@@ -39,10 +40,10 @@ public sealed record CoverageDoneTest(string Verdict, IReadOnlyList<string> Reas
 /// <param name="Stable">A protected set of readings is still produced.</param>
 public sealed record CoverageDone(string Verdict, CoverageDoneTest Accounted, CoverageDoneTest Correct, CoverageDoneTest Stable);
 
-/// <summary>The word types in each state, each split into current and stale.</summary>
+/// <summary>The word types in each state, each split into current and stale. <c>failed</c> holds the types whose word the batch never answered: not measured, and not Open.</summary>
 public sealed record CoverageByState(
     CoverageCurrentStale Expected, CoverageCurrentStale Unverified, CoverageCurrentStale Disposition,
-    CoverageCurrentStale Open, CoverageCurrentStale Lost);
+    CoverageCurrentStale Open, CoverageCurrentStale Lost, CoverageCurrentStale Failed);
 
 /// <summary>The Open types of one mechanism, the ledger row's class.</summary>
 /// <param name="Types">Open types of this mechanism.</param>
@@ -75,7 +76,7 @@ public sealed record CoverageOpen(
 /// </summary>
 /// <param name="SchemaVersion">Always 1.</param>
 /// <param name="Stamp">What pins the measurement.</param>
-/// <param name="Measured">The revision the states were measured at, or why they could not be.</param>
+/// <param name="Measured">The live parse the states were measured at.</param>
 /// <param name="Done">The Done verdict and its three tests.</param>
 /// <param name="ByState">Types and tokens in each state.</param>
 /// <param name="Open">What is still Open.</param>

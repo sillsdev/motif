@@ -375,7 +375,7 @@ public static class CorpusQueryCommand
                 WordformPairing? pairing = null;
                 if (comparing) (pairing, pairingInfo) = PairWords(request.GrammarPath!, request.BaselineGrammarPath!, corpus, wordforms ?? WordformInventory.Read);
                 var atWords = pairing is null ? words : [.. words.Select(pairing.AtForm).Distinct(StringComparer.Ordinal)];
-                (RealizesParseIndex Index, bool Built, double Seconds) built;
+                ParseIndexAt built;
                 var indexStart = clock.Elapsed.TotalMilliseconds;
                 try
                 {
@@ -395,7 +395,7 @@ public static class CorpusQueryCommand
                 targetIdentity = null;
                 if (comparing)
                 {
-                    (RealizesParseIndex Index, bool Built, double Seconds) before;
+                    ParseIndexAt before;
                     try
                     {
                         before = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.BaselineGrammarPath!,

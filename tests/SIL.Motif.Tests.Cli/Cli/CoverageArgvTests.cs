@@ -65,38 +65,59 @@ public sealed class CoverageArgvTests : IDisposable
         Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n"), actual.ReplaceLineEndings("\n"));
     }
 
-    [Fact]
-    public async Task JsonOutputMatchesItsGolden()
+    private static CoverageResponse Response(bool tokens)
     {
-        var result = await Run([.. Files, "--json"]);
+        static CoverageTally T(long types, long tokens) => new(types, tokens);
+        static CoverageCurrentStale S(CoverageTally current, CoverageTally stale) => new(current, stale);
+        var none = S(T(0, 0), T(0, 0));
+        static CoverageDoneTest Test(string verdict, params string[] reasons) => new(verdict, reasons, new Dictionary<string, long>());
+        return new(1, new("rev-a", new string('1', 64), new string('2', 64), "t@1"),
+            new("sha256:" + new string('a', 64), true, 12.5, 4, 1, 1, 1),
+            new("unmeasured", Test("unmeasured", "parse-failed"), Test("unmeasured", "audit-sample-absent"), Test("unmeasured", "protected-set-absent")),
+            new(S(T(1, 3), T(0, 0)), none, S(T(1, 4), T(0, 0)), S(T(1, 2), T(1, 1)), none, S(T(1, 2), T(0, 0))),
+            new(T(1, 2), T(1, 1), new Dictionary<string, CoverageMechanismCount> { ["compounding"] = new(1, 1, 0) },
+                [new CoverageRankedOpen("beta", 2, "compounding", false)], 1, 1, null),
+            tokens ? 0.1 : null);
+    }
 
-        Assert.True(result.ExitCode == 0, result.Error);
-        Matches("coverage.json", result.Output.Replace("\r\n", "\n", StringComparison.Ordinal));
-        var root = JsonDocument.Parse(result.Output).RootElement;
-        Assert.Equal("unmeasured", root.GetProperty("done").GetProperty("verdict").GetString());
-        Assert.Equal(1, root.GetProperty("open").GetProperty("byMechanism").GetProperty("compounding").GetProperty("types").GetInt32());
+    [Fact]
+    public void JsonOutputMatchesItsGolden()
+    {
+        var json = ProjectionJson.Serialize(Response(tokens: false));
+
+        Matches("coverage.json", json.Replace("\r\n", "\n", StringComparison.Ordinal));
+        var root = JsonDocument.Parse(json).RootElement;
+        Assert.Equal("rev-a", root.GetProperty("stamp").GetProperty("ledgerRevision").GetString());
+        Assert.False(root.GetProperty("stamp").TryGetProperty("grammarRevision", out _));
+        Assert.False(root.GetProperty("measured").TryGetProperty("source", out _));
+        Assert.Equal(1, root.GetProperty("measured").GetProperty("wordsFailed").GetInt64());
         Assert.True(!root.TryGetProperty("tokenShare", out var share) || share.ValueKind == JsonValueKind.Null);
     }
 
     [Fact]
-    public async Task TextOutputMatchesItsGoldenAndPrintsNoTokenPercentage()
+    public void TextOutputMatchesItsGoldenAndPrintsNoTokenPercentage()
     {
-        var result = await Run([.. Files, "--tokens"]);
+        var text = SIL.Motif.Cli.Rendering.CoverageRenderer.Render(Response(tokens: true));
 
-        Assert.True(result.ExitCode == 0, result.Error);
-        Matches("coverage.txt", result.Output.Replace("\r\n", "\n", StringComparison.Ordinal));
-        Assert.DoesNotContain("%", result.Output, StringComparison.Ordinal);
+        Matches("coverage.txt", text.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.DoesNotContain("%", text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task TokensAddsTheTokenShareToJson()
+    public void TokensAddsTheTokenShareToJson()
     {
-        var result = await Run([.. Files, "--json", "--tokens", "--limit", "1"]);
+        var root = JsonDocument.Parse(ProjectionJson.Serialize(Response(tokens: true))).RootElement;
 
-        Assert.True(result.ExitCode == 0, result.Error);
-        var root = JsonDocument.Parse(result.Output).RootElement;
         Assert.Equal(0.1, root.GetProperty("tokenShare").GetDouble(), 6);
-        Assert.Equal(1, root.GetProperty("open").GetProperty("ranked").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task AProjectWithNoLiveParseIsRefusedNotReportedStale()
+    {
+        var result = await Run([.. Files, "--json"]);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.DoesNotContain("\"measured\"", result.Output, StringComparison.Ordinal);
     }
 
     [Theory]

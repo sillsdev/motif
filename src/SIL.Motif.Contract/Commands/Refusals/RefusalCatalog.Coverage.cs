@@ -26,7 +26,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.CoverageSidecarMissingKey, FailureReason.Refused),
         Spec(RefusalCodes.CoverageSidecarInvalidValue, FailureReason.Refused),
         Spec(RefusalCodes.CoverageFrequencyMalformed, FailureReason.Refused),
-        Spec(RefusalCodes.CoverageCheckMalformed, FailureReason.Refused),
-        Spec(RefusalCodes.CoverageCheckPinMismatch, FailureReason.Refused),
+        Spec(RefusalCodes.CoverageNoCorpusSource, FailureReason.InvalidArgument, Command("source add", Caller("project"))),
+        Spec(RefusalCodes.CoverageParseUnavailable, FailureReason.Refused),
     ];
 }

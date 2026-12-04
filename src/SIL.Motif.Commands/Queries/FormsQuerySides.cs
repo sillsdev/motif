@@ -123,7 +123,7 @@ internal static class FormsQuerySides
         var retire = side.Retire is { Count: > 0 } ids ? Targets(ids, catalog, catalogFailure) : [];
         if (words.Count > 0)
         {
-            (RealizesParseIndex Index, bool Built, double Seconds) built;
+            ParseIndexAt built;
             try
             {
                 built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, side.Path, words, indexBuilder ?? RealizesQuery.BatchBuilder(parserPath),

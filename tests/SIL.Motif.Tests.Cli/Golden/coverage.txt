@@ -1,17 +1,17 @@
-Done: unmeasured (accounted unmeasured [recurring-open-unproved, recurring-types-without-current-check]; correct unmeasured [audit-sample-absent]; stable unmeasured [protected-set-absent]).
-Stale: This project has no Baseline yet, so its Sources cannot be read. Run: motif baseline capture --project <fwdata>. Every state below is the ledger's, not measured.
+Done: unmeasured (accounted unmeasured [parse-failed]; correct unmeasured [audit-sample-absent]; stable unmeasured [protected-set-absent]).
+Measured at grammar revision sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa from the parse index (built now in 12.5 s; 4 word forms, 1 stopped, 1 failed, 1 ledger types not in it).
 Ledger pinned at grammar revision rev-a; tokenizer t@1.
 
 State           current types   stale types   current tokens   stale tokens
-expected                    0             0                0              0
-unverified                  0             1                0              3
-disposition                 0             1                0              4
-open                        0             2                0              3
+expected                    1             0                3              0
+unverified                  0             0                0              0
+disposition                 1             0                4              0
+open                        1             1                2              1
 lost                        0             0                0              0
+failed                      1             0                2              0
 
 Open: 1 recurring types (2 tokens), 1 singleton types.
 Open by mechanism:
-  clitic  1 (0 current, 1 stale)
-  compounding  1 (0 current, 1 stale)
+  compounding  1 (1 current, 0 stale)
 Top recurring Open types (1 of 1):
-  beta  2  compounding  stale
+  beta  2  compounding

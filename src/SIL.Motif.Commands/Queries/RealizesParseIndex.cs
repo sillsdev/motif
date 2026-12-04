@@ -587,14 +587,14 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
     }
 }
 
+/// <summary>An index with how it was got, and the digest of the grammar it answers for.</summary>
+internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double Seconds, string GrammarDigest);
+
 /// <summary>
 /// The parse index of a corpus, kept under the user's Motif folder and keyed by what the parser reads: the grammar's content (not the
 /// project's texts, nor the file's name or place), the corpus's word types, the parser build and the batch options that shape an answer.
 /// An entry is shared by every project copy with the same grammar, so there is one tier, held under a size cap and evicted by last use.
 /// </summary>
-/// <summary>An index with how it was got, and the digest of the grammar it answers for.</summary>
-internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double Seconds, string GrammarDigest);
-
 internal static class RealizesParseIndexCache
 {
     /// <summary>Where the indexes are kept.</summary>
@@ -658,11 +658,12 @@ internal static class RealizesParseIndexCache
     }
 
     /// <summary>
-    /// A word that timed out or got no answer depends on the machine's load, not on the grammar and corpus the key names, so an index
-    /// holding one is used for this query and not kept. A capped word is deterministic and is kept.
+    /// The words a quieter machine may answer: one that timed out or got no answer depends on the machine's load, not on the grammar and corpus the
+    /// key names. The index is kept with them marked by their status, and a later load parses just these again. A capped word is deterministic
+    /// and is never parsed again.
     /// </summary>
-    internal static bool IsTransient(RealizesParseIndex index) =>
-        index.Words.Values.Any(word => word.Status is IndexedStatus.TimedOut or IndexedStatus.Failed);
+    internal static List<string> TransientWords(RealizesParseIndex index) =>
+        [.. index.Words.Where(word => word.Value.Status is IndexedStatus.TimedOut or IndexedStatus.Failed).Select(word => word.Key)];
 
     private static RealizesParseIndex? TryRead(string path, Action<string> notice)
     {
@@ -748,30 +749,28 @@ internal static class RealizesParseIndexCache
     }
 
     /// <summary>
-    /// The cached index, or one built now; <paramref name="notice"/> hears before a slow build starts and, while another query holds the
-    /// build, who holds it, how far it is and where this query stands. <paramref name="project"/> names the project for that notice.
+    /// The cached index, or one built now, with the digest of the grammar it answers for (the revision a caller measured at). <paramref name="notice"/>
+    /// hears before a slow build starts and, while another query holds the build, who holds it, how far it is and where this query stands.
+    /// <paramref name="project"/> names the project for that notice. A cached index that holds timed-out or unanswered words has just those parsed
+    /// again and is written back, where a builder may run; it is otherwise returned as it is.
     /// </summary>
-    public static (RealizesParseIndex Index, bool Built, double Seconds) GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
-        IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null)
-    {
-        var result = GetOrBuildAt(root, grammarPath, words, builder, notice, cancellationToken, project, waiting);
-        return (result.Index, result.Built, result.Seconds);
-    }
-
-    /// <summary>The same as <see cref="GetOrBuild"/>, and the digest of the grammar the index answers for, which names the revision a caller measured at.</summary>
-    public static ParseIndexAt GetOrBuildAt(string root, string grammarPath, IReadOnlyList<string> words,
+    public static ParseIndexAt GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
         IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null)
     {
         var clock = Stopwatch.StartNew();
         var rateFile = Path.Combine(root, BuildRateFile);
         using var grammar = builder.Prepare(grammarPath, cancellationToken);
         var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
-        if (TryRead(path, notice) is { } hit) return new(hit, false, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
+        ParseIndexAt At(RealizesParseIndex index, bool built) => new(index, built, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
+        if (TryRead(path, notice) is { } hit)
+            return builder.CanBuild && TransientWords(hit).Count > 0
+                ? At(Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken), false)
+                : At(hit, false);
         if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
         Directory.CreateDirectory(root);
         using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
         // The process that held the lock may have written the index while this one waited.
-        if (buildLock is not null && TryRead(path, notice) is { } built) return new(built, false, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
+        if (buildLock is not null && TryRead(path, notice) is { } built) return At(built, false);
         notice($"building parse index for {words.Count} word types (one-off per grammar content, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
         var buildClock = Stopwatch.StartNew();
         // Only the holder has a PanGloss child, bound to the holder's process; a waiter has none and kills nothing.
@@ -780,16 +779,41 @@ internal static class RealizesParseIndexCache
         try
         {
             var index = RealizesParseIndex.FromBatch(analyses, words);
-            if (IsTransient(index))
-            {
-                notice("not keeping this parse index: some words timed out or got no answer, which can pass on a quieter machine; the next query parses again");
-                return new(index, true, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
-            }
-            var temporary = path + "." + Environment.ProcessId + ".tmp";
-            using (var stream = File.Create(temporary)) index.Write(stream);
-            File.Move(temporary, path, true);
-            Prune(root, path);
-            return new(index, true, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
+            Store(root, path, index);
+            return At(index, true);
+        }
+        finally
+        {
+            try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
+        }
+    }
+
+    private static void Store(string root, string path, RealizesParseIndex index)
+    {
+        var temporary = path + "." + Environment.ProcessId + ".tmp";
+        using (var stream = File.Create(temporary)) index.Write(stream);
+        File.Move(temporary, path, true);
+        Prune(root, path);
+    }
+
+    // Parses only the timed-out and unanswered words under the build lock, then writes the index back.
+    private static RealizesParseIndex Reparse(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
+        string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken)
+    {
+        using var buildLock = BuildLock.Acquire(path, grammarPath, project, TransientWords(hit).Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
+        // Another process may have parsed them again while this one waited.
+        var current = buildLock is not null && TryRead(path, notice) is { } fresh ? fresh : hit;
+        var again = TransientWords(current);
+        if (again.Count == 0) return current;
+        notice($"parsing again the {again.Count} word types of the parse index that timed out or got no answer");
+        var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
+        try
+        {
+            var merged = new Dictionary<string, IndexedWord>(current.Words, StringComparer.Ordinal);
+            foreach (var (word, answer) in RealizesParseIndex.FromBatch(analyses, again).Words) merged[word] = answer;
+            var index = new RealizesParseIndex(merged);
+            Store(root, path, index);
+            return index;
         }
         finally
         {

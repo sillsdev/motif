@@ -1,36 +1,28 @@
 {
   "schemaVersion": 1,
   "stamp": {
-    "grammarRevision": "rev-a",
-    "ledgerSha256": "d7b5b6a6925ba337686fc7ee058b1bbdb0e32bc7c27fcdb76fcc23feb3cd8798",
-    "frequencySha256": "238c432033f4d9bd341318ea24cddf09cd7cda2c7fde44f2f725daf8ba8ab86e",
+    "ledgerRevision": "rev-a",
+    "ledgerSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "frequencySha256": "2222222222222222222222222222222222222222222222222222222222222222",
     "tokenizerId": "t@1"
   },
   "measured": {
-    "source": "none",
-    "staleReason": "This project has no Baseline yet, so its Sources cannot be read. Run: motif baseline capture --project \u003Cfwdata\u003E",
-    "wordsParsed": 0,
-    "typesNotParsed": 0
+    "grammarRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "indexBuilt": true,
+    "indexSeconds": 12.5,
+    "wordsParsed": 4,
+    "wordsStopped": 1,
+    "wordsFailed": 1,
+    "typesNotParsed": 1
   },
   "done": {
     "verdict": "unmeasured",
     "accounted": {
       "verdict": "unmeasured",
       "reasons": [
-        "recurring-open-unproved",
-        "recurring-types-without-current-check"
+        "parse-failed"
       ],
-      "counts": {
-        "recurringOpenTypes": 1,
-        "recurringOpenTokens": 2,
-        "recurringOpenCurrentTypes": 0,
-        "recurringOpenStaleTypes": 1,
-        "openSingletonTypes": 1,
-        "openSingletonTokens": 1,
-        "unresolvedRecurringTypes": 3,
-        "recurringLostStaleTypes": 0,
-        "recurringUnsupportedDispositionTypes": 0
-      }
+      "counts": {}
     },
     "correct": {
       "verdict": "unmeasured",
@@ -50,8 +42,8 @@
   "byState": {
     "expected": {
       "current": {
-        "types": 0,
-        "tokens": 0
+        "types": 1,
+        "tokens": 3
       },
       "stale": {
         "types": 0,
@@ -64,34 +56,44 @@
         "tokens": 0
       },
       "stale": {
-        "types": 1,
-        "tokens": 3
+        "types": 0,
+        "tokens": 0
       }
     },
     "disposition": {
       "current": {
-        "types": 0,
-        "tokens": 0
-      },
-      "stale": {
         "types": 1,
         "tokens": 4
+      },
+      "stale": {
+        "types": 0,
+        "tokens": 0
       }
     },
     "open": {
       "current": {
-        "types": 0,
-        "tokens": 0
+        "types": 1,
+        "tokens": 2
       },
       "stale": {
-        "types": 2,
-        "tokens": 3
+        "types": 1,
+        "tokens": 1
       }
     },
     "lost": {
       "current": {
         "types": 0,
         "tokens": 0
+      },
+      "stale": {
+        "types": 0,
+        "tokens": 0
+      }
+    },
+    "failed": {
+      "current": {
+        "types": 1,
+        "tokens": 2
       },
       "stale": {
         "types": 0,
@@ -109,15 +111,10 @@
       "tokens": 1
     },
     "byMechanism": {
-      "clitic": {
-        "types": 1,
-        "current": 0,
-        "stale": 1
-      },
       "compounding": {
         "types": 1,
-        "current": 0,
-        "stale": 1
+        "current": 1,
+        "stale": 0
       }
     },
     "ranked": [
@@ -125,10 +122,10 @@
         "word": "beta",
         "weight": 2,
         "mechanism": "compounding",
-        "stale": true
+        "stale": false
       }
     ],
     "rankedTotal": 1,
-    "mechanismTotal": 2
+    "mechanismTotal": 1
   }
 }

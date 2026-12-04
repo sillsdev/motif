@@ -84,7 +84,7 @@ internal static class RealizesQuery
             // Ids name a morpheme with no project; opening one costs minutes of LibLCM, so possible and generated skip it.
             var needsProject = found.Any(item => item.Node.Tier == RealizesTiers.Attested || !StripHintAndIds(item.Node.Morpheme));
             if (context.ProjectPath is { } project && needsProject) read = OpenProject(project);
-            (RealizesParseIndex Index, bool Built, double Seconds)? index = null;
+            ParseIndexAt? index = null;
             var sets = new List<RealizesResult>();
             var seen = new Dictionary<QueryRealizes, (RealizesResult, IReadOnlyList<string>)>();
             Func<QueryRealizes, (RealizesResult, IReadOnlyList<string>)> resolveNode = node =>
@@ -136,7 +136,7 @@ internal static class RealizesQuery
                             waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
-                    var (variants, parse) = RealizesCorpusSource.Collect(index.Value.Index, (index.Value.Built, index.Value.Seconds),
+                    var (variants, parse) = RealizesCorpusSource.Collect(index.Index, (index.Built, index.Seconds),
                         target, corpus, cancellationToken);
                     parts.Add(variants);
                     report = parse;

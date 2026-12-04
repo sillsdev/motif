@@ -73,8 +73,6 @@ public sealed class RefusalDefaultReasonTests
         ["coverage.sidecar-missing-key"] = "reason not determinable statically: chosen from the ledger refusal code in CoverageCommands.CodeFor",
         ["coverage.sidecar-invalid-value"] = "reason not determinable statically: chosen from the ledger refusal code in CoverageCommands.CodeFor",
         ["coverage.frequency-malformed"] = "reason not determinable statically: chosen from the ledger refusal code in CoverageCommands.CodeFor",
-        ["coverage.check-malformed"] = "reason not determinable statically: chosen from the ledger refusal code in CoverageCommands.CodeFor",
-        ["coverage.check-pin-mismatch"] = "reason not determinable statically: chosen from the ledger refusal code in CoverageCommands.CodeFor",
         ["assess.parser-killed"] = "reason not determinable statically: selected from a typed parser outcome in ParserExecutionRefusal",
         ["assess.parser-memory-limit"] = "retained code for persisted parser-memory-limit interruptions",
         ["assess.unavailable"] = "reason not determinable statically: passed through the Trial admission helper and recorded by the Worker",

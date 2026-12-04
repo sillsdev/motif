@@ -8,10 +8,10 @@ using SIL.Motif.Worker.Store;
 namespace SIL.Motif.Commands;
 
 /// <summary>What <c>coverage</c> adds to a ledger: the live parse that states are measured from, and the store's standing word type dispositions.</summary>
-internal sealed record MeasureInputs(LiveParse Live, IReadOnlyDictionary<string, StoreDisposition>? Dispositions)
-{
-    public static MeasureInputs None { get; } = new(LiveParse.Stale("no parse index was supplied"), null);
-}
+internal sealed record MeasureInputs(LiveParse Live, IReadOnlyDictionary<string, StoreDisposition>? Dispositions);
+
+/// <summary>What the ledger and the request ask the measurement to read: the fold, and the types whose produced Readings are compared.</summary>
+internal sealed record MeasureNeeds(LedgerSidecar Sidecar, IReadOnlySet<string> NeedReadings);
 
 /// <summary>
 /// Word-type coverage over a lane ledger, its sidecar and a pinned frequency list: where every type stands and whether
@@ -47,18 +47,20 @@ public static class CoverageCommands
         Func<string, CommandOutcome<ResolvedCorpus>>? resolveCorpus)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Measure(request, sidecar =>
+        return Measure(request, needs =>
         {
             var stored = ReadStore(request);
             if (!stored.Succeeded) return CommandOutcome<MeasureInputs>.Refused(stored.Refusal!);
-            var live = CoverageParse.Load(request.FwDataPath, sidecar.Fold, () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath),
+            var live = CoverageParse.Load(request.FwDataPath, needs.Sidecar.Fold, needs.NeedReadings,
+                () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath),
                 cacheRoot ?? RealizesParseIndexCache.DefaultRoot, notice ?? (_ => { }), cancellationToken, resolveCorpus);
-            return CommandOutcome<MeasureInputs>.Success(new(live, stored.Value));
+            return live.Succeeded ? CommandOutcome<MeasureInputs>.Success(new(live.Value!, stored.Value))
+                : CommandOutcome<MeasureInputs>.Refused(live.Refusal!);
         });
     }
 
     internal static CommandOutcome<CoverageResponse> Measure(CoverageRequest request,
-        Func<LedgerSidecar, CommandOutcome<MeasureInputs>> store)
+        Func<MeasureNeeds, CommandOutcome<MeasureInputs>> store)
     {
         if (Problem(request) is { } problem) return Refuse(RefusalCodes.CoverageInvalidRequest, FailureReason.InvalidArgument, problem);
         try
@@ -75,7 +77,9 @@ public static class CoverageCommands
                 : request.FrequencyPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "json" : "tsv";
             var frequency = format == "json" ? FrequencyListReader.ReadWordCountJson(frequencyBytes, sidecar)
                 : FrequencyListReader.ReadTsv(frequencyBytes, sidecar, hasHeader: format == "tsv-header");
-            var stored = store(sidecar);
+            var needReadings = ledger.Rows.Where(row => row.ExpectedReadings.Count > 0).Select(row => LedgerJoiner.Key(row.Word))
+                .Concat(DoneVerdict.ProtectedTypes(Existing(request.ProtectedSetPath))).ToHashSet(StringComparer.Ordinal);
+            var stored = store(new(sidecar, needReadings));
             if (!stored.Succeeded) return CommandOutcome<CoverageResponse>.Refused(stored.Refusal!);
             var live = stored.Value!.Live;
             var report = LedgerCoverage.Build(new(ledger, sidecar, frequency, live.Checks,
@@ -120,8 +124,6 @@ public static class CoverageCommands
         LedgerRefusalCode.SidecarMissingKey => RefusalCodes.CoverageSidecarMissingKey,
         LedgerRefusalCode.SidecarInvalidValue => RefusalCodes.CoverageSidecarInvalidValue,
         LedgerRefusalCode.FrequencyMalformed => RefusalCodes.CoverageFrequencyMalformed,
-        LedgerRefusalCode.CheckMalformed => RefusalCodes.CoverageCheckMalformed,
-        LedgerRefusalCode.CheckPinMismatch => RefusalCodes.CoverageCheckPinMismatch,
         _ => throw new ArgumentOutOfRangeException(nameof(code), code, "A ledger refusal code has no coverage refusal code."),
     };
 
@@ -131,7 +133,6 @@ public static class CoverageCommands
             or LedgerRefusalCode.SidecarMissingKey or LedgerRefusalCode.SidecarInvalidValue or LedgerRefusalCode.RowCountMismatch
             or LedgerRefusalCode.TokenSumMismatch or LedgerRefusalCode.DigestMismatch => ("sidecar", $" '{request.SidecarPath}'"),
         LedgerRefusalCode.FrequencyMalformed => ("frequency list", $" '{request.FrequencyPath}'"),
-        LedgerRefusalCode.CheckMalformed or LedgerRefusalCode.CheckPinMismatch => ("parse check", " of the live grammar"),
         _ => ("ledger", $" '{request.LedgerPath}'"),
     };
 
@@ -144,8 +145,6 @@ public static class CoverageCommands
             "check the --sidecar path and its JSON keys, or regenerate the sidecar.",
         LedgerRefusalCode.FrequencyMalformed =>
             "check the frequency list is word<TAB>count (name --frequency-format tsv-header or json if it is not), then pass it again.",
-        LedgerRefusalCode.CheckMalformed or LedgerRefusalCode.CheckPinMismatch =>
-            "run coverage again; if it repeats, the parse index is malformed, so report it as a Motif bug.",
         _ => "check the --ledger path and that the file is the eight-column ledger TSV, or regenerate the ledger.",
     };
 
@@ -201,14 +200,13 @@ public static class CoverageCommands
             .Select(item => KeyValuePair.Create(item.Key,
                 new CoverageMechanismCount(item.Value.Total.Types, item.Value.Current.Types, item.Value.Stale.Types)))
             .OrderByDescending(item => item.Value.Types).ThenBy(item => item.Key, StringComparer.Ordinal).ToArray();
-        var measured = live.Checks is null
-            ? new CoverageMeasured("none", null, live.StaleReason, null, 0, 0)
-            : new CoverageMeasured("parse-index", live.GrammarRevision, null, live.IndexBuilt, live.WordsParsed, report.Rows.Count(row => row.Check is null));
+        var measured = new CoverageMeasured(live.GrammarRevision, live.IndexBuilt, live.IndexSeconds, live.WordsParsed, live.WordsStopped,
+            live.WordsFailed, report.Rows.Count(row => row.Check is null));
         return new(1,
             new(stamp.GrammarRevision, stamp.LedgerSha256, stamp.FrequencySha256, stamp.TokenizerId), measured,
             new(done.Verdict.ToString().ToLowerInvariant(), Test(done.Accounted), Test(done.Correct), Test(done.Stable)),
             new(State(ReportState.Expected), State(ReportState.Unverified), State(ReportState.Disposition), State(ReportState.Open),
-                State(ReportState.Lost)),
+                State(ReportState.Lost), State(ReportState.Failed)),
             new(Tally(new(report.RecurringOpenCurrent.Types + report.RecurringOpenStale.Types,
                     report.RecurringOpenCurrent.Tokens + report.RecurringOpenStale.Tokens)),
                 Tally(report.OpenSingletons),

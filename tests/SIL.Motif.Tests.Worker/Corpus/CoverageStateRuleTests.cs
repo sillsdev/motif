@@ -19,7 +19,7 @@ public sealed class CoverageStateRuleTests
     }
 
     [Fact]
-    public void ACompleteComparableCheckThatDropsOneOfTwoProtectedReadingsIsLostEvenWhenTheOtherSurvives()
+    public void ACompleteCheckThatDropsOneOfTwoProtectedReadingsIsLostEvenWhenTheOtherSurvives()
     {
         var decision = Decide(Row("w", 4, "Expected", A + ";" + B), 4, Complete(true, A), out var report);
 
@@ -44,7 +44,7 @@ public sealed class CoverageStateRuleTests
     [Fact]
     public void APartialCheckProvesPresenceButNeverAbsence()
     {
-        var partial = new TypeCheck(CheckCompleteness.Partial, true, true, false, [A], Revision);
+        var partial = new TypeCheck(CheckCompleteness.Partial, true, false, [A]);
 
         var decision = Decide(Row("w", 4, "Expected", A + ";" + B), 4, partial);
 
@@ -56,7 +56,7 @@ public sealed class CoverageStateRuleTests
     [Fact]
     public void APartialCheckWithNoProvedReadingKeepsThePriorStateStaleInsteadOfOpeningIt()
     {
-        var partial = new TypeCheck(CheckCompleteness.Partial, true, false, GrammarPin: Revision);
+        var partial = new TypeCheck(CheckCompleteness.Partial, false);
 
         var decision = Decide(Row("w", 4, "Unverified"), 4, partial);
 
@@ -64,21 +64,9 @@ public sealed class CoverageStateRuleTests
     }
 
     [Fact]
-    public void ACheckAtAnotherGrammarProvesNeitherAbsenceNorPresence()
-    {
-        var other = new TypeCheck(CheckCompleteness.Complete, false, false, false, []);
-
-        var decision = Decide(Row("w", 4, "Expected", A), 4, other);
-
-        Assert.Equal((ReportState.Expected, StateFreshness.Stale, 8), (decision.State, decision.Freshness, decision.Rule));
-        Assert.Empty(decision.MissingReadings);
-        Assert.Contains("incompatible-check", decision.Reasons);
-    }
-
-    [Fact]
     public void ALostTypeThatParsesAgainWithNoReadingSetIsUnverifiedNotCarriedStale()
     {
-        var parses = new TypeCheck(CheckCompleteness.Partial, true, true, false, null, Revision);
+        var parses = new TypeCheck(CheckCompleteness.Partial, true);
 
         var decision = Decide(Row("w", 4, "Lost", A, "missing-reading"), 4, parses, out var report);
 
@@ -91,7 +79,7 @@ public sealed class CoverageStateRuleTests
     [Fact]
     public void ALostTypeWhoseSearchStoppedWithNoAnalysisStaysLostAndCurrent()
     {
-        var stopped = new TypeCheck(CheckCompleteness.Partial, true, false, false, null, Revision, true);
+        var stopped = new TypeCheck(CheckCompleteness.Partial, false, Stopped: true);
 
         var decision = Decide(Row("w", 4, "Lost", A, "missing-reading"), 4, stopped);
 
@@ -99,9 +87,48 @@ public sealed class CoverageStateRuleTests
     }
 
     [Fact]
+    public void AWordTheBatchNeverAnsweredIsFailedNotOpenUnlessADispositionStands()
+    {
+        var failed = new TypeCheck(CheckCompleteness.Partial, false, Failed: true);
+
+        var unanswered = Decide(Row("w", 4, "Unverified"), 4, failed, out var report);
+        var disposed = Decide(Row("w", 4, "Disposition", cls: "name", evidence: "a place"), 4, failed);
+
+        Assert.Equal((ReportState.Failed, StateFreshness.Current), (unanswered.State, unanswered.Freshness));
+        Assert.False(unanswered.CountsAsOpen);
+        Assert.Contains("parse-failed", unanswered.Reasons);
+        Assert.Equal(new Tally(1, 4), report.ByState[ReportState.Failed].Current);
+        Assert.Equal(ReportState.Disposition, disposed.State);
+    }
+
+    [Fact]
+    public void AParsedTypeWhoseProducedReadingsLackAProtectedOneIsLostEvenThoughItParses()
+    {
+        var parses = new TypeCheck(CheckCompleteness.Complete, true, false, [Reading(7, 8)]);
+
+        var decision = Decide(Row("w", 4, "Expected", A), 4, parses);
+
+        Assert.Equal((ReportState.Lost, StateFreshness.Current, 1), (decision.State, decision.Freshness, decision.Rule));
+        Assert.Equal([A], decision.MissingReadings);
+    }
+
+    [Fact]
+    public void AProducedReadingMatchesAProtectedOneWhateverSenseTheLedgerNames()
+    {
+        var withoutSense = ReadingProjection.SenseFree(A);
+        var parses = new TypeCheck(CheckCompleteness.Complete, true, false, [withoutSense]);
+
+        var decision = Decide(Row("w", 4, "Expected", A), 4, parses);
+
+        Assert.Equal((ReportState.Expected, StateFreshness.Current, 4), (decision.State, decision.Freshness, decision.Rule));
+        Assert.Empty(decision.MissingReadings);
+        Assert.False(decision.ComparisonUnmeasured);
+    }
+
+    [Fact]
     public void ASearchThatStoppedWithNoAnalysisIsOpenAndCurrentUnlessADispositionStands()
     {
-        var stopped = new TypeCheck(CheckCompleteness.Partial, true, false, false, null, Revision, true);
+        var stopped = new TypeCheck(CheckCompleteness.Partial, false, Stopped: true);
 
         var open = Decide(Row("w", 4, "Unverified"), 4, stopped);
         var disposed = Decide(Row("w", 4, "Disposition", cls: "name", evidence: "a place"), 4, stopped);
@@ -167,7 +194,7 @@ public sealed class CoverageStateRuleTests
     [Fact]
     public void AnEvidencedWrongOnlyOutcomeIsOpenAndCurrent()
     {
-        var wrong = new TypeCheck(CheckCompleteness.Complete, true, true, true, [Reading(9, 10)], Revision);
+        var wrong = new TypeCheck(CheckCompleteness.Complete, true, true, [Reading(9, 10)]);
 
         var decision = Decide(Row("w", 4, "Unverified"), 4, wrong);
 

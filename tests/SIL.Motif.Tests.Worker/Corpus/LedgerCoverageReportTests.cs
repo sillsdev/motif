@@ -128,17 +128,6 @@ public sealed class LedgerCoverageReportTests : IDisposable
     }
 
     [Fact]
-    public void ACompleteComparableCheckWithoutAProducedReadingSetIsRefusedAsMalformed()
-    {
-        var malformed = new TypeCheck(CheckCompleteness.Complete, true, false, false, null);
-
-        var exception = Assert.Throws<LedgerRefusalException>(() =>
-            Report([Row("a", 5, "Expected", A)], [("a", 5)], Checks(("a", malformed))));
-
-        Assert.Equal(LedgerRefusalCode.CheckMalformed, exception.Code);
-    }
-
-    [Fact]
     public void AnUnsupportedDispositionOnARecurringTypeLeavesAccountedUnmeasuredWithItsOwnReason()
     {
         var report = Report([Row("a", 5, "Disposition", "", "metalinguistic", "ev")], [("a", 5)]);
@@ -290,11 +279,24 @@ public sealed class LedgerCoverageReportTests : IDisposable
     }
 
     [Fact]
-    public void StableIsUnmeasuredWithoutACompleteComparableCheckWithReadingIdentity()
+    public void StableMatchesAProtectedReadingToAParsersSenseFreeReadingAndIsHeldToTheMeasuredRevision()
+    {
+        var produced = new TypeCheck(CheckCompleteness.Complete, true, false, [ReadingProjection.SenseFree(A)]);
+        var path = WriteProtected(A, revision: "sha256:" + new string('b', 64));
+        var ledger = LedgerTsvReader.Read(Tsv(Row("a", 5, "Unverified")));
+        var inputs = new LedgerCoverageInputs(ledger, Sidecar(ledger.Rows.Count, ledger.TokenSum), Frequency(("a", 5)),
+            Checks(("a", produced)), null, null, path, null, "sha256:" + new string('B', 64));
+
+        Assert.Equal(DoneVerdictKind.Pass, LedgerCoverage.Build(inputs).Done.Stable.Verdict);
+        Assert.Equal(["protected-set-revision-mismatch"], LedgerCoverage.Build(inputs with { MeasuredRevision = "sha256:" + new string('c', 64) }).Done.Stable.Reasons);
+    }
+
+    [Fact]
+    public void StableIsUnmeasuredWithoutACompleteCheckWithReadingIdentity()
     {
         var path = WriteProtected(A);
-        Assert.Equal(DoneVerdictKind.Unmeasured, Stable(path, new(CheckCompleteness.Partial, true, true, false, [A], Revision)).Verdict);
-        Assert.Equal(DoneVerdictKind.Unmeasured, Stable(path, new(CheckCompleteness.Complete, false, true, false, [A], Revision)).Verdict);
+        Assert.Equal(DoneVerdictKind.Unmeasured, Stable(path, new(CheckCompleteness.Partial, true, false, [A])).Verdict);
+        Assert.Equal(DoneVerdictKind.Unmeasured, Stable(path, new(CheckCompleteness.Complete, true)).Verdict);
         Assert.Equal(["protected-set-digest-mismatch"], Stable(WriteProtected(A, "0"), Complete(true, A)).Reasons);
         Assert.Equal(["protected-set-revision-mismatch"], Stable(WriteProtected(A, revision: "x"), Complete(true, A)).Reasons);
     }
@@ -317,5 +319,21 @@ public sealed class LedgerCoverageReportTests : IDisposable
         var report = Report(rows, [("a", 5)], Checks(("a", Complete(true, A))), WriteAudit(1500, 1500, 0, 0), WriteProtected(A));
 
         Assert.Equal(DoneVerdictKind.Pass, report.Done.Verdict);
+    }
+
+    [Fact]
+    public void DoneCanPassWithAProtectedSetWhenBothArtifactsAreAtTheMeasuredRevisionNotTheLedgersPin()
+    {
+        const string measured = "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f";
+        var ledger = LedgerTsvReader.Read(Tsv(Row("a", 5, "Unverified")));
+        LedgerCoverageInputs Inputs(string audit, string protectedSet) => new(ledger, Sidecar(ledger.Rows.Count, ledger.TokenSum),
+            Frequency(("a", 5)), Checks(("a", Complete(true, A))), null, audit, protectedSet, null, measured);
+
+        var atMeasured = LedgerCoverage.Build(Inputs(WriteAudit(1500, 1500, 0, 0, grammarRevision: measured), WriteProtected(A, revision: measured)));
+        var atLedgerPin = LedgerCoverage.Build(Inputs(WriteAudit(1500, 1500, 0, 0), WriteProtected(A)));
+
+        Assert.Equal(DoneVerdictKind.Pass, atMeasured.Done.Verdict);
+        Assert.Equal(DoneVerdictKind.Unmeasured, atLedgerPin.Done.Correct.Verdict);
+        Assert.Equal(["protected-set-revision-mismatch"], atLedgerPin.Done.Stable.Reasons);
     }
 }

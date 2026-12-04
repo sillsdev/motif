@@ -586,7 +586,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
     }
 
     [Fact]
-    public void AnIndexWithATimedOutWordIsUsedButNotKeptWhileACappedOneIsKept()
+    public void AnIndexWithATimedOutWordIsKeptMarkedAndLaterParsesOnlyThoseWordsWhileACappedOneIsNeverParsedAgain()
     {
         var where = $"realizes({Suffix}, attested)";
         var timedOut = new RecordedIndex(RecordedParse.BatchAnalyses.Replace("\"timedOut\":false", "\"timedOut\":true"));
@@ -594,10 +594,12 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var first = Run(where, ["tikas", "itkas"], timedOut, notices).Value!.Realizes!.Single();
         Assert.Equal(2, first.Parse!.TimedOut);
         Assert.Contains(first.Reasons, reason => reason.Code == RealizesReasons.ParseStopped);
-        Assert.Contains(notices, notice => notice.Contains("not keeping this parse index"));
-        Assert.Empty(Directory.EnumerateFiles(ScratchCache, "*.gz"));
+        Assert.DoesNotContain(notices, notice => notice.Contains("not keeping"));
+        Assert.Single(Directory.EnumerateFiles(ScratchCache, "*.gz"));
         Run(where, ["tikas", "itkas"], timedOut, notices);
         Assert.Equal(2, timedOut.Builds);
+        Assert.Contains(notices, notice => notice.Contains("parsing again the 2 word types"));
+        Assert.Single(Directory.EnumerateFiles(ScratchCache, "*.gz"));
 
         var capped = new RecordedIndex(RecordedParse.BatchAnalyses.Replace("\"capped\":false", "\"capped\":true"), "capped-build-0001");
         Run(where, ["tikas", "itkas"], capped);
