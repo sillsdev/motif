@@ -117,8 +117,11 @@ public static class MergePhonemeComposer
             codes.Add(new(CodesMovedKind, sourceId, "codes added to the target", moved));
         if (dropped.Length > 0)
             codes.Add(new(CodesDroppedKind, sourceId, "codes the target already has in that writing system", dropped));
+        var grown = NaturalClassMembershipChanges.Report(cache, PhonemeUsers.References(cache, source).SelectMany(user => user.Referrers)
+            .OfType<IPhNCSegments>().Select(naturalClass => new NaturalClassMembershipChanges.Change(naturalClass,
+                naturalClass.SegmentsRC.Where(member => member != source).Append(target).Distinct().ToArray())).ToArray());
         string Show((int Ws, string Text) item) => $"{cache.WritingSystemFactory.GetStrFromWs(item.Ws)}: {item.Text}";
-        return users.Concat(codes).Concat(NewlyMetRules(cache, source, target)).DistinctBy(user => (user.Kind, user.Id))
+        return users.Concat(codes).Concat(NewlyMetRules(cache, source, target)).Concat(grown).DistinctBy(user => (user.Kind, user.Id))
             .OrderBy(user => user.Kind, StringComparer.Ordinal).ThenBy(user => user.Id, StringComparer.Ordinal).ToArray();
     }
 
