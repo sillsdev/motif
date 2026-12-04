@@ -148,6 +148,19 @@ public sealed class CompileDiagnosticTests
         Assert.Equal("assess.parser-unavailable", refusal.Code);
     }
 
+    [Fact]
+    public void ExitStatus75WithTheRunOutOfMemoryRecordIsMemoryExhaustion()
+    {
+        const string record = "{\"type\":\"error\",\"schema\":\"pangloss.error\",\"schemaVersion\":1,\"command\":\"batch\",\"code\":\"run.out-of-memory\",\"message\":\"memory allocation of 8589934592 bytes failed\",\"detail\":{\"requestedBytes\":8589934592}}";
+        var failure = new PanGlossOutcome.Refused(75, record, "", "parser exited 75");
+
+        var refusal = ParserExecutionRefusal.From("assess.parser-unavailable", "project.fwdata", failure);
+
+        Assert.Equal(SIL.Motif.Contract.Jobs.JobFailureCategory.OutOfMemory, failure.FailureCategory);
+        Assert.Equal("assess.out-of-memory", refusal.Code);
+        Assert.Equal("out of memory", PanGlossError.DescribeExit(75));
+    }
+
     [Theory]
     [InlineData("memory allocation of 4096 bytes failed")]
     [InlineData("importing project\nmemory allocation of 1048576 bytes failed\n")]

@@ -22,12 +22,16 @@ public sealed record PanGlossError(string Code, string? Command, string Message,
     /// <summary>The failure code of a grammar that could not be loaded or compiled.</summary>
     public const string GrammarLoadFailed = "grammar_load_failed";
 
+    /// <summary>The exit status PanGloss uses when an allocation fails (<c>run.out-of-memory</c> on stderr).</summary>
+    public const int OutOfMemoryExit = 75;
+
     /// <summary>What a nonzero PanGloss exit code means in the exit-code table, or null for a code outside it.</summary>
     public static string? DescribeExit(int exitCode) => exitCode switch
     {
         1 => "ran and failed, or refused the request",
         2 => "usage error",
         3 => "a prerequisite is missing",
+        OutOfMemoryExit => "out of memory",
         _ => null,
     };
 
