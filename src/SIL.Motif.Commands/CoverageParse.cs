@@ -12,7 +12,7 @@ namespace SIL.Motif.Commands;
 /// <summary>What <c>coverage</c> measured at: the checks of the live parse, the revision they were made at, and how the index was got.</summary>
 internal sealed record LiveParse(
     IReadOnlyDictionary<string, TypeCheck> Checks, string GrammarRevision, bool IndexBuilt, double IndexSeconds,
-    long WordsParsed, long WordsStopped, long WordsFailed);
+    long WordsInIndex, long WordsStopped, long WordsFailed, long ReadingTypesSetAside = 0);
 
 /// <summary>Reads the Reading of a parsed analysis as the ledger names one, sense left out; a test replaces <see cref="CoverageParse.OpenProjector"/>.</summary>
 internal interface IReadingProjector : IDisposable
@@ -106,7 +106,7 @@ internal static class CoverageParse
         foreach (var (form, word) in index.Words)
         {
             var key = Key(form, fold);
-            if (word.Analyses.Count > 0 && projector is not null && needReadings.Contains(key))
+            if (word.Analyses.Count > 0 && word.Status == IndexedStatus.Ok && projector is not null && needReadings.Contains(key))
             {
                 if (!produced.TryGetValue(key, out var set)) produced[key] = set = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var analysis in word.Analyses)
@@ -118,8 +118,28 @@ internal static class CoverageParse
                 : word.Status == IndexedStatus.Failed ? failed : stopped;
             if (!checks.TryGetValue(key, out var held) || Rank(held) < Rank(check)) checks[key] = check;
         }
-        foreach (var (key, set) in produced) checks[key] = new TypeCheck(CheckCompleteness.Complete, true, false, set);
+        // A sibling form that stopped or failed keeps the type Partial; one that finished with none adds nothing.
+        foreach (var (key, set) in produced)
+            checks[key] = !checks.TryGetValue(key, out var sibling) || ReferenceEquals(sibling, miss)
+                ? new TypeCheck(CheckCompleteness.Complete, true, false, set) : present;
         return checks;
+    }
+
+    /// <summary>
+    /// A ledger whose expected Readings match no Reading the parse produced, for any type, is read as a format the projector does not write,
+    /// not as every type lost: each such type's check becomes Partial (its Readings unproved) and is counted, so the states and Done say
+    /// unmeasured rather than Lost.
+    /// </summary>
+    internal static (IReadOnlyDictionary<string, TypeCheck> Checks, long SetAside) SetAsideUnmatchedReadings(
+        IReadOnlyDictionary<string, TypeCheck> checks, IReadOnlyCollection<(string Type, string Reading)> expected)
+    {
+        var compared = expected.Where(pair => checks.TryGetValue(pair.Type, out var check) && check is { Completeness: CheckCompleteness.Complete, ProducedReadings.Count: > 0 }).ToArray();
+        if (compared.Length == 0 || compared.Any(pair => checks[pair.Type].ProducedReadings!.Select(ReadingProjection.SenseFree)
+                .Contains(ReadingProjection.SenseFree(pair.Reading), StringComparer.Ordinal)))
+            return (checks, 0);
+        var present = new TypeCheck(CheckCompleteness.Partial, true);
+        var set = compared.Select(pair => pair.Type).ToHashSet(StringComparer.Ordinal);
+        return (checks.ToDictionary(item => item.Key, item => set.Contains(item.Key) ? present : item.Value, StringComparer.Ordinal), set.Count);
     }
 
     private static int Rank(TypeCheck check) => check.ProvedPresent ? 3 : check.Stopped ? 2 : check.Failed ? 1 : 0;

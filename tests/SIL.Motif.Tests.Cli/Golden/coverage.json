@@ -10,10 +10,11 @@
     "grammarRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "indexBuilt": true,
     "indexSeconds": 12.5,
-    "wordsParsed": 4,
+    "wordsInIndex": 4,
     "wordsStopped": 1,
     "wordsFailed": 1,
-    "typesNotParsed": 1
+    "typesNotParsed": 1,
+    "readingTypesSetAside": 0
   },
   "done": {
     "verdict": "unmeasured",

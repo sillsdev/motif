@@ -649,6 +649,7 @@ internal static class RealizesParseIndexCache
                 }
                 else Try(other);
             }
+            foreach (var marker in directory.EnumerateFiles("*.retried").Where(file => !File.Exists(file.FullName[..^".retried".Length])).ToList()) Try(marker);
             var stale = DateTime.UtcNow.AddDays(-1);
             foreach (var orphan in directory.EnumerateFiles("*.tmp").Concat(directory.EnumerateFiles("*.lock")).Concat(directory.EnumerateFiles("*.holder")).Concat(directory.EnumerateFiles("*.wait.*")).Where(file => file.LastWriteTimeUtc < stale).ToList())
                 // Old is not free: deleting a held lock would let a second build start.
@@ -658,12 +659,23 @@ internal static class RealizesParseIndexCache
     }
 
     /// <summary>
-    /// The words a quieter machine may answer: one that timed out or got no answer depends on the machine's load, not on the grammar and corpus the
-    /// key names. The index is kept with them marked by their status, and a later load parses just these again. A capped word is deterministic
-    /// and is never parsed again.
+    /// The words the batch never answered: that is the machine's doing (a crash, a lost line), not the grammar's. The index is kept with them
+    /// marked by their status, and one later load parses just these again. A capped or timed-out word is deterministic under the same grammar
+    /// and limits and is never parsed again.
     /// </summary>
     internal static List<string> TransientWords(RealizesParseIndex index) =>
-        [.. index.Words.Where(word => word.Value.Status is IndexedStatus.TimedOut or IndexedStatus.Failed).Select(word => word.Key)];
+        [.. index.Words.Where(word => word.Value.Status == IndexedStatus.Failed).Select(word => word.Key)];
+
+    /// <summary>Beside the index until it is rewritten: its unanswered words were parsed again once.</summary>
+    private static string RetriedMarker(string path) => path + ".retried";
+
+    private static bool Retried(string path) => File.Exists(RetriedMarker(path));
+
+    private static void MarkRetried(string path)
+    {
+        try { File.WriteAllBytes(RetriedMarker(path), []); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
 
     private static RealizesParseIndex? TryRead(string path, Action<string> notice)
     {
@@ -751,8 +763,8 @@ internal static class RealizesParseIndexCache
     /// <summary>
     /// The cached index, or one built now, with the digest of the grammar it answers for (the revision a caller measured at). <paramref name="notice"/>
     /// hears before a slow build starts and, while another query holds the build, who holds it, how far it is and where this query stands.
-    /// <paramref name="project"/> names the project for that notice. A cached index that holds timed-out or unanswered words has just those parsed
-    /// again and is written back, where a builder may run; it is otherwise returned as it is.
+    /// <paramref name="project"/> names the project for that notice. A cached index that holds unanswered words has just those parsed once more, where a builder
+    /// may run, and is written back when one answered; a busy build or a failed parse returns it as it is, its words still marked.
     /// </summary>
     public static ParseIndexAt GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
         IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null)
@@ -763,9 +775,9 @@ internal static class RealizesParseIndexCache
         var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
         ParseIndexAt At(RealizesParseIndex index, bool built) => new(index, built, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
         if (TryRead(path, notice) is { } hit)
-            return builder.CanBuild && TransientWords(hit).Count > 0
-                ? At(Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken), false)
-                : At(hit, false);
+            return At(builder.CanBuild && TransientWords(hit).Count > 0 && !Retried(path)
+                ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken)
+                : hit, false);
         if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
         Directory.CreateDirectory(root);
         using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
@@ -793,31 +805,46 @@ internal static class RealizesParseIndexCache
         var temporary = path + "." + Environment.ProcessId + ".tmp";
         using (var stream = File.Create(temporary)) index.Write(stream);
         File.Move(temporary, path, true);
+        try { File.Delete(RetriedMarker(path)); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         Prune(root, path);
     }
 
-    // Parses only the timed-out and unanswered words under the build lock, then writes the index back.
+    // Parses the unanswered words once per index; a busy lock or failed parse serves the hit as it is.
     private static RealizesParseIndex Reparse(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
         string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken)
     {
-        using var buildLock = BuildLock.Acquire(path, grammarPath, project, TransientWords(hit).Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
-        // Another process may have parsed them again while this one waited.
-        var current = buildLock is not null && TryRead(path, notice) is { } fresh ? fresh : hit;
-        var again = TransientWords(current);
-        if (again.Count == 0) return current;
-        notice($"parsing again the {again.Count} word types of the parse index that timed out or got no answer");
-        var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
         try
         {
-            var merged = new Dictionary<string, IndexedWord>(current.Words, StringComparer.Ordinal);
-            foreach (var (word, answer) in RealizesParseIndex.FromBatch(analyses, again).Words) merged[word] = answer;
-            var index = new RealizesParseIndex(merged);
-            Store(root, path, index);
-            return index;
+            using var buildLock = BuildLock.Acquire(path, grammarPath, project, TransientWords(hit).Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
+            // Another process may have parsed them again while this one waited.
+            var current = buildLock is not null && TryRead(path, notice) is { } fresh ? fresh : hit;
+            var again = TransientWords(current);
+            if (again.Count == 0 || Retried(path)) return current;
+            notice($"parsing again the {again.Count} word types of the parse index that got no answer");
+            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
+            try
+            {
+                var changed = RealizesParseIndex.FromBatch(analyses, again).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed).ToList();
+                if (changed.Count > 0)
+                {
+                    var merged = new Dictionary<string, IndexedWord>(current.Words, StringComparer.Ordinal);
+                    foreach (var (word, answer) in changed) merged[word] = answer;
+                    current = new RealizesParseIndex(merged);
+                    Store(root, path, current);
+                }
+                MarkRetried(path);
+                return current;
+            }
+            finally
+            {
+                try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
+            }
         }
-        finally
+        catch (Exception exception) when (exception is RealizesIndexException
+            || exception is SIL.Motif.Contract.Query.QueryRefusalException { Refusal.Code: SIL.Motif.Contract.Commands.RefusalCodes.QueryParseIndexBusy })
         {
-            try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
+            notice("the parse index kept its unanswered words: " + exception.Message);
+            return hit;
         }
     }
 }

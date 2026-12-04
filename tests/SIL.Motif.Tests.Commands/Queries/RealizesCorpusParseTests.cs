@@ -585,8 +585,33 @@ public sealed class RealizesCorpusParseTests : IDisposable
         }
     }
 
+    // Answers each build from a script; a script entry that is null makes that build fail like a crashed parser.
+    private sealed class ScriptedIndex(params string?[] recordings) : IRealizesIndexBuilder
+    {
+        public int Builds { get; private set; }
+
+        public string Identity { get; } = "scripted-build-0001".PadRight(16, (char)48)[..16];
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            var recording = recordings[Math.Min(Builds++, recordings.Length - 1)] ?? throw new RealizesIndexException("pangloss batch exited 1 and wrote no analyses.");
+            var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-index").FullName, "analyses.jsonl");
+            File.WriteAllText(path, recording);
+            return path;
+        }
+    }
+
+    private IReadOnlyCollection<IndexedWord> StoredWords()
+    {
+        using var stream = File.OpenRead(TheOnlyCacheFile());
+        return [.. RealizesParseIndex.Read(stream)!.Words.Values];
+    }
+
+    private static string Without(string word) =>
+        string.Join("\n", RecordedParse.BatchAnalyses.Split('\n').Where(line => line.Length > 0 && JsonNode.Parse(line)!["word"]!.GetValue<string>() != word));
+
     [Fact]
-    public void AnIndexWithATimedOutWordIsKeptMarkedAndLaterParsesOnlyThoseWordsWhileACappedOneIsNeverParsedAgain()
+    public void AnIndexWithTimedOutOrCappedWordsIsKeptMarkedAndNeverParsedAgain()
     {
         var where = $"realizes({Suffix}, attested)";
         var timedOut = new RecordedIndex(RecordedParse.BatchAnalyses.Replace("\"timedOut\":false", "\"timedOut\":true"));
@@ -594,17 +619,75 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var first = Run(where, ["tikas", "itkas"], timedOut, notices).Value!.Realizes!.Single();
         Assert.Equal(2, first.Parse!.TimedOut);
         Assert.Contains(first.Reasons, reason => reason.Code == RealizesReasons.ParseStopped);
-        Assert.DoesNotContain(notices, notice => notice.Contains("not keeping"));
         Assert.Single(Directory.EnumerateFiles(ScratchCache, "*.gz"));
         Run(where, ["tikas", "itkas"], timedOut, notices);
-        Assert.Equal(2, timedOut.Builds);
-        Assert.Contains(notices, notice => notice.Contains("parsing again the 2 word types"));
-        Assert.Single(Directory.EnumerateFiles(ScratchCache, "*.gz"));
+        Assert.Equal(1, timedOut.Builds);
+        Assert.DoesNotContain(notices, notice => notice.Contains("parsing again"));
 
         var capped = new RecordedIndex(RecordedParse.BatchAnalyses.Replace("\"capped\":false", "\"capped\":true"), "capped-build-0001");
         Run(where, ["tikas", "itkas"], capped);
         Run(where, ["tikas", "itkas"], capped);
         Assert.Equal(1, capped.Builds);
+    }
+
+    [Fact]
+    public void AWordTheBatchNeverAnsweredIsParsedAgainOncePerIndexAndTheIndexIsWrittenOnlyWhenOneAnswered()
+    {
+        var where = $"realizes({Suffix}, attested)";
+        var words = new[] { "tikas", "itkas" };
+        var unchanged = new ScriptedIndex(Without("itkas"));
+        Run(where, words, builder: unchanged);
+        var file = TheOnlyCacheFile();
+        var stored = File.ReadAllBytes(file);
+        var notices = new List<string>();
+        Run(where, words, builder: unchanged, notices: notices);
+        Assert.Equal(2, unchanged.Builds);
+        Assert.Contains(notices, notice => notice.Contains("parsing again the 1 word types"));
+        Assert.Equal(stored, File.ReadAllBytes(file));
+        Run(where, words, builder: unchanged);
+        Assert.Equal(2, unchanged.Builds);
+    }
+
+    [Fact]
+    public void ARetryThatAnswersTheWordWritesTheIndexBackAndTheNextHitIsAPlainLoad()
+    {
+        var where = $"realizes({Suffix}, attested)";
+        var words = new[] { "tikas", "itkas" };
+        var scripted = new ScriptedIndex(Without("itkas"), RecordedParse.BatchAnalyses);
+        Run(where, words, builder: scripted);
+        Assert.Single(StoredWords(), word => word.Status == IndexedStatus.Failed);
+        Run(where, words, builder: scripted);
+        Assert.Equal(2, scripted.Builds);
+        Assert.DoesNotContain(StoredWords(), word => word.Status == IndexedStatus.Failed);
+        Run(where, words, builder: scripted);
+        Assert.Equal(2, scripted.Builds);
+    }
+
+    [Fact]
+    public void AHitWithUnansweredWordsIsServedAsItIsWhenTheRetryFailsOrTheBuildIsBusy()
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(_folder, "cache")).FullName;
+        if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
+        string[] words = ["tikas", "itkas"];
+        var scripted = new ScriptedIndex(Without("itkas"), null);
+        var path = Path.Combine(cache, KeyOf(Grammar, words, scripted));
+        RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, scripted, _ => { }, default);
+        var failed = RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, scripted, _ => { }, default);
+        Assert.Equal(2, scripted.Builds);
+        Assert.Equal(IndexedStatus.Failed, failed.Index.Words["itkas"].Status);
+        Assert.False(File.Exists(path + ".retried"));
+
+        using var holderProcess = System.Diagnostics.Process.Start(OperatingSystem.IsWindows() ? "ping" : "sleep", OperatingSystem.IsWindows() ? "-n 60 127.0.0.1" : "60")!;
+        try
+        {
+            using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            File.WriteAllText(path + ".holder", Holder(holderProcess.Id, 1, 2));
+            var waiting = new BuildWaiting(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5)) { NoWait = true };
+            var busy = RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, scripted, _ => { }, default, "Tamil", waiting: waiting);
+            Assert.Equal(IndexedStatus.Failed, busy.Index.Words["itkas"].Status);
+            Assert.Equal(2, scripted.Builds);
+        }
+        finally { holderProcess.Kill(); holderProcess.WaitForExit(); }
     }
 
     [Fact]

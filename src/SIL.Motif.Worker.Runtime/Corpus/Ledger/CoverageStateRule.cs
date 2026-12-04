@@ -41,7 +41,7 @@ internal static class ReadingProjection
     }
 }
 
-/// <summary>The first-applicable-row state rule: only a complete comparable check proves absence.</summary>
+/// <summary>The first-applicable-row state rule: only a complete check proves absence, and only a complete one with Readings proves one lost.</summary>
 internal static class CoverageStateRule
 {
     public const string Unclassified = "unclassified";

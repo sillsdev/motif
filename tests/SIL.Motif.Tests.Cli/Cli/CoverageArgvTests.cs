@@ -72,7 +72,7 @@ public sealed class CoverageArgvTests : IDisposable
         var none = S(T(0, 0), T(0, 0));
         static CoverageDoneTest Test(string verdict, params string[] reasons) => new(verdict, reasons, new Dictionary<string, long>());
         return new(1, new("rev-a", new string('1', 64), new string('2', 64), "t@1"),
-            new("sha256:" + new string('a', 64), true, 12.5, 4, 1, 1, 1),
+            new("sha256:" + new string('a', 64), true, 12.5, 4, 1, 1, 1, 0),
             new("unmeasured", Test("unmeasured", "parse-failed"), Test("unmeasured", "audit-sample-absent"), Test("unmeasured", "protected-set-absent")),
             new(S(T(1, 3), T(0, 0)), none, S(T(1, 4), T(0, 0)), S(T(1, 2), T(1, 1)), none, S(T(1, 2), T(0, 0))),
             new(T(1, 2), T(1, 1), new Dictionary<string, CoverageMechanismCount> { ["compounding"] = new(1, 1, 0) },

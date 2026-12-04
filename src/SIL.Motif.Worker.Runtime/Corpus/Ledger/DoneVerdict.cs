@@ -147,13 +147,17 @@ internal static class DoneVerdict
     }
 
     /// <summary>The ledger keys of the protected set's types, so a parse knows whose Readings to read; empty when the set is absent or unreadable.</summary>
-    public static IReadOnlyCollection<string> ProtectedTypes(string? path)
+    public static IReadOnlyCollection<string> ProtectedTypes(string? path) => [.. ProtectedPairs(path).Select(pair => pair.Type)];
+
+    /// <summary>The protected set's (ledger key, Reading) pairs; empty when the set is absent or unreadable.</summary>
+    public static IReadOnlyCollection<(string Type, string Reading)> ProtectedPairs(string? path)
     {
         if (path is null || !File.Exists(path)) return [];
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllBytes(path));
-            return [.. document.RootElement.GetProperty("pairs").EnumerateArray().Select(pair => LedgerJoiner.Key(pair.GetProperty("type").GetString()!))];
+            return [.. document.RootElement.GetProperty("pairs").EnumerateArray()
+                .Select(pair => (LedgerJoiner.Key(pair.GetProperty("type").GetString()!), pair.GetProperty("reading").GetString()!))];
         }
         catch (Exception exception) when (exception is JsonException or IOException or KeyNotFoundException or InvalidOperationException)
         {

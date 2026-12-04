@@ -82,6 +82,10 @@ public static class CoverageCommands
             var stored = store(new(sidecar, needReadings));
             if (!stored.Succeeded) return CommandOutcome<CoverageResponse>.Refused(stored.Refusal!);
             var live = stored.Value!.Live;
+            var expected = ledger.Rows.SelectMany(row => row.ExpectedReadings.Select(item => (LedgerJoiner.Key(row.Word), item.Canonical)))
+                .Concat(DoneVerdict.ProtectedPairs(Existing(request.ProtectedSetPath))).ToArray();
+            var (checks, setAside) = CoverageParse.SetAsideUnmatchedReadings(live.Checks, expected);
+            live = live with { Checks = checks, ReadingTypesSetAside = setAside };
             var report = LedgerCoverage.Build(new(ledger, sidecar, frequency, live.Checks,
                 LedgerSidecarReader.DeclaredString(sidecarBytes, "frequencySha256"),
                 Existing(request.AuditDirectory), Existing(request.ProtectedSetPath),
@@ -200,8 +204,8 @@ public static class CoverageCommands
             .Select(item => KeyValuePair.Create(item.Key,
                 new CoverageMechanismCount(item.Value.Total.Types, item.Value.Current.Types, item.Value.Stale.Types)))
             .OrderByDescending(item => item.Value.Types).ThenBy(item => item.Key, StringComparer.Ordinal).ToArray();
-        var measured = new CoverageMeasured(live.GrammarRevision, live.IndexBuilt, live.IndexSeconds, live.WordsParsed, live.WordsStopped,
-            live.WordsFailed, report.Rows.Count(row => row.Check is null));
+        var measured = new CoverageMeasured(live.GrammarRevision, live.IndexBuilt, live.IndexSeconds, live.WordsInIndex, live.WordsStopped,
+            live.WordsFailed, report.Rows.Count(row => row.Check is null), live.ReadingTypesSetAside);
         return new(1,
             new(stamp.GrammarRevision, stamp.LedgerSha256, stamp.FrequencySha256, stamp.TokenizerId), measured,
             new(done.Verdict.ToString().ToLowerInvariant(), Test(done.Accounted), Test(done.Correct), Test(done.Stable)),
