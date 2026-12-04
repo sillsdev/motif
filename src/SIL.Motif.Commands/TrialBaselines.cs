@@ -152,7 +152,7 @@ public static class TrialBaselines
     /// <summary>Reruns a before-side assess while the store is busy; the wait holds the parse lease.</summary>
     // A busy attempt may leave an Assessment; the rerun reuses it or the prune drops it.
     private static CommandOutcome<AssessCommandResponse> AssessRetryingBusy(
-        Func<CommandOutcome<AssessCommandResponse>> attempt, Action beforeRetry, CancellationToken cancellationToken)
+        string fwDataPath, Func<CommandOutcome<AssessCommandResponse>> attempt, Action beforeRetry, CancellationToken cancellationToken)
     {
         var backoff = BusyBackoffForTests.Value ?? DefaultBusyBackoff;
         for (var retry = 0; ; retry++)
@@ -160,7 +160,7 @@ public static class TrialBaselines
             try { return attempt(); }
             catch (Exception exception) when (retry < backoff.Count && SqliteConnections.IsBusyInChain(exception))
             {
-                Console.Error.WriteLine($"Trial before side: the store is busy ({exception.Message}); retry {retry + 1} of {backoff.Count} in {backoff[retry].TotalSeconds:0.#} s.");
+                ProjectDiagnosticLog.AppendLine(fwDataPath, $"Trial before side: the store is busy ({exception.Message}); retry {retry + 1} of {backoff.Count} in {backoff[retry].TotalSeconds:0.#} s.");
                 if (cancellationToken.WaitHandle.WaitOne(backoff[retry])) cancellationToken.ThrowIfCancellationRequested();
                 beforeRetry();
             }
@@ -227,7 +227,7 @@ public static class TrialBaselines
             var rowsBefore = partialRows.Count;
             var dispatchedBefore = dispatched.Count;
             CommandOutcome<AssessCommandResponse> before;
-            try { before = AssessRetryingBusy(() => assess(partition.Words, request.Limits, partition.WritingSystemId, rows =>
+            try { before = AssessRetryingBusy(request.FwDataPath, () => assess(partition.Words, request.Limits, partition.WritingSystemId, rows =>
             {
                 if (request.ReviewSnapshot is not { } snapshot) return;
                 var measuredWords = rows.Select(row => new SIL.Motif.Host.Parser.AssessedWord(row.Word,
