@@ -93,7 +93,7 @@ public static class UnusedObjects
         string.IsNullOrEmpty(representation) ? [] :
             Regex.Matches(representation, @"\[([^\[\]]+)\]").Select(match => match.Groups[1].Value.Trim());
 
-    private static IEnumerable<string> Labels(IPhNaturalClass naturalClass)
+    public static IEnumerable<string> Labels(IPhNaturalClass naturalClass)
     {
         foreach (var field in new IMultiAccessorBase[] { naturalClass.Name, naturalClass.Abbreviation })
             foreach (var ws in field.AvailableWritingSystemIds)

@@ -293,6 +293,7 @@ public static class MarkRules
         // A create or a move names its owning list only to say where; the list itself changes nothing a parse reads.
         var containerVerb = operation.EntityId is not null || verb.StartsWith("move", StringComparison.Ordinal) ||
             verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal);
+        var baseline = sides[0].Cache.ServiceLocator.ObjectRepository;
         foreach (var (cache, found) in sides)
         {
             var repository = cache.ServiceLocator.ObjectRepository;
@@ -300,6 +301,11 @@ public static class MarkRules
             {
                 if (!repository.TryGetObject(id, out var obj)) continue;
                 found.Resolved++;
+                if (id == operation.EntityId?.ToGuid() && obj is IPhPhonContext { Owner: IPhPhonData } && !baseline.TryGetObject(id, out _))
+                {
+                    found.Inert.Add("a new context no Baseline object refers to is read by no parse");
+                    continue;
+                }
                 if (id == targetId && containerVerb && IsContainer(obj))
                 {
                     if (obj is IPartOfSpeech { DefaultInflectionClassRA: { } current } && verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal))

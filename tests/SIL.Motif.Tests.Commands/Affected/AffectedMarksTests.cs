@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Affected;
@@ -170,6 +171,219 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ADeletedEnvironmentNothingUsesIsInertAndSendsNoQuery()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IPhEnvironment environment = null!;
+        Edit(before, () =>
+        {
+            environment = before.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            before.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op(UnusedObjectDeleteOperationKinds.DeleteEnvironment, environment.Guid, after: new { })], before, after));
+
+        Assert.Equal(OperationDisposition.Inert, marks.Disposition);
+        Assert.Null(marks.Query);
+    }
+
+    [Fact]
+    public void ADeletedNaturalClassNothingUsesIsInertAndSendsNoQuery()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IPhNaturalClass naturalClass = null!;
+        Edit(before, () =>
+        {
+            naturalClass = before.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            before.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op(UnusedObjectDeleteOperationKinds.DeleteNaturalClass, naturalClass.Guid, after: new { })], before, after));
+
+        Assert.Equal(OperationDisposition.Inert, marks.Disposition);
+        Assert.Null(marks.Query);
+    }
+
+    [Fact]
+    public void AnEnvironmentAnAllomorphStillUsesInTheBaselineStaysFirmBeforeItsDelete()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IPhEnvironment environment = null!;
+        Edit(before, () =>
+        {
+            environment = before.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            before.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+            ((IMoStemAllomorph)before.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA).PhoneEnvRC.Add(environment);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op(UnusedObjectDeleteOperationKinds.DeleteEnvironment, environment.Guid, after: new { })], before, after));
+
+        Assert.Equal(Sorted(("environment", environment.Guid.ToString("D"), false), ("root", pristine.Seed.FirstEntryId.ToString("D"), false)),
+            Flat(marks.Query!.Before));
+    }
+
+    [Fact]
+    public void ANewPooledContextIsInertAndSendsNoQuery()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IPhSimpleContextNC created = null!;
+        Edit(after, () =>
+        {
+            created = after.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+            after.LangProject.PhonologicalDataOA.ContextsOS.Add(created);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/phPhonData/createContexts", after.LangProject.PhonologicalDataOA.Guid, created.Guid)], before, after));
+
+        Assert.Equal(OperationDisposition.Inert, marks.Disposition);
+        Assert.Null(marks.Query);
+    }
+
+    [Fact]
+    public void AnEditedPooledContextMarksTheEnvironmentThatUsesIt()
+    {
+        using var cache = pristine.NewScratch();
+        IPhSimpleContextNC context = null!;
+        IPhEnvironment environment = null!;
+        Edit(cache, () =>
+        {
+            context = cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.ContextsOS.Add(context);
+            environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+            environment.LeftContextRA = context;
+            ((IMoStemAllomorph)cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA).PhoneEnvRC.Add(environment);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/phSimpleContextNC/setPlusConstr", context.Guid, after: new { })], cache, cache));
+
+        Assert.Equal(Sorted(("environment", environment.Guid.ToString("D"), false), ("root", pristine.Seed.FirstEntryId.ToString("D"), false)),
+            Flat(marks.Query!.Before));
+    }
+
+    [Fact]
+    public void AnEditedPooledContextNothingUsesIsInert()
+    {
+        using var cache = pristine.NewScratch();
+        IPhSimpleContextNC context = null!;
+        Edit(cache, () =>
+        {
+            context = cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.ContextsOS.Add(context);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/phSimpleContextNC/setPlusConstr", context.Guid, after: new { })], cache, cache));
+
+        Assert.Equal(OperationDisposition.Inert, marks.Disposition);
+    }
+
+    private IPhNaturalClass VowelClassOnlyAnEnvironmentStringNames(LcmCache cache)
+    {
+        var naturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+        cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+        naturalClass.Abbreviation.SetAnalysisDefaultWritingSystem("V");
+        var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+        cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+        environment.StringRepresentation = TsStringUtils.MakeString("/ _ [V]", cache.DefaultAnalWs);
+        ((IMoStemAllomorph)cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA).PhoneEnvRC.Add(environment);
+        return naturalClass;
+    }
+
+    [Theory]
+    [InlineData("grammar/phNCSegments/addRefSegments")]
+    [InlineData("grammar/phNaturalClass/setAbbreviation")]
+    public void ANaturalClassOnlyAnEnvironmentStringNamesIsMarkedWhenItChanges(string kind)
+    {
+        using var cache = pristine.NewScratch();
+        IPhNaturalClass naturalClass = null!;
+        Edit(cache, () => naturalClass = VowelClassOnlyAnEnvironmentStringNames(cache));
+
+        var marks = Single(AffectedMarks.Compute([Op(kind, naturalClass.Guid, after: new { })], cache, cache));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Contains(marks.Query!.Before, item => item.Kind == "natural-class");
+    }
+
+    [Fact]
+    public void AnAffixProcessInputContextEditMarksTheEntry()
+    {
+        using var cache = pristine.NewScratch();
+        IPhSimpleContextNC input = null!;
+        Edit(cache, () =>
+        {
+            var naturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId);
+            var allomorph = cache.ServiceLocator.GetInstance<IMoAffixProcessFactory>().Create();
+            entry.AlternateFormsOS.Add(allomorph);
+            input = cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+            allomorph.InputOS.Add(input);
+            input.FeatureStructureRA = naturalClass;
+            var copy = cache.ServiceLocator.GetInstance<IMoCopyFromInputFactory>().Create();
+            allomorph.OutputOS.Add(copy);
+            copy.ContentRA = input;
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/phSimpleContextNC/addRefPlusConstr", input.Guid, after: new { })], cache, cache));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Contains(marks.Query!.Before, item => item.Id == pristine.Seed.SecondEntryId.ToString("D"));
+    }
+
+    [Fact]
+    public void APooledContextARuleSequenceMembersMarksTheRule()
+    {
+        using var cache = pristine.NewScratch();
+        IPhSimpleContextNC pooled = null!;
+        IPhRegularRule rule = null!;
+        Edit(cache, () =>
+        {
+            pooled = cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.ContextsOS.Add(pooled);
+            rule = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.PhonRulesOS.Add(rule);
+            var sequence = cache.ServiceLocator.GetInstance<IPhSequenceContextFactory>().Create();
+            var side = cache.ServiceLocator.GetInstance<IPhSegRuleRHSFactory>().Create();
+            rule.RightHandSidesOS.Add(side);
+            side.LeftContextOA = sequence;
+            sequence.MembersRS.Add(pooled);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/phSimpleContextNC/setPlusConstr", pooled.Guid, after: new { })], cache, cache));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Contains(marks.Query!.Before, item => item.Kind == "phon-rule" && item.Id == rule.Guid.ToString("D"));
+    }
+
+    [Fact]
+    public void APooledContextANestedPooledSequenceHoldsMarksTheEnvironment()
+    {
+        using var cache = pristine.NewScratch();
+        IPhSimpleContextNC inner = null!;
+        IPhEnvironment environment = null!;
+        Edit(cache, () =>
+        {
+            inner = cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.ContextsOS.Add(inner);
+            var outer = cache.ServiceLocator.GetInstance<IPhSequenceContextFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.ContextsOS.Add(outer);
+            outer.MembersRS.Add(inner);
+            environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+            environment.LeftContextRA = outer;
+            ((IMoStemAllomorph)cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA).PhoneEnvRC.Add(environment);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/phSimpleContextNC/setPlusConstr", inner.Guid, after: new { })], cache, cache));
+
+        Assert.Contains(marks.Query!.Before, item => item.Kind == "environment" && item.Id == environment.Guid.ToString("D"));
+    }
+
+    [Fact]
     public void AnInflectionClassMarksItsSubclassesAncestorsReferrersAndThePartOfSpeechDefault()
     {
         using var cache = pristine.NewScratch();
@@ -191,6 +405,36 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         // The first entry names the class; the second has none, so the part of speech's default reaches it.
         Assert.Equal(Sorted(("root", pristine.Seed.FirstEntryId.ToString("D"), false), ("root", pristine.Seed.SecondEntryId.ToString("D"), false)),
             Flat(marks.Query!.Before));
+    }
+
+    [Fact]
+    public void ADeletedInflectionClassMarksEveryBaselineReferrerOfItAndItsAncestors()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IMoInflClass parent = null!, child = null!;
+        Edit(before, () =>
+        {
+            var factory = before.ServiceLocator.GetInstance<IMoInflClassFactory>();
+            var pos = before.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            parent = factory.Create();
+            pos.InflectionClassesOC.Add(parent);
+            child = factory.Create();
+            parent.SubclassesOC.Add(child);
+            // A stem MSA, an allomorph and the part of speech default each reach the class.
+            StemMsa(before, pristine.Seed.FirstEntryId).InflectionClassRA = child;
+            var allomorph = before.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+            before.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId).AlternateFormsOS.Add(allomorph);
+            allomorph.InflectionClassesRC.Add(child);
+            pos.DefaultInflectionClassRA = child;
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op(UnusedObjectDeleteOperationKinds.DeleteInflectionClass, child.Guid, after: new { })], before, after));
+
+        var (first, second) = (pristine.Seed.FirstEntryId.ToString("D"), pristine.Seed.SecondEntryId.ToString("D"));
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Equal(Sorted(("root", first, false), ("root", second, false)), Flat(marks.Query!.Before));
+        Assert.Equal(Sorted(("root", first, true), ("root", second, true)), Flat(marks.Query!.After));
     }
 
     [Fact]

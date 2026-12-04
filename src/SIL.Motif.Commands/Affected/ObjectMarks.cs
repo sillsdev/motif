@@ -2,6 +2,7 @@ using System.Text;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands.Affected;
 
@@ -122,6 +123,9 @@ internal static class ObjectMarks
                 return;
             case IPhNaturalClass naturalClass:
                 NaturalClass(cache, naturalClass, found, shallow);
+                return;
+            case IPhPhonContext context:
+                Context(context, found, shallow, seen);
                 return;
             case IPhSegmentRule rule:
                 found.Add(MarkKind.PhonRule, rule.Guid);
@@ -278,16 +282,55 @@ internal static class ObjectMarks
         }
     }
 
+    // An environment nothing refers to is dropped from the compiled grammar.
     private static void Environment(IPhEnvironment environment, Collector found, bool shallow)
     {
+        if (!shallow && !environment.ReferringObjects.Any())
+        {
+            found.Inert.Add("an environment nothing refers to is read by no parse");
+            return;
+        }
         found.Add(MarkKind.Environment, environment.Guid);
         if (shallow) return;
         foreach (var form in environment.ReferringObjects.OfType<IMoForm>())
             if (form.Owner is ILexEntry owner) Entry(owner, found, []);
     }
 
+    // A pooled context has no identity in the compiled grammar; its environments and rules carry it.
+    private static void Context(IPhPhonContext context, Collector found, bool shallow, HashSet<Guid> seen)
+    {
+        if (shallow) return;
+        if (context.Owner is not IPhPhonData)
+        {
+            Climb(context.Cache, context, found, WalkMode.Target, seen);
+            return;
+        }
+        var before = found.Marks.Count + found.Unmarkable.Count;
+        foreach (var referrer in context.ReferringObjects)
+        {
+            if (referrer is IPhEnvironment environment) Environment(environment, found, shallow: false);
+            else if (referrer is IPhPhonContext outer) { if (seen.Add(outer.Guid)) Context(outer, found, shallow: false, seen); }
+            else if (referrer.OwnerOfClass<IPhSegmentRule>() is { } rule) found.Add(MarkKind.PhonRule, rule.Guid);
+            else if (referrer.OwnerOfClass<IPhEnvironment>() is { } owningEnvironment) Environment(owningEnvironment, found, shallow: false);
+            else found.Unmarkable.Add(referrer.ClassName + ": a context referrer that is not followed to a parse");
+        }
+        if (found.Marks.Count + found.Unmarkable.Count == before) found.Inert.Add("a context no environment or rule refers to is read by no parse");
+    }
+
+    private static bool NamedByAnEnvironment(LcmCache cache, IPhNaturalClass naturalClass)
+    {
+        var labels = UnusedObjects.Labels(naturalClass).ToHashSet(StringComparer.Ordinal);
+        return cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Any(environment =>
+            UnusedObjects.BracketedNames(environment.StringRepresentation?.Text).Any(labels.Contains));
+    }
+
     private static void NaturalClass(LcmCache cache, IPhNaturalClass naturalClass, Collector found, bool shallow)
     {
+        if (!shallow && !naturalClass.ReferringObjects.Any() && !NamedByAnEnvironment(cache, naturalClass))
+        {
+            found.Inert.Add("a natural class nothing refers to is read by no parse");
+            return;
+        }
         found.Add(MarkKind.NaturalClass, naturalClass.Guid);
         if (shallow) return;
         foreach (var referrer in naturalClass.ReferringObjects)
