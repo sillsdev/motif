@@ -64,7 +64,7 @@ internal static class TrialScratchRetention
         var jobs = new List<string>();
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT JobId, InputJson FROM Jobs WHERE Kind = $kind;";
+        command.CommandText = "SELECT JobId, InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind = $kind;";
         command.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
         using var reader = command.ExecuteReader();
         while (reader.Read())

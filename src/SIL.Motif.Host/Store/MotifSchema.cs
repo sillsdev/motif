@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 88;
+    public const int CurrentSchema = 89;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -151,7 +151,7 @@ public static class MotifSchema
             "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank", "Assessments", "AssessedWords", "AssessmentWordPayloads", "AssessmentWordSetBindings", "AssessmentInvocations",
             "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
-            "Receipts", "Reports", "Jobs", "Baselines", "RetainedInvocations",
+            "Receipts", "Reports", "Jobs", "JobPayloads", "Baselines", "RetainedInvocations",
             "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "RegressionLimitEdits", "ProposalRegressionWords", "CorpusWordOpinions", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
             "ReadOccurrences", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
@@ -618,6 +618,7 @@ public static class MotifSchema
         "ParsimonyFrozenViews" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
         "ParsimonyReaderLeases" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
         "CurrentParsimonyBundles" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
+        "JobPayloads" => [new("Jobs", "JobId", "JobId", "NO ACTION", "CASCADE", "NONE")],
         "ProposalRevisions" => [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
         "ProposalRationaleRevisions" or "ProposalComments" or "ProposalRegressionWords" =>
             [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
@@ -901,13 +902,15 @@ public static class MotifSchema
             C("Kind", "TEXT"), C("RenderedText", "TEXT")],
         "Jobs" =>
         [C("JobId", "TEXT", false, 1), C("ProjectKey", "TEXT", true), C("Kind", "TEXT", true), C("Status", "TEXT", true),
-            C("Attempt", "INTEGER", true, defaultValue: "1"), C("LineageId", "TEXT", true), C("InputJson", "TEXT", true),
+            C("Attempt", "INTEGER", true, defaultValue: "1"), C("LineageId", "TEXT", true),
             C("ResultJson", "TEXT"), C("ProgressJson", "TEXT"), C("CancellationRequested", "INTEGER", true, defaultValue: "0"),
             C("CreatedUtc", "TEXT", true), C("UpdatedUtc", "TEXT", true), C("Version", "INTEGER", true, defaultValue: "0"),
-            C("DryRunPublished", "INTEGER", true, defaultValue: "0"), C("DryRunJson", "TEXT"),
+            C("DryRunPublished", "INTEGER", true, defaultValue: "0"),
             C("FailureCategory", "TEXT", true, defaultValue: "'none'"), C("NotBeforeUtc", "TEXT"), C("ArchivedUtc", "TEXT"),
             C("OwnerId", "TEXT"), C("ClaimToken", "TEXT"), C("LeaseUntilUtc", "TEXT"), C("HeartbeatUtc", "TEXT"),
             C("QueueOrder", "REAL", true, defaultValue: "CAST((julianday('now') - 2440587.5) * 86400000.0 AS REAL)")],
+        "JobPayloads" =>
+        [C("JobId", "TEXT", false, 1), C("InputJson", "TEXT", true), C("DryRunJson", "TEXT")],
         "Baselines" =>
         [C("ProjectKey", "TEXT", false, 1), C("ProjectIdentity", "TEXT", true),
             C("SemanticSnapshotDigest", "TEXT", true), C("ProjectionVersion", "TEXT", true),
@@ -1518,7 +1521,6 @@ public static class MotifSchema
             Status TEXT NOT NULL,
             Attempt INTEGER NOT NULL DEFAULT 1 CHECK (Attempt > 0),
             LineageId TEXT NOT NULL,
-            InputJson TEXT NOT NULL,
             ResultJson TEXT NULL,
             ProgressJson TEXT NULL,
             CancellationRequested INTEGER NOT NULL DEFAULT 0 CHECK (CancellationRequested IN (0, 1)),
@@ -1526,7 +1528,6 @@ public static class MotifSchema
             UpdatedUtc TEXT NOT NULL,
             Version INTEGER NOT NULL DEFAULT 0 CHECK (Version >= 0),
             DryRunPublished INTEGER NOT NULL DEFAULT 0 CHECK (DryRunPublished IN (0, 1)),
-            DryRunJson TEXT NULL,
             FailureCategory TEXT NOT NULL DEFAULT 'none',
             NotBeforeUtc TEXT NULL,
             ArchivedUtc TEXT NULL,
@@ -1540,6 +1541,14 @@ public static class MotifSchema
         CREATE INDEX IX_Jobs_Status_Updated ON Jobs(Status, UpdatedUtc);
         CREATE INDEX IX_Jobs_Lease ON Jobs(Status, LeaseUntilUtc);
         CREATE INDEX IX_Jobs_QueueOrder ON Jobs(QueueOrder);
+
+        -- A job's input and published Dry Run, which for a large Proposal run to hundreds of megabytes a row,
+        -- live beside the job so that reading, listing or scanning Jobs never reads them. Read one by JobId.
+        CREATE TABLE JobPayloads (
+            JobId TEXT PRIMARY KEY REFERENCES Jobs(JobId) ON DELETE CASCADE,
+            InputJson TEXT NOT NULL,
+            DryRunJson TEXT NULL
+        );
 
         """;
 

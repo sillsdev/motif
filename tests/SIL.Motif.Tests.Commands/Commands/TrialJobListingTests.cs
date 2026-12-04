@@ -33,7 +33,7 @@ public sealed class TrialJobListingTests : IDisposable
 
         // Every mention of the input sits inside a json_ function.
         foreach (Match mention in Regex.Matches(select, "InputJson"))
-            Assert.Matches(@"json_(valid|type|extract)\($", select[..mention.Index].TrimEnd());
+            Assert.Matches(@"json_(valid|type|extract)\(p\.$", select[..mention.Index].TrimEnd());
         Assert.DoesNotContain("ProgressJson", select);
         // The Dry Run and result may only be tested for presence.
         foreach (var column in new[] { "DryRunJson", "ResultJson" })
@@ -156,7 +156,7 @@ public sealed class TrialJobListingTests : IDisposable
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE Jobs SET InputJson = json_set(InputJson, '$.padding', $pad), " +
+        command.CommandText = "UPDATE JobPayloads SET InputJson = json_set(InputJson, '$.padding', $pad), " +
             "DryRunJson = json_set(DryRunJson, '$.padding', $pad);";
         command.Parameters.AddWithValue("$pad", new string('x', bytes));
         command.ExecuteNonQuery();

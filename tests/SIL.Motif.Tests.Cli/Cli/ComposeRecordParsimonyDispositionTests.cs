@@ -799,7 +799,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         {
             using var connection = database.OpenConnection();
             using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE Jobs SET DryRunJson = $json WHERE JobId = $job;";
+            command.CommandText = "UPDATE JobPayloads SET DryRunJson = $json WHERE JobId = $job;";
             command.Parameters.AddWithValue("$json", published.ToJsonString());
             command.Parameters.AddWithValue("$job", job.JobId);
             Assert.Equal(1, command.ExecuteNonQuery());

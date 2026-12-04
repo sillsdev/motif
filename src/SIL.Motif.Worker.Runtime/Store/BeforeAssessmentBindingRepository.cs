@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Jobs;
 
 namespace SIL.Motif.Worker.Store;
 
@@ -48,7 +49,7 @@ public sealed class BeforeAssessmentBindingRepository(MotifDatabase database)
         command.Transaction = transaction;
         command.CommandText = "DELETE FROM BeforeAssessmentBinding WHERE Id NOT IN " +
             "(SELECT Id FROM BeforeAssessmentBinding ORDER BY Id DESC LIMIT 10) AND NOT EXISTS " +
-            "(SELECT 1 FROM Jobs j, json_each(CASE WHEN json_valid(j.InputJson) THEN j.InputJson ELSE '{}' END, " +
+            "(SELECT 1 FROM Jobs j, json_each(CASE WHEN json_valid(" + JobRepository.InputJsonOf("j.JobId") + ") THEN " + JobRepository.InputJsonOf("j.JobId") + " ELSE '{}' END, " +
             "'$.baselineAssessmentIds') x " +
             "JOIN Assessments held ON held.AssessmentId = x.value " +
             "JOIN Assessments bound ON bound.AssessmentId = BeforeAssessmentBinding.AssessmentId " +

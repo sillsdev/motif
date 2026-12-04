@@ -860,8 +860,9 @@ public sealed class UserDataSweepTests : IDisposable
     private static void Reference(SqliteConnection connection, string token)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, InputJson, CreatedUtc, UpdatedUtc) " +
-            "VALUES ($id, 'k', 'trial', 'succeeded', $id, $input, 'now', 'now');";
+        command.CommandText = "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc) " +
+            "VALUES ($id, 'k', 'trial', 'succeeded', $id, 'now', 'now'); " +
+            "INSERT INTO JobPayloads (JobId, InputJson) VALUES ($id, $input);";
         command.Parameters.AddWithValue("$id", "job-" + token[..8] + Guid.NewGuid().ToString("N")[..6]);
         command.Parameters.AddWithValue("$input", "{\"path\":\"/data/x/" + token + "/stats.sqlite\"}");
         command.ExecuteNonQuery();

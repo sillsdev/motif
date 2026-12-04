@@ -118,13 +118,13 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
             Assert.NotNull(donor);
             using var connection = database.OpenConnection();
             using var read = connection.CreateCommand();
-            read.CommandText = "SELECT InputJson FROM Jobs WHERE JobId IN ('job/donor','job/acceptance') ORDER BY JobId='job/donor' DESC;";
+            read.CommandText = "SELECT InputJson FROM JobPayloads WHERE JobId IN ('job/donor','job/acceptance') ORDER BY JobId='job/donor' DESC;";
             var inputs = new List<string>();
             using (var reader = read.ExecuteReader()) while (reader.Read()) inputs.Add(reader.GetString(0));
             var merged = JsonNode.Parse(inputs[1])!.AsObject();
             merged["siblings"] = JsonNode.Parse(inputs[0])!["siblings"]!.DeepClone();
             using var write = connection.CreateCommand();
-            write.CommandText = "UPDATE Jobs SET InputJson=$json WHERE JobId='job/acceptance';";
+            write.CommandText = "UPDATE JobPayloads SET InputJson=$json WHERE JobId='job/acceptance';";
             write.Parameters.AddWithValue("$json", merged.ToJsonString());
             write.ExecuteNonQuery();
             ProposalCompareExports.RecordCurrentBaseline(database, project);

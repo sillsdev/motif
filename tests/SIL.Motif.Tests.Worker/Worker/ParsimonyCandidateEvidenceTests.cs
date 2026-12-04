@@ -701,7 +701,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         Assert.Equal(2, dryRuns);
         using var connection = _database.OpenConnection();
         using var count = connection.CreateCommand();
-        count.CommandText = "SELECT COUNT(*) FROM Jobs WHERE Kind = $kind AND json_extract(InputJson, '$.note') = $note;";
+        count.CommandText = "SELECT COUNT(*) FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind = $kind AND json_extract(InputJson, '$.note') = $note;";
         count.Parameters.AddWithValue("$kind", ParsimonyJobHandler.JobKind);
         count.Parameters.AddWithValue("$note", ParsimonyAutoRun.BaselineBundleNote(_token));
         Assert.Equal(1L, count.ExecuteScalar());

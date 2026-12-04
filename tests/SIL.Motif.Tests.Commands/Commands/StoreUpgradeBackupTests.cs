@@ -59,8 +59,8 @@ public sealed class StoreUpgradeBackupTests : IDisposable
     [Fact]
     public void TheNoticeNamesTheSchemasTheBackupAndWhatWasDropped()
     {
-        Execute(Store, "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, InputJson, CreatedUtc, UpdatedUtc) " +
-            "VALUES ('j', 'p', 'k', 's', 'l', '{}', 't', 't');");
+        Execute(Store, "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc) " +
+            "VALUES ('j', 'p', 'k', 's', 'l', 't', 't'); INSERT INTO JobPayloads (JobId, InputJson) VALUES ('j', '{}');");
         using var upgrades = StoreUpgradeNotices.Begin();
 
         Assert.True(Open().Succeeded);

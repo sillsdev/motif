@@ -97,9 +97,9 @@ internal static class ClosedProposalEvidence
         {
             jobs.Transaction = transaction;
             jobs.CommandText = $"""
-                SELECT JobId, Status IN {ActiveJobs}, CASE WHEN Kind = 'trial' AND json_valid(InputJson) AND
-                    json_valid(json_extract(InputJson, '$.proposalJson'))
-                    THEN json_extract(json_extract(InputJson, '$.proposalJson'), '$.proposalId') END
+                SELECT JobId, Status IN {ActiveJobs}, CASE WHEN Kind = 'trial' AND json_valid({JobRepository.InputOfJobsRow}) AND
+                    json_valid(json_extract({JobRepository.InputOfJobsRow}, '$.proposalJson'))
+                    THEN json_extract(json_extract({JobRepository.InputOfJobsRow}, '$.proposalJson'), '$.proposalId') END
                 FROM Jobs WHERE Kind = 'trial' OR Status IN {ActiveJobs};
                 """;
             using var reader = jobs.ExecuteReader();

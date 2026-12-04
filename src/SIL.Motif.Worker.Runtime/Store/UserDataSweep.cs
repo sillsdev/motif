@@ -118,7 +118,7 @@ public sealed class UserDataSweep
         ("Baselines", "RootDirectory"), ("Baselines", "FwDataPath"), ("Baselines", "BundleDigest"),
         ("ParsimonyBundles", "BaselineRootDirectory"), ("ParsimonyBundles", "EvidenceDirectory"),
         ("ParsimonyBundles", "BaselineDigest"), ("ParsimonyBuildClaims", "BaselineRootDirectory"),
-        ("Jobs", "InputJson"), ("Jobs", "ResultJson"), ("Reports", "ReportJson"), ("Reports", "EvidenceJson"),
+        ("JobPayloads", "InputJson"), ("Jobs", "ResultJson"), ("Reports", "ReportJson"), ("Reports", "EvidenceJson"),
         ("Proposals", "DraftJson"), ("Proposals", "AnchorJson"), ("ProposalRevisions", "ProposalJson"),
         ("Receipts", "ReceiptJson"),
     ];

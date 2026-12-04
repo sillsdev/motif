@@ -87,7 +87,7 @@ public sealed class JobRepository
             {
                 find.Transaction = transaction;
                 find.CommandText = "SELECT 1 FROM Jobs WHERE ProjectKey = $project AND Kind = $kind AND " +
-                    "json_extract(InputJson, '$.note') = $note AND Status NOT IN ('failed', 'cancelled', 'interrupted') " +
+                    "json_extract(" + InputJsonOf("Jobs.JobId") + ", '$.note') = $note AND Status NOT IN ('failed', 'cancelled', 'interrupted') " +
                     "LIMIT 1;";
                 find.Parameters.AddWithValue("$project", record.ProjectKey);
                 find.Parameters.AddWithValue("$kind", record.Kind);
@@ -348,7 +348,7 @@ public sealed class JobRepository
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT JobId, ProjectKey, Kind, Status, CreatedUtc, UpdatedUtc, DryRunPublished, " +
-            "ResultJson IS NOT NULL, DryRunJson IS NOT NULL FROM Jobs WHERE ProjectKey = $project AND Kind = $kind " +
+            "ResultJson IS NOT NULL, DryRunPublished FROM Jobs WHERE ProjectKey = $project AND Kind = $kind " +
             "ORDER BY CreatedUtc;";
         command.Parameters.AddWithValue("$project", projectKey);
         command.Parameters.AddWithValue("$kind", kind);
@@ -378,15 +378,15 @@ public sealed class JobRepository
         return listings;
     }
 
-    /// <summary>The select of <see cref="ListTrialListings"/>; it names no payload column outside a JSON function.</summary>
+    /// <summary>The select of <see cref="ListTrialListings"/>; it names the input only inside a JSON function.</summary>
     internal const string TrialListingSql =
         "SELECT JobId, ProjectKey, Kind, Status, CreatedUtc, UpdatedUtc, DryRunPublished, " +
-        "ResultJson IS NOT NULL, DryRunJson IS NOT NULL, " +
-        "CASE WHEN json_valid(InputJson) AND json_type(InputJson, '$.proposalJson') = 'text' " +
-        "AND json_valid(json_extract(InputJson, '$.proposalJson')) " +
-        "THEN json_extract(json_extract(InputJson, '$.proposalJson'), '$.proposalId') END, " +
-        "CASE WHEN json_valid(InputJson) THEN json_extract(InputJson, '$.sample') END " +
-        "FROM Jobs WHERE ProjectKey = $project AND Kind = $kind ORDER BY CreatedUtc;";
+        "ResultJson IS NOT NULL, DryRunPublished, " +
+        "CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.proposalJson') = 'text' " +
+        "AND json_valid(json_extract(p.InputJson, '$.proposalJson')) " +
+        "THEN json_extract(json_extract(p.InputJson, '$.proposalJson'), '$.proposalId') END, " +
+        "CASE WHEN json_valid(p.InputJson) THEN json_extract(p.InputJson, '$.sample') END " +
+        "FROM Jobs JOIN JobPayloads p USING (JobId) WHERE ProjectKey = $project AND Kind = $kind ORDER BY CreatedUtc;";
 
     private static JobHeader ReadHeader(SqliteDataReader reader) => new(reader.GetString(0), reader.GetString(1),
         reader.GetString(2), JobStatusJson.Parse(reader.GetString(3)), reader.GetString(4), reader.GetString(5),
@@ -1037,11 +1037,12 @@ public sealed class JobRepository
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO Jobs
-                (JobId, ProjectKey, Kind, Status, Attempt, LineageId, InputJson, ResultJson, ProgressJson, DryRunJson,
+                (JobId, ProjectKey, Kind, Status, Attempt, LineageId, ResultJson, ProgressJson,
                  CancellationRequested, CreatedUtc, UpdatedUtc, Version, DryRunPublished, FailureCategory,
                  NotBeforeUtc, ArchivedUtc)
-            VALUES ($id, $project, $kind, $status, $attempt, $lineage, $input, $result, $progress,
-                    $dryrun, $cancel, $created, $updated, $version, $published, $failure, $notBefore, $archived);
+            VALUES ($id, $project, $kind, $status, $attempt, $lineage, $result, $progress,
+                    $cancel, $created, $updated, $version, $published, $failure, $notBefore, $archived);
+            INSERT INTO JobPayloads (JobId, InputJson, DryRunJson) VALUES ($id, $input, $dryrun);
             """;
         AddParameters(command, record);
         command.ExecuteNonQuery();
@@ -1063,9 +1064,28 @@ public sealed class JobRepository
         ExecuteConcurrencyUpdate(connection, transaction, record,
             "ProgressJson = $progress, UpdatedUtc = $updated, Version = $version");
 
-    private static void UpdateDryRunRow(SqliteConnection connection, SqliteTransaction transaction, JobRecord record) =>
+    private static void UpdateDryRunRow(SqliteConnection connection, SqliteTransaction transaction, JobRecord record)
+    {
         ExecuteConcurrencyUpdate(connection, transaction, record,
-            "DryRunJson = $dryrun, DryRunPublished = $published, UpdatedUtc = $updated, Version = $version");
+            "DryRunPublished = $published, UpdatedUtc = $updated, Version = $version");
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE JobPayloads SET DryRunJson = $dryrun WHERE JobId = $id;";
+        command.Parameters.AddWithValue("$id", record.JobId);
+        command.Parameters.AddWithValue("$dryrun", (object?)record.DryRunJson ?? DBNull.Value);
+        if (command.ExecuteNonQuery() != 1) throw new InvalidDataException("The job's payload row is missing.");
+    }
+
+    /// <summary>
+    /// The SQL expression for one job's input document, read from its payload row. Use it only where a statement
+    /// must look inside the input; a statement that reads whole jobs joins <c>JobPayloads</c> instead.
+    /// </summary>
+    /// <param name="jobIdExpression">The job's id as the statement names it, such as <c>Jobs.JobId</c> or <c>j.JobId</c>.</param>
+    internal static string InputJsonOf(string jobIdExpression) =>
+        "(SELECT JobPayloads.InputJson FROM JobPayloads WHERE JobPayloads.JobId = " + jobIdExpression + ")";
+
+    /// <summary><see cref="InputJsonOf"/> for a statement whose job table is named <c>Jobs</c>.</summary>
+    internal const string InputOfJobsRow = "(SELECT JobPayloads.InputJson FROM JobPayloads WHERE JobPayloads.JobId = Jobs.JobId)";
 
     private static void ExecuteConcurrencyUpdate(SqliteConnection connection, SqliteTransaction transaction,
         JobRecord record, string assignments)
@@ -1081,10 +1101,10 @@ public sealed class JobRepository
 
     internal static readonly string SelectSql = "SELECT JobId, ProjectKey, Kind, Status, Attempt, LineageId, InputJson, ResultJson, ProgressJson, DryRunJson, " +
         "CancellationRequested, CreatedUtc, UpdatedUtc, Version, DryRunPublished, FailureCategory, NotBeforeUtc, ArchivedUtc, " +
-        "OwnerId, ClaimToken, LeaseUntilUtc, HeartbeatUtc FROM Jobs";
+        "OwnerId, ClaimToken, LeaseUntilUtc, HeartbeatUtc FROM Jobs JOIN JobPayloads USING (JobId)";
 
     // One column appended to SelectSql; QueueOrderOrdinal below is where Read()'s own columns end.
-    private static readonly string SelectSqlWithQueueOrder = SelectSql.Replace(" FROM Jobs", ", QueueOrder FROM Jobs");
+    private static readonly string SelectSqlWithQueueOrder = SelectSql.Replace(" FROM Jobs ", ", QueueOrder FROM Jobs ");
     private const int QueueOrderOrdinal = 22;
 
     private static JobRecord ReadRequired(SqliteConnection connection, SqliteTransaction transaction, string jobId)

@@ -117,7 +117,7 @@ public static class ReviewInputArtifacts
         }
         using (var jobs = connection.CreateCommand())
         {
-            jobs.CommandText = "SELECT JobId, Status, InputJson FROM Jobs WHERE Kind = $kind;";
+            jobs.CommandText = "SELECT JobId, Status, InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind = $kind;";
             jobs.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
             using var reader = jobs.ExecuteReader();
             while (reader.Read())
