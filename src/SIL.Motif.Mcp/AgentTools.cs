@@ -1578,7 +1578,9 @@ internal static class AgentTools
                 if (args.Has("as_of") || args.Has("format"))
                     throw new ToolArgumentException("tool.invalid-argument",
                         "as_of and format read one section; give its id, or leave them out to list the sections.");
-                return CatalogTools.Invoke(list, context, args, cancellation);
+                var withoutId = args.Copy();
+                withoutId.Remove("id");
+                return CatalogTools.Invoke(list, context, new ToolArgs(withoutId, withoutId.Select(pair => pair.Key)), cancellation);
             },
         };
     }
