@@ -343,36 +343,63 @@ function Get-MotifOwningProject {
     }
 }
 
+if (-not ('MotifRootScan' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Concurrent;
+using System.Threading.Tasks;
+public static class MotifRootScan
+{
+    // True when the bytes hold the UTF-16 root, or the UTF-8 root inside a NUL-terminated string that does not end in ".pdb".
+    public static bool Holds(byte[] data, byte[] utf16, byte[] utf8)
+    {
+        var span = new ReadOnlySpan<byte>(data);
+        if (span.IndexOf(utf16) >= 0) return true;
+        int from = 0;
+        while (from <= data.Length - utf8.Length)
+        {
+            int at = span.Slice(from).IndexOf(utf8);
+            if (at < 0) return false;
+            int start = from + at;
+            int end = start + utf8.Length;
+            while (end < data.Length && data[end] != 0) end++;
+            if (end < data.Length)
+            {
+                bool pdb = end - start >= 4 && data[end - 4] == (byte)'.' && data[end - 3] == (byte)'p' && data[end - 2] == (byte)'d' && data[end - 1] == (byte)'b';
+                if (!pdb) return true;
+            }
+            from = start + 1;
+        }
+        return false;
+    }
+
+    public static string[] Scan(string[] files, byte[] utf16, byte[] utf8)
+    {
+        var found = new ConcurrentBag<string>();
+        Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, file =>
+        {
+            if (Holds(File.ReadAllBytes(file), utf16, utf8)) found.Add(file);
+        });
+        return found.ToArray();
+    }
+}
+'@
+}
+
 <#
   .SYNOPSIS
   The csproj paths of the projects whose seeded assemblies still hold the old worktree root, as a path constant the compiler
   baked in (a [CallerFilePath] default is such a constant). Those assemblies would act on the saving worktree's files.
   The debug directory's pdb path always holds the root and is not counted.
 #>
-function Test-MotifGrepPerl {
-    $saved = $env:LC_ALL
-    $env:LC_ALL = 'C'
-    try { 'x' | & grep -aqP -e '\x78' 2>$null; return ($LASTEXITCODE -eq 0) }
-    catch { return $false }
-    finally { $env:LC_ALL = $saved }
-}
-
 function Find-MotifProjectsHoldingRoot {
     param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $OldRoot, [Parameter(Mandatory)][string[]] $ObjDirectory)
-    $hex = { param([byte[]] $Bytes) -join ($Bytes | ForEach-Object { '\x{0:x2}' -f $_ }) }
-    $utf16 = & $hex ([Text.Encoding]::Unicode.GetBytes($OldRoot))
-    $utf8 = & $hex ([Text.Encoding]::UTF8.GetBytes($OldRoot))
-    $pattern = "(?:$utf16)|(?:$utf8(?:(?!\.pdb\x00)[^\x00])*\x00)"
     $folders = @($ObjDirectory | ForEach-Object { Join-Path $RepoRoot $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
     if ($folders.Count -eq 0) { return @() }
-    $saved = $env:LC_ALL
-    $env:LC_ALL = 'C'
-    try {
-        $files = @(& grep -rlaP --include='*.dll' -e $pattern -- @folders 2>$null)
-        # 0 is a match and 1 is none; anything else (no -P, a PCRE limit) means the scan proved nothing.
-        if ($LASTEXITCODE -gt 1) { throw "the scan for the old root failed (grep exit $LASTEXITCODE)" }
-    }
-    finally { $env:LC_ALL = $saved }
+    $dlls = [string[]] @($folders | ForEach-Object { [IO.Directory]::EnumerateFiles($_, '*.dll', [IO.SearchOption]::AllDirectories) })
+    $files = @([MotifRootScan]::Scan($dlls, [Text.Encoding]::Unicode.GetBytes($OldRoot), [Text.Encoding]::UTF8.GetBytes($OldRoot)))
     $index = Get-MotifProjectIndex -RepoRoot $RepoRoot
     $projects = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     foreach ($file in $files) {
@@ -418,7 +445,6 @@ function Restore-MotifBuildSeed {
         $seed = Find-MotifBuildSeed -RepoRoot $RepoRoot -SeedRoot $seedRoot -Key (Get-MotifBuildSeedKey -RepoRoot $RepoRoot)
         if ($null -eq $seed) { return 'build seed: cold (no seed for this commit or its last 50 ancestors)' }
 
-        if (-not (Test-MotifGrepPerl)) { return 'build seed: cold (grep -P is not available to scan the seed for the old root)' }
         $changed = @()
         if (-not $seed.Exact) {
             $changed = @(& git -C $RepoRoot diff --name-only --no-renames $seed.Sha HEAD)
