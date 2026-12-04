@@ -225,7 +225,8 @@ public static class PendingChangesWorkflow
         {
             DryRunSource.Fresh => RunFreshDryRun(target.ProjectPath, version, proposalId, cancellationToken,
                 dryRunTimeout, runnerLauncher, target.NoBackground),
-            DryRunSource.Trial => BindTrialDryRun(target.ProjectPath, version, proposalId, runnerLauncher?.Options.ParserPath),
+            DryRunSource.Trial => BindTrialDryRun(target.ProjectPath, version, proposalId, runnerLauncher?.Options.ParserPath,
+                dryRunTimeout, cancellationToken),
             _ => null,
         };
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
@@ -316,7 +317,14 @@ public static class PendingChangesWorkflow
         return dryRun.Succeeded ? null : dryRun.Refusal!;
     }
 
-    private static Refusal? BindTrialDryRun(string projectPath, string version, string proposalId, string? parserPath) =>
+    // The Trial's runner may still hold the store's write lock, so the anchor write waits it out like a Dry Run's.
+    private static Refusal? BindTrialDryRun(string projectPath, string version, string proposalId, string? parserPath,
+        TimeSpan? patience, CancellationToken cancellationToken) =>
+        JobWait.RunStoreWithinAsync(() => BindTrialDryRunOnce(projectPath, version, proposalId, parserPath), proposalId,
+            patience ?? JobCommands.DefaultWaitTimeout, cancellationToken).GetAwaiter().GetResult().Refusal;
+
+    private static CommandOutcome<string> BindTrialDryRunOnce(string projectPath, string version, string proposalId,
+        string? parserPath) =>
         ProjectStoreCommand.Run(projectPath, version, (database, project) =>
         {
             var canonical = CanonicalId.Parse(proposalId);
@@ -334,7 +342,7 @@ public static class PendingChangesWorkflow
                 return CommandOutcome<string>.Refused(TrialStale());
             new ProposalRepository(database).SetAnchor(canonical, JsonSerializer.Serialize(dryRun.Anchor));
             return CommandOutcome<string>.Success("bound");
-        }).Refusal;
+        });
 
     // An exemption that cannot be read leaves the Trial's own refusal standing.
     private static bool TrialExempt(Func<bool> exempt)

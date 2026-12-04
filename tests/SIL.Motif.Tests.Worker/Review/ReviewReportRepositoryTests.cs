@@ -139,6 +139,33 @@ public sealed class ReviewReportRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task APublicationRefusedAsBusyRollsBackSoItsRetryMakesOneReport()
+    {
+        await Assert.ThrowsAsync<SqliteException>(() => _repository.PublishAsync(Publication("busy"), BusyAfterOneCase(), CancellationToken.None));
+        Assert.Equal(0L, ReportCount());
+
+        var retried = await _repository.PublishAsync(Publication("busy"), Cases(Case("a")), CancellationToken.None);
+
+        Assert.Equal(1L, ReportCount());
+        Assert.NotNull(_repository.ReadManifest(retried));
+    }
+
+    private long ReportCount()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM ReviewReports;";
+        return (long)command.ExecuteScalar()!;
+    }
+
+    private static async IAsyncEnumerable<ReviewCaseDelta> BusyAfterOneCase()
+    {
+        yield return Case("a");
+        await Task.Yield();
+        throw new SqliteException("database is locked", 5);
+    }
+
+    [Fact]
     public async Task SameManifestReusesId()
     {
         var first = await _repository.PublishAsync(Publication("same"), Cases(Case("a")), CancellationToken.None);
