@@ -56,8 +56,7 @@ public sealed class BaselineCapturePublisher
         TextWordsProjection textWordsProjection,
         CancellationToken cancellationToken,
         ProjectSummarySnapshot? projectSummary = null,
-        string? progressSourceIdentity = null,
-        IReadOnlyList<RegressionObjectsPublish.Row>? regressionObjects = null)
+        string? progressSourceIdentity = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(declaredToken);
@@ -74,7 +73,7 @@ public sealed class BaselineCapturePublisher
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
         var recorded = baselines.Record(
             workspaceKey, outcome.Publication, _now(), sourceLastWriteUtc, textWordsProjection, projectSummary,
-            progressSourceIdentity, regressionObjects);
+            progressSourceIdentity);
 
         return new BaselineCapturePublication(recorded.Token, recorded.FwDataPath, !outcome.Created);
     }

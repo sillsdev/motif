@@ -54,4 +54,3 @@ motif query --corpus words.tsv forms where 'form ~ ".*ing$"' --group-by parse.st
 
 - [Query forms of a word list](cmd:query%20corpus%20forms) lists every option.
 - [Query blocks in the Grammar Guide](guide:guide-query-blocks) puts a query in a Guide section.
-- [Check a Proposal against corpus siblings](guide:trial-siblings) uses the same words in a Trial.

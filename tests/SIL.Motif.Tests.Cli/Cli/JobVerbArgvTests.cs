@@ -223,7 +223,8 @@ public sealed class JobVerbArgvTests : IDisposable
         var result = Run($"trial --project \"{Project}\" {proposalId}");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.StartsWith("warning: the Trial has no Baseline Assessment", result.Error, StringComparison.Ordinal);
+        Assert.Contains("warning: the Trial has no Baseline Assessment", result.Error, StringComparison.Ordinal);
+        Assert.Contains("affected: the whole corpus", result.Error, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(result.Output));
 
         var jobId = result.Output.Trim();
@@ -234,40 +235,17 @@ public sealed class JobVerbArgvTests : IDisposable
     }
 
     [Fact]
-    public void TrialAllWordsFlagRequestsTheWholeCorpus()
+    public void TrialScopeAllRequestsTheWholeCorpusAndSaysWhy()
     {
         var proposalId = FinalizeOneOperationProposal();
         var defaultRun = Run($"trial --project \"{Project}\" {proposalId}");
-        var allRun = Run($"trial --project \"{Project}\" {proposalId} --all-words");
+        var allRun = Run($"trial --project \"{Project}\" {proposalId} --scope all");
+        var badRun = Run($"trial --project \"{Project}\" {proposalId} --scope some");
 
         Assert.True(defaultRun.ExitCode == 0, $"Expected exit code 0; got {defaultRun.ExitCode}.{Environment.NewLine}{defaultRun.Error}");
         Assert.True(allRun.ExitCode == 0, $"Expected exit code 0; got {allRun.ExitCode}.{Environment.NewLine}{allRun.Error}");
-        using var database = ProjectMotifDatabase.Open(Project);
-        var jobs = new JobRepository(database);
-        using var defaultInput = JsonDocument.Parse(jobs.Get(defaultRun.Output.Trim())!.InputJson);
-        using var allInput = JsonDocument.Parse(jobs.Get(allRun.Output.Trim())!.InputJson);
-        Assert.Equal(JsonValueKind.Null, defaultInput.RootElement.GetProperty("words").ValueKind);
-        Assert.False(defaultInput.RootElement.GetProperty("allWords").GetBoolean());
-        Assert.True(allInput.RootElement.GetProperty("allWords").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, allInput.RootElement.GetProperty("words").ValueKind);
-    }
-
-    [Fact]
-    public void TrialWordsFileRetainsTheExactBoundedSelection()
-    {
-        var proposalId = FinalizeOneOperationProposal();
-        var wordsPath = Path.Combine(_root, "verification-words.txt");
-        File.WriteAllLines(wordsPath, ["motifa", "sipu"]);
-
-        var result = Run($"trial --project \"{Project}\" {proposalId} --words \"{wordsPath}\"");
-
-        Assert.Equal(0, result.ExitCode);
-        using var database = ProjectMotifDatabase.Open(Project);
-        var inputJson = new JobRepository(database).Get(result.Output.Trim())!.InputJson;
-        using var input = JsonDocument.Parse(inputJson);
-        Assert.Equal(new[] { "motifa", "sipu" },
-            input.RootElement.GetProperty("words").EnumerateArray().Select(item => item.GetString()));
-        Assert.False(input.RootElement.GetProperty("allWords").GetBoolean());
+        Assert.NotEqual(0, badRun.ExitCode);
+        Assert.Contains("--scope takes 'affected'", badRun.Error, StringComparison.Ordinal);
     }
 
     [Fact]

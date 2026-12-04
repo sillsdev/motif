@@ -43,11 +43,9 @@ public sealed class UnreadableProposalRefusalCliTests : IDisposable
     [Fact]
     public void TrialOfAnUnreadableDraftIsRefusedInJson()
     {
-        var words = Path.Combine(_workerRoot, "words.txt");
         Directory.CreateDirectory(_workerRoot);
-        File.WriteAllText(words, "cat\n");
 
-        var result = Run("trial", "--project", _project.ProjectPath, _project.ProposalId, "--words", words, "--json");
+        var result = Run("trial", "--project", _project.ProjectPath, _project.ProposalId, "--json");
 
         AssertRefusal(result);
     }

@@ -338,7 +338,7 @@ public sealed class PendingChangesTests
     }
 
     [Fact]
-    public void DefaultTrialQueuesOnlyTheTouchedWord()
+    public void DefaultTrialQueuesTheTouchedWordAndTheCanaryFromOutsideIt()
     {
         var loader = new FwDataProjectLoader();
         Guid changedId = Guid.Empty;
@@ -365,7 +365,8 @@ public sealed class PendingChangesTests
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(_path);
         var input = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value!.JobId)!.InputJson);
-        Assert.Equal(["trial-changed"], input.Words);
+        // The Affected Set is the touched word; the canary is the one word outside it.
+        Assert.Equal(["trial-changed", "trial-untouched"], input.Words!.Order(StringComparer.Ordinal));
     }
 
     [Fact]

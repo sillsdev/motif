@@ -282,8 +282,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
             CanonicalId.FromGuid(senseId).Value, "en", "a later gloss")).Succeeded);
         var laterId = later.Value!.ProposalId;
-        var wordsPath = Path.Combine(root, "words.txt");
-        File.WriteAllText(wordsPath, "review-word" + Environment.NewLine);
 
         async Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments)
         {
@@ -311,7 +309,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             Assert.True(projection.GetProperty("operations").GetArrayLength() > 0);
             Assert.True(projection.GetProperty("effects").GetArrayLength() > 0);
         }
-        var trial = await Cli("trial", "--project", path, laterId, "--words", wordsPath, "--wait", "--json");
+        var trial = await Cli("trial", "--project", path, laterId, "--wait", "--json");
         Assert.True(trial.ExitCode == 0, trial.Error + trial.Output);
         // A waited Trial prints its review summary with the gate, not the job's status.
         using (var summary = System.Text.Json.JsonDocument.Parse(trial.Output))
@@ -335,7 +333,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 
         // `trial` measures the Baseline before it queues, so it recaptures a saved project by itself.
         new FieldWorksSimulator(path).AddWordform("another-outside-word");
-        var recaptured = await Cli("trial", "--project", path, laterId, "--words", wordsPath, "--wait", "--json");
+        var recaptured = await Cli("trial", "--project", path, laterId, "--wait", "--json");
         Assert.True(recaptured.ExitCode == 0, recaptured.Error + recaptured.Output);
     }
 
@@ -360,11 +358,9 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(later.Succeeded, later.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
             CanonicalId.FromGuid(senseId).Value, "en", "a later gloss")).Succeeded);
-        var wordsPath = Path.Combine(root, "words.txt");
-        File.WriteAllText(wordsPath, "lost-word" + Environment.NewLine);
 
-        var start = CliProcess.Start(runner.Options, ["trial", "--project", path, later.Value!.ProposalId, "--words", wordsPath,
-            "--review-set", "none", "--wait", "--json"]);
+        var start = CliProcess.Start(runner.Options, ["trial", "--project", path, later.Value!.ProposalId,
+            "--wait", "--json"]);
         var trial = await CliProcess.RunAsync(start);
 
         Assert.True(trial.ExitCode == SIL.Motif.Contract.Responses.FailureEnvelope.TrialLossExitCode, trial.Error + trial.Output);

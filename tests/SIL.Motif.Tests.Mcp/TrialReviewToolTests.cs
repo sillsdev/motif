@@ -23,7 +23,7 @@ public sealed class TrialReviewToolTests
     {
         var tool = AgentTools.All.Single(item => item.Name == "motif_trial");
         var args = new ToolArgs(new JsonObject { ["proposal"] = "proposal/one", ["job"] = "job/one",
-            ["words"] = new JsonArray("word") }, tool.ArgumentNames);
+            ["scope"] = "all" }, tool.ArgumentNames);
         var outcome = await tool.Run(null!, args, CancellationToken.None);
         Assert.Equal("tool.invalid-argument", outcome.Refusal!.Code);
     }

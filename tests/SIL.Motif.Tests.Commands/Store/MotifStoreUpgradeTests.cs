@@ -399,39 +399,15 @@ public sealed class MotifStoreUpgradeTests : IDisposable
     }
 
     [Fact]
-    public void UpgradeKeepsTheRegressionSelectionWordsAndLimit()
-    {
-        CreateCurrentSchemaAsOld();
-        using (var old = Connect(Source))
-            Execute(old, """
-                INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, TimeLimitMode, Revision,
-                    Kind, RegressionWordLimit) VALUES ('regression', '[]', '[]', '2026-01-01', '2026-01-01', 'Estimated', 1, 'regression', 123);
-                INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason)
-                    VALUES ('kitabu', 'Active', 'person', 'ana', '2026-01-02', 'a reading to keep');
-                """);
-
-        var report = MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db"));
-
-        Assert.Equal(1, report.Carried["RegressionWords"]);
-        using var upgraded = Connect(Path.Combine(_root, "copy.db"));
-        Assert.Equal("a reading to keep", Text(upgraded, "SELECT AddedReason FROM RegressionWords WHERE Word = 'kitabu';"));
-        Assert.Equal("123", Text(upgraded, "SELECT CAST(RegressionWordLimit AS TEXT) FROM NamedSelections WHERE Kind = 'regression';"));
-    }
-
-    [Fact]
-    public void ARealSchema82StoreKeepsItsRegressionWordsAndTheNewColumnsTakeTheirDefaults()
+    public void ARealSchema82StoreLosesItsRegressionTablesAndKeepsTheRest()
     {
         var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "fixture-project");
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
         StoreSchemaFixtures.Create(Source, project, 82);
         using (var old = Connect(Source))
             Execute(old, """
-                INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, TimeLimitMode, Revision,
-                    Kind, RegressionWordLimit) VALUES ('regression', '[]', '[]', '2026-01-01', '2026-01-01', 'Estimated', 1, 'regression', 50);
-                INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason, GrammarObjectsJson, ResultChangedUtc)
-                    VALUES ('kitabu', 'Active', 'person', 'ana', '2026-01-02', 'keep', '["msa:m1"]', '2026-01-03');
-                INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason, SetAsideUtc, SetAsideReason)
-                    VALUES ('nope', 'Dormant', 'lane', 'l1', '2026-01-02', 'edge', '2026-01-04', 'later');
+                INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason)
+                    VALUES ('kitabu', 'Active', 'person', 'ana', '2026-01-02', 'keep');
                 """);
         SqliteConnection.ClearAllPools();
 
@@ -440,10 +416,8 @@ public sealed class MotifStoreUpgradeTests : IDisposable
 
         using var upgraded = Connect(Source);
         Assert.Equal(MotifSchema.CurrentSchema, Scalar(upgraded, "PRAGMA user_version;"));
-        Assert.Equal(2, Count(upgraded, "RegressionWords"));
-        Assert.Equal("[\"msa:m1\"]", Text(upgraded, "SELECT GrammarObjectsJson FROM RegressionWords WHERE Word = 'kitabu';"));
-        Assert.Equal("Dormant", Text(upgraded, "SELECT State FROM RegressionWords WHERE Word = 'nope';"));
-        Assert.Equal(2, Scalar(upgraded, "SELECT COUNT(*) FROM RegressionWords WHERE ParseState = 'not-measured' AND AnalysesDigest IS NULL AND DerivedObjectsJson = '[]';"));
+        foreach (var table in new[] { "RegressionWords", "RegressionEdits", "RegressionLimitEdits", "ProposalRegressionWords" })
+            Assert.Equal(0, Scalar(upgraded, $"SELECT COUNT(*) FROM sqlite_master WHERE name = '{table}';"));
     }
 
     [Fact]
@@ -487,7 +461,6 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         using var upgraded = Connect(Source);
         Assert.Equal("named", Text(upgraded, "SELECT Kind FROM NamedSelections WHERE SelectionName = 'sel';"));
         Assert.Equal("[\"kitabu\"]", Text(upgraded, "SELECT AddedWordsJson FROM NamedSelections WHERE SelectionName = 'sel';"));
-        Assert.Equal(0, Count(upgraded, "RegressionWords"));
         Assert.Equal(0, Count(upgraded, "NamedSelections WHERE Kind = 'regression'"));
     }
 

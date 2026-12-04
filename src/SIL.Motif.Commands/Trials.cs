@@ -465,7 +465,10 @@ public static class Trials
             Label = label,
             AnswersDigest = SIL.Motif.Contract.Model.AnswerOperations.Records(proposal).Count > 0 ? SIL.Motif.Contract.Model.AnswerOperations.Digest(proposal) : null,
             FreshnessReasons = evidenceFreshness is { Reasons.Count: > 0 } ? evidenceFreshness.Reasons : null,
-            Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet : TrialSampleKind.Stratified,
+            Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet
+                : input.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
+            Affected = input.Affected,
+            Canary = input.Canary,
             SampleWords = input.SampleWords,
             WordListDigest = input.WordListDigest,
             GrammarCheckId = grammarCheckId,

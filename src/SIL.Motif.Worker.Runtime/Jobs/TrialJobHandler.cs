@@ -103,6 +103,18 @@ public sealed record TrialJobInput(
     [JsonPropertyName("cliPhases"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialPhase>? CliPhases { get; init; }
 
+    /// <summary>The Affected Set this Trial froze before it measured, and the universe it parsed; null for a Trial that measured a caller's own list.</summary>
+    [JsonPropertyName("affected"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialAffected? Affected { get; init; }
+
+    /// <summary>The canary sample this Trial measured from outside its Affected Set; null when it drew none.</summary>
+    [JsonPropertyName("canary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialCanary? Canary { get; init; }
+
+    /// <summary>The canary's words, stored beside the project's store; null when it drew none.</summary>
+    [JsonPropertyName("canaryList"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JobWordList? CanaryList { get; init; }
+
     /// <summary>The sibling words this Trial added to its list and how they were chosen; null when it sampled none.</summary>
     [JsonPropertyName("siblings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialSiblingsInput? Siblings { get; init; }
