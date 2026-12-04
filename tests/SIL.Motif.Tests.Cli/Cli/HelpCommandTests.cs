@@ -565,11 +565,21 @@ public sealed class HelpCommandTests : HelpTestBase
         var result = Run("help", "--all", "--json");
         var repositoryRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
         var goldenRoot = Path.Combine(repositoryRoot, "tests", "SIL.Motif.Tests.Cli", "Golden", "help");
+        var actual = SplitHelpExport(NormalizeNewlines(result.Output));
+        if (Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1")
+        {
+            foreach (var stale in Directory.EnumerateFiles(goldenRoot, "*", SearchOption.AllDirectories)) File.Delete(stale);
+            foreach (var (name, text) in actual)
+            {
+                var target = Path.Combine(goldenRoot, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.WriteAllText(target, text);
+            }
+        }
         var expected = Directory.EnumerateFiles(goldenRoot, "*", SearchOption.AllDirectories).ToDictionary(
             file => Path.GetRelativePath(goldenRoot, file).Replace('\\', '/'),
             file => NormalizeNewlines(File.ReadAllText(file)),
             StringComparer.Ordinal);
-        var actual = SplitHelpExport(NormalizeNewlines(result.Output));
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), actual.Keys.Order(StringComparer.Ordinal));

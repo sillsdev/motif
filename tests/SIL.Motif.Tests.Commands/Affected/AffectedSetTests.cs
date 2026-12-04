@@ -9,6 +9,7 @@ using SIL.Motif.Commands.Affected;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
@@ -43,13 +44,27 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     private static IReadOnlyList<UniverseWord> Words(params string[] forms) => AffectedSet.Universe(forms, []);
 
     [Fact]
-    public void TheUniverseJoinsTextsAndCorpusAndMergesFormsEqualAfterNfd()
+    public void TheUniverseJoinsTextsAndCorpusAndMergesFormsEqualAfterNfc()
     {
         var universe = AffectedSet.Universe(["café", "ka", " "], ["café", "zi"]);
         Assert.Equal(["café", "ka", "zi"], universe.Select(word => word.Form));
         Assert.Equal(["texts", "corpus"], universe[0].Sources);
         Assert.Equal(["texts"], universe[1].Sources);
         Assert.Equal(["corpus"], universe[2].Sources);
+    }
+
+    [Fact]
+    public void ARowAndTheDigestAreNfcAndJoinTheKeysQueryWordsUses()
+    {
+        var composed = "k\u00e1ta";
+        var decomposed = "ka\u0301ta";
+        var universe = AffectedSet.Universe([decomposed], []);
+        var listed = CorpusWordList.FromCounts([new CorpusEntry(decomposed, 3)]);
+
+        Assert.Equal([composed], universe.Select(word => word.Form));
+        Assert.Equal([composed], listed.Words.Select(word => word.Form));
+        Assert.True(listed.TryGet(universe[0].Form, out _));
+        Assert.Equal(AffectedSet.Digest([composed]), AffectedSet.Digest([decomposed]));
     }
 
     [Fact]
@@ -293,7 +308,7 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
                 System.Text.Json.JsonSerializer.Serialize(token, SIL.Motif.Contract.MotifJson.CreateOptions()), "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
                 new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words(words, null, null, [])));
 
-            var budgets = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.BaselineBudgetOf(database, project, token);
+            var budgets = SIL.Motif.Commands.Affected.AffectedRunner.BaselineBudgetOf(database, token, null);
 
             Assert.Equal("budget:baseline-cap", budgets["stopped"].Reason);
             Assert.Null(budgets["fine"].Reason);

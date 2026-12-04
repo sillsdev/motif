@@ -74,7 +74,7 @@ public enum OperationDisposition
 /// <param name="Disposition">What the marks make of it.</param>
 /// <param name="Reason">Why it is inert or unmarkable; null for the other dispositions.</param>
 /// <param name="Query">The query it sends; null unless <see cref="OperationDisposition.Marked"/>.</param>
-/// <param name="Words">The words it names, NFD; empty unless <see cref="OperationDisposition.DirectWords"/>.</param>
+/// <param name="Words">The words it names, NFC; empty unless <see cref="OperationDisposition.DirectWords"/>.</param>
 public sealed record OperationMarks(string OperationId, string Kind, OperationDisposition Disposition, string? Reason,
     MarkQuery? Query, IReadOnlyList<string> Words);
 
@@ -86,6 +86,9 @@ public sealed record OperationMarks(string OperationId, string Kind, OperationDi
 public sealed class AffectedMarks
 {
     private AffectedMarks(IReadOnlyList<OperationMarks> operations) => Operations = operations;
+
+    /// <summary>No operation and so no mark: the marks of a Trial that parses the whole corpus without asking a screen.</summary>
+    public static AffectedMarks None => new([]);
 
     /// <summary>Every operation's marks, in the Proposal's order.</summary>
     public IReadOnlyList<OperationMarks> Operations { get; }
@@ -100,7 +103,7 @@ public sealed class AffectedMarks
     /// <summary>The operations that cannot be bounded; any one gives the whole corpus.</summary>
     public IEnumerable<OperationMarks> Unmarkable => Operations.Where(op => op.Disposition == OperationDisposition.Unmarkable);
 
-    /// <summary>The words the operations name, NFD and distinct, which join the set without a screen.</summary>
+    /// <summary>The words the operations name, NFC and distinct, which join the set without a screen.</summary>
     public IReadOnlyList<string> DirectWords =>
         [.. Operations.SelectMany(op => op.Words).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 

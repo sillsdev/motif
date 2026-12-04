@@ -191,10 +191,13 @@ internal static class StoreUpgradeSteps
             Authored: ["CorpusWordOpinions"], Derived: [], Changes: []),
         new(89, "A job's input and Dry Run text move to the new JobPayloads table, and a Trial job records its Proposal and sample kind in two new Jobs columns. Jobs are derived and are dropped, so a Trial, once rerun, is stored in the new shape.",
             Authored: [], Derived: ["JobPayloads"], Changes: []),
+        new(90, "The Regression Selection and the Proposal word lists that edited it are gone: a Trial measures the Affected Set, so their four tables are dropped.",
+            Authored: [], Derived: ["RegressionWords", "RegressionEdits", "RegressionLimitEdits", "ProposalRegressionWords"], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>
-    internal static IEnumerable<string> AuthoredTables => All.SelectMany(step => step.Authored);
+    internal static IEnumerable<string> AuthoredTables => All.SelectMany(step => step.Authored)
+        .Except(All.SelectMany(step => step.Derived), StringComparer.Ordinal);
 
     /// <summary>Every table the upgrade drops.</summary>
     internal static IEnumerable<string> DerivedTables => All.SelectMany(step => step.Derived);

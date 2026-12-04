@@ -60,7 +60,7 @@ public sealed class EditTextNotesDraftTests(PristineProjectFixture pristine)
             ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(stored.Value!)));
         Assert.Equal(2, proposal.Operations.Count);
         Assert.All(proposal.Operations, operation => Assert.True(operation.Extensions.HasValue));
-        Assert.Equal(["alpha", "beta"], JobCommands.DerivedTrialWords(proposal)!.OrderBy(w => w, StringComparer.Ordinal));
+        Assert.Equal(["alpha", "beta"], ProposalCommands.TrialScopeWords(proposal)!.OrderBy(w => w, StringComparer.Ordinal));
         Assert.Empty(ProposalCommands.ChangedWords(proposal));
 
         using var reopened = new FwDataProjectLoader().LoadCache(path);

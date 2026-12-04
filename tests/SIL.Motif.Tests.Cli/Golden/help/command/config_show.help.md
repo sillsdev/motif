@@ -67,7 +67,7 @@ Save that Selection before running a Trial. To use a review word-set JSONL manif
 
 A set's `role` is `regression` or `reference` for gold words, `negative` for known non-words or `control` for exact-spelling positive controls; `motif query readings --in trial:<jobId>` shows each against the delta.
 
-Required sets are measured even with `trial --review-set none`. The Trial freezes their source, membership, expectation and policy digests. Autonomous Apply requires complete measurement and the current declaration; changing a Selection, manifest or policy requires a fresh Trial.
+The Trial freezes their source, membership, expectation and policy digests. Autonomous Apply requires complete measurement and the current declaration; changing a Selection, manifest or policy requires a fresh Trial.
 
 The gate reuses these existing settings:
 

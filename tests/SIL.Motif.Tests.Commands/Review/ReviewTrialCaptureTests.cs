@@ -84,7 +84,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                 MotifSchema.CurrentSchema, new Version(1, 0));
             var repository = new ProposalRepository(database);
             AddWordChange(repository, "capturealpha");
-            var request = new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId);
+            var request = new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId, Words: ["capturealpha"]);
             var frozen = SIL.Motif.Commands.JobCommands.FreezeTrialProposal(request);
             Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
             var words = SIL.Motif.Commands.JobCommands.ResolveTrialWords(frozen.Value!);
@@ -135,7 +135,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.True(draft.Succeeded, draft.Refusal?.Message);
             var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
             File.WriteAllText(ProjectConfigurationReader.PathFor(project),
-                "[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nselection = \"Gold words\"\n");
+                "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nselection = \"Gold words\"\n");
             using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
                 MotifSchema.CurrentSchema, new Version(1, 0));
             new NamedSelectionRepository(database).SetDefault("Gold words", [],
@@ -212,7 +212,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                     SIL.Motif.Contract.Requests.SelectionTimeLimitMode.Estimated, null), null);
             AddWordChange(new ProposalRepository(database), "gatealpha");
             var frozen = SIL.Motif.Commands.JobCommands.FreezeTrialProposal(new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId)
-                { ReviewSetIds = [] });
+               );
             Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
             var captured = ReviewTrialCapture.Capture(frozen.Value!, ["gatealpha"], null);
             Assert.True(captured.Succeeded, captured.Refusal?.Message);
@@ -221,257 +221,6 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.DoesNotContain("gold", inputs.OmittedSetIds);
             Assert.NotNull(inputs.DeclaredGate);
             Assert.NotEmpty(inputs.DeclaredGate.ScopeDigest);
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public void ANoBaseSampleTrialParsesExactlyTheListedWordsAndIsMarkedAsAWorkingSet()
-    {
-        string path;
-        using (var cache = pristine.NewScratch())
-        {
-            new FwDataProjectLoader().Save(cache);
-            path = cache.ProjectId.Path;
-        }
-        var root = Directory.CreateTempSubdirectory("motif-review-working-set-").FullName;
-        try
-        {
-            File.WriteAllText(Path.ChangeExtension(path, ".motif.toml"),
-                "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nselection = \"Gold words\"\n");
-            var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
-            Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null));
-            Assert.True(draft.Succeeded, draft.Refusal?.Message);
-            var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
-            using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
-                MotifSchema.CurrentSchema, new Version(1, 0));
-            new NamedSelectionRepository(database).SetDefault("Gold words", [], ["goldone", "goldtwo", "goldthree"],
-                new SIL.Motif.Contract.Requests.SelectionParsingLimits(SIL.Motif.Contract.Assess.ParserWorkLimit.Default,
-                    SIL.Motif.Contract.Requests.SelectionTimeLimitMode.Estimated, null), null);
-            AddWordChange(new ProposalRepository(database), "unrelated");
-            string[] listed = ["listone", "listtwo"];
-
-            (TrialJobInput Input, FrozenReviewInputs Inputs) Queue(bool noBaseSample)
-            {
-                var request = new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId, Words: listed,
-                    NoBaseSample: noBaseSample);
-                var job = TrialBaselines.EnqueueWithBaseline(request, (_, _, _, _, _, _) =>
-                    SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse>.Refused(new(
-                        SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget,
-                        SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped")));
-                Assert.True(job.Succeeded, job.Refusal?.Message);
-                var input = TrialJobInput.Parse(new JobRepository(database).Get(job.Value!.JobId)!.InputJson);
-                return (input, ReviewInputArtifacts.Read(database, input.ReviewInputs!).Inputs);
-            }
-
-            var working = Queue(noBaseSample: true);
-            Assert.Equal(listed.Order(), working.Inputs.Cases.Select(item => item.Word).Order());
-            Assert.Equal(listed.Order(), working.Input.Words!.Order());
-            Assert.Null(working.Inputs.DeclaredGate);
-            Assert.Empty(working.Inputs.Sets);
-            Assert.Equal(TrialSampleKind.WorkingSet, working.Input.Sample);
-            Assert.Equal(listed.Length, working.Input.SampleWords);
-            Assert.Equal(SIL.Motif.Commands.JobCommands.WordListDigest(listed.Reverse()), working.Input.WordListDigest);
-
-            var stratified = Queue(noBaseSample: false);
-            Assert.Equal(TrialSampleKind.Stratified, stratified.Input.Sample);
-            Assert.Null(stratified.Input.SampleWords);
-            Assert.Contains(stratified.Inputs.Cases, item => item.Word == "goldone");
-            Assert.NotNull(stratified.Inputs.DeclaredGate);
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public void ANoBaseSampleTrialNeedsAWordListAndRefusesOptionsThatContradictIt()
-    {
-        string[] words = ["listone"];
-        foreach (var request in new[]
-        {
-            new EnqueueTrialRequest("p.fwdata", "1.0", "proposal/x", NoBaseSample: true),
-            new EnqueueTrialRequest("p.fwdata", "1.0", "proposal/x", Words: words, AllWords: true, NoBaseSample: true),
-            new EnqueueTrialRequest("p.fwdata", "1.0", "proposal/x", Words: words, NoBaseSample: true) { ReviewSetIds = [] },
-        })
-        {
-            var refusal = SIL.Motif.Commands.JobCommands.InvalidTrialWords(request);
-            Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.TrialNoBaseSampleInvalid, refusal?.Code);
-        }
-        Assert.Null(SIL.Motif.Commands.JobCommands.InvalidTrialWords(
-            new EnqueueTrialRequest("p.fwdata", "1.0", "proposal/x", Words: words, NoBaseSample: true)));
-    }
-
-    [Theory]
-    [InlineData("single", false, false)]
-    [InlineData("single", true, false)]
-    [InlineData("ambiguous", false, false)]
-    [InlineData("ambiguous", true, false)]
-    [InlineData("ambiguous", false, true)]
-    [InlineData("exact", false, false)]
-    [InlineData("exact", true, false)]
-    [InlineData("exact", false, true)]
-    [InlineData("unresolved", false, false)]
-    public async Task RequiredManifestWordKeepsItsNativeApprovalAndHoldsAnUnapprovedSecondReading(
-        string identity, bool approveSecond, bool loseFirst)
-    {
-        string path;
-        string writingSystem;
-        string wordformId = "";
-        var readings = new List<ParseAnalysis>();
-        using (var cache = pristine.NewScratch())
-        {
-            var signatureReader = new ReadingSignatureReader(cache);
-            writingSystem = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var word = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("goldword", cache.DefaultVernWs));
-                wordformId = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(word.Guid).Value;
-                var other = identity != "single" ? cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("goldword", cache.DefaultVernWs)) : word;
-                foreach (var senseId in new[] { pristine.Seed.FirstSenseId, pristine.Seed.SecondSenseId })
-                {
-                    var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(senseId);
-                    var entry = (ILexEntry)sense.Owner;
-                    var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                    (readings.Count == 0 ? word : other).AnalysesOC.Add(analysis);
-                    var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                    analysis.MorphBundlesOS.Add(bundle);
-                    bundle.MorphRA = entry.LexemeFormOA;
-                    bundle.MsaRA = sense.MorphoSyntaxAnalysisRA;
-                    if (readings.Count == 0 || approveSecond)
-                        cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
-                    var reading = new ParseAnalysis([new ParseMorph(bundle.MorphRA.Guid.ToString("D"),
-                        bundle.MsaRA.Guid.ToString("D"), null, null)]);
-                    var signature = signatureReader.Read(reading);
-                    Assert.NotNull(signature);
-                    readings.Add(reading with { Signature = signature });
-                }
-            });
-            new FwDataProjectLoader().Save(cache);
-            path = cache.ProjectId.Path;
-        }
-        var root = Directory.CreateTempSubdirectory("motif-review-manifest-approval-").FullName;
-        try
-        {
-            File.WriteAllText(Path.ChangeExtension(path, ".motif.toml"),
-                "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n");
-            var member = new Dictionary<string, object>
-            {
-                ["caseId"] = "gold-case", ["word"] = "goldword", ["writingSystemId"] = writingSystem,
-                ["source"] = new { citation = "Gold list" }, ["expectationRefs"] = Array.Empty<string>(),
-            };
-            if (identity is "exact" or "unresolved")
-                member["wordformId"] = identity == "exact" ? wordformId : SIL.Motif.Contract.Ids.CanonicalId.Mint().Value;
-            File.WriteAllLines(Path.Combine(Path.GetDirectoryName(path)!, "gold.jsonl"),
-                ["{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}", JsonSerializer.Serialize(member)]);
-            var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
-            Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null));
-            Assert.True(draft.Succeeded, draft.Refusal?.Message);
-            Assert.True(SIL.Motif.Commands.ProposalCommands.AddSetGloss(new(path, "1.0", "capture-revision",
-                SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value,
-                NewLangProjFixture.AnalysisTag, "reviewed gloss")).Succeeded);
-            DraftRationale.Author(path, "capture-revision", "Clarify the gloss", "Keep the required readings.");
-            var finalized = SIL.Motif.Commands.ProposalCommands.Finalize(new(path, "1.0", "capture-revision"));
-            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-            Assert.True(DryRunJobRunner.Run(path, "1.0", draft.Value!.ProposalId).Succeeded);
-            var captured = ReviewTrialCapture.Capture(new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId,
-                Words: ["ordinary"]) { ReviewSetIds = [] }, ["ordinary"], null);
-            if (identity == "unresolved")
-            {
-                Assert.False(captured.Succeeded);
-                Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.TrialReviewInputUnavailable, captured.Refusal!.Code);
-                Assert.Contains("unresolved project word identity", captured.Refusal.Message);
-                return;
-            }
-            Assert.True(captured.Succeeded, captured.Refusal?.Message);
-            var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
-            using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
-                MotifSchema.CurrentSchema, new Version(1, 0));
-            var artifact = ReviewInputArtifacts.Read(database, captured.Value!.ReviewInputs!);
-            var jobs = new JobRepository(database);
-            var proposal = new ProposalRepository(database).Get(SIL.Motif.Contract.Ids.CanonicalId.Parse(draft.Value.ProposalId));
-            var assessmentId = SIL.Motif.Contract.Ids.CanonicalId.Mint("assessment/").Value;
-            var beforeId = SIL.Motif.Contract.Ids.CanonicalId.Mint("assessment/").Value;
-            var parser = FakeParser.ExecutablePath;
-            var invocation = new BatchInvocationEvidence("manifest-approval-after", path, "sha256:source",
-                BatchInvocationEvidence.DigestFile(parser), "words", "sha256:words", "tsv", "sha256:tsv",
-                "err", "sha256:err", null, ParserWorkLimit.Default, 1, false);
-            var material = new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("ordinary", true)], null, null, [])
-                { Invocation = invocation };
-            var assessment = new NewAssessmentRecord(
-                AssessmentId: assessmentId, ProposalId: proposal.ProposalId, ProposalIntentDigest: proposal.IntentDigest,
-                Assessor: "pangloss", Kind: "Correctness",
-                ScopeJson: """{"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
-                ScopeDigest: "scope",
-                Subject: new AssessmentSubject.Words(Selection.Create("test", ["ordinary"]), "none", "1"),
-                BaselineToken: JsonSerializer.Serialize(artifact.Baseline, MotifJson.CreateOptions()),
-                OutcomeDigest: "outcome", SemanticDigest: "semantic", GrammarSourceSha256: "grammar",
-                ModelFingerprint: "model", Pipeline: "pipeline", DiagnosticCount: 0,
-                Material: material);
-            var assessments = new AssessmentRepository(database);
-            assessments.Record(assessment);
-            assessments.Record(assessment with
-            {
-                AssessmentId = beforeId, ProposalId = null, ProposalIntentDigest = null,
-                Material = material with { Invocation = invocation with { InvocationId = "manifest-approval-before" } },
-            });
-            var input = new TrialJobInput(SIL.Motif.Commands.JobCommands.CanonicalProposalJson(proposal), null,
-                BaselineAssessmentIds: [beforeId], ReviewInputs: captured.Value.ReviewInputs);
-            var job = jobs.Create("manifest-approval", ProjectWorkspaceKey.Compute(project), "trial",
-                JsonSerializer.Serialize(input, MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
-            jobs.Transition(job.JobId, JobStatus.Running);
-            jobs.Transition(job.JobId, JobStatus.Completed, JsonSerializer.Serialize(new
-                { baselineToken = artifact.Baseline, assessmentIds = new[] { assessmentId }, allWords = false,
-                    droppedGrammar = new DroppedGrammar([], 0) }, MotifJson.CreateOptions()));
-            TrialReviewObservation Observe(ReviewPlannedCase item, bool after) => new(item.CaseKey, item.Word,
-                item.Word == "goldword" ? "analysed" : "no-analysis",
-                new ParseWordEvidence("pangloss.parse-analysis", 0, item.Word, 0, false, false, false,
-                    item.Word != "goldword" ? [] : after ? loseFirst ? [readings[1]] : readings.ToArray() : [readings[0]], []));
-            TrialReviewEvidence.Save(database, new(job.JobId, captured.Value.ReviewInputs!,
-                artifact.Inputs.Cases.Select(item => Observe(item, false)).ToArray(),
-                artifact.Inputs.Cases.Select(item => Observe(item, true)).ToArray(), []));
-            var reportId = await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId));
-            var report = new ReviewReportRepository(database).ReadManifest(reportId)!.Summary;
-
-            var secondApproved = approveSecond && identity != "exact";
-            var green = secondApproved && !loseFirst;
-            var bytes = File.ReadAllBytes(path);
-            var variables = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
-                .ToDictionary(entry => (string)entry.Key, entry => (string?)entry.Value, StringComparer.OrdinalIgnoreCase);
-            variables[PanGlossExecutable.PathVariable] = parser;
-            using var environment = AmbientEnvironment.Push(variables);
-            var applied = SIL.Motif.Commands.ProposalCommands.Apply(new(path, "1.0", draft.Value.ProposalId,
-                Attribution: new ApplyAttribution(ApplyModes.Autonomous, "Review confirmed")));
-            if (green)
-                Assert.True(applied.Succeeded, applied.Refusal?.Message);
-            else
-            {
-                Assert.False(applied.Succeeded);
-                Assert.Equal("apply.trial-gate", applied.Refusal!.Code);
-                Assert.Equal(bytes, File.ReadAllBytes(path));
-                Assert.Equal("proposed", new ProposalRepository(database).Get(proposal.ProposalId).Status);
-            }
-            Assert.Equal(loseFirst ? TrialGateState.Loss : green ? TrialGateState.Green : TrialGateState.Unmeasured,
-                report.Gate!.State);
-            Assert.Equal(!green && !loseFirst ? ["goldword"] : Array.Empty<string>(), report.HeldWords);
-            if (loseFirst)
-            {
-                var loss = Assert.Single(report.Losses!.NewlyLostReadings);
-                Assert.Equal("goldword", loss.Word);
-                Assert.True(loss.Approved);
-                Assert.NotEmpty(loss.AssertionIds);
-            }
-            var gold = Assert.Single(artifact.Inputs.Cases, item => item.Word == "goldword");
-            Assert.Empty(Assert.Single(gold.Memberships).ExpectationIds);
-            Assert.Equal(secondApproved ? 2 : 1, gold.Assertions.Count(assertion => assertion.Approved && assertion.Eligible));
-            Assert.All(gold.Assertions, assertion => Assert.NotNull(assertion.Morphology!.SourceWordformGuid));
-            if (identity == "ambiguous")
-                Assert.Null(gold.WordformId);
-            if (identity == "exact")
-                Assert.Equal(wordformId, gold.WordformId);
-            Assert.NotNull(artifact.BaselineSidecarDigest);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -710,7 +459,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                 "\"source\":{\"citation\":\"source\"},\"expectationRefs\":[]}\n");
             File.WriteAllBytes(manifestPath, bytes);
             File.WriteAllText(ProjectConfigurationReader.PathFor(project),
-                "[[review-word-set]]\nid = \"control\"\nname = \"Controls\"\nrole = \"reference\"\nmanifest = \"review-members.jsonl\"\n");
+                "[gate]\nword-sets = [\"control\"]\n[[review-word-set]]\nid = \"control\"\nname = \"Controls\"\nrole = \"reference\"\nmanifest = \"review-members.jsonl\"\n");
 
             var captured = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"]),
                 ["touched"], null);
@@ -724,11 +473,6 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.Equal(bytes, artifact.Sources["control"]);
             File.WriteAllText(manifestPath, "changed");
             Assert.Equal(bytes, ReviewInputArtifacts.Read(database, captured.Value.ReviewInputs!).Sources["control"]);
-            var subset = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"])
-                { ReviewSetIds = [] }, ["touched"], null);
-            Assert.True(subset.Succeeded, subset.Refusal?.Message);
-            Assert.Equal("touched", Assert.Single(subset.Value!.Words!));
-            Assert.Equal("control", Assert.Single(ReviewInputArtifacts.Read(database, subset.Value.ReviewInputs!).Inputs.OmittedSetIds));
             File.Delete(ProjectConfigurationReader.PathFor(project));
             var noSets = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"]),
                 ["touched"], null);
@@ -737,7 +481,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.Empty(emptyCapture.Inputs.Sets);
             Assert.Equal("touched", Assert.Single(emptyCapture.Inputs.Cases).Word);
             var probes = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"],
-                NegativeWords: ["probe"]) { ReviewSetIds = [] }, ["touched"], null);
+                NegativeWords: ["probe"]), ["touched"], null);
             Assert.True(probes.Succeeded, probes.Refusal?.Message);
             var probeCapture = ReviewInputArtifacts.Read(database, Assert.IsType<ReviewInputReference>(probes.Value!.ReviewInputs));
             var probe = Assert.Single(probeCapture.Inputs.Cases, item => item.Word == "probe");
@@ -762,7 +506,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root).Succeeded);
             var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
             var first = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"])
-                { ReviewSetIds = [] }, ["touched"], null);
+               , ["touched"], null);
             Assert.True(first.Succeeded, first.Refusal?.Message);
             using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
                 MotifSchema.CurrentSchema, new Version(1, 0));
@@ -784,7 +528,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                     { Invocation = invocation }));
 
             var supplied = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"],
-                BaselineAssessmentIds: [beforeId]) { ReviewSetIds = [] }, ["touched"], null);
+                BaselineAssessmentIds: [beforeId]), ["touched"], null);
 
             Assert.True(supplied.Succeeded, supplied.Refusal?.Message);
             var partition = Assert.Single(supplied.Value!.ReviewBaselines!);

@@ -399,10 +399,13 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
     private static bool TryParseRevision(string? revision, out long value) =>
         long.TryParse(revision, NumberStyles.None, CultureInfo.InvariantCulture, out value) && value > 0;
 
+    /// <summary>The one name a Selection may not take.</summary>
+    internal const string ReservedName = "regression";
+
     private static void RequireName(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A Selection name is required.", nameof(name));
-        if (string.Equals(name.Trim(), RegressionSelectionRepository.Name, StringComparison.Ordinal))
-            throw new ArgumentException("The name 'regression' belongs to the Regression Selection.", nameof(name));
+        if (string.Equals(name.Trim(), ReservedName, StringComparison.Ordinal))
+            throw new ArgumentException("The name 'regression' is reserved.", nameof(name));
     }
 }

@@ -132,27 +132,4 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
         Assert.Contains("--corpus", outcome.Refusal!.Message);
         Assert.Contains("--project", outcome.Refusal.Message);
     }
-
-    [Fact]
-    public void TrialSiblingsWithoutTheFileReadTheSources()
-    {
-        var request = new EnqueueTrialRequest(Project(Words("W1")), "v", "p") { Words = ["kaon"], Siblings = new TrialSiblingsRequest(null) };
-
-        Assert.Null(TrialSiblingResolver.Check(request));
-        var resolved = TrialSiblingResolver.ResolveCorpus(request);
-
-        Assert.True(resolved.Succeeded, resolved.Refusal?.Message);
-        Assert.Equal(3, resolved.Value!.Types.Count);
-    }
-
-    [Fact]
-    public void TrialSiblingsWithNeitherNameTheFlagAndSourceAdd()
-    {
-        var request = new EnqueueTrialRequest(Project(), "v", "p") { Words = ["kaon"], Siblings = new TrialSiblingsRequest(null) };
-
-        var refusal = TrialSiblingResolver.Check(request);
-
-        Assert.Contains("--corpus-types", refusal!.Message);
-        Assert.Contains("source add", refusal.Message);
-    }
 }

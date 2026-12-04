@@ -872,17 +872,12 @@ internal static class AgentTools
             AgentClass.Evaluate,
             Schema.Object([("proposal", Schema.String("The full Proposal id, as motif_start_proposal or motif_proposals returned it."), true),
                 ("job", Schema.String("Resume this queued Trial job; no other input may change."), false),
-                ("words", Schema.StringArray("Words to parse."), false),
-                ("words_file", Schema.String("Path to a UTF-8 word list."), false),
+                ("scope", Schema.String("What to parse: 'affected' (default) is the words the Proposal can change, which Motif computes and freezes, plus a seeded canary from outside it; 'all' is every word of the Texts and the corpus. Not with job.", "affected", "all"), false),
                 ("negative_words", Schema.StringArray("Attested counterexamples that should not parse."), false),
-                ("review_sets", Schema.StringArray("Named review sets to include."), false),
                 ("expect_loss", Schema.StringArray("Words the change intends to lose, frozen when the Trial is queued. They are reported in the saved gate and do not make it a loss; any other lost word does. A resumed Trial cannot change them."), false),
                 ("expect_gold_doubled", Schema.StringArray("Gold words allowed to gain a Reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report. A resumed Trial cannot change them."), false),
                 ("expect_capped", Schema.StringArray("Words expected to stop at the parser work limit, frozen when the Trial is queued. Each is always measured; one that stops at the limit is reported as expected-capped and does not fail the gate, one that parses within it is reported as declared-capped-but-parsed, and any other word that stops at the limit still fails. A resumed Trial cannot change them."), false),
                 ("expect_gain", Schema.StringArray("Words the change is meant to gain, frozen when the Trial is queued. Each is always measured, whatever the sample, and reported in gainTargets as gained, not gained or already parsed, by the same rule as the Reading delta's gained class (no Reading before, one after). They are reported only and never hold the report. A resumed Trial cannot change them."), false),
-                ("touched", Schema.Boolean("True makes finding the words the edited objects touch required; a Trial with words adds them (100, or 500 when asked) unless no_touched. Not with job."), false),
-                ("no_touched", Schema.Boolean("True measures exactly the words given. Not with job."), false),
-                ("no_base_sample", Schema.Boolean("True measures exactly the words given in words or wordsFile and adds no review word set: a working-set Trial for a development loop, recorded as sample working-set. It is never a gate and is compared only with another working-set Trial over the same list. Needs words; not with negative_words, review_sets or job."), false),
                 ("no_background", Schema.Boolean("True keeps the Trial foreground only: any Baseline recapture runs inline and no Parsimony job is queued after the Trial commits, so nothing commits after the tool returns. Not with job."), false),
                 ("wait_seconds", Schema.Integer("How long to wait. Default 40.", 1, 300), false),
                 ("wait_terminal", Schema.Boolean("Cancel the job on timeout and wait for its execution to end."), false),
@@ -895,12 +890,11 @@ internal static class AgentTools
                 FieldNames = new Dictionary<string, string?>
                 {
                     ["ProposalId"] = "proposal", ["JobId"] = "job",
-                    ["Words"] = "words", ["NegativeWords"] = "negative_words",
+                    ["Scope"] = "scope", ["NegativeWords"] = "negative_words",
                     ["Timeout"] = "wait_seconds", ["WaitForTerminal"] = "wait_terminal",
-                    ["Scope"] = null, ["AllWords"] = null,
+                    ["Words"] = null, ["AllWords"] = null,
                     ["ExpectedDraftRevision"] = null, ["Limits"] = null, ["BaselineAssessmentIds"] = null,
-                    ["ReviewSetIds"] = null, ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = "expect_gold_doubled", ["ExpectedCapped"] = "expect_capped", ["ExpectedGain"] = "expect_gain", ["NoBackground"] = "no_background",
-                    ["NoBaseSample"] = "no_base_sample", ["Touched"] = "touched", ["NoTouched"] = "no_touched", ["Siblings"] = null,
+                    ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = "expect_gold_doubled", ["ExpectedCapped"] = "expect_capped", ["ExpectedGain"] = "expect_gain", ["NoBackground"] = "no_background",
                     ["ProjectKey"] = null, ["EffectiveDetail"] = null, ["EffectiveSide"] = null,
                 } },
 
@@ -1792,36 +1786,25 @@ internal static class AgentTools
         var waitForTerminal = args.Flag("wait_terminal");
         var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
         var job = args.Optional("job");
-        if (job is not null && (args.Has("words") || args.Has("words_file") || args.Has("negative_words") || args.Has("review_sets") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("no_background") || args.Has("no_base_sample") || args.Has("touched") || args.Has("no_touched")))
+        string? affectedNote = null;
+        if (job is not null && (args.Has("scope") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("no_background")))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "A resumed Trial cannot change its inputs.");
-        TouchedWords? touched = null;
-        string? touchedSkipped = null;
         if (job is null)
         {
             var negatives = args.List("negative_words");
-            var named = WordListFile.Resolve(args.List("words"), args.Optional("words_file"));
-            if (!named.Succeeded) return ToolOutcome.Refused(named.Refusal!);
-            var noBaseSample = args.Flag("no_base_sample");
-            if (noBaseSample && negatives.Count > 0)
-                return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument,
-                    "no_base_sample measures exactly the words given, so it cannot also take negative_words.");
-            var words = named.Value!.Concat(negatives).Distinct(StringComparer.Ordinal).ToArray();
             var goldDoubled = args.List("expect_gold_doubled");
             if (goldDoubled.Count > 0 && SIL.Motif.Contract.Review.CompetingParse.ParseWaivers(goldDoubled).Error is { } waiverProblem)
                 return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, waiverProblem);
             var request = new EnqueueTrialRequest(context.ProjectPath, context.ProductVersion, proposal,
-                Words: words.Length == 0 ? null : words, NegativeWords: negatives, NoBackground: args.Flag("no_background"),
-                NoBaseSample: noBaseSample)
-                { ReviewSetIds = args.Has("review_sets") ? args.List("review_sets") : null, ExpectedLosses = args.List("expect_loss"),
+                Scope: args.Optional("scope"), NegativeWords: negatives, NoBackground: args.Flag("no_background"))
+                { ExpectedLosses = args.List("expect_loss"),
                     ExpectedGoldDoubled = goldDoubled.Count == 0 ? null : goldDoubled, ExpectedCapped = args.Has("expect_capped") ? args.List("expect_capped") : null,
-                    ExpectedGain = args.Has("expect_gain") ? args.List("expect_gain") : null,
-                    Touched = args.Flag("touched"), NoTouched = args.Flag("no_touched") };
+                    ExpectedGain = args.Has("expect_gain") ? args.List("expect_gain") : null };
             var queued = await Task.Run(() => TrialWorkflow.Enqueue(request,
                 RunnerOptions.ResolveRoot(), context.JobParserPath, BaselineMode.Required, cancellation), cancellation);
             if (!queued.Succeeded) return ToolOutcome.Refused(queued.Refusal!);
             job = queued.Value!.Job.JobId;
-            touched = queued.Value.Touched;
-            touchedSkipped = queued.Value.TouchedSkipped;
+            affectedNote = queued.Value.AffectedNote;
         }
         var waited = await Task.Run(() => JobCommands.WaitForJob(
             new WaitForJobRequest(context.ProjectPath, job, context.ProductVersion, wait, waitForTerminal), context.StartRunner,
@@ -1830,18 +1813,8 @@ internal static class AgentTools
         if (!waited.Succeeded && (waitForTerminal || waited.Refusal!.Code is not ("job.wait-timeout" or "job.wait-cancelled")))
             return ToolOutcome.Refused(waited.Refusal!);
         var answer = await Task.Run(() => TrialReviewTools.ReadJob(context, proposal, job, wait, cancellation));
-        return WithTouched(answer, touched, touchedSkipped);
-    }
-
-    /// <summary>The touched counts and any targets the match could not follow ride in the next step, beside the report.</summary>
-    internal static ToolOutcome WithTouched(ToolOutcome read, TouchedWords? touched, string? skipped = null)
-    {
-        if (read.Refusal is not null) return read;
-        if (touched is null) return skipped is null ? read : read with { Next = skipped + (read.Next is null ? "" : " " + read.Next) };
-        // The per-object section rides in the report beside the counts.
-        if (read.Value is JsonObject report)
-            report["touched"] = JsonNode.Parse(ProjectionJson.Serialize(touched.Report()));
-        return read with { Next = touched.Describe() + (read.Next is null ? "" : " " + read.Next) };
+        return affectedNote is null || answer.Refusal is not null ? answer
+            : answer with { Next = affectedNote + (answer.Next is null ? "" : " " + answer.Next) };
     }
 
     // A wait that ran out is progress, not a failure: say where the job is and how to keep waiting.

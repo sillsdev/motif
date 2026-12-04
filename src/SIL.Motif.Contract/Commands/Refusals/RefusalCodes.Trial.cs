@@ -33,8 +33,6 @@ public static partial class RefusalCodes
     public const string TrialDeclaredSetsMismatch = "trial.declared-sets-mismatch";
     /// <summary>The Trial's frozen review inputs could not be captured or read.</summary>
     public const string TrialReviewInputUnavailable = "trial.review-input-unavailable";
-    /// <summary>A Trial without the base sample was asked for with no word list, or with options that contradict it.</summary>
-    public const string TrialNoBaseSampleInvalid = "trial.no-base-sample-invalid";
     /// <summary>A working-set Trial measured only a chosen word list, so it cannot gate, apply or be compared with a full Trial.</summary>
     public const string TrialWorkingSetNotAGate = "trial.working-set-not-a-gate";
     /// <summary>The exact inputs needed for a report-bound diagnostic trace are unavailable.</summary>
@@ -45,18 +43,10 @@ public static partial class RefusalCodes
     public const string TrialBaselineUnavailable = "trial.baseline-unavailable";
     /// <summary>A Motif update is being installed, so no Trial can be queued until it finishes.</summary>
     public const string TrialUpdateInProgress = "trial.update-in-progress";
-    /// <summary><c>--touched</c> was asked without a word list, or with all words, so there is no list to add the touched words to.</summary>
-    public const string TrialTouchedNeedsWords = "trial.touched-needs-words";
-    /// <summary>Both <c>--touched</c> and <c>--no-touched</c> were given.</summary>
-    public const string TrialTouchedContradiction = "trial.touched-contradiction";
-    /// <summary><c>--touched</c> found no stored Baseline Assessment matching the current Baseline to read analyses from.</summary>
-    public const string TrialTouchedNoBaseline = "trial.touched-no-baseline";
-    /// <summary><c>--touched</c> found no edited object that reaches a word of the Baseline.</summary>
-    public const string TrialTouchedNoObjects = "trial.touched-no-objects";
-    /// <summary>The sibling options contradict each other, name no corpus-types file, need a word list that was not given, or the file cannot be read.</summary>
-    public const string TrialSiblingsInvalid = "trial.siblings-invalid";
-    /// <summary>The sibling sample is empty: no touched form was found, or no corpus word shares one that the word list does not already hold.</summary>
-    public const string TrialSiblingsNone = "trial.siblings-none";
+    /// <summary><c>--scope</c> named something other than <c>all</c> or <c>affected</c>.</summary>
+    public const string TrialScopeInvalid = "trial.scope-invalid";
+    /// <summary>The Trial cannot list the words of the Texts and the corpus, because the project has no usable Baseline to read them from.</summary>
+    public const string TrialAffectedUnavailable = "trial.affected-unavailable";
     /// <summary>The Proposal has not been tried yet.</summary>
     public const string TrialNone = "trial.none";
     /// <summary>The Trial's scratch project was removed, so the trace cannot be reopened.</summary>

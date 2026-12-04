@@ -20,13 +20,9 @@ public sealed class WordListFileToolRefusalTests : IDisposable
 
     [Theory]
     [InlineData("motif_assess", "large", "assess.words-file-too-large")]
-    [InlineData("motif_trial", "large", "assess.words-file-too-large")]
     [InlineData("motif_assess", "malformed", "assess.words-file-not-text")]
-    [InlineData("motif_trial", "malformed", "assess.words-file-not-text")]
     [InlineData("motif_assess", "truncated", "assess.words-file-not-text")]
-    [InlineData("motif_trial", "truncated", "assess.words-file-not-text")]
     [InlineData("motif_assess", "nul", "assess.words-file-not-text")]
-    [InlineData("motif_trial", "nul", "assess.words-file-not-text")]
     public async Task InvalidWordFilesKeepTypedFactsAndGuidanceBeforeAnyRunnerOrJob(string tool, string kind, string code)
     {
         var project = Path.Combine(_root, "project.fwdata");
@@ -53,7 +49,6 @@ public sealed class WordListFileToolRefusalTests : IDisposable
             ["project"] = JsonSerializer.SerializeToElement(project),
             ["words_file"] = JsonSerializer.SerializeToElement(words),
         };
-        if (tool == "motif_trial") arguments["proposal"] = JsonSerializer.SerializeToElement("proposal/unused");
 
         var result = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")),
             tool, arguments, CancellationToken.None);
