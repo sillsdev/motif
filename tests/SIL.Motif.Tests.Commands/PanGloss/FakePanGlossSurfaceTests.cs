@@ -113,19 +113,6 @@ public sealed class FakePanGlossSurfaceTests
     }
 
     [Fact]
-    public void FakeHelpListsTheReleasedFstStrategies()
-    {
-        var start = new ProcessStartInfo(FakeParser.ExecutablePath);
-        start.ArgumentList.Add("fst-verify");
-        start.ArgumentList.Add("--help");
-        var result = ToolProcess.Run(start);
-        Assert.Equal(0, result.ExitCode);
-        Assert.Contains("surface-enum", result.Output);
-        Assert.Contains("factored", result.Output);
-        Assert.Contains("auto", result.Output);
-    }
-
-    [Fact]
     public async Task FakeDescriptionNamesExactlyItsDispatchCommands()
     {
         using var description = await Describe(FakeParser.ExecutablePath);
@@ -250,7 +237,7 @@ public sealed class FakePanGlossSurfaceTests
                                     : request.Subcommand == "facts"
                                     ? name is "--out" or "--context" or "--stats" or "--stats-manifest" or "--json" or "--light"
                                     : request.Subcommand == "grammar-health" && name is "--out" or "--fw-project" or "--stored-analyses" or
-                                        "--fst" or "--snapshot-out" or "--facts-out" or "--facts-context" or "--facts-light")
+                                        "--snapshot-out" or "--facts-out" or "--facts-context" or "--facts-light")
                     .OrderBy(name => name, StringComparer.Ordinal),
                 pinnedFlags.EnumerateObject().Select(flag => flag.Name).OrderBy(name => name, StringComparer.Ordinal));
             foreach (var pinnedFlag in pinnedFlags.EnumerateObject())
