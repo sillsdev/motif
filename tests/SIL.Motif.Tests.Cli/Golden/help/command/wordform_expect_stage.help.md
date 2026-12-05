@@ -8,6 +8,7 @@ The evidence lives in FieldWorks, beside the section that says so. Applying the 
 - A section needs a typed source, a link to an item of the "Guide Sources" list, or it is refused (`evidence.source-missing`).
 - A word that already has the same evidence is reported `unchanged`. A word that already has other evidence gets a newer batch; the older row stays, as superseded, until someone clears it.
 - `--note` is one line of at most 500 characters. A form with a line break, tab or `|` is refused (`evidence.form-invalid`).
+- The recorded `by` is plain text attribution, not proof of who staged the words: a hand edit, a merge or a caller that names itself differently changes it. Nothing, a later gate included, may treat it as evidence of authorship.
 - `--dry-run` reports what would be staged and writes nothing.
 
 ```text
