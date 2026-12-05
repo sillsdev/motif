@@ -134,6 +134,8 @@ runs `tools/Restore-BuildSeed.ps1` in the new worktree: it copies the seed for H
   diff touches a `.csproj`, `.props`, `.targets`, `.sln`, `nuget.config` or `global.json`, the worktree stays cold.
 - Any failure removes what was copied and leaves a cold worktree; the hook never fails `stile worktree new`. It prints one line
   starting `build seed:`. `MOTIF_BUILD_SEED=0` turns saving and restoring off. Linux and macOS only.
+- Copies are reflinks (`cp --reflink=always`, `cp -c` on macOS), so a worktree costs only what it rewrites. On a filesystem without
+  reflinks (ext4, tmpfs) saving and restoring fail with a hint naming `MOTIF_BUILD_SEED=0`; there is no full-copy fallback. The seed tests need `MOTIF_BUILD_SEED_TEST_DIR` on such a filesystem to run in full; elsewhere only the loud-failure test runs.
 - After the copy, every seeded assembly is scanned for the saving worktree's folder as a string (a `[CallerFilePath]` default
   is one), and each project holding it is marked to recompile; about 3 projects plus their dependents (13 of 37). Projects
   that do not hold it keep the folder only in their pdb path, which a debugger and stack-trace file names show.

@@ -113,8 +113,15 @@ function Get-MotifSeedFiles {
 function Copy-MotifTree {
     param([Parameter(Mandatory)][string] $From, [Parameter(Mandatory)][string] $To)
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $To) | Out-Null
-    & cp -a -- $From $To
-    if ($LASTEXITCODE -ne 0) { throw "cp -a $From failed." }
+    # A seed is shared by reflink, so a worktree costs only what it rewrites. A filesystem without reflinks would make
+    # every restore a full copy (500 MB), so the copy fails instead and says how to get out.
+    # Windows never gets here (Test-MotifBuildSeedDisabled). macOS clones with cp -c; Linux with --reflink=always.
+    $mode = if ($IsMacOS) { '-c' } else { '--reflink=always' }
+    $output = @(& cp -a $mode -- $From $To 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        $detail = ($output | Select-Object -First 1)
+        throw "seed copy needs a reflink-capable filesystem (btrfs or XFS on Linux, APFS on macOS) and $From to $To did not copy ($detail); set MOTIF_BUILD_SEED=0 to skip seeding"
+    }
 }
 
 function Open-MotifSeedLock {
