@@ -8,6 +8,9 @@ public static class TrialGateEvaluation
     /// <summary>Identifies reports that cannot determine whether an attested word gained an unapproved second Reading.</summary>
     public const string HoldIdentityUnavailable = "reading-hold-identity-unavailable";
 
+    /// <summary>Identifies reports where an attested word keeps no Baseline Reading and gains more; every Reading has an exact identity.</summary>
+    public const string BaselineReplaced = "reading-baseline-replaced";
+
     /// <summary>Named losses and Baseline-parsed words whose candidate search stopped.</summary>
     public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords);
 
@@ -58,6 +61,8 @@ public static class TrialGateEvaluation
                 held.Count + " attested word(s) have a new competing reading held for review (declare a deliberate one with --expect-gold-doubled).", lostCount, matched, [], stopped);
         if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == HoldIdentityUnavailable) is { } unmeasuredHold)
             return new TrialGate(TrialGateState.Unmeasured, unmeasuredHold.Text, lostCount, matched, [], stopped);
+        if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == BaselineReplaced) is { } replaced)
+            return new TrialGate(TrialGateState.Unmeasured, replaced.Text, lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
     }
 

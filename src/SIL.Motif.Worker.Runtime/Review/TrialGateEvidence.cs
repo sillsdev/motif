@@ -7,6 +7,7 @@ internal sealed class TrialGateEvidence
 {
     private readonly HashSet<string> _held = new(StringComparer.Ordinal);
     private readonly HashSet<string> _undecided = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _replaced = new(StringComparer.Ordinal);
     private readonly HashSet<string> _noParse = new(StringComparer.Ordinal);
     private readonly HashSet<string> _approved = new(StringComparer.Ordinal);
     private readonly List<TrialLostReading> _readings = [];
@@ -118,9 +119,11 @@ internal sealed class TrialGateEvidence
             _held.Add(item.Word);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
         {
-            // Held only when a Baseline Reading is kept and every Reading is signed; an unsigned one leaves it undecided.
+            // Held: one Baseline Reading kept, all signed. Replaced: all signed, none kept. Else undecided.
             var keepsOne = exactBefore.Any(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
-            if (keepsOne && novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) _held.Add(item.Word);
+            var allSigned = novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0;
+            if (keepsOne && allSigned) _held.Add(item.Word);
+            else if (allSigned) _replaced.Add(item.Word);
             else _undecided.Add(item.Word);
         }
     }
@@ -144,6 +147,9 @@ internal sealed class TrialGateEvidence
 
     internal IReadOnlyList<string> HeldWords => _held.Order(StringComparer.Ordinal).ToArray();
     internal bool HoldIdentityUnavailable => _undecided.Count > 0;
+
+    /// <summary>Attested words that keep no Baseline Reading and gain more; every Reading has an exact identity.</summary>
+    internal IReadOnlyList<string> BaselineReplacedWords => _replaced.Order(StringComparer.Ordinal).ToArray();
 
     /// <summary>Attested words whose possible new second reading cannot be decided because a Reading lacks an exact identity.</summary>
     internal IReadOnlyList<string> HoldUndecidedWords => _undecided.Order(StringComparer.Ordinal).ToArray();
