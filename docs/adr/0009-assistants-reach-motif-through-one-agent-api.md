@@ -25,10 +25,12 @@ ChatGPT reach the same local server.
 Every CLI verb is an MCP tool, with the same arguments (snake_case of the flag names) and the same
 response JSON, except an explicit list a person or the CLI keeps, set by the owner and pinned exactly by
 `HumanOnlyListTests`. HumanOnly is the agent class of that list and nothing else. It has four groups:
-approvals (`accept-new-set`, `put-pending-change`, `reconfirm-pending-change`, `remove-pending-change`,
+approvals (`accept-new-set`, `put-pending-change`, `reconfirm-pending-change`,
 `remove-analysis`, `source approve`, `parsimony negative confirm`, `parsimony negative retract`); Apply and store
 restore (`apply`, `apply --all-pending`, `apply --proposal`, `store restore`); `delete --proposal`; and edits to the
-`[gate]` policy, which is a configuration file and has no verb. Discarding is not on it: a Draft and a Proposal record
+`[gate]` policy, which is a configuration file and has no verb. `remove-pending-change` is not on it: an agent removes
+a pending change only when an agent staged it, and one a person staged, or with no recorded stager, is refused naming
+those changes (owner decision, 2026-12-05). Discarding is not on it: a Draft and a Proposal record
 their creator (the call-log identity over MCP, the user at the CLI), and over MCP `discard-draft`, `discard-empty-drafts`,
 `defer`, `undefer` and `supersede` act only on the caller's own; another caller's is refused with `proposal.not-yours`,
 naming the creator, and a row recorded before creators were kept reads as unknown, which is someone else's. The CLI runs every

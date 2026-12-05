@@ -69,7 +69,7 @@ public static class CommandCatalog
         new CommandDescriptor("accept-new-set", typeof(AcceptNewSetRequest),
             typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.HumanOnly),
         new CommandDescriptor("remove-pending-change", typeof(RemovePendingChangeRequest),
-            typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.HumanOnly),
+            typeof(PendingChangesSnapshot), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("recheck-pending-changes", typeof(RecheckPendingChangesRequest),
             typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.Draft),
         new CommandDescriptor("reconfirm-pending-change", typeof(ReconfirmPendingChangeRequest),

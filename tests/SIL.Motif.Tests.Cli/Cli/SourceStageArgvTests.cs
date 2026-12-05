@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Baselines;
@@ -8,6 +9,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -156,6 +158,63 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder));
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         return [.. staged.Value!.Operations.Select(operation => operation.OperationId)];
+    }
+
+    [Fact]
+    public void AnAgentRemovesOnlyChangesAnAgentStagedAndAPersonRemovesAny()
+    {
+        var path = ProjectWithBaseline();
+        string Stage(string id, bool agent)
+        {
+            var folder = Path.Combine(_root, id + ".txt");
+            File.WriteAllText(folder, "alpha\n");
+            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+            return PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
+                .Single(change => change.Word == id).ChangeId;
+        }
+        CommandOutcome<PendingChangesSnapshot> Remove(string changeId, bool agent)
+        {
+            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
+            return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changeId));
+        }
+
+        var agentOne = Stage("AGENT1", true);
+        var person = Stage("PERSON", false);
+        var agentTwo = Stage("AGENT2", true);
+
+        var refusedPerson = Remove(person, true);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refusedPerson.Refusal?.Code);
+        Assert.Contains(person, refusedPerson.Refusal!.Message);
+        Assert.Equal(person, refusedPerson.Refusal.Facts["personChangeIds"]);
+        Assert.Equal(3, PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes.Count);
+
+        var removedOwn = Remove(agentOne, true);
+        Assert.True(removedOwn.Succeeded, removedOwn.Refusal?.Message);
+
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var repository = new ProposalRepository(database);
+            var stored = JsonNode.Parse(repository.GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+            foreach (var entry in stored["composerProvenance"]!.AsArray())
+                if (entry!["changeId"]?.GetValue<string>() == agentTwo)
+                {
+                    entry.AsObject().Remove("stagedBy");
+                    entry.AsObject().Remove("stagedByAgent");
+                }
+            repository.SaveDraft(PendingChanges.DraftName, stored.ToJsonString());
+        }
+        var refusedUnknown = Remove(agentTwo, true);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refusedUnknown.Refusal?.Code);
+        Assert.Equal(agentTwo, refusedUnknown.Refusal!.Facts["unknownAuthorChangeIds"]);
+        Assert.Contains("No known author", refusedUnknown.Refusal.Message);
+
+        Assert.True(Remove(person, false).Succeeded);
+        var last = Remove(agentTwo, false);
+        Assert.True(last.Succeeded, last.Refusal?.Message);
+        Assert.Empty(last.Value!.Changes);
     }
 
     [Fact]

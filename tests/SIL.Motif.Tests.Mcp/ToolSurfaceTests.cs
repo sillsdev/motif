@@ -190,7 +190,6 @@ public sealed class ToolSurfaceTests
         "recheck-pending-changes",
         "reconfirm-pending-change",
         "remove-analysis",
-        "remove-pending-change",
         "reopen --proposal",
         "review-numbers",
         "source approve",
