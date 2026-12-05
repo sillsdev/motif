@@ -1,0 +1,79 @@
+# From `query corpus forms` to `query words`
+
+`motif query corpus forms` and the MCP tool `motif_query_corpus_forms` are being retired in favour of `motif query words --in corpus ...` (MCP: `motif_query` with `from: words`). Nothing is removed yet and no alias will exist: scripts move once, by the table below. `tools/CorpusFormsRewrite/rewrite-corpus-forms-calls.cs` does the mechanical part.
+
+```powershell
+# Dry run: prints a unified diff, edits nothing, names every call it leaves for a person.
+dotnet run tools/CorpusFormsRewrite/rewrite-corpus-forms-calls.cs -- <script-folder-or-file>... [--diff changes.diff]
+# The same, writing the files.
+dotnet run tools/CorpusFormsRewrite/rewrite-corpus-forms-calls.cs -- <script-folder-or-file>... --apply
+```
+
+The table was checked by running both commands on one recorded corpus, two grammars, an approved file and a Draft (`CorpusFormsSwitchTests` and `WordsParityTests`), and on the command line over a word list (`--out` files byte for byte).
+
+## Flags
+
+All 29 flags of `query corpus forms`, by name.
+
+| Old flag | New spelling | Note |
+|---|---|---|
+| `--corpus <paths>` | `--in corpus:<paths>` | Paths comma-separated, as before. `--corpus source:<id>` is `--in corpus:source:<id>`; without `--corpus`, `--in` is optional and reads the project's corpus Sources. |
+| `--where <expr>`, `forms where <expr>`, `where <expr>` | `--where <expr>` | Same expression language (`phon`, `env`, `realizes`, `morph`, `seq`). Column renames below. |
+| `--query-json <doc>` | none | Write the expression as `--where`; `--limit` as `--limit`. |
+| `--at <state>` | `--at <state>` | Unchanged: `baseline`, Proposal id, `draft:<name>`, `trial:<job>`, `file:<fwdata>`, `retire:<ids>`. |
+| `--vs <state>` | `--vs <state>` | Unchanged; adds `change.kind` and `vs{parseState, readings, signatures}`. |
+| `--approved <file>` | `--vs approved:<file>` | Rows are the file's words (`inCorpus`, `kept`, `missing`, `extra`, ...); the `approved{totals}` block is the same. |
+| `--segments <file>` | none | |
+| `--fold-case` | `--fold-case` | |
+| `--split-hyphens` | none | |
+| `--limit <n>` | `--limit <n>` | Default is 25 (was 100); at most 200 (was unbounded). More rows: `--out`. |
+| `--cursor <c>` | `--cursor <c>` | Same token; the next page repeats the call. |
+| `--project <fwdata>` | `--project <fwdata>` | |
+| `--thorough` | none | |
+| `--segment-test engine\|identity` | none | |
+| `--group-by <cols>` | `--group <cols>` | One or two columns. `change` is `change.kind`, `signature` is `signatures`. `cause` and `suffix:<pattern>` are not available on `words`. |
+| `--sum tokens` | dropped | `words` always answers `total` and `totals{types, tokens}`. |
+| `--sample <n>` | `--sample <n>` | |
+| `--seed <s>` | `--sample <n>:<s>` | Same words for the same seed. |
+| `--write-words <file>` | `--out <file> --format words --select form` | Every match, one form per line, byte for byte. |
+| `--with-counts` | `--select form,tokens` (with the line above) | `form<TAB>count` lines. |
+| `--force` | `--force` | |
+| `--count-by morph-seq` | none | |
+| `--adjacent` | none | |
+| `--by-morph` | none | |
+| `--twin <template>` | `--twin <template>` | Rows carry `twin{form, tokens, inCorpus, parseState, readings}`, a second template `twin2`; in `--where`, `twin.in-corpus`. |
+| `--no-wait` | `--no-wait` | |
+| `--out <file>` | `--out <file> --format jsonl` | `words` writes tsv unless told; the jsonl rows are the old rows under the renamed keys, line for line. With `--at draft:<name>`, `--out <file> --format words --select outcome,form,tokens,operations` is the old structural-words file. |
+| `--format tsv\|jsonl` | `--format tsv\|jsonl\|words` | `words` is tab-joined with no header. |
+| `--json` | `--json` | |
+
+Removed earlier and still refused by the old command: `--grammar` is `--at file:<fwdata>`, `--baseline-grammar` is `--vs file:<fwdata>`, `--what-if-draft <name>` is `--at draft:<name>`, `--what-if-retire <ids>` is `--at retire:<ids>`.
+
+## Names in the answer and in `--where`
+
+| Old | New |
+|---|---|
+| `matched` | `total` |
+| `where`, `schema` echoed | not echoed; `subject` and `in` are |
+| row `signature`; `--where`, `--group`, `--select` `signature` | `signatures` |
+| `vs.signature` | `vs.signatures` |
+| row `vs.change`; `--where`, `--group` `change` or `vs.change` | row key `changeKind`; `change.kind` in expressions |
+| `--where` `inCorpus` (`twin.inCorpus`) | `in-corpus` (`twin.in-corpus`); the JSON key stays `inCorpus` |
+| `baselineInfo` | `vsInfo` |
+| `groups{columns, groups[]{key, values[], types, tokens}}` | `groups[]{<column>, count, types, tokens}` and `groupCount`; `count` equals `types`; a word with no value groups under null |
+| `approved.words[].word`, `whatIfDraft.words[].word` | rows with `form` |
+| `whatIf.words[]` | merged into the rows, with `outcome`, `readingsVia`, `readingsOther`, `alternative` |
+| `written` | `out{path, format, rows, sha256}`; no rows are returned beside it |
+| `truncated{rows, shown, total, nextCursor}` | `nextCursor` at the top level whenever another page exists; `truncated{rows, nextCursor}` only when the 8 KB budget cut a page |
+
+The text output is not the old text: it is `# words at <state>: <n> matched`, a `# column<TAB>column` line and one tab-separated line per row. A script that reads the text should read `--json`, or write the rows with `--out`.
+
+## MCP
+
+`motif_query_corpus_forms` becomes `motif_query` with `from: words`. snake_case names follow the table: `corpus` is `in` (`corpus:<paths>`), `group_by` is `group`, `write_words` is `out` with `format: words` and `select`, `approved` is `vs: approved:<file>`, `seed` goes into `sample` as `n:seed`.
+
+## Not carried over
+
+`--query-json`, `--segments`, `--split-hyphens`, `--thorough`, `--segment-test`, `--count-by`, `--adjacent`, `--by-morph`, and the groupings `cause` and `suffix:<pattern>` have no `query words` form. Re-adding one takes a named caller; until the owner decides these, the old command stays.
+
+Calls that print more than 200 rows to standard output (`--limit 300000 > file`) cannot be rewritten mechanically: `words` pages at most 200 rows and the old text table is gone. Write the rows with `--out <file> --format jsonl --force` and read that file.
