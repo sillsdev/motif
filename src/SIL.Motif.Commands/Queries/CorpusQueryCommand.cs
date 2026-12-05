@@ -689,7 +689,7 @@ public static class CorpusQueryCommand
     // The comparison column was named change before it was change.kind; the old name is refused, never read.
     private static bool RemovedChange(string column) => BaselineSet.IsRemovedChangeColumn(column);
 
-    // A --where column the corpus does not have, or a change.kind value that is no kind, is refused listing the valid ones, never read as no rows.
+    // An unknown --where column or change.kind value is refused listing the valid ones, never read as no rows.
     private static Refusal? WhereColumnRefusal(QueryExpr? where, bool withVs)
     {
         var columns = new List<string> { "form", "tokens", CorpusFormsQuery.ParseStateColumn, "readings", "signature", "shape", "syllables", "fold", "initial:n", "final:n" };
