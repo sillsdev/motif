@@ -23,7 +23,7 @@ public static class OverviewCommand
     public static CommandOutcome<OverviewResponse> Overview(OverviewRequest request) =>
         ProjectStoreCommand.ReadExisting(request.ProjectPath,
             CommandOutcome<OverviewResponse>.Refused(request.ProposalId is not null
-                ? new Refusal("trial.none", FailureReason.NotFound, "No Trial is recorded for this Proposal.")
+                ? new Refusal("trial.none", FailureReason.NotFound, SIL.Motif.Commands.Queries.TrialAdvice.None(request.ProjectPath, request.ProposalId))
                 : SIL.Motif.Commands.Queries.BaselineMissingRefusal.ForProject(request.ProjectPath)),
             (database, project) =>
         {
@@ -32,7 +32,7 @@ public static class OverviewCommand
             var trial = Trials.LatestFor(database, project, request.ProposalId);
             if (trial is null)
                 return CommandOutcome<OverviewResponse>.Refused(new Refusal("trial.none", FailureReason.NotFound,
-                    "No Trial is recorded for this Proposal."));
+                    SIL.Motif.Commands.Queries.TrialAdvice.None(request.ProjectPath, request.ProposalId)));
             var selected = EvidenceSets.ForTrial(database, project, trial);
             if (!selected.Succeeded) return CommandOutcome<OverviewResponse>.Refused(selected.Refusal!);
             var overview = Overview(database, project, selected.Value!);

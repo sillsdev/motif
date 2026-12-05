@@ -165,6 +165,27 @@ public sealed class EvidenceSetReadsTests : IDisposable
 
         Assert.False(result.Succeeded);
         Assert.Equal("trial.none", result.Refusal?.Code);
+        Assert.Contains("Run: " + TrialAdvice.Command(fixture.Project.FullFwDataPath, proposal.Id.Value), result.Refusal!.Message);
+    }
+
+    [Fact]
+    public void TimingWithUnknownProposalNamesTheTrialCommand()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+
+        var result = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, ProposalId: proposal.Id.Value));
+
+        Assert.Equal("trial.none", result.Refusal?.Code);
+        Assert.Contains("Run: " + TrialAdvice.Command(fixture.Project.FullFwDataPath, proposal.Id.Value), result.Refusal!.Message);
+    }
+
+    [Fact]
+    public void TrialAdviceFillsTheCallAndQuotesAPathWithSpaces()
+    {
+        Assert.Equal("motif trial --project \"C:\\My Projects\\Koro.fwdata\" p-1 --wait",
+            TrialAdvice.Command("C:\\My Projects\\Koro.fwdata", "p-1"));
+        Assert.Equal("No Trial is recorded for this Proposal. Run: motif trial --project <fwdata> p-1 --wait", TrialAdvice.None(null, "p-1"));
     }
 
     [Fact]

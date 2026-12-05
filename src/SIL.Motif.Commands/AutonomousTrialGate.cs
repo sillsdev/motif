@@ -189,7 +189,7 @@ internal static class AutonomousTrialGate
                 return gate.State == TrialGateState.Green ? null : Refuse("The newest Trial's gate is " +
                     gate.State.ToString().ToLowerInvariant() + ": " + (gate.Reason ?? "Read the Trial report."));
             }
-            return Refuse("No Trial exists for this Proposal.");
+            return Refuse("No Trial exists for this Proposal. Run: " + Queries.TrialAdvice.Command(project.FullFwDataPath, proposal.ProposalId.Value) + ".");
         }
         catch (Exception exception) when (exception is JsonException or ContractParseException or InvalidDataException or
             InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException or IOException or UnauthorizedAccessException or ProjectConfigurationException)

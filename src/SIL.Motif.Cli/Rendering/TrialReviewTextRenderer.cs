@@ -14,7 +14,7 @@ public static class TrialReviewTextRenderer
     /// <summary>Renders a saved report, pending Trial, or absence of a Trial.</summary>
     public static string Render(TrialReviewResult result) => result switch
     {
-        NoTrialResult => "No Trial is recorded for this Proposal.\n",
+        NoTrialResult none => SIL.Motif.Commands.Queries.TrialAdvice.None(null, none.ProposalId) + "\n",
         PendingTrialResult pending => $"Trial {pending.JobId}: {pending.JobState}\n",
         TrialJobResult job => $"Trial {job.JobId}: {JobStatusJson.ToWire(job.JobStatus)}" +
             (job.ReportId is null ? "\n" : $", report {job.ReportId} ({job.ReportDigest})\n"),

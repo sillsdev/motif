@@ -117,7 +117,8 @@ public sealed class FormsQueryCommandTests
             var absent = FormsQueryCommand.Run(request, cache);
             Assert.False(absent.Succeeded);
             Assert.Equal("query.no-trial-rows", absent.Refusal!.Code);
-            Assert.Contains("wait for evidence", absent.Refusal.Message);
+            Assert.Contains("Run: motif trial --project", absent.Refusal.Message);
+            Assert.Contains("--wait", absent.Refusal.Message);
             void Publish(string trial, long ticks)
             {
                 var stored = new QuerySnapshotStore.Stored(trial, "grammar", "bundle", "ws",

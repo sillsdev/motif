@@ -136,7 +136,7 @@ public static class ProposalDifferenceCommands
             var evidence = baselines.GetCurrentEvidence(key);
             if (evidence is null)
                 return Refuse("difference.no-baseline", FailureReason.NotFound,
-                    "The project has no Baseline. Open the project so its decisions can be captured.");
+                    SIL.Motif.Commands.Queries.BaselineAdvice.Missing("The project has no Baseline.", project.FullFwDataPath));
             if (!evidence.Baseline.Token.HasSameSemanticIdentity(trial.Baseline))
                 return Refuse("difference.baseline-changed", FailureReason.Refused,
                     "The project changed after this Trial ran, so its recorded decisions may differ. Trial the Proposal again.");
