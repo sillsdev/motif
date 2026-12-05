@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 
 namespace SIL.Motif.Tests.Composers;
 
-/// <summary>Checks with PanGloss that a derivational affix's From Stem Name reaches the parser. A positive reading on the named allomorph is not asserted: PanGloss 0.39.14 gave none, open for the conformance lead.</summary>
+/// <summary>Checks with PanGloss that a derivational affix's From Stem Name reaches the parser. A positive reading on the named allomorph is not asserted: PanGloss 0.39.15 gave none, open for the conformance lead.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RealParserDerivationalFromStemNameTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
