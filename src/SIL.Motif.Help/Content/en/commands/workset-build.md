@@ -25,7 +25,7 @@ This command does not yet add the words a Proposal's change touches (#385); thos
 
 ```text
 motif workset build --project <fwdata> --hypothesis H-3 --out words.tsv
-motif trial --project <fwdata> --proposal <id> --words words.tsv
+motif trial --project <fwdata> <id> --words words.tsv
 ```
 
 ## Related commands

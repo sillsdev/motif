@@ -71,7 +71,7 @@ A JSON answer stops at 8 KB. Counts and totals are always whole; rows are trimme
 
 ## A word
 
-``--word <form> --show forms`` parses the word with the same parser as `motif trace`, then generates each analysis from its own morphemes: the stem is the root and the other morphemes are added in surface order. Analyses that name the same morphemes are explained once; an analysis with a guessed morph, or none with a stem, is listed under "Not explained" with the reason.
+``--word <form> --show forms`` parses the word with the same parser as `--word` alone, then generates each analysis from its own morphemes: the stem is the root and the other morphemes are added in surface order. Analyses that name the same morphemes are explained once; an analysis with a guessed morph, or none with a stem, is listed under "Not explained" with the reason.
 
 ## Limits
 
