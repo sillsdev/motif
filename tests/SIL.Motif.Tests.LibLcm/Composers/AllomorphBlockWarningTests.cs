@@ -248,7 +248,63 @@ public sealed class AllomorphBlockWarningTests : IDisposable
             fix.PhoneEnvRC.Add(one);
         });
 
-        Assert.Contains(AffixWarnings(fix, two), warning => warning.Contains("blocks the form 'a'", StringComparison.Ordinal));
+        Assert.Contains(AffixWarnings(fix, two), warning => warning.Contains("'a' will be blocked by 'e'", StringComparison.Ordinal));
+    }
+
+    private IMoAffixAllomorph AddAffixAlternateWith(string text, IMoInflClass? inflClass, params IPhEnvironment[] environments)
+    {
+        var form = AddAffixAlternate(text);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var environment in environments) form.PhoneEnvRC.Add(environment);
+            if (inflClass is not null) form.InflectionClassesRC.Add(inflClass);
+        });
+        return form;
+    }
+
+    [Fact]
+    public void TwoAlternatesWithTheSameSeveralEnvironmentsWarnThatTheLaterOneWillBeBlocked()
+    {
+        var one = AddEnvironment("/ w _ #");
+        var two = AddEnvironment("/ u _ #");
+        AddAffixAlternateWith("kiRa", null, one, two);
+        var later = AddAffixAlternate("kinRa");
+
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => later.PhoneEnvRC.Add(one));
+        var warnings = AffixWarnings(later, two);
+
+        var warning = Assert.Single(warnings, text => text.Contains("will be blocked by", StringComparison.Ordinal));
+        Assert.Contains("'kinRa' will be blocked by 'kiRa'", warning, StringComparison.Ordinal);
+        Assert.Contains("separate entries", warning, StringComparison.Ordinal);
+        Assert.Contains("one environment each", warning, StringComparison.Ordinal);
+        // The generic advice, to add a form with the same environment, is wrong here: the forms already share both.
+        Assert.DoesNotContain(warnings, text => text.Contains("'kiRa' is listed before 'kinRa'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TwoAlternatesWithTheSameSingleEnvironmentDoNotWarnThatTheyCannotFreeFluctuate()
+    {
+        var one = AddEnvironment("/ w _ #");
+        AddAffixAlternateWith("kiRa", null, one);
+        var later = AddAffixAlternate("kinRa");
+
+        var warnings = AffixWarnings(later, one);
+
+        Assert.DoesNotContain(warnings, text => text.Contains("will be blocked by 'kiRa'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TwoAlternatesWithDifferentConstraintsDoNotGetTheFreeFluctuationWarning()
+    {
+        var one = AddEnvironment("/ w _ #");
+        var two = AddEnvironment("/ u _ #");
+        AddAffixAlternateWith("kiRa", null, one, two);
+        var later = AddAffixAlternate("kinRa", AddInflectionClass("class 1"));
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => later.PhoneEnvRC.Add(one));
+
+        var warnings = AffixWarnings(later, two);
+
+        Assert.DoesNotContain(warnings, text => text.Contains("will be blocked by 'kiRa'", StringComparison.Ordinal));
     }
 
     private IReadOnlyList<string> ClassWarnings(IMoAffixAllomorph touched, IMoInflClass inflClass) =>
@@ -296,7 +352,7 @@ public sealed class AllomorphBlockWarningTests : IDisposable
             second.PhoneEnvRC.Add(environment);
         });
 
-        Assert.DoesNotContain(AffixWarnings(first, environment), warning => warning.Contains("blocks the form 'a'", StringComparison.Ordinal));
+        Assert.DoesNotContain(AffixWarnings(first, environment), warning => warning.Contains("'a' will be blocked by 'e'", StringComparison.Ordinal));
     }
 
     [Fact]
