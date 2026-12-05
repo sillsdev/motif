@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
@@ -63,34 +61,13 @@ internal static class PagingFlags
         OutReceipt? receipt = null;
         if (flags.TryGetValue("out", out var path))
         {
-            var written = WriteWhole(path, flags.ContainsKey("force"), cut(whole, 0, int.MaxValue), total(whole));
+            var written = ReadFile.WriteWhole(path, flags.ContainsKey("force"), cut(whole, 0, int.MaxValue), total(whole));
             if (written.Refusal is not null) return CommandOutcome<T>.Refused(written.Refusal);
             receipt = written.Receipt;
         }
         var limit = flags.ContainsKey("limit") ? window.Limit : (int?)null;
         var page = withStep(Page(window, flags, (offset, rows) => cut(whole, offset, rows)), next => NextCommand(verb, [], flags, next, limit));
         return CommandOutcome<T>.Success(receipt is null ? page : withOut(page, receipt));
-    }
-
-    private static (OutReceipt? Receipt, Refusal? Refusal) WriteWhole<T>(string path, bool force, T whole, int rows)
-    {
-        if (path is "true" or "")
-            return (null, PagingInvalid("--out needs a file path."));
-        try
-        {
-            var full = Path.GetFullPath(path);
-            if (File.Exists(full) && !force) return (null, PagingInvalid($"--out '{full}' exists. Pass --force to replace it."));
-            var bytes = Encoding.UTF8.GetBytes(ProjectionJson.Serialize(whole) + "\n");
-            if (Path.GetDirectoryName(full) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
-            File.WriteAllBytes(full, bytes);
-            return (new OutReceipt(full, "json", rows, "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes))), null);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return (null, PagingInvalid($"--out '{path}' could not be written: {exception.Message}"));
-        }
-
-        static Refusal PagingInvalid(string message) => PagingWindow.Invalid(message);
     }
 
     /// <summary>The command that reads the page after this one, repeating the caller's own flags and page size.</summary>
