@@ -2422,6 +2422,8 @@ public static partial class ProposalCommands
 
             if (ApplyAuthorization.PendingChangesRefusal(database, record.ProposalId) is { } pendingRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(pendingRefusal);
+            if (record.Status != ManifestStatus.Applied && AgentApplyPersonApprovalsRefusal(id, envelope.Operations, record.IsPendingChanges) is { } personApprovals)
+                return CommandOutcome<ApplyProjection>.Refused(personApprovals);
             if (record.Status != ManifestStatus.Applied &&
                 SIL.Motif.Commands.Answers.AnswerStoreWriter.Preflight(database, project, record.ProposalId.Value, envelope) is { } answerRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(answerRefusal);

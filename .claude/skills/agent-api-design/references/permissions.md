@@ -30,5 +30,11 @@ How the routes are guarded (one check, by effect, in `ProposalCommands.AgentAppr
   `scripture/source/clearOccurrence`, a `customField/*` write to `MotifApprovals` (name compared without case), and a
   person's `answer/record`. It never matches an item's Description.
 - Every `HumanOnly` verb is also refused to an agent at the CLI, as `agent.human-only`, from the catalog (`ProposalCommands.AgentHumanOnlyRefusal`),
-  so a new `HumanOnly` verb needs no extra guard. Apply is the one exception for now; the owner has yet to decide
-  whether an agent may apply a person's staged approvals (#1223).
+  so a new `HumanOnly` verb needs no extra guard. Apply is the one named exception: an agent may run it, because a lane
+  applies its own gated Proposals (`MOTIF_AUTONOMOUS` or `--autonomous`, with a gate and a `--message`).
+- **An agent's Apply refuses a person's staged approvals** (owner, #1223 item 1, 2026-12-05). Apply
+  (`apply --proposal` and `apply --all-pending`) refuses an agent a Proposal, or the pending changes, holding any operation of the kinds
+  above (`ProposalCommands.AgentApplyPersonApprovalsRefusal`, code `apply.person-approvals-need-person`, before the Trial or gate
+  is read). No agent can stage such an operation, so one in a Proposal is a person's, staged and not yet applied; the refusal names
+  the Proposal and the kinds and says a person runs `motif apply --proposal <id>`. A Proposal without them, such as a lane's own,
+  applies to an agent as before; a person at the CLI is never refused.

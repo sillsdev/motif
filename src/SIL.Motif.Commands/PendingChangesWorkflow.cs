@@ -291,16 +291,19 @@ public static class PendingChangesWorkflow
         if (draft.Operations.Count == 0)
             return CommandOutcome<ApplyIdentity>.Success(new ApplyIdentity(id, record.DraftName, revision, null,
                 true, isPending, record.ProposalJson));
+        // A person's approvals are refused to an agent before any Trial or gate is read.
+        var content = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
+        if (ProposalCommands.AgentApplyPersonApprovalsRefusal(id, content.Operations, isPending) is { } personApprovals)
+            return CommandOutcome<ApplyIdentity>.Refused(personApprovals);
         if (target.DryRun == DryRunSource.Trial && CheckTrial(database, project, record.ProposalId, parserPath) is { } refusal &&
-            !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project,
-                ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft)).Operations)))
+            !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project, content.Operations)))
             return CommandOutcome<ApplyIdentity>.Refused(refusal);
         var changes = PendingChanges.ReadChanges(draft);
         var summary = changes.Length > 0 || isPending ? SummaryOf(changes)
             : $"Applied {(string.IsNullOrWhiteSpace(record.Label) ? "the Proposal" : record.Label)}.";
         return CommandOutcome<ApplyIdentity>.Success(new ApplyIdentity(id, record.DraftName, revision, summary,
             false, isPending, isDraft ? record.ProposalJson : null,
-            ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft)), draft));
+            content, draft));
     }
 
     private static Refusal? RunFreshDryRun(string projectPath, string version, string proposalId,
