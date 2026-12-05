@@ -1,6 +1,6 @@
 {
   "name": "motif_edit_derivational_affix_restriction",
-  "description": "Restrict a derivational affix. Research first: motif_guide topic suffix-prefix-slots; check best practice. Use only if a derivational affix takes or gives one inflection class or exception-feature set; otherwise use compose-edit-affix-inflection-classes for an inflectional form. One analysis on a parent class covers its subclasses (guide suffix-prefix-slots). Sets, replaces or explicitly clears the From Inflection Class and the To Inflection Class, and can set the exact From Exception Features and To Exception Features on an existing affix entry\u0027s derivational grammatical info; alsoMsas applies the same change to many affixes. Omitted fields stay unchanged. Motif stages a Draft for a person to review and Apply.\nCommand: compose-edit-derivational-affix-restriction. Agent class: Draft.",
+  "description": "Restrict a derivational affix. Research first: motif_guide topic suffix-prefix-slots; check best practice. Use only if a derivational affix takes or gives one inflection class or exception-feature set; otherwise use compose-edit-affix-inflection-classes for an inflectional form. One analysis on a parent class covers its subclasses (guide suffix-prefix-slots). Sets, replaces or explicitly clears the From Inflection Class and the To Inflection Class, and can set the exact From Exception Features and To Exception Features, and sets or clears the From Stem Name (the named stem allomorph the affix attaches to, FieldWorks FromStemName), on an existing affix entry\u0027s derivational grammatical info; alsoMsas applies the same change to many affixes. Omitted fields stay unchanged. Motif stages a Draft for a person to review and Apply.\nCommand: compose-edit-derivational-affix-restriction. Agent class: Draft.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -51,6 +51,15 @@
         },
         "description": "Optional ids of further derivational grammatical info that receive the identical change, so one intent edits many affixes."
       },
+      "from_stem_name": {
+        "type": "string",
+        "description": "Optional id of a stem name owned by the From category or an ancestor; the affix then attaches only to stem allomorphs that carry it. List ids with \u0060motif query objects --where \u0022class is stem_name\u0022\u0060. Omission leaves the current link unchanged."
+      },
+      "clear_from_stem_name": {
+        "type": "boolean",
+        "const": true,
+        "description": "Set true to remove the current From Stem Name; do not combine with from_stem_name."
+      },
       "project": {
         "type": "string",
         "description": "Known project name or recorded .fwdata path."
@@ -68,6 +77,14 @@
           "required": [
             "from_inflection_class",
             "clear_from_inflection_class"
+          ]
+        }
+      },
+      {
+        "not": {
+          "required": [
+            "from_stem_name",
+            "clear_from_stem_name"
           ]
         }
       },
