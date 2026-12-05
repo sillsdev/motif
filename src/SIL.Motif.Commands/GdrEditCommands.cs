@@ -50,7 +50,7 @@ public static class GdrEditCommands
             .Single(field => field.Name == "discussion").Body;
         var staged = Stage(request.ProjectPath, shown, WithDecision(body, entry), request.Draft, null);
         if (!staged.Succeeded) return staged;
-        var unlinked = GdrDecisionLinks.Unlinked(section, resolved.Value.Operations);
+        var unlinked = GdrDecisionLinks.Unlinked(section, resolved.Value.Operations, guids => GdrQuery.LinkTargets(request.ProjectPath, guids));
         return CommandOutcome<GdrEditResponse>.Success(staged.Value! with
         {
             UnlinkedProposalObjects = unlinked.Take(GdrUnlinkedObjects.Shown).ToArray(), UnlinkedProposalObjectCount = unlinked.Count,
@@ -141,7 +141,7 @@ public static class GdrEditCommands
                     var section = resolved.Value.Current ?? resolved.Value.Base;
                     var body = new GdrMarkdownView(section, project).Fields.Single(field => field.Name == "discussion").Body;
                     sections[id] = (resolved.Value.Base, body, []);
-                    unlinkedBySection[id] = GdrDecisionLinks.Unlinked(section, resolved.Value.Operations);
+                    unlinkedBySection[id] = GdrDecisionLinks.Unlinked(section, resolved.Value.Operations, guids => GdrQuery.LinkTargets(request.ProjectPath, guids));
                 }
             }
             var (baseline, _, added) = sections[id];
