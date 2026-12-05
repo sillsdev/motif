@@ -54,6 +54,13 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
     /// <summary>Words the screen said no to that no saved Baseline parse could vouch for; they add nothing to the set.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int NoBaselineRow { get; init; }
+
+    /// <summary>
+    /// Words of the declared <c>[gate] word-sets</c> that the Affected Set and the canary did not already hold; the Trial parses them
+    /// so the gate is measured. Counted apart from <see cref="Count"/> and the canary.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int GateWords { get; init; }
 }
 
 /// <summary>The seeded sample of words from outside the Affected Set that a Trial also measures; any change in it is an Alert.</summary>

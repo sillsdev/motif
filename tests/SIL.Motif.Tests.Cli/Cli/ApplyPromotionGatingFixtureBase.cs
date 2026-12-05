@@ -122,7 +122,11 @@ public abstract class ApplyPromotionGatingFixtureBase
             new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
                 { Baseline = baseline, BaselineSidecarDigest = ProgressSourceIdentity.CaptureSidecars(saved.FwDataPath)!.Digest });
         var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
-        { Sample = scenario == "working-set" ? TrialSampleKind.WorkingSet : null,
+        { Sample = scenario == "working-set" ? TrialSampleKind.WorkingSet : scenario == "affected-green" ? TrialSampleKind.Affected : null,
+          Affected = scenario == "affected-green"
+              ? new TrialAffected("affected", TrialUniverse.Affected, 2, 10, "sha256:x", null, [],
+                  new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen("none needed", 0)) { GateWords = 2 }
+              : null,
           ExpectedLosses = scenario == "covered-loss" ? words : scenario == "partial-expected" ? ["alpha"] : [] };
         var jobs = new JobRepository(database);
         var job = jobs.Create("gate-" + Guid.NewGuid().ToString("N"), key, "trial",
@@ -223,7 +227,7 @@ public abstract class ApplyPromotionGatingFixtureBase
         var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!.Token;
         var receipt = TrialReceiptFile.Build(proposalId, Trials.ReadCurrentIntentDigest(record)!, baseline.SemanticSnapshotDigest,
             job.JobId, new TrialExpectations([], []), new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-            TrialCoverage.GateDigest(TrialCoverage.Resolve(database, project).Sets, TrialCoverage.SampledSiblings(database, job)), [], waivedLosses ?? [], [], [],
+            TrialCoverage.GateDigest(TrialCoverage.Resolve(database, project).Sets), [], waivedLosses ?? [], [], [],
             TrialCoverage.FrozenDeclaredSets(database, job).Sets, 0, "");
         var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, name);
         Assert.Null(TrialReceiptFile.Write(path, receipt));

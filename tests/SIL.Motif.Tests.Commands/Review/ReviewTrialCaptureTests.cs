@@ -492,6 +492,41 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AnAffectedTrialAlsoCapturesTheDeclaredGateWordsAndRecordsHowManyItAdded()
+    {
+        string projectPath;
+        using (var cache = pristine.NewScratch())
+        {
+            new FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var root = Directory.CreateTempSubdirectory("motif-review-affected-gate-").FullName;
+        try
+        {
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root).Succeeded);
+            var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(projectPath)!, "review-members.jsonl"),
+                "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n" +
+                "{\"caseId\":\"case-1\",\"word\":\"control\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"source\"},\"expectationRefs\":[]}\n" +
+                "{\"caseId\":\"case-2\",\"word\":\"touched\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"source\"},\"expectationRefs\":[]}\n");
+            File.WriteAllText(ProjectConfigurationReader.PathFor(project),
+                "[gate]\nword-sets = [\"control\"]\n[[review-word-set]]\nid = \"control\"\nname = \"Controls\"\nrole = \"reference\"\nmanifest = \"review-members.jsonl\"\n");
+            var affected = new TrialAffected("affected", TrialUniverse.Affected, 1, 10, "sha256:x", null, [],
+                new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen("none needed", 0));
+
+            var captured = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"]) { Affected = affected },
+                ["touched"], null);
+
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+            Assert.Equal(new[] { "control", "touched" }, captured.Value!.Words!.Order().ToArray());
+            Assert.Equal(1, captured.Value.Affected!.GateWords);
+            Assert.Equal(1, captured.Value.Affected.Count);
+            Assert.NotNull(captured.Value.ReviewSnapshot!.DeclaredGate);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void SuppliedBeforeAssessmentIdsAreCarriedAsServed()
     {
         string projectPath;
