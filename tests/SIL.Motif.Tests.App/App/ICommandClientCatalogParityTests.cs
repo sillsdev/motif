@@ -53,7 +53,6 @@ public sealed class ICommandClientCatalogParityTests
             [nameof(ICommandClient.ReconfirmPendingChangeAsync)] = "reconfirm-pending-change",
             [nameof(ICommandClient.ReadWordStateAsync)] = "word read-state",
             [nameof(ICommandClient.TraceWordAsync)] = "trace",
-            [nameof(ICommandClient.ReadWordContextAsync)] = "word-context",
             [nameof(ICommandClient.InspectAsync)] = "inspect",
             [nameof(ICommandClient.RefreshGuideTablesAsync)] = "guide refresh-tables",
             [nameof(ICommandClient.ReadParsimonyViewAsync)] = "parsimony view",
@@ -107,6 +106,8 @@ public sealed class ICommandClientCatalogParityTests
         nameof(ICommandClient.ReadProposalParsimonyStatusAsync),
         // The window reads the stored Trial record; "proposal trial" is the agent-facing review of it.
         nameof(ICommandClient.ReadTrialAsync),
+        // The window reads one word type's stored analyses; agents and the CLI read them with "query words".
+        nameof(ICommandClient.ReadWordContextAsync),
     };
 
     private static readonly IReadOnlyDictionary<string, string> ReadsViaCataloguedCommand =

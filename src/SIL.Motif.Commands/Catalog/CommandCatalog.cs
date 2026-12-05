@@ -309,7 +309,6 @@ public static class CommandCatalog
         new CommandDescriptor("query timing", typeof(TimingRequest), typeof(TimingResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read),
 
-        new CommandDescriptor("word-context", typeof(WordContextRequest), typeof(WordContextResponse), CommandSurface.Released, AgentClass.Read),
 
         // ExplainQuery: why the parser did what it did for one word or morpheme, in any grammar state
         new CommandDescriptor("explain", typeof(ExplainRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Evaluate),
