@@ -6,7 +6,7 @@
 - Any other Source needs `--name` and `--path`, the folder or file of its material relative to the project's `corpora` folder. `--origin` and `--licence` are optional. `--filter` is refused with `source.filter-not-applied`: reads do not apply a Source's filter yet, and a filter that is stored but ignored would mislead; narrow a read with `--where`.
 - A corpus Source also takes the provenance flags `--uri`, `--tokeniser`, `--tokeniser-version`, `--tokeniser-notes`, `--may-derive`, `--may-redistribute`, `--may-use-commercially`, `--requires-attribution` and `--licence-basis`. They are kept in the Source's corpus sidecar, and an unknown permission stays unknown.
 
-Add `--apply` to apply every pending change straight after staging. The first Apply that needs them adds the Source's custom fields to the project.
+Add `--apply` to apply every pending change straight after staging. If that Apply is refused, the command takes back what it staged and says so; changes staged earlier stay. A Proposal that only registers or edits Sources needs no Trial, even in Autonomous mode. The first Apply that needs them adds the Source's custom fields to the project.
 
 ## Example
 
