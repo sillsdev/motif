@@ -109,7 +109,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
 
         // Queued with its Baseline Assessments, so the Trial has a before side.
         var queuedTrial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(projectPath, productVersion, proposalId,
-            AssessmentScopeConfiguration.DefaultName, words), workerRoot, parserPath, BaselineMode.Required,
+            null, words), workerRoot, parserPath, BaselineMode.Required,
             CancellationToken.None);
         Assert.True(queuedTrial.Succeeded, queuedTrial.Refusal?.Message);
         var trial = new { Value = queuedTrial.Value!.Job };
