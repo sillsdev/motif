@@ -79,14 +79,30 @@ public sealed class TrialGateEvidenceTests
             Row(Side.After, "k", false), Row(Side.After, "b", false), Row(Side.After, "c", false))));
 
     [Fact]
-    public void AGoldWordWhoseEveryReadingIsReplacedIsNotHeldAndKeepsTheUndecidedResult()
+    public void AGoldWordWhoseEveryReadingIsReplacedIsNotHeldNorUnidentifiedButNamedAsReplaced()
     {
         var evidence = new TrialGateEvidence();
         evidence.Add(Case("w", false, "reference", Row(Side.Before, "a", false), Row(Side.After, "b", false), Row(Side.After, "c", false)),
             new HashSet<string> { "set" });
         Assert.Empty(evidence.HeldWords);
-        Assert.True(evidence.HoldIdentityUnavailable);
-        Assert.Equal(["w"], evidence.HoldUndecidedWords);
+        Assert.False(evidence.HoldIdentityUnavailable);
+        Assert.Empty(evidence.HoldUndecidedWords);
+        Assert.Equal(["w"], evidence.BaselineReplacedWords);
+    }
+
+    // A V->N derivation replaces the Baseline reading, all signed.
+    [Fact]
+    public void ADerivationThatReplacesTheOnlyBaselineReadingNamesTheWordAndIsNotUnidentified()
+    {
+        static ReadingRow Derived(Side side, string digest) =>
+            new(digest, side, IdentityState.Exact, [new Morph(Ids("stem"), Ids("msa"), [], "", ""), new Morph(Ids("nag"), Ids("derivational-msa"), [], "", ""),
+                new Morph(Ids(digest), Ids("infl-msa"), [Ids(digest)], "", "")], true, [], []);
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("Fylkajođiheaddji", false, "regression", Row(Side.Before, "old", false),
+            Derived(Side.After, "n1"), Derived(Side.After, "n2"), Derived(Side.After, "n3")), new HashSet<string> { "set" });
+        Assert.Empty(evidence.HeldWords);
+        Assert.False(evidence.HoldIdentityUnavailable);
+        Assert.Equal(["Fylkajođiheaddji"], evidence.BaselineReplacedWords);
     }
 
     [Fact]
