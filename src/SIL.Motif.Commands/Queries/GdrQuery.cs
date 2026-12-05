@@ -9,6 +9,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -280,6 +281,30 @@ public static class GdrQuery
             }
         });
     }
+
+    /// <summary>
+    /// For each of <paramref name="objects"/> the Baseline holds, the object a Guide link to it opens (<see cref="FieldWorksLinks.TargetFor"/>):
+    /// an allomorph opens its entry and an inflection class its category, so the Guide links the owner, not the object. An object the
+    /// Baseline lacks, or no FieldWorks tool lists, is absent from the result, as is every object when the project has no readable Baseline.
+    /// </summary>
+    internal static IReadOnlyDictionary<Guid, Guid> LinkTargets(string projectPath, IReadOnlyCollection<Guid> objects)
+    {
+        var read = ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<GdrLinkTargets>.Success(new GdrLinkTargets(new Dictionary<Guid, Guid>())), (database, project) =>
+        {
+            var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
+            if (baseline is null || !File.Exists(baseline.FwDataPath)) return CommandOutcome<GdrLinkTargets>.Success(new GdrLinkTargets(new Dictionary<Guid, Guid>()));
+            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+            var found = new Dictionary<Guid, Guid>();
+            foreach (var guid in objects)
+                if (reader.Cache.ServiceLocator.ObjectRepository.TryGetObject(guid, out var item) &&
+                    FieldWorksLinks.TargetFor(reader.Cache, item) is { } target)
+                    found[guid] = target.ObjectId;
+            return CommandOutcome<GdrLinkTargets>.Success(new GdrLinkTargets(found));
+        });
+        return read.Succeeded ? read.Value!.Targets : new Dictionary<Guid, Guid>();
+    }
+
+    private sealed record GdrLinkTargets(IReadOnlyDictionary<Guid, Guid> Targets);
 
     // Saved since the capture: the records shown may no longer be what FieldWorks holds.
     private static bool IsStale(ProjectLocator project, BaselineRecord baseline) =>

@@ -18,7 +18,8 @@ internal static class GdrDecisionLinks
     /// The objects <paramref name="operations"/> change, in first-seen order, when <paramref name="section"/> links none of them;
     /// empty when it links one, or when the operations change no object other than Guide sections and Notes.
     /// </summary>
-    public static IReadOnlyList<GdrUnlinkedObject> Unlinked(GdrShowResponse section, IReadOnlyList<OperationEnvelope> operations)
+    public static IReadOnlyList<GdrUnlinkedObject> Unlinked(GdrShowResponse section, IReadOnlyList<OperationEnvelope> operations,
+        Func<IReadOnlyCollection<Guid>, IReadOnlyDictionary<Guid, Guid>>? linkTargets = null)
     {
         var self = CanonicalId.Parse(section.Record.Id).ToGuid();
         var touched = new Dictionary<Guid, (string Id, List<string> Kinds)>();
@@ -31,10 +32,12 @@ internal static class GdrDecisionLinks
             if (!entry.Kinds.Contains(operation.Kind, StringComparer.Ordinal)) entry.Kinds.Add(operation.Kind);
         }
         if (touched.Count == 0) return [];
-        foreach (var paragraph in section.Discussion)
-            foreach (var run in paragraph.Runs)
-                if (run.ObjData is { } data && DefaultObjectMapper.Instance.Describe(data) is { Guid: { } linked } && touched.ContainsKey(linked))
-                    return [];
+        var linkedGuids = section.Discussion.SelectMany(paragraph => paragraph.Runs)
+            .Select(run => run.ObjData is { } data ? DefaultObjectMapper.Instance.Describe(data)?.Guid : null)
+            .OfType<Guid>().ToHashSet();
+        if (linkedGuids.Overlaps(touched.Keys)) return [];
+        // FieldWorks opens an allomorph's entry and an inflection class's category, so a Guide links those owners.
+        if (linkedGuids.Count > 0 && linkTargets is not null && linkTargets(touched.Keys.ToArray()).Values.Any(linkedGuids.Contains)) return [];
         return touched.Values.Select(entry => new GdrUnlinkedObject(entry.Id, entry.Kinds.ToArray())).ToArray();
     }
 

@@ -988,6 +988,79 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.True(GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows)).Succeeded);
     }
 
+    // GDR-E links the entry that owns the allomorph the Draft edits.
+    private string ProjectWithAnAllomorphChange(out string allomorph, out string draft)
+    {
+        Guid entry = Guid.Empty, form = Guid.Empty;
+        var ws = "";
+        var path = ProjectWithGdrs(cache =>
+        {
+            HeadingStyles(cache);
+            var seed = EmptySenseSeed.Add(cache, "pata");
+            entry = seed.EntryId;
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var created = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).AlternateFormsOS.Add(created);
+                created.Form.set_String(cache.DefaultVernWs, "pata");
+                form = created.Guid;
+            });
+            SeededGdrs.SeedLinkedRecord(cache, "GDR-E", entry);
+        });
+        draft = "allomorph-draft";
+        Assert.True(ProposalCommands.New(new(path, MotifProductVersion.CurrentText, draft, "Edit an allomorph")).Succeeded);
+        var composed = ProposalCommands.ComposeIntent(new(path, MotifProductVersion.CurrentText, draft, "compose-edit-allomorph-form",
+            System.Text.Json.JsonSerializer.Serialize(new { entry = CanonicalId.FromGuid(entry).Value, target = CanonicalId.FromGuid(form).Value,
+                writingSystem = ws, expectedForm = "pata", newForm = "pātaʔ" })));
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        allomorph = CanonicalId.FromGuid(form).Value;
+        return path;
+    }
+
+    [Fact]
+    public void ADecisionUnderTheSectionThatLinksAnAllomorphsEntryGivesNoWarning()
+    {
+        var path = ProjectWithAnAllomorphChange(out _, out var draft);
+
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-E", "a", "b", "it fits", draft));
+
+        Assert.True(decided.Succeeded, decided.Refusal?.Message);
+        Assert.Equal(0, decided.Value!.UnlinkedProposalObjectCount);
+        Assert.Empty(decided.Value.UnlinkedProposalObjects);
+    }
+
+    [Fact]
+    public void ADecisionUnderASectionThatLinksNeitherAnAllomorphNorItsEntryStillWarns()
+    {
+        var path = ProjectWithAnAllomorphChange(out var allomorph, out var draft);
+
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "it fits", draft));
+
+        Assert.True(decided.Succeeded, decided.Refusal?.Message);
+        Assert.Equal(allomorph, Assert.Single(decided.Value!.UnlinkedProposalObjects).Id);
+    }
+
+    [Fact]
+    public void AnInflectionClassOpensItsCategoryAndAnAllomorphItsEntry()
+    {
+        Guid category = Guid.Empty, inflectionClass = Guid.Empty;
+        var path = ProjectWithGdrs(cache => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
+            var created = cache.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+            pos.InflectionClassesOC.Add(created);
+            category = pos.Guid;
+            inflectionClass = created.Guid;
+        }));
+
+        var targets = GdrQuery.LinkTargets(path, [inflectionClass, Guid.NewGuid()]);
+
+        Assert.Equal(category, targets[inflectionClass]);
+        Assert.Single(targets);
+    }
+
     [Fact]
     public void OtherGuideSectionEditsAreNotObjectsTheProposalChanges()
     {
