@@ -477,4 +477,17 @@ public sealed partial class TrialReadingDeltaTests
         Assert.DoesNotContain(result.Alerts.Rows, alert => alert.Word == "other" && alert.Kind == ReadingAlertKinds.CanaryChanged);
         Assert.True(ReadingAlertKinds.Find(ReadingAlertKinds.CanaryChanged)!.BlocksAutonomousApply);
     }
+
+    [Fact]
+    public void ACanaryWordThatLosesAnApprovedReadingKeepsItsRegressionAlertBesideCanaryChanged()
+    {
+        var canary = new HashSet<string>(StringComparer.Ordinal) { "canary" };
+        var result = ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute([Input("canary", [1, 2], [2])]), 1,
+            _ => Opinions(humanApproved: [1]), _ => false, ReadingAlertTable.DefaultSlop, null, null, canary);
+
+        var kinds = result.Alerts.Rows.Where(alert => alert.Word == "canary").Select(alert => alert.Kind).ToArray();
+        Assert.Contains(ReadingAlertKinds.ApprovedLost, kinds);
+        Assert.Contains(ReadingAlertKinds.CanaryChanged, kinds);
+        Assert.True(result.Alerts.Summary.Regressions >= 1);
+    }
 }

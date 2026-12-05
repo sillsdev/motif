@@ -57,8 +57,13 @@ internal static class ReadingAlertTable
             var mechanisms = Mechanisms(form);
             var canary = canaryWords?.Contains(nfd) == true;
             foreach (var change in changes)
-                if ((canary ? ReadingAlertKinds.CanaryChanged : Kind(form, change, word, gone)) is { } kind)
+            {
+                if (Kind(form, change, word, gone) is { } kind)
                     raised.Add(new ReadingAlert(form.Word, change.Id, change.Group, kind, mechanisms.GetValueOrDefault(change.Id)));
+                // A canary change is also told, so a lost approved Reading still counts as a Regression.
+                if (canary)
+                    raised.Add(new ReadingAlert(form.Word, change.Id, change.Group, ReadingAlertKinds.CanaryChanged, mechanisms.GetValueOrDefault(change.Id)));
+            }
         }
         var share = parsedBefore == 0 ? 0 : (double)doubledWords.Count / parsedBefore;
         if (share <= slop) raised.RemoveAll(alert => alert.Kind == ReadingAlertKinds.NewlyDoubled);
