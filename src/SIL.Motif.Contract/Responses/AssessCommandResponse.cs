@@ -56,6 +56,9 @@ public sealed record AssessCommandResponse(
     /// <summary>How many words an earlier measurement served and how many were parsed, and why earlier evidence was refused.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ParseReuseReport? ParseReuse { get; init; }
+    /// <summary>Milliseconds this run queued behind another parse of the project before it started; null when it did not wait.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? WaitedMs { get; init; }
 }
 
 /// <summary>What an earlier measurement saved one Assess run.</summary>
