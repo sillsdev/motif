@@ -210,6 +210,15 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
 
     public void Dispose()
     {
-        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+                return;
+            }
+            // A CLI child or pooled connection can still add an entry while the delete enumerates.
+            catch (IOException) when (attempt < 5) { Thread.Sleep(100 * attempt); }
+        }
     }
 }
