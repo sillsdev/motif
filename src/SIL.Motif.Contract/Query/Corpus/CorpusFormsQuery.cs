@@ -88,7 +88,7 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="Vs">The word's parse under <c>--vs</c> (parseState, readings, signature) and the change from it to the <c>--at</c> parse; null when not asked.</param>
 /// <param name="AtForm">With the sides paired by wordform, the word's spelling on the <c>--at</c> side (<c>vs.form</c> is its spelling on the <c>--vs</c> side); null otherwise.</param>
 /// <param name="Disposition">The category of the word type's standing disposition; null when it has none or the read did not join the store's.</param>
-/// <param name="Parses">With <c>+parses</c>, each accepting reading of the word at <c>--at</c> as its morphs; null otherwise.</param>
+/// <param name="Parses">With <c>+parses</c>, each accepting reading of the word at <c>--at</c> as its morphs; null otherwise. Never in the corpus-forms JSON: the words subject reads it from the row.</param>
 public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState = null, IReadOnlyList<QueryMatch>? Matches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesHit>? Realizes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Readings = null,
@@ -97,7 +97,7 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
     [property: JsonPropertyName("vs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaselineCell? Vs = null,
     [property: JsonPropertyName("atForm"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AtForm = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Disposition = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<ParseMorph>>? Parses = null);
+    [property: JsonIgnore] IReadOnlyList<IReadOnlyList<ParseMorph>>? Parses = null);
 
 /// <summary>One morph of an accepting reading as <c>+parses</c> lists it: the surface text and the ids of its entry, analysis and allomorph.</summary>
 /// <param name="Text">The surface text the morph occupies; empty when the parser placed no span.</param>

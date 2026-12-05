@@ -232,6 +232,9 @@ internal static class WordsSubject
                 : engine(forms);
             if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
             var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
+            if (withParses && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count)
+                for (var index = 0; index < engineRows.Count; index++)
+                    engineRows[index]!["parses"] = outcome.Value.Rows[index].Parses is { } parses ? JsonSerializer.SerializeToNode(parses, new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
             if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = "texts";
             var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
             if (request.At is not null) header["at"] = request.At;
