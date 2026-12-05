@@ -104,4 +104,20 @@ public sealed class WritingSystemAddOnlyApplyTests(PristineProjectFixture pristi
 
         Assert.False(AutonomousTrialGate.ExemptOperations(project, [source, grammar]));
     }
+
+    [Fact]
+    public void ASourceOccurrenceApproveOrClearStaysGatedAndAnAgentIsRefusedIt()
+    {
+        var project = new ProjectLocator(Project(), "p");
+        OperationEnvelope Op(string kind) => new(CanonicalId.Mint(), kind, target: CanonicalId.FromGuid(Guid.NewGuid()),
+            after: JsonSerializer.SerializeToElement(new { name = "x" }));
+        var approve = Op(ScriptureApprovalOperationKinds.Approve);
+
+        Assert.False(AutonomousTrialGate.ExemptOperations(project, [approve]));
+        Assert.False(AutonomousTrialGate.ExemptOperations(project, [Op(ScriptureSourceOperationKinds.Create), approve]));
+        Assert.False(AutonomousTrialGate.ExemptOperations(project, [Op(ScriptureApprovalOperationKinds.Clear)]));
+        Assert.NotNull(ProposalCommands.AgentApprovalRefusal([approve]));
+        Assert.NotNull(ProposalCommands.AgentApprovalRefusal([Op(ScriptureSourceOperationKinds.Create), approve]));
+        Assert.NotNull(ProposalCommands.AgentApprovalRefusal([Op(ScriptureApprovalOperationKinds.Clear)]));
+    }
 }

@@ -390,19 +390,36 @@ try
     }
 
     CommandOutcome<ApplyPendingResult> RollBackStagingWhenRefused(CommandOutcome<ApplyPendingResult> outcome, string projectPath,
-        PendingChanges.PendingStagingMark? before, PendingChanges.PendingStagingMark? after, SourceStageResponse? stagedSource)
+        PendingChanges.PendingStagingMark? before, PendingChanges.PendingStagingMark? after, object? stagedValue)
     {
         // Reconciliation refusal: the project may have changed, so pending changes are not this call's to undo.
-        if (outcome.Succeeded || outcome.Refusal is not { } refusal || refusal.Code == "apply.reconciliation-needed" ||
-            before is null || after is null)
+        if (outcome.Succeeded || outcome.Refusal is not { } refusal || refusal.Code == "apply.reconciliation-needed")
             return outcome;
-        var undone = PendingChanges.UndoStaging(projectPath, before, after,
-            stagedSource?.Folder is null ? null : stagedSource.Source);
+        var source = stagedValue as SourceStageResponse;
+        var ownOperations = (stagedValue switch
+        {
+            SourceStageResponse response => response.Operations,
+            SourceApprovalStageResponse response => response.Operations,
+            _ => [],
+        }).Select(operation => operation.OperationId).ToArray();
+        var undo = PendingChanges.UndoStaging(projectPath, before, after, ownOperations, source?.Folder is null ? null : source.Source);
         var facts = refusal.Facts.ToDictionary(pair => pair.Key, pair => pair.Value);
-        facts["staged"] = undone ? "none" : "left";
-        var note = undone
-            ? " Nothing was staged: this --apply took back the change it staged, and earlier pending changes are untouched."
-            : " The pending changes changed while this command ran, so what it staged was left in place; see them with 'pending-changes' and remove them with 'remove-pending-change'.";
+        facts[RefusalFactNames.Staged] = undo switch
+        {
+            PendingChanges.StagingUndo.Left => RefusalFactNames.StagedLeft,
+            PendingChanges.StagingUndo.Unknown => RefusalFactNames.StagedUnknown,
+            _ => RefusalFactNames.StagedNone,
+        };
+        var note = undo switch
+        {
+            PendingChanges.StagingUndo.Undone =>
+                " Nothing was staged: this --apply took back the change it staged, and earlier pending changes are untouched.",
+            PendingChanges.StagingUndo.NothingStaged => " This command staged no change, so no pending change was added or removed.",
+            PendingChanges.StagingUndo.Left =>
+                " The pending changes held more than this command staged, so what it staged was left in place; see them with 'pending-changes' and remove them with 'remove-pending-change'.",
+            _ =>
+                " The pending changes could not be read, so whether this command's staged change is still there is not known; see them with 'pending-changes' and remove them with 'remove-pending-change'.",
+        };
         return CommandOutcome<ApplyPendingResult>.Refused(new Refusal(refusal.Code, refusal.Reason, refusal.Message + note, facts,
             refusal.ParserDiagnostic));
     }
@@ -421,7 +438,7 @@ try
         var request = new ApplyPendingRequest(projectPath, DraftId: null, Revision: null, Attribution: attribution);
         var applied = RunWithConsoleCancellation(cancellationToken => RenderProposal(
             RollBackStagingWhenRefused(WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(request, cancellationToken), projectPath),
-                projectPath, before, after, staged.Value as SourceStageResponse),
+                projectPath, before, after, staged.Value),
             includeEffects: flags.ContainsKey("effects")));
         if (applied.ExitCode == 0) startRunner(projectPath, error.WriteLine);
         return applied;
