@@ -9,7 +9,7 @@ namespace SIL.Motif.Tests.Mcp;
 
 /// <summary>
 /// Pins what agents are told to call against what exists: every <c>motif_*</c> tool and every
-/// <c>motif &lt;verb&gt;</c> command (and its flags) named in the shipped plugin and the agent Help pages resolves,
+/// <c>motif &lt;verb&gt;</c> command (and its flags, for verbs with a usage line) named in the shipped plugin and the Help guide and command pages resolves,
 /// and every tool the default profile exposes is named in a skill. A retired verb left in a skill fails here.
 /// </summary>
 [Trait("MotifTestLevel", "Unit")]
@@ -38,7 +38,9 @@ public sealed class AgentGuidanceCommandsResolveTests
     public void EveryCliCommandNamedInShippedGuidanceResolvesAgainstTheCatalogWithKnownFlags()
     {
         var commandNames = CommandCatalog.All.Select(command => command.Name).ToHashSet(StringComparer.Ordinal);
-        var verbs = CliVerbCatalog.All.Select(descriptor => descriptor.Verb).ToHashSet(StringComparer.Ordinal);
+        var usageVerbs = CliVerbCatalog.All.Select(descriptor => descriptor.Verb.Split(' ')[0]).ToHashSet(StringComparer.Ordinal);
+        // evidence, project and record dispatch through CommandCatalog, with no usage line.
+        var verbs = usageVerbs.Concat(commandNames.Select(name => name.Split(' ')[0])).ToHashSet(StringComparer.Ordinal);
         var subjects = ReadSubjects.All.Select(subject => subject.Name).ToHashSet(StringComparer.Ordinal);
         var checkedCommands = 0;
         var problems = new List<string>();
@@ -56,15 +58,20 @@ public sealed class AgentGuidanceCommandsResolveTests
                     {
                         var next = matched + " " + word;
                         if (commandNames.Any(name => name == next || name.StartsWith(next + " ", StringComparison.Ordinal))) { matched = next; continue; }
+                        if (matched == "query" && word == "wordforms") break; // a source of query forms, read by the same command
                         var nested = commandNames.Any(name => name.StartsWith(matched + " ", StringComparison.Ordinal));
                         var subject = matched == "query" && subjects.Contains(word);
                         if (nested && !subject && !commandNames.Contains(matched) && verb != "help")
                             problems.Add($"{where} ('{next}' is not a command)");
                         break;
                     }
-                    var usage = string.Join(' ', CliVerbCatalog.All.Where(descriptor => descriptor.Verb == verb).SelectMany(descriptor => descriptor.UsageLines));
+                    if (!usageVerbs.Contains(verb)) continue;
+                    // `proposal trial` is its own catalogued verb; use its usage lines when present.
+                    var owned = CliVerbCatalog.All.Where(descriptor => descriptor.Verb == verb || descriptor.Verb.StartsWith(verb + " ", StringComparison.Ordinal)).ToArray();
+                    var narrowed = owned.Where(descriptor => descriptor.CommandName == matched || descriptor.CommandName.StartsWith(matched + " ", StringComparison.Ordinal)).ToArray();
+                    var usage = string.Join(' ', (narrowed.Length > 0 ? narrowed : owned).SelectMany(descriptor => descriptor.UsageLines));
                     var known = Flag.Matches(usage).Select(flag => flag.Value).Concat(GlobalFlags).ToHashSet(StringComparer.Ordinal);
-                    problems.AddRange(Flag.Matches(call.Groups[2].Value).Select(flag => flag.Value).Distinct(StringComparer.Ordinal)
+                    problems.AddRange(Flag.Matches(call.Groups[2].Value.Split(" -- ")[0]).Select(flag => flag.Value).Distinct(StringComparer.Ordinal)
                         .Where(flag => !known.Contains(flag)).Select(flag => $"{where} (unknown flag {flag})"));
                 }
 
@@ -93,6 +100,7 @@ public sealed class AgentGuidanceCommandsResolveTests
         return Directory.GetFiles(Path.Combine(root, "plugin"), "*.md", SearchOption.AllDirectories)
             .Concat(Directory.GetFiles(Path.Combine(guide, "agents"), "*.md", SearchOption.AllDirectories))
             .Append(Path.Combine(guide, "ai-assistants.md"))
+            .Concat(Directory.GetFiles(Path.Combine(root, "src", "SIL.Motif.Help", "Content", "en", "commands"), "*.md", SearchOption.AllDirectories))
             .ToArray();
     }
 
