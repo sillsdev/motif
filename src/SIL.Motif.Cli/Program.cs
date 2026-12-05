@@ -2265,6 +2265,54 @@ try
             break;
 
         case "guide":
+            if (positionals.Count > 0 && positionals[0] == "source")
+            {
+                var gdrSourceCommand = positionals.Count > 1 ? positionals[1] : "";
+                var gdrSourceName = "guide source " + gdrSourceCommand;
+                var gdrSourceFlags = gdrSourceCommand switch
+                {
+                    "add" => new[] { "project", "json", "autonomous", "kind", "title", "citation", "url", "repo", "revision", "author", "edition", "license", "draft" },
+                    "link" => new[] { "project", "json", "autonomous", "at", "draft" },
+                    "list" => new[] { "project", "json", "autonomous", "kind", "section", "source", "limit", "cursor" },
+                    _ => Array.Empty<string>(),
+                };
+                var gdrSourceValued = gdrSourceFlags.Where(flag => flag is not ("project" or "json" or "autonomous")).ToArray();
+                if (gdrSourceFlags.Length == 0 || !flags.TryGetValue("project", out var gdrSourceProject) ||
+                    flags.Keys.Any(flag => !gdrSourceFlags.Contains(flag)) || gdrSourceValued.Any(name => flags.GetValueOrDefault(name) == "true"))
+                    return Usage(gdrSourceFlags.Length == 0
+                        ? "Usage: motif guide source (add | link | list) ... --project <fwdata>" : UsageLineFor(gdrSourceName), asJson);
+                var gdrSourceArguments = positionals.Skip(2).ToArray();
+                switch (gdrSourceCommand)
+                {
+                    case "add":
+                        if (gdrSourceArguments.Length != 0 || !flags.TryGetValue("kind", out var gdrSourceKind) || !flags.TryGetValue("title", out var gdrSourceTitle))
+                            return Usage(UsageLineFor(gdrSourceName), asJson);
+                        result = RenderCommand(GuideSourceCommands.Add(new GuideSourceAddRequest(gdrSourceProject, gdrSourceKind, gdrSourceTitle,
+                            flags.GetValueOrDefault("citation"), flags.GetValueOrDefault("url"), flags.GetValueOrDefault("repo"),
+                            flags.GetValueOrDefault("revision"), flags.GetValueOrDefault("author"), flags.GetValueOrDefault("edition"),
+                            flags.GetValueOrDefault("license"), flags.GetValueOrDefault("draft"))));
+                        break;
+                    case "link":
+                        if (gdrSourceArguments.Length != 2) return Usage(UsageLineFor(gdrSourceName), asJson);
+                        result = RenderCommand(GuideSourceCommands.Link(new GuideSourceLinkRequest(gdrSourceProject, gdrSourceArguments[0], gdrSourceArguments[1],
+                            flags.GetValueOrDefault("at"), flags.GetValueOrDefault("draft"))));
+                        break;
+                    default:
+                        if (gdrSourceArguments.Length != 0) return Usage(UsageLineFor(gdrSourceName), asJson);
+                        if (!PagingFlags.TryLimit(flags, GuideSourceCommands.DefaultLimit, out var gdrSourceLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                        string? gdrSourceCursor = null;
+                        if (flags.TryGetValue("cursor", out var gdrSourceCursorText))
+                        {
+                            if (!ResultPaging.TryOffset(gdrSourceCursorText, out _)) return PagingUsage(PagingFlags.CursorMessage);
+                            gdrSourceCursor = gdrSourceCursorText;
+                        }
+                        result = RenderCommand(GuideSourceCommands.List(new GuideSourceListRequest(gdrSourceProject, flags.GetValueOrDefault("kind"),
+                            flags.GetValueOrDefault("section"), flags.GetValueOrDefault("source"),
+                            flags.ContainsKey("limit") ? gdrSourceLimit : null, gdrSourceCursor)));
+                        break;
+                }
+                break;
+            }
             if (flags.TryGetValue("project", out var gdrAddProject) && positionals is ["add"])
             {
                 bool GdrAddMissingValue(string name)

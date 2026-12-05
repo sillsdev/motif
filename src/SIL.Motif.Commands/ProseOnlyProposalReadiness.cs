@@ -40,7 +40,8 @@ internal static class ProseOnlyProposalReadiness
         try
         {
             if (operation.Kind is GdrSectionOperationKinds.Create or GdrSectionOperationKinds.Move or
-                GuideEvidenceOperationKinds.Create or GuideEvidenceOperationKinds.Delete) return SnapshotFields.GuideSections;
+                GuideEvidenceOperationKinds.Create or GuideEvidenceOperationKinds.Delete
+                or GuideSourceOperationKinds.Create) return SnapshotFields.GuideSections;
             if (operation.Kind == StyleCreateOperationKinds.Create) return SnapshotFields.StyleDefinitions;
             if (operation.Kind is CmPossibilityNameOperationKinds.SetName or CmPossibilityNameOperationKinds.ClearName)
                 return isGdrTitle?.Invoke(operation) == true ? SnapshotFields.CmPossibilityName : null;

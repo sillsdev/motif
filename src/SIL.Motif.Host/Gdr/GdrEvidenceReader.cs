@@ -22,7 +22,7 @@ public sealed record GdrEvidenceBatch(Guid Item, Guid Section, GuideEvidenceBloc
 public static class GdrEvidenceReader
 {
     /// <summary>The name of the possibility list whose items are a Guide section's typed sources.</summary>
-    public const string SourcesListName = "Guide Sources";
+    public const string SourcesListName = GuideSourceBlock.ListName;
 
     /// <summary>Every evidence sub-item under the Guide, in outline order; empty when the project has no Guide.</summary>
     public static IReadOnlyList<GdrEvidenceBatch> Scan(LcmCache cache)

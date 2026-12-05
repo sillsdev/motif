@@ -1,0 +1,167 @@
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Gdr;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Gdr;
+using SIL.Motif.Runner.Operations;
+
+namespace SIL.Motif.Commands;
+
+/// <summary>
+/// Typed sources for the Grammar Guide (#1280). A source is an item of the "Guide Sources" list in FieldWorks, under the item
+/// for its kind, with a <see cref="GuideSourceBlock"/> in its Discussion; a section cites it with a linked citation line. Staging
+/// writes Proposal operations a person applies. A source is evidence of what a section rests on and approves nothing.
+/// </summary>
+public static class GuideSourceCommands
+{
+    /// <summary>The page size when none is given.</summary>
+    public const int DefaultLimit = 25;
+
+    /// <summary>The most sources on a page.</summary>
+    public const int MaxLimit = 100;
+
+    /// <summary>Stages a source: validates its kind and fields, then writes one Draft operation that also makes the list and the kind item when missing.</summary>
+    public static CommandOutcome<GuideSourceAddResponse> Add(GuideSourceAddRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (GuideSourceKind.Find(request.Kind) is not { } kind)
+            return Refuse<GuideSourceAddResponse>(RefusalCodes.GuideSourceKindUnknown, FailureReason.InvalidArgument,
+                $"'{request.Kind}' is not a kind of source. Use one of: {string.Join(", ", GuideSourceKind.All.Select(k => k.Id))}.");
+        var title = request.Title?.Trim() ?? "";
+        if (title.Length == 0 || title.Length > GuideSourceBlock.MaxTitle || title.Contains('\n') || title.Contains('\r'))
+            return Refuse<GuideSourceAddResponse>(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument,
+                $"Give the source a title on one line of at most {GuideSourceBlock.MaxTitle} characters.");
+        var given = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["author"] = request.Author, ["citation"] = request.Citation, ["edition"] = request.Edition, ["url"] = request.Url,
+            ["repo"] = request.Repo, ["revision"] = request.Revision, ["license"] = request.License,
+        };
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in given)
+        {
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            var text = value.Trim();
+            if (text.Length > GuideSourceBlock.MaxField || text.Contains('\n') || text.Contains('\r'))
+                return Refuse<GuideSourceAddResponse>(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument,
+                    $"--{key} must be one line of at most {GuideSourceBlock.MaxField} characters.");
+            fields[key] = text;
+        }
+        foreach (var need in kind.Required)
+            if (!need.Split('|').Any(fields.ContainsKey))
+                return Refuse<GuideSourceAddResponse>(RefusalCodes.GuideSourceFieldMissing, FailureReason.InvalidArgument,
+                    $"A {kind.Id} source needs {string.Join(" or ", need.Split('|').Select(key => "--" + key))}. " +
+                    (kind.Id == "analyser" ? "Name the repository and the exact revision so the analyser can be run again." : "Give a reviewer a way to find it."));
+        var guard = NeedsBaseline<GuideSourceAddResponse>(request.ProjectPath, "stage a source");
+        if (guard is not null) return guard;
+        var staged = ProposalCommands.StageGuideSource(request.ProjectPath, kind, title, fields,
+            string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+        return staged.Succeeded
+            ? CommandOutcome<GuideSourceAddResponse>.Success(new GuideSourceAddResponse(staged.Value!.Id, kind.Id, title,
+                staged.Value.ListCreated, staged.Value.KindCreated, staged.Value.DraftName, staged.Value.Operations))
+            : CommandOutcome<GuideSourceAddResponse>.Refused(staged.Refusal!);
+    }
+
+    /// <summary>Stages a citation from a section to a source, in the form <c>wordform expect</c> looks for.</summary>
+    public static CommandOutcome<GuideSourceLinkResponse> Link(GuideSourceLinkRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.Section) || string.IsNullOrWhiteSpace(request.Source))
+            return Refuse<GuideSourceLinkResponse>(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument,
+                "Name the Guide section and the source: guide source link <GDR-n> <source>.");
+        var at = request.At?.Trim();
+        if (at is { Length: > GuideSourceBlock.MaxField } || at?.Contains('\n') == true || at?.Contains('\r') == true)
+            return Refuse<GuideSourceLinkResponse>(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument,
+                $"--at must be one line of at most {GuideSourceBlock.MaxField} characters.");
+        var guard = ExpectCommands.Guard<GuideSourceLinkResponse>(request.ProjectPath, "cite a source");
+        if (guard is not null) return guard;
+        var staged = ProposalCommands.StageGuideLink(request.ProjectPath, request.Section.Trim(), request.Source.Trim(),
+            string.IsNullOrEmpty(at) ? null : at, string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+        if (!staged.Succeeded) return CommandOutcome<GuideSourceLinkResponse>.Refused(staged.Refusal!);
+        var value = staged.Value!;
+        return CommandOutcome<GuideSourceLinkResponse>.Success(new GuideSourceLinkResponse(value.Section, value.Abbreviation, value.Source,
+            value.Title, string.IsNullOrEmpty(at) ? null : at, value.DraftName is null ? "unchanged" : "staged", value.DraftName, value.Operations));
+    }
+
+    /// <summary>Lists the sources of the current Baseline with the sections that cite each, a page at a time within the read budget.</summary>
+    public static CommandOutcome<GuideSourceListResponse> List(GuideSourceListRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var limit = Math.Clamp(request.Limit ?? DefaultLimit, 1, MaxLimit);
+        if (!ResultPaging.TryOffset(request.Cursor, out var offset))
+            return Refuse<GuideSourceListResponse>(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                "The cursor is not one this command returned; use the nextCursor of the previous page.");
+        GuideSourceKind? kindFilter = null;
+        if (request.Kind is { Length: > 0 } && (kindFilter = GuideSourceKind.Find(request.Kind)) is null)
+            return Refuse<GuideSourceListResponse>(RefusalCodes.GuideSourceKindUnknown, FailureReason.InvalidArgument,
+                $"'{request.Kind}' is not a kind of source. Use one of: {string.Join(", ", GuideSourceKind.All.Select(k => k.Id))}.");
+        Refusal? problem = null;
+        var read = ExpectCommands.ReadBaseline(request.ProjectPath, (cache, _) =>
+        {
+            var sources = GdrSourceReader.Scan(cache);
+            var citations = GdrSourceReader.Citations(cache);
+            Guid? sectionFilter = null;
+            if (request.Section is { Length: > 0 })
+            {
+                sectionFilter = GdrEvidenceReader.FindSection(cache, request.Section)?.Guid;
+                if (sectionFilter is null)
+                {
+                    problem = new Refusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{request.Section}'.");
+                    return (GuideSourceListResponse?)null;
+                }
+            }
+            Guid? sourceFilter = null;
+            if (request.Source is { Length: > 0 })
+            {
+                var chosen = GdrSourceReader.Find(sources, request.Source, out var ambiguous);
+                if (chosen is null)
+                {
+                    problem = ambiguous
+                        ? new Refusal(RefusalCodes.GuideSourceAmbiguous, FailureReason.Refused, $"Several sources are titled '{request.Source}'. Name one by its id.")
+                        : new Refusal(RefusalCodes.GuideSourceNotFound, FailureReason.NotFound, $"No source has the id or title '{request.Source}'.");
+                    return null;
+                }
+                sourceFilter = chosen.Id;
+            }
+            GuideSourceView View(GdrSource source)
+            {
+                var cited = citations.Where(c => c.Source == source.Id).Select(c => new GuideSourceCitedBy(
+                    CanonicalId.FromGuid(c.Section).Value,
+                    cache.ServiceLocator.ObjectRepository.TryGetObject(c.Section, out var section) && section is SIL.LCModel.ICmPossibility possibility
+                        ? GdrSectionSupport.NumberOf(cache, possibility) : "", c.At)).ToArray();
+                string? Field(string key) => source.Block is { } block && block.Fields.TryGetValue(key, out var value) ? value : null;
+                return new GuideSourceView(CanonicalId.FromGuid(source.Id).Value, source.Kind?.Id ?? source.KindLabel, source.Title,
+                    Field("citation"), Field("url"), Field("repo"), Field("revision"), Field("author"), Field("edition"), Field("license"),
+                    source.Block?.By, source.Block?.Class, cited, source.Block is null ? source.Problem : null);
+            }
+            var views = sources
+                .Where(source => kindFilter is null || source.Kind?.Id == kindFilter.Id)
+                .Where(source => sourceFilter is null || source.Id == sourceFilter)
+                .Where(source => sectionFilter is null || citations.Any(c => c.Source == source.Id && c.Section == sectionFilter))
+                .Select(View).ToList();
+            GuideSourceListResponse Cut(int rows)
+            {
+                var page = views.Skip(offset).Take(rows).ToArray();
+                return new GuideSourceListResponse(true, page, views.Count, rows, ResultPaging.NextCursor(offset, page.Length, views.Count));
+            }
+            return request.Limit is null ? ReadBudget.Fit(limit, Cut) : Cut(limit);
+        }, out var refused, absentWhenNoBaseline: true);
+        if (refused is not null) return CommandOutcome<GuideSourceListResponse>.Refused(refused);
+        if (problem is not null) return CommandOutcome<GuideSourceListResponse>.Refused(problem);
+        return CommandOutcome<GuideSourceListResponse>.Success(read ?? new GuideSourceListResponse(false, [], 0, limit));
+    }
+
+    private static CommandOutcome<T>? NeedsBaseline<T>(string projectPath, string what) where T : class
+    {
+        var list = GdrQuery.List(new GdrListRequest(projectPath));
+        if (!list.Succeeded) return CommandOutcome<T>.Refused(list.Refusal!);
+        return list.Value!.HasBaseline ? null : CommandOutcome<T>.Refused(new Refusal(RefusalCodes.GdrNoBaseline, FailureReason.NotFound,
+            Queries.BaselineAdvice.Missing($"This project has no Baseline yet, so it cannot {what}.", projectPath)));
+    }
+
+    private static CommandOutcome<T> Refuse<T>(string code, FailureReason reason, string message) where T : class =>
+        CommandOutcome<T>.Refused(new Refusal(code, reason, message));
+}

@@ -2410,6 +2410,46 @@
     "description": "Reads one Grammar Guide section from the current Baseline. Use format fw-md for the whole record as FieldWorks Markdown, or json for its rich text runs. asOf names a Draft or Proposal whose edits of the section are shown as if applied.",
     "source": "Hand-written from the Grammar Guide read command and shared Markdown view."
   },
+  "guide source add": {
+    "title": "Stage a typed source",
+    "description": "Stages a published grammar, dictionary, corpus, morphological analyser, article or person as an item of the project's 'Guide Sources' list, under the item for its kind. One Draft operation also makes the list and the kind item when the project lacks them, and nothing reaches the FieldWorks project until a person applies the Draft. An analyser needs its repository and exact revision; the other kinds need a citation or a URL. It records a source, not an approval: cite it from a section with guide source link, apply, and capture a new Baseline before wordform expect stage accepts the section.",
+    "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
+    "fields": {
+      "kind": "What the source is: grammar, dictionary, corpus, analyser, article or person.",
+      "title": "The source's title on one line, at most 200 characters.",
+      "citation": "How to cite it (author, year, publisher) on one line. Needed for a person, and for a grammar, dictionary, corpus or article that has no URL.",
+      "url": "Where to read it.",
+      "repo": "The repository of an analyser. Required for an analyser.",
+      "revision": "The exact revision, tag or version of an analyser. Required for an analyser.",
+      "author": "Who wrote or made it.",
+      "edition": "The edition or version of a published work.",
+      "license": "The licence it is used under.",
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+    }
+  },
+  "guide source link": {
+    "title": "Cite a source from a Guide section",
+    "description": "Stages a citation line at the end of a Guide section's Discussion: 'Source: <link to the source>, at: <locator>'. The section then has a typed source, which wordform expect stage requires. The section and the source are read as the Draft will leave the project, so a source staged just before counts; a section that already cites that source at that place is reported unchanged. It changes no other paragraph.",
+    "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
+    "fields": {
+      "section": "The Guide section, by GDR-n number or canonical id.",
+      "source": "The source, by canonical id from guide source list or by its title when only one source has it.",
+      "at": "Where in the source: p. 214, a chapter, a corpus range. Written after 'at:' on the citation line.",
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+    }
+  },
+  "guide source list": {
+    "title": "List typed sources",
+    "description": "Lists the sources in the current Baseline's 'Guide Sources' list with their typed fields, who staged them and the Guide sections that cite each, with the locator on the citation line. Filter by kind, by a section, or name one source. It reads FieldWorks' list, so a source staged in a Draft shows only after it is applied and the Baseline is captured again.",
+    "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
+    "fields": {
+      "kind": "Only sources of this kind.",
+      "section": "Only sources this section cites, by GDR-n number or canonical id.",
+      "source": "Only this source, by canonical id or unique title.",
+      "limit": "The page size; the default is 25 and the most is 100.",
+      "cursor": "The cursor a previous page returned; omit to start at the beginning."
+    }
+  },
   "hand-analysis check": {
     "title": "Check a Hand Analysis",
     "description": "Validates a hand-analysis JSON file and resolves its saved FieldWorks identities without changing project records. Reports matching wordforms and allomorphs, marker defaults and type-mismatch consequences; Home and external Source guards remain unverified.",
