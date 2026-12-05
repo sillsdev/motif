@@ -19,9 +19,9 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="FwDataPath">The project.</param>
 /// <param name="ProductVersion">The product version the answer is stamped with.</param>
 /// <param name="Query">The query.</param>
-/// <param name="Cursor">The <c>nextCursor</c> a previous page returned; null reads the first page.</param>
-/// <param name="Out">A file to write the whole answer to, beside a receipt in the page; null writes none.</param>
-/// <param name="Force">Replace <paramref name="Out"/> when it exists.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every row to; the page carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
 public sealed record FormsQueryRequest(string FwDataPath, string ProductVersion, QueryRecord Query,
     string? Cursor = null, string? Out = null, bool Force = false);
 
