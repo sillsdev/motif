@@ -27,6 +27,8 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache)
             if (needed.Contains("liblcm-class")) values["liblcm-class"] = found.Object.ClassName;
             if (needed.Contains("label")) values["label"] = found.Label;
             if (needed.Contains("abbreviation")) values["abbreviation"] = found.Abbreviation;
+            if (needed.Contains("graphemes"))
+                values["graphemes"] = found.Object is IPhPhoneme phoneme ? string.Join(" / ", PhonemeLetters.Of(cache, phoneme)) : null;
             if (needed.Contains("parent")) values["parent"] = found.Parent;
             if (needed.Contains("notation") || needed.Contains("whole-word"))
             {

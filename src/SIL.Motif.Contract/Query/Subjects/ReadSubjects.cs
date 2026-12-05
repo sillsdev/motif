@@ -86,6 +86,7 @@ public static class ReadSubjects
         Text("liblcm-class", "The LibLCM class name, such as PhEnvironment."),
         Text("label", "The object's name."),
         Text("abbreviation", "The object's abbreviation."),
+        Text("graphemes", "A phoneme's letters: the written form of each of its codes, the default vernacular writing system's bare and any other as <ws>: <text>, separated by ' / '. A dependent vowel sign and an independent vowel can share a label and differ here."),
         Text("parent", "The name of the owning category, class or feature value that holds it."),
         Text("notation", "An environment's string form, or a phonological rule written as input → output / left _ right with every right-hand side."),
         Text("whole-word", "true for an environment that anchors a word boundary on both sides of the target."),
@@ -93,7 +94,7 @@ public static class ReadSubjects
         Count("uses", "How many objects refer to it."),
         Preset("detail", "The full grammar item of the object, with its kind-specific fields.", SubjectColumnKind.Text),
         Preset("guid", "The object's guid.", SubjectColumnKind.Text),
-    ], ["id", "class", "label", "abbreviation", "uses"], "label", "motif query objects --project <fwdata>");
+    ], ["id", "class", "label", "graphemes", "abbreviation", "uses"], "label", "motif query objects --project <fwdata>");
 
     /// <summary>Uses: one row per object that refers to a grammar object.</summary>
     public static readonly SubjectDescriptor Uses = new("uses", "ICmObject", "One row per object that refers to a grammar object, with the role the reference plays.",

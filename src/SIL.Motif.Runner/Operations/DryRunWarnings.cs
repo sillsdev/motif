@@ -26,6 +26,7 @@ internal static class DryRunWarnings
         typeof(AlphaRuleExpansionWarnings),
         typeof(AllomorphBlockWarnings),
         typeof(SameEnvironmentSiblingWarnings),
+        typeof(EnvironmentLetterNotes),
         typeof(MergeDisjunctiveWarnings),
         typeof(KeptApartWarnings),
     ];
@@ -52,6 +53,7 @@ internal static class DryRunWarnings
         AlphaRuleExpansionWarnings.Append(cache, operations, effects);
         AllomorphBlockWarnings.Append(cache, operations, effects);
         SameEnvironmentSiblingWarnings.Append(cache, operations, effects);
+        EnvironmentLetterNotes.Append(cache, operations, effects);
         MergeDisjunctiveWarnings.Append(cache, operations, baselineParse, formOwnersBefore, effects);
         KeptApartWarnings.Append(effects);
     }
