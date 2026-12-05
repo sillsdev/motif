@@ -245,6 +245,8 @@ public static class CorpusQueryCommand
                 return Invalid($"{beyond} names template {TwinSet.Template(beyond)}, and --twin was given {twins.Count}.");
             if (twinColumns.FirstOrDefault(TwinSet.NeedsParse) is { } needsParse && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(needsParse).Refusal);
+            if (request.Dispositions is null && QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains("disposition"))
+                return Invalid("disposition joins the project's standing word type dispositions, which only the words subject reads: motif query words --project <fwdata> --where 'disposition exists'.");
             if (QueryExprTools.Leaves(where).Select(leaf => leaf.Field).FirstOrDefault(RemovedChange) is { } removed) return RenamedChange(removed);
             var baselineColumns = QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Where(BaselineSet.IsColumn).ToList();
             if (request.BaselineGrammarPath is { } baselinePath)
@@ -300,6 +302,7 @@ public static class CorpusQueryCommand
         {
             var segments = request.SegmentsPath is { Length: > 0 } path ? CorpusSegments.Load(path) : CorpusSegments.None;
             corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), new CorpusOptions(request.FoldCase, segments, request.SplitHyphens), out sources);
+            if (request.Dispositions is not null) corpus = corpus.WithDispositions(request.Dispositions);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
         {

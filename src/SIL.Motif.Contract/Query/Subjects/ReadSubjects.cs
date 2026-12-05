@@ -146,8 +146,10 @@ public static class ReadSubjects
         Many("extra", "With --vs approved: produced readings that are not approved."),
         Text("all-approved-kept", "With --vs approved: true when no approved reading is missing."),
         Text("no-extras", "With --vs approved: true when no produced reading is unapproved."),
+        Text("disposition", "The category of the word type's standing disposition (name, loan, other-language, abbreviation, numeral, non-word or misspelling); absent when it has none; needs --project; test it with exists."),
         Many("matches", "Where each phon or env predicate of --where matched the word; added when the where has one."),
         Many("realizes", "The variants of each realizes predicate the word carries; added when the where has one."),
+        Preset("analyses", "The word's stored analyses in the project's current Baseline, each with its opinion (approved, disapproved or candidate) and its morphs as form, gloss and category; needs --project and form in --select; read for the rows of the page only.", SubjectColumnKind.Multi),
     ], ["form", "tokens"], "tokens", "motif query words --in corpus:<words.tsv> --where 'tokens > 5'");
 
     /// <summary>The ways a Trial's Reading changes are classified, as the readings subject's change column spells them.</summary>

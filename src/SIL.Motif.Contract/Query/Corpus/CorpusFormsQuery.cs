@@ -63,6 +63,13 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     /// </summary>
     [JsonIgnore]
     public bool ReadParse { get; init; }
+
+    /// <summary>
+    /// The category of every standing word type disposition, keyed by <c>WordTypeKey.Of</c> of the form, for a caller that has read the store; it makes
+    /// <c>disposition</c> a column, a <c>where</c> field and a group key. Only the words subject sets it, and it is not in a request's JSON.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, string>? Dispositions { get; init; }
 }
 
 /// <summary>One word of a corpus that satisfied the query.</summary>
@@ -76,13 +83,15 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="Signature">The <c>--at</c> side's reading signatures, sorted and joined by <c> | </c>; given with <c>--vs</c>, whose own side is <c>vs.signature</c>; null otherwise.</param>
 /// <param name="Vs">The word's parse under <c>--vs</c> (parseState, readings, signature) and the change from it to the <c>--at</c> parse; null when not asked.</param>
 /// <param name="AtForm">With the sides paired by wordform, the word's spelling on the <c>--at</c> side (<c>vs.form</c> is its spelling on the <c>--vs</c> side); null otherwise.</param>
+/// <param name="Disposition">The category of the word type's standing disposition; null when it has none or the read did not join the store's.</param>
 public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState = null, IReadOnlyList<QueryMatch>? Matches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesHit>? Realizes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Readings = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TwinCell>? Twins = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Signature = null,
     [property: JsonPropertyName("vs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaselineCell? Vs = null,
-    [property: JsonPropertyName("atForm"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AtForm = null);
+    [property: JsonPropertyName("atForm"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AtForm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Disposition = null);
 
 /// <summary>What the corpus parse behind a readings query covers, and whether its counts can be trusted.</summary>
 /// <param name="Complete">False when a word's parse was capped, timed out or got no answer, or a morph is unknown to the project, so its readings may be fewer than the grammar's.</param>
@@ -268,7 +277,7 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     [property: JsonPropertyName("nextCursor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextCursor = null)
 {
     /// <summary>The schema name of the JSON form.</summary>
-    public const string SchemaName = "motif.query.corpus-forms.v2";
+    public const string SchemaName = "motif.query.corpus-forms.v3";
 
     /// <summary>The file <c>--out</c> wrote: every matched row, one JSON object per line, whatever <c>--limit</c> shows; null when not asked.</summary>
     [JsonPropertyName("rowsWritten"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -310,12 +319,12 @@ public static class CorpusFormsQuery
     public static void CheckExpression(QueryExpr where) => QueryExprCompiler.CompileTri(where, Spec, (_, _) => Tri.Unknown);
 
     private static readonly QuerySpec Spec = new(
-        column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
+        column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
         _ => false, column => column is "tokens" or "syllables" or "readings" || TwinSet.IsNumeric(column) || BaselineSet.IsNumeric(column));
 
     /// <summary>Whether a name is a column a corpus word has, so it can be grouped by.</summary>
     public static bool IsGroupColumn(string column) =>
-        column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
+        column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
 
     /// <summary>Whether a name is a column the corpus <c>forms</c> grouping takes: a column of the words, or <c>suffix:&lt;pattern&gt;</c>.</summary>
     public static bool IsCorpusGroupColumn(string column) => IsGroupColumn(column) || SuffixColumn.IsColumn(column);
@@ -384,7 +393,7 @@ public static class CorpusFormsQuery
             .OrderByDescending(word => word.Tokens).ThenBy(word => word.Form, StringComparer.Ordinal)
             .Select(word => new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : readings.Get(word.Form)?.State ?? "absent",
                 phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form),
-                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form)))];
+                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition))];
     }
 
     private sealed class CorpusView(CorpusRow row, IReadingSource? readings, ReadingTests? tests, TwinSet? twins, BaselineCells? baseline) : IQueryRowView

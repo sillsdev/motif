@@ -1,0 +1,305 @@
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>
+/// The words subject's stored-data columns (#1190 <c>disposition</c>, <c>+analyses</c>), its <c>final:n</c> group key, and the two #998 reads it answers:
+/// the words that use a morpheme (a null allomorph included) and a word list compared across two grammars in one call.
+/// </summary>
+public sealed class WordsColumnsTests
+{
+    private static SubjectQueryRequest Request(CorpusParityFixture f, string? project = null, string? at = null, string? where = null, string? select = null,
+        string? group = null, string? vs = null, string? @in = null, int limit = 50) =>
+        new(project, "words", at, where, select, group, null, 0, null, limit, null, null, null, false, false, @in ?? "corpus:" + f.Corpus(), vs);
+
+    private static CommandOutcome<JsonObject> Run(CorpusParityFixture f, SubjectQueryRequest request, WordsStore? store = null) =>
+        WordsSubject.Run(request, null, default, forms => f.Forms(forms with
+        {
+            At = null, Vs = null, GrammarPath = QueryState.FilePathOf(forms.At), BaselineGrammarPath = QueryState.FilePathOf(forms.Vs),
+        }), store);
+
+    private static JsonObject Ok(CommandOutcome<JsonObject> outcome)
+    {
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        return outcome.Value!;
+    }
+
+    private static string Project(CorpusParityFixture f, params (string Category, string Evidence, string Form)[] disposed)
+    {
+        var project = Path.Combine(f.Folder, "words.fwdata");
+        File.WriteAllText(project, "placeholder");
+        foreach (var (category, evidence, form) in disposed)
+        {
+            var recorded = WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(project, "1.0", [form], category, evidence, null, false, "ana"));
+            Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
+        }
+        return project;
+    }
+
+    [Fact]
+    public void TheSchemaListsDispositionAsAColumnAndAnalysesAsAPresetAndNoScreen()
+    {
+        var schema = SubjectSchema.Describe(ReadSubjects.Words);
+        var columns = schema["columns"]!.AsArray().Select(column => (string)column!["name"]!).ToArray();
+        Assert.Contains("disposition", columns);
+        Assert.Contains("final:n", columns);
+        Assert.DoesNotContain("screen", columns);
+        Assert.Equal(["+analyses"], schema["presets"]!.AsArray().Select(preset => (string)preset!["name"]!));
+    }
+
+    [Fact]
+    public void ADispositionIsAColumnAWhereFieldAndAGroupKeyJoinedToTheParse()
+    {
+        using var f = new CorpusParityFixture();
+        var project = Project(f, ("loan", "borrowed", "solo"), ("non-word", "typo", "nothing"));
+
+        // The swh lane's D1b question: a disposed type that now parses.
+        var parsing = Ok(Run(f, Request(f, project, "file:" + f.Grammar("now"), "disposition exists and parse.state is parsed", "form,tokens,disposition")));
+        var row = Assert.Single(parsing["rows"]!.AsArray());
+        Assert.Equal(("solo", "loan"), ((string)row!["form"]!, (string)row["disposition"]!));
+
+        var all = Ok(Run(f, Request(f, project, "file:" + f.Grammar("now"), select: "form,disposition", where: "tokens > 7")))["rows"]!.AsArray();
+        Assert.Equal("non-word", (string?)all.Single(item => (string?)item!["form"] == "nothing")!["disposition"]);
+        Assert.Null(all.Single(item => (string?)item!["form"] == "tofauti")!["disposition"]);
+
+        var groups = Ok(Run(f, Request(f, project, group: "disposition")))["groups"]!.AsArray();
+        Assert.Equal([null, "loan", "non-word"], groups.Select(item => (string?)item!["disposition"]).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Equal(CorpusParityFixture.Words.Length, groups.Sum(item => (int)item!["types"]!));
+    }
+
+    [Fact]
+    public void ADispositionKeyIsTheWordTypeKeySoACanonicallyEquivalentSpellingMatches()
+    {
+        using var f = new CorpusParityFixture();
+        var project = Project(f, ("loan", "borrowed", "cafe\u0301"));
+        var list = Path.Combine(f.Folder, "cafe.tsv");
+        File.WriteAllText(list, "caf\u00e9\t3\nsolo\t2\n");
+
+        var rows = Ok(Run(f, Request(f, project, where: "disposition exists", select: "form,disposition", @in: "file:" + list)))["rows"]!.AsArray();
+
+        Assert.Equal(("caf\u00e9", "loan"), ((string)Assert.Single(rows)!["form"]!, (string)rows[0]!["disposition"]!));
+    }
+
+    [Fact]
+    public void ADispositionRowsAreUnchangedWhenTheQueryNeverNamesDisposition()
+    {
+        using var f = new CorpusParityFixture();
+        var project = Project(f, ("loan", "borrowed", "solo"));
+
+        var withProject = Ok(Run(f, Request(f, project, where: "tokens > 5")));
+        var without = Ok(Run(f, Request(f, null, where: "tokens > 5")));
+
+        Assert.Equal(without["rows"]!.ToJsonString(), withProject["rows"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void DispositionWithoutAProjectIsRefusedWithTheFlagToGive()
+    {
+        using var f = new CorpusParityFixture();
+
+        var refusal = Run(f, Request(f, null, where: "disposition exists")).Refusal!;
+
+        Assert.Contains("--project", refusal.Message);
+        Assert.Contains("disposition", refusal.Message);
+    }
+
+    [Fact]
+    public void FinalNGroupsByTheLastNSegmentsOfTheWord()
+    {
+        using var f = new CorpusParityFixture();
+
+        var groups = Ok(Run(f, Request(f, group: "final:2")))["groups"]!.AsArray();
+
+        Assert.All(groups, item => Assert.Contains("final:2", item!.AsObject().Select(pair => pair.Key)));
+        var shared = groups.Single(item => (string?)item!["final:2"] == "ng");
+        Assert.Equal(2, (int)shared!["types"]!);
+        Assert.Equal(CorpusParityFixture.Words.Length, groups.Sum(item => (int)item!["types"]!));
+        var lilirunthu = groups.Single(item => (string?)item!["final:2"] == "hu");
+        Assert.Equal(3, (int)lilirunthu!["types"]!);
+    }
+
+    [Fact]
+    public void FinalNIsAFilterToo()
+    {
+        using var f = new CorpusParityFixture();
+
+        var rows = Ok(Run(f, Request(f, where: "final:2 is \"hu\"", select: "form")))["rows"]!.AsArray();
+
+        Assert.Equal(["kadilirunthu", "tamililirunthu", "tamirunthu"], rows.Select(item => (string)item!["form"]!).Order(StringComparer.Ordinal));
+    }
+
+    // #998.3: one call compares a word list across two grammars, and each row equals the call for that word alone.
+    [Fact]
+    public void ABatchCompareOfAWordListEqualsOneCallPerWord()
+    {
+        using var f = new CorpusParityFixture();
+        var words = CorpusParityFixture.Words.Select(item => item.Word).ToArray();
+        var list = Path.Combine(f.Folder, "batch.tsv");
+        File.WriteAllText(list, string.Concat(words.Select(word => word + "\t1\n")));
+        string Now() => "file:" + f.Grammar("now");
+        string Base() => "file:" + f.Grammar("base");
+        const string Columns = "form,tokens,parse.state,readings,signatures,change.kind,vs.parse.state,vs.readings,vs.signatures";
+
+        var batch = Ok(Run(f, Request(f, null, Now(), select: Columns, vs: Base(), @in: "file:" + list)))["rows"]!.AsArray();
+
+        Assert.Equal(words.Length, batch.Count);
+        foreach (var word in words)
+        {
+            var single = Path.Combine(f.Folder, "one-" + word + ".tsv");
+            File.WriteAllText(single, word + "\t1\n");
+            var alone = Ok(Run(f, Request(f, null, Now(), select: Columns, vs: Base(), @in: "file:" + single)))["rows"]!.AsArray();
+            Assert.Equal(Assert.Single(alone)!.ToJsonString(), batch.Single(item => (string?)item!["form"] == word)!.ToJsonString());
+        }
+        Assert.Contains(batch, item => (string?)item!["changeKind"] != "same");
+    }
+
+    private static WordsStore Analyses(Func<IReadOnlyList<string>, IReadOnlyDictionary<string, JsonArray>> read, string? note = null) =>
+        new(_ => CommandOutcome<IReadOnlyDictionary<string, string>>.Success(new Dictionary<string, string>()), (_, forms) => CommandOutcome<WordsStoredAnalyses>.Success(new(read(forms), note)));
+
+    private static JsonArray Stored(string opinion, string form) =>
+        [new JsonObject { ["opinion"] = opinion, ["morphs"] = new JsonArray(new JsonObject { ["form"] = form, ["gloss"] = "g", ["category"] = "n" }) }];
+
+    [Fact]
+    public void PlusAnalysesAddsTheStoredAnalysesOfEachWordOfThePageOnly()
+    {
+        using var f = new CorpusParityFixture();
+        var asked = new List<string>();
+        var store = Analyses(forms =>
+        {
+            asked.AddRange(forms);
+            return forms.ToDictionary(form => form, form => Stored("approved", form));
+        });
+
+        var answer = Ok(Run(f, Request(f, "p.fwdata", select: "+analyses", limit: 2), store));
+
+        var rows = answer["rows"]!.AsArray();
+        Assert.Equal(["tofauti", "kulishana"], rows.Select(row => (string)row!["form"]!));
+        Assert.Equal(["tofauti", "kulishana"], asked);
+        Assert.All(rows, row => Assert.Equal("approved", (string?)row!["analyses"]![0]!["opinion"]));
+        Assert.Equal(["form", "tokens", "analyses"], rows[0]!.AsObject().Select(pair => pair.Key));
+    }
+
+    [Fact]
+    public void PlusAnalysesNeedsFormInTheSelectAndAProject()
+    {
+        using var f = new CorpusParityFixture();
+        var store = Analyses(_ => new Dictionary<string, JsonArray>());
+
+        var noForm = Run(f, Request(f, "p.fwdata", select: "tokens,+analyses"), store).Refusal!;
+        var noProject = Run(f, Request(f, null, select: "form,+analyses"), store).Refusal!;
+
+        Assert.Contains("form", noForm.Message);
+        Assert.Contains("--project", noProject.Message);
+    }
+
+    [Fact]
+    public void WhenTheProjectHasNoBaselineTheAnswerSaysSoInsteadOfShowingNulls()
+    {
+        using var f = new CorpusParityFixture();
+        var store = Analyses(_ => new Dictionary<string, JsonArray>(), "The project has no Baseline; capture one to read its stored analyses.");
+
+        var answer = Ok(Run(f, Request(f, "p.fwdata", select: "form,+analyses", limit: 1), store));
+
+        Assert.Contains("Baseline", (string?)answer["analysesNote"]);
+    }
+
+    [Fact]
+    public void AnUnknownPresetIsRefusedAndNamesTheOneThereIs()
+    {
+        using var f = new CorpusParityFixture();
+
+        var refusal = Run(f, Request(f, "p.fwdata", select: "form,+guid")).Refusal!;
+
+        Assert.Contains("+analyses", refusal.Message);
+    }
+}
+
+/// <summary>#998.2: the corpus words that use a morpheme come from one read, and a null allomorph's words are among them.</summary>
+public sealed class WordsMorphReadTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("words-morph-read").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, true);
+
+    private static string Id(int n) => Guid.Parse($"00000000-0000-0000-0000-0000000000b{n}").ToString("D");
+
+    private static readonly string Root = Id(1), Appl = Id(2), Sm = Id(3);
+    private static readonly string[] Entries = Enumerable.Range(1, 3).Select(n => Guid.Parse($"00000000-0000-0000-0000-0000000000f{n}").ToString("D")).ToArray();
+
+    private static string Line(string word, params (string Msa, string Text)[] reading)
+    {
+        var morphs = new JsonArray();
+        var spans = new JsonArray();
+        var at = 0;
+        for (var item = 0; item < reading.Length; item++)
+        {
+            morphs.Add(new JsonObject { ["form"] = reading[item].Msa, ["msa"] = reading[item].Msa, ["inflType"] = null, ["guessedString"] = null });
+            var end = at + reading[item].Text.Length;
+            spans.Add(new JsonObject
+            {
+                ["item"] = item, ["reason"] = null, ["rule"] = null,
+                ["spans"] = reading[item].Text.Length == 0
+                    ? new JsonArray()
+                    : new JsonArray(new JsonObject { ["offsets"] = new JsonArray(at, end), ["segments"] = new JsonArray(at, end), ["text"] = reading[item].Text }),
+            });
+            at = end;
+        }
+        return new JsonObject
+        {
+            ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0,
+            ["capped"] = false, ["timedOut"] = false, ["invalidShape"] = false,
+            ["analyses"] = new JsonArray(new JsonObject
+            {
+                ["morphs"] = morphs,
+                ["morphSpans"] = new JsonObject { ["morphemes"] = spans, ["segmentCount"] = at + 1, ["surface"] = word, ["unattributed"] = new JsonArray() },
+            }),
+            ["unavailable"] = new JsonArray(),
+        }.ToJsonString();
+    }
+
+    private sealed class Recorded(string recording) : IRealizesIndexBuilder
+    {
+        public string Identity { get; } = "words-morph-read".PadRight(16, '0');
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-words-morph").FullName, "analyses.jsonl");
+            File.WriteAllText(path, recording);
+            return path;
+        }
+    }
+
+    [Fact]
+    public void MorphOfAnAffixFindsTheWordsThatUseItIncludingTheOnesWhereItsAllomorphIsNull()
+    {
+        var recording = string.Join("\n",
+            Line("pika", (Root, "pik"), (Appl, ""), (Sm, "a")),
+            Line("pikia", (Root, "pik"), (Appl, "i"), (Sm, "a")),
+            Line("pia", (Root, "pi"), (Sm, "a"))) + "\n";
+        File.WriteAllText(Path.Combine(_folder, "words.tsv"), "pika\t5\npikia\t4\npia\t3\n");
+        var grammar = Path.Combine(_folder, "grammar.fwdata");
+        File.WriteAllText(grammar, "grammar");
+        var catalog = MorphCatalog.From(new (string, string, string, string?)[]
+        {
+            (Root, Entries[0], MorphKinds.Stem, "do"), (Appl, Entries[1], MorphKinds.Derivational, "APPL"), (Sm, Entries[2], MorphKinds.Inflectional, "SM"),
+        });
+        var request = new SubjectQueryRequest(null, "words", "file:" + grammar, $"morph(msa:{Appl})", "form,tokens", Limit: 50, In: "corpus:" + Path.Combine(_folder, "words.tsv"));
+
+        var outcome = WordsSubject.Run(request, null, default, forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = grammar, ProjectPath = "p.fwdata" },
+            null, default, new Recorded(recording), Path.Combine(_folder, "cache"), catalog: catalog));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        Assert.Equal(["pika", "pikia"], outcome.Value!["rows"]!.AsArray().Select(row => (string)row!["form"]!).Order(StringComparer.Ordinal));
+    }
+}
