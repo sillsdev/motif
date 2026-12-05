@@ -22,8 +22,9 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="Cursor">The nextCursor of the page before.</param>
 /// <param name="Out">A file to write every row to; the page carries its receipt.</param>
 /// <param name="Force">Whether out may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
 public sealed record FormsQueryRequest(string FwDataPath, string ProductVersion, QueryRecord Query,
-    string? Cursor = null, string? Out = null, bool Force = false);
+    string? Cursor = null, string? Out = null, bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 /// <summary>A query result and the identity and freshness of its source.</summary>
 public sealed record FormsQueryResponse(string TrialId, string GrammarHash, string BundleId, bool IsStale,
@@ -109,9 +110,10 @@ public static class FormsQueryCommand
             if (written.Refusal is not null) return CommandOutcome<FormsQueryResponse>.Refused(written.Refusal);
             whole = whole with { Out = written.Receipt };
         }
-        return CommandOutcome<FormsQueryResponse>.Success(request.Query.Limit is { } limit
+        FormsQueryResponse Step(FormsQueryResponse page) => request.NextStep is { } step ? page.WithNextStep(step) : page;
+        return CommandOutcome<FormsQueryResponse>.Success(Step(request.Query.Limit is { } limit
             ? whole.Window(offset, limit)
-            : ReadBudget.Fit(ResultPaging.MaxLimit, rows => whole.Window(offset, rows)));
+            : ReadBudget.Fit(ResultPaging.MaxLimit, rows => whole.Window(offset, rows), Step)));
     }
 
     /// <summary>Whether every state the query names (<c>--at</c> and <c>--vs</c>) is a <c>file:</c> state, which is read in place without the project or its store.</summary>

@@ -1013,6 +1013,12 @@ try
                 result = RenderProposal(CommandOutcome<ProposalDetailProjection>.Refused(showPagingRefusal));
                 break;
             }
+            ProposalDetailProjection ShowPage(ProposalDetailProjection detail)
+            {
+                ProposalDetailProjection Step(ProposalDetailProjection page) => page.WithNextStep(
+                    next => PagingFlags.NextCommand("show", positionals, flags, next, flags.ContainsKey("limit") ? showWindow.Limit : null));
+                return Step(PagingFlags.Page(showWindow, flags, detail.Window, Step));
+            }
             result = RenderProposal(
                 ProposalCommands.Show(new ShowProposalRequest(showProject, CliProductVersion(), positionals[0],
                     flags.ContainsKey("current"),
@@ -1020,8 +1026,7 @@ try
                         ? new ShowRecordGrouping(flags.GetValueOrDefault("sort", "path"), flags.ContainsKey("refused")) : null,
                     flags.GetValueOrDefault("select"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")))
                 .Map(detail => detail.Out is not null || detail.Intents is not null ? detail
-                    : PagingFlags.Page(showWindow, flags, detail.Window).WithNextStep(
-                        next => PagingFlags.NextCommand("show", positionals, flags, next, flags.ContainsKey("limit") ? showWindow.Limit : null))));
+                    : ShowPage(detail)));
             break;
 
         case "pending-changes":
@@ -2647,16 +2652,12 @@ try
             if (queryProject.Length == 0 && !FormsQueryCommand.ReadsFilesOnly(record)) return Usage(queryUsage, asJson);
             if (record.At is not null || record.Vs is not null) asJson = true;
             var groups = record.Group;
+            var nextWords = WithoutPageFlags(rest)
+                .Select(word => word.Length > 0 && word.All(character => !char.IsWhiteSpace(character) && character != '"') ? word
+                    : "\"" + word.Replace("\"", "\\\"") + "\"").ToList();
             var queryOutcome = FormsQueryCommand.Run(new FormsQueryRequest(queryProject, CliProductVersion(), record,
-                flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")));
-            if (queryOutcome.Succeeded && queryOutcome.Value!.NextCursor is { } nextQueryCursor)
-            {
-                var nextWords = WithoutPageFlags(rest)
-                    .Select(word => word.Length > 0 && word.All(character => !char.IsWhiteSpace(character) && character != '"') ? word
-                        : "\"" + word.Replace("\"", "\\\"") + "\"");
-                queryOutcome = CommandOutcome<FormsQueryResponse>.Success(queryOutcome.Value!.WithNextStep(_ =>
-                    "motif query " + string.Join(' ', nextWords) + " --cursor " + nextQueryCursor));
-            }
+                flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
+                next => "motif query " + string.Join(' ', nextWords) + " --cursor " + next));
             if (asJson || !queryOutcome.Succeeded) result = RenderCommand(queryOutcome);
             else
             {
@@ -3103,11 +3104,10 @@ try
                     if (!PagingFlags.TryLimit(flags, 0, out var grammarProgressLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
                     grammarProgressLimit = grammarProgressLimitNumber;
                 }
-                var progressOutcome = GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject, grammarProgressLimit,
-                    flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")));
                 var progressNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
-                result = RenderCommand(progressOutcome.Then(page => CommandOutcome<GrammarProgressResponse>.Success(
-                    page.WithNextStep(next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit)))));
+                result = RenderCommand(GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject, grammarProgressLimit,
+                    flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
+                    next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit))));
                 break;
             }
             if (positionals.Count != 1 || positionals[0] != "check" ||

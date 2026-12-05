@@ -10,5 +10,6 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Cursor">The nextCursor of the page before.</param>
 /// <param name="Out">A file to write every measure to; the page carries its receipt.</param>
 /// <param name="Force">Whether out may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
 public sealed record GrammarProgressRequest(string ProjectPath, int? Limit = null, string? Cursor = null, string? Out = null,
-    bool Force = false);
+    bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
