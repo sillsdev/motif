@@ -229,10 +229,12 @@ public static class ProposalStandingsCommand
 
     private static Candidate Load(ProposalRecord record, IReadOnlyDictionary<string, TrialRecord> latestTrials)
     {
-        var json = record.DraftName is null
-            ? record.ProposalJson!
-            : ProposalCommands.BuildProposalJson(JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!,
-                DraftJsonOptions) ?? throw new InvalidDataException("Stored Draft content is incomplete."));
+        var draft = record.DraftName is null ? null
+            : JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!, DraftJsonOptions) ??
+                throw new InvalidDataException("Stored Draft content is incomplete.");
+        var json = draft is null ? record.ProposalJson! : ProposalCommands.BuildProposalJson(draft);
+        // A Draft keeps its label in its own document, as `show` reads it; the record's column is empty until Finalize.
+        if (draft is not null && !string.IsNullOrWhiteSpace(draft.Label)) record = record with { Label = draft.Label };
         var proposal = ProposalJsonParser.Parse(json);
         return new Candidate(record, proposal, record.IsPendingChanges && record.DraftName is not null,
             latestTrials.GetValueOrDefault(record.ProposalId.Value));

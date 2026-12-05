@@ -1,6 +1,6 @@
 {
   "name": "motif_compose_batch",
-  "description": "Compose many intents. Research first: motif_guide topic workflow; check best practice. Use only if one grammar question needs several intents in one Draft; otherwise call the typed composer. A forEach repeating one change over many stems usually belongs in an inflection class, phonological rule, natural class or stem name (guide workflow). Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize, and only a person can Apply.\nCommand: compose-batch. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentsJson: {\u0022intents\u0022:[{\u0022verb\u0022:\u0022compose-author-phoneme\u0022,\u0022intent\u0022:{...},\u0022citation\u0022:{\u0022source\u0022:\u0022Grammar\u0022,\u0022locator\u0022:\u0022\u00A7 3\u0022}}, ...]}: each entry names a composing verb, carries exactly the closed intent that verb\u0027s --intent takes, and may include one citation beside that intent.\nBaseDirectory: The folder a forEachtargetsFile path is read from, normally the folder of the batch file; the a targetsFile is refused when absent, as over MCP, where callers pass targets inline.\nValidateOnly: Compose every item against the Draft and report every refusal, but save nothing: the Draft is left as it was.",
+  "description": "Compose many intents. Research first: motif_guide topic workflow; check best practice. Use only if one grammar question needs several intents in one Draft; otherwise call the typed composer. A forEach repeating one change over many stems usually belongs in an inflection class, phonological rule, natural class or stem name (guide workflow). Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize, and only a person can Apply.\nCommand: compose-batch. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentsJson: {\u0022intents\u0022:[{\u0022verb\u0022:\u0022compose-author-phoneme\u0022,\u0022intent\u0022:{...},\u0022citation\u0022:{\u0022source\u0022:\u0022Grammar\u0022,\u0022locator\u0022:\u0022\u00A7 3\u0022}}, ...]}: each entry names a composing verb, carries exactly the closed intent that verb\u0027s --intent takes, and may include one citation and one as label beside that intent; a later entry writes @label for the id the labelled entry created.\nBaseDirectory: The folder a forEachtargetsFile path is read from, normally the folder of the batch file; the a targetsFile is refused when absent, as over MCP, where callers pass targets inline.\nValidateOnly: Compose every item against the Draft and report every refusal, but save nothing: the Draft is left as it was.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -93,6 +93,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -162,6 +166,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -258,6 +266,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -359,6 +371,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -440,6 +456,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -605,6 +625,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -732,6 +756,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -1410,6 +1438,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -1617,6 +1649,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -1695,6 +1731,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -1793,6 +1833,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -1876,6 +1920,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -1983,6 +2031,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -2135,6 +2187,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -2244,6 +2300,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -2331,6 +2391,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -2429,6 +2493,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -2504,6 +2572,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -2590,6 +2662,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -2689,6 +2765,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -2770,6 +2850,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -2862,6 +2946,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -2943,6 +3031,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -3076,6 +3168,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -3208,6 +3304,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -3384,6 +3484,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -3525,6 +3629,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -3600,6 +3708,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -3665,6 +3777,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -3737,6 +3853,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -3807,6 +3927,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -3924,6 +4048,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -4012,6 +4140,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -4162,6 +4294,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -4246,6 +4382,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -4316,6 +4456,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -4388,6 +4532,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -4453,6 +4601,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -4529,6 +4681,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -4604,6 +4760,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -4674,6 +4834,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -4750,6 +4914,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -4830,6 +4998,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -4922,6 +5094,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -5002,6 +5178,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -5099,6 +5279,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -5209,6 +5393,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -5323,6 +5511,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -5484,6 +5676,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -5597,6 +5793,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -5672,6 +5872,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -5742,6 +5946,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -5848,6 +6056,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -5935,6 +6147,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -6016,6 +6232,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -6119,6 +6339,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -6209,6 +6433,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -6283,6 +6511,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -6377,6 +6609,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -6470,6 +6706,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -6541,6 +6781,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -6610,6 +6854,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -6686,6 +6934,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -6768,6 +7020,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -6909,6 +7165,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -6984,6 +7244,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -7057,6 +7321,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -7142,6 +7410,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -7248,6 +7520,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -7322,6 +7598,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -7409,6 +7689,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -8408,6 +8692,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -8486,6 +8774,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -8562,6 +8854,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -8632,6 +8928,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -8737,6 +9037,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -8807,6 +9111,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -8895,6 +9203,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -8977,6 +9289,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -9050,6 +9366,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -9132,6 +9452,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -9301,6 +9625,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -9383,6 +9711,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -9453,6 +9785,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -9530,6 +9866,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -9600,6 +9940,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -9681,6 +10025,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -9751,6 +10099,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -9816,6 +10168,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -9908,6 +10264,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -9985,6 +10345,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -10129,6 +10493,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -10260,6 +10628,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -10335,6 +10707,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -10426,6 +10802,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -10495,6 +10875,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -10593,6 +10977,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -10679,6 +11067,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -10759,6 +11151,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -10851,6 +11247,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -10941,6 +11341,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -11048,6 +11452,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -11126,6 +11534,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -12075,6 +12487,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -12163,6 +12579,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -12228,6 +12648,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -12295,6 +12719,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -12360,6 +12788,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -12431,6 +12863,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -12547,6 +12983,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -12617,6 +13057,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -12693,6 +13137,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -12763,6 +13211,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -12835,6 +13287,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -12906,6 +13362,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -12976,6 +13436,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -13146,6 +13610,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -13251,6 +13719,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -13321,6 +13793,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -13393,6 +13869,10 @@
                   ],
                   "additionalProperties": false
                 },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
                 "forEach": {
                   "type": "object",
                   "properties": {
@@ -13463,6 +13943,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -13538,6 +14022,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",
@@ -13676,6 +14164,10 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
                 },
                 "forEach": {
                   "type": "object",

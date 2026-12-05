@@ -1276,6 +1276,9 @@ internal static class AgentTools
             ("verb", Schema.String("Composing verb for this intent.", pair.Verb), true),
             ("intent", pair.Schema.DeepClone().AsObject(), true),
             ("citation", citation.DeepClone().AsObject(), false),
+            ("as", Schema.String("Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch " +
+                "writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example " +
+                "{\"verb\":\"compose-author-environment\",\"as\":\"env\",...} then \"environments\":[\"@env\"]. Not with forEach."), false),
             ("forEach", ForEachSchema(), false))).ToArray());
         var item = new JsonObject
         {
@@ -1300,8 +1303,8 @@ internal static class AgentTools
         var branches = new JsonArray(StepIntentSchemas(tools).Select(pair => (JsonNode)Schema.Object(
             ("verb", Schema.String("Composing verb for this step.", pair.Verb), true),
             ("intent", pair.Schema.DeepClone().AsObject(), true),
-            ("as", Schema.String("Optional label, for compose-author-phonological-rule only, that a later step's " +
-                "placement may name as @label."), false),
+            ("as", Schema.String("Optional label that a later step writes as @label (or @label:kind) as a whole value in " +
+                "place of the id this step creates, such as a rule's placement."), false),
             ("cite", citation.DeepClone().AsObject(), false))).ToArray());
         var step = new JsonObject
         {

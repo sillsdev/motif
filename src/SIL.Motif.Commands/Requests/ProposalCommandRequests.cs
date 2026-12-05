@@ -256,7 +256,8 @@ public sealed record ComposeEditAnalysisDecisionRequest(
 /// <param name="IntentsJson">
 /// <c>{"intents":[{"verb":"compose-author-phoneme","intent":{...},"citation":{"source":"Grammar","locator":"§ 3"}}, ...]}</c>:
 /// each entry names a composing verb, carries exactly the closed intent that verb's <c>--intent</c> takes, and may
-/// include one citation beside that intent.
+/// include one citation and one <c>as</c> label beside that intent; a later entry writes <c>@label</c> for the id the
+/// labelled entry created.
 /// </param>
 /// <param name="BaseDirectory">
 /// The folder a <c>forEach</c> <c>targetsFile</c> path is read from, normally the folder of the batch file; the
@@ -272,7 +273,7 @@ public sealed record ComposeBatchRequest(
 
 /// <param name="Verb">The composing verb whose closed intent this step carries, such as <c>compose-author-phoneme</c>.</param>
 /// <param name="Intent">The closed intent JSON that verb takes.</param>
-/// <param name="As">An optional label a later step's rule placement may name as <c>@label</c>.</param>
+/// <param name="As">An optional label a later step may write as <c>@label</c> in place of the id this step creates.</param>
 /// <param name="Cite">An optional source this step's changes were taken from.</param>
 public sealed record ComposeStepRequest(string Verb, JsonElement Intent, string? As = null, OperationCitation? Cite = null)
 {
