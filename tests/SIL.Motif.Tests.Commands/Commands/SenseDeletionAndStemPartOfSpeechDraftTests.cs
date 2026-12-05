@@ -81,8 +81,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         Assert.True(loaded.Succeeded, loaded.Refusal?.Message);
         using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "ceb preview");
         var dryRun = ProposalDryRunner.Run(scratch, loaded.Value!);
-        // Each of the 5 deletions adds 2 effects; each of the 3 stem retargets adds its own effect plus one
-        // category-change warning (MsaCategoryChangeWarnings), so 5 * 2 + 3 * 2.
+        // A deletion adds 2 effects; a stem retarget adds its effect and a category-change warning.
         Assert.Equal(5 * 2 + 3 * 2, dryRun.ExpectedEffects.Count);
     }
 
