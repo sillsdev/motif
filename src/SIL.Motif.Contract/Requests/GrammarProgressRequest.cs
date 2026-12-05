@@ -6,4 +6,9 @@ namespace SIL.Motif.Contract.Requests;
 /// project; it writes neither and runs no parser.
 /// </summary>
 /// <param name="ProjectPath">The known project whose stored corpus parse, gate sets, Trials and lexicon are read.</param>
-public sealed record GrammarProgressRequest(string ProjectPath);
+/// <param name="Limit">The most measures one page holds, 1 to 200; with none, as many as fit the read budget.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every measure to; the page carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+public sealed record GrammarProgressRequest(string ProjectPath, int? Limit = null, string? Cursor = null, string? Out = null,
+    bool Force = false);

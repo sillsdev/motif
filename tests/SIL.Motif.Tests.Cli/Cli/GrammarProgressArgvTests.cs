@@ -22,7 +22,7 @@ public sealed class GrammarProgressArgvTests : IDisposable
 
     [Theory]
     [InlineData("grammar", "progress")]
-    [InlineData("grammar", "progress", "--project", "p.fwdata", "--limit", "3")]
+    [InlineData("grammar", "progress", "--project", "p.fwdata", "--top", "3")]
     public async Task ABadGrammarProgressLineIsUsageNotACrash(params string[] arguments)
     {
         var result = await Run(arguments);
