@@ -24,9 +24,15 @@ public static partial class ProposalCommands
 
     private static Refusal? ShowSelectRefusal(ShowProposalRequest request)
     {
-        if (request.Select is null && request.OutPath is null && !request.Force) return null;
-        string? problem = request.Select is null ? "--out and --force go with --select intents."
-            : request.Select != ShowSelectIntents ? $"'{request.Select}' is not a --select value of show. Use: {ShowSelectIntents}."
+        if (request.Select is null)
+            return request.Records is not null && request.OutPath is not null
+                ? new Refusal(RefusalCodes.ProposalSelectInvalid, FailureReason.InvalidArgument,
+                    "--out writes the operations, so it cannot be combined with --records.", Fact(("out", request.OutPath)))
+                : request.Force && request.OutPath is null
+                    ? new Refusal(RefusalCodes.ProposalSelectInvalid, FailureReason.InvalidArgument,
+                        "--force goes with --out.", Fact(("force", "true")))
+                    : null;
+        string? problem = request.Select != ShowSelectIntents ? $"'{request.Select}' is not a --select value of show. Use: {ShowSelectIntents}."
             : request.WithCurrent || request.Records is not null ? "--select intents cannot be combined with --current or --records."
             : null;
         return problem is null ? null : new Refusal(RefusalCodes.ProposalSelectInvalid, FailureReason.InvalidArgument,
