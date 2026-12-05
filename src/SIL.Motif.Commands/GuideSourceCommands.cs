@@ -101,6 +101,11 @@ public static class GuideSourceCommands
         Refusal? problem = null;
         var read = ExpectCommands.ReadBaseline(request.ProjectPath, (cache, _) =>
         {
+            if (GdrSourceReader.Ambiguity(cache) is { } ambiguousLists)
+            {
+                problem = new Refusal(RefusalCodes.GuideSourceListAmbiguous, FailureReason.Refused, ambiguousLists);
+                return (GuideSourceListResponse?)null;
+            }
             var sources = GdrSourceReader.Scan(cache);
             var citations = GdrSourceReader.Citations(cache);
             Guid? sectionFilter = null;

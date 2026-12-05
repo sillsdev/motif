@@ -54,12 +54,12 @@ public static class GdrSourceReader
         return found;
     }
 
-    /// <summary>The "Guide Sources" list, or null; two lists of that name read as none, so a read never picks one.</summary>
-    public static ICmPossibilityList? FindList(LcmCache cache)
-    {
-        var named = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Where(GdrSectionSupport.IsSourcesList).ToArray();
-        return named.Length == 1 ? named[0] : null;
-    }
+    /// <summary>The "Guide Sources" list the writers use (see <see cref="GdrSectionSupport.ResolveSourcesList"/>), or null.</summary>
+    public static ICmPossibilityList? FindList(LcmCache cache) => GdrSectionSupport.ResolveSourcesList(cache, out _);
+
+    /// <summary>The reason no list can be chosen when several carry the name and none is Motif's, else null.</summary>
+    public static string? Ambiguity(LcmCache cache) =>
+        GdrSectionSupport.ResolveSourcesList(cache, out var count) is null && count > 1 ? GdrSectionSupport.SourcesListAmbiguity(count) : null;
 
     /// <summary>The source whose id, or whose title (any case, when only one matches), is <paramref name="idOrTitle"/>; ambiguous when several share the title.</summary>
     public static GdrSource? Find(IReadOnlyList<GdrSource> sources, string idOrTitle, out bool ambiguous)

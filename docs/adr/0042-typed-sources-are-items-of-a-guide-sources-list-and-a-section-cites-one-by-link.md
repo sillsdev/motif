@@ -30,6 +30,7 @@ Applying `guide source link` appends one paragraph to the section's Discussion, 
 
 ## Consequences
 
-- A project with no "Guide Sources" list gets one from the first `guide source add` that is applied. Send/Receive merges the list by identity; a list created independently on two clones is one list that loses a side (ADR 0024), so one clone should create it and the others receive it.
+- The list has a fixed guid derived from its name, as the kind items have from their kind. Two clones that each create it make one object, which Send/Receive merges by identity, so a kind item never ends up under two lists. FieldWorks does not require list names to be unique, so a project can also hold a list of that name made by hand (a different guid). With several lists of that name, every reader and writer uses the one with the derived guid; with several and none derived, `guide source list`, `add` and `link` refuse with `guide-source.list-ambiguous` and ask a person to remove all but one in FieldWorks, and a section citing a source in an unchosen list does not count as typed. A single hand-made list is used as it is.
+- Authors are an `author:` text line, not FLEx Researchers (CmPerson), so the slice writes no object beyond the item. This deviates from the issue text, which names Researchers. A `person` source is cited by its `citation` text, so it is not joined to a Researcher.
 - A source made by hand in FieldWorks has no block. It is listed with a problem and still counts as typed for the evidence commands, which only ask for the link.
 - The gate warning for a section without a typed source (open question 1 on #1275) is a later slice; the evidence commands already refuse such a section.

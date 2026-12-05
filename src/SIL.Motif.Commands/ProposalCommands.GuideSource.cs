@@ -47,6 +47,8 @@ public static partial class ProposalCommands
                                 string.Equals(source.Title, title, StringComparison.OrdinalIgnoreCase)) is { } held)
                             throw new GuideSourceRefusal(RefusalCodes.GuideSourceExists, FailureReason.Refused,
                                 $"The {kind.Label} list already holds '{title}' ({CanonicalId.FromGuid(held.Id).Value}); cite that source with 'guide source link'.");
+                        if (GdrSourceReader.Ambiguity(cache) is { } ambiguousLists)
+                            throw new GuideSourceRefusal(RefusalCodes.GuideSourceListAmbiguous, FailureReason.Refused, ambiguousLists);
                         var list = GdrSectionSupport.FindSourcesList(cache, GuideSourceOperationKinds.Create);
                         listCreated = list is null;
                         kindCreated = list is null || !list.PossibilitiesOS.Any(item => GdrSectionSupport.HasName(item.Name, kind.Label));
@@ -106,6 +108,8 @@ public static partial class ProposalCommands
                     {
                         var found = GdrEvidenceReader.FindSection(cache, section) ??
                             throw new GuideSourceRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{section}'.");
+                        if (GdrSourceReader.Ambiguity(cache) is { } ambiguousLists)
+                            throw new GuideSourceRefusal(RefusalCodes.GuideSourceListAmbiguous, FailureReason.Refused, ambiguousLists);
                         var chosen = GdrSourceReader.Find(GdrSourceReader.Scan(cache), source, out var ambiguous);
                         if (chosen is null)
                             throw ambiguous
