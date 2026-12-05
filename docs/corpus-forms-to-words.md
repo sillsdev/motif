@@ -74,7 +74,7 @@ Removed earlier and still refused by the old command: `--grammar` is `--at file:
 | row `vs.change`; `--where`, `--group` `change` or `vs.change` | row key `changeKind`; `change.kind` in expressions |
 | `--where` `inCorpus` (`twin.inCorpus`) | `in-corpus` (`twin.in-corpus`); the JSON key stays `inCorpus` |
 | `baselineInfo` | `vsInfo` |
-| `groups{columns, groups[]{key, values[], types, tokens}}` | `groups[]{<column>, count, types, tokens}` and `groupCount`; `count` equals `types`; a word with no value groups under null |
+| `groups{columns, groups[]{key, values[], types, tokens}}` | `groups[]{<column>, count, types, tokens}` and `groupCount`; `count` equals `types`; a word with no value groups under null; the group key in each group object is the camelCase form of its column name (`--group parse.state` gives `parseState`, `change.kind` gives `changeKind`) |
 | `approved.words[].word`, `whatIfDraft.words[].word` | rows with `form` |
 | `whatIf.words[]` | merged into the rows, with `outcome`, `readingsVia`, `readingsOther`, `alternative` |
 | `written` | `out{path, format, rows, sha256}`; no rows are returned beside it |
