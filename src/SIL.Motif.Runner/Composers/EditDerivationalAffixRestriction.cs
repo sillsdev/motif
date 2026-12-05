@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -18,11 +19,14 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="ToInflectionClass">The inflection class, of the output category or an ancestor, that derived stems receive.</param>
 /// <param name="ClearToInflectionClass">When true, clears the existing To Inflection Class; false leaves it unchanged.</param>
 /// <param name="ToExceptionFeatures">The exact To Exception Features set the derived stem receives; an empty list clears the links when supplied.</param>
+/// <param name="FromStemName">The stem name, owned by the From category or an ancestor, that a stem allomorph must carry for the affix to attach (FieldWorks FromStemName).</param>
+/// <param name="ClearFromStemName">When true, clears the existing From Stem Name; false leaves it unchanged.</param>
 /// <param name="AlsoMsas">Further derivational grammatical info that receives the identical change, so one intent edits many affixes.</param>
 public sealed record EditDerivationalAffixRestrictionIntent(CanonicalId Msa, CanonicalId? FromInflectionClass = null,
     IReadOnlyList<CanonicalId>? FromExceptionFeatures = null, bool ClearFromInflectionClass = false,
     CanonicalId? ToInflectionClass = null, bool ClearToInflectionClass = false,
-    IReadOnlyList<CanonicalId>? ToExceptionFeatures = null, IReadOnlyList<CanonicalId>? AlsoMsas = null);
+    IReadOnlyList<CanonicalId>? ToExceptionFeatures = null, IReadOnlyList<CanonicalId>? AlsoMsas = null,
+    CanonicalId? FromStemName = null, bool ClearFromStemName = false);
 
 /// <summary>Parses the closed JSON intent for restricting a derivational affix's input.</summary>
 public static class EditDerivationalAffixRestrictionIntentParser
@@ -33,7 +37,8 @@ public static class EditDerivationalAffixRestrictionIntentParser
     public static EditDerivationalAffixRestrictionIntent Parse(JsonElement authored)
     {
         SoundSystemIntentParsing.Object(authored, ConstructName, "msa", "fromInflectionClass", "clearFromInflectionClass",
-            "fromExceptionFeatures", "toInflectionClass", "clearToInflectionClass", "toExceptionFeatures", "alsoMsas");
+            "fromExceptionFeatures", "toInflectionClass", "clearToInflectionClass", "toExceptionFeatures", "alsoMsas",
+            "fromStemName", "clearFromStemName");
         var clearClass = ClearFlag(authored, "clearFromInflectionClass");
         var clearToClass = ClearFlag(authored, "clearToInflectionClass");
         var result = new EditDerivationalAffixRestrictionIntent(SoundSystemIntentParsing.Id(authored, "msa"),
@@ -48,7 +53,11 @@ public static class EditDerivationalAffixRestrictionIntentParser
             authored.TryGetProperty("toExceptionFeatures", out _)
                 ? SoundSystemIntentParsing.Ids(authored, "toExceptionFeatures", ordered: false) : null,
             authored.TryGetProperty("alsoMsas", out _)
-                ? SoundSystemIntentParsing.Ids(authored, "alsoMsas", ordered: true) : null);
+                ? SoundSystemIntentParsing.Ids(authored, "alsoMsas", ordered: true) : null,
+            authored.TryGetProperty("fromStemName", out _) ? SoundSystemIntentParsing.Id(authored, "fromStemName") : null,
+            ClearFlag(authored, "clearFromStemName"));
+        if (result.FromStemName is not null && result.ClearFromStemName)
+            throw new ContractParseException($"'{ConstructName}': give 'fromStemName' or 'clearFromStemName', not both.");
         if (result.FromInflectionClass is not null && result.ClearFromInflectionClass)
             throw new ContractParseException($"'{ConstructName}': give 'fromInflectionClass' or 'clearFromInflectionClass', not both.");
         if (result.ToInflectionClass is not null && result.ClearToInflectionClass)
@@ -59,11 +68,12 @@ public static class EditDerivationalAffixRestrictionIntentParser
     }
 
     internal const string NothingToChange = "give 'fromInflectionClass', 'clearFromInflectionClass', " +
-        "'fromExceptionFeatures', 'toInflectionClass', 'clearToInflectionClass' or 'toExceptionFeatures'.";
+        "'fromExceptionFeatures', 'toInflectionClass', 'clearToInflectionClass', 'toExceptionFeatures', 'fromStemName' or 'clearFromStemName'.";
 
     internal static bool HasChange(EditDerivationalAffixRestrictionIntent intent) =>
         intent.FromInflectionClass is not null || intent.ClearFromInflectionClass || intent.FromExceptionFeatures is not null
-        || intent.ToInflectionClass is not null || intent.ClearToInflectionClass || intent.ToExceptionFeatures is not null;
+        || intent.ToInflectionClass is not null || intent.ClearToInflectionClass || intent.ToExceptionFeatures is not null
+        || intent.FromStemName is not null || intent.ClearFromStemName;
 
     private static bool ClearFlag(JsonElement authored, string name)
     {
@@ -97,6 +107,9 @@ public static class EditDerivationalAffixRestrictionComposer
         if (intent.ToInflectionClass is not null && intent.ClearToInflectionClass)
             throw new InvalidOperationException(
                 $"'{ConstructName}': give 'toInflectionClass' or 'clearToInflectionClass', not both.");
+        if (intent.FromStemName is not null && intent.ClearFromStemName)
+            throw new InvalidOperationException(
+                $"'{ConstructName}': give 'fromStemName' or 'clearFromStemName', not both.");
         if (!EditDerivationalAffixRestrictionIntentParser.HasChange(intent))
             throw new InvalidOperationException($"'{ConstructName}': {EditDerivationalAffixRestrictionIntentParser.NothingToChange}");
         var targets = new[] { intent.Msa }.Concat(intent.AlsoMsas ?? []).Select(LexicalFormAuthoring.Normalize).ToArray();
@@ -117,7 +130,8 @@ public static class EditDerivationalAffixRestrictionComposer
         if (entry.LexemeFormOA is not IMoAffixAllomorph && entry.LexemeFormOA is not IMoAffixProcess)
             throw new InvalidOperationException(
                 $"'{ConstructName}': '{msaId.Value}' belongs to an entry whose lexeme form is not an affix form.");
-        var wantsFrom = intent.FromInflectionClass is not null || intent.FromExceptionFeatures is not null;
+        var wantsFrom = intent.FromInflectionClass is not null || intent.FromExceptionFeatures is not null
+            || intent.FromStemName is not null;
         if (intent.ToExceptionFeatures is not null && derivational.ToPartOfSpeechRA is null)
             throw new InvalidOperationException(
                 $"'{ConstructName}': the derivational grammatical info has no To category, so there is no category " +
@@ -125,7 +139,7 @@ public static class EditDerivationalAffixRestrictionComposer
         if (wantsFrom && derivational.FromPartOfSpeechRA is null)
             throw new InvalidOperationException(
                 $"'{ConstructName}': the derivational grammatical info has no From category, so there is no category " +
-                "to take an inflection class or exception features from.");
+                "to take an inflection class, exception features or a stem name from.");
         if (intent.ToInflectionClass is not null && derivational.ToPartOfSpeechRA is null)
             throw new InvalidOperationException(
                 $"'{ConstructName}': the derivational grammatical info has no To category, so there is no category " +
@@ -157,6 +171,18 @@ public static class EditDerivationalAffixRestrictionComposer
                 MoDerivAffMsaToInflectionClassOperationKinds.ClearToInflectionClass,
                 target: msaId, after: JsonSerializer.SerializeToElement(new { }), rationale: Rationale));
         }
+        if (intent.FromStemName is { } stemNameId)
+        {
+            var wanted = RequireFromStemName(cache, stemNameId, derivational.FromPartOfSpeechRA!);
+            if (derivational.FromStemNameRA?.Guid != wanted.ToGuid())
+                operations.Add(new OperationEnvelope(CanonicalId.Mint(), MoDerivAffMsaFromStemNameOperationKinds.SetFromStemName,
+                    target: msaId, after: JsonSerializer.SerializeToElement(new { @ref = wanted.Value }), rationale: Rationale));
+        }
+        else if (intent.ClearFromStemName && derivational.FromStemNameRA is not null)
+        {
+            operations.Add(new OperationEnvelope(CanonicalId.Mint(), MoDerivAffMsaFromStemNameOperationKinds.ClearFromStemName,
+                target: msaId, after: JsonSerializer.SerializeToElement(new { }), rationale: Rationale));
+        }
         if (intent.FromExceptionFeatures is { } fromIds)
             operations.AddRange(ExceptionSet(cache, msaId, fromIds, derivational.FromProdRestrictRC, "fromExceptionFeatures",
                 MoDerivAffMsaFromProdRestrictOperationKinds.RemoveRefFromProdRestrict,
@@ -167,6 +193,21 @@ public static class EditDerivationalAffixRestrictionComposer
                 MoDerivAffMsaToProdRestrictOperationKinds.AddRefToProdRestrict));
         return operations;
 
+    }
+
+    /// <summary>Resolves the stem name; the From category or an ancestor must own it.</summary>
+    private static CanonicalId RequireFromStemName(LcmCache cache, CanonicalId id, IPartOfSpeech from)
+    {
+        var normalized = LexicalFormAuthoring.Normalize(id);
+        var name = InflectionReferences.StemName(cache, normalized, ConstructName);
+        if (!LexicalFormAuthoring.InCategoryOrAncestor(name.Owner as IPartOfSpeech, from))
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionStemNameWrongCategory, ConstructName, "stemName",
+                normalized.Value, $"stem name '{normalized.Value}' belongs to '{InflectionReferences.CategoryId(name.Owner)}', not to the " +
+                    $"affix's From category '{InflectionReferences.CategoryId(from)}' or one of its ancestors. " +
+                    "List the stem names with `motif query objects --where \"class is stem_name\"`.",
+                ("stemNameCategory", InflectionReferences.CategoryId(name.Owner)),
+                ("fromCategory", InflectionReferences.CategoryId(from)));
+        return normalized;
     }
 
     private static IEnumerable<OperationEnvelope> ExceptionSet(LcmCache cache, CanonicalId msaId,

@@ -5,7 +5,7 @@ using SIL.Motif.Commands.Catalog;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Restricts the stems a derivational affix attaches to by inflection class and exception features.</summary>
+/// <summary>Restricts the stems a derivational affix attaches to by inflection class, exception features and stem name.</summary>
 internal sealed class EditDerivationalAffixRestrictionDefinition : ComposerDefinition<EditDerivationalAffixRestrictionIntent>
 {
     /// <inheritdoc />
@@ -15,7 +15,7 @@ internal sealed class EditDerivationalAffixRestrictionDefinition : ComposerDefin
     public override string Composer => "EditDerivationalAffixRestriction";
 
     /// <inheritdoc />
-    public override IReadOnlyList<string> Subjects { get; } = ["inflection-classes"];
+    public override IReadOnlyList<string> Subjects { get; } = ["inflection-classes", "stem-names"];
 
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
@@ -26,8 +26,11 @@ internal sealed class EditDerivationalAffixRestrictionDefinition : ComposerDefin
         Field.Id("toInflectionClass", IdRole.Reference),
         Field.Flag("clearToInflectionClass", trueOnly: true),
         Field.Ids("toExceptionFeatures", IdRole.Reference),
-        Field.Ids("alsoMsas", IdRole.Target))
+        Field.Ids("alsoMsas", IdRole.Target),
+        Field.Id("fromStemName", IdRole.Reference),
+        Field.Flag("clearFromStemName", trueOnly: true))
         .AtMostOne("fromInflectionClass", "clearFromInflectionClass")
+        .AtMostOne("fromStemName", "clearFromStemName")
         .AtMostOne("toInflectionClass", "clearToInflectionClass");
 
     /// <inheritdoc />

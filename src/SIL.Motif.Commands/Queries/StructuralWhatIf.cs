@@ -266,6 +266,11 @@ internal static class StructuralWhatIf
         "grammar/moDerivAffMsa/setFromInflectionClass", "grammar/moDerivAffMsa/clearFromInflectionClass", "grammar/moDerivAffMsa/setToInflectionClass", "grammar/moDerivAffMsa/clearToInflectionClass",
     ];
 
+    private static readonly string[] DerivationalStemNameRetargets =
+    [
+        "grammar/moDerivAffMsa/setFromStemName", "grammar/moDerivAffMsa/clearFromStemName",
+    ];
+
     private static readonly string[] CompoundKindPrefixes = ["grammar/moCompoundRule/", "grammar/moEndoCompound/", "grammar/moExoCompound/"];
 
     /// <summary>An edit of a compound rule or the default compounding switch.</summary>
@@ -295,9 +300,14 @@ internal static class StructuralWhatIf
                 null, reading => reading.Count(morph => morph.Kind == MorphKinds.Stem) >= 2);
         var isDerivPos = DerivationalPosRetargets.Contains(step.Kind);
         var isDerivClass = DerivationalClassRetargets.Contains(step.Kind);
-        if (isDerivPos || isDerivClass)
+        var isDerivStemName = DerivationalStemNameRetargets.Contains(step.Kind);
+        if (isDerivPos || isDerivClass || isDerivStemName)
         {
             if (target is null) return Refuse(step, null, "msa", "it names no target object");
+            if (isDerivStemName)
+                return new Plan(step, target, "msa", StructuralPrecision.Placement,
+                    $"changes the stem name the derivational affix selects: a word is listed when any reading uses the affix; {GainsNote} (may lose; only a Trial parse decides)",
+                    null, reading => Uses(reading, target));
             if (isDerivPos)
                 return new Plan(step, target, "msa", StructuralPrecision.Placement,
                     $"retargets the derivational affix's category: a word is listed when any reading uses the affix; {GainsNote} (may lose; only a Trial parse decides)",

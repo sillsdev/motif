@@ -15,12 +15,12 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.InflectionRepeatedFeature, FailureReason.Refused),
         Spec(RefusalCodes.InflectionStemNameConflict, FailureReason.Refused),
         Spec(RefusalCodes.InflectionStemNameOnAffix, FailureReason.Refused),
-        Spec(RefusalCodes.InflectionStemNameWrongCategory, FailureReason.Refused),
+        Spec(RefusalCodes.InflectionStemNameWrongCategory, FailureReason.Refused, NextStep.Repeat()),
         Spec(RefusalCodes.InflectionUnknownAffixMsa, FailureReason.Refused),
         Spec(RefusalCodes.InflectionUnknownAllomorph, FailureReason.Refused),
         Spec(RefusalCodes.InflectionUnknownCategory, FailureReason.Refused),
         Spec(RefusalCodes.InflectionUnknownFeature, FailureReason.Refused),
         Spec(RefusalCodes.InflectionUnknownFeatureValue, FailureReason.Refused),
-        Spec(RefusalCodes.InflectionUnknownStemName, FailureReason.Refused),
+        Spec(RefusalCodes.InflectionUnknownStemName, FailureReason.Refused, NextStep.Repeat()),
     ];
 }

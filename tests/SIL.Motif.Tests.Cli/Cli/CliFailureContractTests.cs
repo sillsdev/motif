@@ -39,6 +39,17 @@ public sealed class CliFailureContractTests
         Assert.DoesNotContain("motif_", envelope.Next, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("inflection.stem-name-wrong-category")]
+    [InlineData("inflection.unknown-stem-name")]
+    public void AStemNameRefusalNamesHowToListStemNames(string code)
+    {
+        var envelope = CliNext.Envelope(FailureReason.Refused, "It failed.", code: code);
+
+        Assert.Contains("motif query objects --where \"class is stem_name\"", envelope.Next, StringComparison.Ordinal);
+        Assert.Contains("Repeat this command", envelope.Next, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ANextStepNamingAHumanOnlyVerbAsksThePerson()
     {
