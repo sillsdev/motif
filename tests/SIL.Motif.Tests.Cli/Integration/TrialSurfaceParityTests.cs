@@ -106,6 +106,12 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
     public async Task AGreenCheckWritesItsReceiptAndTheGoldensPinTheGreenShapes()
     {
         using var fixture = new ReviewAcceptanceFixture();
+        // A declared gold set holds a parsed word, so the receipt vouches for something.
+        File.WriteAllText(Path.ChangeExtension(fixture.Project, ".motif.toml"),
+            "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n");
+        File.WriteAllLines(Path.Combine(Path.GetDirectoryName(fixture.Project)!, "gold.jsonl"),
+            ["{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}",
+                "{\"caseId\":\"case-same\",\"word\":\"same\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"Gold list\"},\"expectationRefs\":[]}"]);
         var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, project) =>
         {
             ProposalCompareExports.PublishExport(database, "job/acceptance", fixture.Proposal,
@@ -113,20 +119,6 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
                     new("same", [], []) { BeforeSignatures = [TrialGateParityRecorder.Sig(8)], AfterSignatures = [TrialGateParityRecorder.Sig(8)] }]);
             ProposalCompareExports.SaveProposal(database, fixture.Proposal,
                 JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = fixture.Proposal, operations = Array.Empty<object>() }));
-            var donor = ProposalCompareExports.AddTrial(database, project, [new("same", [], []) { BeforeSignatures = [TrialGateParityRecorder.Sig(8)], AfterSignatures = [TrialGateParityRecorder.Sig(8)] }],
-                jobId: "job/donor", siblings: ["same"]);
-            Assert.NotNull(donor);
-            using var connection = database.OpenConnection();
-            using var read = connection.CreateCommand();
-            read.CommandText = "SELECT InputJson FROM JobPayloads WHERE JobId IN ('job/donor','job/acceptance') ORDER BY JobId='job/donor' DESC;";
-            var inputs = new List<string>();
-            using (var reader = read.ExecuteReader()) while (reader.Read()) inputs.Add(reader.GetString(0));
-            var merged = JsonNode.Parse(inputs[1])!.AsObject();
-            merged["siblings"] = JsonNode.Parse(inputs[0])!["siblings"]!.DeepClone();
-            using var write = connection.CreateCommand();
-            write.CommandText = "UPDATE JobPayloads SET InputJson=$json WHERE JobId='job/acceptance';";
-            write.Parameters.AddWithValue("$json", merged.ToJsonString());
-            write.ExecuteNonQuery();
             ProposalCompareExports.RecordCurrentBaseline(database, project);
             return CommandOutcome<string>.Success("");
         });

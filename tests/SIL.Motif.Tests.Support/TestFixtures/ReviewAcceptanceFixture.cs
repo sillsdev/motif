@@ -31,6 +31,17 @@ public sealed class ReviewAcceptanceFixture : IDisposable
     public string Report { get; }
     public string ProjectKey { get; private set; } = "";
 
+    /// <summary>The Affected Set record a test gives a Trial that froze one.</summary>
+    public static readonly SIL.Motif.Contract.Responses.TrialAffected SampleAffected = new("affected",
+        SIL.Motif.Contract.Responses.TrialUniverse.WholeCorpus, 7, 7, "sha256:" + new string('b', 64), "affected-unavailable:screen-refused",
+        [new SIL.Motif.Contract.Responses.TrialAffectedFallback("q1", "after", "screen.refused")],
+        new SIL.Motif.Contract.Responses.TrialAffectedMarks(2, 1, 1), new SIL.Motif.Contract.Responses.TrialAffectedScreen("pangloss", 1.5))
+        { BudgetWords = 1, NoBaselineRow = 2, GateWords = 3 };
+
+    /// <summary>The canary record a test gives a Trial that froze one.</summary>
+    public static readonly SIL.Motif.Contract.Responses.TrialCanary SampleCanary =
+        new(4, 1234567890123L, "sha256:" + new string('c', 64)) { Requested = 200 };
+
     public ReviewAcceptanceFixture(int extraFailures = 0)
     {
         Directory.CreateDirectory(Root);

@@ -229,6 +229,14 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? WordListDigest { get; init; }
 
+    /// <summary>The Affected Set the Trial froze and the universe it parsed, with the whole-corpus reason and the screen fallbacks; null for a Trial that measured a list of its own.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.TrialAffected? Affected { get; init; }
+
+    /// <summary>The canary the Trial measured from outside its Affected Set: size, seed and how it was drawn; null when it drew none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.TrialCanary? Canary { get; init; }
+
     /// <summary>The project declaration and required scope measured by this Trial.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialGateDeclaration? DeclaredGate { get; init; }
@@ -1339,6 +1347,14 @@ public sealed record TrialJobResult(
 {
     [JsonRequired]
     public string State { get; init; } = "job";
+
+    /// <summary>The Affected Set the job froze, as the report and receipt state it; read by <c>--latest</c>, null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.TrialAffected? Affected { get; init; }
+
+    /// <summary>The canary the job drew, as the report and receipt state it; read by <c>--latest</c>, null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.TrialCanary? Canary { get; init; }
 
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();

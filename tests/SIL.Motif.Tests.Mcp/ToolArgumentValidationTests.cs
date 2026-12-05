@@ -82,21 +82,21 @@ public sealed class ToolArgumentValidationTests
     }
 
     [Fact]
-    public async Task AStringInsteadOfTrialWordsIsAnInvalidArgument()
+    public async Task ATrialScopeThatIsNeitherAffectedNorAllIsRefused()
     {
         using var project = new RegisteredProject();
         var arguments = new Dictionary<string, JsonElement>
         {
             ["project"] = JsonSerializer.SerializeToElement(project.Path),
             ["proposal"] = JsonSerializer.SerializeToElement("proposal/not-found"),
-            ["words"] = JsonSerializer.SerializeToElement("foo"),
+            ["scope"] = JsonSerializer.SerializeToElement("foo"),
         };
 
         var result = await MotifMcpServer.CallAsync(project.Context(new ActivityLog()),
             MotifMcpServer.Expose(ToolProfile.Builtin), "motif_trial", arguments, CancellationToken.None);
 
         Assert.True(result.IsError);
-        Assert.Equal("tool.invalid-argument", result.StructuredContent!.Value.GetProperty("code").GetString());
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.TrialScopeInvalid, result.StructuredContent!.Value.GetProperty("code").GetString());
     }
 
     [Fact]

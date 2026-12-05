@@ -111,30 +111,6 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         AssertLimits(before, trial, ParserWorkLimit.Default, 80_000);
     }
 
-    [Fact]
-    public void DefaultSelectionWordsKeepThePolicyChosenBeforeTheirBaselineWasMeasured()
-    {
-        SaveDefault(SelectionLimitPolicy.Estimated(new ParserWorkLimit(5000)));
-
-        var (before, trial) = RunPair(NewRequest() with { Words = null });
-
-        AssertLimits(before, trial, new ParserWorkLimit(5000), 10_000);
-        Assert.Contains(SeededProject.FirstForm, before.Selection.Words);
-    }
-
-    [Fact]
-    public void MissingDefaultSelectionKeepsItsTypedRefusalWhenNoWordsAreNamed()
-    {
-        var queued = TrialWorkflow.Enqueue(NewRequest() with { Words = null }, _project.ManagedRoot, _parser,
-            BaselineMode.Required, CancellationToken.None);
-
-        Assert.False(queued.Succeeded);
-        Assert.Equal("selection.default-missing", queued.Refusal!.Code);
-        Assert.Contains("`motif selection set-default`", queued.Refusal.Message);
-        Assert.Contains("--all-words", queued.Refusal.Message);
-        Assert.DoesNotContain("batch", FakeParser.Invocations(_parser));
-    }
-
     [Theory]
     [InlineData(BaselineMode.BestEffort)]
     [InlineData(BaselineMode.Required)]

@@ -419,7 +419,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
 
         var trial = JobCommands.EnqueueTrial(new EnqueueTrialRequest(projectPath, productVersion,
-            proposalId, AssessmentScopeConfiguration.DefaultName, words, NegativeWords: ["ri"]));
+            proposalId, null, words, NegativeWords: ["ri"]));
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         runner.Start(projectPath);
         await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromMinutes(5));

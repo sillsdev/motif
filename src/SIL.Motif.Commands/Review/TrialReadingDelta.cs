@@ -180,36 +180,32 @@ public static class TrialReadingDelta
     }
 
     /// <summary>What the retained evidence says about every measured form, before any class, grouping or manifest is cut from it.</summary>
-    internal sealed record Measured(HashSet<string> Unmeasured, Dictionary<string, string> Unsegmentable, SortedSet<string> Limitations,
+    internal sealed record Measured(HashSet<string> Unmeasured, SortedSet<string> Limitations,
         HashSet<string> MeasuredWords, IReadOnlyList<ResolvedGateSet> DeclaredSets, string? DeclaredProblem, JobFacts Job,
         IReadOnlyList<ReadingDeltaForm> Forms, ReadingDeltaCounts Counts)
     {
-        internal (HashSet<string>, Dictionary<string, string>, SortedSet<string>, HashSet<string>, IReadOnlyList<ResolvedGateSet>, string?, JobFacts,
+        internal (HashSet<string>, SortedSet<string>, HashSet<string>, IReadOnlyList<ResolvedGateSet>, string?, JobFacts,
             IReadOnlyList<ReadingDeltaForm>, ReadingDeltaCounts) Parts() =>
-            (Unmeasured, Unsegmentable, Limitations, MeasuredWords, DeclaredSets, DeclaredProblem, Job, Forms, Counts);
+            (Unmeasured, Limitations, MeasuredWords, DeclaredSets, DeclaredProblem, Job, Forms, Counts);
     }
 
     private static Measured Measure(MotifDatabase database, TrialExportReceipt receipt, ManifestOptions options)
     {
         var inputs = new List<ReadingDeltaInput>();
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
-        var unsegmentable = new Dictionary<string, string>(TrialCoverage.Comparer(options.KeepCase));
         var limitations = new SortedSet<string>(StringComparer.Ordinal);
         for (var offset = 0; offset < receipt.Denominators.Submitted; offset += TrialExportPage.Size)
         {
             var words = TrialExportArtifact.Read(database, receipt.JobId, offset: offset)?.Page?.Words
                 ?? throw new InvalidDataException("A retained Trial export page is missing.");
-            foreach (var word in words) Collect(word, inputs, unmeasured, unsegmentable, limitations);
+            foreach (var word in words) Collect(word, inputs, unmeasured, limitations);
         }
         var measuredWords = inputs.Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
         unmeasured.ExceptWith(measuredWords);
-        // A sampled sibling the parser cannot segment is reported as skipped, so it is not an unmeasured form.
-        if (unsegmentable.Count > 0 && SampledSiblingSet(database, receipt, options.KeepCase) is { Count: > 0 } sibling)
-            unmeasured.RemoveWhere(word => unsegmentable.ContainsKey(word) && sibling.Contains(word));
 
         var (declaredSets, declaredProblem) = TrialCoverage.Resolve(database, database.Project);
         var job = JobDeclarations(database, receipt);
-        // Only declared gold sets are approved words; sampled siblings are corpus words and stay under the doubled cap.
+        // Only declared gold sets are approved words; every other measured word stays under the doubled cap.
         var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
         var merges = EntryMerges(database, receipt, limitations);
         var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs, merges), goldWords,
@@ -220,7 +216,7 @@ public static class TrialReadingDelta
             Count(forms, ReadingDeltaClasses.Rejected), forms.Sum(form => form.Retired.Sum(item => item.Count)),
             forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged))
         { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse), EntryMerged = forms.Sum(form => form.EntryMerged) };
-        return new Measured(unmeasured, unsegmentable, limitations, measuredWords, declaredSets, declaredProblem, job, forms, counts);
+        return new Measured(unmeasured, limitations, measuredWords, declaredSets, declaredProblem, job, forms, counts);
     }
 
     private static CommandOutcome<ReadingDelta> Build(MotifDatabase database, TrialExportReceipt receipt,
@@ -228,7 +224,7 @@ public static class TrialReadingDelta
         TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes, string? draftDirectory,
         Func<ReadingDelta, Refusal?>? vet)
     {
-        var (unmeasured, unsegmentable, limitations, measuredWords, declaredSets, declaredProblem, job, forms, counts) =
+        var (unmeasured, limitations, measuredWords, declaredSets, declaredProblem, job, forms, counts) =
             Measure(database, receipt, options).Parts();
         var grouped = request.GroupBy is not null;
         // One alias table names the created ids in every row kind, the manifests and the expectations alike.
@@ -281,10 +277,8 @@ public static class TrialReadingDelta
                     FailureReason.InvalidArgument, $"The manifests could not be written to '{manifestDirectory}': {exception.Message}"));
             }
         }
-        var (siblings, siblingsProblem, siblingGap) = SiblingsOf(database, receipt, forms, unsegmentable, options.KeepCase);
-        if (siblingsProblem is not null) limitations.Add(siblings is null ? "siblings-unreadable" : "siblings-unmeasured");
         ReadingExpectationResult? held = null;
-        IReadOnlyList<ResolvedGateSet> resolved = [], judgedSets = [];
+        IReadOnlyList<ResolvedGateSet> resolved = [];
         if (expectations is not null)
         {
             Dictionary<string, Dictionary<string, long>>? retired = null, added = null;
@@ -303,13 +297,9 @@ public static class TrialReadingDelta
             var folded = measuredWords.ToHashSet(TrialCoverage.Comparer(options.KeepCase));
             resolved = declaredSets;
             var declaredGaps = TrialCoverage.Gaps(declaredSets, folded, options.KeepCase);
-            IReadOnlyList<ReadingCoverageGap> gaps = siblingGap is null ? declaredGaps : [.. declaredGaps, siblingGap];
-            var problem = NotCurrent(database, receipt, request, counts) ?? siblingsProblem ?? declaredProblem ?? job.Problem;
-            // The sampled siblings are an implicit gold set: a lost one fails the gate unless a declared loss waives it.
-            var judgedSiblings = job.Siblings.Where(word => !unsegmentable.ContainsKey(word)).ToArray();
-            judgedSets = judgedSiblings.Length == 0 ? declaredSets
-                : [.. declaredSets, new ResolvedGateSet(TrialCoverage.SiblingsSet, "reference", judgedSiblings)];
-            var gate = new TrialExpectationCheck.GateContext(judgedSets, job.IntendedLosses, job.GoldDoubled);
+            IReadOnlyList<ReadingCoverageGap> gaps = declaredGaps;
+            var problem = NotCurrent(database, receipt, request, counts) ?? declaredProblem ?? job.Problem;
+            var gate = new TrialExpectationCheck.GateContext(resolved, job.IntendedLosses, job.GoldDoubled);
             var judged = TrialExpectationCheck.Evaluate(forms, counts, expectations, retired, added, aliases, options.KeepCase,
                 gaps, gate, problem, job.Sources);
             held = judged.Result;
@@ -327,7 +317,7 @@ public static class TrialReadingDelta
             var placeholder = new string('0', 64);
             var provisional = new ReadingDelta(ReadingDelta.Version, receipt.JobId, receipt.ProposalRevision, counts, shown, manifests,
                 [.. limitations], held, receiptPath is null ? null : new TrialReceiptSummary(Path.GetFullPath(receiptPath),
-                    "sha256:" + placeholder, "sha256:" + placeholder), siblings, groups, remapped, GainTargetsOf(forms, job.GainTargets));
+                    "sha256:" + placeholder, "sha256:" + placeholder), groups, remapped, GainTargetsOf(forms, job.GainTargets));
             if (vet(provisional) is { } tooBig) return CommandOutcome<ReadingDelta>.Refused(tooBig);
         }
         TrialReceiptSummary? written = null;
@@ -336,7 +326,7 @@ public static class TrialReadingDelta
             if (File.Exists(receiptPath)) File.Delete(receiptPath);
             if (held?.State == ReadingExpectationStates.Green)
             {
-                if (TrialGateVerdict.Vacuous(forms, judgedSets, options.KeepCase))
+                if (TrialGateVerdict.Vacuous(forms, resolved, options.KeepCase))
                     return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused,
                         "No gold word parsed before the Trial, so a receipt would vouch for nothing; declare a reference or regression set that parses."));
                 var issued = IssueReceipt(database, receipt, expectations, counts, held, resolved, job.GoldDoubled, forms, aliases, options.KeepCase);
@@ -346,7 +336,7 @@ public static class TrialReadingDelta
             }
         }
         return CommandOutcome<ReadingDelta>.Success(new ReadingDelta(ReadingDelta.Version, receipt.JobId,
-            receipt.ProposalRevision, counts, shown, manifests, [.. limitations], held, written, siblings, groups, remapped,
+            receipt.ProposalRevision, counts, shown, manifests, [.. limitations], held, written, groups, remapped,
             GainTargetsOf(forms, job.GainTargets)));
     }
 
@@ -378,12 +368,13 @@ public static class TrialReadingDelta
             var intent = Trials.ReadCurrentIntentDigest(record) ?? throw new InvalidDataException("The Proposal's revision cannot be read.");
             var baseline = TrialExportArtifact.ReadBaselineSemantic(database, receipt.JobId)
                 ?? throw new InvalidDataException("The Trial's Baseline cannot be read.");
+            var frozenInput = TrialJobInput.Parse(job.InputJson);
             return (TrialReceiptFile.Build(proposalId, intent, baseline, receipt.JobId, expectations, counts,
-                TrialCoverage.GateDigest(resolved, TrialCoverage.SampledSiblings(database, job)),
+                TrialCoverage.GateDigest(resolved),
                 [.. held.Sets.Select(set => new TrialReceiptSet(set.Id, set.Role, set.Words, set.State))],
                 held.IntendedLosses?.Waived ?? [], WaivedWithReasons(expectations, queuedGoldDoubled, held),
                 (TrialJobInput.Parse(job.InputJson).ExpectedCapped ?? []).Select(line => line.Split('\t', 2)[0].Trim()).Where(word => word.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
-                FrozenDeclaredSets(database, job), counts.EntryMerged, ManifestWriter.RemappedRows(forms, aliases, keepCase).Digest), null);
+                FrozenDeclaredSets(database, job), counts.EntryMerged, ManifestWriter.RemappedRows(forms, aliases, keepCase).Digest, frozenInput.Affected, frozenInput.Canary), null);
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or KeyNotFoundException or
             ArgumentException or ContractParseException or InvalidOperationException)
@@ -407,66 +398,8 @@ public static class TrialReadingDelta
         return [.. (held.GoldDoubled?.Waived ?? []).Select(word => word + "\t" + reasons[word])];
     }
 
-    // The sampled siblings and, when they cannot be held to expectations, why.
-    private static (TrialSiblings? Siblings, string? Problem, ReadingCoverageGap? Gap) SiblingsOf(
-        MotifDatabase database, TrialExportReceipt receipt, IReadOnlyList<ReadingDeltaForm> forms,
-        IReadOnlyDictionary<string, string> unsegmentable, bool keepCase)
-    {
-        try
-        {
-            if (new JobRepository(database).Get(receipt.JobId) is not { } job ||
-                TrialJobInput.Parse(job.InputJson).Siblings is not { } input)
-                return (null, null, null);
-            var comparer = TrialCoverage.Comparer(keepCase);
-            var listed = JobWordLists.Read(database, input.Words)
-                .Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(comparer);
-            // A word the parser cannot segment has no reading on either side, so it is reported, not judged.
-            var skipped = listed.Where(unsegmentable.ContainsKey).Order(StringComparer.Ordinal)
-                .Select(word => new TrialSkippedSibling(word, unsegmentable[word])).ToArray();
-            var sampled = listed.Where(word => !unsegmentable.ContainsKey(word)).ToHashSet(comparer);
-            var mine = forms.Where(form => sampled.Contains(form.Word)).ToArray();
-            string[] Words(string name) => [.. mine.Where(form => form.Classes.Contains(name))
-                .Select(form => form.Word).Order(StringComparer.Ordinal)];
-            var block = new TrialSiblings(input.Pattern, input.Seed, input.Max, input.TouchedForms, input.CorpusTypesSha256,
-                input.Candidates, input.ParsedCandidates, sampled.Count, mine.Length,
-                Count(mine, ReadingDeltaClasses.Lost), Words(ReadingDeltaClasses.Lost),
-                Count(mine, ReadingDeltaClasses.Doubled), Words(ReadingDeltaClasses.Doubled), input.Warning)
-            {
-                ReferrerForms = input.ReferrerForms,
-                Referrers = input.Referrers,
-                SkippedReferrerForms = input.SkippedReferrerForms,
-                SkippedSiblings = skipped.Length > 0 ? skipped : null,
-            };
-            return (block, mine.Length < sampled.Count
-                ? $"{sampled.Count - mine.Length} of {sampled.Count} sampled siblings were not measured on both sides, so the delta cannot be held to the expectations."
-                : null, TrialCoverage.Gap(TrialCoverage.SiblingsSet, sampled,
-                    mine.Select(form => form.Word).ToHashSet(TrialCoverage.Comparer(keepCase)), keepCase));
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or
-            UnauthorizedAccessException)
-        {
-            return (null, "The Trial sampled siblings but their record could not be read (" + exception.Message +
-                "), so the delta cannot be held to the expectations.", null);
-        }
-    }
-
-    private static IReadOnlySet<string> SampledSiblingSet(MotifDatabase database, TrialExportReceipt receipt, bool keepCase)
-    {
-        try
-        {
-            return new JobRepository(database).Get(receipt.JobId) is { } job
-                ? TrialCoverage.SampledSiblings(database, job).ToHashSet(TrialCoverage.Comparer(keepCase))
-                : new HashSet<string>();
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or
-            UnauthorizedAccessException)
-        {
-            return new HashSet<string>();
-        }
-    }
-
     internal sealed record JobFacts(IReadOnlyList<string> Sources, IReadOnlyList<string> IntendedLosses,
-        IReadOnlyList<string> Siblings, string? Problem,
+        string? Problem,
         IReadOnlyList<string> GoldDoubled, IReadOnlyList<string> GainTargets);
 
     // Word sources, declared losses and waivers from the job input; an unreadable input is a problem, never empty.
@@ -475,7 +408,7 @@ public static class TrialReadingDelta
         try
         {
             if (new JobRepository(database).Get(receipt.JobId) is not { } job)
-                return new([], [], [], "The Trial job is gone, so what it was asked to measure and to expect cannot be read.", [], []);
+                return new([], [], "The Trial job is gone, so what it was asked to measure and to expect cannot be read.", [], []);
             var input = TrialJobInput.Parse(job.InputJson);
             var sources = new List<string>();
             if (input.AllWords) sources.Add("all-words");
@@ -490,14 +423,13 @@ public static class TrialReadingDelta
                 if (cases.Any(item => item.Memberships.Count > 0)) sources.Add("word-sets");
                 if (cases.Any(item => item.ExplicitInput is null && item.Memberships.Count == 0)) sources.Add("proposal-touched");
             }
-            if (input.Siblings is not null) sources.Add("siblings");
-            return new(sources, input.ExpectedLosses ?? [], TrialCoverage.SampledSiblings(database, job), null,
+            return new(sources, input.ExpectedLosses ?? [], null,
                 input.ExpectedGoldDoubled ?? [], [.. (input.ExpectedGain ?? []).Select(GainWord).Where(word => word.Length > 0)]);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or
             UnauthorizedAccessException or InvalidDataException or ContractParseException or KeyNotFoundException or FormatException)
         {
-            return new([], [], [], "The Trial's job input could not be read (" + exception.Message + "), so the delta cannot be held to the expectations.",
+            return new([], [], "The Trial's job input could not be read (" + exception.Message + "), so the delta cannot be held to the expectations.",
                 [], []);
         }
     }
@@ -640,7 +572,7 @@ public static class TrialReadingDelta
         new(item.Signature.Id, item.Count, ReadingManifestFormat.ToElement(item.Signature, aliases));
 
     private static void Collect(JsonElement word, List<ReadingDeltaInput> inputs, HashSet<string> unmeasured,
-        Dictionary<string, string> unsegmentable, SortedSet<string> limitations)
+        SortedSet<string> limitations)
     {
         var caseKey = word.GetProperty("caseKey").GetString()!;
         var negative = word.TryGetProperty("memberships", out var memberships) && memberships.EnumerateArray()
@@ -650,7 +582,6 @@ public static class TrialReadingDelta
             var text = form.GetProperty("form").GetString()!.Normalize(NormalizationForm.FormC);
             var before = form.GetProperty("before");
             var after = form.GetProperty("after");
-            if (UnsegmentableReason(before, after) is { } reason) unsegmentable.TryAdd(text, reason);
             if (!Finished(before) || !Finished(after)) { unmeasured.Add(text); limitations.Add("form-unfinished"); continue; }
             if (Readings(before) is not { } old || Readings(after) is not { } current)
             {
@@ -661,20 +592,6 @@ public static class TrialReadingDelta
             inputs.Add(new ReadingDeltaInput(text, caseKey, negative, old, current));
         }
     }
-
-    // One side could not be segmented and neither side has a reading, so there is nothing to lose.
-    private static string? UnsegmentableReason(JsonElement before, JsonElement after)
-    {
-        var reason = Unsegmentable(before) ?? Unsegmentable(after);
-        return reason is not null && NoReadings(before) && NoReadings(after) ? reason : null;
-    }
-
-    private static string? Unsegmentable(JsonElement side) =>
-        side.GetProperty("reasonCode").GetString() == TrialSkippedSibling.InventoryRejected ||
-        side.GetProperty("parserCauses").EnumerateArray().Any(cause => cause.GetProperty("code").GetString() == TrialSkippedSibling.InvalidShape)
-            ? TrialSkippedSibling.InventoryRejected : null;
-
-    private static bool NoReadings(JsonElement side) => side.GetProperty("readings").GetArrayLength() == 0;
 
     private static bool Finished(JsonElement side) =>
         side.GetProperty("dispatched").GetBoolean() && side.GetProperty("complete").GetBoolean();

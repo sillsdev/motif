@@ -5,12 +5,12 @@ using System.Text;
 namespace SIL.Motif.Commands.Affected;
 
 /// <summary>One word of the universe and where it is read.</summary>
-/// <param name="Form">The word, NFD.</param>
+/// <param name="Form">The word, NFC.</param>
 /// <param name="Sources">texts, corpus or operation, in that order.</param>
 internal sealed record UniverseWord(string Form, IReadOnlyList<string> Sources);
 
 /// <summary>One word of the Affected Set.</summary>
-/// <param name="Form">The word, NFD.</param>
+/// <param name="Form">The word, NFC.</param>
 /// <param name="Sources">Where the word is read.</param>
 /// <param name="Objects">The names of the marked queries that reach it.</param>
 /// <param name="Fallback">Why the word is in the set without a marked answer; null when a query reached it.</param>
@@ -31,8 +31,9 @@ internal sealed record OperationSummary(string Operation, string Kind, string Di
 /// <param name="Operations">One summary per operation.</param>
 /// <param name="StoppedWords">Words a screen no left out that are in the set because their last Baseline parse was capped, timed out or out of memory.</param>
 /// <param name="MarginWords">Words a screen no left out that are in the set only because their last Baseline parse used at least <see cref="BaselineBudget.Margin"/> of a limit.</param>
+/// <param name="NoRowWords">Words a screen said no to that no saved Baseline parse could vouch for; they add nothing to the set.</param>
 internal sealed record AffectedSetResult(IReadOnlyList<AffectedRow> Rows, string? WholeCorpusReason,
-    IReadOnlyList<MarkedFallback> Fallbacks, IReadOnlyList<OperationSummary> Operations, int StoppedWords = 0, int MarginWords = 0);
+    IReadOnlyList<MarkedFallback> Fallbacks, IReadOnlyList<OperationSummary> Operations, int StoppedWords = 0, int MarginWords = 0, int NoRowWords = 0);
 
 /// <summary>Builds the universe of words and the Affected Set the marks and a screen make of it.</summary>
 internal static class AffectedSet
@@ -40,13 +41,13 @@ internal static class AffectedSet
     /// <summary>The sources a word is read from, as a row names them.</summary>
     public const string Texts = "texts", Corpus = "corpus", OperationSource = "operation";
 
-    /// <summary>What a digest hashes: each word NFD as UTF-8 followed by a line feed, in ordinal order.</summary>
-    public const string DigestNormalization = "sha256 over each form NFD, UTF-8, followed by LF, in ordinal order";
+    /// <summary>What a digest hashes: each word NFC as UTF-8 followed by a line feed, in ordinal order.</summary>
+    public const string DigestNormalization = "sha256 over each form NFC, UTF-8, followed by LF, in ordinal order";
 
-    /// <summary>The form as the set spells it: NFD, never empty.</summary>
-    public static string Normalize(string form) => form.Trim().Normalize(NormalizationForm.FormD);
+    /// <summary>The form as the set spells it: NFC, never empty.</summary>
+    public static string Normalize(string form) => form.Trim().Normalize(NormalizationForm.FormC);
 
-    /// <summary>Every word of the Texts and of the corpus, equal forms after NFD merged, in ordinal order.</summary>
+    /// <summary>Every word of the Texts and of the corpus, equal forms after NFC merged, in ordinal order.</summary>
     public static IReadOnlyList<UniverseWord> Universe(IEnumerable<string> textForms, IEnumerable<string> corpusForms)
     {
         var byForm = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
@@ -74,11 +75,13 @@ internal static class AffectedSet
     /// <param name="screen">The screen's answer; null when the marks send no query.</param>
     /// <param name="baseline">Each word's last Baseline parse budget; a word the screen says no to is still in the set when it stopped or used its margin. Null or a missing word adds nothing.</param>
     /// <param name="lowercaseOf">The lowercase form a parse of a word also asks for, or null; the more conservative of the two forms' budgets answers. Null means no lowercase pass.</param>
+    /// <param name="forcedWhole">A reason that makes every word of the universe the set whatever the marks and the screen say; null for none.</param>
     public static AffectedSetResult Compute(IReadOnlyList<UniverseWord> universe, AffectedMarks marks, MarkedScreenRun? screen,
-        IReadOnlyDictionary<string, BaselineWordBudget>? baseline = null, Func<string, string?>? lowercaseOf = null)
+        IReadOnlyDictionary<string, BaselineWordBudget>? baseline = null, Func<string, string?>? lowercaseOf = null, string? forcedWhole = null)
     {
         var stoppedWords = 0;
         var marginWords = 0;
+        var noRowWords = 0;
         var direct = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var operation in marks.Operations)
             foreach (var word in operation.Words.Select(Normalize).Where(word => word.Length > 0))
@@ -88,7 +91,8 @@ internal static class AffectedSet
             }
 
         var fallbacks = screen?.Fallbacks ?? [];
-        var whole = marks.Unmarkable.FirstOrDefault() is { } unmarkable
+        var whole = forcedWhole is not null ? forcedWhole
+            : marks.Unmarkable.FirstOrDefault() is { } unmarkable
             ? $"{AffectedFallbacks.Unmarkable}:{unmarkable.Kind}"
             : screen?.WholeCorpusReason ?? (fallbacks.Count > 0 ? AffectedFallbacks.QueryRefused : null);
 
@@ -104,11 +108,16 @@ internal static class AffectedSet
             {
                 if (answers.TryGetValue(word.Form, out var answer) && answer.Verdict == "no")
                 {
-                    // A named word keeps its object, no budget label.
-                    if (baseline is not null && !direct.ContainsKey(word.Form) && BudgetOf(baseline, word.Form, lowercaseOf)?.Reason is { } why)
+                    // A named word keeps its object, no budget label. The budget is read once per word.
+                    if (baseline is not null && !direct.ContainsKey(word.Form))
                     {
-                        rows[word.Form] = new AffectedRow(word.Form, word.Sources, [], why);
-                        if (BudgetOf(baseline, word.Form, lowercaseOf)!.Stopped is not null) stoppedWords++; else marginWords++;
+                        var budget = BudgetOf(baseline, word.Form, lowercaseOf);
+                        if (budget is null) noRowWords++;
+                        else if (budget.Reason is { } why)
+                        {
+                            rows[word.Form] = new AffectedRow(word.Form, word.Sources, [], why);
+                            if (budget.Stopped is not null) stoppedWords++; else marginWords++;
+                        }
                     }
                     continue;
                 }
@@ -133,7 +142,7 @@ internal static class AffectedSet
         }
 
         return new AffectedSetResult([.. rows.Values], whole, fallbacks, [.. marks.Operations.Select(operation => Summarize(operation, rows.Values, whole, fallbacks))],
-            stoppedWords, marginWords);
+            stoppedWords, marginWords, noRowWords);
     }
 
     private static BaselineWordBudget? BudgetOf(IReadOnlyDictionary<string, BaselineWordBudget> baseline, string form, Func<string, string?>? lowercaseOf)

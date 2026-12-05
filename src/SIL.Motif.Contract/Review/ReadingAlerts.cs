@@ -40,6 +40,9 @@ public static class ReadingAlertKinds
     /// <summary>An Answer names a change or group that is not in the current Trial.</summary>
     public const string AnswersUnused = "answers-unused";
 
+    /// <summary>A word the Trial measured only as a canary, from outside the Affected Set, changes a Reading: the set missed it.</summary>
+    public const string CanaryChanged = "canary-changed";
+
     /// <summary>A Reading is lost from a word no person has approved.</summary>
     public const string Lost = "lost";
 
@@ -52,7 +55,7 @@ public static class ReadingAlertKinds
         new(ApprovedLost, true, true), new(MisspelledGained, true, true), new(DisapprovedGained, true, true),
         new(ApprovedChanged, false, true), new(UnexpectedHomograph, false, true), new(NewlyDoubled, false, true),
         new(AssistantApprovedChanged, false, true), new(AssistantDisapprovedGained, false, true),
-        new(AnswersUnused, false, false), new(Lost, false, true), new(Changed, false, true),
+        new(CanaryChanged, false, true), new(AnswersUnused, false, false), new(Lost, false, true), new(Changed, false, true),
     ];
 
     /// <summary>The kind with this name, or null.</summary>

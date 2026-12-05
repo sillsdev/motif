@@ -15,15 +15,11 @@ public sealed class WordListFileArgvTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Theory]
-    [InlineData("assess", "large", "assess.words-file-too-large")]
-    [InlineData("trial", "large", "assess.words-file-too-large")]
-    [InlineData("assess", "malformed", "assess.words-file-not-text")]
-    [InlineData("trial", "malformed", "assess.words-file-not-text")]
-    [InlineData("assess", "truncated", "assess.words-file-not-text")]
-    [InlineData("trial", "truncated", "assess.words-file-not-text")]
-    [InlineData("assess", "nul", "assess.words-file-not-text")]
-    [InlineData("trial", "nul", "assess.words-file-not-text")]
-    public async Task InvalidWordFilesAreTypedRefusalsBeforeProjectParserOrJobAccess(string verb, string kind, string code)
+    [InlineData("large", "assess.words-file-too-large")]
+    [InlineData("malformed", "assess.words-file-not-text")]
+    [InlineData("truncated", "assess.words-file-not-text")]
+    [InlineData("nul", "assess.words-file-not-text")]
+    public async Task InvalidWordFilesAreTypedRefusalsBeforeProjectParserOrJobAccess(string kind, string code)
     {
         var project = Path.Combine(_root, "project.fwdata");
         File.WriteAllText(project, "");
@@ -37,9 +33,7 @@ public sealed class WordListFileArgvTests : IDisposable
         };
         File.WriteAllBytes(words, bytes);
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser"));
-        var arguments = verb == "assess"
-            ? new[] { "assess", project, "--words", words, "--json" }
-            : ["trial", "--project", project, "proposal/unused", "--words", words, "--json"];
+        string[] arguments = ["assess", project, "--words", words, "--json"];
 
         var start = CliProcess.CreateStartInfo(Path.Combine(_root, "worker"), parser, false, arguments);
         var result = await CliProcess.RunAsync(start);

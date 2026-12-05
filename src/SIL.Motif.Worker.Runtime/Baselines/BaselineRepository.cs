@@ -550,8 +550,7 @@ public sealed class BaselineRepository
     internal BaselineRecord Record(
         string projectKey, BaselinePublication publication, DateTimeOffset publishedUtc,
         DateTimeOffset sourceLastWriteUtc, TextWordsProjection textWordsProjection,
-        ProjectSummarySnapshot? projectSummary = null, string? progressSourceIdentity = null,
-        IReadOnlyList<RegressionObjectsPublish.Row>? regressionObjects = null)
+        ProjectSummarySnapshot? projectSummary = null, string? progressSourceIdentity = null)
     {
         RequireProjectKey(projectKey);
         ArgumentNullException.ThrowIfNull(publication);
@@ -627,7 +626,6 @@ public sealed class BaselineRepository
             summaryCommand.Parameters.AddWithValue("$summary", summaryJson);
             summaryCommand.ExecuteNonQuery();
         }
-        if (regressionObjects is not null) RegressionObjectsPublish.Write(connection, transaction, regressionObjects);
         InsertRows(connection, transaction,
             "INSERT INTO BaselineTextWords (ProjectKey, TextId, BundleDigest, TextJson) VALUES ($project, $id, $bundle, $json);",
             projectKey, publication.Token.BundleDigest, textRows);
