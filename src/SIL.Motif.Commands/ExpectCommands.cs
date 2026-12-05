@@ -153,7 +153,7 @@ public static class ExpectCommands
                         ? (null, RefusalCodes.EvidenceGuideUnresolved, $"No Grammar Guide section is named '{cited}'.")
                         : !GdrEvidenceReader.HasTypedSource(cache, section)
                             ? (section.Guid, RefusalCodes.EvidenceSourceMissing,
-                                $"{cited} has no typed source, so it cannot justify evidence. Link the section to an item of the 'Guide Sources' list in FieldWorks first.")
+                                $"{cited} has no typed source, so it cannot justify evidence. Stage one with 'guide source add' and cite it with 'guide source link {cited} <source>' (or link the section to a 'Guide Sources' item in FieldWorks), apply, and capture a new Baseline.")
                             : (section.Guid, null, null);
                     sections[cited] = resolved;
                 }
@@ -335,7 +335,7 @@ public static class ExpectCommands
             results.Count(r => r.Result == "not-found"), draftName, operations));
     }
 
-    private static CommandOutcome<T>? Guard<T>(string projectPath, string what) where T : class
+    internal static CommandOutcome<T>? Guard<T>(string projectPath, string what) where T : class
     {
         var list = Queries.GdrQuery.List(new GdrListRequest(projectPath));
         if (!list.Succeeded) return CommandOutcome<T>.Refused(list.Refusal!);
@@ -352,7 +352,7 @@ public static class ExpectCommands
         CommandOutcome<T>.Refused(new Refusal(code, reason, message));
 
     /// <summary>Runs <paramref name="read"/> on the Baseline copy.</summary>
-    private static T? ReadBaseline<T>(string projectPath, Func<LcmCache, string, T> read, out Refusal? refused, bool absentWhenNoBaseline = false)
+    internal static T? ReadBaseline<T>(string projectPath, Func<LcmCache, string, T> read, out Refusal? refused, bool absentWhenNoBaseline = false)
     {
         Refusal? problem = null;
         var value = default(T);

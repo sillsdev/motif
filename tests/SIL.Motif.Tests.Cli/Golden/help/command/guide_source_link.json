@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "guide source link",
+  "slug": "guide-source-link",
+  "title": "Cite a source from a section",
+  "description": "Stages a citation line at the end of a Guide section\u0027s Discussion: \u0027Source: \u003Clink to the source\u003E, at: \u003Clocator\u003E\u0027. The section then has a typed source, which wordform expect stage requires. The section and the source are read as the Draft will leave the project, so a source staged just before counts, and a repeated citation is reported unchanged; no other paragraph changes.",
+  "usage": [
+    "Usage: motif guide source link --project \u003Cfwdata\u003E \u003CGDR-n\u003E \u003Csource-id-or-title\u003E [--at \u003Clocator\u003E] [--draft \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/guide-source-link/"
+}

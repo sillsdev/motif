@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.Motif.Contract.Ids;
@@ -193,6 +194,28 @@ public static class GdrSectionSupport
         }
     }
 
+    /// <summary>True when any alternative of <paramref name="text"/> is exactly <paramref name="name"/>.</summary>
+    public static bool HasName(IMultiAccessorBase text, string name) =>
+        text.AvailableWritingSystemIds.Any(ws => string.Equals(
+            text.get_String(ws).Text?.Normalize(NormalizationForm.FormD), name.Normalize(NormalizationForm.FormD), StringComparison.Ordinal));
+
+    /// <summary>True when <paramref name="list"/> is the "Guide Sources" list.</summary>
+    public static bool IsSourcesList(ICmPossibilityList list) =>
+        list.Name.AvailableWritingSystemIds.Any(ws => list.Name.get_String(ws).Text == SIL.Motif.Contract.Gdr.GuideSourceBlock.ListName);
+
+    /// <summary>
+    /// The "Guide Sources" list, or null when the project has none. Throws when two lists carry the name, so a source is never
+    /// written to a list Motif cannot tell from another.
+    /// </summary>
+    public static ICmPossibilityList? FindSourcesList(LcmCache cache, string kind)
+    {
+        var named = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Where(IsSourcesList).ToArray();
+        if (named.Length > 1)
+            throw new InvalidOperationException($"'{kind}': {named.Length} possibility lists are named '{SIL.Motif.Contract.Gdr.GuideSourceBlock.ListName}'. " +
+                "Rename or remove all but one in FieldWorks.");
+        return named.Length == 1 ? named[0] : null;
+    }
+
     /// <summary>The owner chain of <paramref name="target"/>, itself first.</summary>
     private static IEnumerable<ICmObject> SelfAndOwners(ICmObject target)
     {
@@ -206,6 +229,11 @@ public static class GdrSectionSupport
     internal static void RequireNotEvidence(ICmObject target, string kind)
     {
         if (kind.StartsWith("guide/evidence/", StringComparison.Ordinal)) return;
+        if (!kind.StartsWith("guide/source/", StringComparison.Ordinal) &&
+            SelfAndOwners(target).OfType<ICmPossibilityList>().Any(IsSourcesList))
+            throw new InvalidOperationException(
+                $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target.Guid).Value}' is a Guide source, which only " +
+                "'guide source add' writes; stage the source again instead.");
         if (SelfAndOwners(target).OfType<ICmPossibility>().Any(IsEvidenceItem))
             throw new InvalidOperationException(
                 $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target.Guid).Value}' is Guide evidence, which only " +

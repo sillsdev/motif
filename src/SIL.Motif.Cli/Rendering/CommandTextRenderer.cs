@@ -178,6 +178,9 @@ public static class CommandTextRenderer
             GdrDecideBatchResponse r => RenderGdrDecideBatch(r),
             GdrAddResponse r => RenderGdrAdd(r),
             GdrMoveResponse r => RenderGdrMove(r),
+            GuideSourceAddResponse r => RenderGuideSourceAdd(r),
+            GuideSourceLinkResponse r => RenderGuideSourceLink(r),
+            GuideSourceListResponse r => RenderGuideSourceList(r),
             ExpectResponse r => RenderExpect(r),
             ExpectListResponse r => RenderExpectList(r),
             ExpectShowResponse r => RenderExpectShow(r),
@@ -2029,6 +2032,44 @@ public static class CommandTextRenderer
             text.AppendLine($"Also creates the FieldWorks standard style(s) the project lacks: {string.Join(", ", response.StylesCreated)}.");
         foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
         text.AppendLine($"Apply {response.DraftName}, then run 'baseline capture --project <fwdata>'; 'guide show {response.Abbreviation}' and 'guide check' read the Baseline.");
+        return text.ToString();
+    }
+
+    private static string RenderGuideSourceAdd(GuideSourceAddResponse response)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"Staged the {response.Kind} source '{response.Title}' as {response.Id} in {response.DraftName} ({response.OperationCount} operation(s))" +
+            (response.ListCreated ? "; it also creates the 'Guide Sources' list." : response.KindCreated ? "; it also adds the kind to the list." : "."));
+        text.AppendLine($"Cite it from a section: guide source link <GDR-n> {response.Id} --project <fwdata>. Apply, then run 'baseline capture --project <fwdata>'; 'guide source list' reads the Baseline.");
+        return text.ToString();
+    }
+
+    private static string RenderGuideSourceLink(GuideSourceLinkResponse response)
+    {
+        var section = response.Abbreviation.Length > 0 ? response.Abbreviation : response.Section;
+        return response.Result == "unchanged"
+            ? $"{section} already cites '{response.Title}'{(response.At is null ? "" : " at " + response.At)}; nothing staged." + Environment.NewLine
+            : $"Staged a citation of '{response.Title}'{(response.At is null ? "" : " at " + response.At)} in {section} ({response.DraftName}, {response.OperationCount} operation(s)). " +
+              "Apply, then run 'baseline capture --project <fwdata>'." + Environment.NewLine;
+    }
+
+    private static string RenderGuideSourceList(GuideSourceListResponse response)
+    {
+        if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline first: motif baseline capture --project <fwdata>." + Environment.NewLine;
+        var text = new StringBuilder();
+        text.AppendLine($"{response.Total} source(s).");
+        foreach (var source in response.Items)
+        {
+            var detail = new[] { source.Citation, source.Url, source.Repo is null ? null : "repo " + source.Repo, source.Revision is null ? null : "rev " + source.Revision }
+                .Where(part => part is not null);
+            text.AppendLine($"  {source.Id}  {source.Kind}  {source.Title}" + (detail.Any() ? "  " + string.Join("; ", detail) : "") +
+                (source.By is null ? "" : $"  by {source.By} ({source.Class})"));
+            if (source.CitedBy.Count > 0)
+                text.AppendLine("    cited by " + string.Join(", ", source.CitedBy.Select(c =>
+                    (c.Abbreviation.Length > 0 ? c.Abbreviation : c.Id) + (c.At is null ? "" : " at " + c.At))));
+            if (source.Problem is not null) text.AppendLine("    unreadable block: " + source.Problem);
+        }
+        if (response.NextCursor is not null) text.AppendLine($"More: --cursor {response.NextCursor}");
         return text.ToString();
     }
 
