@@ -75,7 +75,7 @@ public static class GdrEvidenceReader
                 {
                     ICmObject owner = possibility;
                     while (owner is ICmPossibility) owner = owner.Owner;
-                    if (owner is ICmPossibilityList sources && GdrReader.Texts(sources.Name).Any(name => name == SourcesListName))
+                    if (owner is ICmPossibilityList sources && sources == GdrSectionSupport.ResolveSourcesList(cache, out _))
                         return true;
                 }
             }

@@ -68,6 +68,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         using var reader = BaselineReadCache.Open(BaselineFile(path));
         var list = Assert.Single(reader.Cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances(), GdrSectionSupport.IsSourcesList);
         Assert.Null(list.Owner);
+        Assert.Equal(GuideSourceBlock.ListGuid, list.Guid);
         var kind = Assert.Single(list.PossibilitiesOS);
         Assert.Equal("Published grammar", kind.Name.BestAnalysisAlternative.Text);
         Assert.Equal(CanonicalId.Parse(added.Id).ToGuid(), Assert.Single(kind.SubPossibilitiesOS).Guid);
@@ -323,6 +324,65 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
                 OperationHandlerRegistry.Resolve(operation.Kind, "test").ApplyAndCaptureEffect(cache, operation, [])));
         }
         Assert.Single(cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Single(GdrSectionSupport.IsSourcesList).PossibilitiesOS.Single().SubPossibilitiesOS);
+    }
+
+    private static void SeedSourcesList(LcmCache cache, Guid? guid, string title)
+    {
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var analysis = cache.DefaultAnalWs;
+            var factory = services.GetInstance<ICmPossibilityListFactory>();
+            var list = guid is { } fixedGuid ? factory.CreateUnowned(fixedGuid, "Guide Sources", analysis) : factory.CreateUnowned("Guide Sources", analysis);
+            var kind = services.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), list);
+            kind.Name.set_String(analysis, TsStringUtils.MakeString("Published grammar", analysis));
+            var source = services.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), kind);
+            source.Name.set_String(analysis, TsStringUtils.MakeString(title, analysis));
+        });
+    }
+
+    [Fact]
+    public void WithSeveralListsNamedGuideSourcesTheOneWithTheDerivedGuidIsUsedByListAddLinkAndTheDetector()
+    {
+        var path = ProjectWith(cache =>
+        {
+            SeededGdrs.Seed(cache);
+            SeedSourcesList(cache, null, "Stray");
+            SeedSourcesList(cache, GuideSourceBlock.ListGuid, "Kept");
+        });
+        Assert.Equal("Kept", Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single().Title);
+        var added = Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "dictionary", "A Dictionary", Citation: "c")));
+        Assert.False(added.ListCreated);
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Kept")));
+        Assert.Equal(RefusalCodes.GuideSourceNotFound, GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Stray")).Refusal!.Code);
+        Applied(path);
+
+        using var reader = BaselineReadCache.Open(BaselineFile(path));
+        var section = GdrEvidenceReader.FindSection(reader.Cache, "GDR-2")!;
+        Assert.True(GdrEvidenceReader.HasTypedSource(reader.Cache, section));
+        Assert.Equal(["A Dictionary", "Kept"], Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Select(i => i.Title).Order());
+    }
+
+    [Fact]
+    public void WithSeveralListsNamedGuideSourcesAndNoneTheDerivedOneEveryCommandRefusesWithAPersonStep()
+    {
+        var path = ProjectWith(cache =>
+        {
+            SeededGdrs.Seed(cache);
+            SeedSourcesList(cache, null, "One");
+            SeedSourcesList(cache, null, "Two");
+        });
+        foreach (var refusal in new[]
+        {
+            GuideSourceCommands.List(new GuideSourceListRequest(path)).Refusal,
+            GuideSourceCommands.Add(Grammar(path)).Refusal,
+            GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "One")).Refusal,
+        })
+        {
+            Assert.Equal(RefusalCodes.GuideSourceListAmbiguous, refusal!.Code);
+            Assert.Contains("rename or delete all but one", refusal.Message);
+        }
+        Assert.Equal(NextStep.AskPerson, RefusalCatalog.Specs[RefusalCodes.GuideSourceListAmbiguous].Next!.Command);
     }
 
     private LcmCache OpenBaselineCopy(string path)

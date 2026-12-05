@@ -207,14 +207,24 @@ public static class GdrSectionSupport
     /// The "Guide Sources" list, or null when the project has none. Throws when two lists carry the name, so a source is never
     /// written to a list Motif cannot tell from another.
     /// </summary>
-    public static ICmPossibilityList? FindSourcesList(LcmCache cache, string kind)
+    public static ICmPossibilityList? FindSourcesList(LcmCache cache, string kind) =>
+        ResolveSourcesList(cache, out var count) ?? (count > 1 ? throw new InvalidOperationException($"'{kind}': {SourcesListAmbiguity(count)}") : null);
+
+    /// <summary>
+    /// The one "Guide Sources" list every reader and writer uses: the only list of that name, or among several the one with the
+    /// name-derived guid. Null when there is none, or when several are named so and none has the derived guid; <paramref name="count"/> says how many are named so.
+    /// </summary>
+    public static ICmPossibilityList? ResolveSourcesList(LcmCache cache, out int count)
     {
         var named = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Where(IsSourcesList).ToArray();
-        if (named.Length > 1)
-            throw new InvalidOperationException($"'{kind}': {named.Length} possibility lists are named '{SIL.Motif.Contract.Gdr.GuideSourceBlock.ListName}'. " +
-                "Rename or remove all but one in FieldWorks.");
-        return named.Length == 1 ? named[0] : null;
+        count = named.Length;
+        return named.Length == 1 ? named[0] : named.FirstOrDefault(list => list.Guid == SIL.Motif.Contract.Gdr.GuideSourceBlock.ListGuid);
     }
+
+    /// <summary>Why no Guide Sources list can be chosen when <paramref name="count"/> lists carry the name and none has the derived guid.</summary>
+    public static string SourcesListAmbiguity(int count) =>
+        $"{count} possibility lists are named '{SIL.Motif.Contract.Gdr.GuideSourceBlock.ListName}' and none is the one Motif makes " +
+        $"({SIL.Motif.Contract.Ids.CanonicalId.FromGuid(SIL.Motif.Contract.Gdr.GuideSourceBlock.ListGuid).Value}). Ask the person to rename or delete all but one in FieldWorks.";
 
     /// <summary>The owner chain of <paramref name="target"/>, itself first.</summary>
     private static IEnumerable<ICmObject> SelfAndOwners(ICmObject target)

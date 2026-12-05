@@ -608,5 +608,6 @@
   "guide-source.exists": {"why": "A source of that kind and title is already in the list, in the Baseline or in the pending changes. Cite it with guide source link instead of adding it again; guide source list shows it.", "source": "Hand-written from the Guide Sources design."},
   "guide-source.not-found": {"why": "No source has that id or title in the Baseline or the pending changes. Run guide source list to see the ids, or stage the source with guide source add first.", "source": "Hand-written from the Guide Sources design."},
   "guide-source.ambiguous": {"why": "More than one source has that title. Run guide source list and name the one you mean by its id.", "source": "Hand-written from the Guide Sources design."},
+  "guide-source.list-ambiguous": {"why": "Several possibility lists are named Guide Sources and none is the one Motif makes, so Motif cannot tell which holds the sources. Ask the person to rename or delete all but one of them in FieldWorks, then repeat the call.", "source": "Hand-written from the Guide Sources design."},
   "evidence.file-invalid": {"why": "The file does not exist, is over 8 MB, holds a line that is not valid JSON, or holds no rows. Fix the file and repeat the call.", "source": "Hand-written from the evidence sub-item design."}
 }
