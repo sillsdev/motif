@@ -25,7 +25,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     private static readonly Dictionary<string, (string Reason, int Bytes)> OverBudget = new(StringComparer.Ordinal)
     {
         ["motif_analyses"] = ("the default call returns more than the budget", 579001),
-        ["motif_grammar_progress"] = ("the default call returns more than the budget", 11407),
         ["motif_parsimony_expectations"] = ("the default call returns more than the budget", 469455),
         ["motif_parsimony_measures"] = ("the default call returns more than the budget", 18358),
     };

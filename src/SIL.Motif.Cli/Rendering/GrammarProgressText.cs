@@ -22,6 +22,10 @@ internal static class GrammarProgressText
             text.Append("  Definition: ").Append(measure.Definition).Append('\n');
             text.Append("  Source: ").Append(measure.Source).Append('\n');
         }
+        if (report.Out is { } written)
+            text.Append(CultureInfo.InvariantCulture, $"\nWrote {written.Rows} measures to {written.Path} ({written.Sha256}).\n");
+        if (report.MeasuresTotal is { } total && report.NextCursor is not null)
+            text.Append(CultureInfo.InvariantCulture, $"\nShowing {report.Measures.Count} of {total} measures. Next: {report.NextStep}\n");
         return text.ToString().TrimEnd('\n');
     }
 

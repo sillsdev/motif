@@ -3114,10 +3114,20 @@ try
         case "grammar":
             if (positionals.Count == 1 && positionals[0] == "progress")
             {
-                if (flags.Keys.Any(name => name is not ("project" or "json")) ||
+                if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor" or "out" or "force")) ||
                     !flags.TryGetValue("project", out var grammarProgressProject))
                     return Usage(UsageLineFor("grammar progress"), asJson);
-                result = RenderCommand(GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject)));
+                int? grammarProgressLimit = null;
+                if (flags.ContainsKey("limit"))
+                {
+                    if (!PagingFlags.TryLimit(flags, 0, out var grammarProgressLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    grammarProgressLimit = grammarProgressLimitNumber;
+                }
+                var progressOutcome = GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject, grammarProgressLimit,
+                    flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")));
+                var progressNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
+                result = RenderCommand(progressOutcome.Then(page => CommandOutcome<GrammarProgressResponse>.Success(
+                    page.WithNextStep(next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit)))));
                 break;
             }
             if (positionals.Count != 1 || positionals[0] != "check" ||
