@@ -18,12 +18,11 @@ public static class WordsAnswer
     private static readonly Regex Twin = new(@"^twin(\d*)\.(.+)$", RegexOptions.CultureInvariant);
 
     /// <summary>The engine's spelling of a column named as the subject spells it.</summary>
-    public static string EngineColumn(string column) => column.Replace("in-corpus", "inCorpus", StringComparison.Ordinal)
-        .Replace("signatures", "signature", StringComparison.Ordinal);
+    public static string EngineColumn(string column) => column.Replace("in-corpus", "inCorpus", StringComparison.Ordinal);
 
     /// <summary>The where text with each column name outside a string literal spelled as the engine does.</summary>
     public static string EngineWhere(string where) => OutsideLiterals(where, plain =>
-        Regex.Replace(Regex.Replace(plain, @"(?<![\w-])in-corpus\b", "inCorpus", RegexOptions.CultureInvariant), @"(?<![\w-])signatures\b", "signature", RegexOptions.CultureInvariant));
+        Regex.Replace(plain, @"(?<![\w-])in-corpus\b", "inCorpus", RegexOptions.CultureInvariant));
 
     /// <summary>The engine spellings of a column used outside a string literal, each with the words spelling that replaces it.</summary>
     public static IReadOnlyList<(string Old, string New)> EngineSpellings(string where)
@@ -31,8 +30,21 @@ public static class WordsAnswer
         var found = new List<(string, string)>();
         OutsideLiterals(where, plain =>
         {
-            foreach (System.Text.RegularExpressions.Match match in Regex.Matches(plain, @"(?<![\w-])(?:(?:vs|twin\d*)\.)?(?:signature|inCorpus)\b", RegexOptions.CultureInvariant))
-                found.Add((match.Value, match.Value.Replace("signature", "signatures", StringComparison.Ordinal).Replace("inCorpus", "in-corpus", StringComparison.Ordinal)));
+            foreach (System.Text.RegularExpressions.Match match in Regex.Matches(plain, @"(?<![\w-])(?:(?:vs|twin\d*)\.)?inCorpus\b", RegexOptions.CultureInvariant))
+                found.Add((match.Value, match.Value.Replace("inCorpus", "in-corpus", StringComparison.Ordinal)));
+            return plain;
+        });
+        return found;
+    }
+
+    /// <summary>The retired <c>signatures</c> column, or its <c>vs.</c> form or engine spelling, as <paramref name="text"/> names it outside a string literal; null when it names none.</summary>
+    public static string? RetiredSignatures(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        string? found = null;
+        OutsideLiterals(text, plain =>
+        {
+            if (Regex.Match(plain, @"(?<![\w.:-])(?:vs\.)?signatures?(?![\w:-])", RegexOptions.CultureInvariant) is { Success: true } match) found ??= match.Value;
             return plain;
         });
         return found;
@@ -138,7 +150,7 @@ public static class WordsAnswer
         {
             switch (key)
             {
-                case "signature": mapped["signatures"] = value?.DeepClone(); break;
+                case "signature": break;
                 case "twins":
                     foreach (var twin in value as JsonArray ?? [])
                     {
@@ -154,7 +166,7 @@ public static class WordsAnswer
         if (row["vs"] is JsonObject vs)
         {
             mapped["changeKind"] = vs["changeKind"]?.DeepClone();
-            mapped["vs"] = new JsonObject { ["parseState"] = vs["parseState"]?.DeepClone(), ["readings"] = vs["readings"]?.DeepClone(), ["signatures"] = vs["signature"]?.DeepClone() };
+            mapped["vs"] = new JsonObject { ["parseState"] = vs["parseState"]?.DeepClone(), ["readings"] = vs["readings"]?.DeepClone() };
         }
         return mapped;
     }

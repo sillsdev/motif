@@ -146,6 +146,10 @@ internal static class WordsSubject
             return Refuse("--cursor must be the nextCursor a previous page returned.", "cursor", [], next);
         if (request.Examples != 0)
             return Refuse("words groups do not list examples; read the rows of a group with --where.", "examples", [], next + " --group parse.state");
+        foreach (var (argument, text) in new[] { ("where", request.Where), ("select", request.Select), ("sort", request.Sort), ("group", request.Group), ("having", request.Having) })
+            if (WordsAnswer.RetiredSignatures(text) is { } retired)
+                return Refuse($"{retired} is retired from words; +{WordsAnswer.ParsesPreset} lists each reading's morphs with form, msa, entry and form ids: read the readings at one state with --at, and a second state with a second read.", argument, [],
+                    next + " --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsesPreset);
         var group = SubjectEngine.SplitList(request.Group);
         if (group.Count > 2 || group.Distinct(StringComparer.Ordinal).Count() != group.Count ||
             group.FirstOrDefault(column => !CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column))) is { } unknown)
@@ -195,7 +199,7 @@ internal static class WordsSubject
         }
         if (!string.IsNullOrWhiteSpace(request.Where) && WordsAnswer.EngineSpellings(request.Where) is { Count: > 0 } spelled)
             return Refuse($"--where names {string.Join(", ", spelled.Select(pair => pair.Old).Distinct())}; words spells it {string.Join(", ", spelled.Select(pair => pair.New).Distinct())}.", "where",
-                [.. spelled.Select(pair => pair.New).Distinct()], next + " --where 'signatures ~ \"x\"'");
+                [.. spelled.Select(pair => pair.New).Distinct()], next + " --where 'twin.in-corpus is true'");
         if (!TrySample(request.Sample, out var sample, out var seed))
             return Refuse("--sample is n or n:seed, whole numbers; n is at least 1.", "sample", [], next + " --sample 20:7");
         var source = Source(request);
@@ -303,7 +307,7 @@ internal static class WordsSubject
     // True when a parse column is selected or sorted on.
     private static bool NamesParse(SubjectQueryRequest request) =>
         new[] { request.Select, request.Sort }.Any(text => !string.IsNullOrWhiteSpace(text) &&
-            System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\w.-])(parse\.state|readings|signatures)(?![\w-])", System.Text.RegularExpressions.RegexOptions.CultureInvariant));
+            System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\w.-])(parse\.state|readings)(?![\w-])", System.Text.RegularExpressions.RegexOptions.CultureInvariant));
 
     // The rows written one line each in the requested format, then the answer without them and with the receipt.
     private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output)
