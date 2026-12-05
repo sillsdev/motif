@@ -30,6 +30,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
         var forms = Forms(entry);
         values["id"] = id;
         if (needed.Contains("headword")) values["headword"] = entry.HeadWord?.Text;
+        if (needed.Contains("bibliography")) values["bibliography"] = Best(entry.Bibliography);
         if (needed.Contains("morph-type")) values["morph-type"] = entry.LexemeFormOA?.MorphTypeRA is { } type ? Name(type) : null;
         if (needed.Contains("category"))
         {
@@ -150,6 +151,8 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
                 values["id"] = Id(sense);
                 if (needed.Contains("headword")) values["headword"] = entry.HeadWord?.Text;
                 if (needed.Contains("search")) values["search"] = Search([entry.HeadWord?.Text, Gloss(sense)]);
+                if (needed.Contains("bibliography")) values["bibliography"] = Best(sense.Bibliography);
+                if (needed.Contains("source")) values["source"] = sense.Source?.Text is { Length: > 0 } source ? source : null;
                 if (needed.Contains("category"))
                     values["category"] = sense.MorphoSyntaxAnalysisRA is { } msa && Categories(msa).FirstOrDefault() is { } category ? Name(category) : null;
                 if (needed.Contains("guid")) values["guid"] = sense.Guid.ToString();
@@ -286,6 +289,8 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
         string.Join('\n', texts.Where(text => !string.IsNullOrWhiteSpace(text)).Select(text => SubjectFilterRules.Fold(text!)));
 
     private string Gloss(ILexSense sense) => WritingSystemTextReader.BestAnalysis(cache, sense.Gloss).Text ?? "";
+
+    private string? Best(IMultiAccessorBase text) => WritingSystemTextReader.BestAnalysis(cache, text).Text is { Length: > 0 } best ? best : null;
 
     private string? Name(ICmPossibility item)
     {

@@ -36,6 +36,19 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void BibliographyAndSourceAreColumnsAndWhereFiltersThemWithATilde()
+    {
+        var entries = Read("entries", where: "bibliography ~ \"kaikki@\"", select: "id,bibliography")["rows"]!.AsArray();
+        var entry = Assert.Single(entries)!.AsObject();
+        Assert.Equal(CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value, entry["id"]!.GetValue<string>());
+        Assert.Equal(SeededProject.FirstEntryBibliography, entry["bibliography"]!.GetValue<string>());
+        Assert.Null(Read("entries", where: "id is " + CanonicalId.FromGuid(pristine.Seed.SecondEntryId).Value, select: "bibliography")["rows"]![0]!["bibliography"]);
+        var sense = Assert.Single(Read("senses", where: "source ~ \"sense source\"", select: "id,bibliography,source")["rows"]!.AsArray())!.AsObject();
+        Assert.Equal(SeededProject.FirstSenseBibliography, sense["bibliography"]!.GetValue<string>());
+        Assert.Equal(SeededProject.FirstSenseSource, sense["source"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void AnIdListKeepsTheNamedEntriesWithTheirMorphType()
     {
         var all = Read("entries")["rows"]!.AsArray().Select(row => row!.AsObject()).ToArray();

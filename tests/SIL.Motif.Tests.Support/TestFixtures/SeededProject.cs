@@ -53,6 +53,15 @@ public sealed record SeededProject(
     /// <summary>The analysis-language gloss on the second sense.</summary>
     public const string SecondGloss = "second seeded gloss";
 
+    /// <summary>The first entry's Bibliography, a provenance tag.</summary>
+    public const string FirstEntryBibliography = "kaikki@14277cb7 seeded";
+
+    /// <summary>The first sense's Bibliography.</summary>
+    public const string FirstSenseBibliography = "sense bibliography seeded";
+
+    /// <summary>The first sense's Source.</summary>
+    public const string FirstSenseSource = "sense source seeded";
+
     /// <summary>The LibLCM class both seeded custom fields are defined on.</summary>
     public const string CustomFieldOwnerClass = "LexEntry";
 
@@ -118,6 +127,9 @@ public sealed record SeededProject(
 
             first = MakeEntry(cache, stemType, FirstForm, FirstGloss, pos, vernWs, analWs);
             second = MakeEntry(cache, stemType, SecondForm, SecondGloss, pos, vernWs, analWs);
+            first.Bibliography.set_String(analWs, FirstEntryBibliography);
+            first.SensesOS[0].Bibliography.set_String(analWs, FirstSenseBibliography);
+            first.SensesOS[0].Source = TsStringUtils.MakeString(FirstSenseSource, analWs);
         });
 
         return new SeededProject(

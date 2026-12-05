@@ -34,6 +34,7 @@ public static class ReadSubjects
         Many("redundant-of", "The ids of the base entries that spell it with a derivational affix."),
         Text("redundancy", "The strongest candidate: strong (the base's category fits the affix's From category, the stem's fits its To category and the stem's gloss contains the base's), category (both categories fit) or form (spelling only)."),
         Preset("bases", "Each candidate as {base, baseForm, affix, affixForm, direction, categoryCheck, glossMatch}, strongest first; direction is suffix or prefix by the affix's morph type, categoryCheck is match, open, from-only, to-only or mismatch. Allomorph environments are not checked.", SubjectColumnKind.Multi),
+        Text("bibliography", "ILexEntry.Bibliography in the best analysis writing system; test with ~, such as --where 'bibliography ~ \"kaikki@\"'."),
         Preset("senses", "Each sense as a senses row without entry."),
         Preset("forms", "Each lexeme, alternate and variant form with its environments, classes and stem name."),
         Preset("msas", "Each analysis as an msas row without entry."),
@@ -72,6 +73,8 @@ public static class ReadSubjects
         Text("headword", "The owning entry's headword."),
         Text("category", "The category of the sense's analysis."),
         Text("search", "The headword and gloss folded to lower case without diacritics; test with ~."),
+        Text("bibliography", "ILexSense.Bibliography in the best analysis writing system; test with ~."),
+        Text("source", "ILexSense.Source, a single string; test with ~."),
         Preset("guid", "The sense's guid.", SubjectColumnKind.Text),
     ], ["id", "entry", "msa", "gloss", "outline"], "entry", "motif query senses --project <fwdata>");
 

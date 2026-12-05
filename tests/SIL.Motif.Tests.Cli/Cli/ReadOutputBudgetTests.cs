@@ -168,6 +168,16 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     }
 
     [Fact]
+    public void QueryEntriesWithBibliographyColumnsStaysWithinTheReadBudget()
+    {
+        var project = PrepareProject();
+        var result = Run("query", "entries", "--project", project, "--select", "id,bibliography", "--where", "bibliography ~ \"kaikki@\"", "--json");
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(Encoding.UTF8.GetByteCount(result.Output) <= Budget);
+        Assert.Contains(SeededProject.FirstEntryBibliography, result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void QueryFormsPagesByCursorToEveryRowAndOutWritesThemAllBeforeAnyCut()
     {
         var project = PrepareProject();
