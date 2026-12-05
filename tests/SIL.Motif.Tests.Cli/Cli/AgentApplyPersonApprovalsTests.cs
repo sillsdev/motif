@@ -212,8 +212,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
         StagePendingChanges(withPersonApproval: false);
 
         using var mcp = CallerIdentity.Enter(McpCaller);
-        // No runner starts, so the queued Dry Run never completes and the wait is cut to a second: the check has
-        // passed once Apply reaches the Dry Run, which the default two-minute wait made this test pay for.
+        // No runner starts and the wait is one second: reaching the Dry Run proves the check passed.
         var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null,
             new ApplyAttribution(ApplyModes.Autonomous, "Apply the pending gloss"), NoBackground: true),
             dryRunTimeout: TimeSpan.FromSeconds(1), runnerLauncher: new IdleRunnerLauncher());
