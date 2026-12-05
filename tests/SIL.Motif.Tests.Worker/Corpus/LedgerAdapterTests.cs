@@ -1,4 +1,5 @@
 using System.Text;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Worker.Corpus.Ledger;
 using Xunit;
 using static SIL.Motif.Tests.Worker.Corpus.LedgerFixtures;
@@ -25,6 +26,33 @@ public sealed class LedgerAdapterTests
         Assert.Null(file.Rows[1].Evidence);
         Assert.Equal(2, file.Rows[0].RowNumber);
         Assert.Equal(LedgerTsvReader.Sha256(bytes), file.Digest);
+    }
+
+    [Fact]
+    public void TheCoverageReaderAndTheCorpusReaderShareOneStateVocabularyAndReadTheSameLedger()
+    {
+        Assert.Equal(LedgerStates.All, Enum.GetNames<LedgerState>());
+        var rows = LedgerStates.All.Select((state, i) => Row($"w{i}", i + 1, state)).ToArray();
+        var text = LedgerTsvReader.Header + "\n" + string.Concat(rows.Select(row => row + "\n"));
+
+        var ledger = LedgerTsvReader.Read(Encoding.UTF8.GetBytes(text));
+        var corpus = CorpusWordList.ParseTsv(text);
+
+        Assert.Equal(ledger.Rows.Select(row => (row.Word, row.Tokens, row.StateText)),
+            corpus.Words.Select(word => (word.Form, word.Tokens, word.LedgerState!)));
+    }
+
+    [Fact]
+    public void AnUnknownStateIsRefusedByBothReadersWithTheSameList()
+    {
+        var text = LedgerTsvReader.Header + "\n" + Row("a", 1, "Accepted") + "\n";
+        var refusal = Assert.Throws<LedgerRefusalException>(() => LedgerTsvReader.Read(Encoding.UTF8.GetBytes(text)));
+        var corpus = Assert.Throws<CorpusFormatException>(() => CorpusWordList.ParseTsv(text));
+        foreach (var state in LedgerStates.All)
+        {
+            Assert.Contains(state, refusal.Message);
+            Assert.Contains(state, corpus.Message);
+        }
     }
 
     [Theory]

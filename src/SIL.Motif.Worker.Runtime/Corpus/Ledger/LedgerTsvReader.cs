@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Query.Corpus;
 
 namespace SIL.Motif.Worker.Corpus.Ledger;
 
@@ -57,15 +58,10 @@ internal static class LedgerTsvReader
         if (fields[1].Length == 0 || !fields[1].All(char.IsAsciiDigit) ||
             !long.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out var tokens) || tokens <= 0)
             throw new LedgerRefusalException(LedgerRefusalCode.BadTokens, "A ledger row needs a positive base-10 token count.", number);
-        LedgerState state = fields[2] switch
-        {
-            "Expected" => LedgerState.Expected,
-            "Unverified" => LedgerState.Unverified,
-            "Disposition" => LedgerState.Disposition,
-            "Open" => LedgerState.Open,
-            "Lost" => LedgerState.Lost,
-            _ => throw new LedgerRefusalException(LedgerRefusalCode.BadState, "A ledger row has an unknown state.", number),
-        };
+        if (!LedgerStates.IsLedgerState(fields[2]))
+            throw new LedgerRefusalException(LedgerRefusalCode.BadState,
+                $"A ledger row has an unknown state '{fields[2]}'; valid states are {string.Join(", ", LedgerStates.All)}.", number);
+        var state = Enum.Parse<LedgerState>(fields[2]);
         return new(number, fields[0], tokens, state, fields[2], fields[3], ExpectedReadingsParser.Parse(fields[3], number),
             Absent(fields[4]), Absent(fields[5]), Absent(fields[6]), fields[7]);
     }
