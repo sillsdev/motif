@@ -389,17 +389,39 @@ try
             Tri("requires-attribution"));
     }
 
+    CommandOutcome<ApplyPendingResult> RollBackStagingWhenRefused(CommandOutcome<ApplyPendingResult> outcome, string projectPath,
+        PendingChanges.PendingStagingMark? before, PendingChanges.PendingStagingMark? after, SourceStageResponse? stagedSource)
+    {
+        // Reconciliation refusal: the project may have changed, so pending changes are not this call's to undo.
+        if (outcome.Succeeded || outcome.Refusal is not { } refusal || refusal.Code == "apply.reconciliation-needed" ||
+            before is null || after is null)
+            return outcome;
+        var undone = PendingChanges.UndoStaging(projectPath, before, after,
+            stagedSource?.Folder is null ? null : stagedSource.Source);
+        var facts = refusal.Facts.ToDictionary(pair => pair.Key, pair => pair.Value);
+        facts["staged"] = undone ? "none" : "left";
+        var note = undone
+            ? " Nothing was staged: this --apply took back the change it staged, and earlier pending changes are untouched."
+            : " The pending changes changed while this command ran, so what it staged was left in place; see them with 'pending-changes' and remove them with 'remove-pending-change'.";
+        return CommandOutcome<ApplyPendingResult>.Refused(new Refusal(refusal.Code, refusal.Reason, refusal.Message + note, facts,
+            refusal.ParserDiagnostic));
+    }
+
     CommandResult StageSource<TStaged>(string projectPath, Func<CommandOutcome<TStaged>> stage) where TStaged : class
     {
         if (!flags.ContainsKey("apply")) return RenderCommand(stage());
         var attribution = ApplyAttributionFromFlags(flags, environment);
         if (ApplyAttributionCheck.Refusal(attribution) is { } refusal)
             return RenderProposal(CommandOutcome<ApplyPendingResult>.Refused(refusal));
+        // The stage and the apply are one unit: a refused apply takes back exactly what this call staged.
+        var before = PendingChanges.MarkPending(projectPath);
         var staged = stage();
         if (!staged.Succeeded) return RenderCommand(staged);
+        var after = PendingChanges.MarkPending(projectPath);
         var request = new ApplyPendingRequest(projectPath, DraftId: null, Revision: null, Attribution: attribution);
         var applied = RunWithConsoleCancellation(cancellationToken => RenderProposal(
-            WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(request, cancellationToken), projectPath),
+            RollBackStagingWhenRefused(WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(request, cancellationToken), projectPath),
+                projectPath, before, after, staged.Value as SourceStageResponse),
             includeEffects: flags.ContainsKey("effects")));
         if (applied.ExitCode == 0) startRunner(projectPath, error.WriteLine);
         return applied;
