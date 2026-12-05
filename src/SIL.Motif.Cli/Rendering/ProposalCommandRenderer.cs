@@ -255,8 +255,12 @@ public static class ProposalCommandRenderer
             if (grows.Length > 0) sb.AppendLine("Warning: these natural classes now list phonemes that other natural classes also list:");
             foreach (var item in grows)
                 sb.AppendLine($"  {item.Name} ({item.Id}): {string.Join("; ", item.Where ?? [])}");
+            var matchesEverywhere = related.Where(item => item.Kind == DetachEnvironmentComposer.MatchesEverywhereKind).ToArray();
+            if (matchesEverywhere.Length > 0) sb.AppendLine("Warning: these allomorphs are left with no environment and match everywhere:");
+            foreach (var item in matchesEverywhere)
+                sb.AppendLine($"  {item.Name} ({item.Id})");
             var others = related.Where(item => item.Kind != DerivationDirection.Kind && item.Kind != EditTextNotesComposer.NormalizedKind &&
-                item.Kind != NaturalClassMembershipChanges.ClassGrowsKind).ToArray();
+                item.Kind != NaturalClassMembershipChanges.ClassGrowsKind && item.Kind != DetachEnvironmentComposer.MatchesEverywhereKind).ToArray();
             if (others.Length > 0) sb.AppendLine("The changed slot is used by:");
             foreach (var item in others)
             {

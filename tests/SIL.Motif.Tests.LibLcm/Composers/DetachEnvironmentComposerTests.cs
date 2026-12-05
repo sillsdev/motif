@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
@@ -116,9 +117,53 @@ public sealed class DetachEnvironmentComposerTests : IDisposable
     [Fact]
     public void AStaleGuardAndANonEnvironmentAreRefusedWithTheirNames()
     {
-        Assert.StartsWith(DetachEnvironmentComposer.Stale, Assert.Throws<InvalidOperationException>(() =>
-            DetachEnvironmentComposer.Build(_cache, new(Id(_target), "nope"))).Message, StringComparison.Ordinal);
-        Assert.StartsWith(DetachEnvironmentComposer.NotFound, Assert.Throws<InvalidOperationException>(() =>
-            DetachEnvironmentComposer.Build(_cache, new(Id(_entry), "x"))).Message, StringComparison.Ordinal);
+        var stale = Assert.Throws<InvalidOperationException>(() => DetachEnvironmentComposer.Build(_cache, new(Id(_target), "nope"))).Message;
+        var notFound = Assert.Throws<InvalidOperationException>(() => DetachEnvironmentComposer.Build(_cache, new(Id(_entry), "x"))).Message;
+        Assert.StartsWith(DetachEnvironmentComposer.Stale, stale, StringComparison.Ordinal);
+        Assert.StartsWith(DetachEnvironmentComposer.NotFound, notFound, StringComparison.Ordinal);
+        Assert.Contains("Next:", stale);
+        Assert.Contains("Next:", notFound);
+    }
+
+    [Fact]
+    public void AnAllomorphLeftWithNoEnvironmentIsListedAsAWarningAndTheDetachIsNotRefused()
+    {
+        var stem = Stem();
+        var affix = Affix();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            stem.PhoneEnvRC.Add(_target);
+            affix.PhoneEnvRC.Add(_target);
+            affix.PhoneEnvRC.Add(_other);
+        });
+
+        var listing = DetachEnvironmentComposer.ReadAffectedUsers(_cache, new(Id(_target), "pulli"));
+        var operations = DetachEnvironmentComposer.Build(_cache, new(Id(_target), "pulli"));
+
+        var warning = Assert.Single(listing, item => item.Kind == DetachEnvironmentComposer.MatchesEverywhereKind);
+        Assert.Equal(Id(stem).Value, warning.Id);
+        Assert.Contains("matches in every environment", warning.Name);
+        Assert.Equal(2, operations.Count);
+    }
+
+    [Fact]
+    public void AHolderOfAnotherKindIsRefusedAsUnsupportedWithTheHolderListedAndNothingStaged()
+    {
+        // A custom reference field is how an environment gets a holder other than an allomorph.
+        var metadata = (IFwMetaDataCacheManaged)_cache.MetaDataCacheAccessor;
+        var environmentClass = metadata.GetClassIds().Single(id => metadata.GetClassName(id) == "PhEnvironment");
+        var field = metadata.AddCustomField("LexEntry", "EnvironmentNote", CellarPropertyType.ReferenceAtomic, environmentClass);
+        var stem = Stem();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            stem.PhoneEnvRC.Add(_target);
+            _cache.DomainDataByFlid.SetObjProp(_entry.Hvo, field, _target.Hvo);
+        });
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => DetachEnvironmentComposer.Build(_cache, new(Id(_target), "pulli")));
+
+        Assert.StartsWith(DetachEnvironmentComposer.Unsupported, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(Id(_entry).Value, refusal.Message);
+        Assert.Contains("Next:", refusal.Message);
     }
 }

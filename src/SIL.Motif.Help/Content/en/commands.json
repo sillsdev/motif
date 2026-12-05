@@ -914,7 +914,8 @@
       "Clear a Note that no longer applies"
     ],
     "redirect": "Use only if one Note of one segment should go; otherwise replace segment Notes in bulk with compose-edit-text-notes."
-  },  "compose-detach-environment": {
+  },
+  "compose-detach-environment": {
     "title": "Detach an environment",
     "description": "Takes one phonological environment off every stem or affix allomorph that holds it (PhoneEnv or Position) in one Draft, lists each holder in the Dry Run, and with deleteEnvironment also deletes the environment. It refuses, staging nothing, when a holder is of a kind it cannot edit. Motif stages a Draft for a person to review and Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
@@ -930,7 +931,6 @@
     ],
     "redirect": "Use only if an environment has several holders; otherwise use compose-edit-allomorph-condition for one allomorph's list. An allomorph whose only environment is detached holds none afterward; the Dry Run names each."
   },
-
   "compose-edit-adhoc-prohibition": {
     "title": "Edit an ad hoc prohibition",
     "description": "Stages one explicit Disabled value for a flat allomorph or morpheme prohibition in a Draft. The expected value guards against stale evidence; Motif never Applies this change automatically. Only a person can Apply.",
