@@ -3129,6 +3129,55 @@
     "description": "Reads word types and their dispositions from a TSV, a JSONL file or a grammar lane ledger and records them in one transaction. Rows that contradict a standing disposition or are invalid are reported with their line numbers and a reason, and the rest are still recorded; it exits 2 when any row is, with the results on stdout. --dry-run reports the same results and writes nothing.",
     "source": "Hand-written from command behavior."
   },
+  "wordform expect clear": {
+    "title": "Clear expected evidence",
+    "description": "Stages the removal of the evidence rows of some words, as a Draft change a person applies. The batch that holds a row is rewritten without it, so the other words in it keep theirs. An agent may clear only rows it staged itself, a person any; a word with no row is reported and left alone.",
+    "source": "Hand-written from the evidence sub-item design.",
+    "fields": {
+      "forms": "The word forms whose rows to remove.",
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+    }
+  },
+  "wordform expect list": {
+    "title": "List expected evidence",
+    "description": "Lists the words the current Baseline's Grammar Guide says legitimately have more than one Reading, each with the sections that say so, who staged it and when. It reads FieldWorks' Guide, so a row staged in a Draft shows only after it is applied and the Baseline is captured again.",
+    "source": "Hand-written from the evidence sub-item design.",
+    "fields": {
+      "guide": "Only rows citing this section, by GDR-n number or canonical id; omit to list every row.",
+      "limit": "The page size; the default is 25 and the most is 100.",
+      "cursor": "The cursor a previous page returned; omit to start at the beginning."
+    }
+  },
+  "wordform expect show": {
+    "title": "Show a word's evidence",
+    "description": "Shows the evidence row in force for a word and any older rows a later batch replaced. Older rows stay until someone clears them.",
+    "source": "Hand-written from the evidence sub-item design.",
+    "fields": {
+      "form": "The word form."
+    }
+  },
+  "wordform expect stage": {
+    "title": "Stage expected evidence",
+    "description": "Stages that the Readings of some words are expected, citing the Guide sections that say so. The evidence is written into the FieldWorks project, under the first cited section, when a person applies the Draft; it approves nothing. Every cited section must exist and have a typed source, and --dry-run reports what would be staged and writes nothing.",
+    "source": "Hand-written from the evidence sub-item design.",
+    "fields": {
+      "forms": "The word forms the evidence is about.",
+      "guides": "The Guide sections that justify it, by GDR-n number or canonical id, comma-separated; at least one.",
+      "note": "An optional one-line note, at most 500 characters.",
+      "dryRun": "Report what would be staged and write nothing.",
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+    }
+  },
+  "wordform expect stage --from-file": {
+    "title": "Stage evidence from a file",
+    "description": "Reads words, their Guide sections and an optional note from a TSV or JSONL file and stages them as in wordform expect stage. A row that cannot be staged is reported with its line number and a reason, and the rest are still staged.",
+    "source": "Hand-written from the evidence sub-item design.",
+    "fields": {
+      "filePath": "A TSV file (form, guides comma-separated, optional note) or a JSONL file of objects with form, guides and note.",
+      "dryRun": "Report what would be staged and write nothing.",
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+    }
+  },
   "wordform undispose": {
     "title": "Clear word type dispositions",
     "description": "Removes the standing disposition of each word type. The removed disposition stays in the type's history, and a type that had none is reported and left alone.",

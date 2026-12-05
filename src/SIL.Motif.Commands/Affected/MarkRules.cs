@@ -159,6 +159,7 @@ public static class MarkRules
         ["customField/setReference"] = Inert("HC reads no custom field"),
         ["customField/setString"] = Inert("HC reads no custom field"),
         ["guide/section"] = Inert("a Grammar Guide section is read by no parse"),
+        ["guide/evidence"] = Inert("expected-ambiguity evidence in the Grammar Guide is read by no parse"),
         ["project/langProject"] = Inert("a project description is read by no parse"),
         ["styles/style"] = Inert("a style is read by no parse"),
         ["system/rnGenericRec"] = Inert("a notebook record is read by no parse"),
