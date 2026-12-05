@@ -71,7 +71,7 @@ public static class ProposalCompareExports
         string? parserBefore = null, string? parserAfter = null, IReadOnlyList<object>? operations = null,
         IReadOnlyList<string>? expectedLosses = null,
         IReadOnlyList<string>? expectedGoldDoubled = null, IReadOnlyList<JsonElement>? entryMerges = null,
-        IReadOnlyList<string>? expectedGain = null)
+        IReadOnlyList<string>? expectedGain = null, bool frozenAffected = false)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -83,6 +83,7 @@ public static class ProposalCompareExports
         });
         var input = new TrialJobInput(proposalJson, null) {
             Sample = sample, WordListDigest = wordListDigest, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedGain = expectedGain,
+            Affected = frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null, Canary = frozenAffected ? ReviewAcceptanceFixture.SampleCanary : null,
         };
         var created = new DateTimeOffset(2026, 1, 1, 0, minute, second, TimeSpan.Zero).ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ");
         new JobRepository(database).RecordInterrupted(jobId, key, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),

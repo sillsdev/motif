@@ -133,7 +133,7 @@ internal static class TrialAffectedFreeze
         var inside = inSet.ToHashSet(StringComparer.Ordinal);
         var words = size <= 0 ? [] : universe.Select(word => word.Form).Where(form => !inside.Contains(form))
             .OrderBy(form => Rank(seed, form), StringComparer.Ordinal).Take(size).Order(StringComparer.Ordinal).ToArray();
-        return new CanaryDraw(new TrialCanary(words.Length, seed, AffectedSet.Digest(words)), words);
+        return new CanaryDraw(new TrialCanary(words.Length, seed, AffectedSet.Digest(words)) { Requested = Math.Max(0, size) }, words);
     }
 
     internal static long Seed(string intentDigest, SIL.Motif.Contract.Baselines.BaselineToken baseline) =>

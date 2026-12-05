@@ -828,6 +828,44 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void TheReceiptHoldsTheAffectedAndCanaryRecordsTheTrialFroze()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
+        var proposal = "";
+        Change(fixture.Project, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located, [Form("lost", [1], []), Form("changed", [3], [4]),
+                Form("doubled", [5], [5, 6]), Form("same", [8], [8])], frozenAffected: true);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+        });
+        var directory = Path.Combine(fixture.Root, "manifests");
+        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
+        Assert.True(TrialReadingDelta.ReadAndWrite(request, directory).Succeeded);
+        var path = Path.Combine(fixture.Root, "receipt-records.json");
+
+        var result = TrialReadingDelta.Check(request, Declared(directory), receiptPath: path);
+
+        Assert.NotNull(result.Value!.Receipt);
+        var options = SIL.Motif.Contract.MotifJson.CreateOptions();
+        var text = File.ReadAllText(path);
+        var receipt = System.Text.Json.JsonSerializer.Deserialize<TrialReceipt>(text, options)!;
+        Assert.Equal(7, receipt.SchemaVersion);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(ReviewAcceptanceFixture.SampleAffected, options),
+            System.Text.Json.JsonSerializer.Serialize(receipt.Affected, options));
+        Assert.Equal(ReviewAcceptanceFixture.SampleCanary, receipt.Canary);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(text)!;
+        Assert.Equal("affected-unavailable:screen-refused", json["Affected"]!["WholeCorpusReason"]!.GetValue<string>());
+        Assert.Equal(3, json["Affected"]!["GateWords"]!.GetValue<int>());
+        Assert.Equal(1234567890123L, json["Canary"]!["Seed"]!.GetValue<long>());
+        Assert.Equal("seeded-rank-outside-affected", json["Canary"]!["Method"]!.GetValue<string>());
+        // The digest covers the records: editing one is refused.
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(
+            receipt with { Affected = receipt.Affected! with { Universe = "affected" } }, options));
+        Assert.Equal(RefusalCodes.ApplyReceiptInvalid, Verify(fixture.Project, proposal, path)?.Code);
+    }
+
+    [Fact]
     public void AReceiptIsRefusedAfterTheProposalChangesOrTheFileIsEditedOrAnotherBuildIssuedIt()
     {
         using var fixture = new ReviewAcceptanceFixture();

@@ -368,12 +368,13 @@ public static class TrialReadingDelta
             var intent = Trials.ReadCurrentIntentDigest(record) ?? throw new InvalidDataException("The Proposal's revision cannot be read.");
             var baseline = TrialExportArtifact.ReadBaselineSemantic(database, receipt.JobId)
                 ?? throw new InvalidDataException("The Trial's Baseline cannot be read.");
+            var frozenInput = TrialJobInput.Parse(job.InputJson);
             return (TrialReceiptFile.Build(proposalId, intent, baseline, receipt.JobId, expectations, counts,
                 TrialCoverage.GateDigest(resolved),
                 [.. held.Sets.Select(set => new TrialReceiptSet(set.Id, set.Role, set.Words, set.State))],
                 held.IntendedLosses?.Waived ?? [], WaivedWithReasons(expectations, queuedGoldDoubled, held),
                 (TrialJobInput.Parse(job.InputJson).ExpectedCapped ?? []).Select(line => line.Split('\t', 2)[0].Trim()).Where(word => word.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
-                FrozenDeclaredSets(database, job), counts.EntryMerged, ManifestWriter.RemappedRows(forms, aliases, keepCase).Digest), null);
+                FrozenDeclaredSets(database, job), counts.EntryMerged, ManifestWriter.RemappedRows(forms, aliases, keepCase).Digest, frozenInput.Affected, frozenInput.Canary), null);
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or KeyNotFoundException or
             ArgumentException or ContractParseException or InvalidOperationException)

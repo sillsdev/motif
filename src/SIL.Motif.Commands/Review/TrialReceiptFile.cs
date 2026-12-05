@@ -47,11 +47,13 @@ internal static class TrialReceiptFile
     internal static TrialReceipt Build(string proposalId, string intentDigest, string baselineDigest, string jobId,
         TrialExpectations expectations, ReadingDeltaCounts counts, string gateSetsDigest, IReadOnlyList<TrialReceiptSet> sets,
         IReadOnlyList<string> waivedLosses, IReadOnlyList<string> waivedGoldDoubled, IReadOnlyList<string> expectedCapped,
-        DeclaredWordSets? declaredSets, long entryMerged, string entryMergedDigest)
+        DeclaredWordSets? declaredSets, long entryMerged, string entryMergedDigest,
+        TrialAffected? affected = null, TrialCanary? canary = null)
     {
         var receipt = new TrialReceipt(TrialReceipt.Version, proposalId, intentDigest, baselineDigest, jobId, GateCodeDigest,
             ExpectationsDigest(expectations), ReadingExpectationStates.Green, counts.Measured, counts.Doubled, gateSetsDigest,
-            sets, waivedLosses, waivedGoldDoubled, expectedCapped, declaredSets, entryMerged, entryMergedDigest, "");
+            sets, waivedLosses, waivedGoldDoubled, expectedCapped, declaredSets, entryMerged, entryMergedDigest, "")
+        { Affected = affected, Canary = canary };
         return Seal(receipt);
     }
 

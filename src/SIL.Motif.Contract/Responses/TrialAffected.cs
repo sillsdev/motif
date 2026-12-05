@@ -48,18 +48,15 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
     string? WholeCorpusReason, IReadOnlyList<TrialAffectedFallback> Fallbacks, TrialAffectedMarks Marks, TrialAffectedScreen Screen)
 {
     /// <summary>Words that stayed in the set only because their last Baseline parse stopped or used a limit's margin: <c>budget:*</c> fallbacks.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int BudgetWords { get; init; }
 
     /// <summary>Words the screen said no to that no saved Baseline parse could vouch for; they add nothing to the set.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int NoBaselineRow { get; init; }
 
     /// <summary>
     /// Words of the declared <c>[gate] word-sets</c> that the Affected Set and the canary did not already hold; the Trial parses them
     /// so the gate is measured. Counted apart from <see cref="Count"/> and the canary.
     /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int GateWords { get; init; }
 }
 
@@ -67,4 +64,14 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
 /// <param name="Size">The words sampled; at most <c>[trial] canary</c>, fewer when the universe outside the set is smaller.</param>
 /// <param name="Seed">The seed of the sample: the Proposal's intent digest and the Baseline, so a Trial of one Proposal on one Baseline draws the same words.</param>
 /// <param name="Digest">The digest of the sampled words, <c>sha256:</c> over each in NFC.</param>
-public sealed record TrialCanary(int Size, long Seed, string Digest);
+public sealed record TrialCanary(int Size, long Seed, string Digest)
+{
+    /// <summary>How the words were drawn: <see cref="DrawnBySeededRank"/> for every canary.</summary>
+    public string Method { get; init; } = DrawnBySeededRank;
+
+    /// <summary>The <c>[trial] canary</c> size asked for; <see cref="Size"/> is smaller when the universe outside the set is.</summary>
+    public int Requested { get; init; }
+
+    /// <summary>The words of the universe outside the Affected Set, ranked by sha256 of the seed and the word, the first <c>Requested</c> kept.</summary>
+    public const string DrawnBySeededRank = "seeded-rank-outside-affected";
+}
