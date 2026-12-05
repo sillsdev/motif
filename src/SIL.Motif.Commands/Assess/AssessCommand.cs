@@ -167,14 +167,29 @@ public static class AssessCommand
         ArgumentNullException.ThrowIfNull(assessor);
         ArgumentNullException.ThrowIfNull(invoker);
         var started = System.Diagnostics.Stopwatch.StartNew();
+        long? waitedMs = null;
 
-        return ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(), (database, project) =>
+        var outcome = ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(), (database, project) =>
         {
             if (cancellationToken.IsCancellationRequested)
                 return CommandOutcome<AssessCommandResponse>.Refused(Cancelled(request.ProjectPath));
             using var parseLease = admission is null ? ProjectParseLease.TryAcquire(database) : null;
+            ProjectParseLease? queuedLease = null;
             if (admission is null && parseLease is null)
-                return CommandOutcome<AssessCommandResponse>.Refused(ProjectParseLease.BusyRefusal());
+            {
+                // Another parse holds the project: queue behind it, visibly, instead of refusing at once.
+                onProgress?.Invoke(new AssessmentProgress(AssessmentStage.Capturing, 0, null,
+                    "Another parse is running for this project; waiting for it to finish..."));
+                var waiting = System.Diagnostics.Stopwatch.StartNew();
+                queuedLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
+                waitedMs = (long)waiting.Elapsed.TotalMilliseconds;
+                if (queuedLease is null)
+                    return CommandOutcome<AssessCommandResponse>.Refused(cancellationToken.IsCancellationRequested
+                        ? Cancelled(request.ProjectPath) : ProjectParseLease.BusyRefusal(waiting.Elapsed));
+                // The time limit counts the parse, not the wait.
+                started.Restart();
+            }
+            using var queuedHold = queuedLease;
             if (request.PerWordLimitMs is <= 0)
                 return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
                     "assess.invalid-limit", FailureReason.InvalidArgument, "A per-word time limit must be positive."));
@@ -932,6 +947,11 @@ public static class AssessCommand
                 foreach (var lease in artifactLeases) lease.Dispose();
             }
         });
+        return waitedMs is { } waited ? outcome.Map(response => response with
+        {
+            WaitedMs = waited,
+            CompletionSummary = $"Waited {waited / 1000.0:0.#}s for another parse of this project. {response.CompletionSummary}".TrimEnd(),
+        }) : outcome;
     }
 
     // A test narrows the timings cap for its own async flow without touching any other running test.

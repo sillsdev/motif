@@ -97,6 +97,11 @@ public sealed class ProjectParseLease : IDisposable
         "A parse is already running for this project in another Motif window or process. " +
         "Use that window to see its progress or cancel it.");
 
+    /// <summary>The refusal for a queued acquire that gave up: it says how long it waited and where to look.</summary>
+    public static Refusal BusyRefusal(TimeSpan waited) => new(RefusalCodes.ParseAlreadyRunning, FailureReason.Busy,
+        $"Waited {waited.TotalSeconds:0}s for another parse of this project to finish and it is still running. " +
+        "Check it with `jobs list` (or the Motif window that started it), then repeat this call.");
+
     /// <summary>Checks that this lease is still held and belongs to the connection's project store.</summary>
     public void EnsureHeld(SqliteConnection connection)
     {
