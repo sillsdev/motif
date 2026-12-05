@@ -227,13 +227,13 @@ public sealed class CorpusQueryCliTests(PristineProjectFixture pristine) : IDisp
         var ledger = Path.Combine(_folder, "ledger.tsv");
         File.WriteAllText(ledger, header + "\n" + string.Join("\n", new[] { "Expected", "Unverified", "Disposition", "Open", "Lost" }
             .Select((state, i) => Line("kaon" + new string('a', i), state))) + "\n");
-        var forms = Run("query", "--corpus", ledger, "forms", "--json");
+        var forms = Run("query", "--corpus", ledger, "forms", "--where", "tokens > 0", "--json");
         Assert.Equal(0, forms.Code);
         Assert.Contains("kaonaaaa", forms.Output);
 
         var bad = Path.Combine(_folder, "bad-ledger.tsv");
         File.WriteAllText(bad, header + "\n" + Line("kaon", "Accepted") + "\n");
-        var refused = Run("query", "--corpus", bad, "forms", "--json");
+        var refused = Run("query", "--corpus", bad, "forms", "--where", "tokens > 0", "--json");
         Assert.Equal(1, refused.Code);
         Assert.Contains("query.corpus-unreadable", refused.Error);
         Assert.Contains("Unverified", refused.Error);
