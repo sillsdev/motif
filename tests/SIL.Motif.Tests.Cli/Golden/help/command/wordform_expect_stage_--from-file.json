@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "wordform expect stage --from-file",
+  "slug": "wordform-expect-stage-from-file",
+  "title": "Stage evidence from a file",
+  "description": "Reads words, their Guide sections and an optional note from a TSV or JSONL file and stages them as in wordform expect stage. A row that cannot be staged is reported with its line number and a reason, and the rest are still staged.",
+  "usage": [
+    "Usage: motif wordform expect stage --from-file \u003Cpath\u003E --project \u003Cfwdata\u003E [--dry-run] [--draft \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/wordform-expect-stage-from-file/"
+}

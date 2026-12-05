@@ -730,6 +730,30 @@
           "helpTopic": "motif help wordform dispose"
         },
         {
+          "name": "wordform expect clear",
+          "summary": "Stages the removal of the evidence rows of some words, as a Draft change a person applies.",
+          "gate": "Released",
+          "helpTopic": "motif help wordform expect clear"
+        },
+        {
+          "name": "wordform expect list",
+          "summary": "Lists the words the current Baseline\u0027s Grammar Guide says legitimately have more than one Reading...",
+          "gate": "Released",
+          "helpTopic": "motif help wordform expect list"
+        },
+        {
+          "name": "wordform expect show",
+          "summary": "Shows the evidence row in force for a word and any older rows a later batch replaced.",
+          "gate": "Released",
+          "helpTopic": "motif help wordform expect show"
+        },
+        {
+          "name": "wordform expect stage",
+          "summary": "Stages that the Readings of some words are expected, citing the Guide sections that say so.",
+          "gate": "Released",
+          "helpTopic": "motif help wordform expect stage"
+        },
+        {
           "name": "wordform undispose",
           "summary": "Removes the standing disposition of each word type.",
           "gate": "Released",
