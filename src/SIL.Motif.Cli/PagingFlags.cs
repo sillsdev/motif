@@ -68,7 +68,8 @@ internal static class PagingFlags
             receipt = written.Receipt;
         }
         var limit = flags.ContainsKey("limit") ? window.Limit : (int?)null;
-        var page = withStep(Page(window, flags, (offset, rows) => cut(whole, offset, rows)), next => NextCommand(verb, [], flags, next, limit));
+        // The step command repeats the caller flags (a long --project path), so the fit counts it.
+        var page = Page(window, flags, (offset, rows) => withStep(cut(whole, offset, rows), next => NextCommand(verb, [], flags, next, limit)));
         return CommandOutcome<T>.Success(receipt is null ? page : withOut(page, receipt));
     }
 
