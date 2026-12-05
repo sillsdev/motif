@@ -67,7 +67,10 @@ public sealed record ExpectListResponse(
 /// <param name="Key">The word type key.</param>
 /// <param name="Current">The active row, or null when the word has none.</param>
 /// <param name="Superseded">Older rows of the same word that a later batch replaced, newest first; they stay until cleared.</param>
-public sealed record ExpectShowResponse(string Form, string Key, ExpectedRowView? Current, IReadOnlyList<ExpectedRowView> Superseded);
+/// <param name="SupersededTotal">How many older rows the word has in all.</param>
+/// <param name="NextCursor">The cursor of the next page of older rows, or null when this is the last.</param>
+public sealed record ExpectShowResponse(
+    string Form, string Key, ExpectedRowView? Current, IReadOnlyList<ExpectedRowView> Superseded, int SupersededTotal = 0, string? NextCursor = null);
 
 /// <summary>What one form of a <c>wordform expect clear</c> call came to.</summary>
 /// <param name="Form">The form as it was given.</param>

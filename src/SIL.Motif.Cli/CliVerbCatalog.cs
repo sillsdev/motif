@@ -715,7 +715,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "wordform", "wordform expect list",
             new[] { "wordform expect list --project <fwdata> [--guide <GDR-n>] [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Commands", "wordform", "wordform expect show",
-            new[] { "wordform expect show <form> --project <fwdata> [--json]" }),
+            new[] { "wordform expect show <form> --project <fwdata> [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Commands", "wordform", "wordform expect clear",
             new[] { "wordform expect clear <form>... --project <fwdata> [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Commands", "wordform", "wordform undispose",

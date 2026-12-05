@@ -26,8 +26,10 @@ public sealed record ExpectListRequest(string ProjectPath, string? Guide = null,
 
 /// <summary>Shows every evidence row, current and superseded, one word has in the current Baseline.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="Limit">Superseded rows to return; omitted, as many as fit the 8 KB read budget.</param>
+/// <param name="Cursor">The <c>nextCursor</c> of the previous page.</param>
 /// <param name="Form">The word form.</param>
-public sealed record ExpectShowRequest(string ProjectPath, string Form);
+public sealed record ExpectShowRequest(string ProjectPath, string Form, int? Limit = null, string? Cursor = null);
 
 /// <summary>Stages the removal of the evidence rows of some words. An agent may remove only rows it staged itself.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>

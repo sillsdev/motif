@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -212,8 +213,8 @@ public static class ExpectCommands
         ArgumentNullException.ThrowIfNull(request);
         var limit = Math.Clamp(request.Limit ?? DefaultLimit, 1, MaxLimit);
         var offset = 0;
-        if (request.Cursor is { Length: > 0 } cursor && !int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out offset))
-            return Refuse<ExpectListResponse>(RefusalCodes.EvidenceFormInvalid, FailureReason.InvalidArgument, "The cursor is not one this command returned.");
+        if (!ResultPaging.TryOffset(request.Cursor, out offset))
+            return Refuse<ExpectListResponse>(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, "The cursor is not one this command returned; use the nextCursor of the previous page.");
         var absent = CommandOutcome<ExpectListResponse>.Success(new(false, [], 0, limit, []));
         var read = ReadBaseline(request.ProjectPath, (cache, _) =>
         {
@@ -227,9 +228,14 @@ public static class ExpectCommands
                 views = views.Where(v => v.Guides.Any(g => g.Id == id)).ToList();
             }
             var unreadable = scan.Where(b => b.Block is null).Select(b => $"{CanonicalId.FromGuid(b.Item).Value}: {b.Problem}").ToArray();
-            var page = views.Skip(offset).Take(limit).ToArray();
-            return (new ExpectListResponse(true, page, views.Count, limit, unreadable,
-                offset + page.Length < views.Count ? (offset + page.Length).ToString(CultureInfo.InvariantCulture) : null), (string?)null);
+            ExpectListResponse Cut(int rows)
+            {
+                var page = views.Skip(offset).Take(rows).ToArray();
+                return new ExpectListResponse(true, page, views.Count, rows, unreadable,
+                    ResultPaging.NextCursor(offset, page.Length, views.Count));
+            }
+            // With no --limit the page holds as many rows as fit the 8 KB read budget; a limit given is exact.
+            return (request.Limit is null ? ReadBudget.Fit(limit, Cut) : Cut(limit), (string?)null);
         }, out var refused, absentWhenNoBaseline: true);
         if (refused is not null) return CommandOutcome<ExpectListResponse>.Refused(refused);
         if (read.Item1 is null && read.Item2 is null) return absent;
@@ -253,13 +259,23 @@ public static class ExpectCommands
         if (Problem(request.Form ?? "") is { } problem)
             return Refuse<ExpectShowResponse>(RefusalCodes.EvidenceFormInvalid, FailureReason.InvalidArgument, problem);
         var key = WordTypeKey.Of(request.Form!);
+        var offset = 0;
+        if (!ResultPaging.TryOffset(request.Cursor, out offset))
+            return Refuse<ExpectShowResponse>(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, "The cursor is not one this command returned; use the nextCursor of the previous page.");
         var read = ReadBaseline(request.ProjectPath, (cache, _) =>
         {
             var rows = GdrEvidenceReader.Scan(cache).Where(b => b.Block is { Role: GuideEvidenceBlock.Expected })
                 .SelectMany(b => b.Block!.Rows.Where(r => r.Key == key).Select(r => (b, r)))
                 .OrderByDescending(pair => pair.b.Block!.At).ThenByDescending(pair => pair.b.Item)
                 .Select(pair => View(cache, pair.b.Block!, pair.r, pair.b.Item)).ToArray();
-            return new ExpectShowResponse(request.Form!, key, rows.FirstOrDefault(), rows.Skip(1).ToArray());
+            var older = rows.Skip(1).ToArray();
+            ExpectShowResponse Cut(int count)
+            {
+                var page = older.Skip(offset).Take(count).ToArray();
+                return new ExpectShowResponse(request.Form!, key, rows.FirstOrDefault(), page, older.Length,
+                    ResultPaging.NextCursor(offset, page.Length, older.Length));
+            }
+            return request.Limit is null ? ReadBudget.Fit(MaxLimit, Cut) : Cut(Math.Clamp(request.Limit.Value, 1, MaxLimit));
         }, out var refused);
         return refused is not null ? CommandOutcome<ExpectShowResponse>.Refused(refused) : CommandOutcome<ExpectShowResponse>.Success(read!);
     }

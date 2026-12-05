@@ -2970,7 +2970,7 @@ try
                     "stage" => new[] { "project", "json", "autonomous", "guide", "note", "dry-run", "draft" },
                     "list" => new[] { "project", "json", "autonomous", "guide", "limit", "cursor" },
                     "clear" => new[] { "project", "json", "autonomous", "draft" },
-                    "show" => new[] { "project", "json", "autonomous" },
+                    "show" => new[] { "project", "json", "autonomous", "limit", "cursor" },
                     _ => Array.Empty<string>(),
                 };
                 if (expectFlags.Length == 0 || !flags.TryGetValue("project", out var expectProject) ||
@@ -3006,7 +3006,15 @@ try
                         break;
                     case "show":
                         if (expectForms.Length != 1) return Usage(UsageLineFor(expectName), asJson);
-                        result = RenderCommand(ExpectCommands.Show(new ExpectShowRequest(expectProject, expectForms[0])));
+                        if (!PagingFlags.TryLimit(flags, ExpectCommands.DefaultLimit, out var showLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                        string? showCursor = null;
+                        if (flags.TryGetValue("cursor", out var showCursorText))
+                        {
+                            if (!ResultPaging.TryOffset(showCursorText, out _)) return PagingUsage(PagingFlags.CursorMessage);
+                            showCursor = showCursorText;
+                        }
+                        result = RenderCommand(ExpectCommands.Show(new ExpectShowRequest(expectProject, expectForms[0],
+                            flags.ContainsKey("limit") ? showLimit : null, showCursor)));
                         break;
                     default:
                         if (expectForms.Length != 0) return Usage(UsageLineFor(expectName), asJson);
@@ -3018,7 +3026,7 @@ try
                             expectCursor = expectCursorText;
                         }
                         result = RenderCommand(ExpectCommands.List(new ExpectListRequest(expectProject, flags.GetValueOrDefault("guide"),
-                            expectLimit, expectCursor)));
+                            flags.ContainsKey("limit") ? expectLimit : null, expectCursor)));
                         break;
                 }
                 break;
