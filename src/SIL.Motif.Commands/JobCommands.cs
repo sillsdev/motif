@@ -260,8 +260,7 @@ public static class JobCommands
             var words = request.Words
                 ?.Select(word => word.Normalize(System.Text.NormalizationForm.FormD))
                 .Distinct(StringComparer.Ordinal).ToArray();
-            var wordList = request.ReviewInputs is not null && words is not null &&
-                words.Sum(word => (long)Encoding.UTF8.GetByteCount(word) + 4) > 65536
+            var wordList = words is not null && words.Sum(word => (long)Encoding.UTF8.GetByteCount(word) + 4) > 65536
                 ? JobWordLists.Store(database, words) : null;
             var canaryList = request.CanaryWords is { Count: > 0 } canaryWords ? JobWordLists.Store(database, canaryWords) : null;
             var input = new TrialJobInput(proposalJson, null, wordList is null ? words : null, request.AllWords, prerequisites,

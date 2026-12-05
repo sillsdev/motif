@@ -196,6 +196,21 @@ public sealed class TrialDraftRevisionTests : IDisposable
     }
 
     [Fact]
+    public void ALargeWordListIsStoredBesideTheStoreAndNeverInlineInTheJobInput()
+    {
+        var id = NewDraftWithOneGloss("large-list");
+        var words = Enumerable.Range(0, 20000).Select(index => $"word{index:D6}").ToArray();
+
+        var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_fwDataPath, ProductVersion, id, Words: words));
+
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var input = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value!.JobId)!.InputJson);
+        Assert.Null(input.Words);
+        Assert.Equal(words.Order(StringComparer.Ordinal), JobWordLists.Read(database, input.WordList!).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void ATrialRecordsTheParserItsEnqueuerExpects()
     {
         var id = NewDraftWithOneGloss("pinned-trial");
