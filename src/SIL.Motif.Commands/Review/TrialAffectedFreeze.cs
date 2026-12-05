@@ -51,14 +51,9 @@ internal static class TrialAffectedFreeze
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
-            // No Baseline to read the Texts from: the Trial captures one and parses the whole default scope, and says so.
+            // No Baseline to read the Texts from: the Trial measures the Default Selection and freezes no Affected Set.
             if (baseline is null || !File.Exists(baseline.FwDataPath))
-                return CommandOutcome<EnqueueTrialRequest>.Success(request with
-                {
-                    Scope = null,
-                    Affected = new TrialAffected(scope.Value!, TrialUniverse.WholeCorpus, 0, 0, AffectedSet.Digest([]),
-                        Unavailable + ":no-baseline", [], new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen("none needed", 0)),
-                });
+                return CommandOutcome<EnqueueTrialRequest>.Success(request with { Scope = null });
             // The limits the Trial runs under, frozen once: the budget rule and the parse read the same ones.
             var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, null, parserPath)?.Limits;
             string intent;
