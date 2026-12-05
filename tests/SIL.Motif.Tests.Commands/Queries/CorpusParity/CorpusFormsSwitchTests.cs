@@ -189,4 +189,45 @@ public sealed class CorpusFormsSwitchTests
         Assert.All(sequences, item => Assert.Contains("/", item!["seq"]![0]!.GetValue<string>(), StringComparison.Ordinal));
         Assert.DoesNotContain("root", groups.ToJsonString(), StringComparison.Ordinal);
     }
+
+    // The where texts the corpus-forms rewriter leaves in lane scripts, with shell variables given values.
+    public static TheoryData<string> RewrittenWheres() => new()
+    {
+        "change.kind = gained", "change.kind = lost", "change.kind = more-readings", "change.kind = same", "not change.kind = same", "change.kind not same",
+        "change.kind = gained or change.kind = lost",
+        "change.kind = lost or change.kind = gained or change.kind = more-readings or change.kind = fewer-readings or change.kind = readings-changed",
+        "tokens >= 0", "tokens > 0", "tokens > 100000", "readings > -1", "readings > 0", "readings < 1", "parse.state = none", "parse.state = none and tokens > 99",
+        "form ~ \".*\"", "form ~ \"^\u0B85\u0BB5\u0BC8\"", "form ~ \".*\u0BC1\u0BB5\u0BC7.*\"", "form ~ \"vuohta$\"", "form ~ \"^\u00E1lgo\u00E1lbmot\"",
+        "form matches \"(a|b).{3,}\" and parse.state is parsed", "form ~ \"^abc.*\"",
+        "base.readings > 0 and (morph(ADV.AS) or morph(FOR) or morph(SANDHI))", "vs.readings > 0 and (morph(ADV.AS) or morph(FOR) or morph(SANDHI))",
+        "morph(VOC)", "morph(entry:AaIM8IbrukkEEuVROmcOpw)", "morph(msa:AaIM8IbrukkEEuVROmcOpw)",
+        "readings < 99 and (form = \"chanzo\" or form = \"kiapo\" or form = \"kianzio\")",
+        "parse.state = none and form ~ \"x\" and twin.parse.state = parsed",
+    };
+
+    [Theory]
+    [MemberData(nameof(RewrittenWheres))]
+    public void EveryWhereTheRewriterWritesParsesAndFiltersLikeTheOldExpression(string where)
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = fixture.Forms(OldAt(fixture, where, vs: true) with { CorpusPath = fixture.Corpus() });
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), where, vs: Base(fixture)), null, default, Engine(fixture));
+        Assert.True(old.Succeeded == now.Succeeded, $"old ({old.Succeeded}): {old.Refusal?.Message} | new ({now.Succeeded}): {now.Refusal?.Message}");
+        if (now.Succeeded) Assert.Equal(old.Value!.Matched, now.Value!["total"]!.GetValue<int>());
+        else Assert.Equal(old.Refusal!.Code, now.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ChangeKindNotSameFiltersLikeNotChangeKindEqualsSame()
+    {
+        using var fixture = new CorpusParityFixture();
+        var notSame = WordsSubject.Run(Words(fixture, Now(fixture), "change.kind not same", vs: Base(fixture)), null, default, Engine(fixture));
+        var negated = WordsSubject.Run(Words(fixture, Now(fixture), "not change.kind = same", vs: Base(fixture)), null, default, Engine(fixture));
+        var same = WordsSubject.Run(Words(fixture, Now(fixture), "change.kind = same", vs: Base(fixture)), null, default, Engine(fixture));
+        Assert.True(notSame.Succeeded && negated.Succeeded && same.Succeeded);
+        Assert.Equal(negated.Value!["total"]!.GetValue<int>(), notSame.Value!["total"]!.GetValue<int>());
+        var all = WordsSubject.Run(Words(fixture, Now(fixture), "tokens >= 0", vs: Base(fixture)), null, default, Engine(fixture));
+        Assert.Equal(all.Value!["total"]!.GetValue<int>(), notSame.Value["total"]!.GetValue<int>() + same.Value!["total"]!.GetValue<int>());
+        Assert.NotEqual(0, same.Value["total"]!.GetValue<int>() * notSame.Value["total"]!.GetValue<int>());
+    }
 }
