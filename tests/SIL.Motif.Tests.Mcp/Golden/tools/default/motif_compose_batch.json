@@ -6851,6 +6851,15 @@
                         "type": "string"
                       },
                       "description": "Optional ids of further derivational grammatical info that receive the identical change, so one intent edits many affixes."
+                    },
+                    "fromStemName": {
+                      "type": "string",
+                      "description": "Optional id of a stem name owned by the From category or an ancestor; the affix then attaches only to stem allomorphs that carry it. List ids with \u0060motif query objects --where \u0022class is stem_name\u0022\u0060. Omission leaves the current link unchanged."
+                    },
+                    "clearFromStemName": {
+                      "type": "boolean",
+                      "const": true,
+                      "description": "Set true to remove the current From Stem Name; do not combine with fromStemName."
                     }
                   },
                   "additionalProperties": false,
@@ -6863,6 +6872,14 @@
                         "required": [
                           "fromInflectionClass",
                           "clearFromInflectionClass"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "fromStemName",
+                          "clearFromStemName"
                         ]
                       }
                     },

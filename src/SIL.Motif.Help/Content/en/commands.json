@@ -1193,7 +1193,7 @@
   },
   "compose-edit-derivational-affix-restriction": {
     "title": "Restrict a derivational affix",
-    "description": "Sets, replaces or explicitly clears the From Inflection Class and the To Inflection Class, and can set the exact From Exception Features and To Exception Features on an existing affix entry's derivational grammatical info; alsoMsas applies the same change to many affixes. Omitted fields stay unchanged. Motif stages a Draft for a person to review and Apply.",
+    "description": "Sets, replaces or explicitly clears the From Inflection Class and the To Inflection Class, and can set the exact From Exception Features and To Exception Features, and sets or clears the From Stem Name (the named allomorph variant the affix attaches to), on an existing affix entry's derivational grammatical info; alsoMsas applies the same change to many affixes. Omitted fields stay unchanged. Motif stages a Draft for a person to review and Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1204,9 +1204,12 @@
       "toInflectionClass": "Optional id of an inflection class owned by the To category or an ancestor; derived stems get this class. Omission leaves the current link unchanged.",
       "clearToInflectionClass": "Set true to remove the current To Inflection Class; do not combine with toInflectionClass.",
       "toExceptionFeatures": "Optional exact set of To Exception Features, which the derived stem receives; an empty list removes them all, and omission leaves the current set unchanged.",
-      "alsoMsas": "Optional ids of further derivational grammatical info that receive the identical change, so one intent edits many affixes."
+      "alsoMsas": "Optional ids of further derivational grammatical info that receive the identical change, so one intent edits many affixes.",
+      "fromStemName": "Optional id of a stem name owned by the From category or an ancestor; the affix then attaches only to stem allomorphs that carry it. List ids with `motif query objects --where \"class is stem_name\"`. Omission leaves the current link unchanged.",
+      "clearFromStemName": "Set true to remove the current From Stem Name; do not combine with fromStemName."
     },
     "goals": [
+      "Make a derivational affix attach only to the allomorph that carries a given name, such as the imperative",
       "Restrict a derivational affix to stems of one inflection class",
       "Set the From Exception Features on a derivational affix",
       "Stop a derivational affix applying to unmarked stems"
