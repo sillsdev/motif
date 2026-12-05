@@ -1,6 +1,6 @@
 # Delete a compound rule
 
-Use this command to delete one compound rule together with the member and result analyses it owns. FieldWorks does the same from Grammar, Compound Rules, Delete.
+Use this command to delete one compound rule together with the member and result analyses it owns.
 
 ```sh
 motif compose-delete-compound-rule --project language.fwdata --draft drop-compound \
@@ -9,7 +9,7 @@ motif compose-delete-compound-rule --project language.fwdata --draft drop-compou
 
 `expectedName` must match the rule's name in any writing system, so a wrong or stale target is refused and nothing is staged. A compound rule often has no name; then give what it joins, as the Dry Run words it, for example `Noun + Noun makes a Noun`. The target must be an endocentric or exocentric compound rule.
 
-The command does not refuse because something refers to the rule. FieldWorks lets the rule go, and the Dry Run shows what that costs in a warning: the rule's member categories, and each object that refers to the rule or to its member and result analyses and so loses that reference. The warning reads the references before the deletion runs. It lists the first five and keeps every one in its preview objects.
+The command does not refuse because something refers to the rule. The Dry Run shows what that costs in a warning: the rule's member categories, and each object that refers to the rule or to its member and result analyses and so loses that reference. The warning reads the references before the deletion runs. It lists the first five and keeps every one in its preview objects.
 
 Deleting a rule removes every word it builds, real compounds included. To keep the rule but stop it applying, turn it off with `compose-edit-compound-rule`; to change which categories it joins, retarget its members there. Run a Trial on known compounds before and after.
 
