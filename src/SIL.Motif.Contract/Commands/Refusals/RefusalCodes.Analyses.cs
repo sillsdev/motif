@@ -2,9 +2,6 @@ namespace SIL.Motif.Contract.Commands;
 
 public static partial class RefusalCodes
 {
-    /// <summary>An analyses request named a word that is empty or blank.</summary>
-    public const string AnalysesEmptyWord = "analyses.empty-word";
-
     /// <summary>An Answer to a change that overturns a person's decision gave no rationale.</summary>
     public const string AnalysisDecisionRationaleRequired = "analysis-decision.rationale-required";
 

@@ -13,9 +13,6 @@
       "tool": "motif_query"
     },
     {
-      "tool": "motif_word"
-    },
-    {
       "tool": "motif_start_proposal"
     },
     {

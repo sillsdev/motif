@@ -511,38 +511,6 @@ try
             result = RenderProposal(ProposalCommands.Open(new OpenRequest(positionals[0], CliProductVersion())));
             break;
 
-        case "analyses":
-            if (!flags.TryGetValue("project", out var analysesProject))
-                return Usage(AnalysesUsage(), asJson);
-            var hasWord = flags.TryGetValue("word", out var analysesWord);
-            if (hasWord && (string.IsNullOrWhiteSpace(analysesWord) || analysesWord == "true"))
-                return Usage(AnalysesUsage(), asJson);
-            var hasAssessment = flags.TryGetValue("assessment", out var assessmentId);
-            var hasCurrentSelection = flags.TryGetValue("current-selection-sha256", out var currentSelectionSha256);
-            var hasCurrentGrammar = flags.TryGetValue("current-grammar-sha256", out var currentGrammarSha256);
-            if (hasWord && (hasAssessment || hasCurrentSelection || hasCurrentGrammar))
-                return Usage(AnalysesUsage(), asJson);
-            if ((hasAssessment || hasCurrentSelection || hasCurrentGrammar)
-                && !(hasAssessment && hasCurrentSelection && hasCurrentGrammar))
-            {
-                return Usage(AnalysesUsage(), asJson);
-            }
-            if (hasAssessment
-                && (!CanonicalId.TryParse(assessmentId, out _)
-                    || !Sha256Value.IsCanonical(currentSelectionSha256)
-                    || !Sha256Value.IsCanonical(currentGrammarSha256)))
-            {
-                return Usage(AnalysesUsage(), asJson);
-            }
-            result = hasAssessment
-                ? RenderProposal(
-                    ProposalCommands.Analyses(
-                        new AssessmentAnalysesRequest(
-                            analysesProject, CliProductVersion(), assessmentId!, currentSelectionSha256!,
-                            currentGrammarSha256!)))
-                : RenderProposal(ProposalCommands.Analyses(new ManualAnalysesRequest(analysesProject, analysesWord)));
-            break;
-
         case "new":
             if (!flags.TryGetValue("project", out var newProject) || !flags.TryGetValue("draft", out var newDraftName))
                 return Usage("Usage: motif new --project <fwdata> --draft <name> [--label <text>] [--request <requestId>] [--json]", asJson);
@@ -2735,13 +2703,6 @@ try
             break;
         }
 
-        case "word-context":
-            if (!flags.TryGetValue("project", out var contextProject) ||
-                !flags.TryGetValue("word", out var contextWord) || string.IsNullOrWhiteSpace(contextWord))
-                return Usage(UsageLineFor("word-context"), asJson);
-            result = RenderCommand(WordContextQuery.Query(new WordContextRequest(contextProject, contextWord)));
-            break;
-
         case "phonology-examples":
             if (positionals.Count < 1 || !flags.TryGetValue("project", out var phonologyProject))
                 return Usage(UsageLineFor("phonology-examples save") + " OR " +
@@ -4017,11 +3978,6 @@ static string UsageLineFor(string commandName)
     }
     throw new InvalidOperationException($"No usage line catalogued for '{commandName}'.");
 }
-
-static string AnalysesUsage() =>
-    "Usage: motif analyses --project <fwdata> [--word <word>] [--json] OR motif analyses --project <fwdata> " +
-    "--assessment <assessmentId> --current-selection-sha256 <sha256> " +
-    "--current-grammar-sha256 <sha256> [--json]";
 
 static int RefuseUnavailableCommand(
     string commandName, bool asJson, TextWriter error, CommandDescriptor command)

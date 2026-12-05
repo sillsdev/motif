@@ -115,7 +115,6 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
 
     // These reads open a private copy that is deleted before the refusal reaches the caller.
     [Theory]
-    [InlineData("analyses")]
     [InlineData("log")]
     public async Task AReadNamesTheProjectsOwnStoreNeverItsDeletedCopy(string verb)
     {

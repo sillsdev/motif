@@ -44,7 +44,6 @@ public static class ProposalCommandRenderer
         {
             ProposalDetailProjection { Intents: { } intents } => intents.GetRawText() + Environment.NewLine,
             ProjectSummaryProjection p => ProjectionText.Render(p),
-            AnalysisAggregateProjection p => ProjectionText.Render(p),
             ProposalListProjection p => ProjectionText.Render(p),
             ProposalDetailProjection p => ProjectionText.Render(p),
             PreflightResponse p => RenderPreflight(p),

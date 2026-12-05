@@ -12,9 +12,6 @@
       "tool": "motif_query"
     },
     {
-      "tool": "motif_word"
-    },
-    {
       "tool": "motif_sources"
     },
     {

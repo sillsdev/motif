@@ -13,22 +13,6 @@ namespace SIL.Motif.Commands.Requests;
 public sealed record OpenRequest(string FwDataPath, string ProductVersion);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="Word">Only this exact word form; leave out for every word form with a manual analysis. A word with none returns an empty list.</param>
-public sealed record ManualAnalysesRequest(string FwDataPath, string? Word = null);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="AssessmentId">The explicitly authored assessment id value.</param>
-/// <param name="CurrentSelectionSha256">The explicitly authored current selection sha256 value.</param>
-/// <param name="CurrentGrammarSourceSha256">The explicitly authored current grammar source sha256 value.</param>
-public sealed record AssessmentAnalysesRequest(
-    string FwDataPath,
-    string ProductVersion,
-    string AssessmentId,
-    string CurrentSelectionSha256,
-    string CurrentGrammarSourceSha256);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="DraftName">The name of the Draft being authored.</param>
 /// <param name="Label">The short description a person reads while reviewing the Proposal.</param>

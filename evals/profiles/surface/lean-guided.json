@@ -13,10 +13,6 @@
       "description": "List grammar objects by kind, with ids."
     },
     {
-      "tool": "motif_word",
-      "description": "What FieldWorks holds for one word."
-    },
-    {
       "tool": "motif_start_proposal",
       "as": "motif_new_proposal",
       "description": "Start a draft Proposal."

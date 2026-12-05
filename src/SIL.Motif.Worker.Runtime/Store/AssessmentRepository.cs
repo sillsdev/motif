@@ -285,7 +285,7 @@ public static class AssessmentRecordProjections
         record.Selection, record.GrammarSourceSha256, record.Words ?? Array.Empty<AssessedWord>());
     }
 
-    /// <summary>The parsed report and Selection <c>motif analyses --assessment</c> reads — see <see cref="StoredAssessment"/>.</summary>
+    /// <summary>The parsed report and Selection of an Assessment — see <see cref="StoredAssessment"/>.</summary>
     public static StoredAssessment ToStored(this AssessmentRecord record)
     {
         record.RequireWords();

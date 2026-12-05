@@ -32,7 +32,7 @@ namespace SIL.Motif.Host.Analysis;
 /// <c>current</c> is a <i>parser</i> morph — it exists to compare a fresh parse result against a stored
 /// analysis, and there is no <c>GuessedString</c> when comparing two stored analyses to each other, which is
 /// the only thing this digest does. The automatic side is identified by PanGloss's own
-/// <c>IdentityDigest</c> instead (see <see cref="AutomaticAnalysis"/>), so this type never straddles the two.
+/// <c>IdentityDigest</c> instead, so this type never straddles the two.
 /// </para>
 /// <para>
 /// What that leaves, stated plainly so it is a known consequence rather than a surprise: two stored analyses

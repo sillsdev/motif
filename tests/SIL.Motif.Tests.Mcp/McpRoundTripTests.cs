@@ -1494,7 +1494,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
         var names = (await session.Client.ListToolsAsync()).Select(tool => tool.Name).ToList();
 
-        Assert.Equal(9, names.Count);
+        Assert.Equal(8, names.Count);
         Assert.Contains("motif_new_proposal", names);
         Assert.DoesNotContain("motif_start_proposal", names);
         Assert.Null(session.Client.ServerInstructions);

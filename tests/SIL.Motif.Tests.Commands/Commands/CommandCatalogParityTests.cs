@@ -93,7 +93,7 @@ public sealed class CommandCatalogParityTests
         "assess.parser-unavailable", "assess.timing-detail-selection", "assess.unsupported-kind",
         "selection.default-missing", "selection.invalid", "selection.retry-source-required", "selection.retry-source-not-found", "selection.retry-source-invalid",
         "selection.retry-source-mismatch", "selection.retry-source-project-mismatch", "selection.retry-source-without-retry", "selection.retry-work-invalid",
-        "assessment.aggregate-unavailable", "assessment.baseline-unavailable", "assessment.cancelled", "assessment.invalid-evidence", "assessment.invalid-id", "assessment.not-found",
+        "assessment.cancelled", "assessment.invalid-evidence",
         "baseline.busy", "baseline.copy-unloadable", "baseline.missing", "baseline.owned-root-violation",
         "baseline.source-incomplete", "baseline.text-words-unreadable",
         "command.autonomous-required", "command.developer-commands-required",
@@ -204,7 +204,6 @@ public sealed class CommandCatalogParityTests
         "wordtrace.parser-unavailable",
         "word.read-state-cancelled",
         "word.read-state-invalid",
-        "analyses.empty-word",
         "word-context.baseline-changed", "word-context.baseline-unavailable", "word-context.empty-word",
     };
 

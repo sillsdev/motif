@@ -19,4 +19,4 @@ Without `--json`, PanGloss's text output is passed through. With `--json`, Motif
 ## Related commands
 
 - [Measure a Selection](cmd:assess) records Assessment evidence and statistics.
-- [Inspect word analyses](cmd:analyses) reads manual and Assessment-backed analysis evidence.
+- [Query subjects](cmd:query%20subject) reads a word type's stored analyses with `query words --select +analyses`.

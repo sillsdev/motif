@@ -24,7 +24,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     // Tool to reason and measured bytes; a line must go when its tool comes under budget.
     private static readonly Dictionary<string, (string Reason, int Bytes)> OverBudget = new(StringComparer.Ordinal)
     {
-        ["motif_analyses"] = ("the default call returns more than the budget", 579001),
         ["motif_parsimony_expectations"] = ("the default call returns more than the budget", 469455),
         ["motif_parsimony_measures"] = ("the default call returns more than the budget", 18358),
     };
@@ -65,7 +64,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_list_requests"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_phonology_examples_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_proposals"] = "limit 1 and limit 100 return the same bytes on the fixtures",
-        ["motif_word"] = "limit 1 and limit 100 return the same bytes on the fixtures",
     };
 
     private sealed record Run(string Tool, string Project, string Label, int Bytes, bool Refused, string? Code);

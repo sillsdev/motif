@@ -19,11 +19,6 @@
     "description": "Stages the explicitly authored gloss of one sense in one writing system in a Draft. Dry Run and Trial the Draft before Finalize; only a person can Apply.",
     "source": "The shared command catalog and typed request contract."
   },
-  "analyses": {
-    "title": "Inspect word analyses",
-    "description": "Lists manually approved analyses, or adds parser results from a named Assessment when current digests are supplied. It does not run PanGloss.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
   "apply --all-pending": {
     "title": "Apply pending changes",
     "description": "Applies current pending changes to the FieldWorks project as one unit of work; the optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and a current Dry Run can waive Correctness for a judgment-only Proposal while mixed changes still need normal Readiness evidence. Autonomous mode requires a project-declared gate and the newest Trial's green verdict for its required words, current policy and live project state.",
@@ -3123,11 +3118,6 @@
     "title": "Withdraw a Proposal",
     "description": "Takes back an open Proposal and keeps its history. A person can reopen it later as a Draft.",
     "source": "Hand-written from command behavior."
-  },
-  "word-context": {
-    "title": "Read one word's context",
-    "description": "Reads a word's captured FieldWorks presence and every stored analysis with its individual Opinion. Uses the current Baseline without requiring a Selection or an Assessment, and reports whether FieldWorks has saved since.",
-    "source": "Hand-written from the shared WordContext query."
   },
   "wordform dispose": {
     "title": "Give word types a disposition",

@@ -105,21 +105,6 @@ public sealed class StrayPositionalTests : IDisposable
     }
 
     [Fact]
-    public void ARefusalSuggestsTheOneWordFlagTheVerbHas()
-    {
-        Run(["word-context", "--project", "p", Stray], out var error);
-        Assert.Contains("Did you mean --word strayword?", error, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AnExtraArgumentOnAFlagOnlyVerbIsNamedInJson()
-    {
-        var exit = Run(["analyses", "tamilword", "--project", "p", "--json"], out var error);
-        Assert.NotEqual(0, exit);
-        Assert.Contains("tamilword", error, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void ParsimonyStatusIsItsOwnReadCommandThatTakesOnlyTheWordStatus()
     {
         var flags = new Dictionary<string, string> { ["project"] = "p", ["proposal"] = "x" };
@@ -127,12 +112,5 @@ public sealed class StrayPositionalTests : IDisposable
         Assert.Equal("parsimony status", name);
         Assert.Equal(AgentClass.Read, CommandCatalog.All.Single(command => command.Name == name).Agent);
         Assert.Equal(1, CliPositionalArity.MaxFor(name));
-    }
-
-    [Fact]
-    public void TheWordHintIsLeftOutWhenTheWordFlagWasGiven()
-    {
-        Run(["word-context", "--project", "p", "--word", "a", Stray], out var error);
-        Assert.DoesNotContain("Did you mean", error, StringComparison.Ordinal);
     }
 }
