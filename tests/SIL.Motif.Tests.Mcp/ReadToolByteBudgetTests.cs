@@ -62,6 +62,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_evidence_export"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_list_hypotheses"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_list_requests"] = "limit 1 and limit 100 return the same bytes on the fixtures",
+        ["motif_wordform_expect_show"] = "the fixtures hold no evidence rows, so limit 1 and limit 100 return the same bytes",
         ["motif_phonology_examples_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_proposals"] = "limit 1 and limit 100 return the same bytes on the fixtures",
     };

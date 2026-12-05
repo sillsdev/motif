@@ -76,6 +76,12 @@ internal static class CliCommandNames
         if (verb == "hypothesis" && positionals.Count > 0) return "hypothesis " + positionals[0];
         if (verb == "wordform" && positionals.FirstOrDefault() == "dispose" && flags.ContainsKey("from-file"))
             return "wordform dispose --from-file";
+        if (verb == "wordform" && positionals.Count > 1 && positionals[0] == "expect")
+        {
+            var expectName = "wordform expect " + positionals[1];
+            if (positionals[1] == "stage" && flags.ContainsKey("from-file")) expectName += " --from-file";
+            return expectName;
+        }
         if (verb is "wordform" or "disposition" && positionals.Count > 0)
         {
             var candidate = verb + " " + positionals[0];

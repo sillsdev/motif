@@ -216,6 +216,16 @@ public static class GdrReader
     private static GdrRefusalException LinkRefused(string code, FailureReason reason, string message) =>
         new(new Refusal(code, reason, message));
 
+    /// <summary>
+    /// The object data of a link to the wordform <paramref name="wordform"/> of the project <paramref name="projectName"/>, as
+    /// FieldWorks stores it in a run that opens the wordform in its Word Analyses tool.
+    /// </summary>
+    public static string WordformLinkData(string projectName, Guid wordform)
+    {
+        ArgumentNullException.ThrowIfNull(projectName);
+        return LinkData(projectName, new FieldWorksLinkTarget("Analyses", wordform));
+    }
+
     private static string LinkData(string projectName, FieldWorksLinkTarget target)
     {
         var url = FieldWorksLinks.ForTarget(projectName, target);
@@ -250,7 +260,7 @@ public static class GdrReader
     }
 
     // Both names, or one name twice, is ambiguous: nothing may guess which list the person means.
-    private static ICmPossibilityList? FindList(LcmCache cache, out bool oldName)
+    internal static ICmPossibilityList? FindList(LcmCache cache, out bool oldName)
     {
         var all = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().ToArray();
         var current = all.Where(candidate => Texts(candidate.Name).Any(name => name == ListName)).ToArray();
@@ -268,12 +278,14 @@ public static class GdrReader
     {
         foreach (var item in items)
         {
+            // An evidence sub-item (#1274) is data under a section, never a section of its own.
+            if (SIL.Motif.Runner.Operations.GdrSectionSupport.IsEvidenceItem(item)) continue;
             yield return new Entry(item, parent);
             foreach (var child in Outline(item.SubPossibilitiesOS, item)) yield return child;
         }
     }
 
-    private static IEnumerable<string> Texts(IMultiAccessorBase text) =>
+    internal static IEnumerable<string> Texts(IMultiAccessorBase text) =>
         text.AvailableWritingSystemIds.Select(ws => text.get_String(ws).Text ?? "");
 
     // BestAnalysisAlternative answers "***" for an empty field, which is not content a record has.

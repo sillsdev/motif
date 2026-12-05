@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "wordform expect clear",
+  "slug": "wordform-expect-clear",
+  "title": "Clear expected evidence",
+  "description": "Stages the removal of the evidence rows of some words, as a Draft change a person applies. The batch that holds a row is rewritten without it, so the other words in it keep theirs. An agent may clear only rows staged under its own name, a person any; the name is attribution, not proof, and a word with no row is reported and left alone.",
+  "usage": [
+    "Usage: motif wordform expect clear \u003Cform\u003E... --project \u003Cfwdata\u003E [--draft \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/wordform-expect-clear/"
+}

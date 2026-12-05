@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "wordform expect show",
+  "slug": "wordform-expect-show",
+  "title": "Show a word\u0027s evidence",
+  "description": "Shows the evidence row in force for a word and any older rows a later batch replaced. Older rows stay until someone clears them.",
+  "usage": [
+    "Usage: motif wordform expect show \u003Cform\u003E --project \u003Cfwdata\u003E [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/wordform-expect-show/"
+}

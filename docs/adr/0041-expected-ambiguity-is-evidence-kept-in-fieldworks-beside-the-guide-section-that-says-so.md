@@ -1,0 +1,50 @@
+# 0041. Expected ambiguity is evidence kept in FieldWorks beside the Guide section that says so
+
+**Status:** Accepted, 2026-12-05. First slice (S1) of issue #1274; the shape follows the plan on #1275.
+
+Some words legitimately have more than one reading, and a linguist's Grammar Guide section can say so. Motif now keeps that statement inside the FieldWorks project, next to the section it comes from, so a person can see it, edit it and carry it with the project, and an assistant can add to it without approving anything.
+
+## Context
+
+A word that parses more than one way is a problem for a gate and a fact for a grammar. A Guide section may explain why a form is meant to be ambiguous. Until now that explanation sat in prose, and the only machine-readable form was the command-line flag `--expect-gold-doubled`, which lives in a run, not in the project. FieldWorks is the source of truth for linguistic data (ADR 0003, ADR 0005); Motif's own store is ephemeral and can be rebuilt from the Baseline.
+
+## Decisions
+
+### D1. FieldWorks holds the evidence
+
+An expected-ambiguity row is data in the project's Grammar Guide, never a row in Motif's store. A Motif store deleted and rebuilt from a recaptured Baseline lists exactly the same rows.
+
+### D2. A batch is an evidence sub-item owned by the Guide section
+
+Each staging batch is one evidence sub-item: an item owned by the Guide section it cites (a `CmCustomItem` when the section is one, otherwise a `CmPossibility`), with no abbreviation and a name that says what it holds. Its Discussion is one fenced `motif-evidence` block, one paragraph per line: `version`, `role` (`expected`), `by`, `class` (`agent` or `person`), `at` (UTC), `guides` (section GUIDs, the first owns the item), an optional `note` of at most 500 characters, and one `word: <form> | <wordform GUID or -> | <Reading ids or ->` line per word. The form, and each cited section, carry the `silfw://` link FieldWorks stores, so FieldWorks follows them and a deleted object shows as a broken link. The section's own prose is never touched.
+
+Sub-items are append-only. Send/Receive merges them by GUID, so two people staging on two clones both keep their batches. A word two batches name resolves to the newest batch (`at`, then the item's GUID); the older row stays, listed as superseded, until someone clears it. Nothing is edited in place: a clear deletes the batch and writes a new one that holds the words that remain, with the original `by`, `class` and `at`.
+
+An evidence sub-item is not a Guide section. It is recognised by structure, not by prose: it is owned by another item, its name starts `Evidence: `, and its Discussion opens with the `motif-evidence` fence. All three must hold, so a section whose prose merely starts with the fence stays a section. The Guide readers (`guide list`, `guide show`, the sync check) skip evidence items, and section lookup never returns one. No Guide export reader exists today; when one is written it must use the same test.
+
+Only `guide/evidence/create` and `guide/evidence/delete` may create, change or delete an evidence item. The create operation carries the block as its `paragraphs` payload, so no generic write has to touch the item. Every other operation that resolves a target refuses an evidence item, or anything it owns, with "is Guide evidence"; that covers `text/setParagraphs`, name and abbreviation writes, unused-object deletes, custom-field writes, `guide/section/*` and the create's parent. A `text/setParagraphs` that opens a `motif-evidence` block on any other item is refused too, so a block cannot be forged by writing one onto a plain item. Typed verbs, `compose` and `compose-batch` all lower to those operations, so one guard covers every route. Each route has a test.
+
+### D3. The index is derived, per Baseline, with no schema change
+
+`wordform expect list` and `show` scan the current Baseline's Guide. No Motif table, column or cache holds the rows, so there is nothing to migrate and nothing to fall out of step.
+
+### D4. guideRefs are required and must stand on a source
+
+Every staged row cites at least one Guide section. Each must resolve (`evidence.guide-unresolved`), and the section must have a typed source: a link in its Discussion to an item of the "Guide Sources" list (`evidence.source-missing`). Evidence that rests on nothing a reviewer can check is refused. The commands that build typed sources belong to a later slice; this slice only detects them.
+
+### D5. Agents stage, people promote; evidence is not approval
+
+`wordform expect stage` and `clear` are Draft-class: an agent may call them, and they write ordinary Proposal operations (`guide/evidence/create`, `guide/evidence/delete`) that a person applies. Evidence records what a section says. It approves no word, and Approval (ADR 0004) is unchanged. The recorded `class` is the caller's class at staging, taken from the caller identity, never from an argument.
+
+An agent may clear only rows whose recorded `by` is its own creator name (`evidence.not-yours`), the rule `proposal.not-yours` uses; a person may clear any row, and an agent never clears a `person` row. This is attribution, not authentication. A CLI call is a person's by decision (the owner's), and `MOTIF_AGENT` and `MOTIF_LANE` only name the creator: an agent at the CLI that names itself the same as another, or that sets neither (every unnamed agent is `cli:<os user>`), is treated as that name. Over MCP the server names the caller, so there the name holds. The rule keeps honest agents from clearing each other's rows by accident; it does not stop one that lies about its name, and Motif does not try to detect that. The `class`, `by` and `at` lines are plain text in the project, so a hand edit or a merge can change them, and a reader trusts what the block says. The `by` field is plain text attribution and is not proof of who staged a row. Nothing in S1 reads these rows for a gate; S3 will, and its gate must not treat `by` as evidence of authorship.
+
+### D6. What this slice leaves alone
+
+The Autonomous Trial gate (#1182) is untouched: an evidence Proposal gets no exemption from it in S1. Apply readiness does have one: `guide/evidence/create` and `guide/evidence/delete` are listed in `ProseOnlyProposalReadiness` (mapped to the Guide-sections field), like the other Guide-note kinds, so a person can Apply an evidence Proposal without a Trial Assessment. No other kind gains the exemption, and an agent's Apply stays governed by the Trial gate. A Reading list per row is part of the block but empty in S1; the later `--from-trial` slice fills it. `--expect-gold-doubled` stays until the gate reads these rows.
+
+## Consequences
+
+- The Guide gains a new kind of child item that old Motif and other tools treat as an ordinary item; they show it under its section. Motif's own readers hide it.
+- `list` and `show` stop at the 8 KB read budget: with no `--limit` a page holds the rows that fit and names its `--cursor`; `show` pages its superseded rows the same way.
+- `list` and `show` read the Baseline, so a row staged in a Draft is invisible until applied and the Baseline recaptured.
+- The two-clone Send/Receive merge is argued from FieldWorks' merge-by-GUID behaviour and still wants one test on two real clones.

@@ -140,9 +140,76 @@ public static class GdrSectionSupport
     public static ICmPossibility? Find(LcmCache cache, ICmPossibilityList list, string id)
     {
         var wanted = id.Normalize(NormalizationForm.FormD);
-        return list.ReallyReallyAllPossibilities.FirstOrDefault(item =>
+        return list.ReallyReallyAllPossibilities.FirstOrDefault(item => !IsEvidenceItem(item) && (
             string.Equals(NumberOf(cache, item).Normalize(NormalizationForm.FormD), wanted, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(CanonicalId.FromGuid(item.Guid).Value, id, StringComparison.Ordinal));
+            string.Equals(CanonicalId.FromGuid(item.Guid).Value, id, StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// True when <paramref name="item"/> is an evidence sub-item (#1274), not a Guide section: owned by another item, named
+    /// <c>Evidence: ...</c>, with a Discussion that opens with the <c>motif-evidence</c> fence. All three must hold, so a
+    /// section whose prose merely starts with the fence stays a section. Guide readers and lookups skip evidence items.
+    /// </summary>
+    public static bool IsEvidenceItem(ICmPossibility item) =>
+        item.Owner is ICmPossibility &&
+        item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().FirstOrDefault() is { } first &&
+        SIL.Motif.Contract.Gdr.GuideEvidenceBlock.Opens(first.Contents?.Text) &&
+        item.Name.AvailableWritingSystemIds.Any(ws =>
+            item.Name.get_String(ws).Text?.StartsWith(SIL.Motif.Contract.Gdr.GuideEvidenceBlock.NamePrefix, StringComparison.Ordinal) == true);
+
+    /// <summary>
+    /// Throws on any write that leaves a Guide section reading as an evidence item. A name, paragraph, move or custom field write
+    /// can do that in a later step, so the evidence items are compared before and after each write.
+    /// </summary>
+    internal sealed class EvidenceWriteGuard
+    {
+        private readonly LcmCache cache;
+        private readonly HashSet<Guid> before;
+
+        private EvidenceWriteGuard(LcmCache cache, HashSet<Guid> before) => (this.cache, this.before) = (cache, before);
+
+        /// <summary>The guard for any kind but <c>guide/evidence/*</c>, which writes evidence on purpose.</summary>
+        internal static EvidenceWriteGuard? Begin(LcmCache cache, string kind) =>
+            kind.StartsWith("guide/evidence/", StringComparison.Ordinal) ? null : new(cache, Current(cache));
+
+        internal void Verify(string kind)
+        {
+            var forged = Current(cache).Except(before).FirstOrDefault();
+            if (forged != default)
+                throw new InvalidOperationException(
+                    $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(forged).Value}' would become Guide evidence, which only " +
+                    "'wordform expect' writes; a section cannot be turned into an evidence block.");
+        }
+
+        // Evidence items live only in the Guide list, under either of its names.
+        private static HashSet<Guid> Current(LcmCache cache)
+        {
+            var found = new HashSet<Guid>();
+            foreach (var list in cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances())
+                if (list.Name.AvailableWritingSystemIds.Any(ws => list.Name.get_String(ws).Text is ListName or OldListName))
+                    foreach (var item in list.ReallyReallyAllPossibilities)
+                        if (item.DiscussionOA is not null && IsEvidenceItem(item)) found.Add(item.Guid);
+            return found;
+        }
+    }
+
+    /// <summary>The owner chain of <paramref name="target"/>, itself first.</summary>
+    private static IEnumerable<ICmObject> SelfAndOwners(ICmObject target)
+    {
+        for (var at = target; at is not null; at = at.Owner) yield return at;
+    }
+
+    /// <summary>
+    /// Throws on any write to an evidence item or what it owns, its Discussion and paragraphs, unless the operation kind is
+    /// <c>guide/evidence/create</c> or <c>guide/evidence/delete</c>, the only kinds that make or remove one.
+    /// </summary>
+    internal static void RequireNotEvidence(ICmObject target, string kind)
+    {
+        if (kind.StartsWith("guide/evidence/", StringComparison.Ordinal)) return;
+        if (SelfAndOwners(target).OfType<ICmPossibility>().Any(IsEvidenceItem))
+            throw new InvalidOperationException(
+                $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target.Guid).Value}' is Guide evidence, which only " +
+                "'wordform expect' changes; clear and stage the rows instead.");
     }
 }
 

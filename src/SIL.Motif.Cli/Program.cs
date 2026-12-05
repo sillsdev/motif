@@ -2956,6 +2956,77 @@ try
             if (commandPolicy.AutonomousEnabled && flags.ContainsKey("by"))
                 return Usage("--by cannot be used with --autonomous: an Autonomous call is recorded as the Motif assistant.", asJson);
             var dispositionBy = commandPolicy.AutonomousEnabled ? SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant : flags.GetValueOrDefault("by");
+            if (wordformCommand == "expect")
+            {
+                var expectCommand = positionals.Count > 1 ? positionals[1] : "";
+                var expectName = expectCommand == "stage" && flags.ContainsKey("from-file") ? "wordform expect stage --from-file" : "wordform expect " + expectCommand;
+                var expectFlags = expectCommand switch
+                {
+                    "stage" when flags.ContainsKey("from-file") => new[] { "project", "json", "autonomous", "from-file", "dry-run", "draft" },
+                    "stage" => new[] { "project", "json", "autonomous", "guide", "note", "dry-run", "draft" },
+                    "list" => new[] { "project", "json", "autonomous", "guide", "limit", "cursor" },
+                    "clear" => new[] { "project", "json", "autonomous", "draft" },
+                    "show" => new[] { "project", "json", "autonomous", "limit", "cursor" },
+                    _ => Array.Empty<string>(),
+                };
+                if (expectFlags.Length == 0 || !flags.TryGetValue("project", out var expectProject) ||
+                    flags.Keys.Any(flag => !expectFlags.Contains(flag)) ||
+                    new[] { "guide", "note", "draft", "from-file", "limit", "cursor" }.Any(name => flags.TryGetValue(name, out var given) && given == "true") ||
+                    flags.TryGetValue("dry-run", out var expectDry) && expectDry != "true")
+                    return Usage(expectFlags.Length == 0
+                        ? "Usage: motif wordform expect (stage | list | show | clear) ... --project <fwdata>" : UsageLineFor(expectName), asJson);
+                var expectForms = positionals.Skip(2).ToArray();
+                var expectDraft = flags.GetValueOrDefault("draft");
+                switch (expectCommand)
+                {
+                    case "stage" when flags.ContainsKey("from-file"):
+                        if (expectForms.Length != 0) return Usage(UsageLineFor(expectName), asJson);
+                        var expectedFile = ExpectCommands.StageFromFile(new ExpectFromFileRequest(expectProject, flags["from-file"],
+                            flags.ContainsKey("dry-run"), expectDraft));
+                        result = RenderCommand(expectedFile);
+                        if (expectedFile.Value is { Refused: > 0 })
+                        {
+                            resultsOnStdout = true;
+                            result = result with { ExitCode = FailureEnvelope.ExitCodeFor(FailureReason.Refused), Reason = FailureReason.Refused };
+                        }
+                        break;
+                    case "stage":
+                        if (expectForms.Length == 0 || !flags.TryGetValue("guide", out var expectGuides)) return Usage(UsageLineFor(expectName), asJson);
+                        result = RenderCommand(ExpectCommands.Stage(new ExpectStageRequest(expectProject, expectForms,
+                            expectGuides.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                            flags.GetValueOrDefault("note"), flags.ContainsKey("dry-run"), expectDraft)));
+                        break;
+                    case "clear":
+                        if (expectForms.Length == 0) return Usage(UsageLineFor(expectName), asJson);
+                        result = RenderCommand(ExpectCommands.Clear(new ExpectClearRequest(expectProject, expectForms, expectDraft)));
+                        break;
+                    case "show":
+                        if (expectForms.Length != 1) return Usage(UsageLineFor(expectName), asJson);
+                        if (!PagingFlags.TryLimit(flags, ExpectCommands.DefaultLimit, out var showLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                        string? showCursor = null;
+                        if (flags.TryGetValue("cursor", out var showCursorText))
+                        {
+                            if (!ResultPaging.TryOffset(showCursorText, out _)) return PagingUsage(PagingFlags.CursorMessage);
+                            showCursor = showCursorText;
+                        }
+                        result = RenderCommand(ExpectCommands.Show(new ExpectShowRequest(expectProject, expectForms[0],
+                            flags.ContainsKey("limit") ? showLimit : null, showCursor)));
+                        break;
+                    default:
+                        if (expectForms.Length != 0) return Usage(UsageLineFor(expectName), asJson);
+                        if (!PagingFlags.TryLimit(flags, ExpectCommands.DefaultLimit, out var expectLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                        string? expectCursor = null;
+                        if (flags.TryGetValue("cursor", out var expectCursorText))
+                        {
+                            if (!ResultPaging.TryOffset(expectCursorText, out _)) return PagingUsage(PagingFlags.CursorMessage);
+                            expectCursor = expectCursorText;
+                        }
+                        result = RenderCommand(ExpectCommands.List(new ExpectListRequest(expectProject, flags.GetValueOrDefault("guide"),
+                            flags.ContainsKey("limit") ? expectLimit : null, expectCursor)));
+                        break;
+                }
+                break;
+            }
             if (wordformCommand == "dispose" && flags.ContainsKey("from-file"))
             {
                 if (!flags.TryGetValue("project", out var bulkProject) || positionals.Count != 1 ||

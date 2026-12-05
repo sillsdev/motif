@@ -26,6 +26,7 @@ public sealed class RefusalDefaultReasonTests
     {
         ["baseline.text-words-unreadable"] = ("Refused+StoreInconsistent", PerSite),
         ["comparison.assessment-not-found"] = ("InvalidArgument+NotFound", PerSite),
+        ["evidence.guide-unresolved"] = ("InvalidArgument+NotFound", PerSite),
         ["draft.invalid"] = ("InvalidArgument+Refused", PerSite),
         ["hand-analysis.invalid-link"] = ("InvalidArgument+Refused", PerSite),
         ["operation.invalid-dependency"] = ("InvalidArgument+Refused", PerSite),
@@ -134,6 +135,8 @@ public sealed class RefusalDefaultReasonTests
         ["guide.record-moved"] = "reason not determinable statically: GdrMarkdownRefusal carries Refused for each code",
         ["guide.move-cycle"] = "reason not determinable statically: GdrSectionRefusal defaults to InvalidArgument for each code",
         ["guide.move-position"] = "reason not determinable statically: GdrSectionRefusal defaults to InvalidArgument for each code",
+        ["evidence.guide-missing"] = "reason not determinable statically: a staging row carries its code and the call site picks the reason",
+        ["evidence.source-missing"] = "reason not determinable statically: a staging row carries its code and the call site picks the reason",
         ["command.autonomous-required"] = "reason not determinable statically: chosen by the caller of the availability facts, not where the code is spelled",
         ["command.developer-commands-required"] = "reason not determinable statically: chosen by the caller of the availability facts, not where the code is spelled",
         ["machine-store.inconsistent"] = "reason not determinable statically: a window problem report, which carries no FailureReason",

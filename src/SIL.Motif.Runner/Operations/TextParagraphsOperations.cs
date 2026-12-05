@@ -301,9 +301,17 @@ internal sealed class TextParagraphsHandler : IOperationHandler
 {
     internal static readonly TextParagraphsHandler Instance = new();
 
-    public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
+    public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets) =>
+        Apply(cache, operation, touchedTargets, evidenceWrite: false);
+
+    /// <summary>Applies the edit; only <c>guide/evidence/create</c> passes <paramref name="evidenceWrite"/>, to write an evidence block.</summary>
+    internal ExpectedEffect Apply(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets, bool evidenceWrite)
     {
         var payload = TextParagraphsPayload.Parse(OperationSlotRegistry.After(operation));
+        if (!evidenceWrite && payload.Changed.FirstOrDefault(change => change.Index == 0) is { } first &&
+            SIL.Motif.Contract.Gdr.GuideEvidenceBlock.Opens(string.Concat(first.Runs.Select(run => run.Text))))
+            throw new InvalidOperationException(
+                $"'{TextParagraphsOperationKinds.Set}': a paragraph that opens a motif-evidence block is written only by 'wordform expect'.");
         var (id, owner) = TargetResolution.Resolve<ICmObject>(cache, operation, TextParagraphsOperationKinds.Set);
         var text = TextParagraphFields.Read(owner, payload.Field);
         var before = State(text);
