@@ -163,6 +163,30 @@ public sealed class BaselineScratchFactoryTests : IDisposable
         Assert.False(Directory.Exists(StagingRoot));
     }
 
+    [WindowsOnlyFact]
+    public void OpenSingleUse_ABaselineFileBeyondMaxPathStillHardLinks()
+    {
+        var deepRoot = Path.Combine(_root, "deep", new string('d', 60), new string('e', 60), new string('f', 60), "baselines");
+        var deepDirectory = Path.Combine(deepRoot, new string('a', 64));
+        Directory.CreateDirectory(deepDirectory);
+        var deepFwData = Path.Combine(deepDirectory, Path.GetFileName(_publishedFwDataPath));
+        File.Copy(_publishedFwDataPath, deepFwData);
+        Assert.True(deepFwData.Length > 260);
+
+        using var scratch = new BaselineScratchFactory().OpenSingleUse(deepFwData);
+
+        Assert.NotNull(scratch.PeekCache());
+    }
+
+    [Fact]
+    public void WindowsExtendedPath_PrefixesDrivePathsAndKeepsUncAndExtendedPaths()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.Equal(@"\\?\C:\a\b.fwdata", BaselineScratchFactory.WindowsExtendedPath(@"C:\a\b.fwdata"));
+        Assert.Equal(@"\\?\C:\a\b.fwdata", BaselineScratchFactory.WindowsExtendedPath(@"\\?\C:\a\b.fwdata"));
+        Assert.Equal(@"\\?\UNC\host\share\b.fwdata", BaselineScratchFactory.WindowsExtendedPath(@"\\host\share\b.fwdata"));
+    }
+
     [Fact]
     public void OpenSingleUse_TwoDryRunsOpenAtOnceFromOneBaselineAndNeitherWritesIt()
     {
@@ -250,5 +274,14 @@ public sealed class BaselineScratchFactoryTests : IDisposable
         using var sha = SHA256.Create();
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(sha.ComputeHash(stream));
+    }
+}
+
+/// <summary>Runs only on Windows, where the path-length limit these tests cross exists.</summary>
+public sealed class WindowsOnlyFactAttribute : FactAttribute
+{
+    public WindowsOnlyFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows()) Skip = "Windows-only: MAX_PATH applies to CreateHardLinkW there.";
     }
 }

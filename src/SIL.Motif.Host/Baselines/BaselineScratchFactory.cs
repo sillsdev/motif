@@ -223,7 +223,8 @@ public sealed class BaselineScratchFactory
         try
         {
             if (OperatingSystem.IsWindows())
-                return CreateHardLinkW(link, existing, IntPtr.Zero) ? 0 : Marshal.GetLastPInvokeError();
+                return CreateHardLinkW(WindowsExtendedPath(link), WindowsExtendedPath(existing), IntPtr.Zero)
+                    ? 0 : Marshal.GetLastPInvokeError();
             return LinkUnix(existing, link) == 0 ? 0 : Marshal.GetLastPInvokeError();
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or
@@ -231,6 +232,19 @@ public sealed class BaselineScratchFactory
         {
             return -1;
         }
+    }
+
+    /// <summary>
+    /// The extended-length (<c>\\?\</c>) form of an absolute path. <c>CreateHardLinkW</c> takes its paths literally
+    /// and answers a path over 259 characters with error 3 (path not found), where .NET's own file calls lengthen
+    /// the path for the caller. A Baseline file sits a 64-digit hash folder deep, so a project in a deep folder passes it.
+    /// </summary>
+    internal static string WindowsExtendedPath(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+            return path;
+        return path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
     }
 
     [DllImport("libc", EntryPoint = "link", SetLastError = true, CharSet = CharSet.Ansi)]
