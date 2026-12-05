@@ -74,6 +74,17 @@ The text output is not the old text: it is `# words at <state>: <n> matched`, a 
 
 ## Not carried over
 
-`--query-json`, `--segments`, `--split-hyphens`, `--thorough`, `--segment-test`, `--count-by`, `--adjacent`, `--by-morph`, and the groupings `cause` and `suffix:<pattern>` have no `query words` form. Re-adding one takes a named caller; until the owner decides these, the old command stays.
+`--query-json`, `--segments`, `--split-hyphens`, `--thorough`, `--segment-test`, `--count-by`, `--adjacent`, `--by-morph`, and the groupings `cause` and `suffix:<pattern>` have no `query words` form. Re-adding one takes a named caller. `--count-by morph-seq` counts each reading's morph sequence (text/gloss per morph) with types, tokens and examples, so a word with two readings is counted under both; `--group signatures` groups words by the whole joined set of their readings' signatures and names ids, not morph texts, and `query readings --group signature` reads a Trial's changes, not the corpus parse, so none of them gives the same counts. `--group-by cause` classifies why a word has more than one reading (lexicalised-vs-derived, homophonous affix, same segmentation, boundary shift, and so on) from the readings and the project's morph kinds; `words` has `readings` and `signatures` columns but no cause column. These are dropped with no replacement.
 
-Calls that print more than 200 rows to standard output (`--limit 300000 > file`) cannot be rewritten mechanically: `words` pages at most 200 rows and the old text table is gone. Write the rows with `--out <file> --format jsonl --force` and read that file.
+A call that prints more than 200 rows to a file (`--limit 300000 > file`) is rewritten to `--out file --format jsonl --force`: `words` pages at most 200 rows and the text table is gone, so the reader of that file reads jsonl rows.
+
+## Calls the rewriter leaves, and the fix
+
+| Left because | Fix by hand |
+|---|---|
+| The script passes its own `"$@"` on | Rewrite the head and fixed flags as above, and give callers the new spellings. |
+| A variable or template holds flags | Change the variable's content to new spellings (`--baseline-grammar F` to `--vs file:F`), then the call. |
+| `--limit N` above 200 with rows to standard output, not redirected to a file in the same call | Add `--out <file> --format jsonl --force` and read the file. |
+| `--group-by cause`, `suffix:<pattern>`, `--count-by` and the other dropped flags | Dropped, no replacement. For morph-sequence doubling use `query readings --group signature` (per morph: `morph`); it reads a Trial's retired and added readings, not the corpus parse. |
+| Prose, comments and Guide templates | Change `query corpus forms` to `query words` and the flags by the table; a script that reads `--out` rows reads the renamed keys. |
+| A `where` that names `base.` columns | `base.` is not a column of either command; use `vs.`. |

@@ -172,4 +172,21 @@ public sealed class CorpusFormsSwitchTests
         }
         Assert.Equal(old.Value!.Rows.Select(row => row.Form), forms);
     }
+
+    [Fact]
+    public void GroupSignaturesIsNotCountByMorphSeqBecauseItCountsWholeReadingSetsAndNamesIdsNotMorphs()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = fixture.Forms(OldAt(fixture, "readings > 0") with { CorpusPath = fixture.Corpus(), CountBy = "morph-seq", ProjectPath = "p.fwdata" });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 0", group: "signatures"), null, default, Engine(fixture));
+        Assert.True(now.Succeeded, now.Refusal?.Message);
+        var sequences = SIL.Motif.Contract.Responses.ProjectionJson.ToNode(old.Value!)!["morphSeqs"]!["sequences"]!.AsArray();
+        var groups = now.Value!["groups"]!.AsArray();
+        // Old: a count per reading morph sequence (a two-reading word is in two); new: one group per reading set.
+        Assert.Equal(14, sequences.Count);
+        Assert.Equal(8, groups.Count);
+        Assert.All(sequences, item => Assert.Contains("/", item!["seq"]![0]!.GetValue<string>(), StringComparison.Ordinal));
+        Assert.DoesNotContain("root", groups.ToJsonString(), StringComparison.Ordinal);
+    }
 }

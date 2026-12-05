@@ -30,7 +30,7 @@ internal static class CorpusFormsRewrite
         ["split-hyphens"] = "--split-hyphens has no query words form",
         ["thorough"] = "--thorough has no query words form",
         ["segment-test"] = "--segment-test has no query words form",
-        ["count-by"] = "--count-by has no query words form (morph sequences need a Trial: query readings --group signature)",
+        ["count-by"] = "--count-by has no query words form (dropped; for morph-sequence doubling use query readings --group signature)",
         ["adjacent"] = "--adjacent has no query words form",
         ["by-morph"] = "--by-morph has no query words form (query readings --group morph)",
     };
@@ -304,7 +304,7 @@ internal static class CorpusFormsRewrite
                     {
                         var columns = Of(name).Split(',');
                         if (columns.Any(column => column == "cause" || column.StartsWith("suffix:", StringComparison.Ordinal)))
-                            throw new Unhandled("--group-by cause or suffix:<pattern> has no query words form");
+                            throw new Unhandled("--group-by cause or suffix:<pattern> is dropped with no replacement");
                         var (flag, value) = flags[name];
                         if (value is null) throw new Unhandled("--group-by=value form");
                         edits.Add(new Edit(flag.Start, flag.End, "--group"));
@@ -353,6 +353,7 @@ internal static class CorpusFormsRewrite
             }
         }
         var writes = Has("out") || Has("write-words");
+        var redirected = false;
         var expression = positional.FirstOrDefault(token => positional.IndexOf(token) > 0 && positional[positional.IndexOf(token) - 1].Raw == "where");
         if (expression is not null)
         {
@@ -363,7 +364,17 @@ internal static class CorpusFormsRewrite
         {
             if (writes) { Remove(limit.Flag); if (limit.Value is { } limitValue) Remove(limitValue); }
             else if (!int.TryParse(Of("limit"), out var rows)) throw new Unhandled("--limit is a variable");
-            else if (rows > 200) throw new Unhandled("--limit above 200 without --out: query words pages at most 200 rows; write the rows with --out");
+            else if (rows > 200)
+            {
+                var end = tokens.Count > 0 ? tokens[^1].End : position;
+                var redirect = Regex.Match(text[end..], @"\A[ \t]*>[ \t]*([^\s|&;<>()`]+)");
+                if (Has("group-by") || !redirect.Success)
+                    throw new Unhandled("--limit above 200 without --out: query words pages at most 200 rows; write the rows with --out");
+                Remove(limit.Flag);
+                if (limit.Value is { } bigValue) Remove(bigValue);
+                edits.Add(new Edit(end, end + redirect.Length, " --out " + redirect.Groups[1].Value + " --format jsonl" + (Has("force") ? "" : " --force")));
+                redirected = true;
+            }
         }
         else if (!writes && !passes && !Has("group-by") && !Has("limit")) extra.Append(" --limit 100");
         if (Has("format") && !writes) throw new Unhandled("--format without --out");
@@ -377,6 +388,7 @@ internal static class CorpusFormsRewrite
         if (extra.ToString().Contains("--select")) named.Add("select");
         if (extra.ToString().Contains("--limit")) named.Add("limit");
         if (writes) named.Remove("limit");
+        if (redirected) { named.Remove("limit"); named.Add("out"); named.Add("format"); }
         return new Rewritten(edits, named, passes);
     }
 

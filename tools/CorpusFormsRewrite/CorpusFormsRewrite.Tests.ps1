@@ -31,7 +31,7 @@ try {
     Assert-True ($after[0] -eq 'M query words --in corpus:a.tsv,b.tsv --at file:g.fwdata --vs file:b.fwdata --group change.kind --json') "old flags are renamed: $($after[0])"
     Assert-True ($after[1] -eq 'M query words --in corpus:a.tsv --where "change.kind = gained" --at P --vs baseline --out w.txt --force --format words --select form,tokens') "write-words becomes out: $($after[1])"
     Assert-True ($after[2] -eq 'M query words --in corpus:a.tsv --where "tokens > 0" --at P --vs baseline --out rows.jsonl --force --json --format jsonl') "out keeps jsonl and drops the limit: $($after[2])"
-    Assert-True ($after[3] -eq $lines[3]) 'rows beyond 200 on standard output are left for a person'
+    Assert-True ($after[3] -eq 'M query words --in corpus:a.tsv --at P --vs baseline --out rows.txt --format jsonl --force') "rows beyond 200 on standard output become out: $($after[3])"
     Assert-True ($after[4] -eq 'M query words --in corpus:a.tsv --where "tokens > 1" --sample 5:7 --vs approved:ok.jsonl --limit 100') "sample, seed and approved: $($after[4])"
     Assert-True ($after[5] -eq $lines[5]) 'group-by cause is left alone'
     Assert-True ($after[6] -eq $lines[6]) 'count-by is left alone'
