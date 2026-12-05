@@ -40,10 +40,17 @@ internal static class StoreSchemaFixtures
             Execute(db, "CREATE TABLE Jobs (Id INTEGER NOT NULL); INSERT INTO Jobs VALUES (1);");
             return;
         }
-        Execute(db, """
-            INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, InputJson, CreatedUtc, UpdatedUtc)
-                VALUES ('j1', 'k', 'trial', 'done', 'l1', '{}', '2020', '2020');
-            """);
+        if (schema >= 89)
+            Execute(db, """
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc)
+                    VALUES ('j1', 'k', 'trial', 'done', 'l1', '2020', '2020');
+                INSERT INTO JobPayloads (JobId, InputJson) VALUES ('j1', '{}');
+                """);
+        else
+            Execute(db, """
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, InputJson, CreatedUtc, UpdatedUtc)
+                    VALUES ('j1', 'k', 'trial', 'done', 'l1', '{}', '2020', '2020');
+                """);
         Execute(db, "INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion, CapturedUtc, " +
             "BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc) VALUES ('k', 'id', 'd', '" + SIL.Motif.Model.Snapshot.SnapshotFields.ProjectionVersion + "', '2020', 'b', " +
             "'/r', '/r/p.fwdata', '2020', '2020');");

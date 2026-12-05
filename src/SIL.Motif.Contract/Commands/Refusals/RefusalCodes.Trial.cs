@@ -45,8 +45,6 @@ public static partial class RefusalCodes
     public const string TrialUpdateInProgress = "trial.update-in-progress";
     /// <summary><c>--scope</c> named something other than <c>all</c> or <c>affected</c>.</summary>
     public const string TrialScopeInvalid = "trial.scope-invalid";
-    /// <summary>The Trial cannot list the words of the Texts and the corpus, because the project has no usable Baseline to read them from.</summary>
-    public const string TrialAffectedUnavailable = "trial.affected-unavailable";
     /// <summary>The Proposal has not been tried yet.</summary>
     public const string TrialNone = "trial.none";
     /// <summary>The Trial's scratch project was removed, so the trace cannot be reopened.</summary>

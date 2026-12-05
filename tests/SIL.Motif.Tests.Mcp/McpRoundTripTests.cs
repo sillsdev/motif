@@ -1275,7 +1275,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var sense = lexicon.GetProperty("result").GetProperty("rows")[0].GetProperty("senses")[0];
         await session.CallAsync("motif_set_gloss", ("draft", "try-draft"), ("sense", sense.GetProperty("id").GetString()!),
             ("ws", lexicon.GetProperty("result").GetProperty("glossWs").GetString()!), ("text", "traced gloss"));
-        var trial = await session.CallAsync("motif_trial", ("proposal", proposalId), ("words", new[] { word }),
+        var trial = await session.CallAsync("motif_trial", ("proposal", proposalId),
             ("wait_seconds", 120));
         Assert.True(trial.GetProperty("ok").GetBoolean(), trial.ToString());
 
@@ -1377,7 +1377,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.True(dryRun.GetProperty("result").GetProperty("evidenceCurrent").GetBoolean());
 
         var trial = await session.CallAsync("motif_trial", ("proposal", proposalId),
-            ("words", new[] { SeededProject.AnalysedWordForm }), ("wait_seconds", 120));
+            ("wait_seconds", 120));
         Assert.True(trial.GetProperty("ok").GetBoolean(), trial.ToString());
         var evidence = trial.GetProperty("result");
         Assert.NotEqual("historical", evidence.GetProperty("freshness").GetProperty("relation").GetString());
@@ -1389,7 +1389,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.True(dryRunAgain.GetProperty("result").GetProperty("commentsChanged").GetBoolean(), dryRunAgain.ToString());
         Assert.Contains("left a Comment", dryRunAgain.GetProperty("next").GetString(), StringComparison.Ordinal);
         var trialAgain = await session.CallAsync("motif_trial", ("proposal", proposalId),
-            ("words", new[] { SeededProject.AnalysedWordForm }), ("wait_seconds", 120));
+            ("wait_seconds", 120));
         Assert.Equal("report", trialAgain.GetProperty("result").GetProperty("state").GetString());
 
         var operationId = glossed.GetProperty("result").GetProperty("operationId").GetString()!;
@@ -1407,7 +1407,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             oldTrial.GetProperty("result").GetProperty("pins").GetProperty("intentDigest").GetString());
         dryRun = await session.CallAsync("motif_dry_run", ("proposal", proposalId), ("wait_seconds", 120));
         trial = await session.CallAsync("motif_trial", ("proposal", proposalId),
-            ("words", new[] { SeededProject.AnalysedWordForm }), ("wait_seconds", 120));
+            ("wait_seconds", 120));
         var revisedEvidence = trial.GetProperty("result");
         Assert.NotEqual(evidence.GetProperty("pins").GetProperty("intentDigest").GetString(), revisedEvidence.GetProperty("pins").GetProperty("intentDigest").GetString());
         Assert.NotEqual("historical", revisedEvidence.GetProperty("freshness").GetProperty("relation").GetString());
