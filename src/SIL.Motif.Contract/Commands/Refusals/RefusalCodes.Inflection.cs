@@ -4,6 +4,8 @@ public static partial class RefusalCodes
 {
     /// <summary>An inflection-authoring intent names a category the project does not contain.</summary>
     public const string InflectionUnknownCategory = "inflection.unknown-category";
+    /// <summary>A new affix slot is named like a slot already in scope of its category, which the parser would drop from every template.</summary>
+    public const string InflectionSlotNameInScope = "inflection.slot-name-in-scope";
     /// <summary>An inflection-authoring intent names a stem name the project does not contain.</summary>
     public const string InflectionUnknownStemName = "inflection.unknown-stem-name";
     /// <summary>An inflection-authoring intent names a closed feature the project does not contain.</summary>

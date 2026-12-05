@@ -398,6 +398,10 @@
     "why": "One affix lists the same feature more than once in its inflFeats. Give each feature one value.",
     "source": "Hand-written for the inflection authoring references."
   },
+  "inflection.slot-name-in-scope": {
+    "why": "A slot with this name already belongs to the category or one of its ancestors. The parser looks a template's slots up by name and keeps the first, so a second slot with the same name is dropped. Give the new slot a different name.",
+    "source": "Hand-written from the parser's slot lookup by name."
+  },
   "inflection.stem-name-conflict": {
     "why": "The stem allomorph already carries a different stem name. Clear or change it with compose-edit-stem-allomorph-stem-name first.",
     "source": "Hand-written for the inflection authoring references."

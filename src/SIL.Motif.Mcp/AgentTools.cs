@@ -437,14 +437,15 @@ internal static class AgentTools
                 ("name", Schema.String("Slot name in the project's writing system."), true),
                 ("ws", Schema.String("Writing system tag for the slot name."), true),
                 ("optional", Schema.Boolean("Whether forms may omit this slot."), true),
-                ("assignments", Schema.StringArray("Optional canonical ids of existing inflectional affix MSAs to assign."), false)),
+                ("assignments", Schema.StringArray("Optional canonical ids of existing inflectional affix MSAs to assign."), false),
+                ("copyAssignmentsFrom", Schema.String("Optional id of an existing slot whose affix MSAs the new slot also takes (an obligatory twin of an optional slot)."), false)),
             false,
             false,
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAffixSlot(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                a.IntentJson("category", "name", "ws", "optional", "assignments"))),
+                a.IntentJson("category", "name", "ws", "optional", "assignments", "copyAssignmentsFrom"))),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAffixSlotRequest)] },
 
         new("motif_add_inflection_feature",

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Runner.Operations;
@@ -30,6 +31,15 @@ public static class AuthorAffixSlotComposer
         var assignments = intent.Assignments ?? [];
         if (assignments.Distinct().Count() != assignments.Count)
             throw new InvalidOperationException($"'{ConstructName}': assignments must not contain duplicate MSA ids.");
+        RefuseNameInScope(category, intent.Name);
+        if (intent.CopyAssignmentsFrom is { } source)
+        {
+            var original = ReferenceFieldLowering.Resolve<IMoInflAffixSlot>(cache, source, ConstructName);
+            assignments = assignments.Concat(cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances()
+                    .OfType<IMoInflAffMsa>().Where(msa => msa.SlotsRC.Contains(original))
+                    .Select(msa => CanonicalId.FromGuid(msa.Guid)))
+                .Distinct().ToArray();
+        }
 
         var mint = mintId ?? (() => CanonicalId.Mint());
         var slotId = mint();
@@ -56,5 +66,22 @@ public static class AuthorAffixSlotComposer
                 cache, msa, slotId, category, createOperationId, mint));
 
         return operations;
+    }
+
+    private static void RefuseNameInScope(IPartOfSpeech category, string name)
+    {
+        var wanted = name.Normalize(NormalizationForm.FormD);
+        for (var scope = category; scope != null; scope = scope.Owner as IPartOfSpeech)
+            foreach (var slot in scope.AffixSlotsOC)
+            {
+                var existing = slot.Name.BestAnalysisVernacularAlternative.Text;
+                if (existing == null || !string.Equals(existing.Normalize(NormalizationForm.FormD), wanted, StringComparison.Ordinal))
+                    continue;
+                var id = CanonicalId.FromGuid(slot.Guid).Value;
+                throw new InflectionReferenceRefusal(RefusalCodes.InflectionSlotNameInScope, ConstructName, "slot", id,
+                    $"a slot named '{name}' ({id}) is already in scope of this category. The parser resolves a template's " +
+                    "slots by name, keeps the first and drops the rest, so a second slot with this name would do nothing. " +
+                    "Give the twin a different name.");
+            }
     }
 }
