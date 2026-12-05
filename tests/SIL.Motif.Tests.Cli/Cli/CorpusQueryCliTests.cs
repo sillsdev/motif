@@ -37,6 +37,14 @@ public sealed class CorpusQueryCliTests(PristineProjectFixture pristine) : IDisp
     private string ManyWords(int count) => Write("many.tsv", Tsv([.. Enumerable.Range(1, count).Select(i => ("w" + i.ToString("D3"), 1000 - i))]));
 
     [Fact]
+    public void CorpusFormsRefusesAnUnknownWhereColumnListingTheValidOnes()
+    {
+        var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--where", "nonsense = lost", "--json");
+        Assert.NotEqual(0, code);
+        Assert.Contains("form, tokens, parse.state", output + error);
+    }
+
+    [Fact]
     public void CorpusFormsOverTheDefaultLimitSaysItTruncatedAndTheCursorReadsTheRest()
     {
         var corpus = ManyWords(155);
