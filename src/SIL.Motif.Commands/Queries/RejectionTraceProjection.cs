@@ -132,10 +132,30 @@ public static class RejectionTraceProjection
         var unmet = reason == "environment_unmet" ? UnmetOf(operands, mappings, out omitted) : new List<RejectionTraceUnmetEnvironment>();
         var sentence = unmet.Count > 0
             ? UnmetSentence(subject, unmet, omitted)
-            : RejectionTraceSentences.For(reason, kind);
+            : reason == RejectionTraceSentences.CompoundNonheadNotRoot
+                ? CompoundNonheadSentence(subject, related, operands)
+                : RejectionTraceSentences.For(reason, kind);
         return new RejectionTraceEvent(e.GetProperty("eventId").GetInt32(), Str(e, "direction")!, Str(e, "stage")!, reason,
             subject, related, Operands(operands), sentence)
         { Unmet = unmet.Count > 0 ? unmet : null, UnmetOmitted = omitted };
+    }
+
+    /// <summary>Names the compounding rule, its subrule and the dropped first-member shapes.</summary>
+    private static string CompoundNonheadSentence(
+        RejectionTraceObject rule, IReadOnlyList<RejectionTraceRelated> related, JsonElement operands)
+    {
+        var subrule = related.FirstOrDefault(r => r.Role == "constraint_owner");
+        var shapes = Strings(operands, "examples");
+        if (shapes.Count == 0 && Str(Obj(operands, "built"), "value") is { } built) shapes.Add(built);
+        var occurrences = Num(operands, "occurrences");
+        var text = $"Compounding rule {Label(rule)}" +
+            (subrule is null ? string.Empty : $" (subrule {Label(subrule.Object)})") +
+            " dropped " + (occurrences is { } n
+                ? n.ToString(CultureInfo.InvariantCulture) + (n == 1 ? " split" : " splits")
+                : "splits") +
+            " of this word whose first member is not a root allomorph" +
+            (shapes.Count > 0 ? ", for example " + string.Join(", ", shapes.Select(x => $"'{x}'")) : string.Empty) + ".";
+        return text + " This is an observation, not a stop.";
     }
 
     private static List<RejectionTraceUnmetEnvironment> UnmetOf(
@@ -196,6 +216,10 @@ public static class RejectionTraceProjection
             result[property.Name] = value.Length > RejectionTraceLimits.OperandValueCap
                 ? value[..RejectionTraceLimits.OperandValueCap] : value;
         }
+        if (operands.TryGetProperty("examples", out var examples) && examples.ValueKind == JsonValueKind.Array &&
+            result.Count < RejectionTraceLimits.OperandEntryCap)
+            result["examples"] = string.Join(", ", examples.EnumerateArray()
+                .Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!));
         // A built surface is an object of value and kind, so it is not a scalar the loop above kept.
         if (operands.TryGetProperty("built", out var built) && built.ValueKind == JsonValueKind.Object &&
             Str(built, "value") is { } builtValue && result.Count < RejectionTraceLimits.OperandEntryCap)
