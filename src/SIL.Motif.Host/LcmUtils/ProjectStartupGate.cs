@@ -6,6 +6,16 @@ namespace SIL.Motif.Host.LcmUtils;
 /// <remarks>Hold on one thread and release before loading a private copy or indexing its contents.</remarks>
 internal sealed class ProjectStartupGate : IDisposable
 {
+    internal const string DiagnosticLog = "/tmp/motif-gate-diag.log";
+
+    internal static void Diagnose(string message)
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var line = $"{DateTime.UtcNow:O} pid={Environment.ProcessId} thread={Environment.CurrentManagedThreadId} {message}" + Environment.NewLine;
+        try { File.AppendAllText(DiagnosticLog, line); }
+        catch (IOException) { }
+    }
+
     internal static readonly AsyncLocal<Action?> WaitingForWorkerRead = new();
     private static readonly TimeSpan WaitBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan CancellationInterval = TimeSpan.FromMilliseconds(50);
@@ -28,12 +38,14 @@ internal sealed class ProjectStartupGate : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         if (ProjectFileIdentity.Read(projectPath) is not { } identity) return null;
         var name = identity.MutexName;
+        Diagnose($"enter {name} index={sourceIndex} {identity} {projectPath}");
         var mutex = new Mutex(false, name, Scope);
         var acquired = false;
         try
         {
             acquired = waitForAvailability ? WaitForGate(mutex, cancellationToken) : TryAcquire(mutex, TimeSpan.Zero);
             cancellationToken.ThrowIfCancellationRequested();
+            Diagnose($"acquired={acquired} {name} index={sourceIndex} {projectPath}");
             if (!acquired) throw new ProjectStartupBusyException(projectPath, ReadHolderKind(name));
             if (ProjectFileIdentity.Read(projectPath) != identity)
                 throw new ProjectStartupBusyException(projectPath, null, fileChanged: true);
@@ -93,6 +105,7 @@ internal sealed class ProjectStartupGate : IDisposable
 
     public void Dispose()
     {
+        Diagnose("release");
         try { _holderMarker.Dispose(); }
         finally
         {

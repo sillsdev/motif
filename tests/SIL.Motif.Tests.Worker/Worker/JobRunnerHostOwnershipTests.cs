@@ -117,7 +117,8 @@ public sealed class JobRunnerHostOwnershipTests
 
         var baseRoot = Path.Combine(Path.GetTempPath(), "motif-owner-cross-temp-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(baseRoot);
-        var alternateTemp = Path.Combine(baseRoot, "alternate-temp");
+        // Short: macOS caps the child's mutex name, which spells out a path under here, at 255.
+        var alternateTemp = Path.Combine(Path.GetTempPath(), "alt-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(alternateTemp);
         var workerRoot = Path.Combine(baseRoot, "worker-root");
         var ownerNamespace = "cross-temp-test-" + Guid.NewGuid().ToString("N");
@@ -152,6 +153,7 @@ public sealed class JobRunnerHostOwnershipTests
                 await child.WaitForExitAsync();
             }
             Directory.Delete(baseRoot, recursive: true);
+            Directory.Delete(alternateTemp, recursive: true);
         }
     }
 

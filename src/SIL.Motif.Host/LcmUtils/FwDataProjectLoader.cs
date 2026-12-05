@@ -407,6 +407,13 @@ public class FwDataProjectLoader
                     ProjectFileHeldException.MentionsSharingViolation(failure) ||
                     ProjectFileHeldException.IsHeld(fwDataFilePath);
                 if (!held) throw;
+                if (attempt == 1 && OperatingSystem.IsMacOS())
+                {
+                    using var lsof = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/sbin/lsof")
+                        { ArgumentList = { fwDataFilePath }, RedirectStandardOutput = true })!;
+                    var holders = lsof.StandardOutput.ReadToEnd();
+                    ProjectStartupGate.Diagnose($"held {fwDataFilePath} | {failure} | lsof: {holders}");
+                }
                 if (attempt >= HeldOpenAttempts) throw new ProjectFileHeldException(fwDataFilePath);
                 sleepMilliseconds(HeldOpenDelayMilliseconds);
             }
