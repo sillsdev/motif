@@ -13,7 +13,7 @@
    search is not a rejection. `--out <file.jsonl>` writes every list and word to a file; `--limit` sizes the summary lists.
 5. Page failures and retained cases, unchanged ones included: `motif query readings --project <p>.fwdata --in trial:<jobId> --at trial:<jobId> --vs baseline` for Reading changes (`--out <dir> --format manifests` writes the four manifest files);
    `motif difference produce --project <p>.fwdata --proposal <id> --text <guid>` against FieldWorks decisions.
-   MCP `motif_proposal_trial` (default). Trace a case with `motif trace --proposal <id>` only when it would help, and
+   MCP `motif_proposal_trial` (default). Trace a lost word with `motif explain --project <p>.fwdata --word <word> --at <proposalId> --vs baseline` only when it would help, and
    keep that diagnostic apart from batch evidence.
 6. Measure a word list against the Baseline: `motif assess <p>.fwdata --words work.tsv`. MCP `motif_assess` (default).
 7. Parse gates and corpus counts (MCP `motif_query_corpus_forms`): `motif query --corpus <words.tsv> forms --group-by parse.state --sum tokens
