@@ -297,7 +297,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
                 Assert.True(thrown.Message.Contains("Guide source", StringComparison.Ordinal), $"{route.Kind} on {target.ClassName}: {thrown.Message}");
             }
 
-        // Nor can the source kind's own create be aimed at anything but the project, or make a second list: it is the one route in.
+        // The create is the one route in, so nothing above changed the source, its kind or the list.
         Assert.Equal(before, source.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text));
         Assert.Single(list.PossibilitiesOS);
         Assert.Single(kind.SubPossibilitiesOS);
