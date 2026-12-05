@@ -59,18 +59,14 @@ public static partial class ProposalCommands
                     {
                         var languageProject = CanonicalId.FromGuid(cache.LangProject.Guid);
                         var payload = new { parent = CanonicalId.FromGuid(create.Section).Value,
-                            name = $"Evidence: {create.Block.Role}, {create.Block.Rows.Count} word(s)",
-                            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs) };
+                            name = $"{GuideEvidenceBlock.NamePrefix}{create.Block.Role}, {create.Block.Rows.Count} word(s)",
+                            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs),
+                            paragraphs = EvidenceParagraphs(cache, projectName, create.Block).ToJson() };
                         return (JsonSerializer.SerializeToElement(new { target = create.Item.Value, section = payload.parent }), new[]
                         {
                             new OperationEnvelope(CanonicalId.Mint(), GuideEvidenceOperationKinds.Create, entityId: create.Item, target: languageProject,
                                 after: JsonSerializer.SerializeToElement(payload)),
                         });
-                    }));
-                    steps.Add(new ComposeStep(null, SetTextParagraphsComposer.Name, (cache, _) =>
-                    {
-                        var intent = new SetTextParagraphsIntent(create.Item, EvidenceParagraphs(cache, projectName, create.Block));
-                        return (SetTextParagraphsComposer.Authored(intent), SetTextParagraphsComposer.Build(cache, intent));
                     }));
                 }
                 steps.Add(new ComposeStep(null, "Validate", (_, _) =>

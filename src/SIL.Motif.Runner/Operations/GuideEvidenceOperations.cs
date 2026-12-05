@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
+using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -17,8 +18,9 @@ namespace SIL.Motif.Runner.Operations;
 public static class GuideEvidenceOperationKinds
 {
     /// <summary>
-    /// Adds an empty evidence sub-item: {parent, name, ws}. The entity is the new item; <c>parent</c> is the canonical id of the
-    /// Guide section that owns it. A later <c>text/setParagraphs</c> writes its block.
+    /// Adds an evidence sub-item with its block: {parent, name, ws, paragraphs}. The entity is the new item; <c>parent</c> is the
+    /// canonical id of the Guide section that owns it; <c>paragraphs</c> is a <c>text/setParagraphs</c> payload for its Discussion.
+    /// No generic write route may change an evidence item once it exists.
     /// </summary>
     public const string Create = "guide/evidence/create";
 
@@ -53,9 +55,11 @@ internal sealed class GuideEvidenceCreateHandler : IOperationHandler
         var entityId = operation.EntityId ?? throw new InvalidOperationException($"'{Kind}' requires entityId.");
         var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
         ClosedPayloadParsing.RequireObject(after, Kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["parent", "name", "ws"], Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["parent", "name", "ws", "paragraphs"], Kind);
         var parentId = ClosedPayloadParsing.GetRequiredString(after, "parent", Kind);
         var name = ClosedPayloadParsing.GetRequiredString(after, "name", Kind);
+        if (!after.TryGetProperty("paragraphs", out var paragraphs))
+            throw new InvalidOperationException($"'{Kind}' requires 'paragraphs'.");
         var ws = cache.WritingSystemFactory.GetWsFromStr(ClosedPayloadParsing.GetRequiredString(after, "ws", Kind));
         if (ws == 0) throw new InvalidOperationException($"'{Kind}': the writing system is not known to this project.");
         var (id, _) = TargetResolution.Resolve<ILangProject>(cache, operation, Kind);
@@ -68,7 +72,15 @@ internal sealed class GuideEvidenceCreateHandler : IOperationHandler
         ICmPossibility item = section is ICmCustomItem custom
             ? cache.ServiceLocator.GetInstance<ICmCustomItemFactory>().Create(entityId.ToGuid(), custom)
             : cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(entityId.ToGuid(), section);
+        if (!name.StartsWith(GuideEvidenceBlock.NamePrefix, StringComparison.Ordinal))
+            throw new InvalidOperationException($"'{Kind}': the name of an evidence item starts '{GuideEvidenceBlock.NamePrefix}'.");
         item.Name.set_String(ws, TsStringUtils.MakeString(name, ws));
+        var write = new OperationEnvelope(operation.OperationId, TextParagraphsOperationKinds.Set, target: entityId, after: paragraphs);
+        if (TextParagraphsPayload.Parse(paragraphs).Field != "CmPossibility.Discussion")
+            throw new InvalidOperationException($"'{Kind}': the block is written to the item's Discussion.");
+        TextParagraphsHandler.Instance.Apply(cache, write, new List<CanonicalId>(), evidenceWrite: true);
+        if (!GdrSectionSupport.IsEvidenceItem(item))
+            throw new InvalidOperationException($"'{Kind}': the paragraphs do not open a motif-evidence block.");
         touchedTargets.Add(id);
         return new ExpectedEffect(id, SnapshotFields.GuideSections, before, Read(cache, entityId));
     }
