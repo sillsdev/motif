@@ -11,6 +11,20 @@ dotnet run tools/CorpusFormsRewrite/rewrite-corpus-forms-calls.cs -- <script-fol
 
 The table was checked by running both commands on one recorded corpus, two grammars, an approved file and a Draft (`CorpusFormsSwitchTests` and `WordsParityTests`), and on the command line over a word list (`--out` files byte for byte).
 
+## Spellings of the call
+
+The old parser takes flags anywhere and reads the words that are not flags as the call, so all of these are the same command and the rewriter handles each:
+
+| Old spelling | New |
+|---|---|
+| `query corpus forms [flags]` | `query words [flags]` |
+| `query --corpus C forms [flags]` (subject after flags) | `query words --in corpus:C [flags]` |
+| `query forms --corpus C [flags]` (flags after the subject) | same |
+| `query --corpus C forms where W [flags]` or `query corpus forms where W` | `--where W` |
+| `query corpus --corpus C forms` | same |
+
+`query forms` without `--corpus` is the Trial query, not this command, and is never rewritten. A repeated `--corpus` (the old parser joins the values with a newline) and `--corpus=C` are left for a person: write `--in corpus:a,b`. Python argument lists (`['query', '--corpus', ...]`) are reported, not rewritten.
+
 ## Flags
 
 All 29 flags of `query corpus forms`, by name.

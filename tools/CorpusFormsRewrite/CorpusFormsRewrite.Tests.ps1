@@ -17,7 +17,18 @@ try {
         'M query corpus forms --corpus a.tsv forms --group-by cause --at P',
         'M query corpus forms --corpus a.tsv forms --count-by morph-seq --at P',
         'H(){ M query corpus forms --corpus a.tsv "$@" --project P; }',
-        'H forms --where "tokens > 2" --at baseline'
+        'H forms --where "tokens > 2" --at baseline',
+        'M query --corpus a.tsv forms where "change = gained" --grammar g.fwdata --limit 5',
+        'M query --corpus a.tsv --project P --at baseline forms --group-by readings --sum tokens --json',
+        'M query forms --corpus a.tsv --where "tokens > 0" --out r.jsonl --force',
+        'M query --json --corpus a.tsv --at P --vs baseline forms where "signature ~ x" --limit 300000 > rows.txt',
+        'M query corpus --corpus a.tsv forms --at P',
+        'M query --corpus a.tsv forms --at P --by-morph',
+        'M query forms --at P --where "tokens > 0"',
+        'M query --corpus a.tsv --corpus b.tsv forms --at P',
+        'M query pairs --corpus a.tsv --where "x" forms',
+        'M query --corpus a.tsv forms --group-by readings --write-words w.txt --at P',
+        '# M query --corpus a.tsv forms --write-words \\<file> --at P'
     )
     Set-Content -LiteralPath $script -Value $lines
     $before = Get-Content -LiteralPath $script -Raw
@@ -26,7 +37,7 @@ try {
     Assert-True ((Get-Content -LiteralPath $script -Raw) -eq $before) 'a dry run edits nothing'
     Assert-True ($diff.Contains('--- a/calls.sh')) 'the dry run prints a unified diff'
 
-    & dotnet run $tool -- $root --apply 2>$null | Out-Null
+    $unhandled = (& dotnet run $tool -- $root --apply 2>&1 | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }) -join "`n"
     $after = Get-Content -LiteralPath $script
     Assert-True ($after[0] -eq 'M query words --in corpus:a.tsv,b.tsv --at file:g.fwdata --vs file:b.fwdata --group change.kind --json') "old flags are renamed: $($after[0])"
     Assert-True ($after[1] -eq 'M query words --in corpus:a.tsv --where "change.kind = gained" --at P --vs baseline --out w.txt --force --format words --select form,tokens') "write-words becomes out: $($after[1])"
@@ -37,6 +48,18 @@ try {
     Assert-True ($after[6] -eq $lines[6]) 'count-by is left alone'
     Assert-True ($after[7] -eq 'H(){ M query words --in corpus:a.tsv "$@" --project P; }') "a wrapper function is rewritten: $($after[7])"
     Assert-True ($after[8] -eq 'H --where "tokens > 2" --at baseline --limit 100') "and its caller: $($after[8])"
+    Assert-True ($after[9] -eq 'M query words --in corpus:a.tsv --where "change.kind = gained" --at file:g.fwdata --limit 5') "subject after the corpus flag, where W positional: $($after[9])"
+    Assert-True ($after[10] -eq 'M query words --in corpus:a.tsv --project P --at baseline --group readings --json') "flags before the subject: $($after[10])"
+    Assert-True ($after[11] -eq 'M query words --in corpus:a.tsv --where "tokens > 0" --out r.jsonl --force --format jsonl') "subject before the corpus flag: $($after[11])"
+    Assert-True ($after[12] -eq 'M query words --json --in corpus:a.tsv --at P --vs baseline --where "signatures ~ x" --out rows.txt --format jsonl --force') "a leading switch and a big limit to a file: $($after[12])"
+    Assert-True ($after[13] -eq 'M query words --in corpus:a.tsv --at P --limit 100') "corpus word before a flag: $($after[13])"
+    Assert-True ($after[14] -eq $lines[14]) 'by-morph in the older spelling is left alone'
+    Assert-True ($after[15] -eq $lines[15]) 'query forms without --corpus is the Trial query, never touched'
+    Assert-True ($after[16] -eq $lines[16]) 'a repeated --corpus is left alone'
+    Assert-True ($after[17] -eq $lines[17]) 'query pairs is not a forms call'
+    Assert-True ($after[18] -eq $lines[18]) 'group-by with write-words is left alone'
+    Assert-True ($after[19] -eq $lines[19]) 'a flag value running into a placeholder is left alone'
+    Assert-True ($unhandled -match 'calls found 17, rewritten 11') "counts: $unhandled"
     Write-Host 'CorpusFormsRewrite tests passed'
 }
 finally {
