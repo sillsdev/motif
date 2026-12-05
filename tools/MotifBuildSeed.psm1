@@ -9,7 +9,8 @@ Set-StrictMode -Version Latest
   successful Debug build of a clean worktree whose HEAD is on origin/main (Save-MotifBuildSeed, called by build.ps1).
   A new worktree gets a copy (Restore-MotifBuildSeed, called by .stile/on-worktree-new). The seed is usable only when
   the key matches: the .NET SDK version plus the content of every props, targets, nuget.config and global.json file
-  that steers a build. Anything else, and any failure, leaves a cold worktree.
+  that steers a build. A miss (no seed, a stale key, a refused ancestor) leaves a cold worktree and is a normal outcome. A seed that is
+  attempted and fails throws with the cause and the fix; MOTIF_BUILD_SEED=0 is the explicit opt-out.
 
   Four things are done to the copy so MSBuild treats it as built here and up to date:
     1. the old worktree root is rewritten to the new one in every text file that holds it (project.assets.json, the
@@ -111,6 +112,13 @@ function Get-MotifSeedFiles {
 }
 
 # cp's reflink flag: Linux --reflink=always, macOS -c (clonefile). Windows never gets here (Test-MotifBuildSeedDisabled).
+# The message of a seed that was attempted and failed: what happened, then the fix. Reflink failures already carry their hint.
+function Get-MotifSeedFailureMessage {
+    param([Parameter(Mandatory)][string] $Verb, [Parameter(Mandatory)][string] $Cause)
+    $hint = if ($Cause -match 'MOTIF_BUILD_SEED=0') { '' } else { '; set MOTIF_BUILD_SEED=0 to skip seeding' }
+    return "build seed: $Verb FAILED ($Cause$hint)"
+}
+
 function Get-MotifReflinkFlag { if ($IsMacOS) { return '-c' } else { return '--reflink=always' } }
 
 function Get-MotifReflinkHint {
@@ -186,7 +194,8 @@ function Remove-MotifSeedsOverCap {
 
 <#
   .SYNOPSIS
-  Saves the Debug build in RepoRoot as the seed for HEAD. Returns one line saying what happened; never throws.
+  Saves the Debug build in RepoRoot as the seed for HEAD. Returns one line for a normal outcome (saved, or a skip with its reason).
+  Throws when a save was attempted and failed (no reflinks, a copy error, too little disk), after removing the partial copy.
 
   .PARAMETER AnyCommit
   Skip the check that HEAD is on origin/main. For tools/Test-BuildSeed.ps1 only.
@@ -215,7 +224,7 @@ function Save-MotifBuildSeed {
         New-Item -ItemType Directory -Force -Path $seedRoot | Out-Null
         $freeGb = Get-MotifFreeGigabytes -Path $seedRoot
         $minimumGb = Get-MotifBuildSeedMinimumFreeGigabytes
-        if ($freeGb -lt $minimumGb) { return "build seed: not saved ($freeGb GB free, $minimumGb GB needed)" }
+        if ($freeGb -lt $minimumGb) { throw "$freeGb GB free, $minimumGb GB needed" }
         $lock = Open-MotifSeedLock -Path (Join-Path $seedRoot '.save-lock') -Exclusive $true
         if ($null -eq $lock) { return 'build seed: not saved (another save is running)' }
         if (Test-Path -LiteralPath (Join-Path $final 'MANIFEST.json')) { return "build seed: $($sha.Substring(0, 9)) already saved" }
@@ -258,7 +267,7 @@ function Save-MotifBuildSeed {
         $megabytes = [Math]::Round((@(Get-MotifSeedFiles -Root @((Join-Path $final 'tree'))) | Measure-Object -Property Length -Sum).Sum / 1MB)
         return "build seed: saved $($sha.Substring(0, 9)) ($megabytes MB)"
     }
-    catch { return "build seed: not saved ($($_.Exception.Message))" }
+    catch { throw (Get-MotifSeedFailureMessage -Verb 'save' -Cause $_.Exception.Message) }
     finally {
         if ($temporary -and (Test-Path -LiteralPath $temporary)) { Remove-Item -LiteralPath $temporary -Recurse -Force -ErrorAction SilentlyContinue }
         if ($null -ne $lock) { $lock.Dispose() }
@@ -442,7 +451,8 @@ function Find-MotifProjectsHoldingRoot {
 
 <#
   .SYNOPSIS
-  Seeds a fresh worktree from the exact commit's seed, else the nearest ancestor's. Returns one line; never throws.
+  Seeds a fresh worktree from the exact commit's seed, else the nearest ancestor's. Returns one line for a normal outcome (restored, or a miss with its reason).
+  Throws when a restore was attempted and failed, after removing what it copied; the worktree is then cold.
 
   .PARAMETER MSBuildArgument
   Extra arguments for the restore and the compiler-skipping build, which must equal the ones the worktree's later builds use.
@@ -472,7 +482,7 @@ function Restore-MotifBuildSeed {
         $changed = @()
         if (-not $seed.Exact) {
             $changed = @(& git -C $RepoRoot diff --name-only --no-renames $seed.Sha HEAD)
-            if ($LASTEXITCODE -ne 0) { return 'build seed: cold (git diff failed)' }
+            if ($LASTEXITCODE -ne 0) { throw "git diff $($seed.Sha) HEAD failed" }
             $structural = @($changed | Where-Object { $_ -match $script:StructuralDiffPattern })
             if ($structural.Count -gt 0) { return "build seed: cold ($($structural[0]) changed since the nearest seed $($seed.Sha.Substring(0, 9)))" }
         }
@@ -542,7 +552,7 @@ function Restore-MotifBuildSeed {
     }
     catch {
         if ($copied) { Remove-MotifRestoredFolders -RepoRoot $RepoRoot -ObjDirectory $objDirectories }
-        return "build seed: cold ($($_.Exception.Message))"
+        throw (Get-MotifSeedFailureMessage -Verb 'restore' -Cause $_.Exception.Message)
     }
 }
 
