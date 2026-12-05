@@ -278,6 +278,8 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
     [InlineData(WfiAnalysisOperationKinds.RemoveRefEvaluations, true)]
     [InlineData(ScriptureApprovalOperationKinds.Approve, true)]
     [InlineData(ScriptureApprovalOperationKinds.Clear, true)]
+    [InlineData(WfiWordformSpellingStatusOperationKinds.SetSpellingStatus, true)]
+    [InlineData(WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus, true)]
     [InlineData("lexicon/entry/setGloss", false)]
     public void OnlyTheApprovalKindsAreRefusedToAnAgentAndNeverToAPerson(string kind, bool refused)
     {
@@ -291,4 +293,28 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
             Assert.Equal(refused, ProposalCommands.AgentApplyPersonApprovalsRefusal(ProposalId, [operation]) is not null);
         Assert.Null(ProposalCommands.AgentApplyPersonApprovalsRefusal(ProposalId, [operation]));
     }
+
+    // A person staged the spelling status; an agent's Apply of it is refused.
+    [Theory]
+    [InlineData(WfiWordformSpellingStatusOperationKinds.SetSpellingStatus)]
+    [InlineData(WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus)]
+    public void AnAgentApplyOfAPersonsSpellingStatusIsRefusedLikeAnApproval(string kind)
+    {
+        var spelling = new OperationEnvelope(CanonicalId.Mint(), kind, target: CanonicalId.Mint(),
+            after: JsonSerializer.SerializeToElement(new { value = 2 }));
+        var approval = new OperationEnvelope(CanonicalId.Mint(), WfiAnalysisOperationKinds.AddRefEvaluations,
+            target: CanonicalId.Mint(), after: JsonSerializer.SerializeToElement(new { }));
+
+        using var mcp = CallerIdentity.Enter(McpCaller);
+        var refusal = ProposalCommands.AgentApplyPersonApprovalsRefusal(ProposalId, [spelling]);
+        var approvalRefusal = ProposalCommands.AgentApplyPersonApprovalsRefusal(ProposalId, [approval]);
+
+        Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, refusal?.Code);
+        Assert.Equal(approvalRefusal!.Code, refusal!.Code);
+        Assert.Equal(approvalRefusal.Message.Replace(WfiAnalysisOperationKinds.AddRefEvaluations, kind), refusal.Message);
+        Assert.Contains(kind, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("motif apply --proposal", refusal.Message, StringComparison.Ordinal);
+    }
+
+    // No agent stages a spelling status: AgentApprovalTests.AnAgentsSpellingStatusOperationIsRefusedByKind*.
 }
