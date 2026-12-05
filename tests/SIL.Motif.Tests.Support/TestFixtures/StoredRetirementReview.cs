@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -50,7 +49,16 @@ internal static partial class StoredRetirementReview
         return (Normalize(JsonSerializer.Serialize(stored, MotifJson.CreateOptions())), Normalize(liveJson));
     }
 
-    private static string SourceDirectory([CallerFilePath] string source = "") => Path.GetDirectoryName(source)!;
+    /// <summary>The fixture's source folder, found at run time from Motif.sln.</summary>
+    private static string SourceDirectory()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Motif.sln")))
+                return Path.Combine(directory.FullName, "tests", "SIL.Motif.Tests.Support", "TestFixtures");
+        }
+        throw new DirectoryNotFoundException("Motif.sln was not found above the test output directory.");
+    }
 
     /// <summary>
     /// Masks what a run mints and puts unordered lists in a fixed order.
