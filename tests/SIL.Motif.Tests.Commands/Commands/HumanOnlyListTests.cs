@@ -21,7 +21,6 @@ public sealed class HumanOnlyListTests
         "put-pending-change",
         "reconfirm-pending-change",
         "remove-analysis",
-        "remove-pending-change",
         "source approve",
         "store restore",
     ];

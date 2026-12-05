@@ -708,6 +708,15 @@ public static class PendingChanges
                 return Refuse("change.not-found", "The change is not in the pending Draft.",
                     ("changeId", request.ChangeId));
             var draft = ParseDraft(current.ProposalJson!);
+            if (SIL.Motif.Host.CallerIdentity.IsAgent && NotAgentStaged(draft, request.ChangeId) is var (person, unknown) &&
+                (person.Length > 0 || unknown.Length > 0))
+                return Refuse(RefusalCodes.AgentHumanOnly,
+                    "An agent removes only changes an agent staged. " +
+                    (person.Length > 0 ? $"Staged by a person: {string.Join(", ", person)}. " : "") +
+                    (unknown.Length > 0 ? $"No known author: {string.Join(", ", unknown)}. " : "") +
+                    "Ask the person to run remove-pending-change without --autonomous.",
+                    ("changeId", request.ChangeId), ("personChangeIds", person.Length > 0 ? string.Join(",", person) : null),
+                    ("unknownAuthorChangeIds", unknown.Length > 0 ? string.Join(",", unknown) : null));
             var removed = RemoveChange(draft, request.ChangeId);
             if (removed == 0)
                 return Refuse("change.not-found", "The change is not in the pending Draft.",
@@ -1078,8 +1087,35 @@ public static class PendingChanges
         return saved;
     }
 
-    private static void AddComposerProvenance(DraftDocument draft, object provenance) =>
-        draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(provenance, JsonOptions));
+    // A staged change records who staged it and whether that was an agent, so an agent may take back only its own.
+    private static void AddComposerProvenance(DraftDocument draft, object provenance)
+    {
+        var entry = JsonSerializer.SerializeToNode(provenance, JsonOptions)!.AsObject();
+        entry["stagedBy"] = SIL.Motif.Host.CallerIdentity.Creator;
+        entry["stagedByAgent"] = SIL.Motif.Host.CallerIdentity.IsAgent;
+        draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(entry));
+    }
+
+    // The change ids an agent may not remove: staged by a person, or by nobody on record.
+    private static (string[] Person, string[] Unknown) NotAgentStaged(DraftDocument draft, string changeId)
+    {
+        var entries = draft.ComposerProvenance.Where(entry => ChangeIdOf(entry) == changeId ||
+            GroupIdOf(entry) == changeId).ToArray();
+        var present = entries.Length > 0 || draft.Operations.Any(operation => ChangeIdOf(operation) == changeId);
+        if (!present) return ([], []);
+        var changeIds = entries.Length == 0 ? [changeId]
+            : entries.Select(ChangeIdOf).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        var person = new List<string>();
+        var unknown = new List<string>();
+        foreach (var id in changeIds)
+        {
+            var own = entries.Where(entry => ChangeIdOf(entry) == id).ToArray();
+            var flags = own.Select(entry => entry.TryGetProperty("stagedByAgent", out var flag) ? flag.ValueKind : JsonValueKind.Undefined);
+            if (own.Length == 0 || flags.Any(kind => kind is not (JsonValueKind.True or JsonValueKind.False))) unknown.Add(id);
+            else if (flags.Any(kind => kind == JsonValueKind.False)) person.Add(id);
+        }
+        return ([.. person], [.. unknown]);
+    }
 
     private static DraftDocument ParseDraft(string json) =>
         JsonSerializer.Deserialize<DraftDocument>(json, JsonOptions)

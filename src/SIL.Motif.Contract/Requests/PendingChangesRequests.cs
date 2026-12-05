@@ -54,6 +54,11 @@ public sealed record RemoveAnalysisRequest(
     IReadOnlyList<string>? AnalysisIds = null, Guid? TextId = null, string? ProposalId = null);
 
 /// <summary>Removes one change only if the Draft still has the revision the caller read.</summary>
+/// <param name="FwDataPath">The path to the FieldWorks project's <c>.fwdata</c> file.</param>
+/// <param name="ProductVersion">The Motif product version expected by the caller.</param>
+/// <param name="ExpectedRevision">The pending-change revision the caller expects to remain current.</param>
+/// <param name="ChangeId">The id of the change to remove.</param>
+/// <param name="ProposalId">The Proposal whose Draft holds the change, or <see langword="null"/> for pending changes.</param>
 public sealed record RemovePendingChangeRequest(
     string FwDataPath, string ProductVersion, string ExpectedRevision, string ChangeId, string? ProposalId = null);
 

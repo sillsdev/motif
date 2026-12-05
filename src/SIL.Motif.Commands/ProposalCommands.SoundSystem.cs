@@ -831,6 +831,8 @@ public static partial class ProposalCommands
                             kind = step.PendingRow?.Kind,
                             word = step.PendingRow?.Subject,
                             displayReading = step.PendingRow?.Summary,
+                            stagedBy = step.PendingRow is null ? null : SIL.Motif.Host.CallerIdentity.Creator,
+                            stagedByAgent = step.PendingRow is null ? (bool?)null : SIL.Motif.Host.CallerIdentity.IsAgent,
                             expandedFrom = step.ExpandedFrom,
                             target = step.Target,
                             label = step.Label,
