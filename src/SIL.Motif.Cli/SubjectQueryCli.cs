@@ -33,7 +33,7 @@ internal static class SubjectQueryCli
         var project = flags.GetValueOrDefault("project");
         if (project is null && subject != ReadSubjects.Words.Name && !(at?.StartsWith("file:", StringComparison.Ordinal) ?? false)) return null;
         if (flags.TryGetValue("batch", out var batch))
-            return flags.Keys.All(name => name is "project" or "batch" or "at" or "json") ? RunBatch(project, subject, batch, at, asJson) : null;
+            return flags.Keys.All(name => name is "project" or "batch" or "at" or "in" or "json") ? RunBatch(project, subject, batch, at, flags.GetValueOrDefault("in"), asJson) : null;
         var (window, refusal) = PagingFlags.Read(flags, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit);
         if (refusal is not null) return CommandTextRenderer.Render(CommandOutcome<JsonObject>.Refused(refusal), asJson);
         if (!int.TryParse(flags.GetValueOrDefault("examples", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var examples)) return null;
@@ -48,7 +48,7 @@ internal static class SubjectQueryCli
     }
 
     // One JSON object per input line, one JSON line out, all answered from a single open of the state.
-    private static CommandResult RunBatch(string? project, string subject, string source, string? at, bool asJson)
+    private static CommandResult RunBatch(string? project, string subject, string source, string? at, string? words, bool asJson)
     {
         string text;
         try { text = source == "-" ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd() : File.ReadAllText(source); }
@@ -58,7 +58,7 @@ internal static class SubjectQueryCli
         }
         var slots = text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0)
             .Select((line, index) => SubjectQueryCommand.ParseBatchLine(index + 1, line, subject)).ToList();
-        var outcome = SubjectQueryCommand.RunBatch(project, at, slots);
+        var outcome = SubjectQueryCommand.RunBatch(project, at, slots, source: words);
         if (!outcome.Succeeded) return CommandTextRenderer.Render(outcome, asJson);
         return new CommandResult(0, string.Concat(outcome.Value!.Select(line => line.ToJsonString() + "\n")));
     }

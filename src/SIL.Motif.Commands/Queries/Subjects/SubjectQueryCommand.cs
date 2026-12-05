@@ -29,14 +29,25 @@ public static class SubjectQueryCommand
                     ["next"] = "motif query readings --project <fwdata> --in trial:<jobId> --out <dir> --format manifests",
                 }));
         var isWords = request.Subject == ReadSubjects.Words.Name;
-        if (!isReadings && !isWords && (request.In is not null || request.Vs is not null))
-            return Refuse(request.Subject, $"--in and --vs are read by readings and words only, not by {request.Subject}.", request.In is not null ? "in" : "vs");
+        var isEntries = request.Subject == ReadSubjects.Entries.Name;
+        if (!isReadings && !isWords && request.Vs is not null)
+            return Refuse(request.Subject, $"--vs is read by readings and words only, not by {request.Subject}.", "vs");
+        if (!isReadings && !isWords && !isEntries && request.In is not null)
+            return Refuse(request.Subject, $"--in is read by readings, words and entries (a source whose parse counts each allomorph) only, not by {request.Subject}.", "in");
         if (!isWords && (request.Twin is { Count: > 0 } || request.NoWait || request.Sample is not null))
             return Refuse(request.Subject, $"--twin, --no-wait and --sample are read by words only, not by {request.Subject}.", request.Twin is { Count: > 0 } ? "twin" : request.NoWait ? "no-wait" : "sample");
         if (isWords) return WordsSubject.Run(request, output, cancellationToken);
         if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output);
         if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, cancellationToken);
-        return SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, cancellationToken);
+        AllomorphAttestation? attested = null;
+        if (isEntries && !string.IsNullOrWhiteSpace(request.In))
+        {
+            if (!SubjectRunner.AtIsRead(request.At, out var refusal)) return CommandOutcome<JsonObject>.Refused(refusal!);
+            var counted = AllomorphAttestation.Collect(request.ProjectPath, request.At, request.In!, ReadSubjects.Entries, cancellationToken);
+            if (!counted.Succeeded) return CommandOutcome<JsonObject>.Refused(counted.Refusal!);
+            attested = counted.Value;
+        }
+        return SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, cancellationToken, attested);
     }
 
     /// <summary>The engine's view of a request.</summary>
@@ -79,10 +90,18 @@ public static class SubjectQueryCommand
     /// or <c>refusal</c>. A bad line is answered in place and the batch goes on.
     /// </summary>
     public static CommandOutcome<IReadOnlyList<JsonObject>> RunBatch(string? projectPath, string? at, IReadOnlyList<BatchSlot> slots,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? source = null)
     {
         var good = slots.Where(slot => slot.Bad is null).Select(slot => slot.Request!).ToList();
-        var outcome = SubjectRunner.RunMany(projectPath, at, good, null, cancellationToken);
+        AllomorphAttestation? attested = null;
+        if (!string.IsNullOrWhiteSpace(source))
+        {
+            if (!SubjectRunner.AtIsRead(at, out var refusal)) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(refusal!);
+            var counted = AllomorphAttestation.Collect(projectPath, at, source, ReadSubjects.Entries, cancellationToken);
+            if (!counted.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(counted.Refusal!);
+            attested = counted.Value;
+        }
+        var outcome = SubjectRunner.RunMany(projectPath, at, good, null, cancellationToken, attested);
         if (!outcome.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(outcome.Refusal!);
         var next = 0;
         var lines = new List<JsonObject>();

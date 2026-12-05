@@ -341,9 +341,9 @@ internal static class WordsSubject
         return true;
     }
 
-    private sealed record WordSource(string? CorpusPath, string Label, bool Texts);
+    internal sealed record WordSource(string? CorpusPath, string Label, bool Texts);
 
-    private static CommandOutcome<WordSource> Source(SubjectQueryRequest request)
+    internal static CommandOutcome<WordSource> Source(SubjectQueryRequest request)
     {
         var next = ReadSubjects.Words.Example;
         var given = request.In?.Trim();
@@ -368,7 +368,7 @@ internal static class WordsSubject
     }
 
     // The word types of the project's Texts with their token counts, as a word list the engine reads.
-    private static CommandOutcome<string> ReadTexts(string projectPath, out string folder)
+    internal static CommandOutcome<string> ReadTexts(string projectPath, out string folder)
     {
         folder = Path.Combine(Path.GetTempPath(), "motif-words-" + Guid.NewGuid().ToString("N"));
         var located = ProjectStoreCommand.LocateProject(projectPath);
