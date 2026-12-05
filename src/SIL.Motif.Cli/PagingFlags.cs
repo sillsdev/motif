@@ -49,8 +49,9 @@ internal static class PagingFlags
     }
 
     /// <summary>The page <paramref name="window"/> cuts: exactly <c>--limit</c> rows when it was given, otherwise as many as fit the default byte budget.</summary>
-    internal static T Page<T>(PagingWindow window, IReadOnlyDictionary<string, string> flags, Func<int, int, T> cut) where T : class =>
-        flags.ContainsKey("limit") ? cut(window.Offset, window.Limit) : ReadBudget.Fit(window.Limit, rows => cut(window.Offset, rows));
+    internal static T Page<T>(PagingWindow window, IReadOnlyDictionary<string, string> flags, Func<int, int, T> cut, Func<T, T>? finish = null)
+        where T : class =>
+        flags.ContainsKey("limit") ? cut(window.Offset, window.Limit) : ReadBudget.Fit(window.Limit, rows => cut(window.Offset, rows), finish);
 
     /// <summary>The capped answer, and with <c>--out</c> a file holding every row beside its receipt.</summary>
     internal static CommandOutcome<T> Paged<T>(
@@ -66,8 +67,12 @@ internal static class PagingFlags
             receipt = written.Receipt;
         }
         var limit = flags.ContainsKey("limit") ? window.Limit : (int?)null;
-        var page = withStep(Page(window, flags, (offset, rows) => cut(whole, offset, rows)), next => NextCommand(verb, [], flags, next, limit));
-        return CommandOutcome<T>.Success(receipt is null ? page : withOut(page, receipt));
+        T Finish(T page)
+        {
+            var stepped = withStep(page, next => NextCommand(verb, [], flags, next, limit));
+            return receipt is null ? stepped : withOut(stepped, receipt);
+        }
+        return CommandOutcome<T>.Success(Finish(Page(window, flags, (offset, rows) => cut(whole, offset, rows), Finish)));
     }
 
     /// <summary>The command that reads the page after this one, repeating the caller's own flags and page size.</summary>

@@ -29,11 +29,12 @@ public static class ReadBudget
         return fitted;
     }
 
-    /// <summary>Room kept in a typed page for the command that reads the next one.</summary>
-    private const int NextStepReserve = 192;
-
-    /// <summary>The page of the most rows, up to <paramref name="limit"/>, whose JSON fits the budget; never fewer than one row so a page always moves.</summary>
-    public static T Fit<T>(int limit, Func<int, T> page) where T : class
+    /// <summary>
+    /// The page of the most rows, up to <paramref name="limit"/>, whose emitted answer fits the budget; never fewer than one row so a page
+    /// always moves. <paramref name="finish"/> adds what the caller attaches after paging (a next-step command, an out receipt), so the
+    /// measure is of the bytes the CLI writes: the indented JSON and its trailing line break.
+    /// </summary>
+    public static T Fit<T>(int limit, Func<int, T> page, Func<T, T>? finish = null) where T : class
     {
         var low = 1;
         var high = limit;
@@ -42,7 +43,7 @@ public static class ReadBudget
         {
             var middle = (low + high + 1) / 2;
             var candidate = page(middle);
-            if (Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(candidate)) <= Bytes - NextStepReserve)
+            if (EmittedBytes(finish is null ? candidate : finish(candidate)) <= Bytes)
             {
                 best = candidate;
                 low = middle;
@@ -51,4 +52,7 @@ public static class ReadBudget
         }
         return best;
     }
+
+    private static int EmittedBytes<T>(T answer) =>
+        Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(answer)) + Encoding.UTF8.GetByteCount(Environment.NewLine);
 }

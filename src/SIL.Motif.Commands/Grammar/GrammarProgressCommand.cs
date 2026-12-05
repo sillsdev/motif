@@ -57,9 +57,10 @@ public static class GrammarProgressCommand
             if (written.Refusal is not null) return CommandOutcome<GrammarProgressResponse>.Refused(written.Refusal);
             report = report with { Out = written.Receipt };
         }
-        return CommandOutcome<GrammarProgressResponse>.Success(request.Limit is { } limit
+        GrammarProgressResponse Step(GrammarProgressResponse page) => request.NextStep is { } step ? page.WithNextStep(step) : page;
+        return CommandOutcome<GrammarProgressResponse>.Success(Step(request.Limit is { } limit
             ? report.Window(offset, limit)
-            : ReadBudget.Fit(ResultPaging.MaxLimit, rows => report.Window(offset, rows)));
+            : ReadBudget.Fit(ResultPaging.MaxLimit, rows => report.Window(offset, rows), Step)));
     }
 
     internal static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request, DateTimeOffset now,
