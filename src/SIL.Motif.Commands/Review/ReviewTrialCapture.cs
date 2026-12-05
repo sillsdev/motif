@@ -34,8 +34,8 @@ internal static class ReviewTrialCapture
             try
             {
                 var configuration = new ProjectConfigurationReader().Read(project);
-                // An Affected Set Trial adds no review word set; a named-word request keeps the declared gate sets.
-                var selected = new HashSet<string>(request.Affected is null ? configuration.GateWordSets ?? [] : [], StringComparer.Ordinal);
+                // Every Trial parses the declared gate sets' words, so the gate is measured.
+                var selected = new HashSet<string>(configuration.GateWordSets ?? [], StringComparer.Ordinal);
                 var current = CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
                     includeResolvedReadings: false, includeWordContext: false);
                 if (!current.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(current.Refusal!);
@@ -62,7 +62,7 @@ internal static class ReviewTrialCapture
                 var configurationPath = ProjectConfigurationReader.PathFor(project);
                 foreach (var set in configuration.ReviewWordSets)
                 {
-                    if (selected is not null && !selected.Contains(set.Id))
+                    if (!selected.Contains(set.Id))
                     {
                         sets.Add(new(set.Id, set.Name, set.Role, string.Empty, []));
                         continue;
@@ -118,7 +118,7 @@ internal static class ReviewTrialCapture
                     scope,
                 });
                 var policyDigest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(policyBytes));
-                IReadOnlyList<string>? selectedIds = selected?.Order(StringComparer.Ordinal).ToArray();
+                IReadOnlyList<string>? selectedIds = selected.Order(StringComparer.Ordinal).ToArray();
                 if (request.NegativeWords is { Count: > 0 } probes)
                 {
                     const string probeSetId = "$inline-negative-probes";
@@ -149,8 +149,18 @@ internal static class ReviewTrialCapture
                         RecordImport = request.ReviewProposal is { } stored &&
                             RecordImportProvenance.WritesEveryOperation(ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(stored))),
                     };
-                if (request.Affected is null)
-                    inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs, GainWords(request.ExpectedGain)) };
+                inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs, GainWords(request.ExpectedGain)) };
+                var affected = request.Affected;
+                if (affected is not null)
+                {
+                    var held = ordinary.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
+                    affected = affected with
+                    {
+                        GateWords = sets.Where(set => selected.Contains(set.Id)).SelectMany(set => set.Members)
+                            .Select(member => member.Word.Normalize(NormalizationForm.FormC)).Where(word => !held.Contains(word))
+                            .Distinct(StringComparer.Ordinal).Count(),
+                    };
+                }
                 IReadOnlyList<ReviewBaselinePartition>? suppliedBaselines = null;
                 if (request.BaselineAssessmentIds is { } assessmentIds)
                 {
@@ -196,6 +206,7 @@ internal static class ReviewTrialCapture
                 {
                     Words = inputs.Cases.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(),
                     AllWords = false,
+                    Affected = affected,
                     Limits = limits,
                     ReviewInputs = reference,
                     ReviewSnapshot = inputs,
