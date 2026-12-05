@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <None Include="Cli\parsimony-survey-bands.json" CopyToOutputDirectory="PreserveNewest" Link="parsimony-survey-bands.json" />
+    <None Include="..\..\evals\conformance.lock.json" Link="conformance.lock.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
