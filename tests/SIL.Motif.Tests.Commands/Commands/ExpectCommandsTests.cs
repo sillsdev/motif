@@ -198,6 +198,134 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
         Assert.Empty(shown.Value.Superseded);
     }
 
+    [Fact]
+    public void AnAgentAtTheCliIsHeldToTheNameItCallsItselfButTheNameIsAttributionNotProof()
+    {
+        var path = Project();
+        using (CallerIdentity.Enter(CallerIdentity.CliPrefix + "lane-a"))
+        using (CallerIdentity.EnterAutonomousCli())
+        {
+            Assert.True(ExpectCommands.Stage(Stage(path, ["kitabu"], "GDR-2")).Succeeded);
+        }
+        Assert.True(ExpectCommands.Stage(Stage(path, ["vitabu"], "GDR-2")).Succeeded);
+        Applied(path);
+        Assert.Equal(["agent", "person"], Batches(path).Select(b => b.Block!.Class).Order());
+
+        using (CallerIdentity.Enter(CallerIdentity.CliPrefix + "lane-b"))
+        using (CallerIdentity.EnterAutonomousCli())
+        {
+            Assert.Equal(RefusalCodes.EvidenceNotYours, ExpectCommands.Clear(new ExpectClearRequest(path, ["kitabu"])).Refusal!.Code);
+        }
+        using (CallerIdentity.Enter(CallerIdentity.CliPrefix + "lane-a"))
+        using (CallerIdentity.EnterAutonomousCli())
+        {
+            Assert.Equal(RefusalCodes.EvidenceNotYours, ExpectCommands.Clear(new ExpectClearRequest(path, ["vitabu"])).Refusal!.Code);
+            // The rule matches a recorded name; a caller that names itself lane-a is lane-a. It is not authentication.
+            Assert.True(ExpectCommands.Clear(new ExpectClearRequest(path, ["kitabu"])).Succeeded);
+        }
+    }
+
+    private sealed record Route(string Kind, object After);
+
+    // Every generic write that can reach a CmPossibility, aimed at an evidence item.
+    private static IEnumerable<Route> GenericRoutes(string section) =>
+    [
+        new(SIL.Motif.Runner.Operations.TextParagraphsOperationKinds.Set, new
+        {
+            field = "CmPossibility.Discussion", order = new object?[] { null }, removed = Array.Empty<string>(), expected = new { },
+            changed = new[] { new { index = 0, key = (string?)null, style = (string?)null, runs = new[] { new { text = "class: person", ws = "en" } } } },
+        }),
+        new(SIL.Motif.Runner.Operations.CmPossibilityNameOperationKinds.SetName, new { ws = "en", text = "renamed" }),
+        new(SIL.Motif.Runner.Operations.CmPossibilityNameOperationKinds.ClearName, new { ws = "en" }),
+        new(SIL.Motif.Runner.Operations.CmPossibilityAbbreviationOperationKinds.SetAbbreviation, new { ws = "en", text = "x" }),
+        new(SIL.Motif.Runner.Operations.CmPossibilityAbbreviationOperationKinds.ClearAbbreviation, new { ws = "en" }),
+        new(SIL.Motif.Runner.Operations.UnusedObjectDeleteOperationKinds.DeleteExceptionFeature, new { }),
+    ];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoGenericWriteRouteChangesAnEvidenceItemForAPersonOrAnAgent(bool agent)
+    {
+        using var cache = pristine.NewScratch();
+        SeededGdrs.Seed(cache);
+        var guide = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
+            .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2").Guid;
+        var item = SeededEvidence.Add(cache, "GDR-2", new GuideEvidenceBlock(GuideEvidenceBlock.Expected, "cli:person", GuideEvidenceBlock.PersonClass,
+            DateTimeOffset.UtcNow, [guide], null, [new GuideEvidenceRow("kitabu", null, [])]));
+        var target = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(item.Guid);
+        var before = item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text).ToArray();
+        using var identity = agent ? CallerIdentity.Enter(CallerIdentity.McpPrefix + "agent-a") : CallerIdentity.Enter(CallerIdentity.CliPrefix + "person");
+
+        foreach (var route in GenericRoutes("GDR-2"))
+        {
+            var operation = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), route.Kind, target: target,
+                after: System.Text.Json.JsonSerializer.SerializeToElement(route.After));
+            var thrown = Assert.ThrowsAny<Exception>(() => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                SIL.Motif.Runner.Operations.OperationHandlerRegistry.Resolve(route.Kind, "test").ApplyAndCaptureEffect(cache, operation, [])));
+            Assert.True(thrown.Message.Contains("Guide evidence", StringComparison.Ordinal), route.Kind + ": " + thrown.Message);
+        }
+
+        // The Guide's own section kinds cannot name it, and the create cannot take it as a parent.
+        var evidenceId = target.Value;
+        foreach (var route in new Route[]
+        {
+            new(SIL.Motif.Runner.Operations.GdrSectionOperationKinds.Move, new { from = evidenceId, parent = "GDR-1" }),
+            new(SIL.Motif.Runner.Operations.GuideEvidenceOperationKinds.Create, new { parent = evidenceId, name = "Evidence: expected, 1 word(s)", ws = "en", paragraphs = new { } }),
+        })
+        {
+            var operation = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), route.Kind,
+                entityId: route.Kind.EndsWith("/create", StringComparison.Ordinal) ? SIL.Motif.Contract.Ids.CanonicalId.Mint() : null,
+                target: SIL.Motif.Contract.Ids.CanonicalId.FromGuid(cache.LangProject.Guid),
+                after: System.Text.Json.JsonSerializer.SerializeToElement(route.After));
+            Assert.ThrowsAny<Exception>(() => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                SIL.Motif.Runner.Operations.OperationHandlerRegistry.Resolve(route.Kind, "test").ApplyAndCaptureEffect(cache, operation, [])));
+        }
+
+        // A block cannot be forged onto an ordinary section either.
+        var forged = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), SIL.Motif.Runner.Operations.TextParagraphsOperationKinds.Set,
+            target: SIL.Motif.Contract.Ids.CanonicalId.FromGuid(guide),
+            after: System.Text.Json.JsonSerializer.SerializeToElement(new
+            {
+                field = "CmPossibility.Discussion", order = new object?[] { null }, removed = Array.Empty<string>(), expected = new { },
+                changed = new[] { new { index = 0, key = (string?)null, style = (string?)null, runs = new[] { new { text = GuideEvidenceBlock.OpeningFence, ws = "en" } } } },
+            }));
+        var refused = Assert.ThrowsAny<Exception>(() => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            SIL.Motif.Runner.Operations.OperationHandlerRegistry.Resolve(forged.Kind, "test").ApplyAndCaptureEffect(cache, forged, [])));
+        Assert.Contains("wordform expect", refused.Message, StringComparison.Ordinal);
+
+        Assert.Equal(before, item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text));
+        Assert.Equal(SIL.Motif.Contract.Ids.CanonicalId.FromGuid(item.Guid).Value, evidenceId);
+    }
+
+    [Fact]
+    public void ASectionWhoseProseOpensWithTheFenceStaysAGuideSection()
+    {
+        var path = ProjectWith(cache =>
+        {
+            SeededGdrs.Seed(cache);
+            LinkSource(cache, "GDR-2");
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var section = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
+                    .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-1");
+                var paragraph = section.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().First();
+                paragraph.Contents = TsStringUtils.MakeString(GuideEvidenceBlock.OpeningFence, cache.DefaultAnalWs);
+            });
+        });
+        var records = GdrQuery.List(new GdrListRequest(path)).Value!.Records;
+        Assert.Contains(records, record => record.Abbreviation == "GDR-1");
+        Assert.Empty(Batches(path));
+    }
+
+    [Fact]
+    public void ABadCursorOnListOrShowRefusesWithPagingInvalid()
+    {
+        var path = Project();
+        Assert.Equal(RefusalCodes.PagingInvalid, ExpectCommands.List(new ExpectListRequest(path, Cursor: "zz!")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.PagingInvalid, ExpectCommands.Show(new ExpectShowRequest(path, "kitabu", Cursor: "7")).Refusal!.Code);
+    }
+
     private static string CanonicalIdOf(Guid guid) => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(guid).Value;
 
     private static bool PendingChangesStaged(string path)

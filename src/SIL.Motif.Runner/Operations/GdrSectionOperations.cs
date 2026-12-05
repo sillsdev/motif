@@ -146,12 +146,35 @@ public static class GdrSectionSupport
     }
 
     /// <summary>
-    /// True when <paramref name="item"/> is an evidence sub-item (#1274), not a Guide section: its Discussion opens with the
-    /// <c>motif-evidence</c> fence. Guide readers and section lookups skip such items.
+    /// True when <paramref name="item"/> is an evidence sub-item (#1274), not a Guide section: owned by another item, named
+    /// <c>Evidence: ...</c>, with a Discussion that opens with the <c>motif-evidence</c> fence. All three must hold, so a
+    /// section whose prose merely starts with the fence stays a section. Guide readers and lookups skip evidence items.
     /// </summary>
     public static bool IsEvidenceItem(ICmPossibility item) =>
+        item.Owner is ICmPossibility &&
         item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().FirstOrDefault() is { } first &&
-        SIL.Motif.Contract.Gdr.GuideEvidenceBlock.Opens(first.Contents?.Text);
+        SIL.Motif.Contract.Gdr.GuideEvidenceBlock.Opens(first.Contents?.Text) &&
+        item.Name.AvailableWritingSystemIds.Any(ws =>
+            item.Name.get_String(ws).Text?.StartsWith(SIL.Motif.Contract.Gdr.GuideEvidenceBlock.NamePrefix, StringComparison.Ordinal) == true);
+
+    /// <summary>The owner chain of <paramref name="target"/>, itself first.</summary>
+    private static IEnumerable<ICmObject> SelfAndOwners(ICmObject target)
+    {
+        for (var at = target; at is not null; at = at.Owner) yield return at;
+    }
+
+    /// <summary>
+    /// Throws on any write to an evidence item or what it owns, its Discussion and paragraphs, unless the operation kind is
+    /// <c>guide/evidence/create</c> or <c>guide/evidence/delete</c>, the only kinds that make or remove one.
+    /// </summary>
+    internal static void RequireNotEvidence(ICmObject target, string kind)
+    {
+        if (kind.StartsWith("guide/evidence/", StringComparison.Ordinal)) return;
+        if (SelfAndOwners(target).OfType<ICmPossibility>().Any(IsEvidenceItem))
+            throw new InvalidOperationException(
+                $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target.Guid).Value}' is Guide evidence, which only " +
+                "'wordform expect' changes; clear and stage the rows instead.");
+    }
 }
 
 /// <summary>Adds a Guide item: the list when the project has none, the item at its place, its number and title.</summary>

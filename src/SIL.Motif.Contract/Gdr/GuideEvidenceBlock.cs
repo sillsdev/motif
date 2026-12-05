@@ -53,6 +53,9 @@ public sealed record GuideEvidenceBlock(
     /// <summary>The most characters in a note.</summary>
     public const int MaxNote = 500;
 
+    /// <summary>The start of every evidence sub-item's name; with the fence and a section owner it marks the item.</summary>
+    public const string NamePrefix = "Evidence: ";
+
     private const string RowKey = "word: ";
     private const string Separator = " | ";
     private const string Absent = "-";
