@@ -86,7 +86,7 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
     {
         var categories = Read("objects", where: "class is part_of_speech")["rows"]!.AsArray();
         Assert.Contains(categories, row => row!["id"]!.GetValue<string>() == CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value);
-        Assert.Equal(["id", "class", "label", "abbreviation", "uses"], categories[0]!.AsObject().Select(pair => pair.Key));
+        Assert.Equal(["id", "class", "label", "graphemes", "abbreviation", "uses"], categories[0]!.AsObject().Select(pair => pair.Key));
         var uses = Read("uses", where: "target is " + CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value)["rows"]!.AsArray();
         Assert.NotEmpty(uses);
         Assert.All(uses, row => Assert.Equal("part_of_speech", row!["targetKind"]!.GetValue<string>()));
