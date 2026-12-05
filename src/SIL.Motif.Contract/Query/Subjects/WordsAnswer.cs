@@ -205,7 +205,23 @@ public static class WordsAnswer
 
     /// <summary>The columns a row can show; the others only filter and group.</summary>
     public static IEnumerable<SubjectColumn> Shown => ReadSubjects.Words.Columns.Where(column =>
-        column.Name is not ("shape" or "syllables" or "fold" or "initial:n" or "final:n"));
+        !column.Preset && column.Name is not ("shape" or "syllables" or "fold" or "initial:n" or "final:n"));
+
+    /// <summary>The name of the preset that adds the stored analyses of each word of the page.</summary>
+    public const string AnalysesPreset = "analyses";
+
+    /// <summary>Whether <paramref name="text"/>, outside its string literals, names <paramref name="column"/> as a whole column name.</summary>
+    public static bool Names(string? text, string column)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var found = false;
+        OutsideLiterals(text, plain =>
+        {
+            found |= Regex.IsMatch(plain, @"(?<![\w.:-])" + Regex.Escape(column) + @"(?![\w:-])", RegexOptions.CultureInvariant);
+            return plain;
+        });
+        return found;
+    }
 
     /// <summary>
     /// The rows or groups of <paramref name="answer"/> narrowed by <paramref name="having"/>, ordered by <paramref name="sort"/>, with the rows
@@ -249,7 +265,7 @@ public static class WordsAnswer
             var chosen = select.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var unknown = chosen.Where(name => !shown.Contains(name)).ToArray();
             if (unknown.Length > 0)
-                return Refuse($"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}.",
+                return Refuse($"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}, and the preset +{AnalysesPreset}.",
                     "select", shown, subject.Example + " --select form,tokens");
             items = [.. items.Select(item => Pick(item, chosen))];
         }
