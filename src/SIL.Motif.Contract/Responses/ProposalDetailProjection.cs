@@ -264,6 +264,16 @@ public sealed record ProposalDetailProjection(
     public ProposalDetailProjection WithTotal() =>
         Records is null ? this with { OperationTotal = Operations.Count } : this with { RecordTotal = Records.Count };
 
+    /// <summary>The size over which a page leaves <see cref="ExtensionsJson"/> out and says how many bytes it holds.</summary>
+    public const int ExtensionsPageBytes = 1024;
+
+    /// <summary>
+    /// How many bytes of <see cref="ExtensionsJson"/> this page left out because they would not fit beside the rows; null when
+    /// the page carries them whole. <c>show --select intents --out</c> writes the composing intents they came from.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ExtensionsOmittedBytes { get; init; }
+
     /// <summary>One page of the operations, with the total and the offset that starts the next page.</summary>
     public ProposalDetailProjection Window(int offset, int limit)
     {
@@ -277,8 +287,12 @@ public sealed record ProposalDetailProjection(
             };
         }
         var page = ResultPaging.Window(Operations, offset, limit);
+        var extensionBytes = ExtensionsJson is null ? 0 : System.Text.Encoding.UTF8.GetByteCount(ExtensionsJson);
+        var omit = extensionBytes > ExtensionsPageBytes;
         return this with
         {
+            ExtensionsJson = omit ? null : ExtensionsJson,
+            ExtensionsOmittedBytes = omit ? extensionBytes : null,
             Operations = page, OperationTotal = Operations.Count, OperationOffset = offset,
             OperationsTruncated = offset + page.Count < Operations.Count ? true : null,
             NextCursor = ResultPaging.NextCursor(offset, page.Count, Operations.Count),
