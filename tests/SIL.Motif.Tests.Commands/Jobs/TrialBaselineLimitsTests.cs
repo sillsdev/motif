@@ -138,23 +138,63 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Theory]
     [InlineData(BaselineMode.BestEffort)]
     [InlineData(BaselineMode.Required)]
-    public void AParseAlreadyRunningRespectsTheBaselineMode(BaselineMode mode)
+    public void ATrialWaitsPastThePatienceForARunningParseThenRefusesBusyNamingJobsList(BaselineMode mode)
     {
         var request = NewRequest();
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         using var admission = ProjectParseLease.TryAcquire(database)!;
-
-        var result = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, mode, CancellationToken.None);
-
-        if (mode == BaselineMode.Required)
-            Assert.Equal(ProjectParseLease.BusyRefusal().Code, result.Refusal?.Code);
-        else
+        var patience = ProjectParseLease.QueuePatience;
+        ProjectParseLease.QueuePatience = TimeSpan.FromMilliseconds(300);
+        var lines = new List<string>();
+        try
         {
-            Assert.True(result.Succeeded, result.Refusal?.Message);
-            Assert.Equal(ProjectParseLease.BusyRefusal().Message, result.Value!.BaselineWarning);
-            var job = new JobRepository(database).Get(result.Value.Job.JobId)!;
-            Assert.Null(TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds);
+            var result = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, mode, CancellationToken.None,
+                onProgress: lines.Add);
+
+            Assert.False(result.Succeeded);
+            Assert.Equal(RefusalCodes.ParseAlreadyRunning, result.Refusal!.Code);
+            Assert.Equal(FailureReason.Busy, result.Refusal.Reason);
+            Assert.Contains("jobs list", result.Refusal.Message);
+            Assert.Contains(lines, line => line.Contains("waiting for it to finish"));
         }
+        finally { ProjectParseLease.QueuePatience = patience; }
+    }
+
+    [Fact]
+    public async Task ATrialWaitsForARunningParseThenQueuesAndReportsWaitedMs()
+    {
+        var request = NewRequest();
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var held = ProjectParseLease.TryAcquire(database)!;
+        var lines = new List<string>();
+        var run = Task.Run(() => TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.Required,
+            CancellationToken.None, onProgress: line => { lock (lines) lines.Add(line); }));
+        await Task.Delay(400);
+        Assert.False(run.IsCompleted);
+        held.Dispose();
+
+        var queued = await run.WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        Assert.Null(queued.Value!.BaselineWarning);
+        Assert.True(queued.Value.Job.WaitedMs >= 300);
+        lock (lines) Assert.Contains(lines, line => line.Contains("waiting for it to finish"));
+    }
+
+    [Fact]
+    public void ACancelledTrialStopsWaitingForTheParseAtOnceAndRefusesAsCancelled()
+    {
+        var request = NewRequest();
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var held = ProjectParseLease.TryAcquire(database)!;
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var result = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.Required, cancel.Token);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(FailureReason.Cancelled, result.Refusal!.Reason);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20));
     }
 
     [Fact]

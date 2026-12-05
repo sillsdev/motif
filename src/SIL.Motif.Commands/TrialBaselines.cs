@@ -46,20 +46,45 @@ public static class TrialBaselines
             admission: admission, reuseBefore: true, writingSystemId: writingSystemId, onPartial: onPartial,
             alsoProtect: alsoProtect, onDispatched: onDispatched, requireExplicitRefresh: requireExplicitRefresh);
 
+    /// <summary>
+    /// Takes the project's parse admission for a Trial's before-side measurement, queuing behind a running parse for up to
+    /// <see cref="ProjectParseLease.QueuePatience"/> and saying so through <paramref name="onProgress"/>.
+    /// <paramref name="enqueue"/> receives the admission (null when the Trial names its Baselines) and the milliseconds waited
+    /// (null when it did not wait).
+    /// </summary>
     internal static CommandOutcome<T> WithAdmission<T>(EnqueueTrialRequest request,
-        Func<ProjectParseLease?, Refusal?, CommandOutcome<T>> enqueue, Action? onAdmitted = null) where T : class?
+        Func<ProjectParseLease?, long?, CommandOutcome<T>> enqueue, Action? onAdmitted = null,
+        Action<string>? onProgress = null, CancellationToken cancellationToken = default) where T : class?
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.BaselineAssessmentIds is not null) return enqueue(null, null);
         return ProjectStoreCommand.RunShared(request.FwDataPath, MotifProductVersion.CurrentText, (database, _) =>
         {
-            using var admission = ProjectParseLease.TryAcquire(database);
-            var outcome = enqueue(admission, admission is null ? ProjectParseLease.BusyRefusal() : null);
-            // Started after the before-side Assessments are written, so its cold start cannot lock them out.
-            if (admission is not null && outcome.Succeeded) onAdmitted?.Invoke();
-            return outcome;
+            if (cancellationToken.IsCancellationRequested) return CommandOutcome<T>.Refused(WaitCancelled());
+            var admission = ProjectParseLease.TryAcquire(database);
+            long? waitedMs = null;
+            if (admission is null)
+            {
+                onProgress?.Invoke("Another parse is running for this project; waiting for it to finish before starting the Trial...");
+                var waiting = System.Diagnostics.Stopwatch.StartNew();
+                admission = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
+                waitedMs = (long)waiting.Elapsed.TotalMilliseconds;
+                if (admission is null)
+                    return CommandOutcome<T>.Refused(cancellationToken.IsCancellationRequested
+                        ? WaitCancelled() : ProjectParseLease.BusyRefusal(waiting.Elapsed));
+            }
+            using (admission)
+            {
+                var outcome = enqueue(admission, waitedMs);
+                // Started after the before-side Assessments are written, so its cold start cannot lock them out.
+                if (outcome.Succeeded) onAdmitted?.Invoke();
+                return outcome;
+            }
         });
     }
+
+    private static Refusal WaitCancelled() => new(RefusalCodes.AssessmentCancelled, FailureReason.Cancelled,
+        "The Trial was cancelled while it waited for another parse of this project; nothing was queued.");
 
     /// <summary>
     /// Queues a Trial that carries its Baseline Assessments, so <c>difference produce</c> has a before side.
@@ -76,24 +101,23 @@ public static class TrialBaselines
     public static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,
         string managedRoot, string? parserPath, CancellationToken cancellationToken,
         Action<string>? onBaselineUnavailable = null) =>
-        WithAdmission(request = request.WithPrequeueClock(), (admission, busy) =>
+        WithAdmission(request = request.WithPrequeueClock(), (admission, _) =>
         {
             var resolved = JobCommands.ResolveTrialWords(request);
             if (!resolved.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(resolved.Refusal!);
             if (resolved.Value is null && !request.AllWords && onBaselineUnavailable is null && RequireDefault(request) is { } missing)
                 return CommandOutcome<JobEnqueuedResponse>.Refused(missing);
-            if (busy is null && request.BaselineAssessmentIds is null)
+            if (request.BaselineAssessmentIds is null)
             {
                 var baseline = EnsureCurrentBaseline(request, managedRoot);
                 if (!baseline.Succeeded && onBaselineUnavailable is null)
                     return CommandOutcome<JobEnqueuedResponse>.Refused(baseline.Refusal!);
             }
             return EnqueueWithBaseline(request,
-                (words, limits, writingSystem, onPartial, earlier, onDispatched) => busy is null
-                    ? Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken, limits, admission, writingSystem, onPartial, earlier, onDispatched, request.NoBackground)
-                    : CommandOutcome<AssessCommandResponse>.Refused(busy),
+                (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
+                    Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken, limits, admission, writingSystem, onPartial, earlier, onDispatched, request.NoBackground),
                 onBaselineUnavailable, parserPath ?? PanGlossExecutable.TryLocate(), admission, cancellationToken);
-        });
+        }, cancellationToken: cancellationToken);
 
     internal static CommandOutcome<BaselineCaptureResponse> EnsureCurrentBaseline(EnqueueTrialRequest request,
         string managedRoot, bool requireExplicitRefresh = false) =>

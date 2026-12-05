@@ -1796,6 +1796,7 @@ internal static class AgentTools
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "A resumed Trial cannot change its inputs.");
         TouchedWords? touched = null;
         string? touchedSkipped = null;
+        long? waitedMs = null;
         if (job is null)
         {
             var negatives = args.List("negative_words");
@@ -1822,6 +1823,7 @@ internal static class AgentTools
             job = queued.Value!.Job.JobId;
             touched = queued.Value.Touched;
             touchedSkipped = queued.Value.TouchedSkipped;
+            waitedMs = queued.Value.Job.WaitedMs;
         }
         var waited = await Task.Run(() => JobCommands.WaitForJob(
             new WaitForJobRequest(context.ProjectPath, job, context.ProductVersion, wait, waitForTerminal), context.StartRunner,
@@ -1830,7 +1832,10 @@ internal static class AgentTools
         if (!waited.Succeeded && (waitForTerminal || waited.Refusal!.Code is not ("job.wait-timeout" or "job.wait-cancelled")))
             return ToolOutcome.Refused(waited.Refusal!);
         var answer = await Task.Run(() => TrialReviewTools.ReadJob(context, proposal, job, wait, cancellation));
-        return WithTouched(answer, touched, touchedSkipped);
+        var withTouched = WithTouched(answer, touched, touchedSkipped);
+        // A Trial that queued behind another parse says how long, beside the report.
+        if (waitedMs is { } waitedFor && withTouched.Value is JsonObject reportObject) reportObject["waitedMs"] = waitedFor;
+        return withTouched;
     }
 
     /// <summary>The touched counts and any targets the match could not follow ride in the next step, beside the report.</summary>
