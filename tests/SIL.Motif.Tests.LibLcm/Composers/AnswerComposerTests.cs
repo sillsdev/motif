@@ -147,6 +147,44 @@ public sealed class AnswerComposerTests : IDisposable
         Assert.True(Build(change, Intent("misspelled", "it is a typo"), assistant: true).Record.Correction);
     }
 
+    private TrialChange OtherReadingChange()
+    {
+        string Id(int value) => CanonicalId.FromGuid(new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
+        var other = new ReadingSignature([new ReadingMorpheme(Id(5), Id(900001), [], ReadingSenseStatus.Resolved, Id(105), Id(205), null, true, null, [])]);
+        return new TrialChange("sita", ReadingChangeIds.Of("sita", ReadingChangeIds.Added, other),
+            ReadingChangeIds.GroupOf(ReadingChangeIds.Added, other), ReadingChangeIds.Added, other);
+    }
+
+    [Fact]
+    public void AnAssistantsMisspelledOnAHeldWordIsACorrectionWhenAPersonApprovedAReadingWhileItWasWordListOnly()
+    {
+        var change = OtherReadingChange();
+
+        var bare = AnswerComposer.Build(_cache, change, Intent("misspelled"), true, _ => null, _ => null, null, personApprovesAny: _ => false);
+        Assert.False(bare.Record.Correction);
+        var refused = Assert.Throws<AnswerRefusal>(() =>
+            AnswerComposer.Build(_cache, change, Intent("misspelled"), true, _ => null, _ => null, null, personApprovesAny: _ => true));
+        Assert.Equal(RefusalCodes.AnalysisDecisionRationaleRequired, refused.Code);
+    }
+
+    [Fact]
+    public void AnAssistantsMisspelledIsACorrectionWhenAHumanAgentOtherThanTheDefaultUserApprovedAReading()
+    {
+        var other = Seed("sita2");
+        var analysis = _sita.AnalysesOC.Single();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var agent = _cache.ServiceLocator.GetInstance<ICmAgentFactory>().Create();
+            _cache.LangProject.AnalyzingAgentsOC.Add(agent);
+            agent.Human = true;
+            analysis.SetAgentOpinion(agent, Opinions.approves);
+        });
+        Assert.NotNull(other);
+
+        var refused = Assert.Throws<AnswerRefusal>(() => Build(OtherReadingChange(), Intent("misspelled"), assistant: true));
+        Assert.Equal(RefusalCodes.AnalysisDecisionRationaleRequired, refused.Code);
+    }
+
     [Fact]
     public void APersonEndorsesTheAssistantsOpinionAsTheirOwn()
     {
