@@ -110,7 +110,6 @@ public static class CommandTextRenderer
             FindComposerResponse r => RenderFindComposer(r),
             GroupResponse r => RenderGroup(r),
             WorksetBuildResponse r => WorksetText.Render(r),
-            CorpusScreenResponse r => ScreenText.Render(r),
             GrammarProgressResponse r => GrammarProgressText.Render(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
             ProposalTrialAnswer r => System.Text.Json.Nodes.JsonNode.Parse(r.Json)!.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),

@@ -2597,27 +2597,6 @@ try
                     ProposalId: flags.GetValueOrDefault("proposal"))));
                 break;
             }
-            if (positionals is ["corpus", "screen"])
-            {
-                if (!flags.TryGetValue("project", out var screenProject) || screenProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "corpus" or "no-wait" or "words-out" or "json" or "autonomous")) ||
-                    flags.TryGetValue("words-out", out var screenOutCheck) && screenOutCheck == "true" ||
-                    flags.GetValueOrDefault("corpus") == "true")
-                    return Usage(UsageLineFor("query corpus screen"), asJson);
-                var screenOutcome = CorpusScreen.Screen(new CorpusScreenRequest(screenProject, flags.ContainsKey("no-wait"), flags.GetValueOrDefault("corpus")),
-                    JobRunnerLaunchOptions.ResolveParserPath(), notice: error.WriteLine);
-                if (screenOutcome.Succeeded && flags.TryGetValue("words-out", out var screenOut))
-                {
-                    try { CorpusScreen.WriteWords(screenOut, screenOutcome.Value!); }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-                    {
-                        return Usage($"The --words-out '{screenOut}' cannot be written: {exception.Message}", asJson);
-                    }
-                }
-                result = RenderCommand(screenOutcome.Succeeded ? CommandOutcome<CorpusScreenResponse>.Success(screenOutcome.Value!.Summary)
-                    : CommandOutcome<CorpusScreenResponse>.Refused(screenOutcome.Refusal!));
-                break;
-            }
             if (CorpusQueryCli.Handles(flags, positionals) && CorpusQueryCli.IsForms(positionals))
             {
                 if (CorpusQueryCli.MovedFlag(flags) is { } movedFlag)
