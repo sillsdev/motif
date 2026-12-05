@@ -174,6 +174,30 @@
         "toExceptionFeatures": []
       },
       "schemaAccept": false
+    },
+    {
+      "name": "stem-name-set",
+      "accept": true,
+      "intent": { "msa": "AAAAAAAAAAAAAAAAAAAAAA", "fromStemName": "AAAAAAAAAAAAAAAAAAAAAQ" },
+      "schemaAccept": true
+    },
+    {
+      "name": "stem-name-clear",
+      "accept": true,
+      "intent": { "msa": "AAAAAAAAAAAAAAAAAAAAAA", "clearFromStemName": true },
+      "schemaAccept": true
+    },
+    {
+      "name": "stem-name-set-and-clear",
+      "accept": false,
+      "intent": { "msa": "AAAAAAAAAAAAAAAAAAAAAA", "fromStemName": "AAAAAAAAAAAAAAAAAAAAAQ", "clearFromStemName": true },
+      "schemaAccept": false
+    },
+    {
+      "name": "stem-name-clear-must-be-true",
+      "accept": false,
+      "intent": { "msa": "AAAAAAAAAAAAAAAAAAAAAA", "clearFromStemName": false },
+      "schemaAccept": false
     }
 
   ]

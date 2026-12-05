@@ -83,6 +83,19 @@ public sealed class RefusalMappingTests
         Assert.DoesNotContain("motif_open", RefusalMapper.NextFor(newer));
     }
 
+    [Theory]
+    [InlineData("inflection.stem-name-wrong-category")]
+    [InlineData("inflection.unknown-stem-name")]
+    public void AStemNameRefusalNamesHowToListStemNames(string code)
+    {
+        var refusal = new Refusal(code, FailureReason.Refused, "No.");
+
+        var next = RefusalMapper.NextFor(refusal, MotifMcpServer.Expose(ToolProfile.Load("full")));
+
+        Assert.Contains("motif_query with from objects and where class is stem_name", next, StringComparison.Ordinal);
+        Assert.Contains("Repeat this call", next, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AMissingBaselineSaysHowToTakeOne()
     {
