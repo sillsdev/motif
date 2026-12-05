@@ -166,11 +166,18 @@ public sealed class CorpusWordList
     /// <summary>
     /// Reads <c>form&lt;TAB&gt;count</c> lines. A first line whose first cell is <c>form</c> or <c>word</c> is a header and names
     /// the columns (<c>count</c>, <c>tokens</c> or <c>frequency</c> for the count; <c>state</c> or <c>parse.state</c> for the parse state,
-    /// which is approved, parsed or unparsed, or a lane-ledger state from <see cref="LedgerStates"/>, understood and kept apart from the parse state). Without a header the columns are form and count, and a third cell is refused,
-    /// because it may be a source name and not a state. A missing count is 1. Blank lines and lines starting <c>#</c> are skipped.
+    /// which is approved, parsed or unparsed, or a lane-ledger state from <see cref="LedgerStates"/>, understood and kept apart from the parse state). Any other column is ignored. Without a header the columns are form and count, and a third cell is refused,
+    /// because nothing says whether it is a state or a source name. A missing count is 1. Blank lines and lines starting <c>#</c> are skipped.
     /// </summary>
     public static CorpusWordList LoadTsv(string path, CorpusOptions? options = null) =>
         ParseTsv(File.ReadAllText(path, Encoding.UTF8), options, path);
+
+    /// <summary>The TSV shapes a corpus file may have, with an example of each, as every refusal of a TSV lists them.</summary>
+    public const string AcceptedShapes =
+        "Accepted shapes: (1) no header, two columns, word<TAB>count, e.g. \"na<TAB>576392\"; " +
+        "(2) a header row whose first cell is word, form or wordform, then any columns: count, tokens, frequency or freq is the count, " +
+        "state, parse.state or parse-state is the state (parse state approved, parsed or unparsed, or a lane-ledger state Expected, Unverified, Disposition, Open, Lost), " +
+        "and every other column is ignored, e.g. \"word<TAB>tokens<TAB>state<TAB>evidence\" then \"na<TAB>576392<TAB>Unverified<TAB>2 reading(s)\".";
 
     /// <summary>Parses TSV text; <paramref name="source"/> names the file in errors.</summary>
     public static CorpusWordList ParseTsv(string text, CorpusOptions? options = null, string source = "corpus")
@@ -204,8 +211,8 @@ public sealed class CorpusWordList
                 }
             }
             if (!headed && cells.Length > 2)
-                throw new CorpusFormatException($"{source} line {lineNumber}: a word list without a header row has two columns, word<TAB>count, and this line has {cells.Length}. " +
-                    "To give a parse state, start the file with a header row such as form<TAB>count<TAB>state.");
+                throw new CorpusFormatException($"{source} line {lineNumber}: a word list without a header row has two columns and this line has {cells.Length}. " +
+                    "Hint: put a header row first that names the columns, such as word<TAB>tokens<TAB>sources; a column the header does not name as the count or the state is ignored. " + AcceptedShapes);
             var form = cells[formColumn].Trim();
             long tokens = 1;
             if (countColumn >= 0 && countColumn < cells.Length && cells[countColumn].Trim() is { Length: > 0 } count &&
@@ -217,7 +224,7 @@ public sealed class CorpusWordList
             {
                 if (LedgerStates.IsLedgerState(cell)) ledgerState = cell;
                 else if (cell.ToLowerInvariant() is WordGrouping.Approved or WordGrouping.Parsed or WordGrouping.Unparsed) state = cell.ToLowerInvariant();
-                else throw new CorpusFormatException($"{source} line {lineNumber}: the state '{cell}' is not a known state. Valid: {LedgerStates.ValidList}.");
+                else throw new CorpusFormatException($"{source} line {lineNumber}: the state '{cell}' is not a known state. Valid: {LedgerStates.ValidList}. " + AcceptedShapes);
             }
             words.Add(new CorpusEntry(form, tokens, state, ledgerState));
         }

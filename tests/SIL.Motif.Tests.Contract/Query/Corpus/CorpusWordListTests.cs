@@ -35,6 +35,38 @@ public sealed class CorpusWordListTests
     }
 
     [Fact]
+    public void ATypesFileWithThreeColumnsAndNoHeaderIsRefusedListingTheShapesAnExampleAndTheHint()
+    {
+        var failure = Assert.Throws<CorpusFormatException>(() => CorpusWordList.ParseTsv("kaon\t7\ttext1,text2\n", source: "types.tsv"));
+        Assert.Contains("types.tsv line 1", failure.Message);
+        Assert.Contains("this line has 3", failure.Message);
+        Assert.Contains("Hint: put a header row first", failure.Message);
+        Assert.Contains(CorpusWordList.AcceptedShapes, failure.Message);
+        Assert.Contains("e.g. \"na<TAB>576392\"", failure.Message);
+        Assert.Contains("every other column is ignored", failure.Message);
+    }
+
+    [Fact]
+    public void ATypesFileWithAHeaderNamingWordAndTokensIgnoresItsSourcesColumn()
+    {
+        var corpus = CorpusWordList.ParseTsv("word\ttokens\tsources\nkaon\t7\ttext1,text2\n");
+        Assert.Equal(1, corpus.TypeCount);
+        Assert.Equal(7, corpus.TokenCount);
+        Assert.Null(corpus.Words[0].ParseState);
+        Assert.Null(corpus.Words[0].LedgerState);
+    }
+
+    [Fact]
+    public void ALedgerReadsItsStateColumnOnlyAndIgnoresOtherColumnsWhateverTheyHold()
+    {
+        var corpus = CorpusWordList.ParseTsv("word\ttokens\tstate\texpected_readings\tclass\tevidence\tprovenance\tgrammar_revision\n" +
+            "na\t5\tUnverified\t\tAccepted\tMaybe\tledger2.tsv:2 (parsed)\td37e\n");
+        Assert.True(corpus.TryGet("na", out var word));
+        Assert.Equal("Unverified", word.LedgerState);
+        Assert.Null(word.ParseState);
+    }
+
+    [Fact]
     public void AHeaderWithoutAStateColumnIgnoresAThirdColumn()
     {
         var corpus = CorpusWordList.ParseTsv("form\tcount\tsource\nabc\t3\ttext1\n");
@@ -61,6 +93,7 @@ public sealed class CorpusWordListTests
         var failure = Assert.Throws<CorpusFormatException>(() => CorpusWordList.ParseTsv("word\ttokens\tstate\nabc\t1\tMaybe\n", source: "l.tsv"));
         Assert.Contains("l.tsv line 2", failure.Message);
         foreach (var state in new[] { "approved", "parsed", "unparsed" }.Concat(LedgerStates.All)) Assert.Contains(state, failure.Message);
+        Assert.Contains(CorpusWordList.AcceptedShapes, failure.Message);
     }
 
     [Fact]
