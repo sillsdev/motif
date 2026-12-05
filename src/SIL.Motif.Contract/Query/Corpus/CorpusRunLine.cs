@@ -20,7 +20,7 @@ public static class CorpusRunLine
     private static readonly string[] ValueFlags =
         ["corpus", "where", "at", "vs", "segments", "limit", "segment-test", "group-by", "sum", "sample", "seed", "twin", "project"];
 
-    private static readonly string[] WriteFlags = ["write-words", "with-counts", "force", "out"];
+    private static readonly string[] WriteFlags = ["write-words", "with-counts", "force", "out", "format"];
 
     private static readonly string[] NotShownFlags = ["query-json", "count-by", "by-morph", "approved"];
 

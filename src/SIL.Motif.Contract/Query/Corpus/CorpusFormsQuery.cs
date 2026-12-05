@@ -35,6 +35,7 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="Approved">A JSONL file of approved readings in the linguist-oracle format, one <c>{"type": "&lt;word&gt;", "readings": [{"gloss": "...", "class": "correct"}, ...]}</c> line per word, where a reading is approved when its <c>class</c> is <c>correct</c> and its <c>gloss</c> is the rendered morph sequence (<c>text/gloss</c> per morph joined by <c> + </c>); the answer then carries an <c>approved</c> comparison with what the grammar produces. Needs <paramref name="GrammarPath"/>.</param>
 /// <param name="NoWait">Refuse at once, naming the holder, when another query is building the parse index this one needs, instead of waiting for it.</param>
 /// <param name="WhatIfDraft">Resolved from an <c>at</c> of <c>draft:</c>: the Draft of the project (<paramref name="ProjectPath"/>) whose answer reports, over the whole corpus parse and with no Trial, the words whose route runs through the objects its operations change; exact for retirements, candidates (needs parse) for the rest. Never sent by a person.</param>
+/// <param name="Format">With <paramref name="Out"/> and no <c>draft:</c> state: <c>jsonl</c> (the default, one JSON row per line) or <c>tsv</c> (a header line, then one row per word with the JSON row's columns; tab, newline, carriage return and backslash in a value are written <c>\t</c>, <c>\n</c>, <c>\r</c> and <c>\\</c>, and a nested value is compact JSON). Both are UTF-8 with the text as written, never <c>\uXXXX</c>.</param>
 /// <param name="Out">With an <c>at</c> of <c>draft:</c>, a file to write every affected word to, one <c>outcome&lt;TAB&gt;word&lt;TAB&gt;tokens&lt;TAB&gt;operations</c> line each; <paramref name="Force"/> overwrites it. Resolved like <paramref name="WriteWords"/>.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null, string? QueryJson = null,
@@ -43,7 +44,7 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     string? ProjectPath = null, string? GroupBy = null, [property: JsonIgnore] IReadOnlyList<string>? WhatIfRetire = null, bool Thorough = false, string? Sum = null, int? Sample = null,
     long? Seed = null, string? WriteWords = null, bool WithCounts = false, bool Force = false, string? CountBy = null, bool Adjacent = false, bool ByMorph = false,
     IReadOnlyList<string>? Twin = null, [property: JsonIgnore] string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false,
-    [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null, string? Cursor = null)
+    [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null, string? Cursor = null, string? Format = null)
 {
     /// <summary>
     /// The approved analyses the project already holds, for a caller that has opened it: each word with one key per approved analysis (see <c>ApprovedAnalysisKey</c>),
