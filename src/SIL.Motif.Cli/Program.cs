@@ -389,17 +389,56 @@ try
             Tri("requires-attribution"));
     }
 
+    CommandOutcome<ApplyPendingResult> RollBackStagingWhenRefused(CommandOutcome<ApplyPendingResult> outcome, string projectPath,
+        PendingChanges.PendingStagingMark? before, PendingChanges.PendingStagingMark? after, object? stagedValue)
+    {
+        // A reconciliation refusal means the project may have changed; the pending changes are then not this call's to take back.
+        if (outcome.Succeeded || outcome.Refusal is not { } refusal || refusal.Code == "apply.reconciliation-needed")
+            return outcome;
+        var source = stagedValue as SourceStageResponse;
+        var ownOperations = (stagedValue switch
+        {
+            SourceStageResponse response => response.Operations,
+            SourceApprovalStageResponse response => response.Operations,
+            _ => [],
+        }).Select(operation => operation.OperationId).ToArray();
+        var undo = PendingChanges.UndoStaging(projectPath, before, after, ownOperations, source?.Folder is null ? null : source.Source);
+        var facts = refusal.Facts.ToDictionary(pair => pair.Key, pair => pair.Value);
+        facts[RefusalFactNames.Staged] = undo switch
+        {
+            PendingChanges.StagingUndo.Left => RefusalFactNames.StagedLeft,
+            PendingChanges.StagingUndo.Unknown => RefusalFactNames.StagedUnknown,
+            _ => RefusalFactNames.StagedNone,
+        };
+        var note = undo switch
+        {
+            PendingChanges.StagingUndo.Undone =>
+                " Nothing was staged: this --apply took back the change it staged, and earlier pending changes are untouched.",
+            PendingChanges.StagingUndo.NothingStaged => " This command staged no change, so no pending change was added or removed.",
+            PendingChanges.StagingUndo.Left =>
+                " The pending changes held more than this command staged, so what it staged was left in place; see them with 'pending-changes' and remove them with 'remove-pending-change'.",
+            _ =>
+                " The pending changes could not be read, so whether this command's staged change is still there is not known; see them with 'pending-changes' and remove them with 'remove-pending-change'.",
+        };
+        return CommandOutcome<ApplyPendingResult>.Refused(new Refusal(refusal.Code, refusal.Reason, refusal.Message + note, facts,
+            refusal.ParserDiagnostic));
+    }
+
     CommandResult StageSource<TStaged>(string projectPath, Func<CommandOutcome<TStaged>> stage) where TStaged : class
     {
         if (!flags.ContainsKey("apply")) return RenderCommand(stage());
         var attribution = ApplyAttributionFromFlags(flags, environment);
         if (ApplyAttributionCheck.Refusal(attribution) is { } refusal)
             return RenderProposal(CommandOutcome<ApplyPendingResult>.Refused(refusal));
+        // The stage and the apply are one unit: a refused apply takes back exactly what this call staged.
+        var before = PendingChanges.MarkPending(projectPath);
         var staged = stage();
         if (!staged.Succeeded) return RenderCommand(staged);
+        var after = PendingChanges.MarkPending(projectPath);
         var request = new ApplyPendingRequest(projectPath, DraftId: null, Revision: null, Attribution: attribution);
         var applied = RunWithConsoleCancellation(cancellationToken => RenderProposal(
-            WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(request, cancellationToken), projectPath),
+            RollBackStagingWhenRefused(WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(request, cancellationToken), projectPath),
+                projectPath, before, after, staged.Value),
             includeEffects: flags.ContainsKey("effects")));
         if (applied.ExitCode == 0) startRunner(projectPath, error.WriteLine);
         return applied;

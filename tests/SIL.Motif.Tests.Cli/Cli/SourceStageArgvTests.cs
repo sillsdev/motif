@@ -1,4 +1,6 @@
+using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -8,6 +10,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -104,6 +107,104 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             "--autonomous", "--json");
 
         Assert.Equal(RefusalCodes.ApplyMessageRequired, ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!.Code);
+        Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
+    }
+
+    // Stages a Writing System add plus a new default: a change that loses words, so the autonomous gate stands on it.
+    private static void StageGatedChangeInPendingChanges(string path)
+    {
+        ProjectStoreCommand.Run(path, "1.0", (database, _) =>
+            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database))));
+        var composed = ProposalCommands.Compose(new(path, "1.0", PendingChanges.DraftName,
+        [
+            new("compose-add-vernacular-writing-system", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "add", null),
+            new("compose-set-default-vernacular", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "default", null),
+        ], null));
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+    }
+
+    private string WordList(string name)
+    {
+        var file = Path.Combine(_root, name + ".txt");
+        File.WriteAllText(file, "alpha\nbeta\n");
+        return file;
+    }
+
+    [Fact]
+    public async Task ARefusedApplyLeavesNothingStagedAndEarlierPendingChangesAlone()
+    {
+        var path = ProjectWithBaseline();
+        StageGatedChangeInPendingChanges(path);
+        var before = PendingChanges.MarkPending(path)!;
+        Assert.NotNull(before.Json);
+
+        var run = await CliProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "LIST",
+            "--name", "Words", "--kind", "word-list", "--path", WordList("list"), "--apply", "--autonomous",
+            "--message", "Register the word list", "--json");
+
+        var refusal = ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!;
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.StartsWith("apply.", refusal.Code);
+        Assert.Contains("Nothing was staged", refusal.Message);
+        Assert.Equal(before.Json, PendingChanges.MarkPending(path)!.Json);
+    }
+
+    private static string[] StageOwnSource(string path, string root)
+    {
+        var folder = Path.Combine(root, "words.txt");
+        File.WriteAllText(folder, "alpha\n");
+        var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        return [.. staged.Value!.Operations.Select(operation => operation.OperationId)];
+    }
+
+    [Fact]
+    public void UndoTakesBackOnlyTheCallsOwnOperations()
+    {
+        var path = ProjectWithBaseline();
+        StageGatedChangeInPendingChanges(path);
+        var before = PendingChanges.MarkPending(path);
+        var own = StageOwnSource(path, _root);
+        var after = PendingChanges.MarkPending(path);
+
+        Assert.Equal(PendingChanges.StagingUndo.Undone, PendingChanges.UndoStaging(path, before, after, own));
+        Assert.Equal(before!.Json, PendingChanges.MarkPending(path)!.Json);
+    }
+
+    [Fact]
+    public void UndoLeavesTheDraftAloneWhenSomeoneElseStagedBetweenTheReads()
+    {
+        var path = ProjectWithBaseline();
+        var before = PendingChanges.MarkPending(path);
+        StageGatedChangeInPendingChanges(path); // another writer, after the before read and before the after read
+        var own = StageOwnSource(path, _root);
+        var after = PendingChanges.MarkPending(path);
+
+        Assert.Equal(PendingChanges.StagingUndo.Left, PendingChanges.UndoStaging(path, before, after, own));
+        Assert.Equal(after!.Json, PendingChanges.MarkPending(path)!.Json);
+    }
+
+    [Fact]
+    public void UndoSaysUnknownWhenAMarkCouldNotBeReadAndNothingStagedWhenTheStageChangedNothing()
+    {
+        var path = ProjectWithBaseline();
+        var mark = PendingChanges.MarkPending(path);
+
+        Assert.Equal(PendingChanges.StagingUndo.Unknown, PendingChanges.UndoStaging(path, null, mark, ["x"]));
+        Assert.Equal(PendingChanges.StagingUndo.Unknown, PendingChanges.UndoStaging(path, mark, null, ["x"]));
+        Assert.Equal(PendingChanges.StagingUndo.NothingStaged, PendingChanges.UndoStaging(path, mark, mark, []));
+    }
+
+    [Fact]
+    public async Task AnAutonomousSourceRegistrationAppliesWithoutATrial()
+    {
+        var path = ProjectWithBaseline();
+
+        var run = await CliProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "LIST",
+            "--name", "Words", "--kind", "word-list", "--path", WordList("list"), "--apply", "--autonomous",
+            "--message", "Register the word list", "--json");
+
+        Assert.True(run.ExitCode == 0, run.Error);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
     }
 

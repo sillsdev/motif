@@ -79,4 +79,45 @@ public sealed class WritingSystemAddOnlyApplyTests(PristineProjectFixture pristi
 
         Assert.True(AutonomousTrialGate.ExemptOperations(new ProjectLocator(path, "p"), [add]));
     }
+
+    [Fact]
+    public void TheTrialGateExemptsAProposalThatOnlyRegistersOrEditsSources()
+    {
+        var project = new ProjectLocator("/none/p.fwdata", "p");
+        OperationEnvelope Op(string kind) => new(CanonicalId.Mint(), kind, target: CanonicalId.FromGuid(Guid.NewGuid()),
+            after: JsonSerializer.SerializeToElement(new { name = "x" }));
+
+        Assert.True(AutonomousTrialGate.ExemptOperations(project, [Op(ScriptureSourceOperationKinds.Create)]));
+        Assert.True(AutonomousTrialGate.ExemptOperations(project, [Op(ScriptureSourceOperationKinds.Create),
+            Op(ScriptureSourceOperationKinds.SetName), Op(ScriptureSourceOperationKinds.SetContext),
+            Op(ScriptureSourceOperationKinds.SetVersification), Op(ScriptureSourceOperationKinds.SetStatus)]));
+    }
+
+    [Fact]
+    public void ASourceOperationBesideAGrammarOperationStaysGated()
+    {
+        var project = new ProjectLocator(Project(), "p");
+        var source = new OperationEnvelope(CanonicalId.Mint(), ScriptureSourceOperationKinds.Create,
+            target: CanonicalId.FromGuid(Guid.NewGuid()), after: JsonSerializer.SerializeToElement(new { name = "x" }));
+        var grammar = new OperationEnvelope(CanonicalId.Mint(), LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular,
+            target: CanonicalId.FromGuid(Guid.NewGuid()), after: JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }));
+
+        Assert.False(AutonomousTrialGate.ExemptOperations(project, [source, grammar]));
+    }
+
+    [Fact]
+    public void ASourceOccurrenceApproveOrClearStaysGatedAndAnAgentIsRefusedIt()
+    {
+        var project = new ProjectLocator(Project(), "p");
+        OperationEnvelope Op(string kind) => new(CanonicalId.Mint(), kind, target: CanonicalId.FromGuid(Guid.NewGuid()),
+            after: JsonSerializer.SerializeToElement(new { name = "x" }));
+        var approve = Op(ScriptureApprovalOperationKinds.Approve);
+
+        Assert.False(AutonomousTrialGate.ExemptOperations(project, [approve]));
+        Assert.False(AutonomousTrialGate.ExemptOperations(project, [Op(ScriptureSourceOperationKinds.Create), approve]));
+        Assert.False(AutonomousTrialGate.ExemptOperations(project, [Op(ScriptureApprovalOperationKinds.Clear)]));
+        Assert.NotNull(ProposalCommands.AgentApprovalRefusal([approve]));
+        Assert.NotNull(ProposalCommands.AgentApprovalRefusal([Op(ScriptureSourceOperationKinds.Create), approve]));
+        Assert.NotNull(ProposalCommands.AgentApprovalRefusal([Op(ScriptureApprovalOperationKinds.Clear)]));
+    }
 }

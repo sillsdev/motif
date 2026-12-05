@@ -55,4 +55,21 @@ public static class RefusalFactNames
 
     /// <summary>Prefix for parser fact keys on a grammarcheck.not-run refusal.</summary>
     public const string LastParserRefusalFactPrefix = "lastParserRefusal.fact.";
+
+    /// <summary>
+    /// On an apply refusal from a staging command's <c>--apply</c>: what the refused call left in the pending changes.
+    /// <see cref="StagedNone"/> (nothing of its own, the earlier pending changes are as they were),
+    /// <see cref="StagedLeft"/> (its change is still staged, because the pending changes held more than it staged) or
+    /// <see cref="StagedUnknown"/> (the store could not be read, so it is not known).
+    /// </summary>
+    public const string Staged = "staged";
+
+    /// <summary>The <see cref="Staged"/> value when the refused call left nothing of its own staged.</summary>
+    public const string StagedNone = "none";
+
+    /// <summary>The <see cref="Staged"/> value when the refused call's change is still staged; <c>remove-pending-change</c> takes it out.</summary>
+    public const string StagedLeft = "left";
+
+    /// <summary>The <see cref="Staged"/> value when the pending changes could not be read; <c>pending-changes</c> shows them.</summary>
+    public const string StagedUnknown = "unknown";
 }
