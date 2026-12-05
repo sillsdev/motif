@@ -105,7 +105,7 @@ public static class FormsQueryCommand
             return CommandOutcome<FormsQueryResponse>.Refused(invalidCursor);
         if (request.Out is { } path)
         {
-            var written = ReadPaging.WriteWhole(path, request.Force, whole, whole.RowCount);
+            var written = ReadFile.WriteWhole(path, request.Force, whole, whole.RowCount);
             if (written.Refusal is not null) return CommandOutcome<FormsQueryResponse>.Refused(written.Refusal);
             whole = whole with { Out = written.Receipt };
         }

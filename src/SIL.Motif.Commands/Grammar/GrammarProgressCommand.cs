@@ -53,7 +53,7 @@ public static class GrammarProgressCommand
         var report = whole.Value!;
         if (request.Out is { } path)
         {
-            var written = ReadPaging.WriteWhole(path, request.Force, report, report.Measures.Count);
+            var written = ReadFile.WriteWhole(path, request.Force, report, report.Measures.Count);
             if (written.Refusal is not null) return CommandOutcome<GrammarProgressResponse>.Refused(written.Refusal);
             report = report with { Out = written.Receipt };
         }
