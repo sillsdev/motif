@@ -330,4 +330,62 @@ public sealed class AllomorphBlockWarningTests : IDisposable
         });
         return inflClass;
     }
+
+    private IReadOnlyList<string> ComposedWarnings(string form, params IPhEnvironment[] environments)
+    {
+        var operations = SIL.Motif.Runner.Composers.AuthorAlternateFormComposer.Build(_cache,
+            new SIL.Motif.Runner.Composers.AuthorAlternateFormIntent(CanonicalId.FromGuid(_entry.Guid), form,
+                _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id,
+                CanonicalId.FromGuid(_entry.LexemeFormOA!.MorphTypeRA.Guid),
+                environments.Length == 0 ? null : environments.Select(item => CanonicalId.FromGuid(item.Guid)).ToArray()));
+        return ScratchDryRun.Of(_cache, new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
+                operations.ToArray())).ExpectedEffects
+            .Where(effect => effect.Field == "dryRunWarning").Select(effect => effect.After["warning"]).ToArray();
+    }
+
+    [Fact]
+    public void ANewFormWithTheSameEnvironmentsAsASiblingWarnsWithDataOnly()
+    {
+        var environment = AddEnvironment("/ w _ po #");
+        Link(AddAlternate("wapo"), environment);
+
+        var warning = Assert.Single(ComposedWarnings("wepo", environment), item => item.Contains("the same environments as 'wapo'", StringComparison.Ordinal));
+
+        Assert.Contains("'/ w _ po #'", warning, StringComparison.Ordinal);
+        Assert.Contains("allomorph order decides which applies", warning, StringComparison.Ordinal);
+        Assert.Contains("'wepo' (new)", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("Hermit Crab", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANewFormWithASupersetOfASiblingsEnvironmentsNamesTheExtraOnes()
+    {
+        var one = AddEnvironment("/ w _ po #");
+        var two = AddEnvironment("/ u _ #");
+        Link(AddAlternate("wapo"), one);
+
+        var warning = Assert.Single(ComposedWarnings("wepo", one, two), item => item.Contains("every environment of 'wapo'", StringComparison.Ordinal));
+
+        Assert.Contains("also '/ u _ #'", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANewFormWithAnEnvironmentTheSiblingLacksDoesNotGetTheSameEnvironmentWarning()
+    {
+        var one = AddEnvironment("/ w _ po #");
+        var two = AddEnvironment("/ u _ #");
+        Link(AddAlternate("wapo"), one);
+
+        Assert.DoesNotContain(ComposedWarnings("wepo", two), item => item.Contains("environments", StringComparison.Ordinal) &&
+            item.Contains("allomorph order decides", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ANewFormWithNoEnvironmentGetsNoSameEnvironmentWarning()
+    {
+        var one = AddEnvironment("/ w _ po #");
+        Link(AddAlternate("wapo"), one);
+
+        Assert.DoesNotContain(ComposedWarnings("wepo"), item => item.Contains("allomorph order decides", StringComparison.Ordinal));
+    }
 }

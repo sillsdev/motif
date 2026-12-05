@@ -15,6 +15,8 @@ Use `stemName` only when a stem form is suppletive for some feature values, such
 
 Alternate forms have declared precedence: an eligible earlier form can block a later one. `placement` names the neighbours of the insertion gap, as `{"after":"<form-id>"}`, `{"before":"<form-id>"}` or both. Adjacent means the two are next to each other now. Leave it out and Motif chooses the gap: a form with environments goes just before the entry's first form without environments, and any other form goes after the last alternate form. A form with no environment always wins over every later form, so an explicit placement of a restricted form after an unrestricted one, or of an unrestricted form before a restricted one, is refused and the refusal names where to place it instead. In a `compose-batch` file a neighbour can be a label such as `@circ:suffix`. The lexeme form is always the last candidate.
 
+When the new form has the same environments as a sibling, or all of that sibling's and more, the Dry Run lists a warning naming both forms, the shared environments and the allomorph order. It states those facts only and does not say which form applies; read a Trial or a parse trace for that.
+
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on every operation this command produces.
 
 The command returns the new form's operations and created entity id. Dry Run and Trial the Draft on affected words, revise it, then Finalize it for a person to review and Apply.

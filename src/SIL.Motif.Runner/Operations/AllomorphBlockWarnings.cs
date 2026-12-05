@@ -169,7 +169,7 @@ internal static class AllomorphBlockWarnings
             _ => [],
         }).FirstOrDefault(item => Name(item) == key)?.StringRepresentation?.Text ?? key;
 
-    private static string Name(IPhEnvironment environment) =>
+    internal static string Name(IPhEnvironment environment) =>
         string.Concat((environment.StringRepresentation?.Text ?? CanonicalId.FromGuid(environment.Guid).Value).Where(c => !char.IsWhiteSpace(c)));
 
     private static Dictionary<Guid, IMoForm> TouchedForms(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
