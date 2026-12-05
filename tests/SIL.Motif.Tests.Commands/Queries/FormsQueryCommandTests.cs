@@ -66,7 +66,10 @@ public sealed class FormsQueryCommandTests
             });
             var cut = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["form"]) { Limit = 2 })).Value!.Result;
             Assert.Equal(2, cut.Groups.Count);
-            Assert.Equal(new RowsTruncated(3, 2, 5), cut.Truncated);
+            var truncated = Assert.IsType<RowsTruncated>(cut.Truncated);
+            Assert.Equal((3, 2, 5), (truncated.Rows, truncated.Shown, truncated.Total));
+            Assert.True(ResultPaging.TryOffset(truncated.NextCursor, out var nextOffset));
+            Assert.Equal(2, nextOffset);
             var whole = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["form"]) { Limit = 5 })).Value!.Result;
             Assert.Null(whole.Truncated);
         }

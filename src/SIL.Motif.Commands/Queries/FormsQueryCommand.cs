@@ -5,6 +5,7 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Phon;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Config;
@@ -15,7 +16,14 @@ using SIL.Motif.Worker.Store;
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>One request for read-only Trial facts.</summary>
-public sealed record FormsQueryRequest(string FwDataPath, string ProductVersion, QueryRecord Query);
+/// <param name="FwDataPath">The project.</param>
+/// <param name="ProductVersion">The product version the answer is stamped with.</param>
+/// <param name="Query">The query.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every row to; the page carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+public sealed record FormsQueryRequest(string FwDataPath, string ProductVersion, QueryRecord Query,
+    string? Cursor = null, string? Out = null, bool Force = false);
 
 /// <summary>A query result and the identity and freshness of its source.</summary>
 public sealed record FormsQueryResponse(string TrialId, string GrammarHash, string BundleId, bool IsStale,
@@ -34,6 +42,45 @@ public sealed record FormsQueryResponse(string TrialId, string GrammarHash, stri
     /// <summary>The sides of a query run with <c>--at</c>, with each row's parse state and analyses; null for a run on the latest Trial.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public QuerySidesResult? Sides { get; init; }
+
+    /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The file holding the whole answer, when an <c>out</c> file was asked for.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
+    /// <summary>How many rows, groups, ids or items the answer holds before any page cuts it.</summary>
+    internal int RowCount => new[] { Result.Rows.Count, Result.Groups.Count, Result.Ids.Count, Result.Items?.Count ?? 0, Sides?.Rows.Count ?? 0 }.Max();
+
+    /// <summary>The cursor that starts the next page; null on the last page.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? NextCursor => Result.Truncated?.NextCursor;
+
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged on the last page.</summary>
+    public FormsQueryResponse WithNextStep(Func<string, string> step) =>
+        NextCursor is { } next ? this with { NextStep = step(next) } : this;
+
+    /// <summary>
+    /// The rows, groups, ids or items from <paramref name="offset"/> on, at most <paramref name="rows"/> of them; the sides rows of
+    /// an <c>--at</c> run are cut the same way. What follows is counted in <c>truncated</c> and read with its cursor.
+    /// </summary>
+    internal FormsQueryResponse Window(int offset, int rows)
+    {
+        var result = Result;
+        var total = RowCount;
+        var shown = Math.Max(0, Math.Min(rows, total - offset));
+        var left = total - offset - shown;
+        IReadOnlyList<T> Cut<T>(IReadOnlyList<T> all) => [.. all.Skip(offset).Take(rows)];
+        var cut = result with
+        {
+            Rows = Cut(result.Rows), Groups = Cut(result.Groups), Ids = Cut(result.Ids),
+            Items = result.Items is null ? null : Cut(result.Items),
+            Truncated = left > 0 ? new RowsTruncated(left, shown, total, ResultPaging.Cursor(offset + shown)) : null,
+        };
+        return this with { Result = cut, Sides = Sides is null ? null : Sides with { Rows = Cut(Sides.Rows) } };
+    }
 }
 
 /// <summary>Runs a query over the forms, stems, uses or objects source of the last completed Trial's materialized facts.</summary>
@@ -48,27 +95,23 @@ public static class FormsQueryCommand
         string? parserPath, IRealizesIndexBuilder? indexBuilder, string? cacheRoot)
     {
         var outcome = RunUnlimited(request, cache, parserPath, indexBuilder, cacheRoot);
-        return request.Query.Limit is { } limit && outcome.Succeeded
-            ? CommandOutcome<FormsQueryResponse>.Success(Limited(outcome.Value!, limit)) : outcome;
+        return outcome.Succeeded ? Page(outcome.Value!, request) : outcome;
     }
 
-    // Keeps at most limit rows, groups or ids; the sides rows of an as-of run are cut the same way.
-    private static FormsQueryResponse Limited(FormsQueryResponse response, int limit)
+    // An explicit limit keeps that many rows; else a page fits the read budget. A written file holds all.
+    private static CommandOutcome<FormsQueryResponse> Page(FormsQueryResponse whole, FormsQueryRequest request)
     {
-        var result = response.Result;
-        int[] sizes = [result.Rows.Count, result.Groups.Count, result.Ids.Count, result.Items?.Count ?? 0, response.Sides?.Rows.Count ?? 0];
-        var omitted = sizes.Sum(size => Math.Max(0, size - limit));
-        var cut = result with
+        if (ReadPaging.Offset(request.Cursor, out var offset) is { } invalidCursor)
+            return CommandOutcome<FormsQueryResponse>.Refused(invalidCursor);
+        if (request.Out is { } path)
         {
-            Rows = [.. result.Rows.Take(limit)], Groups = [.. result.Groups.Take(limit)], Ids = [.. result.Ids.Take(limit)],
-            Items = result.Items is null ? null : [.. result.Items.Take(limit)],
-            Truncated = omitted > 0 ? new SIL.Motif.Contract.Responses.RowsTruncated(omitted, sizes.Sum(size => Math.Min(size, limit)), sizes.Sum()) : null,
-        };
-        return response with
-        {
-            Result = cut,
-            Sides = response.Sides is null ? null : response.Sides with { Rows = [.. response.Sides.Rows.Take(limit)] },
-        };
+            var written = ReadFile.WriteWhole(path, request.Force, whole, whole.RowCount);
+            if (written.Refusal is not null) return CommandOutcome<FormsQueryResponse>.Refused(written.Refusal);
+            whole = whole with { Out = written.Receipt };
+        }
+        return CommandOutcome<FormsQueryResponse>.Success(request.Query.Limit is { } limit
+            ? whole.Window(offset, limit)
+            : ReadBudget.Fit(ResultPaging.MaxLimit, rows => whole.Window(offset, rows)));
     }
 
     /// <summary>Whether every state the query names (<c>--at</c> and <c>--vs</c>) is a <c>file:</c> state, which is read in place without the project or its store.</summary>

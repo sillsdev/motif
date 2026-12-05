@@ -2639,7 +2639,7 @@ try
             if (queryProject.Length == 0 && QueryState.FilePathOf(flags.GetValueOrDefault("at")) is null && !flags.ContainsKey("query-json")) return Usage(queryUsage, asJson);
             if (flags.TryGetValue("query-json", out var queryJsonSource))
             {
-                if (positionals.Count != 0 || flags.Keys.Any(key => key is not ("project" or "query-json" or "json")))
+                if (positionals.Count != 0 || flags.Keys.Any(key => key is not ("project" or "query-json" or "json" or "cursor" or "out" or "force")))
                     return Usage(queryUsage, asJson);
                 string queryJson;
                 try
@@ -2670,7 +2670,9 @@ try
                 }
                 queryArguments = new QueryArguments(documentRecord, queryProject, false);
             }
-            else if (!QueryRunLine.TryBuildQuery(flags, positionals, rest, out queryArguments, out var buildRefusal))
+            else if (!QueryRunLine.TryBuildQuery(
+                flags.Where(flag => flag.Key is not ("cursor" or "out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value),
+                positionals, rest, out queryArguments, out var buildRefusal))
             {
                 if (buildRefusal.Code is not (RefusalCodes.QueryNotYetAvailable or RefusalCodes.QueryStateInvalid or RefusalCodes.QueryInvalid)) return Usage(queryUsage, asJson);
                 result = RenderCommand(CommandOutcome<FormsQueryResponse>.Refused(buildRefusal));
@@ -2680,7 +2682,16 @@ try
             if (queryProject.Length == 0 && !FormsQueryCommand.ReadsFilesOnly(record)) return Usage(queryUsage, asJson);
             if (record.At is not null || record.Vs is not null) asJson = true;
             var groups = record.Group;
-            var queryOutcome = FormsQueryCommand.Run(new FormsQueryRequest(queryProject, CliProductVersion(), record));
+            var queryOutcome = FormsQueryCommand.Run(new FormsQueryRequest(queryProject, CliProductVersion(), record,
+                flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")));
+            if (queryOutcome.Succeeded && queryOutcome.Value!.NextCursor is { } nextQueryCursor)
+            {
+                var nextWords = WithoutPageFlags(rest)
+                    .Select(word => word.Length > 0 && word.All(character => !char.IsWhiteSpace(character) && character != '"') ? word
+                        : "\"" + word.Replace("\"", "\\\"") + "\"");
+                queryOutcome = CommandOutcome<FormsQueryResponse>.Success(queryOutcome.Value!.WithNextStep(_ =>
+                    "motif query " + string.Join(' ', nextWords) + " --cursor " + nextQueryCursor));
+            }
             if (asJson || !queryOutcome.Succeeded) result = RenderCommand(queryOutcome);
             else
             {
@@ -2718,6 +2729,10 @@ try
                             (example.Tokens is { } exampleTokens ? $"\t{exampleTokens}" : ""));
                         foreach (var sample in group.Samples ?? []) lines.Add("  " + Item(sample));
                     }
+                if (response.Out is { } queryOut) lines.Add($"Wrote {queryOut.Rows} rows to {queryOut.Path} ({queryOut.Sha256}).");
+                if (response.Result.Truncated is { } queryCut)
+                    lines.Add($"{queryCut.Rows} more of {queryCut.Total}. " + (response.NextStep is { } step ? $"Next: {step}" : "Raise --limit") +
+                        " or write them all with --out <file>.");
                 result = new CommandResult(0, string.Join(Environment.NewLine, lines) + Environment.NewLine);
             }
             break;
@@ -3121,10 +3136,20 @@ try
         case "grammar":
             if (positionals.Count == 1 && positionals[0] == "progress")
             {
-                if (flags.Keys.Any(name => name is not ("project" or "json")) ||
+                if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor" or "out" or "force")) ||
                     !flags.TryGetValue("project", out var grammarProgressProject))
                     return Usage(UsageLineFor("grammar progress"), asJson);
-                result = RenderCommand(GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject)));
+                int? grammarProgressLimit = null;
+                if (flags.ContainsKey("limit"))
+                {
+                    if (!PagingFlags.TryLimit(flags, 0, out var grammarProgressLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    grammarProgressLimit = grammarProgressLimitNumber;
+                }
+                var progressOutcome = GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject, grammarProgressLimit,
+                    flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")));
+                var progressNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
+                result = RenderCommand(progressOutcome.Then(page => CommandOutcome<GrammarProgressResponse>.Success(
+                    page.WithNextStep(next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit)))));
                 break;
             }
             if (positionals.Count != 1 || positionals[0] != "check" ||
@@ -4186,6 +4211,21 @@ static bool HasProjectTagValue(string[] tokens)
 
 // The version this CLI negotiates with; the worker decides compatibility from the protocol range, not this.
 static string CliProductVersion() => MotifProductVersion.CurrentText;
+
+// The command's words without --cursor, --out and --force, so a next-page step starts from the same query.
+static IEnumerable<string> WithoutPageFlags(IReadOnlyList<string> words)
+{
+    for (var i = 0; i < words.Count; i++)
+    {
+        if (words[i] == "--force") continue;
+        if (words[i] is "--cursor" or "--out")
+        {
+            i++;
+            continue;
+        }
+        yield return words[i];
+    }
+}
 
 static string ReadBoundedUtf8File(string path, int maximumBytes)
 {
