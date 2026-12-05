@@ -779,7 +779,7 @@ public static class PendingChanges
         return undone.Succeeded ? Enum.Parse<StagingUndo>(undone.Value!) : StagingUndo.Unknown;
     }
 
-    // Taking this call's operations out of the after Draft must give back the before Draft's operations, unchanged and in order.
+    // Removing this call's operations from the after Draft must restore the before Draft's operations, in order.
     private static bool DifferenceIsExactly(string? beforeJson, string? afterJson, IReadOnlyCollection<string> ownOperationIds)
     {
         if (afterJson is null || ownOperationIds.Count == 0) return false;
