@@ -157,6 +157,37 @@ public static class GdrSectionSupport
         item.Name.AvailableWritingSystemIds.Any(ws =>
             item.Name.get_String(ws).Text?.StartsWith(SIL.Motif.Contract.Gdr.GuideEvidenceBlock.NamePrefix, StringComparison.Ordinal) == true);
 
+    /// <summary>
+    /// Throws on any write that leaves a Guide section reading as an evidence item. A name, paragraph, move or custom field write
+    /// can do that in a later step, so the evidence items are compared before and after each write.
+    /// </summary>
+    internal sealed class EvidenceWriteGuard
+    {
+        private static readonly string[] Prefixes = ["lists/", "guide/", "text/", "customField/"];
+        private readonly LcmCache cache;
+        private readonly HashSet<Guid> before;
+
+        private EvidenceWriteGuard(LcmCache cache, HashSet<Guid> before) => (this.cache, this.before) = (cache, before);
+
+        /// <summary>The guard for a kind that can write a possibility, or null for a kind that cannot or that writes evidence on purpose.</summary>
+        internal static EvidenceWriteGuard? Begin(LcmCache cache, string kind) =>
+            kind.StartsWith("guide/evidence/", StringComparison.Ordinal) || !Prefixes.Any(prefix => kind.StartsWith(prefix, StringComparison.Ordinal))
+                ? null : new(cache, Current(cache));
+
+        internal void Verify(string kind)
+        {
+            var forged = Current(cache).Except(before).FirstOrDefault();
+            if (forged != default)
+                throw new InvalidOperationException(
+                    $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(forged).Value}' would become Guide evidence, which only " +
+                    "'wordform expect' writes; a section cannot be turned into an evidence block.");
+        }
+
+        private static HashSet<Guid> Current(LcmCache cache) =>
+            cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
+                .Where(item => item.DiscussionOA is not null && IsEvidenceItem(item)).Select(item => item.Guid).ToHashSet();
+    }
+
     /// <summary>The owner chain of <paramref name="target"/>, itself first.</summary>
     private static IEnumerable<ICmObject> SelfAndOwners(ICmObject target)
     {
