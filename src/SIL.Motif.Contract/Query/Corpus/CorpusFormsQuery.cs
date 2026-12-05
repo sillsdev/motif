@@ -313,6 +313,9 @@ public static class CorpusFormsQuery
         column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
         _ => false, column => column is "tokens" or "syllables" or "readings" || TwinSet.IsNumeric(column) || BaselineSet.IsNumeric(column));
 
+    /// <summary>Whether a name is a column a corpus <c>--where</c> reads.</summary>
+    public static bool IsWhereColumn(string column) => Spec.IsColumn(column);
+
     /// <summary>Whether a name is a column a corpus word has, so it can be grouped by.</summary>
     public static bool IsGroupColumn(string column) =>
         column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);

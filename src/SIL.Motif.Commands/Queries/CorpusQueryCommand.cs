@@ -246,6 +246,7 @@ public static class CorpusQueryCommand
             if (twinColumns.FirstOrDefault(TwinSet.NeedsParse) is { } needsParse && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(needsParse).Refusal);
             if (QueryExprTools.Leaves(where).Select(leaf => leaf.Field).FirstOrDefault(RemovedChange) is { } removed) return RenamedChange(removed);
+            if (WhereColumnRefusal(where, request.BaselineGrammarPath is not null) is { } badWhere) return CommandOutcome<CorpusFormsResponse>.Refused(badWhere);
             var baselineColumns = QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Where(BaselineSet.IsColumn).ToList();
             if (request.BaselineGrammarPath is { } baselinePath)
             {
@@ -687,6 +688,24 @@ public static class CorpusQueryCommand
 
     // The comparison column was named change before it was change.kind; the old name is refused, never read.
     private static bool RemovedChange(string column) => BaselineSet.IsRemovedChangeColumn(column);
+
+    // A --where column the corpus does not have, or a change.kind value that is no kind, is refused listing the valid ones, never read as no rows.
+    private static Refusal? WhereColumnRefusal(QueryExpr? where, bool withVs)
+    {
+        var columns = new List<string> { "form", "tokens", CorpusFormsQuery.ParseStateColumn, "readings", "signature", "shape", "syllables", "fold", "initial:n", "final:n" };
+        if (withVs) columns.AddRange(BaselineSet.Columns);
+        const string next = "motif query --corpus words.tsv forms --at <proposal> --vs baseline --where 'change.kind not same'";
+        foreach (var leaf in QueryExprTools.Leaves(where))
+        {
+            if (!CorpusFormsQuery.IsWhereColumn(leaf.Field))
+                return SubjectEngine.RefusalFor(ReadSubjects.Words, $"'{leaf.Field}' is not a column of the words. --where reads: {string.Join(", ", columns)}.", "where", columns, next);
+            if (leaf.Field != BaselineSet.ChangeKindColumn) continue;
+            var values = leaf.Value switch { string one => [one], IEnumerable<string> many => many.ToArray(), _ => [] };
+            if (leaf.Op is QueryOps.Eq or QueryOps.Ne or QueryOps.In or QueryOps.Nin or QueryOps.Has && values.FirstOrDefault(value => !BaselineSet.Kinds.Contains(value)) is { } unknownKind)
+                return SubjectEngine.RefusalFor(ReadSubjects.Words, $"'{unknownKind}' is not a kind of change. change.kind is one of: {string.Join(", ", BaselineSet.Kinds)}.", "where", BaselineSet.Kinds, next);
+        }
+        return null;
+    }
 
     private static CommandOutcome<CorpusFormsResponse> RenamedChange(string column) =>
         CommandOutcome<CorpusFormsResponse>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words,

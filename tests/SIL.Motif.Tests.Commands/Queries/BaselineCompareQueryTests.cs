@@ -160,6 +160,36 @@ public sealed class BaselineCompareQueryTests : IDisposable
         Assert.Equal("more-readings", Assert.Single(response.Rows).Vs!.ChangeKind);
     }
 
+    [Fact]
+    public void WhereOnTheKindFiltersTheCountsAndTheTruncationToTheFilteredSet()
+    {
+        var changed = Ok(Run("change.kind not same and change.kind not unknown", limit: 3));
+        Assert.Equal(3, changed.Rows.Count);
+        Assert.Equal(7, changed.Matched);
+        Assert.Equal((4, 3, 7), (changed.Truncated!.Rows, changed.Truncated.Shown, changed.Truncated.Total));
+        Assert.All(changed.Rows, row => Assert.NotEqual("same", row.Vs!.ChangeKind));
+        var some = Ok(Run("change.kind in lost,fewer-readings"));
+        Assert.Equal(["fewer", "lose"], Forms(some));
+        Assert.Equal(2, some.Matched);
+        Assert.Null(some.Truncated);
+    }
+
+    [Fact]
+    public void AnUnknownChangeKindValueIsRefusedListingTheKinds()
+    {
+        var refusal = Run("change.kind = nonsense").Refusal!;
+        Assert.Contains("nonsense", refusal.Message);
+        Assert.Contains("lost", refusal.Facts["allowed"]);
+    }
+
+    [Fact]
+    public void AnUnknownColumnIsRefusedListingTheValidColumns()
+    {
+        var refusal = Run("vs.nonsense = x").Refusal!;
+        Assert.Contains("change.kind", refusal.Facts["allowed"]);
+        Assert.Contains("vs.nonsense", refusal.Message);
+    }
+
     [Theory]
     [InlineData("change = lost", null, null)]
     [InlineData(null, "change", null)]

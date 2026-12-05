@@ -91,6 +91,18 @@ public sealed class WorkerVerbParityTests : IDisposable
             new JsonObject { ["corpus"] = corpus, ["query_json"] = JsonNode.Parse(document) }));
     }
 
+    [Theory]
+    [InlineData("nonsense = x", "form, tokens, parse.state")]
+    [InlineData("vs.nonsense not same", "form, tokens, parse.state")]
+    public async Task QueryCorpusFormsRefusesAnUnknownWhereColumnListingTheColumnsAsTheCliDoes(string expression, string listed)
+    {
+        var corpus = Write("words.tsv", Words);
+        var cli = Cli("query", "--corpus", corpus, "forms", "--where", expression);
+        Assert.NotEqual(0, cli.ExitCode);
+        Assert.Contains(listed, cli.Error);
+        SameAnswer(cli, await Mcp(_root, _project, "motif_query_corpus_forms", new JsonObject { ["corpus"] = corpus, ["where"] = expression }));
+    }
+
     [Fact]
     public async Task QueryCorpusFormsNamesTheStateAndTheFileFlagsAsArguments()
     {
