@@ -26,6 +26,8 @@ public static partial class RefusalCodes
     public const string SourcePathMissing = "source.path-missing";
     /// <summary>The filter of a Source is not a query expression.</summary>
     public const string SourceFilterNotApplied = "source.filter-not-applied";
+    /// <summary>A Source's file or folder is not on this machine, so no verb can read it. Facts: sourceId, path, machineLocal.</summary>
+    public const string SourceFileMissing = "source.file-missing";
     /// <summary>A verb that reads a corpus was given none and the project has no corpus or word-list Source.</summary>
     public const string CorpusNoSource = "corpus.no-source";
     /// <summary>The Source kind is not one of paratext, corpus, word-list or non-word.</summary>

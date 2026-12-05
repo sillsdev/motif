@@ -39,6 +39,8 @@ public static partial class ProposalCommands
                 licence = request.Licence ?? "", filter = request.Filter ?? "",
             },
             folder);
+        if (staged.Succeeded && Path.IsPathRooted(request.Path ?? ""))
+            staged = CommandOutcome<SourceStageResponse>.Success(staged.Value! with { Diagnostics = [MachineLocalPath(request.Path!)] });
         if (!staged.Succeeded || kind != "corpus") return staged;
         // A corpus of this id already in the store is adopted, not refused.
         var existing = CorpusCommands.ShowCorpus(new SIL.Motif.Commands.Requests.ShowCorpusRequest(request.ProjectPath, MotifProductVersion.CurrentText, id));
@@ -46,6 +48,13 @@ public static partial class ProposalCommands
         var recorded = CorpusCommands.AddCorpus(CorpusRequest(request, id));
         return recorded.Succeeded ? staged : CommandOutcome<SourceStageResponse>.Refused(recorded.Refusal!);
     }
+
+    /// <summary>The diagnostic code for an absolute Source path.</summary>
+    public const string MachineLocalPathCode = "source.machine-local-path";
+
+    private static SourceStageDiagnostic MachineLocalPath(string path) => new(MachineLocalPathCode,
+        $"The Source path {path} is absolute, so this Source is machine-local: it is not copied with the project, and every other machine needs the same path. " +
+        "To make it travel with the project, copy the file into the project's corpora folder and register it with a relative path.", path);
 
     // The sidecar is named by the Source id, so the Documents of a corpus Source are found from its item.
     private static AddCorpusRequest CorpusRequest(SourceAddRequest request, string id)

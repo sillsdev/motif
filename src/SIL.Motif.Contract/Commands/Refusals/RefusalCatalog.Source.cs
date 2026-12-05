@@ -22,6 +22,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.SourceKindUnsupported, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourcePathMissing, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourceFilterNotApplied, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.SourceFileMissing, FailureReason.NotFound, NextStep.PersonStep()),
         Spec(RefusalCodes.CorpusNoSource, FailureReason.InvalidArgument, Command("source add", Caller("project"))),
         Spec(RefusalCodes.SourceOccurrenceNotFound, FailureReason.NotFound),
         Spec(RefusalCodes.SourceOccurrenceNotEligible, FailureReason.InvalidArgument),

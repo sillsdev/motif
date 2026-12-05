@@ -377,9 +377,17 @@ public sealed record EmptyDraftsDiscardedResponse(IReadOnlyList<string> Discarde
 /// <param name="DraftName">The pending-changes Draft that now holds the change.</param>
 /// <param name="Operations">The operations staged.</param>
 /// <param name="Folder">The folder recorded on this machine by the same command; null when none was given.</param>
+/// <param name="Diagnostics">What the person should know about the staged Source; null when there is nothing.</param>
 public sealed record SourceStageResponse(
     string Source, string DraftName, IReadOnlyList<OperationSummary> Operations,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Folder = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Folder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SourceStageDiagnostic>? Diagnostics = null);
+
+/// <summary>A structured note on a staged Source, such as that its path exists only on this machine.</summary>
+/// <param name="Code">The stable code, such as <c>source.machine-local-path</c>.</param>
+/// <param name="Message">The sentence, with its next step.</param>
+/// <param name="Path">The path the note is about.</param>
+public sealed record SourceStageDiagnostic(string Code, string Message, string Path);
 
 /// <summary>What staging an approval or a clear at Occurrences of a Source did, counted before anything is applied.</summary>
 /// <param name="Source">The Source id.</param>

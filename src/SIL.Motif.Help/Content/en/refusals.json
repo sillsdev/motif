@@ -550,6 +550,10 @@
     "why": "Reads do not apply a Source's filter yet, so a Source that carried one would be read whole. Leave --filter out; narrow a read with --where on the query instead.",
     "source": "Hand-written from SourceComposers."
   },
+  "source.file-missing": {
+    "why": "A Source's file or folder is not on this machine. An absolute path is machine-local and is not copied with the project, so another machine needs the same path. Restore the file, or copy it into the project's corpora folder and register the Source again with a relative path.",
+    "source": "Hand-written from the Sources registry."
+  },
   "corpus.no-source": {
     "why": "A verb that reads a corpus takes --corpus <file|folder|source:id>, or reads every corpus and word-list Source the project has. The project has none: register one with source add.",
     "source": "Hand-written from the Sources registry."
