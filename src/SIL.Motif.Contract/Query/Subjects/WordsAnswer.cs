@@ -210,6 +210,9 @@ public static class WordsAnswer
     /// <summary>The name of the preset that adds the stored analyses of each word of the page.</summary>
     public const string AnalysesPreset = "analyses";
 
+    /// <summary>The name of the preset that adds where Texts use each stored analysis of each word of the page.</summary>
+    public const string PositionsPreset = "positions";
+
     /// <summary>Whether <paramref name="text"/>, outside its string literals, names <paramref name="column"/> as a whole column name.</summary>
     public static bool Names(string? text, string column)
     {
@@ -265,7 +268,7 @@ public static class WordsAnswer
             var chosen = select.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var unknown = chosen.Where(name => !shown.Contains(name)).ToArray();
             if (unknown.Length > 0)
-                return Refuse($"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}, and the preset +{AnalysesPreset}.",
+                return Refuse($"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}, and the presets +{AnalysesPreset} and +{PositionsPreset}.",
                     "select", shown, subject.Example + " --select form,tokens");
             items = [.. items.Select(item => Pick(item, chosen))];
         }

@@ -55,7 +55,7 @@ public sealed class WordsColumnsTests
         Assert.Contains("disposition", columns);
         Assert.Contains("final:n", columns);
         Assert.DoesNotContain("screen", columns);
-        Assert.Equal(["+analyses"], schema["presets"]!.AsArray().Select(preset => (string)preset!["name"]!));
+        Assert.Equal(["+analyses", "+positions"], schema["presets"]!.AsArray().Select(preset => (string)preset!["name"]!));
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public sealed class WordsColumnsTests
     }
 
     private static WordsStore Analyses(Func<IReadOnlyList<string>, IReadOnlyDictionary<string, JsonArray>> read, string? note = null) =>
-        new(_ => CommandOutcome<IReadOnlyDictionary<string, string>>.Success(new Dictionary<string, string>()), (_, forms) => CommandOutcome<WordsStoredAnalyses>.Success(new(read(forms), note)));
+        new(_ => CommandOutcome<IReadOnlyDictionary<string, string>>.Success(new Dictionary<string, string>()), (_, forms, _) => CommandOutcome<WordsStoredAnalyses>.Success(new(read(forms), note)));
 
     private static JsonArray Stored(string opinion, string form) =>
         [new JsonObject { ["opinion"] = opinion, ["morphs"] = new JsonArray(new JsonObject { ["form"] = form, ["gloss"] = "g", ["category"] = "n" }) }];
