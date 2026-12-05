@@ -192,7 +192,11 @@ Pass `-NoProcessSweep` to skip both cleanup scans while keeping the lock and pro
 and off Windows it comes from a folder named by `MOTIF_SIL_ICU_STAGE`. `build.ps1` copies it beside the
 product and the test hosts. On Linux, `bash tools/stage-sil-icu.sh` downloads and checks the pinned
 packages, needs no root, and prints the folder to export. CI's Ubuntu job runs the same script.
-Without the stage, `build.ps1` warns, and every test that opens a project refuses to start.
+Without a complete stage, `build.ps1` stops before hygiene and the compile (Linux and macOS; Windows and
+`-HygieneOnly` do not need it) and says how to fix it: it names `MOTIF_SIL_ICU_STAGE`, and reports a folder that is
+missing or lacks the libraries `tools/icu-payload.json` lists. On a stile machine, add the variable to the stile build env
+(`[placements.<name>.build].env` in `machine.toml`) so service and agent builds see it; an `~/.profile` export reaches
+login shells only.
 
 ## Where the build lands
 
