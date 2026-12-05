@@ -37,7 +37,6 @@ internal static class CliCommandNames
             return "selection regression " + positionals[1];
         if (verb == "query" && SubjectQueryCli.Handles(positionals)) return "query subject";
         if (verb == "query" && positionals.FirstOrDefault() == "timing") return "query timing";
-        if (verb == "query" && positionals is ["corpus", "screen"]) return "query corpus screen";
         if (verb == "query" && positionals is ["corpus", "forms", ..]) return "query corpus forms";
         if (verb == "query" && (flags.ContainsKey("corpus") || positionals.FirstOrDefault() == "pairs"))
             return positionals.FirstOrDefault() == "forms" ? "query corpus forms" : "query pairs";
