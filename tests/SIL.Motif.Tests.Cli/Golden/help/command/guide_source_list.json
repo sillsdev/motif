@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "guide source list",
+  "slug": "guide-source-list",
+  "title": "List typed sources",
+  "description": "Lists the sources in the current Baseline\u0027s \u0027Guide Sources\u0027 list with their typed fields, who staged them and the Guide sections that cite each, with the locator on the citation line. Filter by kind, by a section, or name one source. It reads FieldWorks\u0027 list, so a source staged in a Draft shows only after it is applied and the Baseline is captured again.",
+  "usage": [
+    "Usage: motif guide source list --project \u003Cfwdata\u003E [--kind \u003Ckind\u003E] [--section \u003CGDR-n\u003E] [--source \u003Cid-or-title\u003E] [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/guide-source-list/"
+}
