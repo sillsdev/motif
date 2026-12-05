@@ -1193,7 +1193,7 @@
   },
   "compose-edit-derivational-affix-restriction": {
     "title": "Restrict a derivational affix",
-    "description": "Sets, replaces or explicitly clears the From Inflection Class and the To Inflection Class, and can set the exact From Exception Features and To Exception Features, and sets or clears the From Stem Name (the named stem allomorph the affix attaches to, FieldWorks FromStemName), on an existing affix entry's derivational grammatical info; alsoMsas applies the same change to many affixes. Omitted fields stay unchanged. Motif stages a Draft for a person to review and Apply.",
+    "description": "Sets, replaces or explicitly clears the From Inflection Class and the To Inflection Class, and can set the exact From Exception Features and To Exception Features, and sets or clears the FromStemName (the named allomorph variant the affix attaches to), on an existing affix entry's derivational grammatical info; alsoMsas applies the same change to many affixes. Omitted fields stay unchanged. Motif stages a Draft for a person to review and Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1209,7 +1209,7 @@
       "clearFromStemName": "Set true to remove the current From Stem Name; do not combine with fromStemName."
     },
     "goals": [
-      "Make a derivational affix attach to a named stem allomorph, such as an imperative stem",
+      "Make a derivational affix attach only to the allomorph that carries a given name, such as the imperative",
       "Restrict a derivational affix to stems of one inflection class",
       "Set the From Exception Features on a derivational affix",
       "Stop a derivational affix applying to unmarked stems"
