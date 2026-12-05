@@ -212,10 +212,21 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
         StagePendingChanges(withPersonApproval: false);
 
         using var mcp = CallerIdentity.Enter(McpCaller);
+        // No runner starts and the wait is one second: reaching the Dry Run proves the check passed.
         var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null,
-            new ApplyAttribution(ApplyModes.Autonomous, "Apply the pending gloss"), NoBackground: true));
+            new ApplyAttribution(ApplyModes.Autonomous, "Apply the pending gloss"), NoBackground: true),
+            dryRunTimeout: TimeSpan.FromSeconds(1), runnerLauncher: new IdleRunnerLauncher());
 
+        Assert.False(result.Succeeded);
         Assert.NotEqual(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal?.Code);
+        Assert.Equal(RefusalCodes.JobWaitTimeout, result.Refusal?.Code);
+    }
+
+    private sealed class IdleRunnerLauncher : IJobRunnerLauncher
+    {
+        public JobRunnerLaunchOptions Options { get; } = new(Path.GetTempPath(), null);
+
+        public void Start(string projectPath, Action<string>? reportWarning = null) { }
     }
 
     [Fact]
