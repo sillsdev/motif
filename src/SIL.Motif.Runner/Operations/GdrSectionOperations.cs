@@ -140,10 +140,18 @@ public static class GdrSectionSupport
     public static ICmPossibility? Find(LcmCache cache, ICmPossibilityList list, string id)
     {
         var wanted = id.Normalize(NormalizationForm.FormD);
-        return list.ReallyReallyAllPossibilities.FirstOrDefault(item =>
+        return list.ReallyReallyAllPossibilities.FirstOrDefault(item => !IsEvidenceItem(item) && (
             string.Equals(NumberOf(cache, item).Normalize(NormalizationForm.FormD), wanted, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(CanonicalId.FromGuid(item.Guid).Value, id, StringComparison.Ordinal));
+            string.Equals(CanonicalId.FromGuid(item.Guid).Value, id, StringComparison.Ordinal)));
     }
+
+    /// <summary>
+    /// True when <paramref name="item"/> is an evidence sub-item (#1274), not a Guide section: its Discussion opens with the
+    /// <c>motif-evidence</c> fence. Guide readers and section lookups skip such items.
+    /// </summary>
+    public static bool IsEvidenceItem(ICmPossibility item) =>
+        item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().FirstOrDefault() is { } first &&
+        SIL.Motif.Contract.Gdr.GuideEvidenceBlock.Opens(first.Contents?.Text);
 }
 
 /// <summary>Adds a Guide item: the list when the project has none, the item at its place, its number and title.</summary>

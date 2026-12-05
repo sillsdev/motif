@@ -10,5 +10,11 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.EvidenceOutUnwritable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.EvidenceMissing, FailureReason.Refused),
         Spec(RefusalCodes.EvidenceWrongTarget, FailureReason.Refused),
+        Spec(RefusalCodes.EvidenceFormInvalid, FailureReason.InvalidArgument, NextStep.Repeat()),
+        Spec(RefusalCodes.EvidenceGuideMissing, FailureReason.InvalidArgument, Command("guide list", Caller("project"))),
+        Spec(RefusalCodes.EvidenceGuideUnresolved, FailureReason.NotFound, Command("guide list", Caller("project"))),
+        Spec(RefusalCodes.EvidenceSourceMissing, FailureReason.Refused, Command("guide list", Caller("project"))),
+        Spec(RefusalCodes.EvidenceNotYours, FailureReason.Refused, Command("wordform expect list", Caller("project"))),
+        Spec(RefusalCodes.EvidenceFileInvalid, FailureReason.InvalidArgument, NextStep.Repeat()),
     ];
 }
