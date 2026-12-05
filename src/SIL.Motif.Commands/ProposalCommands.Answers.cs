@@ -61,10 +61,11 @@ public static partial class ProposalCommands
             "{\"decision\":\"approve\",\"change\":\"<changeId>\"}.");
     }
 
-    // The operation kinds only a person stages; an agent cannot compose them, so one in a Proposal is a person's.
+    // The operation kinds only a person stages, approvals and spelling statuses; one in a Proposal is a person's.
     private static bool IsApprovalOperation(OperationEnvelope operation) =>
         operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or WfiAnalysisOperationKinds.RemoveRefEvaluations or
-            ScriptureApprovalOperationKinds.Approve or ScriptureApprovalOperationKinds.Clear ||
+            ScriptureApprovalOperationKinds.Approve or ScriptureApprovalOperationKinds.Clear or
+            WfiWordformSpellingStatusOperationKinds.SetSpellingStatus or WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus ||
         WritesApprovalsField(operation) || IsPersonAnswer(operation);
 
     /// <summary>
