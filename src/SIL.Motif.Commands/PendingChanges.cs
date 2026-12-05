@@ -731,32 +731,74 @@ public static class PendingChanges
         return read.Succeeded ? read.Value : null;
     }
 
-    /// <summary>
-    /// Puts the pending Draft back to <paramref name="before"/> when it still holds exactly <paramref name="after"/>, so
-    /// one command's refused stage-and-apply leaves nothing behind and never touches what anyone staged around it.
-    /// Returns whether the Draft is back to how it was. <paramref name="clearFolderOf"/> names a Source whose local
-    /// folder the staged add recorded.
-    /// </summary>
-    internal static bool UndoStaging(string projectPath, PendingStagingMark before, PendingStagingMark after,
-        string? clearFolderOf = null)
+    /// <summary>How <see cref="UndoStaging"/> left the pending Draft.</summary>
+    internal enum StagingUndo
     {
+        /// <summary>The Draft is back to how it was before the stage.</summary>
+        Undone,
+
+        /// <summary>The stage changed nothing, so there was nothing to take back.</summary>
+        NothingStaged,
+
+        /// <summary>Someone else's change was in the way, so the Draft was left alone.</summary>
+        Left,
+
+        /// <summary>The store could not be read, so what the Draft holds is not known.</summary>
+        Unknown,
+    }
+
+    /// <summary>
+    /// Puts the pending Draft back to <paramref name="before"/> when it still holds exactly <paramref name="after"/> and
+    /// the difference between the two is exactly the operations <paramref name="ownOperationIds"/> names, so one command's
+    /// refused stage-and-apply leaves nothing behind and never touches what anyone staged around it, before the stage,
+    /// during it or after it. Anything else leaves the Draft alone. <paramref name="clearFolderOf"/> names a Source whose
+    /// local folder the staged add recorded.
+    /// </summary>
+    internal static StagingUndo UndoStaging(string projectPath, PendingStagingMark? before, PendingStagingMark? after,
+        IReadOnlyCollection<string> ownOperationIds, string? clearFolderOf = null)
+    {
+        if (before is null || after is null) return StagingUndo.Unknown;
+        if (before.Json == after.Json) return StagingUndo.NothingStaged;
+        if (!DifferenceIsExactly(before.Json, after.Json, ownOperationIds)) return StagingUndo.Left;
         var undone = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var repository = new ProposalRepository(database);
             var current = repository.FindPendingChangesDraft();
             if (current is null || after.Json is null || current.ProposalJson != after.Json)
-                return CommandOutcome<string>.Success("left");
+                return CommandOutcome<string>.Success(nameof(StagingUndo.Left));
             using var lease = ProjectApplyLease.TryAcquire(database.Project.FullFwDataPath);
-            if (lease is null) return CommandOutcome<string>.Success("left");
+            if (lease is null) return CommandOutcome<string>.Success(nameof(StagingUndo.Left));
             var restored = before.Json is null
                 ? repository.DiscardDraft(current.DraftName!, after.Json)
                 : repository.TrySaveDraft(current.DraftName!, after.Json, before.Json);
             if (restored && clearFolderOf is not null)
                 SIL.Motif.Scripture.ScriptureLocalStore.ForInstallation()
                     .ClearSourcePath(ProjectWorkspaceKey.Compute(project), clearFolderOf);
-            return CommandOutcome<string>.Success(restored ? "undone" : "left");
+            return CommandOutcome<string>.Success(restored ? nameof(StagingUndo.Undone) : nameof(StagingUndo.Left));
         });
-        return undone.Succeeded && undone.Value == "undone";
+        return undone.Succeeded ? Enum.Parse<StagingUndo>(undone.Value!) : StagingUndo.Unknown;
+    }
+
+    // Taking this call's operations out of the after Draft must give back the before Draft's operations, unchanged and in order.
+    private static bool DifferenceIsExactly(string? beforeJson, string? afterJson, IReadOnlyCollection<string> ownOperationIds)
+    {
+        if (afterJson is null || ownOperationIds.Count == 0) return false;
+        try
+        {
+            var own = ownOperationIds.ToHashSet(StringComparer.Ordinal);
+            var afterOperations = ParseDraft(afterJson).Operations;
+            if (!own.All(id => afterOperations.Any(operation => operation.OperationId == id))) return false;
+            var remaining = afterOperations.Where(operation => !own.Contains(operation.OperationId))
+                .Select(operation => JsonSerializer.Serialize(operation, JsonOptions));
+            var earlier = beforeJson is null
+                ? []
+                : ParseDraft(beforeJson).Operations.Select(operation => JsonSerializer.Serialize(operation, JsonOptions));
+            return remaining.SequenceEqual(earlier);
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException)
+        {
+            return false;
+        }
     }
 
     public static CommandOutcome<PendingChangesSnapshot> Recheck(RecheckPendingChangesRequest request) =>
