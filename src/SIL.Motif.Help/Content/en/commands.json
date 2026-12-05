@@ -1476,6 +1476,7 @@
     "goals": [
       "Keep a sound rule off the stems that must stay unchanged",
       "Make a sound rule apply only to a tagged class of stems",
+      "Make a sound rule skip the stems that carry an exception feature",
       "Limit a sound rule to verbs or to another category"
     ],
     "guides": [
