@@ -110,18 +110,32 @@ function Get-MotifSeedFiles {
     }
 }
 
+# cp's reflink flag: Linux --reflink=always, macOS -c (clonefile). Windows never gets here (Test-MotifBuildSeedDisabled).
+function Get-MotifReflinkFlag { if ($IsMacOS) { return '-c' } else { return '--reflink=always' } }
+
+function Get-MotifReflinkHint {
+    return 'seed copy needs a reflink-capable filesystem (btrfs or XFS on Linux, APFS on macOS), with the seed store and the worktree on the same one; set MOTIF_BUILD_SEED=0 to skip seeding'
+}
+
+# Throws the hint when a file of From cannot be cloned into the folder at ToParent; used before a save evicts anything.
+function Assert-MotifReflink {
+    param([Parameter(Mandatory)][string] $From, [Parameter(Mandatory)][string] $ToParent)
+    $file = Get-ChildItem -LiteralPath $From -Recurse -File -Force | Select-Object -First 1
+    if ($null -eq $file) { return }
+    $target = Join-Path $ToParent ".reflink-probe-$([guid]::NewGuid().ToString('N'))"
+    try {
+        $output = @(& cp (Get-MotifReflinkFlag) -- $file.FullName $target 2>&1)
+        if ($LASTEXITCODE -ne 0) { throw "$(Get-MotifReflinkHint) ($($output | Select-Object -First 1))" }
+    }
+    finally { Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue }
+}
+
 function Copy-MotifTree {
     param([Parameter(Mandatory)][string] $From, [Parameter(Mandatory)][string] $To)
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $To) | Out-Null
-    # A seed is shared by reflink, so a worktree costs only what it rewrites. A filesystem without reflinks would make
-    # every restore a full copy (500 MB), so the copy fails instead and says how to get out.
-    # Windows never gets here (Test-MotifBuildSeedDisabled). macOS clones with cp -c; Linux with --reflink=always.
-    $mode = if ($IsMacOS) { '-c' } else { '--reflink=always' }
-    $output = @(& cp -a $mode -- $From $To 2>&1)
-    if ($LASTEXITCODE -ne 0) {
-        $detail = ($output | Select-Object -First 1)
-        throw "seed copy needs a reflink-capable filesystem (btrfs or XFS on Linux, APFS on macOS) and $From to $To did not copy ($detail); set MOTIF_BUILD_SEED=0 to skip seeding"
-    }
+    # Reflinks, so a worktree costs only what it rewrites; a full copy would be 500 MB per restore, so none is made.
+    $output = @(& cp -a (Get-MotifReflinkFlag) -- $From $To 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "$(Get-MotifReflinkHint) (${From} to ${To}: $($output | Select-Object -First 1))" }
 }
 
 function Open-MotifSeedLock {
@@ -205,6 +219,8 @@ function Save-MotifBuildSeed {
         $lock = Open-MotifSeedLock -Path (Join-Path $seedRoot '.save-lock') -Exclusive $true
         if ($null -eq $lock) { return 'build seed: not saved (another save is running)' }
         if (Test-Path -LiteralPath (Join-Path $final 'MANIFEST.json')) { return "build seed: $($sha.Substring(0, 9)) already saved" }
+        # Fail before evicting: a save that cannot copy must not delete a seed.
+        Assert-MotifReflink -From $binDebug -ToParent $seedRoot
         # Make room first, so the cap's worth of seeds plus this one never sit on disk together.
         Remove-MotifSeedsOverCap -SeedRoot $seedRoot -Keep $sha -Cap ((Get-MotifBuildSeedCap) - 1)
 
