@@ -277,7 +277,7 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     [property: JsonPropertyName("nextCursor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextCursor = null)
 {
     /// <summary>The schema name of the JSON form.</summary>
-    public const string SchemaName = "motif.query.corpus-forms.v2";
+    public const string SchemaName = "motif.query.corpus-forms.v3";
 
     /// <summary>The file <c>--out</c> wrote: every matched row, one JSON object per line, whatever <c>--limit</c> shows; null when not asked.</summary>
     [JsonPropertyName("rowsWritten"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

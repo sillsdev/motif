@@ -47,7 +47,7 @@ internal sealed record WordsStore(
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(located));
             if (baseline is null) return CommandOutcome<WordsStoredAnalyses>.Success(new(new Dictionary<string, JsonArray>(), NoBaseline));
             if (!File.Exists(baseline.FwDataPath))
-                return CommandOutcome<WordsStoredAnalyses>.Refused(new Refusal("words.baseline-unavailable", FailureReason.StoreInconsistent,
+                return CommandOutcome<WordsStoredAnalyses>.Refused(new Refusal(RefusalCodes.WordsBaselineUnavailable, FailureReason.StoreInconsistent,
                     "The exact Baseline file is unavailable. Capture a new Baseline to read its analyses."));
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             var decomposed = forms.ToDictionary(form => form, form => form.Normalize(NormalizationForm.FormD), StringComparer.Ordinal);
