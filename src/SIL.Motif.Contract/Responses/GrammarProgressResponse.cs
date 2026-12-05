@@ -71,4 +71,35 @@ public sealed record GrammarProgressMeasure(
 public sealed record GrammarProgressResponse(
     [property: JsonRequired] string Schema,
     [property: JsonRequired] string Project,
-    [property: JsonRequired] IReadOnlyList<GrammarProgressMeasure> Measures);
+    [property: JsonRequired] IReadOnlyList<GrammarProgressMeasure> Measures)
+{
+    /// <summary>How many measures the report holds when <see cref="Measures"/> is one page of them; null when it is all of them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MeasuresTotal { get; init; }
+
+    /// <summary>The cursor that starts the next page of measures; null at the end or when this is not a page.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The file holding every measure, when <c>out</c> asked for one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
+    public GrammarProgressResponse WithNextStep(Func<string, string> step) =>
+        NextCursor is { } next ? this with { NextStep = step(next) } : this;
+
+    /// <summary>One page of the measures; the total still says how many the report holds.</summary>
+    public GrammarProgressResponse Window(int offset, int limit)
+    {
+        var page = ResultPaging.Window(Measures, offset, limit);
+        return this with
+        {
+            Measures = page, MeasuresTotal = Measures.Count, NextCursor = ResultPaging.NextCursor(offset, page.Count, Measures.Count),
+        };
+    }
+}

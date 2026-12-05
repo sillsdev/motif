@@ -51,7 +51,11 @@ public sealed record FormsQueryResponse(string TrialId, string GrammarHash, stri
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public OutReceipt? Out { get; init; }
 
+    /// <summary>How many rows, groups, ids or items the answer holds before any page cuts it.</summary>
+    internal int RowCount => new[] { Result.Rows.Count, Result.Groups.Count, Result.Ids.Count, Result.Items?.Count ?? 0, Sides?.Rows.Count ?? 0 }.Max();
+
     /// <summary>The cursor that starts the next page; null on the last page.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public string? NextCursor => Result.Truncated?.NextCursor;
 
     /// <summary>This page with the command for the next one, built from its cursor; unchanged on the last page.</summary>
@@ -65,8 +69,7 @@ public sealed record FormsQueryResponse(string TrialId, string GrammarHash, stri
     internal FormsQueryResponse Window(int offset, int rows)
     {
         var result = Result;
-        int[] sizes = [result.Rows.Count, result.Groups.Count, result.Ids.Count, result.Items?.Count ?? 0, Sides?.Rows.Count ?? 0];
-        var total = sizes.Max();
+        var total = RowCount;
         var shown = Math.Max(0, Math.Min(rows, total - offset));
         var left = total - offset - shown;
         IReadOnlyList<T> Cut<T>(IReadOnlyList<T> all) => [.. all.Skip(offset).Take(rows)];
@@ -98,40 +101,17 @@ public static class FormsQueryCommand
     // An explicit limit keeps that many rows; else a page fits the read budget. A written file holds all.
     private static CommandOutcome<FormsQueryResponse> Page(FormsQueryResponse whole, FormsQueryRequest request)
     {
-        if (!ResultPaging.TryOffset(request.Cursor, out var offset))
-            return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
-                "--cursor must be the nextCursor a previous page returned."));
+        if (ReadPaging.Offset(request.Cursor, out var offset) is { } invalidCursor)
+            return CommandOutcome<FormsQueryResponse>.Refused(invalidCursor);
         if (request.Out is { } path)
         {
-            var written = WriteWhole(path, request.Force, whole);
+            var written = ReadPaging.WriteWhole(path, request.Force, whole, whole.RowCount);
             if (written.Refusal is not null) return CommandOutcome<FormsQueryResponse>.Refused(written.Refusal);
             whole = whole with { Out = written.Receipt };
         }
         return CommandOutcome<FormsQueryResponse>.Success(request.Query.Limit is { } limit
             ? whole.Window(offset, limit)
             : ReadBudget.Fit(ResultPaging.MaxLimit, rows => whole.Window(offset, rows)));
-    }
-
-    private static (OutReceipt? Receipt, Refusal? Refusal) WriteWhole(string path, bool force, FormsQueryResponse whole)
-    {
-        if (path is "true" or "")
-            return (null, new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, "--out needs a file path."));
-        try
-        {
-            var full = Path.GetFullPath(path);
-            if (File.Exists(full) && !force)
-                return (null, new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, $"--out '{full}' exists. Pass --force to replace it."));
-            var bytes = System.Text.Encoding.UTF8.GetBytes(ProjectionJson.Serialize(whole) + "\n");
-            if (Path.GetDirectoryName(full) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
-            File.WriteAllBytes(full, bytes);
-            var rows = Math.Max(Math.Max(whole.Result.Rows.Count, whole.Result.Groups.Count),
-                Math.Max(Math.Max(whole.Result.Ids.Count, whole.Result.Items?.Count ?? 0), whole.Sides?.Rows.Count ?? 0));
-            return (new OutReceipt(full, "json", rows, "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))), null);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return (null, new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, $"--out '{path}' could not be written: {exception.Message}"));
-        }
     }
 
     /// <summary>Whether every state the query names (<c>--at</c> and <c>--vs</c>) is a <c>file:</c> state, which is read in place without the project or its store.</summary>

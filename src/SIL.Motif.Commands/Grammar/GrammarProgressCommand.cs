@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Config;
@@ -42,7 +43,23 @@ public static class GrammarProgressCommand
     public static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Run(request, DateTimeOffset.UtcNow, null);
+        var whole = Run(request, DateTimeOffset.UtcNow, null);
+        if (!whole.Succeeded) return whole;
+        if (ReadPaging.Offset(request.Cursor, out var offset) is { } invalidCursor)
+            return CommandOutcome<GrammarProgressResponse>.Refused(invalidCursor);
+        if (request.Limit is { } asked && !ResultPaging.IsValid(offset, asked))
+            return CommandOutcome<GrammarProgressResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                $"Use a limit from 1 to {ResultPaging.MaxLimit}."));
+        var report = whole.Value!;
+        if (request.Out is { } path)
+        {
+            var written = ReadPaging.WriteWhole(path, request.Force, report, report.Measures.Count);
+            if (written.Refusal is not null) return CommandOutcome<GrammarProgressResponse>.Refused(written.Refusal);
+            report = report with { Out = written.Receipt };
+        }
+        return CommandOutcome<GrammarProgressResponse>.Success(request.Limit is { } limit
+            ? report.Window(offset, limit)
+            : ReadBudget.Fit(ResultPaging.MaxLimit, rows => report.Window(offset, rows)));
     }
 
     internal static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request, DateTimeOffset now,
