@@ -35,7 +35,7 @@ All 29 flags of `query corpus forms`, by name.
 | `--where <expr>`, `forms where <expr>`, `where <expr>` | `--where <expr>` | Same expression language (`phon`, `env`, `realizes`, `morph`, `seq`). Column renames below. |
 | `--query-json <doc>` | none | Write the expression as `--where`; `--limit` as `--limit`. |
 | `--at <state>` | `--at <state>` | Unchanged: `baseline`, Proposal id, `draft:<name>`, `trial:<job>`, `file:<fwdata>`, `retire:<ids>`. |
-| `--vs <state>` | `--vs <state>` | Unchanged; adds `change.kind` and `vs{parseState, readings, signatures}`. |
+| `--vs <state>` | `--vs <state>` | Unchanged; adds `change.kind` and `vs{parseState, readings}`. |
 | `--approved <file>` | `--vs approved:<file>` | Rows are the file's words (`inCorpus`, `kept`, `missing`, `extra`, ...); the `approved{totals}` block is the same. |
 | `--segments <file>` | none | |
 | `--fold-case` | `--fold-case` | |
@@ -45,7 +45,7 @@ All 29 flags of `query corpus forms`, by name.
 | `--project <fwdata>` | `--project <fwdata>` | |
 | `--thorough` | none | |
 | `--segment-test engine\|identity` | none | |
-| `--group-by <cols>` | `--group <cols>` | One or two columns. `change` is `change.kind`, `signature` is `signatures`. `cause` and `suffix:<pattern>` are not available on `words`. |
+| `--group-by <cols>` | `--group <cols>` | One or two columns. `change` is `change.kind`. `signature` is retired; group on `readings` or read `+parses`. `cause` and `suffix:<pattern>` are not available on `words`. |
 | `--sum tokens` | dropped | `words` always answers `total` and `totals{types, tokens}`. |
 | `--sample <n>` | `--sample <n>` | |
 | `--seed <s>` | `--sample <n>:<s>` | Same words for the same seed. |
@@ -69,8 +69,7 @@ Removed earlier and still refused by the old command: `--grammar` is `--at file:
 |---|---|
 | `matched` | `total` |
 | `where`, `schema` echoed | not echoed; `subject` and `in` are |
-| row `signature`; `--where`, `--group`, `--select` `signature` | `signatures` |
-| `vs.signature` | `vs.signatures` |
+| row `signature`; `--where`, `--group`, `--select` `signature`; `vs.signature` | retired: `+parses` lists each reading's morphs at one `--at` state, and the refusal says so |
 | row `vs.change`; `--where`, `--group` `change` or `vs.change` | row key `changeKind`; `change.kind` in expressions |
 | `--where` `inCorpus` (`twin.inCorpus`) | `in-corpus` (`twin.in-corpus`); the JSON key stays `inCorpus` |
 | `baselineInfo` | `vsInfo` |
@@ -82,7 +81,7 @@ Removed earlier and still refused by the old command: `--grammar` is `--at file:
 | `rowsWritten` | `out{path, format, rows, sha256}` (`words` is `rows`; no `withCounts` or `wholeCorpus`); with `--out`, no rows page on standard output. Capture standard output to keep the summary: `--json --out F > F.summary.json` |
 | `truncated{rows, shown, total, nextCursor}` | `nextCursor` at the top level whenever another page exists; `truncated{rows, nextCursor}` only when the 8 KB budget cut a page |
 
-`signatures` appears in rows only when the parse is read (`--vs`, or `readings` or `parse` in `--where` or `--group`), the same as before; `--select signatures` adds it and reads the parse. For each rewritten call that uses `--json`, the rewriter reports one note line naming these standard-output renames; it does not change the call.
+For each rewritten call that uses `--json`, the rewriter reports one note line naming these standard-output renames; it does not change the call.
 
 The text output is not the old text: it is `# words at <state>: <n> matched`, a `# column<TAB>column` line and one tab-separated line per row. A script that reads the text should read `--json`, or write the rows with `--out`.
 

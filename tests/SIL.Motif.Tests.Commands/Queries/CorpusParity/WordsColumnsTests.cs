@@ -149,7 +149,7 @@ public sealed class WordsColumnsTests
         File.WriteAllText(list, string.Concat(words.Select(word => word + "\t1\n")));
         string Now() => "file:" + f.Grammar("now");
         string Base() => "file:" + f.Grammar("base");
-        const string Columns = "form,tokens,parse.state,readings,signatures,change.kind,vs.parse.state,vs.readings,vs.signatures";
+        const string Columns = "form,tokens,parse.state,readings,change.kind,vs.parse.state,vs.readings";
 
         var batch = Ok(Run(f, Request(f, null, Now(), select: Columns, vs: Base(), @in: "file:" + list)))["rows"]!.AsArray();
 

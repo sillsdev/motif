@@ -141,9 +141,9 @@ public sealed class WordsParityTests
             if (twin.Groups[2].Value != "label") yield return ($"rows[{twin.Groups[1].Value}].twin.{twin.Groups[2].Value}", value);
             yield break;
         }
-        if (Regex.Match(path, @"^rows\[(\d+)\]\.signature$") is { Success: true } signature) { yield return ($"rows[{signature.Groups[1].Value}].signatures", value); yield break; }
+        if (Regex.Match(path, @"^rows\[(\d+)\]\.signature$") is { Success: true } signature) { yield break; }
         if (Regex.Match(path, @"^rows\[(\d+)\]\.vs\.change$") is { Success: true } change) { yield return ($"rows[{change.Groups[1].Value}].changeKind", value); yield break; }
-        if (Regex.Match(path, @"^rows\[(\d+)\]\.vs\.signature$") is { Success: true } vs) { yield return ($"rows[{vs.Groups[1].Value}].vs.signatures", value); yield break; }
+        if (Regex.Match(path, @"^rows\[(\d+)\]\.vs\.signature$") is { Success: true } vs) { yield break; }
         if (Regex.Match(path, @"^(whatIfDraft|approved)\.words\[(\d+)\]\.(.+)$") is { Success: true } word)
         {
             var rest = word.Groups[3].Value;
@@ -211,14 +211,39 @@ public sealed class WordsParityTests
     public void WhereRefusesTheEngineSpellingsAndNamesTheWordsOnes()
     {
         using var fixture = new CorpusParityFixture();
-        foreach (var (old, spelling) in new[] { ("signature ~ \"x\"", "signatures"), ("vs.signature ~ \"x\"", "vs.signatures"), ("twin.inCorpus is true", "twin.in-corpus") })
+        foreach (var (old, spelling) in new[] { ("twin.inCorpus is true", "twin.in-corpus") })
         {
             var outcome = WordsSubject.Run(Words(fixture, Now(fixture), old, twin: ["$1x"]), null, default, _ => throw new InvalidOperationException("the engine must not run"));
             Assert.False(outcome.Succeeded);
             Assert.Contains(spelling, outcome.Refusal!.Message, StringComparison.Ordinal);
         }
-        var kept = WordsSubject.Run(Words(fixture, Now(fixture), "signatures ~ \"signature\""), null, default, Engine(fixture));
-        Assert.DoesNotContain("words spells it", kept.Refusal?.Message ?? "", StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("where", "signatures ~ \"x\"", "signatures")]
+    [InlineData("where", "vs.signatures ~ \"x\"", "vs.signatures")]
+    [InlineData("where", "signature ~ \"x\"", "signature")]
+    [InlineData("select", "form,signatures", "signatures")]
+    [InlineData("group", "signatures", "signatures")]
+    [InlineData("sort", "signatures", "signatures")]
+    public void TheRetiredSignaturesColumnIsRefusedAndPlusParsesIsNamed(string argument, string text, string named)
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Words(fixture, Now(fixture)) with
+        {
+            Where = argument == "where" ? text : null, Select = argument == "select" ? text : null,
+            Group = argument == "group" ? text : null, Sort = argument == "sort" ? text : null,
+        };
+        var outcome = WordsSubject.Run(request, null, default, _ => throw new InvalidOperationException("the engine must not run"));
+        Assert.False(outcome.Succeeded);
+        Assert.Contains(named + " is retired", outcome.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("+parses", outcome.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStringLiteralNamingSignaturesIsNotTheRetiredColumn()
+    {
+        Assert.Null(SIL.Motif.Contract.Query.Subjects.WordsAnswer.RetiredSignatures("form ~ \"signatures\""));
     }
 
     [Fact]
@@ -321,9 +346,9 @@ public sealed class WordsParityTests
     [Fact]
     public void EngineNamesAreWrittenOnceAndStringLiteralsAreKept()
     {
-        Assert.Equal("twin.inCorpus is \"in-corpus\" and signature ~ \"signatures\"",
-            SIL.Motif.Contract.Query.Subjects.WordsAnswer.EngineWhere("twin.in-corpus is \"in-corpus\" and signatures ~ \"signatures\""));
-        Assert.Equal("vs.signature", SIL.Motif.Contract.Query.Subjects.WordsAnswer.EngineColumn("vs.signatures"));
+        Assert.Equal("twin.inCorpus is \"in-corpus\" and form ~ \"in-corpus\"",
+            SIL.Motif.Contract.Query.Subjects.WordsAnswer.EngineWhere("twin.in-corpus is \"in-corpus\" and form ~ \"in-corpus\""));
+        Assert.Equal("vs.inCorpus", SIL.Motif.Contract.Query.Subjects.WordsAnswer.EngineColumn("vs.in-corpus"));
     }
 
     [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
