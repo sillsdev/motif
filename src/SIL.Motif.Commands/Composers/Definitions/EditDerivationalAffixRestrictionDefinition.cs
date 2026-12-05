@@ -15,7 +15,7 @@ internal sealed class EditDerivationalAffixRestrictionDefinition : ComposerDefin
     public override string Composer => "EditDerivationalAffixRestriction";
 
     /// <inheritdoc />
-    public override IReadOnlyList<string> Subjects { get; } = ["inflection-classes", "stem-names"];
+    public override IReadOnlyList<string> Subjects { get; } = ["inflection-classes", "stem-alternation"];
 
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
