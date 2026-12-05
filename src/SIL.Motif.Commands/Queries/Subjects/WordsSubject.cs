@@ -313,7 +313,7 @@ internal static class WordsSubject
         foreach (var row in rows)
         {
             if (output.Format == "jsonl") text.Append(SubjectRunner.RawJson(row)).Append('\n');
-            else text.Append(string.Join('\t', columns.Select(column => SubjectRunner.Cell(row[column], output.Format == "words" ? ',' : ';')))).Append('\n');
+            else text.Append(string.Join('\t', columns.Select(column => column == WordsAnswer.ParsesPreset && row[column] is { } parses ? SubjectRunner.RawJson(parses) : SubjectRunner.Cell(row[column], output.Format == "words" ? ',' : ';')))).Append('\n');
         }
         var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
         if (!SubjectFiles.TryWrite(output.Path, bytes, out var error)) return Refuse(error, "out", [], ReadSubjects.Words.Example);

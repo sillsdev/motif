@@ -239,6 +239,54 @@ public sealed class WordsColumnsTests
         Assert.Contains("form", Run(f, Request(f, "p.fwdata", now, select: "tokens,+parses")).Refusal!.Message);
     }
 
+    private static string WriteParses(CorpusParityFixture f, string format, string where)
+    {
+        var path = Path.Combine(f.Folder, "parses." + format);
+        var request = Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: where, select: "form,+parses");
+        var outcome = WordsSubject.Run(request, new SubjectOut(path, format, true), default, forms => f.Forms(forms with
+        {
+            At = null, Vs = null, GrammarPath = QueryState.FilePathOf(forms.At), BaselineGrammarPath = QueryState.FilePathOf(forms.Vs),
+        }));
+        Ok(outcome);
+        return File.ReadAllText(path);
+    }
+
+    [Fact]
+    public void PlusParsesInTsvKeepsTheBoundariesBetweenReadingsAsJson()
+    {
+        using var f = new CorpusParityFixture();
+
+        var lines = WriteParses(f, "tsv", "form is tofauti").TrimEnd('\n').Split('\n');
+
+        Assert.Equal(["form\tparses", "tofauti"], [lines[0], lines[1].Split('\t')[0]]);
+        var readings = JsonNode.Parse(lines[1].Split('\t')[1])!.AsArray();
+        Assert.Equal([1, 2], readings.Select(reading => reading!.AsArray().Count).Order());
+    }
+
+    [Fact]
+    public void PlusParsesInJsonlKeepsReadingsAndWritesNullForAWordNotInTheParseIndex()
+    {
+        using var f = new CorpusParityFixture();
+
+        var lines = WriteParses(f, "jsonl", "form is missing or form is tofauti").TrimEnd('\n').Split('\n').Select(line => JsonNode.Parse(line)!.AsObject()).ToList();
+
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, line => Assert.True(line.ContainsKey("parses")));
+        Assert.Equal(2, lines.Single(line => (string?)line["form"] == "tofauti")["parses"]!.AsArray().Count);
+        Assert.Empty(lines.Single(line => (string?)line["form"] == "missing")["parses"]?.AsArray() ?? []);
+    }
+
+    [Fact]
+    public void PlusParsesNamesNullForAWordNotInTheParseIndexInTheAnswer()
+    {
+        using var f = new CorpusParityFixture();
+
+        var answer = Ok(Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: "form is missing", select: "form,+parses")));
+
+        var row = Assert.Single(answer["rows"]!.AsArray())!.AsObject();
+        Assert.True(row.ContainsKey("parses"));
+    }
+
     [Fact]
     public void WhenTheProjectHasNoBaselineTheAnswerSaysSoInsteadOfShowingNulls()
     {
