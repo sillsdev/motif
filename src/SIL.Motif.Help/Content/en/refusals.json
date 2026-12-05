@@ -595,6 +595,6 @@
   "evidence.guide-missing": {"why": "Evidence must cite at least one Grammar Guide section. List the sections with guide list, then repeat with --guide <GDR-n>.", "source": "Hand-written from the evidence sub-item design."},
   "evidence.guide-unresolved": {"why": "No section of the Baseline's Grammar Guide has that number or id. List the sections with guide list and cite one that exists; capture a new Baseline if the section was added in FieldWorks recently.", "source": "Hand-written from the evidence sub-item design."},
   "evidence.source-missing": {"why": "The cited section has no typed source, so the evidence would rest on nothing a reviewer can check. In FieldWorks, link the section to an item of the 'Guide Sources' list, capture a new Baseline, and stage again.", "source": "Hand-written from the evidence sub-item design."},
-  "evidence.not-yours": {"why": "An agent may clear only rows it staged itself. Ask the person to clear this row, or stage a new batch for the word instead.", "source": "Hand-written from the evidence sub-item design."},
+  "evidence.not-yours": {"why": "An agent may clear only rows staged under its own name (attribution, not proof of identity). Ask the person to clear this row, or stage a new batch for the word instead.", "source": "Hand-written from the evidence sub-item design."},
   "evidence.file-invalid": {"why": "The file does not exist, is over 8 MB, holds a line that is not valid JSON, or holds no rows. Fix the file and repeat the call.", "source": "Hand-written from the evidence sub-item design."}
 }
