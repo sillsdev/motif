@@ -2066,6 +2066,8 @@ public static class CommandTextRenderer
             (row.Note is { Length: > 0 } ? $"  {row.Note}" : "");
         text.AppendLine("In force: " + Line(response.Current));
         foreach (var older in response.Superseded) text.AppendLine("Superseded: " + Line(older));
+        if (response.NextCursor is { } next)
+            text.AppendLine($"{response.SupersededTotal - response.Superseded.Count} more superseded row(s); next page: --cursor {next}");
         return text.ToString();
     }
 
