@@ -191,7 +191,6 @@ public sealed record ReadingMechanismCount(string Mechanism, long Rows, long Rea
 /// <param name="Limitations">Why some forms are not in the delta, by code.</param>
 /// <param name="Expectations">The delta held to manifests and doubled caps, present only when the read was given any.</param>
 /// <param name="Receipt">The receipt written for a green Trial, present only when the read was asked to write one and it earned one.</param>
-/// <param name="Siblings">The sibling words the Trial measured beside its own list and how they fared, present only when it sampled any.</param>
 /// <param name="Groups">The changed Readings grouped by cause, present only when the read asked for a grouping; the class rows are then left out.</param>
 /// <param name="Remapped">The file listing the Readings an entry merge only renamed, present only when manifests were written.</param>
 /// <param name="GainTargets">The words the Trial declared with <c>--expect-gain</c>, each as gained, not gained or already parsed; present only when it declared any.</param>
@@ -202,8 +201,6 @@ public sealed record ReadingDelta(int SchemaVersion, string JobId, string Propos
     ReadingExpectationResult? Expectations = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     TrialReceiptSummary? Receipt = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    TrialSiblings? Siblings = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ReadingDeltaGroups? Groups = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

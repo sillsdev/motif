@@ -112,9 +112,9 @@ internal static class TrialReceiptFile
                 return Stale($"its Trial {receipt.TrialJobId} is gone or belongs to another Proposal.");
             var (sets, problem) = TrialCoverage.Resolve(database, project);
             if (problem is not null) return Stale("the declared gate cannot be read now: " + problem);
-            var gateNow = TrialCoverage.GateDigest(sets, TrialCoverage.SampledSiblings(database, job));
+            var gateNow = TrialCoverage.GateDigest(sets);
             if (!string.Equals(receipt.GateSetsDigest, gateNow, StringComparison.Ordinal))
-                return Stale("the declared gate word sets or the sampled siblings differ from those it was written for; " +
+                return Stale("the declared gate word sets differ from those it was written for; " +
                     "a manifest, Selection or [gate] setting changed after it.");
             return null;
         }

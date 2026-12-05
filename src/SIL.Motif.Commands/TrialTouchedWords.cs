@@ -43,13 +43,6 @@ public static class TrialTouchedWords
         public bool IsEmpty => Morphs.Count + Infos.Count + Segments.Count == 0;
     }
 
-    /// <summary>
-    /// The existing objects the operations name: each target, the owner a create adds to, and the neighbours an
-    /// ordering is placed against. A newly proposed object is not in the Baseline, so it names nothing here.
-    /// </summary>
-    internal static IReadOnlyList<Guid> TouchedIds(Proposal proposal) =>
-        [.. proposal.Operations.SelectMany(OperationIds).Distinct()];
-
     /// <summary>The existing objects one operation names: its target, placement neighbours and the owner a create adds to.</summary>
     internal static IReadOnlyList<Guid> OperationIds(OperationEnvelope operation)
     {
