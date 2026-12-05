@@ -21,22 +21,39 @@ public sealed record SubjectOut(string Path, string Format, bool Force);
 /// <summary>Runs a subject read against an open grammar state; every verb and tool that reads a subject goes through here.</summary>
 public static class SubjectRunner
 {
-    private static readonly QueryStateKind[] States = [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.File];
+    internal static readonly QueryStateKind[] States = [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.File];
+
+    /// <summary>Whether <paramref name="at"/> is a state this runner reads; false with the refusal, before any parse is built.</summary>
+    internal static bool AtIsRead(string? at, out Refusal? refusal) =>
+        QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, "motif query entries --project <fwdata> --at baseline", out _, out refusal);
+
+    /// <summary>The refusal a source gets when <paramref name="query"/> lists no allomorphs, null when it does; checked before a parse is built.</summary>
+    internal static Refusal? SourceRefusal(SubjectQuery query)
+    {
+        var subject = ReadSubjects.Find(query.Subject);
+        if (subject is null) return null;
+        var plan = SubjectEngine.Plan(subject, query);
+        if (!plan.Succeeded) return plan.Refusal;
+        return subject.Name == ReadSubjects.Entries.Name && plan.Value!.Needed.Any(column => column == "forms" || column.StartsWith("forms@", StringComparison.Ordinal))
+            ? null
+            : SubjectEngine.RefusalFor(subject, "--in counts the words that parse through each allomorph, and only entries rows with +forms list allomorphs: read entries with --select +forms.",
+                "in", [], "motif query entries --project <fwdata> --in corpus:<paths> --select id,headword,+forms");
+    }
 
     /// <summary>The names of the subjects this runner serves.</summary>
     public static IReadOnlyList<string> Names => ReadSubjects.All.Select(subject => subject.Name).ToArray();
 
     /// <summary>Reads one subject at <paramref name="at"/>.</summary>
     public static CommandOutcome<JsonObject> Run(string? projectPath, string? at, SubjectQuery query, SubjectOut? output,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, AllomorphAttestation? attested = null)
     {
-        var outcome = RunMany(projectPath, at, [query], output, cancellationToken);
+        var outcome = RunMany(projectPath, at, [query], output, cancellationToken, attested);
         return outcome.Succeeded ? outcome.Value![0] : CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
     }
 
     /// <summary>Answers every query from one open of the state, each with its own outcome, in order.</summary>
     public static CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>> RunMany(string? projectPath, string? at,
-        IReadOnlyList<SubjectQuery> queries, SubjectOut? output, CancellationToken cancellationToken = default)
+        IReadOnlyList<SubjectQuery> queries, SubjectOut? output, CancellationToken cancellationToken = default, AllomorphAttestation? attested = null)
     {
         var next = $"motif query {queries.FirstOrDefault()?.Subject ?? "entries"} --project <fwdata> --at baseline";
         if (!QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, next, out var state, out var refusal))
@@ -44,12 +61,13 @@ public static class SubjectRunner
         var projectName = string.IsNullOrWhiteSpace(projectPath) ? null : Path.GetFileNameWithoutExtension(projectPath);
         return Open(projectPath, state, (cache, stamp) =>
         {
-            var answers = queries.Select(query => Read(cache, query, output, stamp, projectName)).ToList();
+            var answers = queries.Select(query => Read(cache, query, output, stamp, projectName, attested)).ToList();
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Success(answers);
         }, cancellationToken);
     }
 
-    private static CommandOutcome<JsonObject> Read(LcmCache cache, SubjectQuery query, SubjectOut? output, Action<JsonObject> stamp, string? projectName)
+    private static CommandOutcome<JsonObject> Read(LcmCache cache, SubjectQuery query, SubjectOut? output, Action<JsonObject> stamp, string? projectName,
+        AllomorphAttestation? attested)
     {
         var subject = ReadSubjects.Find(query.Subject);
         if (subject is null)
@@ -65,17 +83,22 @@ public static class SubjectRunner
         query = CanonicalWritingSystems(cache, query);
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
+        if (attested is not null && (subject.Name != ReadSubjects.Entries.Name ||
+            !plan.Value!.Needed.Any(column => column == "forms" || column.StartsWith("forms@", StringComparison.Ordinal))))
+            return SubjectEngine.Refuse<JsonObject>(subject, "--in counts the words that parse through each allomorph, and only entries rows with +forms list allomorphs: read entries with --select +forms.",
+                "in", [], "motif query entries --project <fwdata> --in corpus:<paths> --select id,headword,+forms");
         if (plan.Value!.Needed.Select(SubjectDescriptor.WritingSystemOf).OfType<string>().FirstOrDefault(ws => !KnownWritingSystem(cache, ws)) is { } missing)
         {
             var ids = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).Order(StringComparer.Ordinal).ToList();
             return SubjectEngine.Refuse<JsonObject>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws> and forms@<ws> name one of: {string.Join(", ", ids)}.",
                 "select", ids, $"{subject.Example} --select form@{(ids.Count > 0 ? ids[0] : "<ws>")}");
         }
-        var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName);
+        var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested);
         var result = SubjectEngine.Run(plan.Value, rows);
         if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
         var header = new JsonObject();
         stamp(header);
+        if (attested is not null && subject.Name == ReadSubjects.Entries.Name) header["attested"] = attested.Header.DeepClone();
         if (subject.Name is "entries" or "senses" && cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem is { } analysis)
             header["glossWs"] = analysis.Id;
         if (SubjectValueCheck.Warnings(cache, subject.Name, query.Where, query.FoldCase) is { Count: > 0 } warnings)
@@ -197,9 +220,10 @@ public static class SubjectRunner
 /// <summary>The row readers of the subjects, by name.</summary>
 internal static class SubjectSources
 {
-    public static IEnumerable<SubjectRow> Rows(LcmCache cache, string subject, IReadOnlySet<string> needed, string? projectName = null)
+    public static IEnumerable<SubjectRow> Rows(LcmCache cache, string subject, IReadOnlySet<string> needed, string? projectName = null,
+        AllomorphAttestation? attested = null)
     {
-        var readers = new LexiconSubjectReaders(cache);
+        var readers = new LexiconSubjectReaders(cache, attested);
         return subject switch
         {
             "entries" => readers.Entries(needed),

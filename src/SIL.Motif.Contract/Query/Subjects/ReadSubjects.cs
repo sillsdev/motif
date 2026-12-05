@@ -36,7 +36,7 @@ public static class ReadSubjects
         Preset("bases", "Each candidate as {base, baseForm, affix, affixForm, direction, categoryCheck, glossMatch}, strongest first; direction is suffix or prefix by the affix's morph type, categoryCheck is match, open, from-only, to-only or mismatch. Allomorph environments are not checked.", SubjectColumnKind.Multi),
         Text("bibliography", "ILexEntry.Bibliography in the best analysis writing system; test with ~, such as --where 'bibliography ~ \"kaikki@\"'."),
         Preset("senses", "Each sense as a senses row without entry."),
-        Preset("forms", "Each lexeme, alternate and variant form with its environments, classes and stem name."),
+        Preset("forms", "Each lexeme, alternate and variant form with its environments, classes and stem name; with --in a word source, also attested {types, tokens, onlyViaTypes, onlyViaTokens}, the words whose parse uses the form."),
         Preset("msas", "Each analysis as an msas row without entry."),
         Preset("environments", "Every environment of every allomorph, each as {id, name}."),
         Preset("guid", "The entry's guid."),

@@ -33,11 +33,11 @@ internal static class SubjectQueryTool
         ("format", Schema.String("Subjects: the format of out; words writes the selected columns tab-joined with no header line; readings also writes the four manifest files with manifests or manifests:keep-case, and manifests refuses where, select, group, having, sort and cursor.", "tsv", "jsonl", "words", "manifests", "manifests:keep-case"), false),
         ("force", Schema.Boolean("Subjects: let out replace an existing file."), false),
         ("fold_case", Schema.Boolean("Subjects: is, not, in and has ignore case."), false),
-        ("in", Schema.String("readings: the Trial whose Reading changes are read, trial:<jobId>. words: the word source, corpus:<paths>, file:<words> or texts."), false),
+        ("in", Schema.String("readings: the Trial whose Reading changes are read, trial:<jobId>. words: the word source, corpus:<paths>, file:<words> or texts. entries: the same source, read once with at; with +forms each allomorph gains attested {types, tokens, onlyViaTypes, onlyViaTokens}, the word types and tokens whose readings use it and whose every reading does."), false),
         ("twin", Schema.Array("words: templates that rewrite each match of the where's form ~ regex from its groups, such as $1ில்; the twin columns describe the results.", new JsonObject { ["type"] = "string" }), false),
         ("no_wait", Schema.Boolean("words: refuse at once, naming the holder, when another query is building the parse index this one needs."), false),
         ("sample", Schema.String("words: n or n:seed; keep that many matching words, chosen by the seed and not by frequency."), false),
-        ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from and at only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
+        ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from, at and in only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];
 
@@ -56,14 +56,14 @@ internal static class SubjectQueryTool
         if (args.Has("batch"))
         {
             var input = args.Copy();
-            if (input.Select(pair => pair.Key).Except(["from", "at", "batch"]).FirstOrDefault() is { } other)
-                throw new ToolArgumentException("tool.invalid-argument", $"batch goes with from and at only; '{Schema.Snake(other)}' belongs inside each item.");
+            if (input.Select(pair => pair.Key).Except(["from", "at", "in", "batch"]).FirstOrDefault() is { } other)
+                throw new ToolArgumentException("tool.invalid-argument", $"batch goes with from, at and in only; '{Schema.Snake(other)}' belongs inside each item.");
             if (input["batch"] is not JsonArray items)
                 throw new ToolArgumentException("tool.invalid-argument", "Argument 'batch' must be an array of objects.");
             var slots = items.Select((item, index) => item is JsonObject line
                 ? SubjectQueryCommand.ParseBatchLine(index + 1, line.ToJsonString(), subject)
                 : SubjectQueryCommand.ParseBatchLine(index + 1, "[]", subject)).ToList();
-            var batch = SubjectQueryCommand.RunBatch(context.ProjectPath, args.Optional("at"), slots, cancellation);
+            var batch = SubjectQueryCommand.RunBatch(context.ProjectPath, args.Optional("at"), slots, cancellation, args.Optional("in"));
             return batch.Succeeded
                 ? ToolOutcome.Ok(new JsonArray([.. batch.Value!.Select(line => (JsonNode)line)]))
                 : ToolOutcome.Refused(batch.Refusal!);

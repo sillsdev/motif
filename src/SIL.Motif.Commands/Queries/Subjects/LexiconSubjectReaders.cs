@@ -8,7 +8,7 @@ using SIL.Motif.Projection;
 namespace SIL.Motif.Commands.Queries.Subjects;
 
 /// <summary>Reads the entries, analyses and senses of an open project copy as subject rows; it never writes.</summary>
-public sealed class LexiconSubjectReaders(LcmCache cache)
+public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? attested = null)
 {
     private readonly LexiconFilter _uses = new();
     private readonly Dictionary<Guid, string?> _names = [];
@@ -252,6 +252,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
             ["classes"] = new JsonArray([.. (form is IMoAffixAllomorph affix ? affix.InflectionClassesRC.Select(cls => (JsonNode)new JsonObject { ["id"] = Id(cls), ["name"] = LexiconReader.Text(cache, cls.Name) }) : [])]),
             ["stemName"] = form is IMoStemAllomorph { StemNameRA: { } stemName } ? LexiconReader.Text(cache, stemName.Name) : null,
         };
+        if (attested is not null) json["attested"] = attested.Of(Id(form)).ToJson();
         if (guid) json["guid"] = form.Guid.ToString();
         return json;
     }
