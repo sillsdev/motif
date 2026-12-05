@@ -59,10 +59,15 @@ public interface ICompoundOperationHandler : IOperationHandler
 internal static class OperationEffectCapture
 {
     public static IReadOnlyList<ExpectedEffect> Apply(
-        IOperationHandler handler, LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets) =>
-        handler is ICompoundOperationHandler compound
+        IOperationHandler handler, LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
+    {
+        var guard = GdrSectionSupport.EvidenceWriteGuard.Begin(cache, operation.Kind);
+        var effects = handler is ICompoundOperationHandler compound
             ? compound.ApplyAndCaptureEffects(cache, operation, touchedTargets)
             : [handler.ApplyAndCaptureEffect(cache, operation, touchedTargets)];
+        guard?.Verify(operation.Kind);
+        return effects;
+    }
 
     public static IReadOnlyList<ExpectedEffect> ReadFootprint(
         IOperationHandler handler, LcmCache cache, OperationEnvelope operation) =>

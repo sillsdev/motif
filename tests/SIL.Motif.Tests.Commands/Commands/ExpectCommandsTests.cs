@@ -298,6 +298,132 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(SIL.Motif.Contract.Ids.CanonicalId.FromGuid(item.Guid).Value, evidenceId);
     }
 
+    private static void RunThroughTheEngine(LcmCache cache, string kind, Guid target, object after)
+    {
+        var operation = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), kind,
+            target: SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target), after: System.Text.Json.JsonSerializer.SerializeToElement(after));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            SIL.Motif.Runner.Operations.OperationEffectCapture.Apply(
+                SIL.Motif.Runner.Operations.OperationHandlerRegistry.Resolve(kind, "test"), cache, operation, []));
+    }
+
+    private static ICmPossibility SectionNamed(LcmCache cache, string name, string[] paragraphs)
+    {
+        ICmPossibility? item = null;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var analysis = cache.DefaultAnalWs;
+            var owner = services.GetInstance<ICmPossibilityRepository>().AllInstances()
+                .Single(candidate => candidate.Abbreviation.get_String(analysis).Text == "GDR-2");
+            item = services.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), owner);
+            item.Name.set_String(analysis, TsStringUtils.MakeString(name, analysis));
+            var text = services.GetInstance<IStTextFactory>().Create();
+            item.DiscussionOA = text;
+            foreach (var line in paragraphs)
+            {
+                var paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+                text.ParagraphsOS.Add(paragraph);
+                paragraph.Contents = TsStringUtils.MakeString(line, analysis);
+            }
+        });
+        return item!;
+    }
+
+    private static string KeyOf(IStTxtPara paragraph) => SIL.Motif.Runner.Operations.OperationSlotRegistry.MemberKey(SIL.Motif.Contract.Ids.CanonicalId.FromGuid(paragraph.Guid));
+
+    private static object Held(IStTxtPara paragraph) => new
+    {
+        text = paragraph.Contents.Text, style = paragraph.StyleName ?? "",
+        runs = SIL.Motif.Runner.Operations.TextParagraphsHandler.Digest(paragraph),
+    };
+
+    [Fact]
+    public void ASectionCannotBecomeEvidenceByANameThenADroppedFirstParagraphInOneProposal()
+    {
+        using var cache = pristine.NewScratch();
+        SeededGdrs.Seed(cache);
+        var item = SectionNamed(cache, GuideEvidenceBlock.NamePrefix + "x", ["prose"]);
+        var prose = item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single();
+        const string field = "CmPossibility.Discussion";
+
+        // Step one is allowed: the fence is the second paragraph, so the section is still a section.
+        RunThroughTheEngine(cache, SIL.Motif.Runner.Operations.TextParagraphsOperationKinds.Set, item.Guid, new
+        {
+            field, order = new object?[] { KeyOf(prose), null }, removed = Array.Empty<string>(),
+            expected = new Dictionary<string, object> { [KeyOf(prose)] = Held(prose) },
+            changed = new[] { new { index = 1, key = (string?)null, style = (string?)null, runs = new[] { new { text = GuideEvidenceBlock.OpeningFence, ws = "en" } } } },
+        });
+        Assert.False(SIL.Motif.Runner.Operations.GdrSectionSupport.IsEvidenceItem(item));
+
+        // Step two drops paragraph one, so the fence is first with no changed entry.
+        var refused = Assert.ThrowsAny<Exception>(() => RunThroughTheEngine(cache, SIL.Motif.Runner.Operations.TextParagraphsOperationKinds.Set, item.Guid, new
+        {
+            field, order = new[] { KeyOf(item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Last()) }, removed = new[] { KeyOf(prose) },
+            expected = new Dictionary<string, object> { [KeyOf(prose)] = Held(prose) },
+            changed = Array.Empty<object>(),
+        }));
+        Assert.Contains("wordform expect", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARenameToEvidenceOfASectionWhoseFirstParagraphIsAFenceIsRefused()
+    {
+        using var cache = pristine.NewScratch();
+        SeededGdrs.Seed(cache);
+        var item = SectionNamed(cache, "Plain section", [GuideEvidenceBlock.OpeningFence]);
+        Assert.False(SIL.Motif.Runner.Operations.GdrSectionSupport.IsEvidenceItem(item));
+
+        var refused = Assert.ThrowsAny<Exception>(() => RunThroughTheEngine(cache,
+            SIL.Motif.Runner.Operations.CmPossibilityNameOperationKinds.SetName, item.Guid,
+            new { ws = "en", text = GuideEvidenceBlock.NamePrefix + "renamed" }));
+        Assert.Contains("wordform expect", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OrdinarySectionEditsStillWork()
+    {
+        using var cache = pristine.NewScratch();
+        SeededGdrs.Seed(cache);
+        var item = SectionNamed(cache, "Plain section", ["prose"]);
+        var prose = item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single();
+
+        RunThroughTheEngine(cache, SIL.Motif.Runner.Operations.CmPossibilityNameOperationKinds.SetName, item.Guid, new { ws = "en", text = "Renamed section" });
+        RunThroughTheEngine(cache, SIL.Motif.Runner.Operations.TextParagraphsOperationKinds.Set, item.Guid, new
+        {
+            field = "CmPossibility.Discussion", order = new[] { KeyOf(prose) }, removed = Array.Empty<string>(),
+            expected = new Dictionary<string, object> { [KeyOf(prose)] = Held(prose) },
+            changed = new[] { new { index = 0, key = KeyOf(prose), style = (string?)null, runs = new[] { new { text = "new prose", ws = "en" } } } },
+        });
+        Assert.Equal("new prose", prose.Contents.Text);
+        Assert.Equal("Renamed section", item.Name.get_String(cache.DefaultAnalWs).Text);
+    }
+
+    [Fact]
+    public void AnAgentApplyOfEvidenceIsRefusedByTheAutonomousGateAndAPersonsApplySucceeds()
+    {
+        var path = Project();
+        Assert.True(ExpectCommands.Stage(Stage(path, ["kitabu"], "GDR-2")).Succeeded);
+        var autonomous = new ApplyAttribution(ApplyModes.Autonomous, "Review confirmed");
+
+        // The gate does not exempt evidence creation; an agent needs a green gate here and has none.
+        using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "agent-a"))
+        {
+            var mcp = TryApply(path, autonomous);
+            Assert.Equal(RefusalCodes.ApplyGateUndeclared, mcp.Refusal!.Code);
+        }
+        using (CallerIdentity.Enter(CallerIdentity.CliPrefix + "lane-a"))
+        using (CallerIdentity.EnterAutonomousCli())
+        {
+            var cli = TryApply(path, autonomous);
+            Assert.Equal(RefusalCodes.ApplyGateUndeclared, cli.Refusal!.Code);
+        }
+        Assert.Empty(Batches(path));
+
+        Applied(path);
+        Assert.Single(Batches(path));
+    }
+
     [Fact]
     public void ASectionWhoseProseOpensWithTheFenceStaysAGuideSection()
     {
@@ -365,12 +491,12 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
         paragraph.Contents = contents.GetString();
     });
 
-    private static CommandOutcome<ApplyPendingResult> TryApply(string path)
+    private static CommandOutcome<ApplyPendingResult> TryApply(string path, ApplyAttribution? attribution = null)
     {
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, attribution),
                 dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
         }
         finally
