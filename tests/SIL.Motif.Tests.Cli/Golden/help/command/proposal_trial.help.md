@@ -6,7 +6,7 @@
 motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <proposalId> --json
 ```
 
-With no selector the command reads the gate Trial for this Proposal: the newest Trial that measured the full base sample. `--job <id>` or `--report <id>` picks another, and `--latest` alone reads the newest job's id, status and `reportId` without the report. A word-list Trial (`--no-base-sample`) never replaces the gate Trial; when a newer one exists the answer names it in `latestWorkingSetTrial`.
+With no selector the command reads the gate Trial for this Proposal: the newest gating Trial. `--job <id>` or `--report <id>` picks another, and `--latest` alone reads the newest job's id, status and `reportId` without the report. A Trial that measured only a chosen word list never replaces the gate Trial; when a newer one exists the answer names it in `latestWorkingSetTrial`.
 
 ## Read
 
