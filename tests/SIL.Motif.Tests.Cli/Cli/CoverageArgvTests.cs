@@ -77,7 +77,30 @@ public sealed class CoverageArgvTests : IDisposable
             new(S(T(1, 3), T(0, 0)), none, S(T(1, 4), T(0, 0)), S(T(1, 2), T(1, 1)), none, S(T(1, 2), T(0, 0))),
             new(T(1, 2), T(1, 1), new Dictionary<string, CoverageMechanismCount> { ["compounding"] = new(1, 1, 0) },
                 [new CoverageRankedOpen("beta", 2, "compounding", false)], 1, 1, null),
-            tokens ? 0.1 : null);
+            Ambiguity(), Gold(), tokens ? 0.1 : null);
+    }
+
+    // Four parsed types: Expected with 2 Readings, Unverified with 1, and two in other states.
+    private static CoverageAmbiguity Ambiguity()
+    {
+        static CoverageTally T(long types, long tokens) => new(types, tokens);
+        static CoverageAmbiguityCount C(CoverageTally parsed, CoverageTally ambiguous, CoverageTally single, CoverageTally unmeasured) =>
+            new(parsed, ambiguous, single, unmeasured,
+                new(parsed.Types == 0 ? null : (double)ambiguous.Types / parsed.Types, parsed.Tokens == 0 ? null : (double)ambiguous.Tokens / parsed.Tokens));
+        return new("sha256:" + new string('a', 64), "types the live parse analysed",
+            C(T(4, 10), T(1, 3), T(2, 5), T(1, 2)), C(T(1, 3), T(1, 3), T(0, 0), T(0, 0)), C(T(1, 2), T(0, 0), T(1, 2), T(0, 0)),
+            C(T(2, 5), T(0, 0), T(1, 3), T(1, 2)));
+    }
+
+    // A gold set of 10 types and 40 running words, and an audit sample of 2,000 occurrences.
+    private static CoverageGold Gold()
+    {
+        static CoverageTally T(long types, long tokens) => new(types, tokens);
+        static CoverageShare S(double types, double tokens) => new(types, tokens);
+        var set = new CoverageGoldSet(T(10, 40), T(5, 24), T(2, 8), T(1, 4), T(1, 2), T(1, 2),
+            S(0.5, 0.6), S(0.2, 0.2), S(0.1, 0.1), S(0.1, 0.05), S(0.1, 0.05));
+        return new("sha256:" + new string('a', 64), "ledger types with expected Readings", set,
+            new CoverageAuditAccuracy(new(2000, 1960, 20, 10, 10, 0.98, 0.01, 0.005, 0.005)));
     }
 
     [Fact]

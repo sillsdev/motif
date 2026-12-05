@@ -23,6 +23,9 @@ internal static class CoverageRenderer
         foreach (var (name, split) in States(response.ByState))
             text.AppendLine($"{name,-15} {N(split.Current.Types),13}   {N(split.Stale.Types),11}   {N(split.Current.Tokens),14}   {N(split.Stale.Tokens),12}");
         text.AppendLine();
+        AppendAmbiguity(text, response.Ambiguity);
+        AppendGold(text, response.Gold);
+        text.AppendLine();
         var open = response.Open;
         text.AppendLine($"Open: {N(open.Recurring.Types)} recurring types ({N(open.Recurring.Tokens)} tokens), {N(open.Singletons.Types)} singleton types.");
         if (open.ByMechanism.Count > 0)
@@ -41,6 +44,36 @@ internal static class CoverageRenderer
         }
         return text.ToString();
     }
+
+    private static void AppendAmbiguity(StringBuilder text, CoverageAmbiguity ambiguity)
+    {
+        text.AppendLine($"Ambiguity at grammar revision {ambiguity.GrammarRevision}, over {ambiguity.Denominator}:");
+        foreach (var (name, count) in new[] { ("all", ambiguity.All), ("expected", ambiguity.Expected), ("unverified", ambiguity.Unverified), ("other states", ambiguity.OtherStates) })
+            text.AppendLine($"  {name,-12} {N(count.Ambiguous.Types)} of {N(count.Parsed.Types)} types ({R(count.AmbiguousShare.Types)}), " +
+                $"{N(count.Ambiguous.Tokens)} of {N(count.Parsed.Tokens)} running words ({R(count.AmbiguousShare.Tokens)}) have 2 or more Readings; " +
+                $"{N(count.ReadingsUnmeasured.Types)} types unmeasured");
+    }
+
+    private static void AppendGold(StringBuilder text, CoverageGold gold)
+    {
+        var set = gold.Set;
+        text.AppendLine($"Gold at grammar revision {gold.GrammarRevision}, over {N(set.Total.Types)} {gold.SetDenominator} ({N(set.Total.Tokens)} running words); types / running words:");
+        foreach (var (name, count, share) in new[]
+                 {
+                     ("right", set.Right, set.RightShare), ("partly right", set.PartlyRight, set.PartlyRightShare), ("wrong only", set.WrongOnly, set.WrongOnlyShare),
+                     ("not parsed", set.NotParsed, set.NotParsedShare), ("unmeasured", set.Unmeasured, set.UnmeasuredShare),
+                 })
+            text.AppendLine($"  {name,-12} {N(count.Types)} ({R(share.Types)}) / {N(count.Tokens)} ({R(share.Tokens)})");
+        if (gold.Audit?.Occurrences is not { } audit)
+        {
+            text.AppendLine("Audit sample: not measured (see done.correct reasons).");
+            return;
+        }
+        text.AppendLine($"Audit sample (occurrences, not types), over {N(audit.Total)} occurrences (running words): right {N(audit.Right)} ({R(audit.RightShare)}), " +
+            $"wrong only {N(audit.WrongOnly)} ({R(audit.WrongOnlyShare)}), miss {N(audit.Miss)} ({R(audit.MissShare)}), unmeasured {N(audit.Unmeasured)} ({R(audit.UnmeasuredShare)}).");
+    }
+
+    private static string R(double? share) => share is { } value ? value.ToString("0.000", CultureInfo.InvariantCulture) : "n/a";
 
     private static string Describe(CoverageDoneTest test) =>
         test.Verdict + (test.Reasons.Count == 0 ? "" : " [" + string.Join(", ", test.Reasons) + "]");

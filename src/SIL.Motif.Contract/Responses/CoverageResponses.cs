@@ -71,6 +71,76 @@ public sealed record CoverageOpen(
     CoverageTally Recurring, CoverageTally Singletons, IReadOnlyDictionary<string, CoverageMechanismCount> ByMechanism,
     IReadOnlyList<CoverageRankedOpen> Ranked, int RankedTotal, int MechanismTotal, CoverageMechanismCount? OtherMechanisms);
 
+/// <summary>A share of a named denominator, once by word types and once by running words; each is null when its denominator is zero, never 0.</summary>
+/// <param name="Types">The share of types, from 0 to 1.</param>
+/// <param name="Tokens">The share of running words (token weight), from 0 to 1.</param>
+public sealed record CoverageShare(double? Types, double? Tokens);
+
+/// <summary>The parsed types of one group by how many distinct analyses (form, analysis and inflection type ids in surface order) the live parse gave each; each analysis is one Reading before it is resolved against the project.</summary>
+/// <param name="Parsed">Types the live parse analysed; the denominator of <paramref name="AmbiguousShare"/>. It is the sum of the next three.</param>
+/// <param name="Ambiguous">Parsed types with 2 or more Readings. Certain even when a search stopped, because the Readings found are real.</param>
+/// <param name="Single">Parsed types with exactly 1 Reading, every search for the type finished.</param>
+/// <param name="ReadingsUnmeasured">Parsed types whose Reading count is unknown: a search for the type stopped at a limit or timeout with at most 1 Reading found, or the Readings were not read. They are in no other count, so <paramref name="AmbiguousShare"/> is a lower bound while this is above zero.</param>
+/// <param name="AmbiguousShare"><paramref name="Ambiguous"/> over <paramref name="Parsed"/>.</param>
+public sealed record CoverageAmbiguityCount(CoverageTally Parsed, CoverageTally Ambiguous, CoverageTally Single, CoverageTally ReadingsUnmeasured, CoverageShare AmbiguousShare);
+
+/// <summary>How ambiguous the live parse is: the types and running words whose parse has 2 or more Readings.</summary>
+/// <param name="GrammarRevision">The digest of the live grammar the parse was made at; the same as <see cref="CoverageMeasured.GrammarRevision"/>, repeated so the numbers carry their revision when copied alone.</param>
+/// <param name="Denominator">Names what <see cref="CoverageAmbiguityCount.Parsed"/> counts: always <c>types the live parse analysed</c>. Types the parse did not analyse (stopped, failed, not in the index) are in <see cref="CoverageMeasured"/>, not here, and are not counted as single.</param>
+/// <param name="All">Every parsed type.</param>
+/// <param name="Expected">Parsed types in the Expected state.</param>
+/// <param name="Unverified">Parsed types in the Unverified state.</param>
+/// <param name="OtherStates">Parsed types in any other state (Disposition, Lost, or no ledger row), so that <c>all</c> is the sum of the three groups.</param>
+public sealed record CoverageAmbiguity(
+    string GrammarRevision, string Denominator, CoverageAmbiguityCount All, CoverageAmbiguityCount Expected,
+    CoverageAmbiguityCount Unverified, CoverageAmbiguityCount OtherStates);
+
+/// <summary>
+/// The gold set by outcome: the types the ledger names expected Readings for, compared with the Readings the live parse produces. Each type is in exactly one outcome.
+/// </summary>
+/// <param name="Total">Types in the gold set; the denominator of every share here.</param>
+/// <param name="Right">Every expected Reading is produced.</param>
+/// <param name="PartlyRight">Some expected Readings are produced and some are not.</param>
+/// <param name="WrongOnly">The parse produced Readings and none of them was expected.</param>
+/// <param name="NotParsed">A finished search found no analysis.</param>
+/// <param name="Unmeasured">The produced Readings are unknown (the type was not parsed, its search stopped, or its Readings were set aside); never counted as right or wrong.</param>
+/// <param name="RightShare"><paramref name="Right"/> over <paramref name="Total"/>.</param>
+/// <param name="PartlyRightShare"><paramref name="PartlyRight"/> over <paramref name="Total"/>.</param>
+/// <param name="WrongOnlyShare"><paramref name="WrongOnly"/> over <paramref name="Total"/>.</param>
+/// <param name="NotParsedShare"><paramref name="NotParsed"/> over <paramref name="Total"/>.</param>
+/// <param name="UnmeasuredShare"><paramref name="Unmeasured"/> over <paramref name="Total"/>.</param>
+public sealed record CoverageGoldSet(
+    CoverageTally Total, CoverageTally Right, CoverageTally PartlyRight, CoverageTally WrongOnly, CoverageTally NotParsed, CoverageTally Unmeasured,
+    CoverageShare RightShare, CoverageShare PartlyRightShare, CoverageShare WrongOnlyShare, CoverageShare NotParsedShare, CoverageShare UnmeasuredShare);
+
+/// <summary>The frozen audit sample by outcome, counted in occurrences (running words), never in word types.</summary>
+/// <param name="Total">Occurrences in the sample; the denominator of every share here.</param>
+/// <param name="Right">Occurrences scored right.</param>
+/// <param name="WrongOnly">Occurrences scored wrong-only.</param>
+/// <param name="Miss">Occurrences scored miss.</param>
+/// <param name="Unmeasured">Occurrences with no outcome bound to the live grammar revision.</param>
+/// <param name="RightShare"><paramref name="Right"/> over <paramref name="Total"/>.</param>
+/// <param name="WrongOnlyShare"><paramref name="WrongOnly"/> over <paramref name="Total"/>.</param>
+/// <param name="MissShare"><paramref name="Miss"/> over <paramref name="Total"/>.</param>
+/// <param name="UnmeasuredShare"><paramref name="Unmeasured"/> over <paramref name="Total"/>.</param>
+public sealed record CoverageAuditOccurrences(
+    long Total, long Right, long WrongOnly, long Miss, long Unmeasured,
+    double RightShare, double WrongOnlyShare, double MissShare, double UnmeasuredShare);
+
+/// <summary>
+/// The audit sample's accuracy. The sample is a list of occurrences that records no word type and whose scorer has no partly-right outcome,
+/// so it is given only as <see cref="Occurrences"/>; there are no type counts and no partly-right count.
+/// </summary>
+/// <param name="Occurrences">The sample by outcome, in occurrences.</param>
+public sealed record CoverageAuditAccuracy(CoverageAuditOccurrences Occurrences);
+
+/// <summary>Gold accuracy as shares, over the ledger's gold set and over the audit sample.</summary>
+/// <param name="GrammarRevision">The digest of the live grammar both were measured at.</param>
+/// <param name="SetDenominator">Names what <see cref="CoverageGoldSet.Total"/> counts: always <c>ledger types with expected Readings</c>.</param>
+/// <param name="Set">The gold set by outcome.</param>
+/// <param name="Audit">The audit sample by outcome; null when <c>--audit-dir</c> was not given or the sample was not usable (<c>done.correct.reasons</c> says why), never zeros.</param>
+public sealed record CoverageGold(string GrammarRevision, string SetDenominator, CoverageGoldSet Set, CoverageAuditAccuracy? Audit);
+
 /// <summary>
 /// Word-type coverage over a lane ledger: where every type of the frequency list stands and whether the lane is Done.
 /// This is not the <c>coverage</c> report kind, which is the share of a scope's words the parser analysed.
@@ -81,6 +151,9 @@ public sealed record CoverageOpen(
 /// <param name="Done">The Done verdict and its three tests.</param>
 /// <param name="ByState">Types and tokens in each state.</param>
 /// <param name="Open">What is still Open.</param>
+/// <param name="Ambiguity">Types and running words whose live parse has 2 or more Readings.</param>
+/// <param name="Gold">Gold accuracy as shares.</param>
 /// <param name="TokenShare">The share of eligible tokens carried by Open singletons, from 0 to 1; null unless <c>--tokens</c> was given.</param>
 public sealed record CoverageResponse(
-    int SchemaVersion, CoverageStamp Stamp, CoverageMeasured Measured, CoverageDone Done, CoverageByState ByState, CoverageOpen Open, double? TokenShare);
+    int SchemaVersion, CoverageStamp Stamp, CoverageMeasured Measured, CoverageDone Done, CoverageByState ByState, CoverageOpen Open,
+    CoverageAmbiguity Ambiguity, CoverageGold Gold, double? TokenShare);

@@ -10,6 +10,19 @@ open                        1             1                2              1
 lost                        0             0                0              0
 failed                      1             0                2              0
 
+Ambiguity at grammar revision sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, over types the live parse analysed:
+  all          1 of 4 types (0.250), 3 of 10 running words (0.300) have 2 or more Readings; 1 types unmeasured
+  expected     1 of 1 types (1.000), 3 of 3 running words (1.000) have 2 or more Readings; 0 types unmeasured
+  unverified   0 of 1 types (0.000), 0 of 2 running words (0.000) have 2 or more Readings; 0 types unmeasured
+  other states 0 of 2 types (0.000), 0 of 5 running words (0.000) have 2 or more Readings; 1 types unmeasured
+Gold at grammar revision sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, over 10 ledger types with expected Readings (40 running words); types / running words:
+  right        5 (0.500) / 24 (0.600)
+  partly right 2 (0.200) / 8 (0.200)
+  wrong only   1 (0.100) / 4 (0.100)
+  not parsed   1 (0.100) / 2 (0.050)
+  unmeasured   1 (0.100) / 2 (0.050)
+Audit sample (occurrences, not types), over 2,000 occurrences (running words): right 1,960 (0.980), wrong only 20 (0.010), miss 10 (0.005), unmeasured 10 (0.005).
+
 Open: 1 recurring types (2 tokens), 1 singleton types.
 Open by mechanism:
   compounding  1 (1 current, 0 stale)

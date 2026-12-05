@@ -368,7 +368,8 @@ public sealed class CoverageCommandsTests : IDisposable
                 if (kind == "failed") continue;
                 var flags = kind == "capped" ? ",\"capped\":true" : kind == "timedout" ? ",\"timedOut\":true"
                     : kind == "unsegmentable" ? ",\"invalidShape\":true" : "";
-                var analyses = kind == "parses" ? "[{\"morphs\":[{\"form\":\"f\",\"msa\":\"m\"}]}]" : "[]";
+                var analyses = kind == "parses" ? "[{\"morphs\":[{\"form\":\"f\",\"msa\":\"m\"}]}]"
+                    : kind == "parses2" ? "[{\"morphs\":[{\"form\":\"f1\",\"msa\":\"m\"}]},{\"morphs\":[{\"form\":\"f2\",\"msa\":\"m\"}]}]" : "[]";
                 lines.Append($"{{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"word\":\"{word}\"{flags},\"analyses\":{analyses}}}\n");
             }
             var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-coverage").FullName, "analyses.jsonl");
@@ -388,6 +389,15 @@ public sealed class CoverageCommandsTests : IDisposable
     private sealed class FakeProjector(Func<string> reading) : IReadingProjector
     {
         public string Project(IReadOnlyList<(string Form, string Msa, string? InflType)> morphs) => reading();
+
+        public void Dispose() { }
+    }
+
+    // Projects f2 to a second Reading and every other form to the first.
+    private sealed class FormProjector : IReadingProjector
+    {
+        public string Project(IReadOnlyList<(string Form, string Msa, string? InflType)> morphs) =>
+            ReadingProjection.SenseFree(morphs[0].Form == "f2" ? Reading(3, 4) : Reading(1, 2));
 
         public void Dispose() { }
     }
@@ -663,5 +673,119 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.True(checks["c"].ProvedPresent);
         Assert.Equal(CheckCompleteness.Complete, checks["d"].Completeness);
         Assert.Equal(["x"], checks["d"].ProducedReadings);
+    }
+
+    private CommandOutcome<CoverageResponse> LiveForms(CoverageRequest request, string identity, Dictionary<string, string> answers, string[] words)
+    {
+        CoverageParse.OpenProjector = _ => new FormProjector();
+        return Live(request, new Recorded(identity, answers), words);
+    }
+
+    // Right, partly right, wrong only, not parsed and never answered, in that order.
+    private static string[] GoldRows() =>
+    [
+        Row("alpha", 5, "Expected", Reading(1, 2) + ";" + Reading(3, 4)), Row("beta", 4, "Expected", Reading(1, 2) + ";" + Reading(3, 4)),
+        Row("gamma", 3, "Expected", Reading(5, 6)), Row("delta", 2, "Expected", Reading(1, 2)), Row("epsilon", 2, "Expected", Reading(1, 2)),
+    ];
+
+    private static Dictionary<string, string> GoldAnswers() => new()
+        { ["alpha"] = "parses2", ["beta"] = "parses", ["gamma"] = "parses", ["delta"] = "none", ["epsilon"] = "failed" };
+
+    private static readonly string[] GoldWords = ["alpha", "beta", "gamma", "delta", "epsilon"];
+
+    [Fact]
+    public void AmbiguityCountsParsedTypesAndRunningWordsWithTwoReadingsAndNamesItsDenominatorAndRevision()
+    {
+        var report = Succeeded(LiveForms(Write(GoldRows(), FiveFrequencies()), "amb", GoldAnswers(), GoldWords));
+        var ambiguity = report.Ambiguity;
+
+        Assert.Equal(report.Measured.GrammarRevision, ambiguity.GrammarRevision);
+        Assert.Equal("types the live parse analysed", ambiguity.Denominator);
+        // delta found nothing and epsilon was never answered, so they are outside the denominator, not single.
+        Assert.Equal(new CoverageTally(3, 12), ambiguity.All.Parsed);
+        Assert.Equal(new CoverageTally(1, 5), ambiguity.All.Ambiguous);
+        Assert.Equal(new CoverageTally(2, 7), ambiguity.All.Single);
+        Assert.Equal(new CoverageTally(0, 0), ambiguity.All.ReadingsUnmeasured);
+        Assert.Equal(new CoverageShare(1d / 3, 5d / 12), ambiguity.All.AmbiguousShare);
+        // alpha is Expected; beta and gamma lost an expected Reading, so they are in another state.
+        Assert.Equal(new CoverageTally(1, 5), ambiguity.Expected.Ambiguous);
+        Assert.Equal(new CoverageShare(1, 1), ambiguity.Expected.AmbiguousShare);
+        Assert.Equal(new CoverageTally(0, 0), ambiguity.Unverified.Parsed);
+        Assert.Equal(new CoverageShare(null, null), ambiguity.Unverified.AmbiguousShare);
+        Assert.Equal(new CoverageTally(2, 7), ambiguity.OtherStates.Parsed);
+        Assert.Equal(new CoverageTally(0, 0), ambiguity.OtherStates.Ambiguous);
+    }
+
+    [Fact]
+    public void ATypeWhoseSearchStoppedWithOneReadingIsUnmeasuredNotSingleAndTwoReadingsStayAmbiguous()
+    {
+        var needs = new HashSet<string>(StringComparer.Ordinal);
+        var checks = CoverageParse.ChecksOf(IndexOf(("a", IndexedStatus.Capped, true), ("b", IndexedStatus.Ok, true), ("c", IndexedStatus.Ok, true),
+            ("C", IndexedStatus.TimedOut, false)), "lower", "r", needs, new FormProjector());
+
+        Assert.Equal(AmbiguityClass.Unmeasured, LedgerAccuracy.Ambiguity(checks["a"]));
+        Assert.Equal(AmbiguityClass.Single, LedgerAccuracy.Ambiguity(checks["b"]));
+        // A folded sibling that stopped with no analysis leaves the count a lower bound.
+        Assert.Equal(AmbiguityClass.Unmeasured, LedgerAccuracy.Ambiguity(checks["c"]));
+        Assert.Equal(AmbiguityClass.Ambiguous, LedgerAccuracy.Ambiguity(new TypeCheck(CheckCompleteness.Partial, true, DistinctReadings: 2)));
+        Assert.Null(LedgerAccuracy.Ambiguity(TypeCheck.Unmeasured));
+        Assert.Equal(AmbiguityClass.Unmeasured, LedgerAccuracy.Ambiguity(new TypeCheck(CheckCompleteness.Partial, true)));
+    }
+
+    [Fact]
+    public void GoldAccuracyPlacesEveryExpectedTypeInOneOutcomeAndKeepsUnmeasuredApartFromWrong()
+    {
+        var report = Succeeded(LiveForms(Write(GoldRows(), FiveFrequencies()), "gold", GoldAnswers(), GoldWords));
+        var gold = report.Gold;
+        var set = gold.Set;
+
+        Assert.Equal(report.Measured.GrammarRevision, gold.GrammarRevision);
+        Assert.Equal("ledger types with expected Readings", gold.SetDenominator);
+        Assert.Equal(new CoverageTally(5, 16), set.Total);
+        Assert.Equal(new CoverageTally(1, 5), set.Right);
+        Assert.Equal(new CoverageTally(1, 4), set.PartlyRight);
+        Assert.Equal(new CoverageTally(1, 3), set.WrongOnly);
+        Assert.Equal(new CoverageTally(1, 2), set.NotParsed);
+        Assert.Equal(new CoverageTally(1, 2), set.Unmeasured);
+        Assert.Equal(new CoverageShare(0.2, 5d / 16), set.RightShare);
+        Assert.Equal(new CoverageShare(0.2, 0.25), set.PartlyRightShare);
+        Assert.Equal(new CoverageShare(0.2, 0.125), set.UnmeasuredShare);
+        Assert.Null(gold.Audit);
+    }
+
+    [Fact]
+    public void AGoldSetOfNoTypesHasNullSharesNotZero()
+    {
+        var report = Succeeded(LiveForms(Write([Row("alpha", 3, "Unverified"), Row("beta", 2, "Open")], [("alpha", 3), ("beta", 2)]), "nogold",
+            new() { ["alpha"] = "parses", ["beta"] = "none" }, ["alpha", "beta"]));
+
+        Assert.Equal(new CoverageTally(0, 0), report.Gold.Set.Total);
+        Assert.Equal(new CoverageShare(null, null), report.Gold.Set.RightShare);
+        Assert.Equal(new CoverageShare(null, null), report.Gold.Set.UnmeasuredShare);
+    }
+
+    [Fact]
+    public void TheAuditSampleGivesSharesOfItsOccurrencesAndIsNullWhenUnusable()
+    {
+        var request = Write(GoldRows(), FiveFrequencies());
+        var revision = Succeeded(LiveForms(request, "audit", GoldAnswers(), GoldWords)).Measured.GrammarRevision;
+        var frequency = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(request.FrequencyPath))).ToLowerInvariant();
+        var ids = Enumerable.Range(0, DoneVerdict.MinimumSample + 500).Select(n => "occ-" + n).ToArray();
+        var outcomes = ids.Select((id, n) => new AuditOutcome(id, n < 1960 ? "right" : n < 1980 ? "wrong-only" : n < 1990 ? "miss" : "unmeasured"))
+            .Where(item => item.Outcome != "unmeasured").ToArray();
+        var directory = Path.Combine(_root, "audit");
+        AuditSampleWriter.Write(directory, new("members", frequency, Pin, "seeded-shuffle", 42, "scorer", "1", "ref-rev", "ref-digest", ["s1"]),
+            ids, revision, outcomes);
+
+        var report = Succeeded(LiveForms(request with { AuditDirectory = directory }, "audit", GoldAnswers(), GoldWords));
+
+        Assert.NotNull(report.Gold.Audit);
+        var audit = report.Gold.Audit!.Occurrences;
+        Assert.Equal(2000, audit.Total);
+        Assert.Equal((1960, 20, 10, 10), (audit.Right, audit.WrongOnly, audit.Miss, audit.Unmeasured));
+        Assert.Equal(0.98, audit.RightShare, 6);
+        Assert.Equal(0.01, audit.WrongOnlyShare, 6);
+        Assert.Equal(0.005, audit.UnmeasuredShare, 6);
+        Assert.Equal(revision, report.Gold.GrammarRevision);
     }
 }

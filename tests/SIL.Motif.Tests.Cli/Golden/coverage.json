@@ -128,5 +128,160 @@
     ],
     "rankedTotal": 1,
     "mechanismTotal": 1
+  },
+  "ambiguity": {
+    "grammarRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "denominator": "types the live parse analysed",
+    "all": {
+      "parsed": {
+        "types": 4,
+        "tokens": 10
+      },
+      "ambiguous": {
+        "types": 1,
+        "tokens": 3
+      },
+      "single": {
+        "types": 2,
+        "tokens": 5
+      },
+      "readingsUnmeasured": {
+        "types": 1,
+        "tokens": 2
+      },
+      "ambiguousShare": {
+        "types": 0.25,
+        "tokens": 0.3
+      }
+    },
+    "expected": {
+      "parsed": {
+        "types": 1,
+        "tokens": 3
+      },
+      "ambiguous": {
+        "types": 1,
+        "tokens": 3
+      },
+      "single": {
+        "types": 0,
+        "tokens": 0
+      },
+      "readingsUnmeasured": {
+        "types": 0,
+        "tokens": 0
+      },
+      "ambiguousShare": {
+        "types": 1,
+        "tokens": 1
+      }
+    },
+    "unverified": {
+      "parsed": {
+        "types": 1,
+        "tokens": 2
+      },
+      "ambiguous": {
+        "types": 0,
+        "tokens": 0
+      },
+      "single": {
+        "types": 1,
+        "tokens": 2
+      },
+      "readingsUnmeasured": {
+        "types": 0,
+        "tokens": 0
+      },
+      "ambiguousShare": {
+        "types": 0,
+        "tokens": 0
+      }
+    },
+    "otherStates": {
+      "parsed": {
+        "types": 2,
+        "tokens": 5
+      },
+      "ambiguous": {
+        "types": 0,
+        "tokens": 0
+      },
+      "single": {
+        "types": 1,
+        "tokens": 3
+      },
+      "readingsUnmeasured": {
+        "types": 1,
+        "tokens": 2
+      },
+      "ambiguousShare": {
+        "types": 0,
+        "tokens": 0
+      }
+    }
+  },
+  "gold": {
+    "grammarRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "setDenominator": "ledger types with expected Readings",
+    "set": {
+      "total": {
+        "types": 10,
+        "tokens": 40
+      },
+      "right": {
+        "types": 5,
+        "tokens": 24
+      },
+      "partlyRight": {
+        "types": 2,
+        "tokens": 8
+      },
+      "wrongOnly": {
+        "types": 1,
+        "tokens": 4
+      },
+      "notParsed": {
+        "types": 1,
+        "tokens": 2
+      },
+      "unmeasured": {
+        "types": 1,
+        "tokens": 2
+      },
+      "rightShare": {
+        "types": 0.5,
+        "tokens": 0.6
+      },
+      "partlyRightShare": {
+        "types": 0.2,
+        "tokens": 0.2
+      },
+      "wrongOnlyShare": {
+        "types": 0.1,
+        "tokens": 0.1
+      },
+      "notParsedShare": {
+        "types": 0.1,
+        "tokens": 0.05
+      },
+      "unmeasuredShare": {
+        "types": 0.1,
+        "tokens": 0.05
+      }
+    },
+    "audit": {
+      "occurrences": {
+        "total": 2000,
+        "right": 1960,
+        "wrongOnly": 20,
+        "miss": 10,
+        "unmeasured": 10,
+        "rightShare": 0.98,
+        "wrongOnlyShare": 0.01,
+        "missShare": 0.005,
+        "unmeasuredShare": 0.005
+      }
+    }
   }
 }

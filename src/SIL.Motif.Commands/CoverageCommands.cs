@@ -221,7 +221,39 @@ public static class CoverageCommands
                     ? new CoverageMechanismCount(mechanisms.Skip(MechanismCap).Sum(item => item.Value.Types),
                         mechanisms.Skip(MechanismCap).Sum(item => item.Value.Current), mechanisms.Skip(MechanismCap).Sum(item => item.Value.Stale))
                     : null),
+            Ambiguity(report, live.GrammarRevision), Gold(report, live.GrammarRevision),
             request.Tokens ? report.OpenSingletonTokenShare : null);
+    }
+
+    private static CoverageShare Share(Tally part, Tally whole) => new(
+        whole.Types == 0 ? null : (double)part.Types / whole.Types, whole.Tokens == 0 ? null : (double)part.Tokens / whole.Tokens);
+
+    private static CoverageTally Of(Tally tally) => new(tally.Types, tally.Tokens);
+
+    private static CoverageAmbiguity Ambiguity(LedgerCoverageReport report, string revision)
+    {
+        static CoverageAmbiguityCount Count(AmbiguityTally tally) => new(Of(tally.Parsed), Of(tally.Ambiguous), Of(tally.Single),
+            Of(tally.Unmeasured), Share(tally.Ambiguous, tally.Parsed));
+        var ambiguity = report.Ambiguity;
+        return new(revision, "types the live parse analysed", Count(ambiguity.All), Count(ambiguity.Expected), Count(ambiguity.Unverified),
+            Count(ambiguity.OtherStates));
+    }
+
+    private static CoverageGold Gold(LedgerCoverageReport report, string revision)
+    {
+        var gold = report.Gold;
+        var set = new CoverageGoldSet(Of(gold.Total), Of(gold.Right), Of(gold.PartlyRight), Of(gold.WrongOnly), Of(gold.NotParsed), Of(gold.Unmeasured),
+            Share(gold.Right, gold.Total), Share(gold.PartlyRight, gold.Total), Share(gold.WrongOnly, gold.Total), Share(gold.NotParsed, gold.Total),
+            Share(gold.Unmeasured, gold.Total));
+        var counts = report.Done.Correct.Counts;
+        CoverageAuditAccuracy? audit = null;
+        if (counts.TryGetValue("size", out var size) && size > 0)
+        {
+            double Ratio(string name) => (double)counts.GetValueOrDefault(name) / size;
+            audit = new(new(size, counts.GetValueOrDefault("right"), counts.GetValueOrDefault("wrongOnly"), counts.GetValueOrDefault("miss"),
+                counts.GetValueOrDefault("unmeasured"), Ratio("right"), Ratio("wrongOnly"), Ratio("miss"), Ratio("unmeasured")));
+        }
+        return new(revision, "ledger types with expected Readings", set, audit);
     }
 
     private sealed class FileUnreadableException(string message) : Exception(message);
