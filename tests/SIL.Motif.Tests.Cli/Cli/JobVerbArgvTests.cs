@@ -224,7 +224,7 @@ public sealed class JobVerbArgvTests : IDisposable
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("warning: the Trial has no Baseline Assessment", result.Error, StringComparison.Ordinal);
-        Assert.Contains("affected: the whole corpus", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("affected:", result.Error, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(result.Output));
 
         var jobId = result.Output.Trim();

@@ -4,12 +4,14 @@ using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
 /// <summary>Pins the canary a Trial draws from outside its Affected Set and the one knob that picks the universe.</summary>
-public sealed class TrialAffectedFreezeTests
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
 {
     private static readonly BaselineToken Baseline = new("p", "sha256:" + new string('a', 64), "1", "2026-12-04T00:00:00Z", "sha256:" + new string('a', 64));
 
@@ -47,6 +49,24 @@ public sealed class TrialAffectedFreezeTests
         var small = TrialAffectedFreeze.Canary(universe, Set(universe), inside, "i", Baseline, 200);
         Assert.Equal(5, small.Words.Count);
         Assert.Empty(small.Words.Intersect(inside));
+    }
+
+    [Fact]
+    public void AProjectWithNoBaselineFreezesNoAffectedClaimBecauseTheTrialMeasuresItsDefaultSelection()
+    {
+        string projectPath;
+        using (var cache = pristine.NewScratch())
+        {
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+
+        var frozen = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(projectPath, "1.0", "proposal/x"), null, null, CancellationToken.None);
+
+        Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+        Assert.Null(frozen.Value!.Affected);
+        Assert.Null(frozen.Value.Words);
+        Assert.Null(frozen.Value.Canary);
     }
 
     [Fact]
