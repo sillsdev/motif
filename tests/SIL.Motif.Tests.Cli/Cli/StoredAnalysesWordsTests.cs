@@ -154,6 +154,18 @@ public sealed class StoredAnalysesWordsTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
+    public void ABudgetedPageOfRealAnalysesStaysWithinEightKilobytes()
+    {
+        var path = ProjectWithThreeOpinions();
+        using var owner = new FieldWorksSimulator(path).Hold();
+
+        var answer = Read(path, "tokens > 0", "form,tokens,+analyses,+positions", limit: 200);
+
+        Assert.Contains(answer["rows"]!.AsArray(), row => row!["analyses"]!.AsArray().Count > 0);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(answer.ToJsonString()) <= 8 * 1024);
+    }
+
+    [Fact]
     public async Task TheCliAnswersWithTheSameRowsAsTheCommand()
     {
         var path = ProjectWithThreeOpinions();

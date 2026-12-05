@@ -31,6 +31,7 @@ adds a second side. A Proposal with no current Trial copy is read from a scratch
 
 Every read answers in at most 8 KB on both surfaces. Counts and totals are never cut. Rows past the budget come back
 through `--cursor`, or all at once with `--out <file>`, which returns a receipt (path, rows, sha256).
+A page always keeps its first row whole, so one word with very many analyses (`query words ... +analyses`) can exceed 8 KB; `--out` returns it complete.
 
 ### D5. No aliases
 

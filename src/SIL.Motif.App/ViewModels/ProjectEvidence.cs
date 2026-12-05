@@ -28,7 +28,7 @@ public enum NumbersFreshness
 /// <remarks>
 /// Three things feed it through <see cref="WorkspaceContext"/>: the stored read model, which the context loads when
 /// a project opens, after each Refresh and when a person comes back to the window; a completed in-session run; and
-/// a matching word-context query's comparison with the live save. A stored read replaces the Assessment on screen
+/// a matching word context query's comparison with the live save. A stored read replaces the Assessment on screen
 /// only when it holds a different one: a stored Assessment
 /// whose words changed, or one recorded after the run this window shows, as when an agent ran it from the command
 /// line. An identical effective evidence set preserves this window's fresh result; explicit replacements
