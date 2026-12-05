@@ -208,6 +208,8 @@ public static class QueryExprText
             if (_at < text.Length && text[_at] == '(' && QueryOps.Reserved.Contains(field))
                 throw QueryRefusalException.NotYetAvailable(field);
             SkipSpace();
+            if (_at + 1 < text.Length && text[_at] is '<' or '>' && text[_at + 1] == '=')
+                return ReadInclusiveBound(field);
             var op = ReadOp();
             if (op.Op == QueryOps.Exists) return new QueryField(field, QueryOps.Exists, op.Text != "missing");
             return new QueryField(field, op.Op, ReadValue(op.Op));
@@ -300,6 +302,21 @@ public static class QueryExprText
             return new QueryPhon(inner.Trim());
         }
 
+        // <= n and >= n lower to the whole-number bounds < n+1 and > n-1, the only comparisons the AST has.
+        private QueryExpr ReadInclusiveBound(string field)
+        {
+            var below = text[_at] == '<';
+            var symbol = below ? "<=" : ">=";
+            _at += 2;
+            SkipSpace();
+            var value = ReadOne(forList: false);
+            if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+                throw Error("Expected a whole number.");
+            if (below ? number == long.MaxValue : number == long.MinValue)
+                throw Error($"{symbol} {value} is outside the whole numbers a comparison can use.");
+            return new QueryField(field, below ? QueryOps.Lt : QueryOps.Gt, below ? number + 1 : number - 1);
+        }
+
         private (string Text, string Op) ReadOp()
         {
             foreach (var entry in OpTexts)
@@ -312,7 +329,7 @@ public static class QueryExprText
                 _at = end;
                 return entry;
             }
-            throw Error("Expected an operator: is, not, in, not in, has, matches, ~, <, >, exists or missing.");
+            throw Error("Expected an operator: is, not, in, not in, has, matches, ~, <, >, exists or missing; for a whole number also <= and >=.");
         }
 
         private object ReadValue(string op)
