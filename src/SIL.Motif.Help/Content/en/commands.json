@@ -2454,7 +2454,7 @@
   },
   "guide source add": {
     "title": "Stage a typed source",
-    "description": "Stages a published grammar, dictionary, corpus, morphological analyser, article or person as an item of the project's 'Guide Sources' list, under the item for its kind. One Draft operation also makes the list and the kind item when the project lacks them, and nothing reaches the FieldWorks project until a person applies the Draft. An analyser needs its repository and exact revision; the other kinds need a citation or a URL. It records a source, not an approval: cite it from a section with guide source link, apply, and capture a new Baseline before wordform expect stage accepts the section.",
+    "description": "Stages a published grammar, dictionary, corpus, morphological analyser, article or person as an item of the project's 'Guide Sources' list, under the item for its kind. One Draft operation also makes the list and the kind item when the project lacks them, and nothing reaches the FieldWorks project until a person applies the Draft. An analyser needs its repository and exact revision, the other kinds a citation or a URL; it records a source, not an approval: cite it from a section with guide source link, apply, and capture a new Baseline before wordform expect stage accepts the section.",
     "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
     "fields": {
       "kind": "What the source is: grammar, dictionary, corpus, analyser, article or person.",
@@ -2471,7 +2471,7 @@
   },
   "guide source link": {
     "title": "Cite a source from a Guide section",
-    "description": "Stages a citation line at the end of a Guide section's Discussion: 'Source: <link to the source>, at: <locator>'. The section then has a typed source, which wordform expect stage requires. The section and the source are read as the Draft will leave the project, so a source staged just before counts; a section that already cites that source at that place is reported unchanged. It changes no other paragraph.",
+    "description": "Stages a citation line at the end of a Guide section's Discussion: 'Source: <link to the source>, at: <locator>'. The section then has a typed source, which wordform expect stage requires. The section and the source are read as the Draft will leave the project, so a source staged just before counts, and a repeated citation is reported unchanged; no other paragraph changes.",
     "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
     "fields": {
       "section": "The Guide section, by GDR-n number or canonical id.",
