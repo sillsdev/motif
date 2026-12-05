@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SIL.Motif.Contract.Responses;
 
 /// <summary>
@@ -50,6 +52,10 @@ public sealed record JobEnqueuedResponse(string JobId, string Kind, string Proje
 
     /// <summary>Why a Trial that was not asked for touched words added none; null when it added them or none were wanted.</summary>
     public string? TouchedNotAddedReason { get; init; }
+
+    /// <summary>Milliseconds this Trial queued behind another parse of the project before it started; null when it did not wait.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? WaitedMs { get; init; }
 }
 
 /// <summary>One object a Proposal edits and the attested words whose stored reading uses it.</summary>
