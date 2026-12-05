@@ -177,6 +177,44 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
         Assert.Empty(Pending(path).Changes);
     }
 
+    [Fact]
+    public void AnAbsolutePathIsStagedWithAMachineLocalDiagnosticAndARelativeOneWithNone()
+    {
+        var path = Project();
+        var absolute = Path.Combine(Path.GetTempPath(), "elsewhere", "words.txt");
+
+        var local = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LOC", "Local", "", "", Kind: "word-list", Path: absolute));
+        var relative = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "REL", "Relative", "", "", Kind: "word-list", Path: "words.txt"));
+
+        var note = Assert.Single(local.Value!.Diagnostics!);
+        Assert.Equal("source.machine-local-path", note.Code);
+        Assert.Equal(absolute, note.Path);
+        Assert.Contains("machine-local", note.Message);
+        Assert.Contains("corpora", note.Message);
+        Assert.Null(relative.Value!.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AMissingSourceFileIsRefusedWithItsIdItsPathAndWhetherItIsMachineLocal(bool absolute)
+    {
+        var path = Project();
+        var given = absolute ? Path.Combine(Path.GetTempPath(), "elsewhere-" + Guid.NewGuid().ToString("N"), "words.txt") : "words.txt";
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LST", "List", "", "", Kind: "word-list", Path: given)).Succeeded);
+        Assert.True(Apply(path).Value!.Applied);
+
+        var read = SIL.Motif.Commands.Queries.ProjectSources.Resolve(null, path);
+
+        var refusal = read.Refusal!;
+        Assert.Equal(RefusalCodes.SourceFileMissing, refusal.Code);
+        Assert.Equal("LST", refusal.Facts["sourceId"]);
+        Assert.Equal(absolute ? given : Path.Combine(Path.GetDirectoryName(path)!, "corpora", given), refusal.Facts["path"]);
+        Assert.Equal(absolute ? "true" : "false", refusal.Facts["machineLocal"]);
+        Assert.Contains("corpora", refusal.Message);
+        Assert.NotNull(RefusalCatalog.Specs[RefusalCodes.SourceFileMissing].Next);
+    }
+
     private string Project()
     {
         using var cache = pristine.NewScratch();

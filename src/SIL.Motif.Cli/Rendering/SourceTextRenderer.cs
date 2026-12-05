@@ -73,6 +73,7 @@ internal static class SourceTextRenderer
         $"Staged {response.Operations.Count} change(s) for Source {response.Source} in the pending changes." +
         (response.Folder is null ? "" : $" Folder recorded: {response.Folder}.") + Environment.NewLine +
         string.Concat(response.Operations.Select(operation => $"  {operation.OperationId}  {operation.Kind}{Environment.NewLine}")) +
+        string.Concat((response.Diagnostics ?? []).Select(note => $"Note ({note.Code}): {note.Message}{Environment.NewLine}")) +
         "Apply them with: motif apply --all-pending, or add --apply to the command." + Environment.NewLine;
 
     internal static string RenderPassage(SourcePassageResponse response)

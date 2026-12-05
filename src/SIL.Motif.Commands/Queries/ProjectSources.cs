@@ -58,8 +58,20 @@ public static class ProjectSources
         if (readable.Length == 0)
             return NoSource($"{flag} <words.tsv|folder|source:<id>>, or register one with: motif source add <id> --kind corpus --path <folder> --project <fwdata>");
         var paths = readable.Select(entry => Absolute(located.Value!, entry.Path)).ToArray();
-        if (paths.FirstOrDefault(candidate => !File.Exists(candidate) && !Directory.Exists(candidate)) is { } missing)
-            return Refuse(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, $"A Source names {missing}, which does not exist.");
+        for (var index = 0; index < paths.Length; index++)
+        {
+            if (File.Exists(paths[index]) || Directory.Exists(paths[index])) continue;
+            var entry = readable[index];
+            var machineLocal = System.IO.Path.IsPathRooted(entry.Path);
+            return CommandOutcome<ResolvedCorpus>.Refused(new Refusal(RefusalCodes.SourceFileMissing, FailureReason.NotFound,
+                $"Source '{entry.Id}' names {paths[index]}, which does not exist on this machine." +
+                (machineLocal ? " Its path is absolute, so it is machine-local and is not copied with the project." : "") +
+                " Restore the file there, or copy it into the project's corpora folder and register the Source again with a relative path.",
+                new Dictionary<string, string>
+                {
+                    ["sourceId"] = entry.Id, ["path"] = paths[index], ["machineLocal"] = machineLocal ? "true" : "false",
+                }));
+        }
         return CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(string.Join(",", paths), [.. readable.Select(entry => entry.Id)]));
     }
 
