@@ -41,4 +41,6 @@ public static partial class RefusalCodes
     public const string ApplyReceiptInvalid = "apply.receipt-invalid";
     /// <summary>The Trial receipt names another Proposal revision, Baseline, Trial or gate code than the ones Apply would use now.</summary>
     public const string ApplyReceiptStale = "apply.receipt-stale";
+    /// <summary>An agent asked to apply a Proposal that holds approvals a person staged and has not applied; the person applies it.</summary>
+    public const string ApplyPersonApprovalsNeedPerson = "apply.person-approvals-need-person";
 }

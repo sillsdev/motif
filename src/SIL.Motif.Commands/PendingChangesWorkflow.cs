@@ -295,12 +295,15 @@ public static class PendingChangesWorkflow
             !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project,
                 ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft)).Operations)))
             return CommandOutcome<ApplyIdentity>.Refused(refusal);
+        var content = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
+        if (ProposalCommands.AgentApplyPersonApprovalsRefusal(id, content.Operations) is { } personApprovals)
+            return CommandOutcome<ApplyIdentity>.Refused(personApprovals);
         var changes = PendingChanges.ReadChanges(draft);
         var summary = changes.Length > 0 || isPending ? SummaryOf(changes)
             : $"Applied {(string.IsNullOrWhiteSpace(record.Label) ? "the Proposal" : record.Label)}.";
         return CommandOutcome<ApplyIdentity>.Success(new ApplyIdentity(id, record.DraftName, revision, summary,
             false, isPending, isDraft ? record.ProposalJson : null,
-            ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft)), draft));
+            content, draft));
     }
 
     private static Refusal? RunFreshDryRun(string projectPath, string version, string proposalId,

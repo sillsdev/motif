@@ -45,9 +45,7 @@ public static partial class ProposalCommands
     // An agent never stages, copies or clears an approval; the operation kinds decide it.
     internal static Refusal? AgentApprovalRefusal(IEnumerable<OperationEnvelope> operations)
     {
-        var approval = operations.FirstOrDefault(operation => operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or
-            WfiAnalysisOperationKinds.RemoveRefEvaluations or ScriptureApprovalOperationKinds.Approve or
-            ScriptureApprovalOperationKinds.Clear || WritesApprovalsField(operation) || IsPersonAnswer(operation));
+        var approval = operations.FirstOrDefault(IsApprovalOperation);
         if (approval is null) return null;
         return new Refusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
             "Only a person approves words: this call would stage " + approval.Kind + ", a change to the default user's approval. " +
@@ -55,15 +53,38 @@ public static partial class ProposalCommands
             "{\"decision\":\"approve\",\"change\":\"<changeId>\"}.");
     }
 
+    // The operation kinds only a person stages; an agent cannot compose them, so one in a Proposal is a person's.
+    private static bool IsApprovalOperation(OperationEnvelope operation) =>
+        operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or WfiAnalysisOperationKinds.RemoveRefEvaluations or
+            ScriptureApprovalOperationKinds.Approve or ScriptureApprovalOperationKinds.Clear ||
+        WritesApprovalsField(operation) || IsPersonAnswer(operation);
+
     /// <summary>
-    /// A HumanOnly command, run by an agent, is refused from the catalog's own classification. Apply is the one named
-    /// exception until the owner decides whether an agent may apply a person's staged approvals.
+    /// An agent's Apply is refused a Proposal that holds approvals a person staged and has not applied. No agent can stage
+    /// one (<see cref="AgentApprovalRefusal"/> guards every route), so any such operation is a person's; the person applies it.
+    /// A Proposal with none, such as a lane's own, applies as before. A person at the CLI is never refused.
+    /// </summary>
+    internal static Refusal? AgentApplyPersonApprovalsRefusal(string proposalId, IEnumerable<OperationEnvelope> operations)
+    {
+        if (!IsAgentCall) return null;
+        var kinds = operations.Where(IsApprovalOperation).Select(operation => operation.Kind).Distinct(StringComparer.Ordinal).ToArray();
+        if (kinds.Length == 0) return null;
+        var id = NormalizeId(proposalId);
+        return new Refusal(RefusalCodes.ApplyPersonApprovalsNeedPerson, FailureReason.Refused,
+            $"Proposal {id} holds approvals a person staged and has not applied ({string.Join(", ", kinds)}). " +
+            $"An agent does not apply them. Ask the person to run: motif apply --proposal {id} --project <fwdata>.",
+            Fact(("proposalId", id), ("operationKinds", string.Join(",", kinds))));
+    }
+
+    /// <summary>
+    /// A HumanOnly command, run by an agent, is refused from the catalog's own classification. Apply is the named
+    /// exception: an agent may apply, except a Proposal holding a person's approvals.
     /// </summary>
     public static Refusal? AgentHumanOnlyRefusal(SIL.Motif.Commands.Catalog.CommandDescriptor command)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (command.Agent != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly || !IsAgentCall ||
-            command.Name is "apply --proposal" or "apply --all-pending") return null; // #1223 item 1: owner has yet to decide agent Apply
+            command.Name is "apply --proposal" or "apply --all-pending") return null;
         return new Refusal(RefusalCodes.AgentHumanOnly, FailureReason.Refused,
             "'" + command.Name + "' is person-only: an agent (MCP, MOTIF_AUTONOMOUS or --autonomous) never runs it. " +
             "Ask the person to run it without --autonomous.");
