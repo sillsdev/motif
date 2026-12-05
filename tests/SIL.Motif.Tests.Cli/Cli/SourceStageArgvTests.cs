@@ -188,7 +188,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var refusedPerson = Remove(person, true);
         Assert.Equal(RefusalCodes.AgentHumanOnly, refusedPerson.Refusal?.Code);
         Assert.Contains(person, refusedPerson.Refusal!.Message);
-        Assert.Equal(person, refusedPerson.Refusal.Facts["personChangeIds"]);
+        Assert.Equal(person, refusedPerson.Refusal.Facts[RefusalFactNames.PersonChangeIds]);
         Assert.Equal(3, PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes.Count);
 
         var removedOwn = Remove(agentOne, true);
@@ -208,13 +208,65 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         }
         var refusedUnknown = Remove(agentTwo, true);
         Assert.Equal(RefusalCodes.AgentHumanOnly, refusedUnknown.Refusal?.Code);
-        Assert.Equal(agentTwo, refusedUnknown.Refusal!.Facts["unknownAuthorChangeIds"]);
+        Assert.Equal(agentTwo, refusedUnknown.Refusal!.Facts[RefusalFactNames.UnknownAuthorChangeIds]);
         Assert.Contains("No known author", refusedUnknown.Refusal.Message);
 
         Assert.True(Remove(person, false).Succeeded);
         var last = Remove(agentTwo, false);
         Assert.True(last.Succeeded, last.Refusal?.Message);
         Assert.Empty(last.Value!.Changes);
+    }
+
+    [Fact]
+    public void EverySourceStagingRouteStampsAnMcpCallerAndItRemovesItsOwnButNotAPersons()
+    {
+        var path = ProjectWithBaseline();
+        var mcp = CallerIdentity.McpPrefix + "lane/agent/session";
+        void AsMcp(Func<CommandOutcome<SourceStageResponse>> stage)
+        {
+            using var caller = CallerIdentity.Enter(mcp);
+            var staged = stage();
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        }
+        AsMcp(() => ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", "English", "MAT-JHN")));
+        AsMcp(() => ProposalCommands.StageSourceRemove(new SourceRemoveRequest(path, "LIST")));
+        AsMcp(() => ProposalCommands.StageSourceRestore(new SourceRestoreRequest(path, "LIST")));
+        AsMcp(() => ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "LIST", "Words two")));
+        AsMcp(() => ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "LIST", "MAT-ACT")));
+        AsMcp(() => ProposalCommands.StageSourceSetVersification(new SourceSetVersificationRequest(path, "LIST", "Original")));
+
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var stored = JsonNode.Parse(new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+            var rows = stored["composerProvenance"]!.AsArray().Where(entry => entry!["changeId"] is not null).ToArray();
+            Assert.NotEmpty(rows);
+            Assert.All(rows, entry => Assert.True(entry!["stagedByAgent"]!.GetValue<bool>()));
+        }
+        var changes = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes;
+        using var caller = CallerIdentity.Enter(mcp);
+        var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
+        var removed = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changes[0].ChangeId));
+        Assert.True(removed.Succeeded, removed.Refusal?.Message);
+    }
+
+    [Fact]
+    public void AnMcpCallerIsRefusedAPersonsSourceChangeWithAMessageItCanActOn()
+    {
+        var path = ProjectWithBaseline();
+        var folder = Path.Combine(_root, "words.txt");
+        File.WriteAllText(folder, "alpha\n");
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder)).Succeeded);
+        var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
+        using var caller = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+
+        var refused = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", pending.Revision,
+            pending.Changes[0].ChangeId));
+
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Equal(pending.Changes[0].ChangeId, refused.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);
+        Assert.EndsWith("Ask the person to remove it.", refused.Refusal.Message);
+        Assert.DoesNotContain("--autonomous", refused.Refusal.Message);
+        Assert.Equal(NextStep.AskPerson, RefusalCatalog.Specs[RefusalCodes.AgentHumanOnly].Next?.Command);
     }
 
     [Fact]
