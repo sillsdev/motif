@@ -236,6 +236,9 @@ public static class CompoundRule
                 (needed is null || msa.ProdRestrictRC.Any(feature => needed.Contains(feature.Guid))));
     }
 
+    /// <summary>Resolves a member category, refusing an id that is not a part of speech in the project.</summary>
+    internal static IPartOfSpeech ResolveCategory(LcmCache cache, CanonicalId id, string role) => Resolve(cache, id, role);
+
     private static IPartOfSpeech Resolve(LcmCache cache, CanonicalId id, string role)
     {
         try

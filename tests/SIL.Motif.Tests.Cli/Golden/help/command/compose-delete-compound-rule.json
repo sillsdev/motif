@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "compose-delete-compound-rule",
+  "slug": "compose-delete-compound-rule",
+  "title": "Delete a compound rule",
+  "description": "Stages deletion of one compound rule and the member and result analyses it owns, after checking its name. A Dry Run warning lists the rule\u0027s member categories and every object that refers to it or to those analyses, and nothing refuses for a reference. Motif stages a Draft for a person to review and Apply.",
+  "usage": [
+    "Usage: motif compose-delete-compound-rule --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/compose-delete-compound-rule/"
+}

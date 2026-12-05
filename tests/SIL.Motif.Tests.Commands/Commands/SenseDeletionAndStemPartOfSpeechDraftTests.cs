@@ -81,7 +81,8 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         Assert.True(loaded.Succeeded, loaded.Refusal?.Message);
         using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "ceb preview");
         var dryRun = ProposalDryRunner.Run(scratch, loaded.Value!);
-        Assert.Equal(5 * 2 + 3, dryRun.ExpectedEffects.Count);
+        // A deletion adds 2 effects; a stem retarget adds its effect and a category-change warning.
+        Assert.Equal(5 * 2 + 3 * 2, dryRun.ExpectedEffects.Count);
     }
 
     [Fact]
