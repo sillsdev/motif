@@ -690,6 +690,37 @@
       "sentence": "An optional template slot was skipped. This is an observation, not a stop."
     },
     {
+      "pathId": 25,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "rejected",
+      "attribution": "rejected",
+      "earliestRejection": {
+        "eventId": 12,
+        "direction": "analysis",
+        "stage": "lookup",
+        "reason": "lookup_no_seed",
+        "subject": {
+          "kind": "stratum",
+          "key": "<parser-commit>:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:stratum:2",
+          "quality": "synthetic",
+          "bindingStatus": "structural",
+          "resolved": false,
+          "ids": [],
+          "unknown": "unknown: a compiled object with no authored counterpart"
+        },
+        "related": [],
+        "operands": {
+          "kind": "lookup",
+          "materializedCount": "0",
+          "root": "unavailable",
+          "status": "captured"
+        },
+        "sentence": "The lexical lookup found no root for this spelling."
+      },
+      "sentence": "The lexical lookup found no root for this spelling."
+    },
+    {
       "pathId": 21,
       "parentPathId": 0,
       "depth": 1,
@@ -804,37 +835,6 @@
         "sentence": "An optional template slot was skipped. This is an observation, not a stop."
       },
       "sentence": "An optional template slot was skipped. This is an observation, not a stop."
-    },
-    {
-      "pathId": 25,
-      "parentPathId": 0,
-      "depth": 1,
-      "outcome": "rejected",
-      "attribution": "rejected",
-      "earliestRejection": {
-        "eventId": 12,
-        "direction": "analysis",
-        "stage": "lookup",
-        "reason": "lookup_no_seed",
-        "subject": {
-          "kind": "stratum",
-          "key": "<parser-commit>:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:stratum:2",
-          "quality": "synthetic",
-          "bindingStatus": "structural",
-          "resolved": false,
-          "ids": [],
-          "unknown": "unknown: a compiled object with no authored counterpart"
-        },
-        "related": [],
-        "operands": {
-          "kind": "lookup",
-          "materializedCount": "0",
-          "root": "unavailable",
-          "status": "captured"
-        },
-        "sentence": "The lexical lookup found no root for this spelling."
-      },
-      "sentence": "The lexical lookup found no root for this spelling."
     },
     {
       "pathId": 27,
