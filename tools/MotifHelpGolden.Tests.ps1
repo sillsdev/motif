@@ -29,6 +29,17 @@ if (-not $threw) { throw 'Two entries whose files collide ignoring case must be 
 $collide = Split-MotifHelpExport '{"entries":[{"kind":"k","code":"c","Note":1,"note":2}]}'
 Assert-Equal 2 $collide.Count 'Object keys that differ only in case are accepted.'
 
+# Help must not depend on the build configuration: nothing that produces it may branch on Debug or Release.
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$helpProjects = 'SIL.Motif.Cli', 'SIL.Motif.Commands', 'SIL.Motif.Contract', 'SIL.Motif.Help'
+$configBranches = foreach ($project in $helpProjects) {
+    Get-ChildItem -LiteralPath (Join-Path $repoRoot "src/$project") -Recurse -Filter *.cs |
+        Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' } |
+        Select-String -Pattern '^\s*#\s*(if|elif)\b.*\b(DEBUG|RELEASE)\b', 'Conditional\("DEBUG"\)', 'Debugger\.IsAttached' |
+        ForEach-Object { "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
+}
+if ($configBranches) { throw "Help must be identical in Debug and Release; remove the configuration branch:`n$($configBranches -join "`n")" }
+
 # End to end against a fake shell-script CLI; skipped on Windows, where the CLI is an exe.
 if (-not $IsWindows) {
     $root = Join-Path ([IO.Path]::GetTempPath()) ('motif-help-golden-test-' + [Guid]::NewGuid().ToString('N'))
