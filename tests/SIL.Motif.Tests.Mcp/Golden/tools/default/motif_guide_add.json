@@ -1,0 +1,45 @@
+{
+  "name": "motif_guide_add",
+  "description": "Add a Guide section. Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent GDR-n number, a project with no Grammar Guide list gets the list too, and nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is guide add, apply, baseline capture, then guide check, because the Guide reads see only the Baseline.\nCommand: guide add. Agent class: Draft.\nTitle: The new item\u0027s title, plain text.\nParent: The GDR-n number or canonical id of the part or section it goes under; null for the top of the list.\nAfter: The GDR-n number or canonical id of the sibling it follows; null puts it last under its parent.\nMarkdown: The Discussion as FieldWorks Markdown, or null for an empty body.\nWritingSystem: The title\u0027s writing system tag; null uses the project\u0027s default analysis writing system.\nDraft: The name of an existing Draft to stage into; null stages into the pending changes.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "parent": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "after": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "markdown": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "writing_system": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "draft": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "project": {
+        "type": "string",
+        "description": "Known project name or recorded .fwdata path."
+      }
+    },
+    "required": [
+      "title",
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "readOnlyHint": false,
+  "destructiveHint": false,
+  "idempotentHint": false
+}

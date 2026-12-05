@@ -1,0 +1,44 @@
+{
+  "name": "motif_guide_decide",
+  "description": "Record a Guide decision. Appends one judgement call, or a whole JSONL batch with --from, written A or B, I am choosing A, because the reason, under the section\u0027s Decisions heading, and stages it in a Draft. The verb records the call a person or the grammar lead made; it does not make it.\nCommand: guide decide. Agent class: Draft.\nId: The record\u0027s GDR-n abbreviation or its canonical id.\nChoosing: The option taken.\nOver: The option not taken.\nBecause: The reason, in one line.\nDraft: The name of an existing Draft to stage into; null stages into the pending changes.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "choosing": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "over": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "because": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "draft": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "project": {
+        "type": "string",
+        "description": "Known project name or recorded .fwdata path."
+      }
+    },
+    "required": [
+      "id",
+      "choosing",
+      "over",
+      "because",
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "readOnlyHint": false,
+  "destructiveHint": false,
+  "idempotentHint": false
+}
