@@ -16,4 +16,4 @@ A text is running language the project keeps in paragraphs, segments and words. 
 ## Pitfalls
 
 - Do not approve an analysis to make a measurement look better. Only a person approves or marks a word misspelled; an agent stages such a decision only when the linguist has made it.
-- After deciding analyses, check the Draft with a Dry Run (`motif_dry_run`) and a bounded Trial (`motif_trial`) over the words involved to see what the decision changed.
+- After deciding analyses, check the Draft with a Dry Run (`motif_dry_run`) and a Trial (`motif_trial`) to see what the decision changed.

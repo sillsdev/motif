@@ -156,7 +156,7 @@ internal static class AutonomousTrialGate
             {
                 jobId = workingSet.JobId;
                 return Refuse("This Proposal has only working-set Trials, which measured a chosen word list, so none can " +
-                    "authorize Apply. Run a Trial without --no-base-sample.");
+                    "authorize Apply. Run a Trial (`motif trial <id>`).");
             }
             if (Trials.SelectGateJob(database, key, proposal.ProposalId.Value) is { } job)
             {

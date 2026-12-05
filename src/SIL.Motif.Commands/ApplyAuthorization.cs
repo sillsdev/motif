@@ -237,7 +237,7 @@ internal static class ApplyAuthorization
         if (workingSetOnly)
             readiness = readiness with { Reasons = [.. readiness.Reasons,
                 "its only Trials are working-set Trials that measured a chosen word list, so none can stand as evidence; " +
-                "run a Trial without --no-base-sample"] };
+                "run a Trial (`motif trial <id>`)"] };
         return new ApplyAuthorizationDecision(readiness, candidate, boundDryRun, true, choice.Considered, choice.Unread, pendingRefusal);
     }
 

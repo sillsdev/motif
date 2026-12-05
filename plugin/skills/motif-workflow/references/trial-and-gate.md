@@ -5,8 +5,8 @@
    expected: `motif explain --word <word> --project <p>.fwdata --expect <morphs>`; the same MCP tool.
 2. `motif dry-run --project <p>.fwdata <proposalId> --wait`. Read the effects and any refusal before going on.
    MCP `motif_dry_run` (default).
-3. `motif trial --project <p>.fwdata <proposalId> --words work.tsv --wait` with representative positive words
-   and, when available, attested negatives. MCP `motif_trial` (default). Refused with `baseline.missing`:
+3. `motif trial --project <p>.fwdata <proposalId> --wait` measures the Proposal's Affected Set and a seeded canary;
+   `--scope all` measures the whole corpus. MCP `motif_trial` (default). Refused with `baseline.missing`:
    `motif baseline capture --project <p>.fwdata`, then run the Trial again.
 4. Read the report with `motif proposal trial --project <p>.fwdata <proposalId>` (an 8 KB summary: red flags,
    Incomplete evidence, limitations, named losses). No red flags means only not bad, never good. An incomplete
