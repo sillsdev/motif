@@ -69,6 +69,7 @@ internal static class CorpusFormsRewrite
         var wrapperCallers = 0;
         var reasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var notes = new List<string>();
+        var jsonNotes = new List<string>();
         foreach (var (file, relative) in Files(paths))
         {
             var original = File.ReadAllText(file, new UTF8Encoding(false));
@@ -84,7 +85,8 @@ internal static class CorpusFormsRewrite
                 try
                 {
                     if (!Head.IsMatch(head.Value) && head.Value != "query") throw new Unhandled("argument list built in code (Python or other argv)");
-                    var (made, callers) = RewriteUnit(original, head);
+                    var (made, callers, json) = RewriteUnit(original, head);
+                    if (json) jsonNotes.Add($"{relative}:{line}: note: {JsonKeyNote}");
                     edits.AddRange(made);
                     rewritten++;
                     wrapperCallers += callers;
@@ -107,8 +109,12 @@ internal static class CorpusFormsRewrite
         Console.Error.WriteLine($"calls found {found}, rewritten {rewritten} ({rewrittenInProse} of them in comments or Python text; {wrapperCallers} wrapper-function callers rewritten with them), unhandled {found - rewritten}{(apply ? " (files edited)" : " (dry run: nothing edited)")}");
         foreach (var (reason, count) in reasons) Console.Error.WriteLine($"  {count,3}  {reason}");
         foreach (var note in notes) Console.Error.WriteLine("unhandled " + note);
+        foreach (var note in jsonNotes) Console.Error.WriteLine(note);
         return 0;
     }
+
+    // A note, not a rewrite: the readers of a --json call's standard output see these names change.
+    private const string JsonKeyNote = "stdout keys renamed: matched->total, baselineInfo->vsInfo, rowsWritten->out{path,format,rows,sha256}; totals now always present; no rows page on stdout when --out is given; capture stdout to keep the summary (> F.summary.json)";
 
     // The rest of the logical line from an index: up to the first newline that no backslash continues.
     private static string LogicalLine(string text, int index)
@@ -232,10 +238,11 @@ internal static class CorpusFormsRewrite
     private sealed record Rewritten(List<Edit> Edits, HashSet<string> Flags, bool Passes);
 
     // A call, or a wrapper function's call that ends in "$@", which is rewritten with each caller in the file.
-    private static (List<Edit> Edits, int Callers) RewriteUnit(string text, Match head)
+    private static (List<Edit> Edits, int Callers, bool Json) RewriteUnit(string text, Match head)
     {
         var first = Rewrite(text, head.Index + head.Length, head, null);
-        if (!first.Passes) return (first.Edits, 0);
+        var json = first.Flags.Contains("json");
+        if (!first.Passes) return (first.Edits, 0, json);
         var lineStart = text.LastIndexOf('\n', Math.Max(0, head.Index - 1)) + 1;
         var definition = Regex.Match(text[lineStart..head.Index], @"(\w+)\s*\(\)\s*\{");
         if (!definition.Success) throw new Unhandled("the script passes its own arguments on (\"$@\") with no wrapper function in the file");
@@ -250,10 +257,11 @@ internal static class CorpusFormsRewrite
             var clash = next.Flags.Intersect(first.Flags).Except(["json", "force"]).FirstOrDefault();
             if (clash is not null) throw new Unhandled($"wrapper function {name} and its caller both give --{clash}");
             edits.AddRange(next.Edits);
+            json |= next.Flags.Contains("json");
             callers++;
         }
         if (callers == 0) throw new Unhandled($"wrapper function {name} has no caller in this file");
-        return (edits, callers);
+        return (edits, callers, json);
     }
 
     private static Rewritten Rewrite(string text, int position, Match? head, HashSet<string>? inherited)
