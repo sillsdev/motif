@@ -52,6 +52,15 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
             Assert.True(created.ExitCode == 0, created.Error);
             var projectPath = JsonDocument.Parse(created.Output).RootElement.GetProperty("fwDataPath").GetString()!;
 
+            // A Trial measures the Affected Set of the project's own words, so the four words are a registered word-list Source.
+            var corpora = Path.Combine(Path.GetDirectoryName(projectPath)!, "corpora");
+            Directory.CreateDirectory(corpora);
+            File.Copy(wordsPath, Path.Combine(corpora, "trial-words.txt"), overwrite: true);
+            var source = await RunAsync(runner, "source", "add", "--project", projectPath, "words", "--name", "Trial words",
+                "--kind", "word-list", "--path", "trial-words.txt", "--apply", "--json");
+            Report("source add", source);
+            Assert.True(source.ExitCode == 0, source.Error + Environment.NewLine + source.Output);
+
             var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--json");
             Report("baseline capture", baseline);
             Assert.True(baseline.ExitCode == 0, baseline.Error + Environment.NewLine + baseline.Output);
@@ -89,7 +98,7 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
             var trial = await RunAsync(runner, "trial", "--project", projectPath,
-                proposalId, "--words", wordsPath, "--wait", "--wait-timeout-ms", "180000", "--json");
+                proposalId, "--wait", "--wait-timeout-ms", "180000", "--json");
             Report("trial", trial);
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
