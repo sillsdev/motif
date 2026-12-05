@@ -24,7 +24,7 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="Force">Whether out may replace an existing file.</param>
 /// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
 public sealed record FormsQueryRequest(string FwDataPath, string ProductVersion, QueryRecord Query,
-    string? Cursor = null, string? Out = null, bool Force = false, Func<string, string>? NextStep = null);
+    string? Cursor = null, string? Out = null, bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 /// <summary>A query result and the identity and freshness of its source.</summary>
 public sealed record FormsQueryResponse(string TrialId, string GrammarHash, string BundleId, bool IsStale,
