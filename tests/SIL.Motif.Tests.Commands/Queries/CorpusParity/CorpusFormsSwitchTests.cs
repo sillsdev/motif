@@ -1,0 +1,192 @@
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>The kept uses of <c>query corpus forms</c> run through the old engine and through <c>query words</c>, and the answers are compared by field.</summary>
+public sealed class CorpusFormsSwitchTests
+{
+    private static string Now(CorpusParityFixture f) => "file:" + f.Grammar("now");
+
+    private static string Base(CorpusParityFixture f) => "file:" + f.Grammar("base");
+
+    private static SubjectQueryRequest Words(CorpusParityFixture f, string? at = null, string? where = null, string? group = null, string? vs = null,
+        string? out_ = null, string? format = null, bool force = false, string? select = null, string? sample = null) =>
+        new(null, "words", at, where, select, group, null, 0, null, 20, null, out_, format, force, false, "corpus:" + f.Corpus(), vs, null, false, sample);
+
+    // The new engine call, with a state read from a file as the parity fixture does.
+    private static Func<CorpusFormsRequest, SIL.Motif.Contract.Commands.CommandOutcome<CorpusFormsResponse>> Engine(CorpusParityFixture f) => request =>
+        f.Forms(request with { At = null, Vs = null, GrammarPath = QueryState.FilePathOf(request.At), BaselineGrammarPath = QueryState.FilePathOf(request.Vs) });
+
+    // A row of the old output named as the new one is: the keys the table lists as renamed.
+    private static JsonObject Renamed(JsonObject old)
+    {
+        var row = new JsonObject();
+        foreach (var (key, value) in old)
+        {
+            if (key == "signature") row["signatures"] = value?.DeepClone();
+            else if (key == "vs" && value is JsonObject vs)
+            {
+                row["changeKind"] = vs["changeKind"]?.DeepClone();
+                row["vs"] = new JsonObject { ["parseState"] = vs["parseState"]?.DeepClone(), ["readings"] = vs["readings"]?.DeepClone(), ["signatures"] = vs["signature"]?.DeepClone() };
+            }
+            else row[key] = value?.DeepClone();
+        }
+        return row;
+    }
+
+    private static List<JsonObject> Lines(string path) =>
+        [.. File.ReadAllLines(path).Where(line => line.Length > 0).Select(line => JsonNode.Parse(line)!.AsObject())];
+
+    [Fact]
+    public void OutJsonlAtAProposalVsBaselineWritesTheSameRowsUnderTheRenamedKeys()
+    {
+        using var fixture = new CorpusParityFixture();
+        var oldPath = Path.Combine(fixture.Folder, "old.jsonl");
+        var newPath = Path.Combine(fixture.Folder, "new.jsonl");
+        var old = fixture.Forms(new CorpusFormsRequest(fixture.Corpus(), "tokens > 0", At: Now(fixture), Vs: Base(fixture), Out: oldPath) with
+        {
+            At = null, Vs = null, GrammarPath = fixture.Grammar("now"), BaselineGrammarPath = fixture.Grammar("base"),
+        });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var request = Words(fixture, Now(fixture), "tokens > 0", vs: Base(fixture), out_: newPath, format: "jsonl");
+        var outcome = WordsSubject.Run(request, new SubjectOut(newPath, "jsonl", false), default, Engine(fixture));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var before = Lines(oldPath);
+        var after = Lines(newPath);
+        Assert.Equal(before.Count, after.Count);
+        for (var i = 0; i < before.Count; i++)
+            Assert.Equal(Renamed(before[i]).ToJsonString(), after[i].ToJsonString());
+    }
+
+    // The old engine over the fixture's files, then the same call as the words subject reads it.
+    private static (JsonObject Old, JsonObject New) Both(CorpusParityFixture f, CorpusFormsRequest old, SubjectQueryRequest request)
+    {
+        var before = f.Forms(old with { CorpusPath = f.Corpus() });
+        Assert.True(before.Succeeded, before.Refusal?.Message);
+        var after = WordsSubject.Run(request, null, default, Engine(f));
+        Assert.True(after.Succeeded, after.Refusal?.Message);
+        return (SIL.Motif.Contract.Responses.ProjectionJson.ToNode(before.Value!)!.AsObject(), after.Value!);
+    }
+
+    private static CorpusFormsRequest OldAt(CorpusParityFixture f, string? where = null, string? group = null, bool vs = false, string? sum = null) =>
+        new(null, where, GroupBy: group, Sum: sum, GrammarPath: f.Grammar("now"), BaselineGrammarPath: vs ? f.Grammar("base") : null);
+
+    [Theory]
+    [InlineData("parse.state", "parseState", false)]
+    [InlineData("readings", "readings", false)]
+    [InlineData("parse.state,readings", "parseState,readings", false)]
+    [InlineData("change.kind", "changeKind", true)]
+    public void GroupByWithSumTokensIsGroupWithTheSameTypesAndTokensAndTotals(string group, string keys, bool vs)
+    {
+        using var fixture = new CorpusParityFixture();
+        var (old, now) = Both(fixture, OldAt(fixture, group: group, vs: vs, sum: "tokens"), Words(fixture, Now(fixture), group: group, vs: vs ? Base(fixture) : null));
+        var oldGroups = old["groups"]!["groups"]!.AsArray();
+        var newGroups = now["groups"]!.AsArray();
+        Assert.Equal(oldGroups.Count, newGroups.Count);
+        for (var i = 0; i < oldGroups.Count; i++)
+        {
+            Assert.Equal(oldGroups[i]!["types"]!.ToJsonString(), newGroups[i]!["types"]!.ToJsonString());
+            Assert.Equal(oldGroups[i]!["tokens"]!.ToJsonString(), newGroups[i]!["tokens"]!.ToJsonString());
+            Assert.Equal(keys.Split(',').Length, oldGroups[i]!["values"]!.AsArray().Count);
+        }
+        Assert.Equal(old["totals"]!.ToJsonString(), now["totals"]!.ToJsonString());
+        Assert.Equal(old["matched"]!.ToJsonString(), now["total"]!.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WriteWordsIsOutWithFormatWordsAndSelectFormWithOrWithoutTokens(bool counts)
+    {
+        using var fixture = new CorpusParityFixture();
+        var oldPath = Path.Combine(fixture.Folder, "old.txt");
+        var newPath = Path.Combine(fixture.Folder, "new.txt");
+        var old = fixture.Forms(OldAt(fixture, "tokens > 5") with { CorpusPath = fixture.Corpus(), WriteWords = oldPath, WithCounts = counts });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var request = Words(fixture, Now(fixture), "tokens > 5", out_: newPath, format: "words", select: counts ? "form,tokens" : "form");
+        Assert.True(WordsSubject.Run(request, new SubjectOut(newPath, "words", false), default, Engine(fixture)).Succeeded);
+        Assert.Equal(File.ReadAllBytes(oldPath), File.ReadAllBytes(newPath));
+    }
+
+    [Fact]
+    public void SampleWithSeedIsSampleWithNColonSeedAndKeepsTheSameWords()
+    {
+        using var fixture = new CorpusParityFixture();
+        var oldPath = Path.Combine(fixture.Folder, "old.txt");
+        var newPath = Path.Combine(fixture.Folder, "new.txt");
+        var old = fixture.Forms(OldAt(fixture, "tokens > 2") with { CorpusPath = fixture.Corpus(), Sample = 4, Seed = 7, WriteWords = oldPath, WithCounts = true });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var request = Words(fixture, Now(fixture), "tokens > 2", out_: newPath, format: "words", select: "form,tokens", sample: "4:7");
+        Assert.True(WordsSubject.Run(request, new SubjectOut(newPath, "words", false), default, Engine(fixture)).Succeeded);
+        Assert.Equal(File.ReadAllBytes(oldPath), File.ReadAllBytes(newPath));
+    }
+
+    [Fact]
+    public void ApprovedIsVsApprovedAndCarriesTheSameTotals()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = fixture.Forms(OldAt(fixture) with { CorpusPath = fixture.Corpus(), Approved = fixture.Approved(), ProjectPath = "p.fwdata" });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var request = Words(fixture, Now(fixture), vs: "approved:" + fixture.Approved());
+        var outcome = WordsSubject.Run(request, null, default, f => fixture.Forms(f with { At = null, Vs = null, GrammarPath = fixture.Grammar("now"), Approved = f.Vs![9..], ProjectPath = "p.fwdata" }));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var before = SIL.Motif.Contract.Responses.ProjectionJson.ToNode(old.Value!)!["approved"]!["totals"]!.ToJsonString();
+        Assert.Equal(before, outcome.Value!["approved"]!["totals"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void TheCorpusListOfSeveralFilesReadsAsOneUnderIn()
+    {
+        using var fixture = new CorpusParityFixture();
+        var second = Path.Combine(fixture.Folder, "more.tsv");
+        File.WriteAllText(second, "extra\t3\n");
+        var list = fixture.Corpus() + "," + second;
+        var old = fixture.Forms(OldAt(fixture, "tokens > 0") with { CorpusPath = list });
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "tokens > 0") with { In = "corpus:" + list }, null, default, Engine(fixture));
+        Assert.True(old.Succeeded && now.Succeeded, old.Refusal?.Message + now.Refusal?.Message);
+        Assert.Equal(old.Value!.Matched, now.Value!["total"]!.GetValue<int>());
+        Assert.Contains("extra", now.Value["rows"]!.AsArray().Select(row => row!["form"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void CursorPagesAnUnsortedReadLikeTheOldOneAndNoRowIsSilentlyLeftOut()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = fixture.Forms(new CorpusFormsRequest(fixture.Corpus(), "tokens > 5", Limit: 100));
+        var forms = new List<string>();
+        var request = Words(fixture, where: "tokens > 5") with { Limit = 3 };
+        for (var page = 0; page < 5; page++)
+        {
+            var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            Assert.Equal(old.Value!.Matched, outcome.Value!["total"]!.GetValue<int>());
+            forms.AddRange(outcome.Value["rows"]!.AsArray().Select(row => row!["form"]!.GetValue<string>()));
+            if (outcome.Value["nextCursor"] is not { } next) break;
+            request = request with { Cursor = next.GetValue<string>() };
+        }
+        Assert.Equal(old.Value!.Rows.Select(row => row.Form), forms);
+    }
+
+    [Fact]
+    public void GroupSignaturesIsNotCountByMorphSeqBecauseItCountsWholeReadingSetsAndNamesIdsNotMorphs()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = fixture.Forms(OldAt(fixture, "readings > 0") with { CorpusPath = fixture.Corpus(), CountBy = "morph-seq", ProjectPath = "p.fwdata" });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 0", group: "signatures"), null, default, Engine(fixture));
+        Assert.True(now.Succeeded, now.Refusal?.Message);
+        var sequences = SIL.Motif.Contract.Responses.ProjectionJson.ToNode(old.Value!)!["morphSeqs"]!["sequences"]!.AsArray();
+        var groups = now.Value!["groups"]!.AsArray();
+        // Old: a count per reading morph sequence (a two-reading word is in two); new: one group per reading set.
+        Assert.Equal(14, sequences.Count);
+        Assert.Equal(8, groups.Count);
+        Assert.All(sequences, item => Assert.Contains("/", item!["seq"]![0]!.GetValue<string>(), StringComparison.Ordinal));
+        Assert.DoesNotContain("root", groups.ToJsonString(), StringComparison.Ordinal);
+    }
+}
