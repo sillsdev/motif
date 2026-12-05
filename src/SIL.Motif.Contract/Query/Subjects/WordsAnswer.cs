@@ -210,6 +210,9 @@ public static class WordsAnswer
     /// <summary>The name of the preset that adds the stored analyses of each word of the page.</summary>
     public const string AnalysesPreset = "analyses";
 
+    /// <summary>The name of the preset that adds the accepting readings of each word at <c>--at</c>, with each morph's entry, analysis and allomorph ids.</summary>
+    public const string ParsesPreset = "parses";
+
     /// <summary>The name of the preset that adds where Texts use each stored analysis of each word of the page.</summary>
     public const string PositionsPreset = "positions";
 
@@ -230,7 +233,7 @@ public static class WordsAnswer
     /// The rows or groups of <paramref name="answer"/> narrowed by <paramref name="having"/>, ordered by <paramref name="sort"/>, with the rows
     /// holding only <paramref name="select"/>.
     /// </summary>
-    public static CommandOutcome<JsonObject> Arrange(JsonObject answer, IReadOnlyList<string> group, string? select, string? sort, string? having)
+    public static CommandOutcome<JsonObject> Arrange(JsonObject answer, IReadOnlyList<string> group, string? select, string? sort, string? having, bool keepParses = false)
     {
         var subject = ReadSubjects.Words;
         var grouped = group.Count > 0;
@@ -268,9 +271,9 @@ public static class WordsAnswer
             var chosen = select.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var unknown = chosen.Where(name => !shown.Contains(name)).ToArray();
             if (unknown.Length > 0)
-                return Refuse($"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}, and the presets +{AnalysesPreset} and +{PositionsPreset}.",
+                return Refuse($"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}, and the presets +{AnalysesPreset}, +{PositionsPreset} and +{ParsesPreset}.",
                     "select", shown, subject.Example + " --select form,tokens");
-            items = [.. items.Select(item => Pick(item, chosen))];
+            items = [.. items.Select(item => Pick(item, keepParses ? [.. chosen, ParsesPreset] : chosen))];
         }
         answer[key] = new JsonArray([.. items.Select(item => item?.DeepClone())]);
         return CommandOutcome<JsonObject>.Success(answer);
