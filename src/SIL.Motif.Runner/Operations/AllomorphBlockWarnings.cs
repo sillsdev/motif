@@ -13,7 +13,8 @@ namespace SIL.Motif.Runner.Operations;
 /// Neighbours with identical environments free-fluctuate. So an alternate with an environment blocks the unconditioned
 /// lexeme form wherever it holds; the fix is an alternate carrying the lexeme form's text and the same environment.
 /// Affix forms get one Hermit Crab allomorph per environment, and an earlier allomorph with inflection classes blocks only
-/// words of those classes. Overlap between different environment texts, and the left-hand side of an affix process, are not considered. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
+/// words of those classes. Two forms with identical constraints but several environments each get their own warning: they do
+/// not free-fluctuate, so the first listed blocks the later. Overlap between different environment texts, and the left-hand side of an affix process, are not considered. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
 /// </summary>
 internal static class AllomorphBlockWarnings
 {
@@ -52,6 +53,22 @@ internal static class AllomorphBlockWarnings
             }
             foreach (var (blocker, blocked, context) in reported.Values)
             {
+                if (SameConstraintsOverSeveralEnvironments(allomorphs, blocker.Form, blocked.Form))
+                {
+                    var twin = TwinWarning(cache, entry, blocker, blocked);
+                    effects.Add(new(CanonicalId.FromGuid(entry.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
+                        new Dictionary<string, string> { ["warning"] = twin },
+                        System.Text.Json.JsonSerializer.SerializeToElement(new
+                        {
+                            warning = twin,
+                            code = TwinCode,
+                            blocked = Text(blocked.Form),
+                            blockedBy = Text(blocker.Form),
+                            cause = TwinCause,
+                            nextSteps = TwinNextSteps(blocker, blocked),
+                        })));
+                    continue;
+                }
                 var warning = Warning(cache, entry, blocker, blocked, context);
                 effects.Add(new(CanonicalId.FromGuid(entry.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
                     new Dictionary<string, string> { ["warning"] = warning },
@@ -59,6 +76,35 @@ internal static class AllomorphBlockWarnings
             }
         }
     }
+
+    /// <summary>The code carried in the structured payload of the two-forms-cannot-free-fluctuate warning.</summary>
+    internal const string TwinCode = "alternate-form-blocked-by-multi-environment-twin";
+
+    private const string TwinCause =
+        "HermitCrab free variation needs every adjacent pair of allomorphs between the two forms to have equal constraints, and the " +
+        "loader writes one allomorph per environment, so a form with two or more environments is never adjacent to its twin.";
+
+    // Two forms whose constraints are identical, each expanding to several Hermit Crab allomorphs.
+    private static bool SameConstraintsOverSeveralEnvironments(IReadOnlyList<Hc> all, IMoForm first, IMoForm later)
+    {
+        var a = all.Where(hc => hc.Form == first).ToArray();
+        var b = all.Where(hc => hc.Form == later).ToArray();
+        if (a.Length < 2 || b.Length < 2 || a.Length != b.Length) return false;
+        return a.All(left => b.Any(right => left.ConstraintsEqual(right))) && b.All(right => a.Any(left => left.ConstraintsEqual(right)));
+    }
+
+    private static string[] TwinNextSteps(Hc blocker, Hc blocked) =>
+    [
+        $"Keep '{Text(blocker.Form)}' and '{Text(blocked.Form)}' as separate entries, each with its own morphosyntactic analysis.",
+        $"Or give '{Text(blocker.Form)}' and '{Text(blocked.Form)}' one environment each, so the two forms sit next to each other with equal constraints.",
+    ];
+
+    // Grounded in the PanGloss tam free-fluctuation report: hc.dll and PanGloss give identical rows on its fixture.
+    private static string TwinWarning(LcmCache cache, ILexEntry entry, Hc blocker, Hc blocked) =>
+        $"Entry '{entry.HeadWord?.Text}': '{Text(blocked.Form)}' will be blocked by '{Text(blocker.Form)}', the form listed first. " +
+        $"The two forms have the same constraints but each has several environments, and {TwinCause} " +
+        $"So Hermit Crab uses '{Text(blocker.Form)}' wherever it fits and words that need '{Text(blocked.Form)}' lose their parse " +
+        "(a Trial counts them). " + string.Join(" ", TwinNextSteps(blocker, blocked));
 
     internal static PhonEnvRecognizer? Recognizer(LcmCache cache)
     {
