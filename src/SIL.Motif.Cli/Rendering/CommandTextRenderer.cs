@@ -61,7 +61,7 @@ public static class CommandTextRenderer
                 Environment.NewLine);
 
         if (value is null)
-            return new CommandResult(0, "No Trial is recorded for this Proposal." + Environment.NewLine);
+            return new CommandResult(0, SIL.Motif.Commands.Queries.TrialAdvice.None(null, "<proposalId>") + Environment.NewLine);
 
         var text = value switch
         {

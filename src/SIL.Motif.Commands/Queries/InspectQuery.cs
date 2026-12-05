@@ -50,7 +50,7 @@ public static class InspectQuery
                 var trial = Trials.LatestFor(database, project, proposalId);
                 if (trial is null)
                     return CommandOutcome<InspectResponse>.Refused(new Refusal("trial.none", FailureReason.NotFound,
-                        "No Trial is recorded for this Proposal."));
+                        TrialAdvice.None(request.ProjectPath, proposalId)));
                 var selected = EvidenceSets.ForTrial(database, project, trial);
                 if (!selected.Succeeded) return CommandOutcome<InspectResponse>.Refused(selected.Refusal!);
                 var scratchRoot = TrialScratchPath.ForJob(trial.JobId);
@@ -103,7 +103,7 @@ public static class InspectQuery
     {
         if (request.ProposalId is not null)
             return CommandOutcome<InspectResponse>.Refused(new Refusal("trial.none", FailureReason.NotFound,
-                "No Trial is recorded for this Proposal."));
+                TrialAdvice.None(request.ProjectPath, request.ProposalId)));
         var subject = request.Subject;
         var timingKey = subject.Kind == InspectorSubjectKind.Rule ? subject.TimingKey : null;
         return CommandOutcome<InspectResponse>.Success(new InspectResponse(subject, InspectorResolution.NoBaseline)
@@ -116,7 +116,7 @@ public static class InspectQuery
             RanIn = RanInSection(subject, timingKey, null, null),
             Warnings = InspectorSection<IReadOnlyList<GrammarWarning>>.Not(InspectorSectionStatus.Absent,
                 subject.Kind == InspectorSubjectKind.Morpheme && subject.IdentityQuality != "authored"
-                    ? FactsReason(InspectorResolution.NotAuthored) : "No Baseline yet, so no grammar check."),
+                    ? FactsReason(InspectorResolution.NotAuthored) : "No Baseline yet, so no grammar check. Run: " + BaselineAdvice.CaptureCommand),
         });
     }
 
@@ -218,7 +218,7 @@ public static class InspectQuery
 
     private static string FactsReason(InspectorResolution resolution) => resolution switch
     {
-        InspectorResolution.NoBaseline => "No Baseline yet. Refresh to read the FieldWorks project.",
+        InspectorResolution.NoBaseline => "No Baseline yet. Run: " + BaselineAdvice.CaptureCommand,
         InspectorResolution.NotInBaseline => "The Baseline's FieldWorks project doesn't hold this object.",
         InspectorResolution.Contradictory => "The names given belong to different FieldWorks objects, so Motif shows neither.",
         InspectorResolution.NotAuthored => "PanGloss named this without a FieldWorks identity, so FieldWorks can't be asked about it.",
@@ -256,7 +256,7 @@ public static class InspectQuery
                 FactsReason(InspectorResolution.NotAuthored));
         if (snapshot.Baseline is not { } baseline)
             return InspectorSection<IReadOnlyList<GrammarWarning>>.Not(InspectorSectionStatus.Absent,
-                "No Baseline yet, so no grammar check.");
+                "No Baseline yet, so no grammar check. Run: " + BaselineAdvice.CaptureCommand);
         var token = JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions());
         var check = snapshot.Set is
             { Origin: { Kind: EvidenceOriginKind.Trial, ProposalId: { } proposalId, IntentDigest: { } intentDigest } }

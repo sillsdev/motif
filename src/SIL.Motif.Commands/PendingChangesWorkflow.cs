@@ -333,13 +333,13 @@ public static class PendingChangesWorkflow
             var canonical = CanonicalId.Parse(proposalId);
             // One read of the Trial: its record is judged and its Dry Run, parsed while the record was built, is bound.
             var read = Trials.GateTrialReadFor(database, project, proposalId, parserPath);
-            var refusal = CheckTrial(read?.Record);
+            var refusal = CheckTrial(read?.Record, projectPath, proposalId);
             // A Guide-only or Notes-only Proposal needs no Trial; it applies the Dry Run already bound by dryrun.
             if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project, new ProposalRepository(database).Get(canonical))))
                 return CommandOutcome<string>.Success("exempt");
             if (refusal is not null) return CommandOutcome<string>.Refused(refusal);
             if (read?.DryRun is not { } dryRun)
-                return CommandOutcome<string>.Refused(TrialMissing());
+                return CommandOutcome<string>.Refused(TrialMissing(projectPath, proposalId));
             if (dryRun.IntentDigest != read.Record.IntentDigest)
                 return CommandOutcome<string>.Refused(TrialStale());
             new ProposalRepository(database).SetAnchor(canonical, JsonSerializer.Serialize(dryRun.Anchor));
@@ -354,17 +354,17 @@ public static class PendingChangesWorkflow
     }
 
     internal static Refusal? CheckTrial(MotifDatabase database, ProjectLocator project, CanonicalId canonical, string? parserPath) =>
-        CheckTrial(Trials.GateTrialFor(database, project, canonical.Value, parserPath));
+        CheckTrial(Trials.GateTrialFor(database, project, canonical.Value, parserPath), project.FullFwDataPath, canonical.Value);
 
-    private static Refusal? CheckTrial(TrialRecord? trial)
+    private static Refusal? CheckTrial(TrialRecord? trial, string projectPath, string proposalId)
     {
-        if (trial is null || trial.Status != JobStatus.Completed) return TrialMissing();
+        if (trial is null || trial.Status != JobStatus.Completed) return TrialMissing(projectPath, proposalId);
         if (Trials.WorkingSetRefusal(trial, "apply this Proposal") is { } workingSet) return workingSet;
         return trial.Freshness == TrialFreshness.Current ? null : TrialStale();
     }
 
-    private static Refusal TrialMissing() => new("apply.trial-missing", FailureReason.Refused,
-        "This Proposal has not been tried. Try it before applying.");
+    private static Refusal TrialMissing(string projectPath, string proposalId) => new("apply.trial-missing", FailureReason.Refused,
+        SIL.Motif.Commands.Queries.TrialAdvice.Missing("This Proposal has not been tried. Try it before applying.", projectPath, proposalId));
 
     private static Refusal TrialStale() => new("apply.trial-stale", FailureReason.Refused,
         "This Proposal or the project changed since it was tried. Try it again before applying.");

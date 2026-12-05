@@ -87,7 +87,7 @@ public static class StatsCommand
                 var trial = Trials.LatestFor(database, project, proposalId);
                 if (trial is null)
                     return CommandOutcome<StatsCommandResponse>.Refused(new Refusal("trial.none",
-                        FailureReason.NotFound, "No Trial is recorded for this Proposal."));
+                        FailureReason.NotFound, SIL.Motif.Commands.Queries.TrialAdvice.None(request.ProjectPath, proposalId)));
                 trialScope = trial.ScopeLabel;
                 var selected = EvidenceSets.ForTrial(database, project, trial);
                 if (!selected.Succeeded) return CommandOutcome<StatsCommandResponse>.Refused(selected.Refusal!);
@@ -134,8 +134,8 @@ public static class StatsCommand
                     "stats.no-assessment", FailureReason.NotFound,
                     request.AssessmentId is not null
                         ? $"Assessment '{request.AssessmentId}' was not found."
-                        : "No Baseline Assessment with per-object statistics has been recorded yet; run " +
-                          "`motif assess` first.",
+                        : "No Baseline Assessment with per-object statistics has been recorded yet. Run: motif assess --project " +
+                          SIL.Motif.Commands.Queries.TrialAdvice.ProjectArg(request.ProjectPath),
                     Fact(("projectPath", request.ProjectPath))));
             }
 

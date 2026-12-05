@@ -139,7 +139,7 @@ public static partial class ProposalCommands
                 throw new InvalidOperationException($"No Draft named '{draftName}'.");
             var forms = TrialReadingDelta.NewestTrialForms(database, project, draft.ProposalId)
                 ?? throw new AnswerRefusal(RefusalCodes.AnalysisDecisionChangeNotInTrial, FailureReason.Refused,
-                    "The Proposal has no Trial to answer. Run a Trial, then answer the changes it reports.",
+                    "The Proposal has no Trial to answer. Run: " + SIL.Motif.Commands.Queries.TrialAdvice.Command(project.FullFwDataPath, draft.ProposalId) + ", then answer the changes it reports.",
                     new Dictionary<string, string> { ["draftName"] = draftName });
             return TrialChange.Of(forms);
         });

@@ -119,6 +119,10 @@ public static class FormsQueryCommand
         QueryState.FilePathOf(query.At) is not null && (query.Vs is null || QueryState.FilePathOf(query.Vs) is not null);
 
     // Any --at state reads sides; --vs and --sort name a state to read too.
+    private static string NoTrialRowsMessage(string fwDataPath) =>
+        "Query rows are built by the Parsimony evidence job. Run: " + TrialAdvice.Command(fwDataPath, "<proposalId>") +
+        ", then query again; or read the forms of the Baseline with --at baseline.";
+
     private static bool ReadsSides(QueryRecord query) => query.At is not null || query.Vs is not null || query.Sort is not null;
 
     private static CommandOutcome<FormsQueryResponse> RunUnlimited(FormsQueryRequest request, FormsQuerySnapshotCache? cache,
@@ -127,7 +131,7 @@ public static class FormsQueryCommand
         ReadsSides(request.Query)
             ? FormsQuerySides.RunAt(request, parserPath, indexBuilder, cacheRoot)
             : ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound, "Query rows are built by the Parsimony evidence job; run a Trial and wait for evidence, or read the forms of the Baseline with --at baseline.")),
+            CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound, NoTrialRowsMessage(request.FwDataPath))),
             (database, project) =>
         {
             using var connection = database.OpenConnection();
@@ -137,7 +141,7 @@ public static class FormsQueryCommand
             {
                 cache?.Clear();
                 return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound,
-                    "Query rows are built by the Parsimony evidence job; run a Trial and wait for evidence, or read the forms of the Baseline with --at baseline."));
+                    NoTrialRowsMessage(request.FwDataPath)));
             }
             var formEntries = request.Query.Change is null ? null
                 : (IReadOnlyCollection<(string Form, string Entry)>?)QuerySnapshotStore.ReadFormEntries(connection, transaction);

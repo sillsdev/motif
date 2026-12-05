@@ -50,7 +50,7 @@ public static class EvidenceSets
         var trial = Trials.LatestFor(database, project, proposalId);
         if (trial is null)
             return CommandOutcome<EvidenceSet?>.Refused(new Refusal("trial.none", FailureReason.NotFound,
-                "No Trial is recorded for this Proposal."));
+                TrialAdvice.None(project.FullFwDataPath, proposalId)));
         return ForTrial(database, project, trial);
     }
 

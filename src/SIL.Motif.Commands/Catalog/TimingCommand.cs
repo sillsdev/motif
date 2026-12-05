@@ -32,7 +32,7 @@ public static class TimingCommand
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
             request.ProposalId is not null
                 ? CommandOutcome<TimingResponse>.Refused(new Refusal("trial.none", FailureReason.NotFound,
-                    "No Trial is recorded for this Proposal."))
+                    SIL.Motif.Commands.Queries.TrialAdvice.None(request.ProjectPath, request.ProposalId)))
                 : RefusedTiming("timing.no-assessment", "No matching stored ParseTime Assessment is available."),
             (database, project) =>
         {
@@ -51,7 +51,7 @@ public static class TimingCommand
                 var trial = Trials.LatestFor(database, project, proposalId);
                 if (trial is null)
                     return CommandOutcome<TimingResponse>.Refused(new Refusal("trial.none", FailureReason.NotFound,
-                        "No Trial is recorded for this Proposal."));
+                        SIL.Motif.Commands.Queries.TrialAdvice.None(request.ProjectPath, proposalId)));
                 trialScope = trial.ScopeLabel;
                 var trialEvidence = EvidenceSets.ForTrial(database, project, trial);
                 if (!trialEvidence.Succeeded) return CommandOutcome<TimingResponse>.Refused(trialEvidence.Refusal!);
