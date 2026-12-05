@@ -216,4 +216,37 @@ public sealed class WhyLostTests
         var older = PanGlossSurface.ReadDescription(tuples.Root.ToJsonString(), out _)!;
         Assert.DoesNotContain("allomorph_blocked", older.DiagnosticRejectReasons ?? []);
     }
+
+    [Fact]
+    public void ACompoundNonheadObservationNamesTheRuleSubruleAndExamples()
+    {
+        Assert.True(RejectionTraceDocument.TryRead(Fixture("compound-nonhead.jsonl"), out var document, out var error), error);
+        var response = RejectionTraceProjection.Project(document!, "kibeszod", "baseline", 64);
+
+        var stop = response.Paths.Select(path => path.EarliestRejection).First(e => e?.Reason == "compound_nonhead_not_root")!;
+
+        Assert.Equal("observed", response.Paths.First(p => p.EarliestRejection == stop).Outcome);
+        Assert.Contains("dropped 6 splits", stop.Sentence, StringComparison.Ordinal);
+        Assert.Contains("'k', 'ki', 'kibe'", stop.Sentence, StringComparison.Ordinal);
+        Assert.Contains("(subrule ", stop.Sentence, StringComparison.Ordinal);
+        Assert.EndsWith("This is an observation, not a stop.", stop.Sentence, StringComparison.Ordinal);
+        Assert.Equal("k, ki, kibe", stop.Operands["examples"]);
+        Assert.DoesNotContain("has no sentence", stop.Sentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACaptureCutOffByPathsIsNamedAsTheReasonAStopMayBeMissing()
+    {
+        var trial = Trial();
+        var cut = trial with
+        {
+            Paths = [.. trial.Paths.Where(path => path.EarliestRejection?.Reason != "allomorph_blocked")],
+            Capture = trial.Capture with { TruncatedBy = ["paths", "events"] },
+        };
+
+        var response = Project(Baseline(), cut, Proposal(Create(BlockerId(trial), CanonicalId.Mint("entry/").Value)));
+
+        var cause = Assert.Single(Assert.Single(response.Lost).Causes);
+        Assert.Contains("cut off by paths, events", cause.Sentence, StringComparison.Ordinal);
+    }
 }

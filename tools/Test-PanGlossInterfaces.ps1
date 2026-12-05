@@ -159,13 +159,6 @@ Assert-Interface 'parser version' $expectedParserVersion $actualVersion
 
 $helpResult = Invoke-PanGloss @('--help')
 Assert-Interface '--help exit' 0 $helpResult.ExitCode
-$fstHelpResult = Invoke-PanGloss @('fst-verify', '--help')
-Assert-Interface 'fst-verify --help exit' 0 $fstHelpResult.ExitCode
-foreach ($strategy in $interfaces.fstStrategies) {
-    if (-not $fstHelpResult.StandardOutput.Contains([string] $strategy)) {
-        throw "PanGloss fst-verify --help does not list FST strategy $strategy."
-    }
-}
 
 $descriptionResult = Invoke-PanGloss @('--describe')
 if ($descriptionResult.ExitCode -ne 0) {

@@ -31,6 +31,7 @@ public static class RejectionTraceSentences
         ["pattern_no_match"] = "A rule's pattern did not match.",
         ["equivalent_history"] = "This history merged into an equivalent one already kept.",
         ["applied"] = "The rule applied.",
+        [CompoundNonheadNotRoot] = "A compounding split's first member is not a root allomorph, so HermitCrab dropped it.",
         ["lexical_family_replacement"] = "A compatible lexical-family entry replaced the rule's result.",
         ["max_application_count"] = "A rule reached its maximum number of applications.",
         ["allomorph_cooccurrence"] = "An allomorph co-occurrence restriction excluded this candidate.",
@@ -57,6 +58,9 @@ public static class RejectionTraceSentences
         [CutUnattributed] = "BUG INDICATOR: a ceiling stopped this row and no recording site named the path it cut. "
             + "Report it to PanGloss with the word and the caps; it is not a grammar finding.",
     };
+
+    /// <summary>The observation PanGloss records, once per compounding subrule and word, for splits whose first member is no root.</summary>
+    public const string CompoundNonheadNotRoot = "compound_nonhead_not_root";
 
     /// <summary>The reason PanGloss records when a ceiling stopped a row and no site named the path it cut.</summary>
     public const string CutUnattributed = "cut_unattributed";

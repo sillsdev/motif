@@ -85,7 +85,7 @@ internal static class Program
             [new("--project", true), new("--work-cap", true), new("--word-timeout-ms", true),
                 new("--guess", true)], RunServe),
         new("grammar-health", ["grammar"],
-            [new("--out", true), new("--fw-project", true), new("--stored-analyses", true), new("--fst", false),
+            [new("--out", true), new("--fw-project", true), new("--stored-analyses", true),
                 new("--snapshot-out", true), new("--facts-out", true), new("--facts-context", true),
                 new("--facts-light", false), new("--shadowed", false)], RunGrammarHealth),
     ];
@@ -106,11 +106,6 @@ internal static class Program
         if (args is ["--help"])
         {
             Console.Out.WriteLine("usage: pangloss <command> [options]");
-            return 0;
-        }
-        if (args is ["fst-verify", "--help"])
-        {
-            Console.Out.WriteLine("usage: pangloss fst-verify <grammar> [--fst-strategy surface-enum|factored|auto]");
             return 0;
         }
         if (args is ["--version"])
