@@ -166,6 +166,16 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     }
 
     [Fact]
+    public void QueryEntriesWithBibliographyColumnsStaysWithinTheReadBudget()
+    {
+        var project = PrepareProject(cache => BibliographySeed.Add(cache));
+        var result = Run("query", "entries", "--project", project, "--select", "id,bibliography", "--where", "bibliography ~ \"kaikki@\"", "--json");
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(Encoding.UTF8.GetByteCount(result.Output) <= Budget);
+        Assert.Contains(BibliographySeed.EntryBibliography, result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void QueryFormsPagesByCursorToEveryRowAndOutWritesThemAllBeforeAnyCut()
     {
         var project = PrepareProject();
@@ -283,13 +293,14 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         Assert.Contains("exists", again.Output + again.Error, StringComparison.Ordinal);
     }
 
-    private string PrepareProject()
+    private string PrepareProject(Action<LcmCache>? seed = null)
     {
         Directory.CreateDirectory(_root);
         string path;
         using (var cache = pristine.NewScratch())
         {
             AddEntryHygieneFindings(cache);
+            seed?.Invoke(cache);
             new FwDataProjectLoader().Save(cache);
             path = cache.ProjectId.Path;
         }

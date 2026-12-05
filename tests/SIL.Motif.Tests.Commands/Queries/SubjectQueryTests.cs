@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Tests.TestFixtures;
@@ -33,6 +34,34 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
         Assert.True(first["hasGloss"]!.GetValue<bool>());
         Assert.Equal(0, first["usedBy"]!.GetValue<int>());
         Assert.Equal("file:" + _file, answer["at"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void BibliographyAndSourceAreColumnsAndWhereFiltersThemWithATilde()
+    {
+        string file;
+        BibliographySeed seed;
+        using (var cache = pristine.NewScratch())
+        {
+            seed = BibliographySeed.Add(cache);
+            new FwDataProjectLoader().Save(cache);
+            file = cache.ProjectId.Path;
+        }
+
+        JsonArray Rows(string subject, string where, string select)
+        {
+            var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + file, where, select, null, null, Limit: 25));
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            return outcome.Value!["rows"]!.AsArray();
+        }
+
+        var entry = Assert.Single(Rows("entries", "bibliography ~ \"kaikki@\"", "id,bibliography"))!.AsObject();
+        Assert.Equal(CanonicalId.FromGuid(seed.EntryId).Value, entry["id"]!.GetValue<string>());
+        Assert.Equal(BibliographySeed.EntryBibliography, entry["bibliography"]!.GetValue<string>());
+        Assert.Null(Rows("entries", "id is " + CanonicalId.FromGuid(pristine.Seed.SecondEntryId).Value, "bibliography")[0]!["bibliography"]);
+        var sense = Assert.Single(Rows("senses", "source ~ \"sense source\"", "id,bibliography,source"))!.AsObject();
+        Assert.Equal(BibliographySeed.SenseBibliography, sense["bibliography"]!.GetValue<string>());
+        Assert.Equal(BibliographySeed.SenseSource, sense["source"]!.GetValue<string>());
     }
 
     [Fact]
