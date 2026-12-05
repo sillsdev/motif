@@ -163,16 +163,14 @@ public static class GdrSectionSupport
     /// </summary>
     internal sealed class EvidenceWriteGuard
     {
-        private static readonly string[] Prefixes = ["lists/", "guide/", "text/", "customField/"];
         private readonly LcmCache cache;
         private readonly HashSet<Guid> before;
 
         private EvidenceWriteGuard(LcmCache cache, HashSet<Guid> before) => (this.cache, this.before) = (cache, before);
 
-        /// <summary>The guard for a kind that can write a possibility, or null for a kind that cannot or that writes evidence on purpose.</summary>
+        /// <summary>The guard for any kind but <c>guide/evidence/*</c>, which writes evidence on purpose.</summary>
         internal static EvidenceWriteGuard? Begin(LcmCache cache, string kind) =>
-            kind.StartsWith("guide/evidence/", StringComparison.Ordinal) || !Prefixes.Any(prefix => kind.StartsWith(prefix, StringComparison.Ordinal))
-                ? null : new(cache, Current(cache));
+            kind.StartsWith("guide/evidence/", StringComparison.Ordinal) ? null : new(cache, Current(cache));
 
         internal void Verify(string kind)
         {
@@ -183,9 +181,16 @@ public static class GdrSectionSupport
                     "'wordform expect' writes; a section cannot be turned into an evidence block.");
         }
 
-        private static HashSet<Guid> Current(LcmCache cache) =>
-            cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
-                .Where(item => item.DiscussionOA is not null && IsEvidenceItem(item)).Select(item => item.Guid).ToHashSet();
+        // Evidence items live only in the Guide list, under either of its names.
+        private static HashSet<Guid> Current(LcmCache cache)
+        {
+            var found = new HashSet<Guid>();
+            foreach (var list in cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances())
+                if (list.Name.AvailableWritingSystemIds.Any(ws => list.Name.get_String(ws).Text is ListName or OldListName))
+                    foreach (var item in list.ReallyReallyAllPossibilities)
+                        if (item.DiscussionOA is not null && IsEvidenceItem(item)) found.Add(item.Guid);
+            return found;
+        }
     }
 
     /// <summary>The owner chain of <paramref name="target"/>, itself first.</summary>
