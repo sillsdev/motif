@@ -28,16 +28,17 @@ internal static class SubjectValueCheck
     internal static IReadOnlyList<string> Warnings(LcmCache cache, string subject, string? where, bool foldCase)
     {
         if (string.IsNullOrWhiteSpace(where) || !QueryExprText.TryParse(where, out var expr, out _)) return [];
-        var onObjects = subject == ReadSubjects.Objects.Name;
-        // On objects, class is the fixed grammar-object kind, not an inflection class.
-        var leaves = QueryExprTools.Leaves(expr).Where(leaf => onObjects ? leaf.Field == "class" : Nouns.ContainsKey(leaf.Field)).ToList();
+        // On objects, class and on uses, target-kind are the fixed grammar-object kind, not a project name list.
+        var fixedKinds = subject == ReadSubjects.Objects.Name ? "class" : subject == ReadSubjects.Uses.Name ? "target-kind" : null;
+        var onObjects = fixedKinds is not null;
+        var leaves = QueryExprTools.Leaves(expr).Where(leaf => onObjects ? leaf.Field == fixedKinds : Nouns.ContainsKey(leaf.Field)).ToList();
         if (leaves.Count == 0) return [];
         var normalize = (string text) => foldCase ? text.Normalize(System.Text.NormalizationForm.FormD).ToLowerInvariant() : text.Normalize(System.Text.NormalizationForm.FormD);
         var catalogs = new Dictionary<string, (List<string> Names, HashSet<string> Known)>(StringComparer.Ordinal);
         var warnings = new List<string>();
         foreach (var leaf in leaves)
         {
-            var noun = Nouns[leaf.Field];
+            var noun = onObjects ? leaf.Field : Nouns[leaf.Field];
             if (!catalogs.TryGetValue(leaf.Field, out var catalog))
             {
                 var all = onObjects ? [.. ReadSubjects.ObjectClasses] : Catalog(cache, leaf.Field);
@@ -84,7 +85,7 @@ internal static class SubjectValueCheck
             : $"no {noun} {(verb == "matching" ? "matching" : "named")} '{value}'";
         var near = Nearest(value, names);
         if (near.Count > 0) text += "; did you mean " + string.Join(" or ", near.Select(name => $"'{name}'")) + "?";
-        if (listAll) text += (near.Count > 0 ? " " : "; ") + $"The classes are: {string.Join(", ", names)}.";
+        if (listAll) text += (near.Count > 0 ? " " : "; ") + $"The kinds are: {string.Join(", ", names)}.";
         if (column == "headword")
             text += " An affix headword keeps its FieldWorks morph-type markers (-wa for a suffix, wa- for a prefix, =wa for an enclitic), so a marked value matches only that spelling; a bare value finds every marked spelling.";
         return text;

@@ -122,7 +122,7 @@ public static class SubjectRunner
         foreach (var row in result.Rows)
         {
             var json = SubjectEngine.RowJson(plan, row);
-            if (output.Format == "jsonl") text.Append(json.ToJsonString()).Append('\n');
+            if (output.Format == "jsonl") text.Append(RawJson(json)).Append('\n');
             else text.Append(string.Join('\t', plan.Select.Select(column => Cell(json[column.Key], output.Format == "words" ? ',' : ';')))).Append('\n');
         }
         var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
@@ -134,14 +134,19 @@ public static class SubjectRunner
         return CommandOutcome<JsonObject>.Success(header);
     }
 
+    private static readonly System.Text.Json.JsonSerializerOptions RawOptions = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>Compact JSON for a file, with the text as written and never <c>\uXXXX</c>.</summary>
+    internal static string RawJson(JsonNode node) => node.ToJsonString(RawOptions);
+
     // A cell is the value as text; a list joins with ';' and an object by its name, so a row stays one line.
     internal static string Cell(JsonNode? node, char list = ';') => (node switch
     {
         null => "",
         JsonArray array => string.Join(list, array.Select(item => Cell(item, list))),
-        JsonObject obj => obj["name"] is { } name ? Cell(name) : obj["id"] is { } id ? Cell(id) : obj.ToJsonString(),
-        JsonValue value => value.TryGetValue<string>(out var s) ? s : value.ToJsonString(),
-        _ => node.ToJsonString(),
+        JsonObject obj => obj["name"] is { } name ? Cell(name) : obj["id"] is { } id ? Cell(id) : RawJson(obj),
+        JsonValue value => value.TryGetValue<string>(out var s) ? s : RawJson(value),
+        _ => RawJson(node),
     }).Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
 
     private static CommandOutcome<T> Open<T>(string? projectPath, QueryState state, Func<LcmCache, Action<JsonObject>, CommandOutcome<T>> use,

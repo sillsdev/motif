@@ -37,11 +37,15 @@ public static class ExplainOutput
         return document;
     }
 
+    // Text is written as written; the apostrophe and angle brackets stay escaped, as in the parse trace.
+    private static readonly System.Text.Encodings.Web.JavaScriptEncoder RawEncoder =
+        System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All);
+
     /// <summary>Writes the full document to a file and returns its receipt.</summary>
     public static (JsonObject? Receipt, Refusal? Refusal) WriteFull(JsonObject document, string path, bool force)
     {
         var full = Path.GetFullPath(path);
-        var bytes = Encoding.UTF8.GetBytes(document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        var bytes = Encoding.UTF8.GetBytes(document.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = RawEncoder }) + "\n");
         try
         {
             if (File.Exists(full) && !force)

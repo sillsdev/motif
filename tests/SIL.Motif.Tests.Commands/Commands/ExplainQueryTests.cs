@@ -244,3 +244,22 @@ public sealed class ExplainQueueTests(PristineProjectFixture pristine) : IDispos
         Assert.DoesNotContain("parse", FakeParser.Invocations(parser));
     }
 }
+
+public sealed class ExplainOutFileEncodingTests
+{
+    [Fact]
+    public void TheFullDocumentIsWrittenWithTextAsWrittenNeverAsUnicodeEscapes()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var (receipt, refusal) = ExplainOutput.WriteFull(new JsonObject { ["word"] = "தமிழ்" }, path, force: false);
+            Assert.Null(refusal);
+            Assert.NotNull(receipt);
+            var text = File.ReadAllText(path, System.Text.Encoding.UTF8);
+            Assert.Contains("தமிழ்", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("\\u", text, StringComparison.Ordinal);
+        }
+        finally { File.Delete(path); }
+    }
+}

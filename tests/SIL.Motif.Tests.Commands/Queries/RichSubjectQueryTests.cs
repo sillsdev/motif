@@ -80,7 +80,30 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         var warning = Assert.Single(Warnings(wrong));
         Assert.Contains("no class named 'enviroment'", warning, StringComparison.Ordinal);
         Assert.Contains("did you mean 'environment'", warning, StringComparison.Ordinal);
-        Assert.Contains("The classes are: phoneme, natural_class, environment,", warning, StringComparison.Ordinal);
+        Assert.Contains("The kinds are: phoneme, natural_class, environment,", warning, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("environment")]
+    [InlineData("part_of_speech")]
+    public void AUsesTargetKindThatIsAGrammarObjectKindDoesNotWarnWhateverItMatches(string kind)
+    {
+        Assert.Empty(Warnings(Read("uses", "target-kind is \"" + kind + "\"")));
+        Assert.Empty(Warnings(Read("uses", "target-kind in " + kind + ",natural_class")));
+        Assert.Empty(Warnings(Read("uses", "target-kind ~ \"" + kind[..4] + "\"")));
+    }
+
+    [Fact]
+    public void AUsesTargetKindThatNamesNoKindWarnsWithASuggestionAndTheValidKinds()
+    {
+        var wrong = Read("uses", "target-kind is \"enviroment\"");
+        Assert.Empty(wrong["rows"]!.AsArray());
+        var warning = Assert.Single(Warnings(wrong));
+        Assert.Contains("no target-kind named 'enviroment'", warning, StringComparison.Ordinal);
+        Assert.Contains("did you mean 'environment'", warning, StringComparison.Ordinal);
+        Assert.Contains("The kinds are: phoneme, natural_class, environment,", warning, StringComparison.Ordinal);
+        Assert.Single(Warnings(Read("uses", "target-kind ~ \"zzz\"")));
+        Assert.Single(Warnings(Read("uses", "target-kind in environment,zzz")));
     }
 
     [Fact]
