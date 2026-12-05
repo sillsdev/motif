@@ -16,20 +16,45 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Corpus.Ledger;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Projection;
 
 namespace SIL.Motif.Commands.Queries.Subjects;
+
+/// <summary>What the words subject reads of one word from the current Baseline besides its analyses.</summary>
+/// <param name="InFieldWorks">Whether the Baseline holds a wordform with this spelling.</param>
+/// <param name="WordLink">The silfw: link that opens the wordform's Word Analyses; null when several wordforms share the spelling.</param>
+/// <param name="ScriptSpelling">The spelling in the project's other vernacular writing system; null when the wordform has none.</param>
+internal sealed record WordsStanding(bool InFieldWorks, string? WordLink, string? ScriptSpelling);
+
+/// <summary>What <c>+analyses</c> and <c>+positions</c> ask the store for.</summary>
+/// <param name="Positions">Whether to read where Texts use each analysis.</param>
+/// <param name="PositionCap">The most positions listed per analysis; the count is never cut.</param>
+internal sealed record WordsAnalysesAsk(bool Positions, int PositionCap);
 
 /// <summary>The stored analyses of the words asked for, each as the compact rows the <c>analyses</c> preset shows, keyed by the word as the rows spell it.</summary>
 /// <param name="ByForm">One array per word that has stored analyses.</param>
 /// <param name="Note">Why nothing was read, such as no Baseline; null when the read was complete.</param>
-internal sealed record WordsStoredAnalyses(IReadOnlyDictionary<string, JsonArray> ByForm, string? Note);
+internal sealed record WordsStoredAnalyses(IReadOnlyDictionary<string, JsonArray> ByForm, string? Note)
+{
+    /// <summary>Each asked word's membership, links and other spelling.</summary>
+    public IReadOnlyDictionary<string, WordsStanding> Standing { get; init; } = new Dictionary<string, WordsStanding>();
+
+    /// <summary>For each word with a position, one {id, positions} per analysis; read only when asked.</summary>
+    public IReadOnlyDictionary<string, JsonArray> Positions { get; init; } = new Dictionary<string, JsonArray>();
+
+    /// <summary>The Baseline token and times of the read; null before a Baseline.</summary>
+    public JsonNode? Source { get; init; }
+
+    /// <summary>Whether the saved FieldWorks project is newer than the Baseline; null before a Baseline.</summary>
+    public bool? IsStale { get; init; }
+}
 
 /// <summary>What the words subject reads from the project's stores; a test replaces it.</summary>
 /// <param name="Dispositions">The category of every standing disposition of the project, keyed by <c>WordTypeKey.Of</c>.</param>
 /// <param name="Analyses">The stored analyses of the given words in the project's current Baseline.</param>
 internal sealed record WordsStore(
     Func<string, CommandOutcome<IReadOnlyDictionary<string, string>>> Dispositions,
-    Func<string, IReadOnlyList<string>, CommandOutcome<WordsStoredAnalyses>> Analyses)
+    Func<string, IReadOnlyList<string>, WordsAnalysesAsk, CommandOutcome<WordsStoredAnalyses>> Analyses)
 {
     internal const string NoBaseline = "The project has no Baseline; capture one to read its stored analyses.";
 
@@ -41,7 +66,7 @@ internal sealed record WordsStore(
             (database, _) => CommandOutcome<IReadOnlyDictionary<string, string>>.Success(StoreDispositionReader.Read(new WordTypeDispositionRepository(database))
                 .ToDictionary(pair => pair.Key, pair => pair.Value.Category, StringComparer.Ordinal)));
 
-    private static CommandOutcome<WordsStoredAnalyses> ReadAnalyses(string project, IReadOnlyList<string> forms) =>
+    private static CommandOutcome<WordsStoredAnalyses> ReadAnalyses(string project, IReadOnlyList<string> forms, WordsAnalysesAsk ask) =>
         ProjectStoreCommand.ReadExisting(project, CommandOutcome<WordsStoredAnalyses>.Success(new(new Dictionary<string, JsonArray>(), NoBaseline)), (database, located) =>
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(located));
@@ -49,26 +74,58 @@ internal sealed record WordsStore(
             if (!File.Exists(baseline.FwDataPath))
                 return CommandOutcome<WordsStoredAnalyses>.Refused(new Refusal(RefusalCodes.WordsBaselineUnavailable, FailureReason.StoreInconsistent,
                     "The exact Baseline file is unavailable. Capture a new Baseline to read its analyses."));
+            var liveSave = File.Exists(located.FullFwDataPath)
+                ? new DateTimeOffset(File.GetLastWriteTimeUtc(located.FullFwDataPath), TimeSpan.Zero) : (DateTimeOffset?)null;
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             var decomposed = forms.ToDictionary(form => form, form => form.Normalize(NormalizationForm.FormD), StringComparer.Ordinal);
             var context = BaselineWordContext.Read(reader.Cache, SavedProjectNavigation.Read(located.FullFwDataPath, baseline.Token.ProjectIdentity),
                 [.. decomposed.Values.Distinct(StringComparer.Ordinal)]);
+            var objects = reader.Cache.ServiceLocator.ObjectRepository;
             var byForm = new Dictionary<string, JsonArray>(StringComparer.Ordinal);
+            var standing = new Dictionary<string, WordsStanding>(StringComparer.Ordinal);
+            var positions = new Dictionary<string, JsonArray>(StringComparer.Ordinal);
             foreach (var (form, key) in decomposed)
-                if (context.Analyses.TryGetValue(key, out var readings) && readings.Count > 0) byForm[form] = Compact(readings);
-            return CommandOutcome<WordsStoredAnalyses>.Success(new(byForm, null));
+            {
+                standing[form] = new(context.PresentWords.Contains(key), context.WordLinks.GetValueOrDefault(key), context.ScriptSpellings.GetValueOrDefault(key));
+                if (!context.Analyses.TryGetValue(key, out var readings) || readings.Count == 0) continue;
+                var spots = readings.Select(reading => Positions(objects, reading)).ToList();
+                byForm[form] = Compact(readings, spots.Select(list => list.Count).ToList());
+                if (ask.Positions)
+                    positions[form] = new([.. readings.Select((reading, index) => (JsonNode)new JsonObject
+                    {
+                        ["id"] = reading.StoredAnalysisId,
+                        ["positions"] = new JsonArray([.. spots[index].Take(ask.PositionCap).Select(item => (JsonNode)item)]),
+                    }).Where(item => item["positions"]!.AsArray().Count > 0)]);
+            }
+            return CommandOutcome<WordsStoredAnalyses>.Success(new(byForm, null)
+            {
+                Standing = standing, Positions = positions,
+                Source = ProjectionJson.ToNode(new BaselineReadSource(baseline.Token, baseline.SourceLastWriteUtc, baseline.PublishedUtc)),
+                IsStale = liveSave > baseline.SourceLastWriteUtc,
+            });
         });
 
-    /// <summary>The compact form of stored readings: the opinion, the analysis id and each morph's form, gloss and category.</summary>
-    internal static JsonArray Compact(IReadOnlyList<ParserReading> readings) => new([.. readings.Select(reading => (JsonNode)new JsonObject
-    {
-        ["opinion"] = reading.StoredAnalysisOpinion,
-        ["id"] = reading.StoredAnalysisId,
-        ["morphs"] = new JsonArray([.. reading.Morphs.Select(morph => (JsonNode)new JsonObject
+    // Where Texts use the stored analysis, as <segment guid>:<index>, in order.
+    private static List<string> Positions(SIL.LCModel.ICmObjectRepository objects, ParserReading reading) =>
+        SIL.Motif.Contract.Ids.CanonicalId.TryParse(reading.StoredAnalysisId, out var id) && objects.TryGetObject(id.ToGuid(), out var found) && found is SIL.LCModel.IWfiAnalysis analysis
+            ? [.. analysis.OccurrencesInTexts
+                .SelectMany(segment => segment.GetOccurrencesOfAnalysis(analysis, int.MaxValue, includeChildren: true))
+                .Select(occurrence => $"{occurrence.Segment.Guid:D}:{occurrence.Index.ToString(System.Globalization.CultureInfo.InvariantCulture)}")
+                .Order(StringComparer.Ordinal)]
+            : [];
+
+    /// <summary>The compact form of stored readings: the opinion, the analysis id, how many positions in Texts use it and each morph's form, gloss, category and link.</summary>
+    internal static JsonArray Compact(IReadOnlyList<ParserReading> readings, IReadOnlyList<int>? occurrences = null) =>
+        new([.. readings.Select((reading, index) => (JsonNode)new JsonObject
         {
-            ["form"] = morph.Form, ["gloss"] = morph.Gloss, ["category"] = morph.Category,
-        })]),
-    })]);
+            ["opinion"] = reading.StoredAnalysisOpinion,
+            ["id"] = reading.StoredAnalysisId,
+            ["occurrences"] = occurrences?[index] ?? 0,
+            ["morphs"] = new JsonArray([.. reading.Morphs.Select(morph => (JsonNode)new JsonObject
+            {
+                ["form"] = morph.Form, ["gloss"] = morph.Gloss, ["category"] = morph.Category, ["link"] = morph.FieldWorksLink,
+            })]),
+        })]);
 }
 
 /// <summary>The <c>words</c> subject: one row per word type of a corpus, a word list or the project's Texts, read by the corpus forms engine.</summary>
@@ -97,17 +154,20 @@ internal static class WordsSubject
                 : $"{group.First(column => !CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column)))} is not a column words can group by.", "group",
                 [.. subject.Columns.Where(column => CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column.Name)) || column.Name is "initial:n" or "final:n").Select(column => column.Name)],
                 next + " --group parse.state");
-        var presets = SplitPresets(request.Select, out var plainSelect, out var badPreset);
+        var chosenPresets = SplitPresets(request.Select, out var plainSelect, out var badPreset);
+        var presets = chosenPresets.Count > 0;
         if (badPreset is not null)
-            return Refuse($"{badPreset} is not a preset of words; the preset is +{WordsAnswer.AnalysesPreset}.", "select", ["+" + WordsAnswer.AnalysesPreset], next + " --select form,tokens,+" + WordsAnswer.AnalysesPreset);
+            return Refuse($"{badPreset} is not a preset of words; the presets are +{WordsAnswer.AnalysesPreset} and +{WordsAnswer.PositionsPreset}.", "select",
+                ["+" + WordsAnswer.AnalysesPreset, "+" + WordsAnswer.PositionsPreset], next + " --select form,tokens,+" + WordsAnswer.AnalysesPreset);
         if (presets)
         {
+            var named = string.Join(",", chosenPresets.Select(name => "+" + name));
             if (string.IsNullOrWhiteSpace(request.ProjectPath))
-                return Refuse("+analyses reads the project's stored analyses: give --project <fwdata>.", "project", [], next + " --project <fwdata> --select +analyses");
+                return Refuse($"{named} reads the project's stored analyses: give --project <fwdata>.", "project", [], next + $" --project <fwdata> --select {named}");
             if (group.Count > 0)
-                return Refuse("+analyses is a column of rows; drop --group, or read the groups without it.", "select", [], next + " --select form,tokens,+analyses");
+                return Refuse($"{named} is a column of rows; drop --group, or read the groups without it.", "select", [], next + $" --select form,tokens,{named}");
             if (SubjectEngine.SplitList(plainSelect) is { Count: > 0 } chosen && !chosen.Contains("form"))
-                return Refuse("+analyses joins each row to its stored analyses by form: add form to --select.", "select", [], next + " --select form,tokens,+analyses");
+                return Refuse($"{named} joins each row to its stored analyses by form: add form to --select.", "select", [], next + $" --select form,tokens,{named}");
         }
         var wantsDisposition = new[] { request.Where, request.Select, request.Group, request.Sort, request.Having }.Any(text => WordsAnswer.Names(text, "disposition"));
         if (wantsDisposition && string.IsNullOrWhiteSpace(request.ProjectPath))
@@ -169,7 +229,7 @@ internal static class WordsSubject
             var answer = arranged.Value!;
             if (presets)
             {
-                var joined = JoinAnalyses(answer, request.ProjectPath!, store, output is null ? offset : 0, output is null ? request.Limit : int.MaxValue);
+                var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, output is null ? offset : 0, output is null ? request.Limit : int.MaxValue, output is null);
                 if (!joined.Succeeded) return joined;
             }
             return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, request.Limit)) : WriteOut(answer, request, output);
@@ -180,27 +240,47 @@ internal static class WordsSubject
         }
     }
 
-    // True when --select names +analyses; plain is the rest of --select; bad is a + token that is no preset.
-    private static bool SplitPresets(string? select, out string? plain, out string? bad)
+    // The presets --select names, in order; plain is the rest of --select; bad is a + token that is no preset.
+    private static List<string> SplitPresets(string? select, out string? plain, out string? bad)
     {
-        bad = null;
         var tokens = SubjectEngine.SplitList(select);
         var presets = tokens.Where(token => token.StartsWith('+')).ToList();
-        bad = presets.FirstOrDefault(token => token != "+" + WordsAnswer.AnalysesPreset);
+        bad = presets.FirstOrDefault(token => token[1..] is not (WordsAnswer.AnalysesPreset or WordsAnswer.PositionsPreset));
         plain = tokens.Count == 0 ? null : string.Join(',', tokens.Where(token => !token.StartsWith('+')));
-        return presets.Count > 0;
+        return [.. presets.Select(token => token[1..]).Distinct(StringComparer.Ordinal)];
     }
 
-    // Adds stored analyses to the rows of the page only.
-    private static CommandOutcome<JsonObject> JoinAnalyses(JsonObject answer, string project, WordsStore store, int offset, int count)
+    // A page lists this many positions per analysis, so one frequent word cannot fill 8 KB; --out lists all.
+    private const int PagePositionCap = 12;
+
+    // Adds stored analyses, and with +positions where Texts use them, to the rows of the page only.
+    private static CommandOutcome<JsonObject> JoinAnalyses(JsonObject answer, string project, WordsStore store, IReadOnlyList<string> wanted, int offset, int count, bool paged)
     {
         var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(count).Select(row => row!.AsObject()).ToList();
         var forms = rows.Select(row => row["form"]!.GetValue<string>()).Distinct(StringComparer.Ordinal).ToList();
-        var read = forms.Count == 0 ? CommandOutcome<WordsStoredAnalyses>.Success(new(new Dictionary<string, JsonArray>(), null)) : store.Analyses(project, forms);
+        var asksPositions = wanted.Contains(WordsAnswer.PositionsPreset);
+        var read = forms.Count == 0 ? CommandOutcome<WordsStoredAnalyses>.Success(new(new Dictionary<string, JsonArray>(), null))
+            : store.Analyses(project, forms, new WordsAnalysesAsk(asksPositions, paged ? PagePositionCap : int.MaxValue));
         if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
+        var value = read.Value!;
         foreach (var row in rows)
-            row[WordsAnswer.AnalysesPreset] = read.Value!.ByForm.TryGetValue(row["form"]!.GetValue<string>(), out var found) ? found.DeepClone() : read.Value.Note is null ? new JsonArray() : null;
-        if (read.Value!.Note is { } note) answer["analysesNote"] = note;
+        {
+            var form = row["form"]!.GetValue<string>();
+            if (wanted.Contains(WordsAnswer.AnalysesPreset))
+            {
+                row[WordsAnswer.AnalysesPreset] = value.ByForm.TryGetValue(form, out var found) ? found.DeepClone() : value.Note is null ? new JsonArray() : null;
+                if (value.Standing.TryGetValue(form, out var standing))
+                {
+                    row["inFieldWorks"] = standing.InFieldWorks;
+                    row["wordLink"] = standing.WordLink;
+                    row["scriptSpelling"] = standing.ScriptSpelling;
+                }
+            }
+            if (asksPositions) row[WordsAnswer.PositionsPreset] = value.Positions.TryGetValue(form, out var spots) ? spots.DeepClone() : value.Note is null ? new JsonArray() : null;
+        }
+        if (value.Note is { } note) answer["analysesNote"] = note;
+        if (value.Source is { } source) answer["baseline"] = source.DeepClone();
+        if (value.IsStale is { } stale) answer["isStale"] = stale;
         return CommandOutcome<JsonObject>.Success(answer);
     }
 
