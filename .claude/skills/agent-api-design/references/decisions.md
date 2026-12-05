@@ -6,6 +6,7 @@
 |---|---|
 | One CommandCatalog renders the CLI, the window and MCP | [ADR 0018](../../../../docs/adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md); [ADR 0009](../../../../docs/adr/0009-assistants-reach-motif-through-one-agent-api.md) D1 |
 | The default profile has seven always-loaded tools; the rest are found by goal or in the full profile | ADR 0009 D2 and D7; epic #572 items #565 and #570 |
+| The five Grammar Guide tools (`motif_guide_show`, `_edit`, `_add`, `_check`, `_decide`) are in the default profile although it is small | Owner decision 2026-12-04: the shipped grammar skills call them and Claude Desktop launches the default profile. Named caller: the grammar, grammar-discovery-loop and rule-hypothesis-test skills. Revisit with the call log. |
 | Responses use consistent names, page when large, and refuse with an actionable next step | ADR 0009 D9 |
 | Command material in skills is generated; playbooks are authored once | ADR 0009 D10 |
 | Surface changes carry no aliases or deprecated arguments, and use is measured locally | ADR 0009 D11 |
