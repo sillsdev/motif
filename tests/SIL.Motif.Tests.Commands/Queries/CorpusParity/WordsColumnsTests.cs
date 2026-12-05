@@ -55,7 +55,7 @@ public sealed class WordsColumnsTests
         Assert.Contains("disposition", columns);
         Assert.Contains("final:n", columns);
         Assert.DoesNotContain("screen", columns);
-        Assert.Equal(["+analyses", "+positions"], schema["presets"]!.AsArray().Select(preset => (string)preset!["name"]!));
+        Assert.Equal(["+analyses", "+positions", "+parses"], schema["presets"]!.AsArray().Select(preset => (string)preset!["name"]!));
     }
 
     [Fact]
@@ -201,6 +201,90 @@ public sealed class WordsColumnsTests
 
         Assert.Contains("form", noForm.Message);
         Assert.Contains("--project", noProject.Message);
+    }
+
+    // #949: one call lists each accepting reading with the entry, analysis and allomorph id of every morph.
+    [Fact]
+    public void PlusParsesListsEachAcceptingReadingWithEntryMsaAndFormIds()
+    {
+        using var f = new CorpusParityFixture();
+
+        var answer = Ok(Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: "form is tofauti", select: "form,+parses")));
+
+        var row = Assert.Single(answer["rows"]!.AsArray())!.AsObject();
+        Assert.Equal(["form", "parses"], row.Select(pair => pair.Key));
+        var readings = row["parses"]!.AsArray();
+        Assert.Equal(2, readings.Count);
+        var fused = readings.Single(reading => reading!.AsArray().Count == 1)!.AsArray().Single()!.AsObject();
+        Assert.Equal(("tofauti", CorpusParityFixture.Fused), ((string)fused["text"]!, (string)fused["msa"]!));
+        Assert.Equal(CorpusParityFixture.Fused.Replace("a", "c"), (string)fused["form"]!);
+        Assert.NotNull((string?)fused["entry"]);
+        var split = readings.Single(reading => reading!.AsArray().Count == 2)!.AsArray();
+        Assert.Equal(["tofaut", "i"], split.Select(morph => (string)morph!["text"]!));
+        Assert.Equal([CorpusParityFixture.Root, CorpusParityFixture.Deriv], split.Select(morph => (string)morph!["msa"]!));
+        Assert.All(split, morph => Assert.False(string.IsNullOrEmpty((string?)morph!["entry"])));
+    }
+
+    [Fact]
+    public void PlusParsesGivesAWordWithNoReadingAnEmptyListAndNeedsFormProjectAndAt()
+    {
+        using var f = new CorpusParityFixture();
+        var now = "file:" + f.Grammar("now");
+
+        var none = Ok(Run(f, Request(f, "p.fwdata", now, where: "form is nothing", select: "form,+parses")));
+        Assert.Empty(Assert.Single(none["rows"]!.AsArray())!["parses"]!.AsArray());
+
+        Assert.Contains("--project", Run(f, Request(f, null, now, select: "form,+parses")).Refusal!.Message);
+        Assert.Contains("--at", Run(f, Request(f, "p.fwdata", select: "form,+parses")).Refusal!.Message);
+        Assert.Contains("form", Run(f, Request(f, "p.fwdata", now, select: "tokens,+parses")).Refusal!.Message);
+    }
+
+    private static string WriteParses(CorpusParityFixture f, string format, string where)
+    {
+        var path = Path.Combine(f.Folder, "parses." + format);
+        var request = Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: where, select: "form,+parses");
+        var outcome = WordsSubject.Run(request, new SubjectOut(path, format, true), default, forms => f.Forms(forms with
+        {
+            At = null, Vs = null, GrammarPath = QueryState.FilePathOf(forms.At), BaselineGrammarPath = QueryState.FilePathOf(forms.Vs),
+        }));
+        Ok(outcome);
+        return File.ReadAllText(path);
+    }
+
+    [Fact]
+    public void PlusParsesInTsvKeepsTheBoundariesBetweenReadingsAsJson()
+    {
+        using var f = new CorpusParityFixture();
+
+        var lines = WriteParses(f, "tsv", "form is tofauti").TrimEnd('\n').Split('\n');
+
+        Assert.Equal(["form\tparses", "tofauti"], [lines[0], lines[1].Split('\t')[0]]);
+        var readings = JsonNode.Parse(lines[1].Split('\t')[1])!.AsArray();
+        Assert.Equal([1, 2], readings.Select(reading => reading!.AsArray().Count).Order());
+    }
+
+    [Fact]
+    public void PlusParsesInJsonlKeepsReadingsAndWritesNullForAWordNotInTheParseIndex()
+    {
+        using var f = new CorpusParityFixture();
+
+        var lines = WriteParses(f, "jsonl", "form is missing or form is tofauti").TrimEnd('\n').Split('\n').Select(line => JsonNode.Parse(line)!.AsObject()).ToList();
+
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, line => Assert.True(line.ContainsKey("parses")));
+        Assert.Equal(2, lines.Single(line => (string?)line["form"] == "tofauti")["parses"]!.AsArray().Count);
+        Assert.Empty(lines.Single(line => (string?)line["form"] == "missing")["parses"]?.AsArray() ?? []);
+    }
+
+    [Fact]
+    public void PlusParsesNamesNullForAWordNotInTheParseIndexInTheAnswer()
+    {
+        using var f = new CorpusParityFixture();
+
+        var answer = Ok(Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: "form is missing", select: "form,+parses")));
+
+        var row = Assert.Single(answer["rows"]!.AsArray())!.AsObject();
+        Assert.True(row.ContainsKey("parses"));
     }
 
     [Fact]

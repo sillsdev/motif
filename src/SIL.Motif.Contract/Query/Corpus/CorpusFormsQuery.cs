@@ -64,6 +64,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool ReadParse { get; init; }
 
+    /// <summary>Whether each row also lists the readings of its parse at <see cref="At"/> with the ids of each morph; only the words subject sets it, for <c>+parses</c>.</summary>
+    [JsonIgnore]
+    public bool WithParses { get; init; }
+
     /// <summary>
     /// The category of every standing word type disposition, keyed by <c>WordTypeKey.Of</c> of the form, for a caller that has read the store; it makes
     /// <c>disposition</c> a column, a <c>where</c> field and a group key. Only the words subject sets it, and it is not in a request's JSON.
@@ -84,6 +88,7 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="Vs">The word's parse under <c>--vs</c> (parseState, readings, signature) and the change from it to the <c>--at</c> parse; null when not asked.</param>
 /// <param name="AtForm">With the sides paired by wordform, the word's spelling on the <c>--at</c> side (<c>vs.form</c> is its spelling on the <c>--vs</c> side); null otherwise.</param>
 /// <param name="Disposition">The category of the word type's standing disposition; null when it has none or the read did not join the store's.</param>
+/// <param name="Parses">With <c>+parses</c>, each accepting reading of the word at <c>--at</c> as its morphs; null otherwise. Never in the corpus-forms JSON: the words subject reads it from the row.</param>
 public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState = null, IReadOnlyList<QueryMatch>? Matches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesHit>? Realizes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Readings = null,
@@ -91,7 +96,15 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Signature = null,
     [property: JsonPropertyName("vs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaselineCell? Vs = null,
     [property: JsonPropertyName("atForm"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AtForm = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Disposition = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Disposition = null,
+    [property: JsonIgnore] IReadOnlyList<IReadOnlyList<ParseMorph>>? Parses = null);
+
+/// <summary>One morph of an accepting reading as <c>+parses</c> lists it: the surface text and the ids of its entry, analysis and allomorph.</summary>
+/// <param name="Text">The surface text the morph occupies; empty when the parser placed no span.</param>
+/// <param name="Entry">The lexical entry id; null when neither the project nor the parser names it.</param>
+/// <param name="Msa">The morphosyntactic analysis id.</param>
+/// <param name="Form">The allomorph (form) id.</param>
+public sealed record ParseMorph(string Text, string? Entry, string Msa, string Form);
 
 /// <summary>What the corpus parse behind a readings query covers, and whether its counts can be trusted.</summary>
 /// <param name="Complete">False when a word's parse was capped, timed out or got no answer, or a morph is unknown to the project, so its readings may be fewer than the grammar's.</param>
@@ -386,7 +399,7 @@ public static class CorpusFormsQuery
 
     /// <summary>Runs the expression; the matches and the undecided words come back from <paramref name="phon"/>.</summary>
     /// <returns>Every matching word, by token count then form.</returns>
-    public static IReadOnlyList<CorpusFormRow> Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null)
+    public static IReadOnlyList<CorpusFormRow> Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParses = false)
     {
         ArgumentNullException.ThrowIfNull(corpus);
         var record = new QueryRecord(QuerySources.Forms, [], [], Examples: 0, Filter: where);
@@ -396,8 +409,13 @@ public static class CorpusFormsQuery
             .OrderByDescending(word => word.Tokens).ThenBy(word => word.Form, StringComparer.Ordinal)
             .Select(word => new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : readings.Get(word.Form)?.State ?? "absent",
                 phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form),
-                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition))];
+                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition,
+                Parses: withParses && readings?.Get(word.Form) is { } parsed ? ParsesOf(parsed) : null))];
     }
+
+    // Each reading of the word as its morphs in surface order, with the ids a person checks a mechanism against.
+    private static IReadOnlyList<IReadOnlyList<ParseMorph>> ParsesOf(WordReadings word) =>
+        [.. word.Readings.Select(reading => (IReadOnlyList<ParseMorph>)[.. reading.Morphs.Select(morph => new ParseMorph(morph.Text, morph.Entry, morph.Msa, morph.Form))])];
 
     private sealed class CorpusView(CorpusRow row, IReadingSource? readings, ReadingTests? tests, TwinSet? twins, BaselineCells? baseline) : IQueryRowView
     {
