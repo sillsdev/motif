@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "wordform expect list",
+  "slug": "wordform-expect-list",
+  "title": "List expected evidence",
+  "description": "Lists the words the current Baseline\u0027s Grammar Guide says legitimately have more than one Reading, each with the sections that say so, who staged it and when. It reads FieldWorks\u0027 Guide, so a row staged in a Draft shows only after it is applied and the Baseline is captured again.",
+  "usage": [
+    "Usage: motif wordform expect list --project \u003Cfwdata\u003E [--guide \u003CGDR-n\u003E] [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/wordform-expect-list/"
+}
