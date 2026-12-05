@@ -331,6 +331,18 @@ public sealed class AnswerRouteTests : IDisposable
     }
 
     [Fact]
+    public void AnAssistantsMisspelledIsACorrectionWhenAPersonsUnappliedAnswerInTheSameDraftApprovesTheWord()
+    {
+        var (_, draft) = Setup();
+        Assert.True(Route("compose", draft, Intent("approve"), autonomous: false).Succeeded);
+
+        var bare = Route("compose", draft, Intent("misspelled"), autonomous: true);
+
+        Assert.Equal(RefusalCodes.AnalysisDecisionRationaleRequired, bare.Refusal?.Code);
+        Assert.True(Route("compose", draft, Intent("misspelled", "it is a typo"), autonomous: true).Succeeded);
+    }
+
+    [Fact]
     public void APersonsMisspelledAnswerKeepsTheIntendedFormOfAStandingMisspelling()
     {
         var (proposal, draft) = Setup();

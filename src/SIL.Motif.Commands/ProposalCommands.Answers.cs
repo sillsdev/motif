@@ -165,12 +165,22 @@ public static partial class ProposalCommands
         // The word's standing disposition in the Motif store.
         private WordTypeDisposition? StandingDisposition(TrialChange change) => new WordTypeDispositionRepository(database).Get(change.Word);
 
-        // Whether a person's standing decision approves any Reading of the change's word in the Motif store.
+        // Whether a person approves any Reading of the word: in the Motif store or an unapplied Answer of this Draft.
         private bool PersonApprovesAny(TrialChange change)
         {
             var key = SIL.Motif.Contract.Dispositions.WordTypeKey.Of(change.Word);
             return _corpus.Standing([key]).GetValueOrDefault(key)?
-                .Any(row => row.Agent == CorpusWordOpinionAgents.Person && row.Decision == AnswerDecisions.Approve) == true;
+                .Any(row => row.Agent == CorpusWordOpinionAgents.Person && row.Decision == AnswerDecisions.Approve) == true ||
+                DraftAnswers().Any(item => item.By == AnswerAuthors.Person && item.Decision == AnswerDecisions.Approve &&
+                    string.Equals(item.Word, change.Word.Normalize(System.Text.NormalizationForm.FormC), StringComparison.Ordinal));
+        }
+
+        // The Answers the Draft holds now.
+        private IEnumerable<AnswerRecord> DraftAnswers()
+        {
+            var record = new ProposalRepository(database).GetDraft(draftName);
+            if (record.ProposalJson is not { } json) return [];
+            return AnswerOperations.Records(ProposalJsonParser.Parse(BuildProposalJson(DeserializeDraft(json))));
         }
 
         // The assistant's pending Correction of a change in the Draft as it stands, which a person's Answer settles.
