@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
@@ -717,6 +718,46 @@ public static class PendingChanges
             return CommandOutcome<PendingChangesSnapshot>.Success(
                 Snapshot(database, project, repository, proposalId: request.ProposalId));
         });
+
+    /// <summary>The pending-changes Draft as it stood at one moment: its stored JSON, or null when there was none.</summary>
+    internal sealed record PendingStagingMark(string? Json);
+
+    /// <summary>Reads the pending Draft's stored form; null when the store cannot be read.</summary>
+    internal static PendingStagingMark? MarkPending(string projectPath)
+    {
+        var read = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, _) =>
+            CommandOutcome<PendingStagingMark>.Success(
+                new PendingStagingMark(new ProposalRepository(database).FindPendingChangesDraft()?.ProposalJson)));
+        return read.Succeeded ? read.Value : null;
+    }
+
+    /// <summary>
+    /// Puts the pending Draft back to <paramref name="before"/> when it still holds exactly <paramref name="after"/>, so
+    /// one command's refused stage-and-apply leaves nothing behind and never touches what anyone staged around it.
+    /// Returns whether the Draft is back to how it was. <paramref name="clearFolderOf"/> names a Source whose local
+    /// folder the staged add recorded.
+    /// </summary>
+    internal static bool UndoStaging(string projectPath, PendingStagingMark before, PendingStagingMark after,
+        string? clearFolderOf = null)
+    {
+        var undone = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
+        {
+            var repository = new ProposalRepository(database);
+            var current = repository.FindPendingChangesDraft();
+            if (current is null || after.Json is null || current.ProposalJson != after.Json)
+                return CommandOutcome<string>.Success("left");
+            using var lease = ProjectApplyLease.TryAcquire(database.Project.FullFwDataPath);
+            if (lease is null) return CommandOutcome<string>.Success("left");
+            var restored = before.Json is null
+                ? repository.DiscardDraft(current.DraftName!, after.Json)
+                : repository.TrySaveDraft(current.DraftName!, after.Json, before.Json);
+            if (restored && clearFolderOf is not null)
+                SIL.Motif.Scripture.ScriptureLocalStore.ForInstallation()
+                    .ClearSourcePath(ProjectWorkspaceKey.Compute(project), clearFolderOf);
+            return CommandOutcome<string>.Success(restored ? "undone" : "left");
+        });
+        return undone.Succeeded && undone.Value == "undone";
+    }
 
     public static CommandOutcome<PendingChangesSnapshot> Recheck(RecheckPendingChangesRequest request) =>
         RunCheckedDraft(request.FwDataPath, request.ProductVersion, request.ExpectedRevision, null, request.ProposalId,

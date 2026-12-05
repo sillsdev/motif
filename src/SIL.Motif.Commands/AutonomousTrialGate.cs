@@ -26,12 +26,23 @@ namespace SIL.Motif.Commands;
 /// <summary>Requires the newest Trial's current green gate for Autonomous Apply (ADR 0017 and ADR 0021).</summary>
 internal static class AutonomousTrialGate
 {
-    // A Guide-only, Notes-only or writing-system-add-only Proposal loses no word, so its Trial gates nothing.
+    // Guide-, Notes-, writing-system-add- or Source-registration-only Proposals lose no word: no Trial gates them.
     internal static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal) =>
         proposal.ProposalJson is { } json && ExemptOperations(project, ProposalJsonParser.Parse(json).Operations);
 
+    /// <summary>
+    /// The operations that only register or edit a Source (Motif's own "Motif Sources" list): they reach neither the grammar,
+    /// the lexicon nor a parse. A Source's Occurrence approvals are analysis changes, not these, so they stay gated.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> ParseNeutralSourceKinds = new HashSet<string>(StringComparer.Ordinal)
+    {
+        ScriptureSourceOperationKinds.Create, ScriptureSourceOperationKinds.SetName, ScriptureSourceOperationKinds.SetContext,
+        ScriptureSourceOperationKinds.SetVersification, ScriptureSourceOperationKinds.SetStatus,
+    };
+
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations)
     {
+        if (operations.Count > 0 && operations.All(operation => ParseNeutralSourceKinds.Contains(operation.Kind))) return true;
         if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations))
             return WritingSystemAddOnlyReadiness.LandsAfterAnExistingVernacular(project);
         if (operations.All(operation => operation.Kind != EditTextNotesOperationKinds.Set) &&
