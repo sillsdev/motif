@@ -52,7 +52,7 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
             Assert.True(created.ExitCode == 0, created.Error);
             var projectPath = JsonDocument.Parse(created.Output).RootElement.GetProperty("fwDataPath").GetString()!;
 
-            // A Trial measures the Affected Set of the project's own words, so the four words are a registered word-list Source.
+            // A Trial measures the project's own words' Affected Set, so the four words are a word-list Source.
             var corpora = Path.Combine(Path.GetDirectoryName(projectPath)!, "corpora");
             Directory.CreateDirectory(corpora);
             File.Copy(wordsPath, Path.Combine(corpora, "trial-words.txt"), overwrite: true);
