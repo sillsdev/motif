@@ -79,11 +79,11 @@ public static class ReadSubjects
     public static readonly IReadOnlyList<string> ObjectClasses =
     [
         "phoneme", "natural_class", "environment", "part_of_speech", "inflection_feature", "phonological_rule", "affix_template",
-        "affix_slot", "inflection_class", "phonological_feature", "stratum", "morph_type", "exception_feature", "stem_name",
+        "affix_slot", "inflection_class", "phonological_feature", "stratum", "morph_type", "exception_feature", "stem_name", "compound_rule",
     ];
 
     /// <summary>Grammar objects: one row per phoneme, class, environment, category, feature, rule, template, slot, stratum, morph type or stem name.</summary>
-    public static readonly SubjectDescriptor Objects = new("objects", "ICmObject", "One row per grammar object of the project: phonology, categories, features, templates, slots and rules.",
+    public static readonly SubjectDescriptor Objects = new("objects", "ICmObject", "One row per grammar object of the project: phonology, categories, features, templates, slots, rules and compound rules.",
     [
         Text("id", "The object's canonical id."),
         Text("class", "The kind of grammar object: " + string.Join(", ", ObjectClasses) + "."),
@@ -96,6 +96,17 @@ public static class ReadSubjects
         Text("whole-word", "true for an environment that anchors a word boundary on both sides of the target."),
         Count("members", "How many members a natural class lists."),
         Count("uses", "How many objects refer to it."),
+        Text("kind", "A compound rule's kind: endo (endocentric, MoEndoCompound) or exo (exocentric, MoExoCompound); null for any other object."),
+        Text("left-category", "A compound rule's left member: the category it requires."),
+        Text("left-class", "A compound rule's left member: the inflection class it requires."),
+        Text("right-category", "A compound rule's right member: the category it requires."),
+        Text("right-class", "A compound rule's right member: the inflection class it requires."),
+        Text("result-category", "A compound rule's result: an exocentric rule's own category, or an endocentric rule's overriding category; null when an endocentric rule has none and the head's category stands."),
+        Text("result-class", "A compound rule's result inflection class, with the same nulls as result-category."),
+        Text("headedness", "An endocentric compound rule's head member, left or right; null for an exocentric rule, which has none."),
+        Text("disabled", "true when the compound rule is switched off, false when it is on; null for any other object."),
+        Text("stratum", "A compound rule's stratum, when it names one."),
+        Preset("link", "The silfw: link that opens the object in FieldWorks, at its nearest owner a tool lists; null when no tool lists it, or when the read has no project name.", SubjectColumnKind.Text),
         Preset("detail", "The full grammar item of the object, with its kind-specific fields.", SubjectColumnKind.Text),
         Preset("guid", "The object's guid.", SubjectColumnKind.Text),
     ], ["id", "class", "label", "graphemes", "abbreviation", "uses"], "label", "motif query objects --project <fwdata>");
