@@ -31,16 +31,17 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
             (3, Readings()),
         ]);
 
-        Assert.Equal(new AllomorphCount(2, 15, 1, 10), counts["a"]);
-        Assert.Equal(new AllomorphCount(1, 10, 1, 10), counts["b"]);
-        Assert.Equal(new AllomorphCount(1, 5, 0, 0), counts["c"]);
-        Assert.False(counts.ContainsKey("d"));
+        var all = new AllomorphAttestation(counts, new JsonObject());
+        Assert.Equal(new AllomorphCount(2, 15, 1, 10), all.Of("a"));
+        Assert.Equal(new AllomorphCount(1, 10, 1, 10), all.Of("b"));
+        Assert.Equal(new AllomorphCount(1, 5, 0, 0), all.Of("c"));
+        Assert.Equal(AllomorphCount.None, all.Of("d"));
     }
 
     [Fact]
     public void EachAllomorphCarriesItsCountBesideItsClassesAndAnUnusedOneShowsZeros()
     {
-        var counts = new Dictionary<string, AllomorphCount> { [FirstFormId] = new(4, 40, 3, 30) };
+        var counts = new Dictionary<string, AllomorphCount> { [AllomorphAttestation.Key(FirstFormId)] = new(4, 40, 3, 30) };
         var attested = new AllomorphAttestation(counts, new JsonObject { ["in"] = "corpus:x" });
         var query = new SubjectQuery("entries", "headword is " + SeededProject.FirstForm + " or headword is " + SeededProject.SecondForm, "id,headword,+forms", [], null, 0, "headword", 25, null);
 
@@ -55,6 +56,46 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
         var second = rows.Single(row => row["headword"]!.GetValue<string>() == SeededProject.SecondForm)["forms"]![0]!;
         Assert.Equal(0L, second["attested"]!["types"]!.GetValue<long>());
         Assert.Equal("corpus:x", outcome.Value["attested"]!["in"]!.GetValue<string>());
+    }
+
+    // PanGloss names a form by D-form guid; the rows name it by canonical id.
+    [Fact]
+    public void ParseIdsInDFormMeetTheCanonicalIdsOfTheLexemeAndTheAlternateForms()
+    {
+        var lexeme = pristine.Seed.FirstLexemeFormId;
+        var other = pristine.Seed.SecondLexemeFormId;
+        var counts = AllomorphAttestation.Count([(7, Readings([lexeme.ToString("D"), other.ToString("D").ToUpperInvariant()]))]);
+        var attested = new AllomorphAttestation(counts, new JsonObject());
+
+        Assert.Equal(7, attested.Of(CanonicalId.FromGuid(lexeme).Value).Tokens);
+        Assert.Equal(7, attested.Of(CanonicalId.FromGuid(other).Value).Tokens);
+        var query = new SubjectQuery("entries", null, "id,headword,+forms", [], null, 0, null, 25, null);
+        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, default, attested);
+        var forms = outcome.Value!["rows"]!.AsArray().SelectMany(row => row!["forms"]!.AsArray()).ToList();
+        Assert.Contains(forms, form => form!["attested"]!["tokens"]!.GetValue<long>() == 7);
+        Assert.All(forms, form => Assert.Equal(attested.Of(form!["id"]!.GetValue<string>()).Tokens, form["attested"]!["tokens"]!.GetValue<long>()));
+    }
+
+    [Fact]
+    public void ARowPageWithAttestedStaysWithinTheReadBudgetAndGivesACursor()
+    {
+        var counts = new Dictionary<string, AllomorphCount>();
+        var attested = new AllomorphAttestation(counts, new JsonObject { ["in"] = new string('x', 200) });
+        var query = new SubjectQuery("entries", null, "id,headword,+forms,+senses,+msas", [], null, 0, null, 200, null);
+
+        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, default, attested);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(outcome.Value!.ToJsonString()) <= 8 * 1024 + 512);
+        Assert.Contains("attested", outcome.Value.ToJsonString());
+    }
+
+    [Fact]
+    public void ASourceWithoutFormsIsRefusedBeforeAnyParse()
+    {
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Select: "id", In: "corpus:/nonexistent/words.txt"));
+
+        Assert.Contains("+forms", outcome.Refusal!.Message);
     }
 
     [Fact]

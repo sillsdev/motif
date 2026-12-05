@@ -343,15 +343,16 @@ internal static class WordsSubject
 
     internal sealed record WordSource(string? CorpusPath, string Label, bool Texts);
 
-    internal static CommandOutcome<WordSource> Source(SubjectQueryRequest request)
+    internal static CommandOutcome<WordSource> Source(SubjectQueryRequest request, SubjectDescriptor? reader = null)
     {
-        var next = ReadSubjects.Words.Example;
+        reader ??= ReadSubjects.Words;
+        var next = reader.Example;
         var given = request.In?.Trim();
         var project = request.ProjectPath;
         if (string.IsNullOrEmpty(given))
         {
             if (string.IsNullOrWhiteSpace(project))
-                return Fail("words reads a source: give --in corpus:<paths>, file:<words> or texts.", "in", next);
+                return Fail($"{reader.Name} reads a source: give --in corpus:<paths>, file:<words> or texts.", "in", next);
             given = ProjectSources.Declares(project) ? "corpus" : "texts";
         }
         if (given == "texts")
@@ -363,8 +364,8 @@ internal static class WordsSubject
         if (given.StartsWith("file:", StringComparison.Ordinal) && given.Length > 5) return CommandOutcome<WordSource>.Success(new WordSource(given[5..], given, false));
         return Fail($"--in names a word source ({string.Join(", ", Sources)}); '{given}' is none of them.", "in", next);
 
-        static CommandOutcome<WordSource> Fail(string message, string argument, string next) =>
-            CommandOutcome<WordSource>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words, message, argument, Sources, next));
+        CommandOutcome<WordSource> Fail(string message, string argument, string next) =>
+            CommandOutcome<WordSource>.Refused(SubjectEngine.RefusalFor(reader, message, argument, Sources, next));
     }
 
     // The word types of the project's Texts with their token counts, as a word list the engine reads.

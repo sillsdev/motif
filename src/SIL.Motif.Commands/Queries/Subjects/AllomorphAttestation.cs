@@ -27,17 +27,22 @@ public sealed record AllomorphCount(long Types, long Tokens, long OnlyViaTypes, 
 public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphCount> ByForm, JsonObject Header)
 {
     /// <summary>The count of the allomorph <paramref name="formId"/>, zeros when no reading uses it.</summary>
-    public AllomorphCount Of(string formId) => ByForm.GetValueOrDefault(formId) ?? AllomorphCount.None;
+    public AllomorphCount Of(string formId) => ByForm.GetValueOrDefault(Key(formId)) ?? AllomorphCount.None;
+
+    /// <summary>The key of an allomorph id in either spelling: PanGloss names forms by D-form guid, Motif rows by canonical id.</summary>
+    public static string Key(string id) =>
+        Guid.TryParse(id, out var guid) ? guid.ToString("D")
+        : SIL.Motif.Contract.Ids.CanonicalId.TryParse(id, out var canonical) ? canonical.ToGuid().ToString("D") : id.ToLowerInvariant();
 
     /// <summary>Counts per allomorph id from each word's tokens and the morph lists of its readings; a word with no readings counts nowhere.</summary>
     public static Dictionary<string, AllomorphCount> Count(IEnumerable<(long Tokens, IReadOnlyList<IReadOnlyList<ParseMorph>> Readings)> words)
     {
-        var counts = new Dictionary<string, AllomorphCount>(StringComparer.OrdinalIgnoreCase);
+        var counts = new Dictionary<string, AllomorphCount>(StringComparer.Ordinal);
         foreach (var (tokens, readings) in words)
         {
             if (readings.Count == 0) continue;
-            var sets = readings.Select(reading => reading.Select(morph => morph.Form).ToHashSet(StringComparer.OrdinalIgnoreCase)).ToList();
-            foreach (var form in sets.SelectMany(set => set).Distinct(StringComparer.OrdinalIgnoreCase))
+            var sets = readings.Select(reading => reading.Select(morph => Key(morph.Form)).ToHashSet(StringComparer.Ordinal)).ToList();
+            foreach (var form in sets.SelectMany(set => set).Distinct(StringComparer.Ordinal))
             {
                 var only = sets.All(set => set.Contains(form));
                 var was = counts.GetValueOrDefault(form) ?? AllomorphCount.None;
@@ -58,7 +63,7 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
         if (string.IsNullOrWhiteSpace(projectPath) && !(at?.StartsWith("file:", StringComparison.Ordinal) ?? false))
             return SubjectEngine.Refuse<AllomorphAttestation>(subject, "--in counts the words that parse through each allomorph: give --project <fwdata>.", "project", [], next + " --project <fwdata>");
         var state = string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at;
-        var given = WordsSubject.Source(new SubjectQueryRequest(projectPath, subject.Name, At: state, In: source));
+        var given = WordsSubject.Source(new SubjectQueryRequest(projectPath, subject.Name, At: state, In: source), subject);
         if (!given.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(given.Refusal!);
         var (corpusPath, label, needsTexts) = given.Value!;
         string? textsFolder = null;

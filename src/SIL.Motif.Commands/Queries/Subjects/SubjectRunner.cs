@@ -27,6 +27,19 @@ public static class SubjectRunner
     internal static bool AtIsRead(string? at, out Refusal? refusal) =>
         QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, "motif query entries --project <fwdata> --at baseline", out _, out refusal);
 
+    /// <summary>The refusal a source gets when <paramref name="query"/> lists no allomorphs, null when it does; checked before a parse is built.</summary>
+    internal static Refusal? SourceRefusal(SubjectQuery query)
+    {
+        var subject = ReadSubjects.Find(query.Subject);
+        if (subject is null) return null;
+        var plan = SubjectEngine.Plan(subject, query);
+        if (!plan.Succeeded) return plan.Refusal;
+        return subject.Name == ReadSubjects.Entries.Name && plan.Value!.Needed.Any(column => column == "forms" || column.StartsWith("forms@", StringComparison.Ordinal))
+            ? null
+            : SubjectEngine.RefusalFor(subject, "--in counts the words that parse through each allomorph, and only entries rows with +forms list allomorphs: read entries with --select +forms.",
+                "in", [], "motif query entries --project <fwdata> --in corpus:<paths> --select id,headword,+forms");
+    }
+
     /// <summary>The names of the subjects this runner serves.</summary>
     public static IReadOnlyList<string> Names => ReadSubjects.All.Select(subject => subject.Name).ToArray();
 

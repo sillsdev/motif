@@ -42,6 +42,7 @@ public static class SubjectQueryCommand
         AllomorphAttestation? attested = null;
         if (isEntries && !string.IsNullOrWhiteSpace(request.In))
         {
+            if (SubjectRunner.SourceRefusal(ToQuery(request)) is { } noForms) return CommandOutcome<JsonObject>.Refused(noForms);
             if (!SubjectRunner.AtIsRead(request.At, out var refusal)) return CommandOutcome<JsonObject>.Refused(refusal!);
             var counted = AllomorphAttestation.Collect(request.ProjectPath, request.At, request.In!, ReadSubjects.Entries, cancellationToken);
             if (!counted.Succeeded) return CommandOutcome<JsonObject>.Refused(counted.Refusal!);
@@ -96,6 +97,8 @@ public static class SubjectQueryCommand
         AllomorphAttestation? attested = null;
         if (!string.IsNullOrWhiteSpace(source))
         {
+            if (good.Count > 0 && good.Select(SubjectRunner.SourceRefusal).All(found => found is not null))
+                return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(good.Select(SubjectRunner.SourceRefusal).First()!);
             if (!SubjectRunner.AtIsRead(at, out var refusal)) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(refusal!);
             var counted = AllomorphAttestation.Collect(projectPath, at, source, ReadSubjects.Entries, cancellationToken);
             if (!counted.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(counted.Refusal!);
