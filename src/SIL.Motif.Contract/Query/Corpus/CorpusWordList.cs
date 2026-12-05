@@ -3,8 +3,11 @@ using System.Text;
 
 namespace SIL.Motif.Contract.Query.Corpus;
 
-/// <summary>One word type of a corpus with its token count and, when the list carried one, its parse state.</summary>
-public sealed record CorpusEntry(string Form, long Tokens, string? ParseState = null);
+/// <summary>
+/// One word type of a corpus with its token count and, when the list carried one, its parse state or its lane-ledger state
+/// (<see cref="LedgerStates"/>). A ledger state is kept as read and is not a parse state.
+/// </summary>
+public sealed record CorpusEntry(string Form, long Tokens, string? ParseState = null, string? LedgerState = null);
 
 /// <summary>How a corpus is read.</summary>
 /// <param name="FoldCase">Lower-case every form (invariant culture) so spellings differing only in case are one type.</param>
@@ -70,8 +73,8 @@ public sealed class CorpusWordList
             var form = Normalize(word.Form, options.FoldCase);
             if (form.Length == 0 || word.Tokens <= 0) continue;
             merged[form] = merged.TryGetValue(form, out var existing)
-                ? existing with { Tokens = existing.Tokens + word.Tokens, ParseState = existing.ParseState ?? word.ParseState }
-                : new CorpusEntry(form, word.Tokens, word.ParseState);
+                ? existing with { Tokens = existing.Tokens + word.Tokens, ParseState = existing.ParseState ?? word.ParseState, LedgerState = existing.LedgerState ?? word.LedgerState }
+                : new CorpusEntry(form, word.Tokens, word.ParseState, word.LedgerState);
         }
         var list = merged.Values.ToList();
         list.Sort((left, right) => string.CompareOrdinal(left.Form, right.Form));
@@ -151,7 +154,7 @@ public sealed class CorpusWordList
     /// <summary>
     /// Reads <c>form&lt;TAB&gt;count</c> lines. A first line whose first cell is <c>form</c> or <c>word</c> is a header and names
     /// the columns (<c>count</c>, <c>tokens</c> or <c>frequency</c> for the count; <c>state</c> or <c>parse.state</c> for the parse state,
-    /// which is approved, parsed or unparsed). Without a header the columns are form and count, and a third cell is refused,
+    /// which is approved, parsed or unparsed, or a lane-ledger state from <see cref="LedgerStates"/>, understood and kept apart from the parse state). Without a header the columns are form and count, and a third cell is refused,
     /// because it may be a source name and not a state. A missing count is 1. Blank lines and lines starting <c>#</c> are skipped.
     /// </summary>
     public static CorpusWordList LoadTsv(string path, CorpusOptions? options = null) =>
@@ -196,10 +199,15 @@ public sealed class CorpusWordList
             if (countColumn >= 0 && countColumn < cells.Length && cells[countColumn].Trim() is { Length: > 0 } count &&
                 !long.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out tokens))
                 throw new CorpusFormatException($"{source} line {lineNumber}: the count '{count}' is not a whole number.");
-            var state = stateColumn >= 0 && stateColumn < cells.Length && cells[stateColumn].Trim() is { Length: > 0 } s ? s.ToLowerInvariant() : null;
-            if (state is not (null or WordGrouping.Approved or WordGrouping.Parsed or WordGrouping.Unparsed))
-                throw new CorpusFormatException($"{source} line {lineNumber}: the parse state '{cells[stateColumn].Trim()}' is not approved, parsed or unparsed.");
-            words.Add(new CorpusEntry(form, tokens, state));
+            var cell = stateColumn >= 0 && stateColumn < cells.Length && cells[stateColumn].Trim() is { Length: > 0 } s ? s : null;
+            string? state = null, ledgerState = null;
+            if (cell is not null)
+            {
+                if (LedgerStates.IsLedgerState(cell)) ledgerState = cell;
+                else if (cell.ToLowerInvariant() is WordGrouping.Approved or WordGrouping.Parsed or WordGrouping.Unparsed) state = cell.ToLowerInvariant();
+                else throw new CorpusFormatException($"{source} line {lineNumber}: the state '{cell}' is not a known state. Valid: {LedgerStates.ValidList}.");
+            }
+            words.Add(new CorpusEntry(form, tokens, state, ledgerState));
         }
         return FromCounts(words, options);
     }

@@ -42,6 +42,28 @@ public sealed class CorpusWordListTests
     }
 
     [Fact]
+    public void EveryLedgerStateReadsAsALedgerStateAndNotAParseState()
+    {
+        var rows = LedgerStates.All.Select((state, i) => $"w{i}\t{i + 1}\t{state}\t\t\t\t\trev");
+        var corpus = CorpusWordList.ParseTsv("word\ttokens\tstate\texpected_readings\tclass\tevidence\tprovenance\tgrammar_revision\n" + string.Join("\n", rows));
+        Assert.Equal(LedgerStates.All.Count, corpus.TypeCount);
+        for (var i = 0; i < LedgerStates.All.Count; i++)
+        {
+            Assert.True(corpus.TryGet($"w{i}", out var word));
+            Assert.Equal(LedgerStates.All[i], word.LedgerState);
+            Assert.Null(word.ParseState);
+        }
+    }
+
+    [Fact]
+    public void AnUnknownStateIsRefusedListingEveryValidState()
+    {
+        var failure = Assert.Throws<CorpusFormatException>(() => CorpusWordList.ParseTsv("word\ttokens\tstate\nabc\t1\tMaybe\n", source: "l.tsv"));
+        Assert.Contains("l.tsv line 2", failure.Message);
+        foreach (var state in new[] { "approved", "parsed", "unparsed" }.Concat(LedgerStates.All)) Assert.Contains(state, failure.Message);
+    }
+
+    [Fact]
     public void AnUnknownStateUnderAHeaderIsRefusedWithItsLine()
     {
         var failure = Assert.Throws<CorpusFormatException>(() => CorpusWordList.ParseTsv("form\tcount\tstate\nabc\t1\ttext1\n", source: "words.tsv"));
