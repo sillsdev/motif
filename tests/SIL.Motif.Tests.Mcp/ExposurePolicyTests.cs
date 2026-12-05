@@ -15,7 +15,7 @@ public sealed class ExposurePolicyTests
     {
         var commands = CommandCatalog.All.Where(command => command.Name.StartsWith("guide ", StringComparison.Ordinal)).ToArray();
         Assert.Equal(["guide add", "guide check", "guide decide", "guide edit", "guide list", "guide move", "guide refresh-tables", "guide show"], commands.Select(command => command.Name).Order(StringComparer.Ordinal));
-        string[] agentTools = ["guide show", "guide edit", "guide add", "guide move", "guide refresh-tables"];
+        string[] agentTools = ["guide show", "guide list", "guide check", "guide decide", "guide edit", "guide add", "guide move", "guide refresh-tables"];
         foreach (var command in commands)
         {
             Assert.Equal(agentTools.Contains(command.Name) ? CommandSurface.Released : CommandSurface.Autonomous, command.Surface);
@@ -23,13 +23,13 @@ public sealed class ExposurePolicyTests
         }
         var routes = AgentTools.All.SelectMany(tool => tool.Routes).Where(route => route.Command.StartsWith("guide ", StringComparison.Ordinal));
         Assert.Equal(agentTools.Order(StringComparer.Ordinal), routes.Select(route => route.Command).Order(StringComparer.Ordinal));
-        foreach (var profile in new[] { ToolProfile.Load("full"), ToolProfile.Load("phonology") })
-        {
-            Assert.True(PolicyFor(profile).Exposes("guide show"));
-            Assert.False(PolicyFor(profile).Exposes("guide list"));
-            Assert.False(PolicyFor(profile).Exposes("guide check"));
-            Assert.False(PolicyFor(profile).Exposes("guide decide"));
-        }
+        var full = PolicyFor(ToolProfile.Load("full"));
+        Assert.All(["guide show", "guide list", "guide check", "guide decide"], verb => Assert.True(full.Exposes(verb)));
+        var phonology = PolicyFor(ToolProfile.Load("phonology"));
+        Assert.True(phonology.Exposes("guide show"));
+        Assert.True(phonology.Exposes("guide list"));
+        Assert.False(phonology.Exposes("guide check"));
+        Assert.False(phonology.Exposes("guide decide"));
     }
 
     [Fact]

@@ -22,7 +22,7 @@ A project with no Grammar Guide list gets the list created by the same Draft, so
 
 ## First time on a project
 
-1. `motif guide add --project <fwdata> --title <text>` creates the list and the first section in the pending changes; 2. apply the pending changes (`motif apply --all-pending --project <fwdata>`); 3. capture a Baseline, `motif baseline capture --project <fwdata>`, because `guide list`, `guide show` and `guide check` read the Baseline and say "No Baseline yet" or show no records until then; 4. run `motif guide check --project <fwdata>` (an Autonomous command: add `--autonomous`).
+1. `motif guide add --project <fwdata> --title <text>` creates the list and the first section in the pending changes; 2. apply the pending changes (`motif apply --all-pending --project <fwdata>`); 3. capture a Baseline, `motif baseline capture --project <fwdata>`, because `guide list`, `guide show` and `guide check` read the Baseline and say "No Baseline yet" or show no records until then; 4. run `motif guide check --project <fwdata>`.
 
 Without `--draft` the item joins the pending changes. A named Draft must already exist. Adding two sections in one Draft numbers them in order.
 

@@ -1,7 +1,7 @@
 # Grammar Guide and sync
 
 The Grammar Guide is the project's readable account of its grammar. Sections have stable `GDR-n` identities;
-Proposals explain changes. The Guide check shows where a section is out of sync with the grammar; it has no MCP tool yet, so read the section with `motif_guide_show` and compare it with the grammar by hand.
+Proposals explain changes. `motif_guide_check` shows where a section is out of sync with the grammar.
 
 When a Proposal changes a grammar object, read the relevant Guide section and record the chosen mechanism,
 evidence, decisions and uncertainty alongside the change. Consult [black-guidance.md](black-guidance.md),
@@ -76,8 +76,7 @@ and are never stored. A directive must name a defined `id`. The Proposal's befor
 `as_of` set to the base revision and to the result revision (a project revision, not a grammar state). The exact syntax is in ADR 0005 D2.
 
 Read a section with `motif_guide_show` and change it with `motif_guide_edit`, `motif_guide_add` or `motif_guide_move`;
-there are no `gdr` aliases. `guide list`, `guide check` and `guide decide` are Autonomous-only commands with no MCP
-tool. The Guide check reads the
+there are no `gdr` aliases. `motif_guide_show` with no `id` lists the sections, `motif_guide_check` checks the Guide and `motif_guide_decide` records a decision. The Guide check reads the
 captured project and existing Trial rows; it does not parse. Missing links, unverified examples and other
 findings are advisory, including in the Trial review report. Include relevant words in a subsequent Trial when
 there is no conclusive row. A warning does not block Finalize, Apply or Trial success.

@@ -1,0 +1,34 @@
+{
+  "name": "motif_guide_edit",
+  "description": "Edit a Guide section. Stages an edit of one existing Grammar Guide section, given as FieldWorks Markdown, in a Draft: the whole record that guide show prints with format fw-md, or the Discussion body alone. Nothing reaches the FieldWorks project until a person applies the Draft, and a Guide edit changes no word, so its Trial is exempt from the Autonomous gate. A new section is added with guide add, and when the Draft already holds an edit of the section, start from guide show with asOf set to that Draft.\nCommand: guide edit. Agent class: Draft.\nId: The record\u0027s GDR-n abbreviation or its canonical id.\nMarkdown: The whole record as guide show --format fw-md prints it, or the Discussion body alone.\nDraft: The name of an existing Draft to stage into; null stages into the pending changes.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "markdown": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "draft": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "project": {
+        "type": "string",
+        "description": "Known project name or recorded .fwdata path."
+      }
+    },
+    "required": [
+      "id",
+      "markdown",
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "readOnlyHint": false,
+  "destructiveHint": false,
+  "idempotentHint": false
+}

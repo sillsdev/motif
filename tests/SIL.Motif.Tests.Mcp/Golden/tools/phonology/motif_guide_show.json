@@ -1,12 +1,12 @@
 {
   "name": "motif_guide_show",
-  "description": "Read a Grammar Guide section. Reads one Grammar Guide section from the current Baseline. Use format fw-md for the whole record as FieldWorks Markdown, or json for its rich text runs. asOf names a Draft or Proposal whose edits of the section are shown as if applied.\nCommand: guide show. Agent class: Read.\nId: The record\u0027s GDR-n abbreviation or its canonical id.\nExpectedBaseline: The required Baseline identity; null accepts the current Baseline.\nAsOf: A Draft name or Proposal id whose edits of this section are shown as if applied; null shows the Baseline.",
+  "description": "List Grammar Guide sections. Lists the sections of the project\u0027s Grammar Guide from the current Baseline, each with its GDR-n number. Reads nothing until a Baseline is captured. Over MCP, motif_guide_show with no id lists the sections.\nCommand: guide list. Agent class: Read.\nExpectedBaseline: The required Baseline identity; null accepts the current Baseline.\nRead a Grammar Guide section. Reads one Grammar Guide section from the current Baseline. Use format fw-md for the whole record as FieldWorks Markdown, or json for its rich text runs. asOf names a Draft or Proposal whose edits of the section are shown as if applied.\nCommand: guide show. Agent class: Read.\nId: The record\u0027s GDR-n abbreviation or its canonical id.\nExpectedBaseline: The required Baseline identity; null accepts the current Baseline.\nAsOf: A Draft name or Proposal id whose edits of this section are shown as if applied; null shows the Baseline.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "id": {
         "type": "string",
-        "description": "Value for the request field."
+        "description": "The section\u0027s GDR-n abbreviation or canonical id; leave out to list every section."
       },
       "expected_baseline": {
         "type": "object",
@@ -78,7 +78,6 @@
       }
     },
     "required": [
-      "id",
       "project"
     ],
     "additionalProperties": false

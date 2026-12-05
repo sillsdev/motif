@@ -6,7 +6,7 @@
 
 **Amended 2026-11-30:** Advanced AI mode and the AI Handoff are retired ([ADR 0038](0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)); D3, D12, D13 and D14 are removed and D16 is cut to the Try a Word export.
 
-**Amended 2026-12-01:** D1: CLI and MCP expose the same operations. Autonomous commands become tools; only unattended Autonomous Apply stays outside MCP.
+**Amended 2026-12-04:** D1: only Released commands whose agent class is not HumanOnly become MCP tools (`CommandSurfacePolicy.IsAgentEligible`). The Autonomous surface is CLI only. An Autonomous verb becomes a tool by moving to Released, for a named caller and with its agent permission route tested. `guide list`, `guide check` and `guide decide` moved this way. This replaces the 2026-12-01 amendment, which said every Autonomous command becomes a tool.
 
 **Amended 2026-12-02:** D1: the target is that every CLI verb is an MCP tool except an explicit list for a person or the CLI (approvals, Apply, discarding another run's Drafts). The current list is longer than that target and is pinned by a test; the owner's target list is set in #980, which will cut it.
 
@@ -57,15 +57,12 @@ Descriptions derive from catalog metadata, Help Title/Description and request-fi
 handwritten copies. Glossary terminology binds tool descriptions too; profile verbosity reaches every
 handler. There is no separate tool-group design.
 
-Apply by a person, and store deletion, remain unavailable to MCP; unattended Autonomous Apply is the one Autonomous operation that stays outside it. “Finalize” is used consistently, not finish,
+Apply by a person, and store deletion, remain unavailable to MCP; unattended Autonomous Apply stays outside it. “Finalize” is used consistently, not finish,
 submit or commit. Individual older drafting/removal commands are Released; the default profile
 consolidates them under the tools below rather than exposing a primitive route.
 
-`discard-draft` and `discard-empty-drafts` hard-delete Drafts that were never finalized. They refuse the pending-changes Draft, which belongs to the person's window. They sit on the Autonomous
-audience, so an autonomous grammar loop that probes with throwaway Drafts reaches them with `MOTIF_AUTONOMOUS=1` or
-`--autonomous` on the CLI, and as tools over MCP, and the Autonomous playbook carries a probe-loop note. The Autonomous audience is a catalog surface of
-its own beside Released and Developer: it holds the commands an autonomous run drives (the Draft
-lifecycle, the hypothesis ledger), is listed in help with its switch, and is rendered as tools over MCP like any other command, except unattended Autonomous Apply.
+`discard-draft` and `discard-empty-drafts` hard-delete Drafts that were never finalized. They refuse the pending-changes Draft, which belongs to the person's window. They are Released agent tools that act only on a Draft the caller created.
+The Autonomous audience is a catalog surface of its own beside Released and Developer: it holds the CLI commands an autonomous run drives, is listed in help with its switch (`MOTIF_AUTONOMOUS=1` or `--autonomous`), and is not rendered as tools. A verb that an agent needs over MCP moves to Released.
 `MOTIF_DEVELOPER_COMMANDS` stays for true developer diagnostics only; a refusal for a command that moved names the
 Autonomous switch.
 

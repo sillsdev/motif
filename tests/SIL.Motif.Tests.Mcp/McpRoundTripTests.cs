@@ -239,6 +239,95 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.Equal(pending, ProjectionJson.Serialize(PendingChanges.Load(pendingRequest).Value));
     }
 
+    [Fact]
+    public async Task GuideShowWithNoIdListsTheSectionsAsGuideListDoes()
+    {
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        Assert.DoesNotContain(AgentTools.All, tool => tool.Name == "motif_guide_list");
+
+        var response = await session.CallAsync("motif_guide_show");
+
+        var listed = SIL.Motif.Commands.Queries.GdrQuery.List(new GdrListRequest(project.FwDataPath));
+        Assert.True(listed.Succeeded, listed.Refusal?.Message);
+        Assert.NotEmpty(listed.Value!.Records);
+        Assert.Equal(ProjectionJson.Serialize(listed.Value),
+            ProjectionJson.Serialize(ProjectionJson.Deserialize<GdrListResponse>(response.GetProperty("result").GetRawText())));
+        var withNull = await session.Client.CallToolAsync("motif_guide_show",
+            new Dictionary<string, object?> { ["project"] = project.FwDataPath, ["id"] = null });
+        Assert.True(withNull.IsError != true, withNull.StructuredContent?.ToString());
+    }
+
+    [Theory]
+    [InlineData("as_of", "some-draft")]
+    [InlineData("format", "fw-md")]
+    public async Task GuideShowWithNoIdRefusesAnArgumentThatReadsOneSection(string argument, string value)
+    {
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+
+        var response = await session.Client.CallToolAsync("motif_guide_show", new Dictionary<string, object?>
+        {
+            ["project"] = project.FwDataPath, [argument] = value,
+        });
+
+        Assert.True(response.IsError, response.StructuredContent?.ToString());
+        Assert.Equal("tool.invalid-argument", response.StructuredContent!.Value.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task GuideCheckReturnsTheCheckTheCliCommandReadsWithoutWriting()
+    {
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var before = File.ReadAllBytes(project.FwDataPath);
+        var tool = Assert.Single(AgentTools.All, candidate => candidate.Name == "motif_guide_check");
+        Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.Read, tool.Class);
+        Assert.True(tool.ReadOnly);
+
+        var response = await session.CallAsync("motif_guide_check", ("run_blocks", false));
+
+        var direct = SIL.Motif.Commands.Queries.GdrQuery.Check(new GdrCheckRequest(project.FwDataPath, RunBlocks: false));
+        Assert.True(direct.Succeeded, direct.Refusal?.Message);
+        var viaTool = ProjectionJson.Deserialize<GdrCheckResponse>(response.GetProperty("result").GetRawText())!;
+        Assert.Equal(ProjectionJson.Serialize(direct.Value! with { Timing = null }),
+            ProjectionJson.Serialize(viaTool with { Timing = null }));
+        Assert.Equal(before, File.ReadAllBytes(project.FwDataPath));
+    }
+
+    [Fact]
+    public async Task GuideDecideStagesOneDecisionAsAnAgentAndNeverAnApproval()
+    {
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var tool = Assert.Single(AgentTools.All, candidate => candidate.Name == "motif_guide_decide");
+        Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.Draft, tool.Class);
+        Assert.False(tool.ReadOnly);
+        var before = File.ReadAllBytes(project.FwDataPath);
+
+        var response = await session.CallAsync("motif_guide_decide", ("id", "GDR-1"), ("choosing", "plural -ng"),
+            ("over", "plural -ngo"), ("because", "-ngo only appears after vowels"));
+
+        var staged = ProjectionJson.Deserialize<GdrEditResponse>(response.GetProperty("result").GetRawText());
+        Assert.Equal("GDR-1", staged!.Abbreviation);
+        Assert.True(staged.OperationCount > 0);
+        var pending = ProjectionJson.Serialize(PendingChanges.Load(
+            new PendingChangesRequest(project.FwDataPath, MotifProductVersion.CurrentText)).Value);
+        var shown = await session.CallAsync("motif_guide_show", ("id", "GDR-1"), ("as_of", staged.DraftName), ("format", "fw-md"));
+        Assert.Contains("I am choosing plural -ng, because -ngo only appears after vowels.", shown.GetProperty("result").GetString(),
+            StringComparison.Ordinal);
+        // The agent check on this route is proven in AgentApprovalTests; here the staged text is Guide text only.
+        foreach (var approval in new[] { "addRefEvaluations", "removeRefEvaluations", "MotifApprovals" })
+            Assert.DoesNotContain(approval, pending, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(before, File.ReadAllBytes(project.FwDataPath));
+    }
+
     [Theory]
     [InlineData("unknown")]
     [InlineData(42)]

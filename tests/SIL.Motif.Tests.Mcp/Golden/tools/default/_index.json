@@ -3,6 +3,7 @@
   "motif_word",
   "motif_start_proposal",
   "motif_guide",
+  "motif_guide_show",
   "motif_add_lexeme_form",
   "motif_add_phonological_rule",
   "motif_add_lexical_entry",
@@ -23,6 +24,10 @@
   "motif_query_corpus_forms",
   "motif_hand_analysis_check",
   "motif_find_composer",
+  "motif_guide_check",
+  "motif_guide_edit",
+  "motif_guide_add",
+  "motif_guide_decide",
   "motif_proposal_trial",
   "motif_list_requests"
 ]

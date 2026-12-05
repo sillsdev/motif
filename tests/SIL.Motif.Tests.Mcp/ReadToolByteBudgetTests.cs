@@ -36,7 +36,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_coverage"] = "needs ledger, sidecar and frequency files",
         ["motif_findings"] = "the fixture Baseline has no grammar check run",
         ["motif_group"] = "needs an ending or pattern",
-        ["motif_guide_show"] = "needs a Grammar Guide section id",
         ["motif_hand_analysis_check"] = "needs a hand-analysis input",
         ["motif_hypothesis_neighbours"] = "needs a change or report kind",
         ["motif_hypothesis_report"] = "needs a change or report kind",

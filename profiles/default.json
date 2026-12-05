@@ -1,6 +1,6 @@
 {
   "name": "default",
-  "description": "The shipped core surface: a provisional set of 28 tools for the grammar-building loop (orient, draft, test, finalize). Everything else is in the full profile: start the server with --profile full.",
+  "description": "The shipped core surface: a provisional set of 31 tools for the grammar-building loop (orient, draft, test, finalize, and the five Grammar Guide tools the shipped grammar skills call). Everything else is in the full profile: start the server with --profile full.",
   "defaultDetail": "concise",
   "tools": [
     {
@@ -14,6 +14,9 @@
     },
     {
       "tool": "motif_guide"
+    },
+    {
+      "tool": "motif_guide_show"
     },
     {
       "tool": "motif_add_lexeme_form"
@@ -74,6 +77,18 @@
     },
     {
       "tool": "motif_find_composer"
+    },
+    {
+      "tool": "motif_guide_check"
+    },
+    {
+      "tool": "motif_guide_edit"
+    },
+    {
+      "tool": "motif_guide_add"
+    },
+    {
+      "tool": "motif_guide_decide"
     },
     {
       "tool": "motif_proposal_trial"

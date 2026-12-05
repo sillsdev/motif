@@ -68,7 +68,6 @@ public sealed class HelpCommandTests : HelpTestBase
             .Where(name => !Run(["help", .. name.Split(' '), "--autonomous"]).Output.Contains("--autonomous", StringComparison.Ordinal))
             .ToArray();
         Assert.Empty(failures);
-        Assert.Contains("--autonomous", Run("help", "guide", "decide").Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -141,8 +140,8 @@ public sealed class HelpCommandTests : HelpTestBase
         Assert.DoesNotContain("No summary yet", guide.Output, StringComparison.Ordinal);
         Assert.Matches(@"guide show\s+\[Released\]", guide.Output);
         Assert.Matches(@"guide edit\s+\[Released\]", guide.Output);
-        Assert.Matches(@"guide decide\s+\[Autonomous\]", guide.Output);
-        Assert.Matches(@"guide check\s+\[Autonomous\] \S", guide.Output);
+        Assert.Matches(@"guide decide\s+\[Released\]", guide.Output);
+        Assert.Matches(@"guide check\s+\[Released\] \S", guide.Output);
 
         Assert.DoesNotContain("[Developer]", Run(false, "help", "store").Output, StringComparison.Ordinal);
         Assert.Contains("[Developer]", Run(true, "help", "store").Output, StringComparison.Ordinal);

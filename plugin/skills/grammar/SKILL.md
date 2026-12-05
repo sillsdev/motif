@@ -61,4 +61,4 @@ Ask of every package: what broader rule was tried, and was a neighbour widened o
 `grammar-discovery-loop` records hypotheses with `motif_hypothesis_add`, `motif_hypothesis_neighbours`,
 `motif_hypothesis_test`, `motif_hypothesis_decide`, `motif_hypothesis_link`, `motif_hypothesis_answer` and
 `motif_hypothesis_report`, and lists them with `motif_list_hypotheses`. They are in the full profile and need no switch.
-The Guide check and the Guide's decide verb have no MCP tool yet.
+The Guide check is `motif_guide_check` and the Guide's decide verb is `motif_guide_decide`; both are in the full profile and need no switch. `motif_guide_show` with no `id` lists the sections.
