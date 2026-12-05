@@ -85,7 +85,6 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
 
     [Theory]
     [InlineData("--select", "rows")]
-    [InlineData("--out", "x.json")]
     [InlineData("--limit", "5")]
     [InlineData("--cursor", "1")]
     public async Task ASelectOrOutThatCannotBeHonouredIsAnInvalidArgumentRefusal(string flag, string value)
@@ -108,5 +107,36 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
         Assert.False(File.Exists(Path.Combine(_root, "true")));
+    }
+
+    [Theory]
+    [InlineData("--limit", "5")]
+    [InlineData("--cursor", "1")]
+    public async Task OutWithAPagingFlagIsRefusedAndWritesNoFile(string flag, string value)
+    {
+        var (project, id) = Finalized();
+        var file = Path.Combine(_root, "ops.json");
+
+        var result = await CliProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--out", file, flag, value, "--json"]);
+
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
+        Assert.Contains("--limit or --cursor", result.Output + result.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
+    public async Task OutWithoutSelectWritesTheOperationsAndAnswersTheHeaderAndAReceipt()
+    {
+        var (project, id) = Finalized();
+        var file = Path.Combine(_root, "ops.json");
+
+        var result = await CliProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--out", file]);
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        using var reply = JsonDocument.Parse(result.Output);
+        Assert.Equal(file, reply.RootElement.GetProperty("out").GetProperty("path").GetString());
+        using var written = JsonDocument.Parse(File.ReadAllText(file));
+        Assert.Equal(written.RootElement.GetProperty("operationTotal").GetInt32(), reply.RootElement.GetProperty("out").GetProperty("rows").GetInt32());
+        Assert.True(written.RootElement.GetProperty("operations").GetArrayLength() > 0);
     }
 }

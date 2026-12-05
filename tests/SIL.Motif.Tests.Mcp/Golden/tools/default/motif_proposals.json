@@ -58,7 +58,7 @@
       },
       "out": {
         "type": "string",
-        "description": "With select: the file to write the intents to; the answer is a receipt (path, format, rows, sha256). Under the project\u0027s folder or the working directory."
+        "description": "A file for the whole answer: with select the intents, otherwise the Proposal with every operation and its full extensions (rows = operationTotal). The answer is the header and a receipt (path, format, rows, sha256). Under the project\u0027s folder or the working directory."
       },
       "force": {
         "type": "boolean",

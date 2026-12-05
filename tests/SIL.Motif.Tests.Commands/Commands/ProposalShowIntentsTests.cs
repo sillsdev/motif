@@ -127,7 +127,6 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
 
     [Theory]
     [InlineData("rows", null, false)]
-    [InlineData(null, "x.json", false)]
     [InlineData("intents", null, true)]
     public void ASelectThatCannotBeHonouredIsRefused(string? select, string? outPath, bool withCurrent)
     {

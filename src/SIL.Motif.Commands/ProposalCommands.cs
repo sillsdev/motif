@@ -1,6 +1,7 @@
 using System.Globalization;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Query.Subjects;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -1711,9 +1712,21 @@ public static partial class ProposalCommands
             };
             // A record grouping lists files, not operations, so no operation row is left to carry entries.
             if (request.Records is { } grouping) return GroupByRecord(detail, grouping);
-            return CommandOutcome<ProposalDetailProjection>.Success(
-                ProposalCurrentValues.Attach(database, project, detail, request.WithCurrent ? content : null));
+            var attached = ProposalCurrentValues.Attach(database, project, detail, request.WithCurrent ? content : null);
+            return request.OutPath is null ? CommandOutcome<ProposalDetailProjection>.Success(attached) : ShowWhole(request, attached);
         });
+
+    // The whole detail, extensions included, goes to the file; the reply is the header and the receipt.
+    private static CommandOutcome<ProposalDetailProjection> ShowWhole(ShowProposalRequest request, ProposalDetailProjection detail)
+    {
+        var written = ReadFile.WriteWhole(request.OutPath!, request.Force, detail.WithTotal(), detail.Operations.Count);
+        if (written.Refusal is not null) return CommandOutcome<ProposalDetailProjection>.Refused(written.Refusal);
+        return CommandOutcome<ProposalDetailProjection>.Success(detail with
+        {
+            Rationale = null, Comments = null, Operations = [], ExtensionsJson = null, AppliedRecord = null,
+            RegressionWords = null, CommentsChanged = false, OperationTotal = detail.Operations.Count, Out = written.Receipt,
+        });
+    }
 
     /// <summary>Swaps a record import's operations for one row per record file.</summary>
     private static CommandOutcome<ProposalDetailProjection> GroupByRecord(ProposalDetailProjection detail, ShowRecordGrouping grouping)

@@ -1029,13 +1029,13 @@ try
         case "show":
             if (!flags.TryGetValue("project", out var showProject) || positionals.Count != 1)
                 return Usage("Usage: motif " + UsageLineFor("show"), asJson);
-            if (flags.ContainsKey("select") && (flags.ContainsKey("limit") || flags.ContainsKey("cursor")) ||
+            if ((flags.ContainsKey("select") || flags.ContainsKey("out")) && (flags.ContainsKey("limit") || flags.ContainsKey("cursor")) ||
                 flags.TryGetValue("out", out var showOutText) && showOutText is "true" or "")
             {
                 result = RenderProposal(CommandOutcome<ProposalDetailProjection>.Refused(new Refusal(
                     RefusalCodes.ProposalSelectInvalid, FailureReason.InvalidArgument,
-                    flags.ContainsKey("select") && (flags.ContainsKey("limit") || flags.ContainsKey("cursor"))
-                        ? "--select cannot be combined with --limit or --cursor."
+                    (flags.ContainsKey("select") || flags.ContainsKey("out")) && (flags.ContainsKey("limit") || flags.ContainsKey("cursor"))
+                        ? "--select and --out cannot be combined with --limit or --cursor."
                         : "--out needs a file path.", new Dictionary<string, string>())));
                 break;
             }
