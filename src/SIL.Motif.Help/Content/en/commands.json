@@ -1009,8 +1009,8 @@
     "redirect": "Use only if an inflectional affix form goes on some inflection classes only; otherwise use compose-edit-derivational-affix-restriction for derivation, or a feature for agreement. Tag every form of the entry (guide feature-conditioned-slots)."
   },
   "compose-edit-affix-part-of-speech": {
-    "title": "Retarget an affix's part of speech",
-    "description": "Sets the part of speech of one inflectional, derivational (its From or To category) or unclassified affix analysis after checking the expected current value. A Dry Run warning lists the category before and after, the senses that use the analysis, and the inflection class, features and slots the change dropped or left outside the new category; nothing refuses for them. Stem analyses use compose-set-stem-part-of-speech. Motif stages a Draft for a person to review and Apply.",
+    "title": "Set an affix's part of speech",
+    "description": "Sets the part of speech of one inflectional, derivational (its From or To category) or unclassified affix analysis after checking the expected current value. A Dry Run warning lists the category before and after, the senses that use the analysis, and the inflection class, features and slots the change dropped or left outside the new category; nothing refuses for them. Motif stages a Draft for a person to review and Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1168,8 +1168,7 @@
       "Change the category of a compound rule's left or right member",
       "Limit an existing compound rule's members to tagged stems",
       "Stop compounding from making non-words",
-      "Disable a compound rule that accepts any two stems",
-      "Switch a compound rule back on"
+      "Switch a compound rule off, or back on"
     ],
     "guides": [
       "workflow",

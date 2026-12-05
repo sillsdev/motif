@@ -1,4 +1,4 @@
-# Retarget an affix's part of speech
+# Set an affix's part of speech
 
 Set the part of speech of one affix analysis: an inflectional affix's category, a derivational affix's From or To category, or an unclassified affix's category. The expected value is the stored category, or `null` when the analysis has none.
 
