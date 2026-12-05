@@ -1,7 +1,17 @@
 #!/bin/sh
 # Run by `stile worktree new` in the new worktree. Seeds bin/Debug and obj from the build seed for this commit, if there is
-# one (tools/Restore-BuildSeed.ps1); otherwise the worktree stays cold. Never fails the worktree.
-command -v pwsh >/dev/null 2>&1 || { echo "build seed: cold (no pwsh)"; exit 0; }
-[ -f tools/Restore-BuildSeed.ps1 ] || { echo "build seed: cold (tools/Restore-BuildSeed.ps1 missing)"; exit 0; }
-pwsh -NoProfile -File tools/Restore-BuildSeed.ps1 2>&1 | tail -n 1
-exit 0
+# one (tools/Restore-BuildSeed.ps1). No seed is a normal miss (exit 0, cold worktree). A seed that is attempted and fails, or a
+# missing pwsh, fails the hook (stile then fails worktree creation and keeps the worktree). MOTIF_BUILD_SEED=0 opts out.
+if [ "$MOTIF_BUILD_SEED" = "0" ]; then echo "build seed: cold (disabled here)"; exit 0; fi
+if ! command -v pwsh >/dev/null 2>&1; then
+    echo "build seed: restore FAILED (pwsh is not installed; install PowerShell 7, or set MOTIF_BUILD_SEED=0 to skip seeding)"
+    exit 1
+fi
+if [ ! -f tools/Restore-BuildSeed.ps1 ]; then
+    echo "build seed: restore FAILED (tools/Restore-BuildSeed.ps1 is missing from this checkout; set MOTIF_BUILD_SEED=0 to skip seeding)"
+    exit 1
+fi
+out=$(pwsh -NoProfile -File tools/Restore-BuildSeed.ps1 2>&1)
+status=$?
+printf '%s\n' "$out" | tail -n 3
+exit $status

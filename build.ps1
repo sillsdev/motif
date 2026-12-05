@@ -383,11 +383,16 @@ else {
     Complete-MotifGate $helpGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
-# A full Debug build of a clean origin/main commit is saved as a build seed (tools/MotifBuildSeed.psm1).
+# A clean Debug build of an origin/main commit is saved as a build seed; a failed save fails the build.
 if ($Configuration -eq 'Debug' -and -not $Project) {
     Write-Step 'build seed'
     Import-Module (Join-Path $repoRoot 'tools/MotifBuildSeed.psm1') -Force
-    Write-Host (Save-MotifBuildSeed -RepoRoot $repoRoot)
+    try { Write-Host (Save-MotifBuildSeed -RepoRoot $repoRoot) }
+    catch {
+        Write-Host "The build itself succeeded; only the build seed failed: $($_.Exception.Message)" -ForegroundColor Red
+        Write-StepTimes
+        exit 1
+    }
 }
 
 Write-StepTimes

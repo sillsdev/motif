@@ -10,6 +10,11 @@ function Assert-Equal {
     param($Expected, $Actual, [string] $Message)
     if ($Expected -ne $Actual) { throw "$Message Expected '$Expected', got '$Actual'." }
 }
+# The message a seed function throws when an attempted seed fails; $null when it returned normally.
+function Get-Failure {
+    param([scriptblock] $Action)
+    try { & $Action | Out-Null; return $null } catch { return $_.Exception.Message }
+}
 function Invoke-Git {
     param([string] $Root, [string[]] $Arguments)
     & git -C $Root -c user.name=t -c user.email=t@t @Arguments | Out-Null
@@ -74,13 +79,18 @@ try {
         New-Item -ItemType Directory -Path $older | Out-Null
         Set-Content -LiteralPath (Join-Path $older 'MANIFEST.json') -Value '{}'
         $env:MOTIF_BUILD_SEED_CAP = '1'
-        $answer = Save-MotifBuildSeed -RepoRoot $one
+        $answer = Get-Failure { Save-MotifBuildSeed -RepoRoot $one }
         $env:MOTIF_BUILD_SEED_CAP = $null
+        Assert-True ($null -ne $answer) 'A save without reflinks throws; it does not return a line.'
         Assert-True (Test-Path $older) 'A save that cannot copy evicts nothing.'
-        Assert-True ($answer -match 'not saved' -and $answer -match 'reflink-capable filesystem' -and $answer -match 'same one' -and $answer -match 'MOTIF_BUILD_SEED=0') "A save without reflinks fails loudly with the fix: $answer"
+        Assert-True ($answer -match 'save FAILED' -and $answer -match 'reflink-capable filesystem' -and $answer -match 'same one' -and $answer -match 'MOTIF_BUILD_SEED=0') "A save without reflinks fails loudly with the fix: $answer"
         Assert-True (-not (Test-Path (Join-Path (Get-MotifBuildSeedDirectory -RepoRoot $one) $sha))) 'A failed save leaves no seed.'
+        # MOTIF_BUILD_SEED=0 stays the explicit opt-out: no copy, no failure.
+        $env:MOTIF_BUILD_SEED = '0'
+        Assert-True ((Save-MotifBuildSeed -RepoRoot $one) -match 'disabled here') 'MOTIF_BUILD_SEED=0 opts out of a save.'
+        $env:MOTIF_BUILD_SEED = $null
         Write-Warning "MotifBuildSeed tests INCOMPLETE: $scratchParent has no reflinks, so the file-handling tests (eviction, ancestors, stamps, restore) were SKIPPED; only the loud-failure test ran. Set MOTIF_BUILD_SEED_TEST_DIR to a btrfs, XFS or APFS folder."
-        Write-Host 'MotifBuildSeed tests: 1 passed, file-handling tests SKIPPED (no reflink filesystem).'
+        Write-Host 'MotifBuildSeed tests: 2 passed, file-handling tests SKIPPED (no reflink filesystem).'
         $script:partial = $true
         return
     }
@@ -104,7 +114,7 @@ try {
     Assert-True ((Save-MotifBuildSeed -RepoRoot $one) -match 'not saved \(CI\)') 'CI does not save.'
     $env:CI = $null
     $env:MOTIF_BUILD_SEED_MIN_FREE_GB = '99999999'
-    Assert-True ((Save-MotifBuildSeed -RepoRoot $one) -match 'GB free') 'A nearly full disk does not save.'
+    Assert-True ((Get-Failure { Save-MotifBuildSeed -RepoRoot $one }) -match 'save FAILED \(.*GB free') 'A nearly full disk fails the save loudly.'
     $env:MOTIF_BUILD_SEED_MIN_FREE_GB = $null
     # With the cap at one, the older seed goes before the new one is copied, so two never coexist.
     $env:MOTIF_BUILD_SEED_CAP = '1'
@@ -161,8 +171,12 @@ try {
         Set-Content -LiteralPath (Join-Path $fake 'grep') -Value "#!/bin/sh`nexit 2"
         & chmod +x (Join-Path $fake 'grep')
         $env:PATH = "$fake$([IO.Path]::PathSeparator)$savedPath"
-        $answer = Restore-MotifBuildSeed -RepoRoot $six -SkipPrime
-        Assert-True ($answer -match 'cold .*grep exit 2') "A failing grep goes cold: $answer"
+        $answer = Get-Failure { Restore-MotifBuildSeed -RepoRoot $six -SkipPrime }
+        Assert-True ($answer -match 'restore FAILED .*grep exit 2.*MOTIF_BUILD_SEED=0') "A failing grep fails the restore with the fix: $answer"
+        # The script that the hook runs turns that failure into exit 1 with the cause on stderr, and cleans up.
+        $scriptOut = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Restore-BuildSeed.ps1') -RepoRoot $six 2>&1
+        Assert-Equal 1 $LASTEXITCODE 'Restore-BuildSeed.ps1 exits 1 when an attempted restore fails.'
+        Assert-True (($scriptOut -join "`n") -match 'restore FAILED .*grep exit 2') "The script prints the cause: $scriptOut"
         Assert-True (-not (Test-Path (Join-Path $six 'bin/Debug')) -and -not (Test-Path (Join-Path $six 'src/A/obj')) -and -not (Test-Path (Join-Path $six 'bin/.seed-incomplete'))) 'A failed grep leaves no half-made folders.'
     }
     finally { $env:PATH = $savedPath }
@@ -188,15 +202,30 @@ try {
     $answer = Restore-MotifBuildSeed -RepoRoot $four -SkipPrime
     Assert-True ($answer -match 'cold .*A\.csproj changed') "A project-file diff goes cold: $answer"
     Assert-True (-not (Test-Path (Join-Path $four 'bin/Debug')) -and -not (Test-Path (Join-Path $four 'src/A/obj'))) 'A refused seed copies nothing.'
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Restore-BuildSeed.ps1') -RepoRoot $four | Out-Null
+    Assert-Equal 0 $LASTEXITCODE 'Restore-BuildSeed.ps1 exits 0 on a normal miss.'
+    $env:MOTIF_BUILD_SEED = '0'
+    Assert-True ((Restore-MotifBuildSeed -RepoRoot $four -SkipPrime) -match 'cold \(disabled here\)') 'MOTIF_BUILD_SEED=0 opts out of a restore.'
+    $env:MOTIF_BUILD_SEED = $null
 
     # A binary file with the root that is not a dll or pdb fails the restore and leaves nothing behind.
     $five = Join-Path $base 'five'
     & git -C $one worktree add -q $five -b fifth HEAD~1
     [IO.File]::WriteAllBytes((Join-Path $seedRoot "$sha/tree/src/A/obj/Debug/odd.bin"), [Text.Encoding]::UTF8.GetBytes("`0$one`0"))
-    $answer = Restore-MotifBuildSeed -RepoRoot $five -SkipPrime
-    Assert-True ($answer -match 'cold .*binary file') "An unrewritable binary file fails the restore: $answer"
+    $answer = Get-Failure { Restore-MotifBuildSeed -RepoRoot $five -SkipPrime }
+    Assert-True ($answer -match 'restore FAILED .*binary file') "An unrewritable binary file fails the restore: $answer"
     Assert-True (-not (Test-Path (Join-Path $five 'bin/Debug')) -and -not (Test-Path (Join-Path $five 'src/A/obj'))) 'A failed restore leaves no half-made folders.'
     Remove-Item -LiteralPath (Join-Path $seedRoot "$sha/tree/src/A/obj/Debug/odd.bin")
+
+    # A corrupt manifest in the chain is a failure, not a miss.
+    $corrupt = Join-Path $seedRoot "$sha/MANIFEST.json"
+    $goodManifest = Get-Content -LiteralPath $corrupt -Raw
+    Set-Content -LiteralPath $corrupt -Value '{not json'
+    $seven = Join-Path $base 'seven'
+    & git -C $one worktree add -q $seven -b seventh
+    $answer = Get-Failure { Restore-MotifBuildSeed -RepoRoot $seven -SkipPrime }
+    Assert-True ($answer -match 'restore FAILED .*corrupt') "A corrupt manifest fails the restore: $answer"
+    Set-Content -LiteralPath $corrupt -Value $goodManifest
 
     # A different key (a build-steering file changed in the seed's commit range) means no seed.
     Assert-Equal $null (Find-MotifBuildSeed -RepoRoot $one -SeedRoot $seedRoot -Key 'different') 'A different key finds no seed.'

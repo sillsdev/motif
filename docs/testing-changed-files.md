@@ -132,14 +132,27 @@ runs `tools/Restore-BuildSeed.ps1` in the new worktree: it copies the seed for H
   `Directory.Build.*`, `Directory.Packages.props`, `nuget.config` and `global.json`.
 - For an ancestor seed, every file that differs from the seed's commit is touched so MSBuild recompiles what it reaches; if that
   diff touches a `.csproj`, `.props`, `.targets`, `.sln`, `nuget.config` or `global.json`, the worktree stays cold.
-- Any failure removes what was copied and leaves a cold worktree; the hook never fails `stile worktree new`. It prints one line
-  starting `build seed:`. `MOTIF_BUILD_SEED=0` turns saving and restoring off. Linux and macOS only.
-- Copies are reflinks (`cp --reflink=always`, `cp -c` on macOS), so a worktree costs only what it rewrites. On a filesystem without
-  reflinks (ext4, tmpfs) saving and restoring fail with a hint naming `MOTIF_BUILD_SEED=0`; there is no full-copy fallback. The seed tests need `MOTIF_BUILD_SEED_TEST_DIR` on such a filesystem to run in full; elsewhere only the loud-failure test runs, with a warning that the file-handling tests were skipped. A failed save probes for reflinks before evicting, so it deletes no seed. Failures print a `build seed:` line; exit codes stay 0.
+- A miss is normal: no seed for the commit or its last 50 ancestors, a changed key, a refused ancestor, a worktree that already has
+  `bin/Debug` or `obj/`. It prints one `build seed: cold (...)` line, exits 0 and leaves a cold worktree. A seed that is attempted
+  and fails is an error: it removes what it copied, prints `build seed: restore FAILED (cause; fix)` and exits 1, so the hook fails
+  and `stile worktree new` exits non-zero with the worktree kept. `MOTIF_BUILD_SEED=0` is the explicit opt-out for saving and
+  restoring (exit 0). A corrupt `MANIFEST.json` in the seed store, or a failing `git rev-list` or `git status`, is a failure, not a
+  miss. Linux and macOS only (Windows is always off). A missing `pwsh` fails the hook the same way.
+- Copies are reflinks (`cp --reflink=always`, `cp -c` on macOS), so a worktree costs only what it rewrites. The seed store (the
+  git common dir) and the worktree must be on the same reflink-capable filesystem (btrfs or XFS on Linux, APFS on macOS). On
+  ext4 or tmpfs, or across filesystems, saving and restoring fail with a hint naming that requirement and `MOTIF_BUILD_SEED=0`;
+  there is no full-copy fallback. A failed save probes for reflinks before evicting, so it deletes no seed.
+- Saving runs at the end of a full Debug `./build.ps1` of a clean commit on `origin/main`. Those skips are normal and print
+  `build seed: not saved (reason)` with exit 0: not Debug, not on `origin/main`, a dirty tree, another save running, and CI. A
+  save that is attempted and fails (no reflinks, a copy error, under 5 GB free) fails `./build.ps1` with exit 1 after the step times, saying the build itself succeeded. CI is not
+  affected: GitHub Actions sets `CI=true`, which skips the save, and CI builds Release; `MOTIF_BUILD_SEED=0` is the opt-out for
+  any other runner on a filesystem without reflinks.
+- The seed tests need `MOTIF_BUILD_SEED_TEST_DIR` on a reflink filesystem to run in full; elsewhere only the loud-failure and
+  opt-out tests run, with a warning that the file-handling tests were skipped.
 - After the copy, every seeded assembly is scanned for the saving worktree's folder as a string (a `[CallerFilePath]` default
   is one), and each project holding it is marked to recompile; about 3 projects plus their dependents (13 of 37). Projects
   that do not hold it keep the folder only in their pdb path, which a debugger and stack-trace file names show.
 - A deleted file marks its project, since nothing newer is left behind. A restore killed halfway leaves `bin/.seed-incomplete`;
-  `build.ps1` and the next restore remove the partial copy and build cold. Nothing is saved under CI or under 5 GB free.
+  `build.ps1` and the next restore remove the partial copy and build cold.
 - `tools/MotifBuildSeed.Tests.ps1` tests the file handling (part of `./test.ps1`). `tools/Test-BuildSeed.ps1` (about 35 minutes,
   run by hand) proves a seeded tree builds byte-identical assemblies to a cold one and that a seeded test reads its own worktree's files.
