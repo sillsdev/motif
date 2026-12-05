@@ -105,7 +105,7 @@ internal static class AgentTools
             true,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(OverviewCommand.Overview(new OverviewRequest(c.ProjectPath)),
-                _ => "Read the grammar behind a failing word with motif_query objects, or look at one word with motif_word."))) { Requests = [typeof(OverviewRequest)] },
+                _ => "Read the grammar behind a failing word with motif_query objects, or look at one word with motif_query from words."))) { Requests = [typeof(OverviewRequest)] },
 
         new("motif_capture_baseline",
             string.Empty,
@@ -156,19 +156,6 @@ internal static class AgentTools
                 .Map(check => a.FitPage(check.Window))))) { Requests = [typeof(GrammarCheckRequest)] },
 
         // Read
-        new("motif_word",
-            string.Empty,
-            AgentClass.Read,
-            Schema.Object([("word", Schema.String("The word, exactly as written in the project."), true),
-                ..Schema.Verbosity()]),
-            true,
-            true,
-            true,
-            true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(WordContextQuery.Query(
-                new WordContextRequest(c.ProjectPath, a.Required("word"))),
-                _ => "To see why the parser does or does not analyze it, call motif_explain."))) { Requests = [typeof(WordContextRequest)] },
-
         ..SourceTools.All,
 
         new("motif_progress", string.Empty, AgentClass.Read,

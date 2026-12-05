@@ -204,7 +204,6 @@ public sealed class CommandCatalogParityTests
         "wordtrace.parser-unavailable",
         "word.read-state-cancelled",
         "word.read-state-invalid",
-        "analyses.empty-word",
         "word-context.baseline-changed", "word-context.baseline-unavailable", "word-context.empty-word",
     };
 

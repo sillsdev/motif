@@ -582,7 +582,7 @@ public sealed class ToolSurfaceTests
     public void AProfileRejectsAmbiguousToolNames()
     {
         var profile = new ToolProfile("twin", null, null, "concise",
-            [new ToolSelection("motif_overview", "same", null, null), new ToolSelection("motif_word", "same", null, null)]);
+            [new ToolSelection("motif_overview", "same", null, null), new ToolSelection("motif_query", "same", null, null)]);
         Assert.Throws<ProfileException>(() => MotifMcpServer.Expose(profile));
     }
 }

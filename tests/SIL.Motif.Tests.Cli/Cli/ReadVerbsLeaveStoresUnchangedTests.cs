@@ -33,12 +33,12 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
     // Verbs asserted to run to exit 0 on this fixture: a published Baseline and an Assessment.
     private static readonly HashSet<string> MustRun =
     [
-        "analyses", "citations", "config show", "current get", "disposition list", "evidence export",
+        "citations", "config show", "current get", "disposition list", "evidence export",
         "evidence list", "grammar progress", "inventory", "lexicon find", "list hypotheses", "list requests", "log",
         "overview", "parsimony expectations", "parsimony measures", "parsimony record-types", "pending-changes",
         "phonology-examples list", "progress", "project tag", "proposal review", "proposals", "report",
         "selection regression show", "selection show", "source list", "texts list", "writing-systems",
-        "lexical-entry", "word-context", "grammar read", "guide list", "disposition show", "query forms",
+        "lexical-entry", "grammar read", "guide list", "disposition show", "query forms",
     ];
 
     // Arguments beyond --project that let a verb reach its read path on this fixture.
@@ -46,7 +46,6 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
     {
         "report" => ["--assessment", _assessmentId, "--kind", "coverage"],
         "lexical-entry" => [CanonicalId.FromGuid(_seed.FirstSenseId).Value],
-        "word-context" => ["--word", SeededProject.FirstForm],
         "grammar read" => ["--kind", "phoneme"],
         "guide list" or "guide check" => ["--autonomous"],
         "disposition show" => [SeededProject.FirstForm],

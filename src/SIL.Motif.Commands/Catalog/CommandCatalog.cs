@@ -57,7 +57,6 @@ public static class CommandCatalog
         new CommandDescriptor("hand-analysis check", typeof(HandAnalysisCheckRequest), typeof(HandAnalysisCheckResponse),
             CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("progress", typeof(ProgressRequest), typeof(ProgressResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("analyses", typeof(ManualAnalysesRequest), typeof(AnalysisAggregateProjection), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("new", typeof(NewDraftRequest), typeof(DraftCreatedResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("import", typeof(RecordImportRequest), typeof(RecordImportResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("record export", typeof(RecordExportRequest), typeof(RecordExportResponse), CommandSurface.Released, AgentClass.Read),

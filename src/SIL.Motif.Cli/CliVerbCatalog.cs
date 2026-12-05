@@ -128,8 +128,6 @@ public static class CliVerbCatalog
             {
                 "project initialize --project <fwdata> --confirm \"Initialize this project to work with Motif Proposals?\" [--json]",
             }),
-        new CliVerbDescriptor("Project", "word-context", "word-context",
-            new[] { "word-context --project <fwdata> --word <word> [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples save",
             new[] { "phonology-examples save --project <fwdata> --file <examples.json> [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples list",
@@ -146,14 +144,6 @@ public static class CliVerbCatalog
                 "[--cursor <c>] [--json]",
                 "phonology-examples results --project <fwdata> <assessmentId> --example <exampleId> " +
                 "[--out <path.json>] [--json]" }),
-        new CliVerbDescriptor(
-            "Commands", "analyses", "analyses",
-            new[]
-            {
-                "analyses --project <fwdata> [--word <word>] [--json]",
-                "analyses --project <fwdata> --assessment <assessmentId> --current-selection-sha256 " +
-                "<sha256> --current-grammar-sha256 <sha256> [--json]",
-            }),
         new CliVerbDescriptor(
             "Commands", "new", "new",
             new[] { "new --project <fwdata> --draft <name> [--label <text>] [--request <requestId>] [--json]" }),

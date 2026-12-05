@@ -6,7 +6,6 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsAnalyses() =>
     [
-        Spec(RefusalCodes.AnalysesEmptyWord, FailureReason.InvalidArgument),
         Spec(RefusalCodes.AnalysisDecisionRationaleRequired, FailureReason.InvalidArgument),
         Spec(RefusalCodes.AnalysisDecisionChangeNotInTrial, FailureReason.Refused),
         Spec(RefusalCodes.AnalysisDecisionEndorsePersonOnly, FailureReason.Refused),

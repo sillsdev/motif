@@ -16,10 +16,6 @@
       "description": "Read grammar. Reads the Baseline grammar by kind and exact object identity. Choose a kind to page through its objects, or omit it for counts."
     },
     {
-      "tool": "motif_word",
-      "description": "Read one word's context. Reads a word's captured FieldWorks presence and every stored analysis with its individual Opinion. Uses the current Baseline without requiring a Selection or an Assessment, and reports whether FieldWorks has saved since."
-    },
-    {
       "tool": "motif_start_proposal",
       "description": "Start a Proposal. Starts a named Draft holding one related set of semantic changes. Measure it and revise it before Finalize. Only a person can Apply."
     },

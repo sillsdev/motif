@@ -14,8 +14,8 @@
    - `motif query entries --project <p>.fwdata --where "form is <form>" --select +senses,+forms,+msas`; MCP `motif_query`
      (default), same names in snake_case and a `batch` array for many questions. `--where "id is <entryOrSenseId>"` reads
      one entry, and `query senses` reads its senses and glosses.
-   - `motif word-context --project <p>.fwdata --word <word>`: one word's stored analyses.
-     MCP `motif_word` (default).
+   - `motif query words --project <p>.fwdata --in texts --where "form is <word>" --select form,+analyses,+positions`: one
+     word's stored analyses, with where each is used. MCP `motif_query` (default), `from: "words"`, `in: "texts"`.
    - `motif guide show --project <p>.fwdata GDR-<n>`: a Grammar Guide section. MCP `motif_guide` (default).
    - `motif query forms --project <p>.fwdata --where <selector>`: the corpus's words by pattern.
      MCP `motif_query` (default) takes a query document; `motif_query_corpus_forms` (default) takes the CLI's

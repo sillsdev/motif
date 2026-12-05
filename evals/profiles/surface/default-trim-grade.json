@@ -15,10 +15,6 @@
       "class": "Read"
     },
     {
-      "name": "motif_word",
-      "class": "Read"
-    },
-    {
       "name": "motif_start_proposal",
       "class": "Draft"
     },

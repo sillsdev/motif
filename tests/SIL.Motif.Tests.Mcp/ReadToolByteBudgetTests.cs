@@ -65,7 +65,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_list_requests"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_phonology_examples_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_proposals"] = "limit 1 and limit 100 return the same bytes on the fixtures",
-        ["motif_word"] = "limit 1 and limit 100 return the same bytes on the fixtures",
     };
 
     private sealed record Run(string Tool, string Project, string Label, int Bytes, bool Refused, string? Code);

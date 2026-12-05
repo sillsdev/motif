@@ -5,7 +5,6 @@
     { "name": "motif_overview", "class": "Read" },
     { "name": "motif_capture_baseline", "class": "Evaluate" },
     { "name": "motif_query", "class": "Read" },
-    { "name": "motif_word", "class": "Read" },
     { "name": "motif_start_proposal", "class": "Draft" },
     { "name": "motif_guide", "class": "Read" },
     { "name": "motif_add_lexeme_form", "class": "Draft" },
