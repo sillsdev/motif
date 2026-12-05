@@ -1,10 +1,12 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Store;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
@@ -357,6 +359,153 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         Assert.True(textRemoval.Succeeded, textRemoval.Refusal?.Message);
         Assert.Single(textRemoval.Value!.Changes);
         Assert.Single(textRemoval.Value.FitSummary);
+    }
+
+    private const string McpCaller = CallerIdentity.McpPrefix + "lane/agent/session";
+
+    // The stagedByAgent stamp of every provenance entry that carries a change id, keyed by that id.
+    private static Dictionary<string, bool?> Stamps(string path)
+    {
+        using var database = OpenDatabase(path);
+        var stored = JsonNode.Parse(new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+        return stored["composerProvenance"]!.AsArray().Where(entry => entry!["changeId"] is not null)
+            .ToDictionary(entry => entry!["changeId"]!.GetValue<string>(),
+                entry => entry!["stagedByAgent"]?.GetValue<bool>());
+    }
+
+    private static CommandOutcome<PendingChangesSnapshot> RemoveAs(string path, string changeId, string? caller)
+    {
+        using var identity = caller is null ? null : CallerIdentity.Enter(caller);
+        var revision = PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Revision;
+        return PendingChanges.Remove(new RemovePendingChangeRequest(path, ProductVersion, revision, changeId));
+    }
+
+    [Fact]
+    public void APersonsPutIsStampedAsPersonAndAnMcpCallerIsRefusedItsRemoval()
+    {
+        var scenario = NewScenario("stamp-put");
+        var revision = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Revision;
+        var changeId = CanonicalId.Mint().Value;
+        var staged = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion, revision,
+            new ChangeIntent(changeId, "incorrect-spelling", scenario.WordformId, scenario.Word)));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+
+        Assert.False(Stamps(scenario.Path)[changeId]);
+        var refused = RemoveAs(scenario.Path, changeId, McpCaller);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Equal(changeId, refused.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);
+        Assert.Contains("Ask the person to remove it.", refused.Refusal.Message);
+        Assert.DoesNotContain("--autonomous", refused.Refusal.Message);
+        Assert.Single(PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Changes);
+    }
+
+    [Fact]
+    public void AnMcpCallerRemovesItsOwnPutAnalysisRemoval()
+    {
+        var scenario = NewScenario("stamp-put-agent");
+        Guid analysisId = Guid.Empty;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(scenario.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
+                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(analysis);
+                analysisId = analysis.Guid;
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        CaptureBaseline(scenario.Path);
+        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
+        var changeId = CanonicalId.Mint().Value;
+        using (var identity = CallerIdentity.Enter(McpCaller))
+        {
+            var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
+                initial.Revision, changeId, scenario.WordformId, scenario.Word, CanonicalId.FromGuid(analysisId).Value));
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        }
+
+        Assert.True(Stamps(scenario.Path)[changeId]);
+        var removed = RemoveAs(scenario.Path, changeId, McpCaller);
+        Assert.True(removed.Succeeded, removed.Refusal?.Message);
+        Assert.Empty(removed.Value!.Changes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RemoveAnalysisBySelectionStampsWhoStagedIt(bool byAgent)
+    {
+        var scenario = NewScenario("stamp-remove-" + byAgent);
+        Guid analysisId = Guid.Empty;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(scenario.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
+                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(analysis);
+                analysisId = analysis.Guid;
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        CaptureBaseline(scenario.Path);
+        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
+        using var identity = byAgent ? CallerIdentity.Enter(McpCaller) : null;
+
+        var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
+            initial.Revision, AnalysisIds: [CanonicalId.FromGuid(analysisId).Value]));
+
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var change = Assert.Single(staged.Value!.Changes);
+        Assert.Equal(byAgent, Stamps(scenario.Path)[change.ChangeId]);
+    }
+
+    [Fact]
+    public void AnMcpCallerIsRefusedAGroupWithAPersonsMemberAndNothingIsRemoved()
+    {
+        var scenario = NewScenario("stamp-group");
+        var text = AddTextWithSecondWord(scenario);
+        scenario = text.Scenario;
+        var reading = Reading(scenario.FormId, scenario.MsaId);
+        RecordAssessment(scenario,
+        [
+            Word(scenario.Word, "analysed", [reading]),
+            Word(text.OtherWord, "analysed", [reading]),
+        ]);
+        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
+        using (var identity = CallerIdentity.Enter(McpCaller))
+        {
+            var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
+                initial.Revision, "assessment-accept", TextId: text.TextId));
+            Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
+        }
+        var changes = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Changes;
+        Assert.Equal(2, changes.Count);
+        var groupId = Assert.Single(changes.Select(change => change.GroupId).Distinct())!;
+        Assert.All(Stamps(scenario.Path).Values, stamp => Assert.True(stamp));
+
+        var personsChange = changes[0].ChangeId;
+        using (var database = OpenDatabase(scenario.Path))
+        {
+            var repository = new ProposalRepository(database);
+            var stored = JsonNode.Parse(repository.GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+            foreach (var entry in stored["composerProvenance"]!.AsArray())
+                if (entry!["changeId"]?.GetValue<string>() == personsChange)
+                    entry.AsObject()["stagedByAgent"] = false;
+            repository.SaveDraft(PendingChanges.DraftName, stored.ToJsonString());
+        }
+
+        var refused = RemoveAs(scenario.Path, groupId, McpCaller);
+
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Equal(personsChange, refused.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);
+        Assert.Equal(2, PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Changes.Count);
+        var byPerson = RemoveAs(scenario.Path, groupId, null);
+        Assert.True(byPerson.Succeeded, byPerson.Refusal?.Message);
+        Assert.Empty(byPerson.Value!.Changes);
     }
 
     private Scenario NewScenario(string word)

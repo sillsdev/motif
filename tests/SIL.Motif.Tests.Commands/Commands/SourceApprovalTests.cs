@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -15,6 +16,8 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Store;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Scripture;
 using SIL.Motif.Tests.QueryScale;
@@ -31,6 +34,32 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SourceApprovalTests(PristineProjectFixture pristine) : SourceApprovalTestBase(pristine)
 {
+    [Fact]
+    public void APersonsApprovalIsStampedAsPersonAndAnMcpCallerCannotStageOrRemoveIt()
+    {
+        var world = World_();
+        Stage(world, "MAT 1:1#2", world.LampA, bulk: true);
+        var pending = PendingChanges.Load(new PendingChangesRequest(world.Path, MotifProductVersion.CurrentText)).Value!;
+        var changeIds = pending.Changes.Select(change => change.ChangeId).ToArray();
+        Assert.NotEmpty(changeIds);
+        using (var database = ProjectMotifDatabase.Open(world.Path))
+        {
+            var stored = JsonNode.Parse(new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+            var stamps = stored["composerProvenance"]!.AsArray().Where(entry => entry!["changeId"] is not null)
+                .ToDictionary(entry => entry!["changeId"]!.GetValue<string>(),
+                    entry => entry!["stagedByAgent"]?.GetValue<bool>());
+            Assert.All(changeIds, id => Assert.False(stamps[id]));
+        }
+
+        using var caller = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+        var removed = PendingChanges.Remove(new RemovePendingChangeRequest(world.Path, MotifProductVersion.CurrentText,
+            pending.Revision, changeIds[0]));
+        Assert.Equal(RefusalCodes.AgentHumanOnly, removed.Refusal?.Code);
+        var again = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 2:1#2",
+            Analysis: world.LampA.Value));
+        Assert.Equal("compose.approve-person-only", again.Refusal?.Code);
+    }
+
     [Fact]
     public void ASourceHoldingApprovalsIsListedOnceAndASecondSourceCanStillBeAdded()
     {

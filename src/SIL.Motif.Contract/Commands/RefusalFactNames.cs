@@ -72,4 +72,10 @@ public static class RefusalFactNames
 
     /// <summary>The <see cref="Staged"/> value when the pending changes could not be read; <c>pending-changes</c> shows them.</summary>
     public const string StagedUnknown = "unknown";
+
+    /// <summary>Fact key on an agent.human-only refusal of remove-pending-change: the change ids a person staged, comma-joined.</summary>
+    public const string PersonChangeIds = "personChangeIds";
+
+    /// <summary>Fact key on an agent.human-only refusal of remove-pending-change: the change ids with no recorded author, comma-joined.</summary>
+    public const string UnknownAuthorChangeIds = "unknownAuthorChangeIds";
 }

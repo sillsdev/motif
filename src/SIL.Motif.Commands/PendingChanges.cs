@@ -708,15 +708,19 @@ public static class PendingChanges
                 return Refuse("change.not-found", "The change is not in the pending Draft.",
                     ("changeId", request.ChangeId));
             var draft = ParseDraft(current.ProposalJson!);
-            if (SIL.Motif.Host.CallerIdentity.IsAgent && NotAgentStaged(draft, request.ChangeId) is var (person, unknown) &&
-                (person.Length > 0 || unknown.Length > 0))
-                return Refuse(RefusalCodes.AgentHumanOnly,
-                    "An agent removes only changes an agent staged. " +
-                    (person.Length > 0 ? $"Staged by a person: {string.Join(", ", person)}. " : "") +
-                    (unknown.Length > 0 ? $"No known author: {string.Join(", ", unknown)}. " : "") +
-                    "Ask the person to run remove-pending-change without --autonomous.",
-                    ("changeId", request.ChangeId), ("personChangeIds", person.Length > 0 ? string.Join(",", person) : null),
-                    ("unknownAuthorChangeIds", unknown.Length > 0 ? string.Join(",", unknown) : null));
+            if (SIL.Motif.Host.CallerIdentity.IsAgent)
+            {
+                var (person, unknown) = NotAgentStaged(draft, request.ChangeId);
+                if (person.Length > 0 || unknown.Length > 0)
+                    return Refuse(RefusalCodes.AgentHumanOnly,
+                        "An agent removes only changes an agent staged. " +
+                        (person.Length > 0 ? $"Staged by a person: {string.Join(", ", person)}. " : "") +
+                        (unknown.Length > 0 ? $"No known author: {string.Join(", ", unknown)}. " : "") +
+                        "Ask the person to remove it.",
+                        ("changeId", request.ChangeId),
+                        (RefusalFactNames.PersonChangeIds, person.Length > 0 ? string.Join(",", person) : null),
+                        (RefusalFactNames.UnknownAuthorChangeIds, unknown.Length > 0 ? string.Join(",", unknown) : null));
+            }
             var removed = RemoveChange(draft, request.ChangeId);
             if (removed == 0)
                 return Refuse("change.not-found", "The change is not in the pending Draft.",
@@ -1087,7 +1091,7 @@ public static class PendingChanges
         return saved;
     }
 
-    // A staged change records who staged it and whether that was an agent, so an agent may take back only its own.
+    // A staged change records who staged it and whether an agent did, so an agent takes back only its own.
     private static void AddComposerProvenance(DraftDocument draft, object provenance)
     {
         var entry = JsonSerializer.SerializeToNode(provenance, JsonOptions)!.AsObject();
