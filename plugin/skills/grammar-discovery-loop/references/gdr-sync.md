@@ -28,8 +28,8 @@ points at it. Its **How it works** states four things:
   Dialectal Variant, Free Variant), an allomorph, or a phonological rule when the variation is regular (swh: *muigizaji*
   with mu- before a vowel beside mw-: an allomorph or rule; *corona*/*korona*: a Spelling Variant entry).
 - *Rejected non-standard forms*: each attested form the lane deliberately does not parse, with its standard form
-  (swh: *nitakuitika* for *nitakuitikia*; *akakuwa*, *nikikuwa*). Each is a wordform with SpellingStatus incorrect.
-- *Typos and disposition policy*: a typo of X is also incorrect, with X as the intended form; what counts as a typo
+  (swh: *nitakuitika* for *nitakuitikia*; *akakuwa*, *nikikuwa*). Each is a misspelling Disposition (`motif_wordform_dispose`, category `misspelling`, with the standard form as `intended`); a person may also have marked it SpellingStatus incorrect in FieldWorks.
+- *Typos and disposition policy*: a typo of X is also a misspelling Disposition, with X as the intended form; what counts as a typo
   and when a word gets `motif_wordform_dispose` instead.
 - *Dialect and register forms*: variant entries of type Dialectal or Free Variant, with the dialect or usage label.
 

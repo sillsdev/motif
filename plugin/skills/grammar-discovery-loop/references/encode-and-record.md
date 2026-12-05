@@ -24,9 +24,10 @@ and the decision name the rung chosen, the rungs tried and why a lower rung did 
 **Spelling calls.** A form the grammar should parse in more than one spelling: a variant entry with a Variant
 Type (*corona*/*korona*: Spelling Variant), an allomorph or a phonological rule when the variation is regular
 (*muigizaji*, mu- beside mw-), or Dialectal or Free Variant for dialect and register. Every attested word the lane
-deliberately does not parse (*nitakuitika* for *nitakuitikia*) gets SpellingStatus incorrect, the standard form
-as `intendedForm` and a note: `motif_decide_analysis(draft: "<d>", project: "<p>.fwdata", decision: "misspelled", wordform: "<id>",
-intended_form: {"form": "<standard>", "writingSystem": "<tag>"}, note: "<evidence>")`. Record the call in
+deliberately does not parse (*nitakuitika* for *nitakuitikia*) gets a misspelling Disposition with the standard form as intended:
+`motif_wordform_dispose(forms: ["<form>"], project: "<p>.fwdata", category: "misspelling", intended: "<standard>", evidence: "<text>")`.
+An agent never sets or clears FieldWorks SpellingStatus (`motif_decide_analysis` with a `wordform` and `misspelled` is refused as
+`compose.spelling-person-only`); if a person's mark looks wrong, say so in the Guide and ask them. Record the call in
 the Guide section "Spelling variants and non-standard forms". A word that is not the language's (a name, loan,
 number) is `motif_wordform_dispose(forms: ["<form>"], project: "<p>.fwdata", category: "loan", evidence: "<text>")`, not a spelling call.
 
