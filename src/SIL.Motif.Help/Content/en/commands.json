@@ -1193,7 +1193,7 @@
   },
   "compose-edit-derivational-affix-restriction": {
     "title": "Restrict a derivational affix",
-    "description": "Sets, replaces or explicitly clears the From Inflection Class and the To Inflection Class, and can set the exact From Exception Features and To Exception Features, and sets or clears the FromStemName (the named allomorph variant the affix attaches to), on an existing affix entry's derivational grammatical info; alsoMsas applies the same change to many affixes. Omitted fields stay unchanged. Motif stages a Draft for a person to review and Apply.",
+    "description": "Sets, replaces or explicitly clears the From Inflection Class and the To Inflection Class, and can set the exact From Exception Features and To Exception Features, and sets or clears the From Stem Name (the named allomorph variant the affix attaches to), on an existing affix entry's derivational grammatical info; alsoMsas applies the same change to many affixes. Omitted fields stay unchanged. Motif stages a Draft for a person to review and Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
