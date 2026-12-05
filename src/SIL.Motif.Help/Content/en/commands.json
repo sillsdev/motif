@@ -2428,7 +2428,7 @@
     }
   },
   "guide source link": {
-    "title": "Cite a source from a Guide section",
+    "title": "Cite a source from a section",
     "description": "Stages a citation line at the end of a Guide section's Discussion: 'Source: <link to the source>, at: <locator>'. The section then has a typed source, which wordform expect stage requires. The section and the source are read as the Draft will leave the project, so a source staged just before counts, and a repeated citation is reported unchanged; no other paragraph changes.",
     "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
     "fields": {

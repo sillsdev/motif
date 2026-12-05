@@ -1,4 +1,4 @@
-# Cite a source from a Guide section
+# Cite a source from a section
 
 `guide source link --project <fwdata> <GDR-n> <source-id-or-title> [--at <locator>] [--draft <name>]` stages one new last paragraph in the section's Discussion, `Source: <link to the source>, at: <locator>`. The link is the `silfw://` link FieldWorks stores, so FieldWorks follows it. Once applied the section has a typed source, which `wordform expect stage` requires. No other paragraph changes, and nothing is approved.
 
