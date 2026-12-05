@@ -184,6 +184,71 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         Assert.Null(ProposalCommands.AgentApprovalRefusal([other]));
     }
 
+    private static string Misspelled(World world) => JsonSerializer.Serialize(new
+    {
+        decision = "misspelled", wordform = world.LampWordform.Value,
+        intendedForm = new { form = "lampe", writingSystem = "en" }, note = "typo",
+    });
+
+    [Theory]
+    [InlineData("compose")]
+    [InlineData("batch")]
+    [InlineData("intent")]
+    public void AnAutonomousCallCannotMarkAWordformMisspelledOnAnyRoute(string route)
+    {
+        var world = World_();
+
+        var result = Run(route, world, DecisionVerb, Misspelled(world), autonomous: true);
+
+        Assert.Equal(RefusalCodes.ComposeSpellingPersonOnly, result.Refusal?.Code);
+    }
+
+    [Fact]
+    public void ACallThatCameInOverMcpCannotMarkAWordformMisspelled()
+    {
+        var world = World_();
+
+        using var mcp = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+        var result = Run("batch", world, DecisionVerb, Misspelled(world), autonomous: false);
+
+        Assert.Equal(RefusalCodes.ComposeSpellingPersonOnly, result.Refusal?.Code);
+    }
+
+    [Fact]
+    public void APersonStillMarksAWordformMisspelled()
+    {
+        var world = World_();
+
+        var result = Run("intent", world, DecisionVerb, Misspelled(world), autonomous: false);
+
+        Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);
+    }
+
+    [Theory]
+    [InlineData(SIL.Motif.Runner.Operations.WfiWordformSpellingStatusOperationKinds.SetSpellingStatus)]
+    [InlineData(SIL.Motif.Runner.Operations.WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus)]
+    public void AnAgentsSpellingStatusOperationIsRefusedByKindWithItsOwnCode(string kind)
+    {
+        var operation = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), kind,
+            target: SIL.Motif.Contract.Ids.CanonicalId.Mint(), after: JsonSerializer.SerializeToElement(new { value = 2 }));
+
+        var refusal = ProposalCommands.AgentApprovalRefusal([operation]);
+
+        Assert.Equal(RefusalCodes.ComposeSpellingPersonOnly, refusal?.Code);
+        Assert.Contains("wordform dispose", refusal!.Message);
+    }
+
+    [Fact]
+    public void AnAgentsAssistantAnswerMisspelledStaysAllowed()
+    {
+        // An Answer records the assistant's opinion in the Motif store; it writes no spelling status.
+        var answer = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            SIL.Motif.Contract.Model.AnswerOperations.RecordKind, target: SIL.Motif.Contract.Ids.CanonicalId.Mint(),
+            after: JsonSerializer.SerializeToElement(new { word = "lamp", decision = "misspelled", by = "assistant" }));
+
+        Assert.Null(ProposalCommands.AgentApprovalRefusal([answer]));
+    }
+
     [Fact]
     public void AnAgentCannotDuplicateAPersonsApprovalIntoItsOwnProposal()
     {
