@@ -28,7 +28,8 @@ How the routes are guarded (one check, by effect, in `ProposalCommands.AgentAppr
   record import, `put-pending-change`, Duplicate, Reopen and Split all reach the check before anything is saved.
 - It refuses by operation kind: `addRefEvaluations`, `removeRefEvaluations`, `scripture/source/approveOccurrence`,
   `scripture/source/clearOccurrence`, a `customField/*` write to `MotifApprovals` (name compared without case), and a
-  person's `answer/record`. It never matches an item's Description.
+  person's `answer/record`. It never matches an item's Description. It also refuses `analysis/wfiWordform/setSpellingStatus` and
+  `.../clearSpellingStatus` under its own code, `compose.spelling-person-only` (#1185): an agent never sets or clears a spelling status.
 - Every `HumanOnly` verb is also refused to an agent at the CLI, as `agent.human-only`, from the catalog (`ProposalCommands.AgentHumanOnlyRefusal`),
   so a new `HumanOnly` verb needs no extra guard. Apply is the one named exception: an agent may run it, because a lane
   applies its own gated Proposals (`MOTIF_AUTONOMOUS` or `--autonomous`, with a gate and a `--message`).

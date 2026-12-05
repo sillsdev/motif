@@ -11,6 +11,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.AnalysisDecisionChangeNotInTrial, FailureReason.Refused),
         Spec(RefusalCodes.AnalysisDecisionEndorsePersonOnly, FailureReason.Refused),
         Spec(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused),
+        Spec(RefusalCodes.ComposeSpellingPersonOnly, FailureReason.Refused),
         Spec(RefusalCodes.AnalysisDecisionNothingToEndorse, FailureReason.Refused),
     ];
 }

@@ -42,9 +42,17 @@ public static partial class ProposalCommands
     /// <summary>Whether an agent is calling: over MCP, or at the CLI with --autonomous.</summary>
     private static bool IsAgentCall => SIL.Motif.Host.CallerIdentity.IsAgent;
 
-    // An agent never stages, copies or clears an approval; the operation kinds decide it.
+    // An agent never stages, copies or clears an approval or a spelling status; operation kinds decide.
     internal static Refusal? AgentApprovalRefusal(IEnumerable<OperationEnvelope> operations)
     {
+        var spelling = operations.FirstOrDefault(operation => operation.Kind is WfiWordformSpellingStatusOperationKinds.SetSpellingStatus or
+            WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus);
+        if (spelling is not null)
+            return new Refusal(RefusalCodes.ComposeSpellingPersonOnly, FailureReason.Refused,
+                "Only a person marks or clears a misspelling in FieldWorks: this call would stage " + spelling.Kind + ". " +
+                "Record a word that misspells another with `wordform dispose --as misspelling --intended <form> --evidence <text>` " +
+                "(MCP: motif_wordform_dispose), or answer a change of the newest Trial: {\"decision\":\"misspelled\",\"change\":\"<changeId>\"}. " +
+                "A person can run this verb without --autonomous.");
         var approval = operations.FirstOrDefault(IsApprovalOperation);
         if (approval is null) return null;
         return new Refusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
@@ -157,12 +165,22 @@ public static partial class ProposalCommands
         // The word's standing disposition in the Motif store.
         private WordTypeDisposition? StandingDisposition(TrialChange change) => new WordTypeDispositionRepository(database).Get(change.Word);
 
-        // Whether a person's standing decision approves any Reading of the change's word in the Motif store.
+        // Whether a person approves any Reading of the word: in the Motif store or an unapplied Answer of this Draft.
         private bool PersonApprovesAny(TrialChange change)
         {
             var key = SIL.Motif.Contract.Dispositions.WordTypeKey.Of(change.Word);
             return _corpus.Standing([key]).GetValueOrDefault(key)?
-                .Any(row => row.Agent == CorpusWordOpinionAgents.Person && row.Decision == AnswerDecisions.Approve) == true;
+                .Any(row => row.Agent == CorpusWordOpinionAgents.Person && row.Decision == AnswerDecisions.Approve) == true ||
+                DraftAnswers().Any(item => item.By == AnswerAuthors.Person && item.Decision == AnswerDecisions.Approve &&
+                    string.Equals(item.Word, change.Word.Normalize(System.Text.NormalizationForm.FormC), StringComparison.Ordinal));
+        }
+
+        // The Answers the Draft holds now.
+        private IEnumerable<AnswerRecord> DraftAnswers()
+        {
+            var record = new ProposalRepository(database).GetDraft(draftName);
+            if (record.ProposalJson is not { } json) return [];
+            return AnswerOperations.Records(ProposalJsonParser.Parse(BuildProposalJson(DeserializeDraft(json))));
         }
 
         // The assistant's pending Correction of a change in the Draft as it stands, which a person's Answer settles.

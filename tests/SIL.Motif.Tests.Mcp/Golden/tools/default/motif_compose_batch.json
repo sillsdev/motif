@@ -3122,7 +3122,6 @@
                         "approve",
                         "disapprove",
                         "misspelled",
-                        "clear-misspelled",
                         "add-reading"
                       ]
                     },
@@ -3140,7 +3139,7 @@
                     },
                     "wordform": {
                       "type": "string",
-                      "description": "Id of a wordform; required for misspelled, clear-misspelled and add-reading."
+                      "description": "Id of a wordform; required for add-reading. A misspelled with a wordform is refused to agents: answer a change as misspelled, or use motif_wordform_dispose."
                     },
                     "intendedForm": {
                       "type": "object",
@@ -3162,7 +3161,7 @@
                     },
                     "note": {
                       "type": "string",
-                      "description": "Evidence note for misspelled and clear-misspelled."
+                      "description": "Evidence note for misspelled."
                     },
                     "morphs": {
                       "type": "array",

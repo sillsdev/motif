@@ -17,6 +17,9 @@ public static partial class RefusalCodes
     /// <summary>An agent's compose call would write the default user's evaluation or a Source occurrence approval; approving words is a person's action.</summary>
     public const string ComposeApprovePersonOnly = "compose.approve-person-only";
 
+    /// <summary>An agent's compose call would set or clear a wordform's FieldWorks spelling status; marking a spelling is a person's action.</summary>
+    public const string ComposeSpellingPersonOnly = "compose.spelling-person-only";
+
     /// <summary>An Endorse named a change on which the assistant holds no opinion.</summary>
     public const string AnalysisDecisionNothingToEndorse = "analysis-decision.nothing-to-endorse";
 }

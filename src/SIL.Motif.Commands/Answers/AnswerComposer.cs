@@ -80,7 +80,7 @@ internal static class AnswerComposer
                 // A person's other disposition of the word, or approval of any Reading, makes it a Correction.
                 var person = standing?.Invoke(change) is { } row && row.RecordedBy != CorpusWordOpinionAgents.Assistant ? row : null;
                 var human = HumanDecision(cache, wordform, reading) ?? (held ? null : storedPerson(change));
-                var approvesOther = human is null && (held ? HumanApprovesAny(cache, wordform!) : personApprovesAny?.Invoke(change) == true);
+                var approvesOther = human is null && ((held && HumanApprovesAny(cache, wordform!)) || personApprovesAny?.Invoke(change) == true);
                 correction = (person is not null && person.Category != DispositionCategories.Wire(DispositionCategory.Misspelling) &&
                     person.Category != DispositionCategories.Wire(DispositionCategory.NonWord)) || human == AnswerDecisions.Approve || approvesOther;
                 if (correction) RequireRationale(intent, change, human ?? (approvesOther ? AnswerDecisions.Approve : person!.Category));
@@ -226,22 +226,26 @@ internal static class AnswerComposer
     private static string? HumanDecision(LcmCache cache, IWfiWordform? wordform, ParseAnalysis reading)
     {
         if (wordform is null) return null;
-        var user = cache.LangProject.DefaultUserAgent;
         foreach (var analysis in wordform.AnalysesOC.Where(item => AnalysisChangeComposer.Matches(item, reading)))
-            switch (analysis.GetAgentOpinion(user))
-            {
-                case Opinions.approves: return AnswerDecisions.Approve;
-                case Opinions.disapproves: return AnswerDecisions.Disapprove;
-            }
+            foreach (var user in HumanAgents(cache))
+                switch (analysis.GetAgentOpinion(user))
+                {
+                    case Opinions.approves: return AnswerDecisions.Approve;
+                    case Opinions.disapproves: return AnswerDecisions.Disapprove;
+                }
         return null;
     }
 
     // Whether a person approved any Reading of the word in the project.
     private static bool HumanApprovesAny(LcmCache cache, IWfiWordform wordform)
     {
-        var user = cache.LangProject.DefaultUserAgent;
-        return wordform.AnalysesOC.Any(analysis => analysis.GetAgentOpinion(user) == Opinions.approves);
+        var users = HumanAgents(cache);
+        return wordform.AnalysesOC.Any(analysis => users.Any(user => analysis.GetAgentOpinion(user) == Opinions.approves));
     }
+
+    // A person's agents: the default user first, then every other human agent of the project.
+    private static IReadOnlyList<ICmAgent> HumanAgents(LcmCache cache) =>
+        [cache.LangProject.DefaultUserAgent, .. cache.LangProject.AnalyzingAgentsOC.Where(agent => agent.Human && agent != cache.LangProject.DefaultUserAgent)];
 
     internal static ParseAnalysis ToReading(ReadingSignature signature) => new(signature.Morphemes
         .Select(morpheme => new ParseMorph(Guided(morpheme.AllomorphId), Guided(morpheme.MsaId), Guided(morpheme.InflectionTypeId), null)).ToArray());

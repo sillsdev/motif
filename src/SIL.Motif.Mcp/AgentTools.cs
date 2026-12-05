@@ -760,15 +760,15 @@ internal static class AgentTools
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
-                ("decision", Schema.String("The decision to record.", "approve", "disapprove", "misspelled", "clear-misspelled", "add-reading"), false),
+                ("decision", Schema.String("The decision to record.", "approve", "disapprove", "misspelled", "add-reading"), false),
                 ("change", Schema.String("Id of a change in the Proposal's newest Trial: answers that one change as the Motif assistant."), false),
                 ("group", Schema.String("Id of a signature group in the newest Trial: answers every change in it."), false),
                 ("rationale", Schema.String("Why; required when the Answer asks to overturn a person's decision, which stays pending until a person records it."), false),
-                ("wordform", Schema.String("Id of a wordform; required for misspelled, clear-misspelled and add-reading."), false),
+                ("wordform", Schema.String("Id of a wordform; required for add-reading. A misspelled with a wordform is refused to agents: answer a change as misspelled, or use motif_wordform_dispose."), false),
                 ("intended_form", Schema.Object(
                     ("form", Schema.String("The intended spelling."), true),
                     ("writingSystem", Schema.String("BCP 47 tag of the writing system the form is in."), true)), false),
-                ("note", Schema.String("Evidence note for misspelled and clear-misspelled."), false),
+                ("note", Schema.String("Evidence note for misspelled."), false),
                 ("morphs", Schema.Array("Ordered morphs of the parser reading to store as unknown; required for add-reading.",
                     Schema.Object(
                         ("form", Schema.String("Id of the allomorph."), false),
