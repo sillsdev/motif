@@ -1,8 +1,11 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -157,6 +160,106 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
 
         Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);
         Assert.Equal("applied", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void AnAgentIsRefusedBeforeAnyTrialIsRead()
+    {
+        // The Proposal has a Trial Dry Run but no recorded Trial report, so a read Trial would refuse first.
+        var proposalId = ProposalWithPersonApproval("person-approval-trial-first");
+
+        using var mcp = CallerIdentity.Enter(McpCaller);
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null));
+
+        AssertRefusedForThePerson(result, proposalId);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    // The pending changes are the Draft FieldWorks' save boundary applies; a person staged the disapproval into it.
+    private void StagePendingChanges(bool withPersonApproval)
+    {
+        var draftName = ProjectStoreCommand.Run(_fwDataPath, ProductVersion, (database, _) =>
+            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database)))).Value!;
+        if (withPersonApproval)
+        {
+            var composed = ProposalCommands.ComposeEditAnalysisDecision(new(_fwDataPath, ProductVersion, draftName,
+                JsonSerializer.Serialize(new { decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value })));
+            Assert.True(composed.Succeeded, composed.Refusal?.Message);
+            return;
+        }
+        var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending gloss"));
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+    }
+
+    [Fact]
+    public void AnAgentIsRefusedPendingChangesHoldingAPersonsApprovalAndToldTheCommandThePersonRuns()
+    {
+        StagePendingChanges(withPersonApproval: true);
+
+        using var mcp = CallerIdentity.Enter(McpCaller);
+        var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal!.Code);
+        Assert.Contains("motif apply --all-pending", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("--proposal", result.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAgentIsNotRefusedPendingChangesWithNoPersonApproval()
+    {
+        StagePendingChanges(withPersonApproval: false);
+
+        using var mcp = CallerIdentity.Enter(McpCaller);
+        var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null,
+            new ApplyAttribution(ApplyModes.Autonomous, "Apply the pending gloss"), NoBackground: true));
+
+        Assert.NotEqual(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal?.Code);
+    }
+
+    [Fact]
+    public void TheLibraryRouteRefusesAnAgentAProposalHoldingAPersonsApproval()
+    {
+        var proposalId = ProposalWithPersonApproval("person-approval-library");
+
+        using var mcp = CallerIdentity.Enter(McpCaller);
+        var result = BuildProjection(proposalId);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal!.Code);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void TheLibraryRouteDoesNotRefuseAnAgentAProposalWithNoPersonApproval()
+    {
+        var proposalId = ProposalWithoutApproval("no-approval-library");
+
+        using var mcp = CallerIdentity.Enter(McpCaller);
+        var result = BuildProjection(proposalId);
+
+        Assert.NotEqual(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal?.Code);
+    }
+
+    [Fact]
+    public void TheLibraryRouteLetsAPersonApplyTheirOwnApproval()
+    {
+        var proposalId = ProposalWithPersonApproval("person-approval-library-person");
+
+        var result = BuildProjection(proposalId);
+
+        Assert.NotEqual(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal?.Code);
+    }
+
+    private CommandOutcome<ApplyProjection> BuildProjection(string proposalId) =>
+        BuildProjectionCore(proposalId);
+
+    private CommandOutcome<ApplyProjection> BuildProjectionCore(string proposalId)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        return ProposalCommands.BuildApplyProjection(database, project, proposalId);
     }
 
     [Theory]

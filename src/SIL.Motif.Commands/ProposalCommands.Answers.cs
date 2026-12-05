@@ -64,7 +64,8 @@ public static partial class ProposalCommands
     /// one (<see cref="AgentApprovalRefusal"/> guards every route), so any such operation is a person's; the person applies it.
     /// A Proposal with none, such as a lane's own, applies as before. A person at the CLI is never refused.
     /// </summary>
-    internal static Refusal? AgentApplyPersonApprovalsRefusal(string proposalId, IEnumerable<OperationEnvelope> operations)
+    internal static Refusal? AgentApplyPersonApprovalsRefusal(string proposalId, IEnumerable<OperationEnvelope> operations,
+        bool pendingChanges = false)
     {
         if (!IsAgentCall) return null;
         var kinds = operations.Where(IsApprovalOperation).Select(operation => operation.Kind).Distinct(StringComparer.Ordinal).ToArray();
@@ -72,7 +73,8 @@ public static partial class ProposalCommands
         var id = NormalizeId(proposalId);
         return new Refusal(RefusalCodes.ApplyPersonApprovalsNeedPerson, FailureReason.Refused,
             $"Proposal {id} holds approvals a person staged and has not applied ({string.Join(", ", kinds)}). " +
-            $"An agent does not apply them. Ask the person to run: motif apply --proposal {id} --project <fwdata>.",
+            $"An agent does not apply them. Ask the person to run: " +
+            (pendingChanges ? "motif apply --all-pending --project <fwdata>." : $"motif apply --proposal {id} --project <fwdata>."),
             Fact(("proposalId", id), ("operationKinds", string.Join(",", kinds))));
     }
 
