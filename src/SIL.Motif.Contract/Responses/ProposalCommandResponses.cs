@@ -389,6 +389,13 @@ public sealed record SourceStageResponse(
 /// <param name="Path">The path the note is about.</param>
 public sealed record SourceStageDiagnostic(string Code, string Message, string Path);
 
+/// <summary>The stable codes of <see cref="SourceStageDiagnostic"/>.</summary>
+public static class SourceStageDiagnosticCodes
+{
+    /// <summary>The Source path is absolute, so the Source exists only on this machine.</summary>
+    public const string MachineLocalPath = "source.machine-local-path";
+}
+
 /// <summary>What staging an approval or a clear at Occurrences of a Source did, counted before anything is applied.</summary>
 /// <param name="Source">The Source id.</param>
 /// <param name="DraftName">The pending Draft the operations were staged in.</param>

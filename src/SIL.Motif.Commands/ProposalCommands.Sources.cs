@@ -49,10 +49,7 @@ public static partial class ProposalCommands
         return recorded.Succeeded ? staged : CommandOutcome<SourceStageResponse>.Refused(recorded.Refusal!);
     }
 
-    /// <summary>The diagnostic code for an absolute Source path.</summary>
-    public const string MachineLocalPathCode = "source.machine-local-path";
-
-    private static SourceStageDiagnostic MachineLocalPath(string path) => new(MachineLocalPathCode,
+    private static SourceStageDiagnostic MachineLocalPath(string path) => new(SourceStageDiagnosticCodes.MachineLocalPath,
         $"The Source path {path} is absolute, so this Source is machine-local: it is not copied with the project, and every other machine needs the same path. " +
         "To make it travel with the project, copy the file into the project's corpora folder and register it with a relative path.", path);
 
