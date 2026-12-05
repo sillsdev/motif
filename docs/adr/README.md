@@ -40,6 +40,7 @@ Decisions in force are edited in place; new topics receive new numbers.
 - [ADR 0037](0037-fieldworks-already-has-the-answer.md)
 - [ADR 0038](0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)
 - [ADR 0040](0040-a-trial-measures-the-affected-set.md)
+- [ADR 0041](0041-expected-ambiguity-is-evidence-kept-in-fieldworks-beside-the-guide-section-that-says-so.md)
 
 ## Historical crosswalk
 
