@@ -298,14 +298,14 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(SIL.Motif.Contract.Ids.CanonicalId.FromGuid(item.Guid).Value, evidenceId);
     }
 
-    private static void RunThroughTheEngine(LcmCache cache, string kind, Guid target, object after)
-    {
-        var operation = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), kind,
-            target: SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target), after: System.Text.Json.JsonSerializer.SerializeToElement(after));
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            SIL.Motif.Runner.Operations.OperationEffectCapture.Apply(
-                SIL.Motif.Runner.Operations.OperationHandlerRegistry.Resolve(kind, "test"), cache, operation, []));
-    }
+    private static void EngineApply(LcmCache cache, string kind, Guid target, object after) =>
+        SIL.Motif.Runner.Operations.OperationEffectCapture.Apply(
+            SIL.Motif.Runner.Operations.OperationHandlerRegistry.Resolve(kind, "test"), cache,
+            new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), kind,
+                target: SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target), after: System.Text.Json.JsonSerializer.SerializeToElement(after)), []);
+
+    private static void RunThroughTheEngine(LcmCache cache, string kind, Guid target, object after) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => EngineApply(cache, kind, target, after));
 
     private static ICmPossibility SectionNamed(LcmCache cache, string name, string[] paragraphs)
     {
@@ -378,6 +378,48 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
             SIL.Motif.Runner.Operations.CmPossibilityNameOperationKinds.SetName, item.Guid,
             new { ws = "en", text = GuideEvidenceBlock.NamePrefix + "renamed" }));
         Assert.Contains("wordform expect", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARenameAndAParagraphContentsWriteCannotForgeEvidenceInEitherOrder(bool renameFirst)
+    {
+        using var cache = pristine.NewScratch();
+        SeededGdrs.Seed(cache);
+        var item = SectionNamed(cache, "Plain section", ["prose"]);
+        var prose = item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single();
+        var rename = new { ws = "en", text = GuideEvidenceBlock.NamePrefix + "x" };
+        var fence = new { ws = "en", text = GuideEvidenceBlock.OpeningFence };
+        void Rename() => RunThroughTheEngine(cache, SIL.Motif.Runner.Operations.CmPossibilityNameOperationKinds.SetName, item.Guid, rename);
+        void Fence() => RunThroughTheEngine(cache, SIL.Motif.Runner.Operations.StTxtParaContentsOperationKinds.Set, prose.Guid, fence);
+
+        (renameFirst ? (Action)Rename : Fence)();
+        var refused = Assert.ThrowsAny<Exception>(renameFirst ? Fence : Rename);
+        Assert.Contains("wordform expect", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWriteTheGuardRefusesIsRolledBackAndNothingPersists()
+    {
+        using var cache = pristine.NewScratch();
+        SeededGdrs.Seed(cache);
+        var item = SectionNamed(cache, "Plain section", ["prose"]);
+        var prose = item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single();
+
+        Assert.ThrowsAny<Exception>(() =>
+        {
+            using var undo = new UndoableUnitOfWorkHelper(cache.ActionHandlerAccessor, "test", "test");
+            EngineApply(cache, SIL.Motif.Runner.Operations.CmPossibilityNameOperationKinds.SetName, item.Guid,
+                new { ws = "en", text = GuideEvidenceBlock.NamePrefix + "x" });
+            EngineApply(cache, SIL.Motif.Runner.Operations.StTxtParaContentsOperationKinds.Set, prose.Guid,
+                new { ws = "en", text = GuideEvidenceBlock.OpeningFence });
+            undo.RollBack = false;
+        });
+
+        Assert.Equal("Plain section", item.Name.get_String(cache.DefaultAnalWs).Text);
+        Assert.Equal("prose", prose.Contents.Text);
+        Assert.False(SIL.Motif.Runner.Operations.GdrSectionSupport.IsEvidenceItem(item));
     }
 
     [Fact]
