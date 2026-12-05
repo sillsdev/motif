@@ -1,5 +1,7 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
@@ -46,11 +48,11 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
             var other = names.Create();
             noun.StemNamesOC.Add(other);
             other.Name.set_String(cache.DefaultAnalWs, "N stem");
-            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
-            var derivational = cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create();
-            entry.MorphoSyntaxAnalysesOC.Add(derivational);
-            derivational.FromPartOfSpeechRA = verb;
-            derivational.ToPartOfSpeechRA = noun;
+            var prefix = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphPrefix);
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create(prefix,
+                TsStringUtils.MakeString("pag", cache.DefaultVernWs), "agentive",
+                new SandboxGenericMSA { MsaType = MsaType.kDeriv, MainPOS = verb, SecondaryPOS = noun });
+            var derivational = (IMoDerivAffMsa)entry.MorphoSyntaxAnalysesOC.Single();
             if (alreadyNamed) derivational.FromStemNameRA = own;
             (msa, stemName, foreign) = (CanonicalId.FromGuid(derivational.Guid).Value,
                 CanonicalId.FromGuid(own.Guid).Value, CanonicalId.FromGuid(other.Guid).Value);
