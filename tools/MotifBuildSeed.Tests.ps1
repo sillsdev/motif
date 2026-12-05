@@ -16,7 +16,9 @@ function Invoke-Git {
     if ($LASTEXITCODE -ne 0) { throw "git $Arguments failed." }
 }
 
-$base = Join-Path ([IO.Path]::GetTempPath()) ("motif-build-seed-test-" + [guid]::NewGuid().ToString('N'))
+# MOTIF_BUILD_SEED_TEST_DIR names a reflink-capable folder (btrfs, XFS, APFS); the temp folder is often ext4.
+$scratchParent = if ($env:MOTIF_BUILD_SEED_TEST_DIR) { $env:MOTIF_BUILD_SEED_TEST_DIR } else { [IO.Path]::GetTempPath() }
+$base = Join-Path $scratchParent ("motif-build-seed-test-" + [guid]::NewGuid().ToString('N'))
 $savedCap = $env:MOTIF_BUILD_SEED_CAP
 $savedOff = $env:MOTIF_BUILD_SEED
 $savedCi = $env:CI
@@ -61,6 +63,27 @@ try {
     [IO.File]::WriteAllBytes((Join-Path $one 'bin/Debug/pangloss'), [byte[]](1..10))
     $old = [DateTime]::UtcNow.AddHours(-3)
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $one 'src/A/obj'), (Join-Path $one 'bin/Debug') -Recurse -File) { $file.LastWriteTimeUtc = $old }
+
+    # Without reflinks a save fails loudly and names the fix; the rest of this file needs the copy.
+    $probe = Join-Path $base 'reflink-probe'
+    Set-Content -LiteralPath $probe -Value 'x'
+    $mode = if ($IsMacOS) { '-c' } else { '--reflink=always' }
+    & cp $mode -- $probe "$probe.copy" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        $older = Join-Path (Get-MotifBuildSeedDirectory -RepoRoot $one) ('a' * 40)
+        New-Item -ItemType Directory -Path $older | Out-Null
+        Set-Content -LiteralPath (Join-Path $older 'MANIFEST.json') -Value '{}'
+        $env:MOTIF_BUILD_SEED_CAP = '1'
+        $answer = Save-MotifBuildSeed -RepoRoot $one
+        $env:MOTIF_BUILD_SEED_CAP = $null
+        Assert-True (Test-Path $older) 'A save that cannot copy evicts nothing.'
+        Assert-True ($answer -match 'not saved' -and $answer -match 'reflink-capable filesystem' -and $answer -match 'same one' -and $answer -match 'MOTIF_BUILD_SEED=0') "A save without reflinks fails loudly with the fix: $answer"
+        Assert-True (-not (Test-Path (Join-Path (Get-MotifBuildSeedDirectory -RepoRoot $one) $sha))) 'A failed save leaves no seed.'
+        Write-Warning "MotifBuildSeed tests INCOMPLETE: $scratchParent has no reflinks, so the file-handling tests (eviction, ancestors, stamps, restore) were SKIPPED; only the loud-failure test ran. Set MOTIF_BUILD_SEED_TEST_DIR to a btrfs, XFS or APFS folder."
+        Write-Host 'MotifBuildSeed tests: 1 passed, file-handling tests SKIPPED (no reflink filesystem).'
+        $script:partial = $true
+        return
+    }
 
     # Saving is skipped for a Release build, a dirty tree and a commit not on origin/main.
     Assert-True ((Save-MotifBuildSeed -RepoRoot $one) -match 'saved') 'A clean build of a commit on origin/main is saved.'
@@ -207,4 +230,4 @@ finally {
     $env:MOTIF_BUILD_SEED = $savedOff
     Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
 }
-Write-Host 'MotifBuildSeed tests passed.'
+if (-not (Test-Path variable:script:partial)) { Write-Host 'MotifBuildSeed tests passed.' }

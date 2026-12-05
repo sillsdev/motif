@@ -29,7 +29,9 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $PSScriptRoot 'MotifBuildSeed.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MotifToolEnvironment.psm1') -Force
 
-$scratch = Join-Path ([IO.Path]::GetTempPath()) ("motif-build-seed-proof-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+# The seed copy needs reflinks: MOTIF_BUILD_SEED_TEST_DIR names a btrfs, XFS or APFS folder.
+$scratchParent = if ($env:MOTIF_BUILD_SEED_TEST_DIR) { $env:MOTIF_BUILD_SEED_TEST_DIR } else { [IO.Path]::GetTempPath() }
+$scratch = Join-Path $scratchParent ("motif-build-seed-proof-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $env:MOTIF_BUILD_NODES = [string] $Nodes
 $head = ((& git -C $repoRoot rev-parse HEAD) | Select-Object -First 1).Trim()
