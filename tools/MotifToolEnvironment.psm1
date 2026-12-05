@@ -79,6 +79,50 @@ function Get-MotifToolArtifactsPath {
     Join-Path $RepoRoot "bin/.cache/runfile/$ToolName"
 }
 
+function Get-MotifIcuPayload {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    $rid = if ($IsMacOS) {
+        if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'osx-arm64' } else { 'osx-x64' }
+    } else { 'linux-x64' }
+    $manifest = Get-Content -LiteralPath (Join-Path $RepoRoot 'tools/icu-payload.json') -Raw | ConvertFrom-Json
+    [pscustomobject]@{ Rid = $rid; Payload = $manifest.rids.PSObject.Properties[$rid].Value }
+}
+
+<#
+  .SYNOPSIS
+  Throw, with the fix, unless MOTIF_SIL_ICU_STAGE names a staged SIL ICU folder that holds every library the payload lists. Off Windows only.
+
+  .DESCRIPTION
+  build.ps1 calls this before it restores or compiles, so a missing stage fails in seconds, not after the compile
+  when the PanGloss interface gate cannot load libicu*.so.70.
+#>
+function Assert-MotifStagedIcu {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    if ($IsWindows) { return }
+    $info = Get-MotifIcuPayload -RepoRoot $RepoRoot
+    $stage = $env:MOTIF_SIL_ICU_STAGE
+    $how = if ($info.Rid -eq 'linux-x64') {
+        "Stage it once with: bash tools/stage-sil-icu.sh (it prints the folder; no root needed)."
+    } else {
+        "Build it as the macOS legs of .github/workflows/ci.yml do (the payload is in tools/icu-payload.json)."
+    }
+    $fix = "Set MOTIF_SIL_ICU_STAGE to the staged SIL ICU folder: export it, or on a stile machine add it to the stile build env in machine.toml ([placements.<name>.build].env). $how See AGENTS.md, 'Linux and macOS need SIL ICU staged once'."
+    if ([string]::IsNullOrWhiteSpace($stage)) {
+        throw "MOTIF_SIL_ICU_STAGE is not set; the build would skip the SIL ICU libraries for $($info.Rid) and the PanGloss interface gate and every test that opens a FieldWorks project would fail. $fix"
+    }
+    if (-not (Test-Path -LiteralPath $stage -PathType Container)) {
+        throw "MOTIF_SIL_ICU_STAGE is '$stage', which is not a folder. $fix"
+    }
+    $missing = @($info.Payload.libraries | ForEach-Object { [string] $_ } |
+        Where-Object { -not (Test-Path -LiteralPath (Join-Path $stage $_)) })
+    if ($missing.Count -gt 0) {
+        throw "MOTIF_SIL_ICU_STAGE is '$stage', which lacks $($missing -join ', '). $fix"
+    }
+}
+
 <#
   .SYNOPSIS
   Copy the staged SIL ICU libraries beside the product and the test hosts, off Windows.
@@ -86,9 +130,8 @@ function Get-MotifToolArtifactsPath {
   .DESCRIPTION
   On Windows the SIL ICU package supplies its libraries through the build. On Linux and macOS they
   come from a staged folder named by MOTIF_SIL_ICU_STAGE, which CI fills and a developer fills once
-  (the payload and its checksums are in tools/icu-payload.json). Without them every test that opens a
-  FieldWorks project refuses to start, so a missing stage is reported here rather than as hundreds
-  of failures.
+  (the payload and its checksums are in tools/icu-payload.json). A missing or incomplete stage throws
+  with the fix (Assert-MotifStagedIcu); nothing is skipped.
 #>
 function Copy-MotifStagedIcu {
     [CmdletBinding()]
@@ -98,17 +141,10 @@ function Copy-MotifStagedIcu {
     )
 
     if ($IsWindows) { return $true }
-    $rid = if ($IsMacOS) {
-        if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'osx-arm64' } else { 'osx-x64' }
-    } else { 'linux-x64' }
-    $manifest = Get-Content -LiteralPath (Join-Path $RepoRoot 'tools/icu-payload.json') -Raw | ConvertFrom-Json
-    $payload = $manifest.rids.PSObject.Properties[$rid].Value
+    Assert-MotifStagedIcu -RepoRoot $RepoRoot
+    $payload = (Get-MotifIcuPayload -RepoRoot $RepoRoot).Payload
     $libraries = @($payload.libraries | ForEach-Object { [string] $_ })
     $stage = $env:MOTIF_SIL_ICU_STAGE
-    if ([string]::IsNullOrWhiteSpace($stage) -or -not (Test-Path -LiteralPath $stage -PathType Container)) {
-        Write-Host "MOTIF_SIL_ICU_STAGE is not set to a staged SIL ICU folder for $rid; tests that open a FieldWorks project will refuse to start." -ForegroundColor Yellow
-        return $false
-    }
 
     $pattern = if ($IsMacOS) { 'libicu*.dylib' } else { 'libicu*.so*' }
     foreach ($destination in @(
@@ -172,5 +208,5 @@ function Initialize-MotifTestTemporaryDirectory {
     return $directory
 }
 
-Export-ModuleMember -Function Initialize-MotifToolEnvironment, Get-MotifToolArtifactsPath, Copy-MotifStagedIcu,
+Export-ModuleMember -Function Initialize-MotifToolEnvironment, Get-MotifToolArtifactsPath, Copy-MotifStagedIcu, Assert-MotifStagedIcu,
     Initialize-MotifTestTemporaryDirectory

@@ -118,6 +118,8 @@ if ([string]::IsNullOrWhiteSpace($env:NUGET_PACKAGES)) {
 # Every per-user tool cache except the shared packages folder lives under bin/.cache in this checkout.
 Import-Module (Join-Path $repoRoot 'tools/MotifToolEnvironment.psm1') -Force
 Initialize-MotifToolEnvironment -RepoRoot $repoRoot
+# Off Windows, check the SIL ICU stage now: a missing one fails here, not after the compile.
+if (-not $IsWindows -and -not $HygieneOnly) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Set-MotifBuildProcessPolicy
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif build'
@@ -310,12 +312,11 @@ if ($Project) {
 
 if (-not $IsWindows) {
     Write-Step 'SIL ICU beside the product and test hosts'
-    if ($env:MOTIF_SIL_ICU_STAGE -and -not (Copy-MotifStagedIcu -RepoRoot $repoRoot -Configuration $Configuration)) {
+    if (-not (Copy-MotifStagedIcu -RepoRoot $repoRoot -Configuration $Configuration)) {
         Write-Host ''
         Write-Host 'Staging SIL ICU failed.' -ForegroundColor Red
         exit 1
     }
-    elseif (-not $env:MOTIF_SIL_ICU_STAGE) { [void](Copy-MotifStagedIcu -RepoRoot $repoRoot -Configuration $Configuration) }
 }
 
 # A development build finds its parser beside itself, as a shipped one does, so it runs the pinned PanGloss.

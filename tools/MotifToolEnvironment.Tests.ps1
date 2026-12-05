@@ -76,6 +76,28 @@ try {
         }
         finally { $env:XDG_CACHE_HOME = $savedXdg }
     }
+    if (-not $IsWindows) {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $savedStage = $env:MOTIF_SIL_ICU_STAGE
+        function Assert-IcuRefusal {
+            param([string] $Pattern, [string] $Message)
+            $text = $null
+            try { Assert-MotifStagedIcu -RepoRoot $repoRoot } catch { $text = $_.Exception.Message }
+            if ($null -eq $text) { throw "$Message It did not throw." }
+            if ($text -notmatch $Pattern -or $text -notmatch 'MOTIF_SIL_ICU_STAGE' -or $text -notmatch 'AGENTS\.md') { throw "$Message The text was: $text" }
+        }
+        try {
+            $env:MOTIF_SIL_ICU_STAGE = $null
+            Assert-IcuRefusal 'is not set' 'An unset stage throws with the fix.'
+            $env:MOTIF_SIL_ICU_STAGE = Join-Path $root 'no-such-stage'
+            Assert-IcuRefusal 'not a folder' 'A missing stage folder throws with the fix.'
+            $empty = Join-Path $root 'empty-stage'
+            [IO.Directory]::CreateDirectory($empty) | Out-Null
+            $env:MOTIF_SIL_ICU_STAGE = $empty
+            Assert-IcuRefusal 'lacks' 'A stage without the libraries throws with the fix.'
+        }
+        finally { $env:MOTIF_SIL_ICU_STAGE = $savedStage }
+    }
     Write-Host 'Tool environment checks passed.'
 }
 finally {
