@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -11,7 +12,7 @@ using SIL.Motif.Runner.Operations;
 namespace SIL.Motif.Commands.Queries.Subjects;
 
 /// <summary>Reads the grammar objects of an open project copy, and what refers to them, as subject rows; it never writes.</summary>
-public sealed class GrammarObjectSubjectReaders(LcmCache cache)
+public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectName = null)
 {
     private sealed record Found(string Class, ICmObject Object, string? Label, string? Abbreviation, string? Parent);
 
@@ -44,11 +45,38 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache)
             if (needed.Contains("members"))
                 values["members"] = found.Object is IPhNCSegments segments ? segments.SegmentsRC.Count : null;
             if (needed.Contains("uses")) values["uses"] = Users(found.Object, found.Class).Count;
+            var compound = found.Object as IMoCompoundRule;
+            if (needed.Contains("kind")) values["kind"] = compound is null ? null : compound is IMoEndoCompound ? "endo" : "exo";
+            if (needed.Contains("left-category")) values["left-category"] = Member(compound, left: true)?.PartOfSpeechRA is { } leftCategory ? Label(leftCategory.Name) : null;
+            if (needed.Contains("left-class")) values["left-class"] = Member(compound, left: true)?.InflectionClassRA is { } leftClass ? Label(leftClass.Name) : null;
+            if (needed.Contains("right-category")) values["right-category"] = Member(compound, left: false)?.PartOfSpeechRA is { } rightCategory ? Label(rightCategory.Name) : null;
+            if (needed.Contains("right-class")) values["right-class"] = Member(compound, left: false)?.InflectionClassRA is { } rightClass ? Label(rightClass.Name) : null;
+            if (needed.Contains("result-category")) values["result-category"] = Result(compound)?.PartOfSpeechRA is { } resultCategory ? Label(resultCategory.Name) : null;
+            if (needed.Contains("result-class")) values["result-class"] = Result(compound)?.InflectionClassRA is { } resultClass ? Label(resultClass.Name) : null;
+            if (needed.Contains("headedness"))
+                values["headedness"] = compound is IMoEndoCompound endo ? endo.HeadLast ? "right" : "left" : null;
+            if (needed.Contains("disabled")) values["disabled"] = compound is null ? null : compound.Disabled;
+            if (needed.Contains("stratum")) values["stratum"] = compound?.StratumRA is { } stratum ? Label(stratum.Name) : null;
+            if (needed.Contains("link"))
+                values["link"] = projectName is null ? null : FieldWorksLinks.For(cache, projectName, found.Object);
             if (needed.Contains("guid")) values["guid"] = found.Object.Guid.ToString();
             if (needed.Contains("detail")) values["detail"] = details!.TryGetValue(id, out var detail) ? detail.DeepClone() : null;
             yield return new SubjectRow(id, values);
         }
     }
+
+    private string? Label(IMultiAccessorBase? accessor) => LexiconReader.Text(cache, accessor);
+
+    private static IMoStemMsa? Member(IMoCompoundRule? rule, bool left) =>
+        rule is IMoBinaryCompoundRule binary ? left ? binary.LeftMsaOA : binary.RightMsaOA : null;
+
+    // An exocentric rule's own result, or an endocentric rule's overriding analysis.
+    private static IMoStemMsa? Result(IMoCompoundRule? rule) => rule switch
+    {
+        IMoExoCompound exo => exo.ToMsaOA,
+        IMoEndoCompound endo => endo.OverridingMsaOA,
+        _ => null,
+    };
 
     /// <summary>One row per object that refers to a grammar object.</summary>
     public IEnumerable<SubjectRow> Uses(IReadOnlySet<string> needed)
@@ -164,6 +192,8 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache)
         foreach (var category in categories)
             foreach (var stemName in category.StemNamesOC.OrderBy(item => item.Guid))
                 yield return new("stem_name", stemName, Name(stemName.Name), null, Name(category.Name));
+        foreach (var rule in language.MorphologicalDataOA.CompoundRulesOS)
+            yield return new("compound_rule", rule, Name(rule.Name), null, null);
     }
 
     private static IEnumerable<ICmPossibility> Flatten(IEnumerable<ICmPossibility> items) =>

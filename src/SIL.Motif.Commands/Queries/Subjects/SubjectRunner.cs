@@ -41,14 +41,15 @@ public static class SubjectRunner
         var next = $"motif query {queries.FirstOrDefault()?.Subject ?? "entries"} --project <fwdata> --at baseline";
         if (!QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, next, out var state, out var refusal))
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Refused(refusal);
+        var projectName = string.IsNullOrWhiteSpace(projectPath) ? null : Path.GetFileNameWithoutExtension(projectPath);
         return Open(projectPath, state, (cache, stamp) =>
         {
-            var answers = queries.Select(query => Read(cache, query, output, stamp)).ToList();
+            var answers = queries.Select(query => Read(cache, query, output, stamp, projectName)).ToList();
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Success(answers);
         }, cancellationToken);
     }
 
-    private static CommandOutcome<JsonObject> Read(LcmCache cache, SubjectQuery query, SubjectOut? output, Action<JsonObject> stamp)
+    private static CommandOutcome<JsonObject> Read(LcmCache cache, SubjectQuery query, SubjectOut? output, Action<JsonObject> stamp, string? projectName)
     {
         var subject = ReadSubjects.Find(query.Subject);
         if (subject is null)
@@ -70,7 +71,7 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws> and forms@<ws> name one of: {string.Join(", ", ids)}.",
                 "select", ids, $"{subject.Example} --select form@{(ids.Count > 0 ? ids[0] : "<ws>")}");
         }
-        var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed);
+        var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName);
         var result = SubjectEngine.Run(plan.Value, rows);
         if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
         var header = new JsonObject();
@@ -196,7 +197,7 @@ public static class SubjectRunner
 /// <summary>The row readers of the subjects, by name.</summary>
 internal static class SubjectSources
 {
-    public static IEnumerable<SubjectRow> Rows(LcmCache cache, string subject, IReadOnlySet<string> needed)
+    public static IEnumerable<SubjectRow> Rows(LcmCache cache, string subject, IReadOnlySet<string> needed, string? projectName = null)
     {
         var readers = new LexiconSubjectReaders(cache);
         return subject switch
@@ -204,7 +205,7 @@ internal static class SubjectSources
             "entries" => readers.Entries(needed),
             "msas" => readers.Msas(needed),
             "senses" => readers.Senses(needed),
-            "objects" => new GrammarObjectSubjectReaders(cache).Objects(needed),
+            "objects" => new GrammarObjectSubjectReaders(cache, projectName).Objects(needed),
             "uses" => new GrammarObjectSubjectReaders(cache).Uses(needed),
             _ => throw new ArgumentOutOfRangeException(nameof(subject), subject, null),
         };
