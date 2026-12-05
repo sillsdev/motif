@@ -114,8 +114,8 @@ public sealed record ReadingExpectationResult(string State, string? Reason, long
     public long DoubledUndeclared { get; init; }
 
     /// <summary>
-    /// What put words in the Trial's list: <c>explicit-words</c> (<c>--words</c>), <c>word-sets</c> (declared review sets),
-    /// <c>siblings</c>, <c>all-words</c>, and <c>proposal-touched</c> for the rest (<c>--touched</c> or a Selection).
+    /// What put words in the Trial's list: <c>explicit-words</c>, <c>word-sets</c> (declared review sets), <c>all-words</c>,
+    /// and <c>proposal-touched</c> for the rest.
     /// </summary>
     public IReadOnlyList<string> TrialWordSources { get; init; } = [];
 

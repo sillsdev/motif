@@ -102,7 +102,7 @@ The Guide says what to work on, corpus queries harvest the evidence, a Proposal 
 
 **One Trial, one outcome** On 28 November 2026 an agent tried a Tamil Proposal on a copy of the whole corpus (89,584 word types): 403 more words parsed, none lost. It was then applied.
 
-**What a Trial gives** A report in three levels (summary, failures, full) with no verdict, so a person reads the counts. It includes corpus words that share a form the change touches (`trial --siblings`).
+**What a Trial gives** A report in three levels (summary, failures, full) with no verdict, so a person reads the counts. It measures the Proposal's Affected Set and a seeded canary of words outside it.
 
 **What keeps it honest** The grammar is tuned, never the parser. Changes are tried on a copy, and a person decides what lands.
 

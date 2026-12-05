@@ -49,7 +49,7 @@ public static class TrialSampleKind
 /// <summary>Which words a Trial was asked to measure.</summary>
 public enum TrialWordScope
 {
-    /// <summary>The caller named the words, or the Proposal's own touched words were chosen for it.</summary>
+    /// <summary>A chosen word list.</summary>
     ChosenWords,
     /// <summary>The words of the project's Default Selection, as the Trial resolved them.</summary>
     DefaultSelection,
