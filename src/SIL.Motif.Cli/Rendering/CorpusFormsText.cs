@@ -37,7 +37,7 @@ internal static class CorpusFormsText
             text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Morph sequences: {0} distinct over {1} word types, {2} tokens{3}", seqs.Distinct, seqs.Words, seqs.Tokens,
                 seqs.Complete ? "" : " (INCOMPLETE: capped or failed words may have more readings, so counts are lower bounds)"));
             foreach (var entry in seqs.Sequences)
-                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1} types\t{2} tokens\te.g. {3}", string.Join(" + ", entry.Seq), entry.Types, entry.Tokens,
+                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1} types\t{2} tokens\te.g. {3}", string.Join(" + ", entry.Seq.Select((label, at) => entry.Morphs[at].Entry is { Length: >= 8 } id ? label + "@" + id[..8] : label)), entry.Types, entry.Tokens,
                     string.Join(", ", entry.Examples)));
             if (seqs.Distinct > seqs.Sequences.Count) text.AppendLine("  ... " + (seqs.Distinct - seqs.Sequences.Count).ToString(CultureInfo.InvariantCulture) + " more sequences; --limit shows more");
         }

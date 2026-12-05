@@ -353,6 +353,18 @@ public sealed class MorphSeqQueryTests : IDisposable
     }
 
     [Fact]
+    public void CountByMorphSeqCarriesEachMorphsEntryMsaAndGloss()
+    {
+        var report = Run($"morph(msa:{Recp})", countBy: "morph-seq").Value!.MorphSeqs!;
+        var morphs = report.Sequences[0].Morphs;
+        Assert.Equal(report.Sequences[0].Seq.Count, morphs.Count);
+        Assert.Equal(["fany", "ish", "an", "a"], morphs.Select(morph => morph.Text));
+        Assert.Equal(["do", "CAUS", "RECP", "SM"], morphs.Select(morph => morph.Gloss));
+        Assert.Equal([Root, Caus, Recp, Sm], morphs.Select(morph => morph.Msa));
+        Assert.Equal([Entries[0], Entries[1], Entries[2], Entries[3]], morphs.Select(morph => morph.Entry));
+    }
+
+    [Fact]
     public void CountByMorphSeqWithASeqKeepsOnlyTheReadingsThatSatisfyIt()
     {
         var report = Run("seq(do, CAUS, RECP)", countBy: "morph-seq").Value!.MorphSeqs!;
