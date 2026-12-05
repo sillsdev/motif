@@ -12,6 +12,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
 {
     private readonly LexiconFilter _uses = new();
     private readonly Dictionary<Guid, string?> _names = [];
+    private RedundantStemIndex? _redundancy;
 
     /// <summary>One row per lexical entry carrying the columns in <paramref name="needed"/>.</summary>
     public IEnumerable<SubjectRow> Entries(IReadOnlySet<string> needed)
@@ -73,6 +74,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
             values["stem-name"] = new JsonArray([.. AllForms(entry).OfType<IMoStemAllomorph>().Select(form => form.StemNameRA)
                 .OfType<IMoStemName>().Select(name => LexiconReader.Text(cache, name.Name)).OfType<string>().Distinct(StringComparer.Ordinal).Select(text => (JsonNode)text)]);
         if (needed.Contains("affix")) values["affix"] = entry.LexemeFormOA is IMoAffixForm;
+        if (RedundancyColumns.Any(needed.Contains)) AddRedundancy(entry, needed, values, flats);
         var guids = needed.Contains("guid");
         if (needed.Contains("senses")) values["senses"] = new JsonArray([.. senses.Select(sense => (JsonNode)SenseJson(sense, includeEntry: false, guids))]);
         if (needed.Contains("forms")) values["forms"] = new JsonArray([.. forms.Select(form => (JsonNode)FormJson(entry, form, guids))]);
@@ -82,6 +84,31 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
                 .Select(env => (JsonNode)new JsonObject { ["id"] = Id(env), ["name"] = env.StringRepresentation?.Text })]);
         if (needed.Contains("guid")) values["guid"] = entry.Guid.ToString();
         return new SubjectRow(id, values, flats);
+    }
+
+    private static readonly string[] RedundancyColumns = ["redundant", "redundant-of", "redundancy", "bases"];
+
+    // One lazy index over the whole lexicon serves every row of the run.
+    private void AddRedundancy(ILexEntry entry, IReadOnlySet<string> needed, Dictionary<string, JsonNode?> values, Dictionary<string, IReadOnlyList<string>> flats)
+    {
+        _redundancy ??= new RedundantStemIndex(cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().OrderBy(item => item.Guid),
+            form => LexiconReader.FormText(cache, form), item => item.AllSenses.FirstOrDefault() is { } sense ? Gloss(sense) : "");
+        var candidates = _redundancy.For(entry);
+        var ids = candidates.Select(candidate => Id(candidate.Base)).Distinct(StringComparer.Ordinal).ToList();
+        if (needed.Contains("redundant")) values["redundant"] = candidates.Count > 0;
+        if (needed.Contains("redundant-of")) values["redundant-of"] = new JsonArray([.. ids.Select(id => (JsonNode)id)]);
+        if (needed.Contains("redundancy")) values["redundancy"] = candidates.Count > 0 ? candidates[0].Grade : null;
+        if (needed.Contains("bases"))
+            values["bases"] = new JsonArray([.. candidates.Select(candidate => (JsonNode)new JsonObject
+            {
+                ["base"] = Id(candidate.Base),
+                ["baseForm"] = candidate.BaseForm,
+                ["affix"] = Id(candidate.Affix),
+                ["affixForm"] = candidate.AffixForm,
+                ["direction"] = candidate.Direction,
+                ["categoryCheck"] = candidate.CategoryCheck,
+                ["glossMatch"] = candidate.GlossMatch,
+            })]);
     }
 
     /// <summary>One row per analysis carrying the columns in <paramref name="needed"/>.</summary>
