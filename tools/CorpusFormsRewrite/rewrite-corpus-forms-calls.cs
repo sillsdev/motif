@@ -17,6 +17,11 @@ internal static class CorpusFormsRewrite
 {
     private static readonly Regex Head = new(@"query\s+corpus\s+forms\b", RegexOptions.CultureInvariant);
     private static readonly Regex ArgvHead = new(@"['""]query['""]\s*,\s*['""]corpus['""]\s*,\s*['""]forms['""]", RegexOptions.CultureInvariant);
+    // Python argv lists: 'query', '--corpus', ... 'forms'.
+    private static readonly Regex ArgvQuery = new(@"['""]query['""]\s*,\s*['""]--corpus['""]", RegexOptions.CultureInvariant);
+    // The word query, where the older spellings start.
+    private static readonly Regex QueryWord = new(@"(?<![\w./$-])query(?=[ \t]+\S)", RegexOptions.CultureInvariant);
+    private static readonly string[] SwitchesTheParserKnows = ["json", "fold-case", "split-hyphens", "thorough", "no-wait", "with-counts"];
     private static readonly string[] ValueFlags =
     [
         "corpus", "where", "query-json", "at", "vs", "segments", "limit", "cursor", "project", "segment-test", "group-by", "sum", "sample", "seed",
@@ -68,13 +73,17 @@ internal static class CorpusFormsRewrite
         {
             var original = File.ReadAllText(file, new UTF8Encoding(false));
             var edits = new List<Edit>();
-            foreach (Match head in Head.Matches(original).Concat(ArgvHead.Matches(original)))
+            var current = Head.Matches(original).Concat(ArgvHead.Matches(original)).ToList();
+            var starts = current.Select(item => item.Index).ToHashSet();
+            current.AddRange(ArgvQuery.Matches(original).Where(item => ArgvForms(original, item.Index)));
+            current.AddRange(QueryWord.Matches(original).Where(item => !starts.Contains(item.Index) && IsOlderSpelling(original, item.Index)));
+            foreach (Match head in current.OrderBy(item => item.Index))
             {
                 found++;
                 var line = original.Take(head.Index).Count(c => c == '\n') + 1;
                 try
                 {
-                    if (!Head.IsMatch(head.Value)) throw new Unhandled("argument list built in code (Python or other argv)");
+                    if (!Head.IsMatch(head.Value) && head.Value != "query") throw new Unhandled("argument list built in code (Python or other argv)");
                     var (made, callers) = RewriteUnit(original, head);
                     edits.AddRange(made);
                     rewritten++;
@@ -99,6 +108,45 @@ internal static class CorpusFormsRewrite
         foreach (var (reason, count) in reasons) Console.Error.WriteLine($"  {count,3}  {reason}");
         foreach (var note in notes) Console.Error.WriteLine("unhandled " + note);
         return 0;
+    }
+
+    // The rest of the logical line from an index: up to the first newline that no backslash continues.
+    private static string LogicalLine(string text, int index)
+    {
+        var i = index;
+        while (i < text.Length && !(text[i] == '\n' && (i == 0 || text[i - 1] != '\\') && !(i > 1 && text[i - 1] == '\r' && text[i - 2] == '\\'))) i++;
+        return text[index..i];
+    }
+
+    private static bool ArgvForms(string text, int index)
+    {
+        var close = text.IndexOf(']', index);
+        var list = text[index..(close < 0 ? Math.Min(text.Length, index + 400) : close)];
+        return Regex.IsMatch(list, @"['""]forms['""]");
+    }
+
+    // Whether `query` starts a corpus forms call in a spelling the old parser accepts.
+    private static bool IsOlderSpelling(string text, int index)
+    {
+        var line = LogicalLine(text, index);
+        if (!Regex.IsMatch(line, @"(?<![\w-])forms(?![\w-])") || !Regex.IsMatch(line, @"--corpus|(?<![\w-])corpus\s+(?:--\S+\s+)*forms")) return false;
+        List<Tok> tokens;
+        try { tokens = Tokenize(text, index + "query".Length); }
+        catch (Unhandled) { return true; }
+        var positional = new List<string>();
+        var hasCorpus = false;
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var raw = tokens[i].Raw;
+            if (raw.Contains("$@", StringComparison.Ordinal)) continue;
+            if (!raw.StartsWith("--", StringComparison.Ordinal)) { positional.Add(Value(raw)); continue; }
+            var name = raw[2..];
+            if (name == "corpus") hasCorpus = true;
+            if (SwitchesTheParserKnows.Contains(name)) continue;
+            if (name == "force") { if (i + 1 < tokens.Count && tokens[i + 1].Raw is "true" or "false") i++; continue; }
+            if (i + 1 < tokens.Count && !tokens[i + 1].Raw.StartsWith("--", StringComparison.Ordinal)) i++;
+        }
+        return positional is ["corpus", "forms", ..] || hasCorpus && positional is ["forms", ..];
     }
 
     // Whether the call sits in a comment line or a Python file, where it is text about a call as often as a call.
@@ -211,6 +259,7 @@ internal static class CorpusFormsRewrite
     private static Rewritten Rewrite(string text, int position, Match? head, HashSet<string>? inherited)
     {
         var tokens = Tokenize(text, position);
+        if (tokens.Any(token => token.End < text.Length && text[token.End] == '<')) throw new Unhandled("a flag value runs into a <placeholder> (prose, not a call)");
         var edits = new List<Edit>();
         if (head is not null) edits.Add(new Edit(head.Index, head.Index + head.Length, "query words"));
         var passes = false;
@@ -231,6 +280,7 @@ internal static class CorpusFormsRewrite
             var equals = raw.IndexOf('=');
             var name = (equals < 0 ? raw : raw[..equals])[2..];
             if (Dropped.TryGetValue(name, out var why)) throw new Unhandled(why);
+            if (flags.ContainsKey(name)) throw new Unhandled($"--{name} is given twice (the old parser joins repeated --corpus with a newline and keeps the last of the others)");
             if (ValueFlags.Contains(name))
             {
                 if (equals >= 0) flags[name] = (tokens[i], null);
@@ -264,6 +314,7 @@ internal static class CorpusFormsRewrite
         foreach (var token in positional)
         {
             if (token.Raw == "forms") { Remove(token); continue; }
+            if (token.Raw == "corpus" && positional.IndexOf(token) == 0 && positional.Count > 1 && positional[1].Raw == "forms") { Remove(token); continue; }
             if (token.Raw == "where")
             {
                 var next = positional.IndexOf(token) + 1;
@@ -353,6 +404,7 @@ internal static class CorpusFormsRewrite
             }
         }
         var writes = Has("out") || Has("write-words");
+        if (Has("group-by") && writes) throw new Unhandled("--group-by together with --out or --write-words: query words does not combine --group with --out; make two calls");
         var redirected = false;
         var expression = positional.FirstOrDefault(token => positional.IndexOf(token) > 0 && positional[positional.IndexOf(token) - 1].Raw == "where");
         if (expression is not null)

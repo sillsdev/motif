@@ -11,6 +11,20 @@ dotnet run tools/CorpusFormsRewrite/rewrite-corpus-forms-calls.cs -- <script-fol
 
 The table was checked by running both commands on one recorded corpus, two grammars, an approved file and a Draft (`CorpusFormsSwitchTests` and `WordsParityTests`), and on the command line over a word list (`--out` files byte for byte).
 
+## Spellings of the call
+
+The old parser takes flags anywhere and reads the words that are not flags as the call, so all of these are the same command and the rewriter handles each:
+
+| Old spelling | New |
+|---|---|
+| `query corpus forms [flags]` | `query words [flags]` |
+| `query --corpus C forms [flags]` (subject after flags) | `query words --in corpus:C [flags]` |
+| `query forms --corpus C [flags]` (flags after the subject) | same |
+| `query --corpus C forms where W [flags]` or `query corpus forms where W` | `--where W` |
+| `query corpus --corpus C forms` | same |
+
+`query forms` without `--corpus` is the Trial query, not this command, and is never rewritten. A repeated `--corpus` (the old parser joins the values with a newline) and `--corpus=C` are left for a person: write `--in corpus:a,b`. Python argument lists (`['query', '--corpus', ...]`) are reported, not rewritten.
+
 ## Flags
 
 All 29 flags of `query corpus forms`, by name.
@@ -60,7 +74,7 @@ Removed earlier and still refused by the old command: `--grammar` is `--at file:
 | row `vs.change`; `--where`, `--group` `change` or `vs.change` | row key `changeKind`; `change.kind` in expressions |
 | `--where` `inCorpus` (`twin.inCorpus`) | `in-corpus` (`twin.in-corpus`); the JSON key stays `inCorpus` |
 | `baselineInfo` | `vsInfo` |
-| `groups{columns, groups[]{key, values[], types, tokens}}` | `groups[]{<column>, count, types, tokens}` and `groupCount`; `count` equals `types`; a word with no value groups under null |
+| `groups{columns, groups[]{key, values[], types, tokens}}` | `groups[]{<column>, count, types, tokens}` and `groupCount`; `count` equals `types`; a word with no value groups under null; the group key in each group object is the camelCase form of its column name (`--group parse.state` gives `parseState`, `change.kind` gives `changeKind`) |
 | `approved.words[].word`, `whatIfDraft.words[].word` | rows with `form` |
 | `whatIf.words[]` | merged into the rows, with `outcome`, `readingsVia`, `readingsOther`, `alternative` |
 | `written` | `out{path, format, rows, sha256}`; no rows are returned beside it |
