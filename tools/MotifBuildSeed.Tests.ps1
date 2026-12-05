@@ -217,6 +217,16 @@ try {
     Assert-True (-not (Test-Path (Join-Path $five 'bin/Debug')) -and -not (Test-Path (Join-Path $five 'src/A/obj'))) 'A failed restore leaves no half-made folders.'
     Remove-Item -LiteralPath (Join-Path $seedRoot "$sha/tree/src/A/obj/Debug/odd.bin")
 
+    # A corrupt manifest in the chain is a failure, not a miss.
+    $corrupt = Join-Path $seedRoot "$sha/MANIFEST.json"
+    $goodManifest = Get-Content -LiteralPath $corrupt -Raw
+    Set-Content -LiteralPath $corrupt -Value '{not json'
+    $seven = Join-Path $base 'seven'
+    & git -C $one worktree add -q $seven -b seventh
+    $answer = Get-Failure { Restore-MotifBuildSeed -RepoRoot $seven -SkipPrime }
+    Assert-True ($answer -match 'restore FAILED .*corrupt') "A corrupt manifest fails the restore: $answer"
+    Set-Content -LiteralPath $corrupt -Value $goodManifest
+
     # A different key (a build-steering file changed in the seed's commit range) means no seed.
     Assert-Equal $null (Find-MotifBuildSeed -RepoRoot $one -SeedRoot $seedRoot -Key 'different') 'A different key finds no seed.'
 

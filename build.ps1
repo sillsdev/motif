@@ -389,7 +389,8 @@ if ($Configuration -eq 'Debug' -and -not $Project) {
     Import-Module (Join-Path $repoRoot 'tools/MotifBuildSeed.psm1') -Force
     try { Write-Host (Save-MotifBuildSeed -RepoRoot $repoRoot) }
     catch {
-        Write-Host $_.Exception.Message -ForegroundColor Red
+        Write-Host "The build itself succeeded; only the build seed failed: $($_.Exception.Message)" -ForegroundColor Red
+        Write-StepTimes
         exit 1
     }
 }

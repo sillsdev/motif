@@ -111,7 +111,6 @@ function Get-MotifSeedFiles {
     }
 }
 
-# cp's reflink flag: Linux --reflink=always, macOS -c (clonefile). Windows never gets here (Test-MotifBuildSeedDisabled).
 # The message of a seed that was attempted and failed: what happened, then the fix. Reflink failures already carry their hint.
 function Get-MotifSeedFailureMessage {
     param([Parameter(Mandatory)][string] $Verb, [Parameter(Mandatory)][string] $Cause)
@@ -119,6 +118,7 @@ function Get-MotifSeedFailureMessage {
     return "build seed: $Verb FAILED ($Cause$hint)"
 }
 
+# cp's reflink flag: Linux --reflink=always, macOS -c (clonefile). Windows never gets here (Test-MotifBuildSeedDisabled).
 function Get-MotifReflinkFlag { if ($IsMacOS) { return '-c' } else { return '--reflink=always' } }
 
 function Get-MotifReflinkHint {
@@ -214,7 +214,9 @@ function Save-MotifBuildSeed {
             & git -C $RepoRoot merge-base --is-ancestor HEAD origin/main 2>$null
             if ($LASTEXITCODE -ne 0) { return 'build seed: not saved (HEAD is not on origin/main)' }
         }
-        if (@(& git -C $RepoRoot status --porcelain).Count -gt 0) { return 'build seed: not saved (the worktree has changes)' }
+        $dirty = @(& git -C $RepoRoot status --porcelain)
+        if ($LASTEXITCODE -ne 0) { throw 'git status failed' }
+        if ($dirty.Count -gt 0) { return 'build seed: not saved (the worktree has changes)' }
         $seedRoot = Get-MotifBuildSeedDirectory -RepoRoot $RepoRoot
         $final = Join-Path $seedRoot $sha
         if (Test-Path -LiteralPath (Join-Path $final 'MANIFEST.json')) { return "build seed: $($sha.Substring(0, 9)) already saved" }
@@ -274,15 +276,16 @@ function Save-MotifBuildSeed {
     }
 }
 
-# The newest seed for HEAD or for one of its last 50 ancestors whose key matches; $null when none.
+# The newest seed for HEAD or for one of its last 50 ancestors whose key matches; $null when none. Throws on a corrupt manifest or a failed git call.
 function Find-MotifBuildSeed {
     param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $SeedRoot, [Parameter(Mandatory)][string] $Key)
     if (-not (Test-Path -LiteralPath $SeedRoot -PathType Container)) { return $null }
     $commits = @(& git -C $RepoRoot rev-list --max-count=$($script:MaxAncestorCommits + 1) HEAD)
+    if ($LASTEXITCODE -ne 0) { throw 'git rev-list failed' }
     foreach ($sha in $commits) {
         $manifestPath = Join-Path $SeedRoot "$sha/MANIFEST.json"
         if (-not (Test-Path -LiteralPath $manifestPath)) { continue }
-        try { $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json } catch { continue }
+        try { $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json } catch { throw "the seed manifest $manifestPath is unreadable or corrupt ($($_.Exception.Message)); delete $($SeedRoot)/$sha" }
         if ($manifest.key -ne $Key) { continue }
         return [pscustomobject]@{ Sha = $sha; Path = (Join-Path $SeedRoot $sha); Manifest = $manifest; Exact = ($sha -eq $commits[0]) }
     }
@@ -472,7 +475,9 @@ function Restore-MotifBuildSeed {
         if ($cleaned) { return $cleaned }
         if (Test-Path -LiteralPath (Join-Path $RepoRoot 'bin/Debug')) { return 'build seed: cold (bin/Debug exists)' }
         if (@(Get-MotifObjDirectories -RepoRoot $RepoRoot).Count -gt 0) { return 'build seed: cold (an obj folder exists)' }
-        if (@(& git -C $RepoRoot status --porcelain).Count -gt 0) { return 'build seed: cold (the worktree has changes)' }
+        $dirty = @(& git -C $RepoRoot status --porcelain)
+        if ($LASTEXITCODE -ne 0) { throw 'git status failed' }
+        if ($dirty.Count -gt 0) { return 'build seed: cold (the worktree has changes)' }
         Import-Module (Join-Path $PSScriptRoot 'MotifToolEnvironment.psm1') -Force -Global
         Initialize-MotifToolEnvironment -RepoRoot $RepoRoot
         $seedRoot = Get-MotifBuildSeedDirectory -RepoRoot $RepoRoot
