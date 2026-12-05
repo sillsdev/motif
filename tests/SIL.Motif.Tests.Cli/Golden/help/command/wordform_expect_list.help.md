@@ -4,7 +4,7 @@
 
 Each row carries the form, the word type key, the FieldWorks wordform id when the project has one, the Guide sections that say so, the note, who staged it and as what (`agent` or `person`), when, and the evidence sub-item that holds it. The index is rebuilt from the Guide on every read, so a deleted and rebuilt Motif store lists the same rows.
 
-`--guide` keeps only rows citing that section. A page holds 25 rows by default and at most 100; `nextCursor` continues. Evidence sub-items whose block cannot be read are named in `unreadable` and their rows are left out. A row staged in a Draft shows only after it is applied and the Baseline is captured again.
+`--guide` keeps only rows citing that section. With no `--limit` a page holds as many rows as fit 8 KB; `--limit` gives an exact page of at most 100, and `nextCursor` continues. Evidence sub-items whose block cannot be read are named in `unreadable` and their rows are left out. A row staged in a Draft shows only after it is applied and the Baseline is captured again.
 
 ```text
 motif wordform expect list --project Koro.fwdata --guide GDR-12 --json
