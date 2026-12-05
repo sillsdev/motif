@@ -74,6 +74,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     private static readonly Dictionary<string, string> NotMeasured = new()
     {
         ["guide list"] = "needs a captured Baseline holding a Guide",
+        ["guide source list"] = "needs a captured Baseline holding a Guide Sources list",
         ["parsimony latest"] = "needs a stored parsimony report",
         ["hand-analysis check"] = "needs a hand-analysis file naming real words",
         ["query pairs"] = "needs a corpus file or a configured corpus",

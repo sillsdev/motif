@@ -1,0 +1,402 @@
+using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Gdr;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>Typed sources (#1280): staged as Proposal operations, written to the "Guide Sources" list in FieldWorks, cited by a linked line.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
+{
+    private string Project() => ProjectWith(SeededGdrs.Seed);
+
+    private static GuideSourceAddRequest Grammar(string path, string title = "A Grammar of Koro") =>
+        new(path, "grammar", title, Citation: "Smith 1998, 2nd ed.", Edition: "2");
+
+    private static T Staged<T>(CommandOutcome<T> outcome) where T : class
+    {
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        return outcome.Value!;
+    }
+
+    [Fact]
+    public void AddingASourceMakesTheListTheKindAndTheItemAndTheyReadBackAfterAnApply()
+    {
+        var path = Project();
+        var added = Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "A Grammar of Koro",
+            Citation: "Smith 1998", Url: "https://example.org/koro", Author: "Smith", Edition: "2", License: "CC-BY")));
+        Assert.True(added.ListCreated);
+        Assert.True(added.KindCreated);
+        Assert.Equal(1, added.OperationCount);
+        Assert.Empty(Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items);
+        Applied(path);
+
+        var listed = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path)));
+        var source = Assert.Single(listed.Items);
+        Assert.Equal(added.Id, source.Id);
+        Assert.Equal("grammar", source.Kind);
+        Assert.Equal("A Grammar of Koro", source.Title);
+        Assert.Equal(("Smith 1998", "https://example.org/koro", "Smith", "2", "CC-BY"),
+            (source.Citation, source.Url, source.Author, source.Edition, source.License));
+        Assert.Equal(CallerIdentity.Creator, source.By);
+        Assert.Equal(GuideEvidenceBlock.PersonClass, source.Class);
+        Assert.Null(source.Problem);
+
+        using var reader = BaselineReadCache.Open(BaselineFile(path));
+        var list = Assert.Single(reader.Cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances(), GdrSectionSupport.IsSourcesList);
+        Assert.Null(list.Owner);
+        var kind = Assert.Single(list.PossibilitiesOS);
+        Assert.Equal("Published grammar", kind.Name.BestAnalysisAlternative.Text);
+        Assert.Equal(CanonicalId.Parse(added.Id).ToGuid(), Assert.Single(kind.SubPossibilitiesOS).Guid);
+    }
+
+    [Fact]
+    public void AnAddAfterTheListExistsReusesTheListAndTheKindItem()
+    {
+        var path = Project();
+        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Applied(path);
+        var second = Staged(GuideSourceCommands.Add(Grammar(path, "A Second Grammar")));
+        Assert.False(second.ListCreated);
+        Assert.False(second.KindCreated);
+        var third = Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "analyser", "Koro FST", Repo: "https://example.org/fst", Revision: "4f2a9c1")));
+        Assert.False(third.ListCreated);
+        Assert.True(third.KindCreated);
+        Applied(path);
+
+        Assert.Equal(["analyser", "grammar", "grammar"], Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Select(s => s.Kind).Order());
+        var analyser = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path, Kind: "analyser"))).Items.Single();
+        Assert.Equal(("https://example.org/fst", "4f2a9c1"), (analyser.Repo, analyser.Revision));
+    }
+
+    [Fact]
+    public void LinkingASectionToASourceMakesItTypedForS1AndEvidenceStagingNowAcceptsIt()
+    {
+        var path = Project();
+        Assert.Equal(RefusalCodes.EvidenceSourceMissing, ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"])).Refusal!.Code);
+
+        var added = Staged(GuideSourceCommands.Add(Grammar(path)));
+        // The source is only staged, and the link in the same pending changes already finds it by title.
+        var linked = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214")));
+        Assert.Equal("staged", linked.Result);
+        Assert.Equal(added.Id, linked.Source);
+        Assert.Equal("GDR-2", linked.Abbreviation);
+        Applied(path);
+
+        using (var reader = BaselineReadCache.Open(BaselineFile(path)))
+        {
+            var section = GdrEvidenceReader.FindSection(reader.Cache, "GDR-2")!;
+            Assert.True(GdrEvidenceReader.HasTypedSource(reader.Cache, section));
+            Assert.False(GdrEvidenceReader.HasTypedSource(reader.Cache, GdrEvidenceReader.FindSection(reader.Cache, "GDR-1")!));
+            Assert.Contains("Source: A Grammar of Koro, at: p. 214",
+                section.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text));
+        }
+        var listed = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path, Section: "GDR-2"))).Items.Single();
+        var citedBy = Assert.Single(listed.CitedBy);
+        Assert.Equal(("GDR-2", "p. 214"), (citedBy.Abbreviation, citedBy.At));
+        Assert.Empty(Staged(GuideSourceCommands.List(new GuideSourceListRequest(path, Section: "GDR-1"))).Items);
+
+        Assert.True(ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"])).Succeeded);
+    }
+
+    [Fact]
+    public void LinkingTheSameSourceAtTheSamePlaceTwiceIsUnchangedAndAnotherPlaceAddsALine()
+    {
+        var path = Project();
+        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214")));
+        Applied(path);
+
+        var again = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214")));
+        Assert.Equal("unchanged", again.Result);
+        Assert.Null(again.DraftName);
+        var other = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 300")));
+        Assert.Equal("staged", other.Result);
+        Applied(path);
+
+        var cited = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single().CitedBy;
+        Assert.Equal(["p. 214", "p. 300"], cited.Select(c => c.At).Order());
+    }
+
+    [Fact]
+    public void AddRefusesAnUnknownKindMissingFieldsBadTextAndADuplicate()
+    {
+        var path = Project();
+        Assert.Equal(RefusalCodes.GuideSourceKindUnknown, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "oracle", "X", Citation: "c")).Refusal!.Code);
+        var noRevision = GuideSourceCommands.Add(new GuideSourceAddRequest(path, "analyser", "Koro FST", Repo: "https://example.org/fst"));
+        Assert.Equal(RefusalCodes.GuideSourceFieldMissing, noRevision.Refusal!.Code);
+        Assert.Contains("--revision", noRevision.Refusal.Message);
+        Assert.Equal(RefusalCodes.GuideSourceFieldMissing, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "No place to find it")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuideSourceFieldMissing, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "person", "Native speaker", Url: "https://x.example")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuideSourceInvalid, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "two\nlines", Citation: "c")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuideSourceInvalid, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "T", Citation: new string('x', 501))).Refusal!.Code);
+        Assert.False(PendingChangesStaged(path));
+
+        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Assert.Equal(RefusalCodes.GuideSourceExists, GuideSourceCommands.Add(Grammar(path)).Refusal!.Code);
+        Applied(path);
+        var applied = GuideSourceCommands.Add(Grammar(path));
+        Assert.Equal(RefusalCodes.GuideSourceExists, applied.Refusal!.Code);
+        Assert.NotNull(RefusalCatalog.Specs[RefusalCodes.GuideSourceExists].Next);
+        Assert.Single(Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items);
+    }
+
+    [Fact]
+    public void LinkRefusesAnUnknownSectionAndAnUnknownOrAmbiguousSource()
+    {
+        var path = Project();
+        Staged(GuideSourceCommands.Add(Grammar(path, "Shared title")));
+        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "article", "Shared title", Url: "https://example.org/a")));
+        Applied(path);
+
+        Assert.Equal(RefusalCodes.GdrNotFound, GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-99", "Shared title")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuideSourceNotFound, GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "No such")).Refusal!.Code);
+        var ambiguous = GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Shared title"));
+        Assert.Equal(RefusalCodes.GuideSourceAmbiguous, ambiguous.Refusal!.Code);
+        Assert.NotNull(RefusalCatalog.Specs[RefusalCodes.GuideSourceAmbiguous].Next);
+        var id = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path, Kind: "article"))).Items.Single().Id;
+        Assert.Equal("staged", Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", id))).Result);
+        Assert.Equal(RefusalCodes.GuideSourceNotFound, GuideSourceCommands.List(new GuideSourceListRequest(path, Source: "No such")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.PagingInvalid, GuideSourceCommands.List(new GuideSourceListRequest(path, Cursor: "zz!")).Refusal!.Code);
+    }
+
+    [Fact]
+    public void AnAgentMayStageASourceAndALinkAndTheyAreRecordedAsAgentRows()
+    {
+        var path = Project();
+        using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "agent-a"))
+        {
+            Staged(GuideSourceCommands.Add(Grammar(path)));
+            Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro")));
+        }
+        Applied(path);
+        var source = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single();
+        Assert.Equal(GuideEvidenceBlock.AgentClass, source.Class);
+        Assert.Contains("agent-a", source.By);
+        Assert.Single(source.CitedBy);
+    }
+
+    [Fact]
+    public void ASourceThePersonMadeByHandInFieldWorksIsListedWithAProblemAndStillCountsAsTyped()
+    {
+        var path = ProjectWith(cache =>
+        {
+            SeededGdrs.Seed(cache);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var analysis = cache.DefaultAnalWs;
+                var list = services.GetInstance<ICmPossibilityListFactory>().CreateUnowned("Guide Sources", analysis);
+                var kind = services.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), list);
+                kind.Name.set_String(analysis, TsStringUtils.MakeString("Published grammar", analysis));
+                var source = services.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), kind);
+                source.Name.set_String(analysis, TsStringUtils.MakeString("Hand-made", analysis));
+            });
+        });
+        var item = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single();
+        Assert.Equal(("grammar", "Hand-made", null), (item.Kind, item.Title, item.By));
+        Assert.NotNull(item.Problem);
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Hand-made")));
+        Applied(path);
+        Assert.True(ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"])).Succeeded);
+    }
+
+    [Fact]
+    public void TheListPagesWithinTheReadBudgetAndTheCursorsReachEverySource()
+    {
+        var path = Project();
+        for (var index = 0; index < 30; index++)
+            Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "corpus", $"Corpus {index:D2}", Citation: new string('c', 400))));
+        Applied(path);
+
+        var seen = new List<string>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var page = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path, Cursor: cursor)));
+            Assert.Equal(30, page.Total);
+            Assert.InRange(System.Text.Json.JsonSerializer.Serialize(page).Length, 1, ReadBudget(page));
+            seen.AddRange(page.Items.Select(i => i.Title));
+            cursor = page.NextCursor;
+            pages++;
+        }
+        while (cursor is not null);
+        Assert.Equal(30, seen.Distinct().Count());
+        Assert.True(pages > 1);
+        Assert.Equal(5, Staged(GuideSourceCommands.List(new GuideSourceListRequest(path, Limit: 5))).Items.Count);
+    }
+
+    private static int ReadBudget(GuideSourceListResponse page) => 9 * 1024;
+
+    private sealed record Route(string Kind, object After);
+
+    // Every generic write that can reach a CmPossibility, aimed at a source, its kind item and the list.
+    private static IEnumerable<Route> GenericRoutes() =>
+    [
+        new(TextParagraphsOperationKinds.Set, new
+        {
+            field = "CmPossibility.Discussion", order = new object?[] { null }, removed = Array.Empty<string>(), expected = new { },
+            changed = new[] { new { index = 0, key = (string?)null, style = (string?)null, runs = new[] { new { text = "revision: forged", ws = "en" } } } },
+        }),
+        new(CmPossibilityNameOperationKinds.SetName, new { ws = "en", text = "renamed" }),
+        new(CmPossibilityNameOperationKinds.ClearName, new { ws = "en" }),
+        new(CmPossibilityAbbreviationOperationKinds.SetAbbreviation, new { ws = "en", text = "x" }),
+        new(CmPossibilityAbbreviationOperationKinds.ClearAbbreviation, new { ws = "en" }),
+        new(UnusedObjectDeleteOperationKinds.DeleteExceptionFeature, new { }),
+        new(CmPossibilitySubPossibilitiesOperationKinds.Create, new { @class = "PartOfSpeech" }),
+        new(CmPossibilityListPossibilitiesOperationKinds.Create, new { @class = "CmPossibility" }),
+    ];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoGenericWriteRouteCreatesChangesOrDeletesASourceItsKindOrTheList(bool agent)
+    {
+        var path = Project();
+        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Applied(path);
+        using var cache = OpenBaselineCopy(path);
+        var list = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Single(GdrSectionSupport.IsSourcesList);
+        var kind = list.PossibilitiesOS.Single();
+        var source = kind.SubPossibilitiesOS.Single();
+        var before = source.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text).ToArray();
+        using var identity = agent ? CallerIdentity.Enter(CallerIdentity.McpPrefix + "agent-a") : CallerIdentity.Enter(CallerIdentity.CliPrefix + "person");
+
+        foreach (var target in new ICmObject[] { source, kind, list })
+            foreach (var route in GenericRoutes())
+            {
+                var operation = new OperationEnvelope(CanonicalId.Mint(), route.Kind, target: CanonicalId.FromGuid(target.Guid),
+                    entityId: route.Kind.EndsWith("/create", StringComparison.Ordinal) || route.Kind.Contains("createPossibilities") || route.Kind.Contains("createSubPossibilities") ? CanonicalId.Mint() : null,
+                    after: System.Text.Json.JsonSerializer.SerializeToElement(route.After));
+                var thrown = Assert.ThrowsAny<Exception>(() => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    OperationHandlerRegistry.Resolve(route.Kind, "test").ApplyAndCaptureEffect(cache, operation, [])));
+                Assert.True(thrown.Message.Contains("Guide source", StringComparison.Ordinal), $"{route.Kind} on {target.ClassName}: {thrown.Message}");
+            }
+
+        // Nor can the source kind's own create be aimed at anything but the project, or make a second list: it is the one route in.
+        Assert.Equal(before, source.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text));
+        Assert.Single(list.PossibilitiesOS);
+        Assert.Single(kind.SubPossibilitiesOS);
+    }
+
+    [Fact]
+    public void TheSourceCreateRefusesATitleAlreadyUnderItsKindAndAnUnknownKind()
+    {
+        var path = Project();
+        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Applied(path);
+        using var cache = OpenBaselineCopy(path);
+        var langProject = CanonicalId.FromGuid(cache.LangProject.Guid);
+        var block = new GuideSourceBlock("cli:person", "person", DateTimeOffset.UtcNow, new Dictionary<string, string> { ["citation"] = "c" });
+        foreach (var (kind, title) in new[] { ("grammar", "A Grammar of Koro"), ("oracle", "New") })
+        {
+            var operation = new OperationEnvelope(CanonicalId.Mint(), GuideSourceOperationKinds.Create, entityId: CanonicalId.Mint(), target: langProject,
+                after: System.Text.Json.JsonSerializer.SerializeToElement(new
+                {
+                    kind, kindEntity = CanonicalId.Mint().Value, title, ws = "en", lines = block.Lines(),
+                }));
+            Assert.ThrowsAny<Exception>(() => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                OperationHandlerRegistry.Resolve(operation.Kind, "test").ApplyAndCaptureEffect(cache, operation, [])));
+        }
+        Assert.Single(cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Single(GdrSectionSupport.IsSourcesList).PossibilitiesOS.Single().SubPossibilitiesOS);
+    }
+
+    private LcmCache OpenBaselineCopy(string path)
+    {
+        var copy = Path.Combine(Path.GetDirectoryName(path)!, "scratch-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        File.Copy(BaselineFile(path), copy);
+        return new FwDataProjectLoader().LoadScratchCache(copy);
+    }
+
+    private static string BaselineFile(string path)
+    {
+        string? file = null;
+        var read = ProjectStoreCommand.ReadExisting(path, CommandOutcome<string>.Success(""), (database, project) =>
+        {
+            file = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!.FwDataPath;
+            return CommandOutcome<string>.Success(file);
+        });
+        Assert.True(read.Succeeded);
+        return file!;
+    }
+
+    private static bool PendingChangesStaged(string path)
+    {
+        var exists = false;
+        var read = ProjectStoreCommand.ReadExisting(path, CommandOutcome<string>.Success(""), (database, _) =>
+        {
+            exists = new ProposalRepository(database).DraftNameExists(PendingChanges.DraftName);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(read.Succeeded);
+        return exists;
+    }
+
+    private static void Applied(string path)
+    {
+        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
+        try
+        {
+            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+            Assert.True(applied.Value!.Applied, applied.Value.Summary);
+        }
+        finally
+        {
+            runner.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+    }
+
+    private string ProjectWith(Action<LcmCache> seed)
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var name in new[] { "Heading 3", "Bulleted List" })
+            {
+                if (cache.LangProject.StylesOC.Any(style => style.Name == name)) continue;
+                var style = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
+                cache.LangProject.StylesOC.Add(style);
+                style.Name = name;
+                style.Type = StyleType.kstParagraph;
+            }
+        });
+        seed(cache);
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().Save(cache);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        return path;
+    }
+
+    private static string RootFor(string projectPath)
+    {
+        var root = Path.Combine(Path.GetDirectoryName(projectPath)!, "source-root");
+        Directory.CreateDirectory(root);
+        return root;
+    }
+}
