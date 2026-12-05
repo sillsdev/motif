@@ -392,7 +392,7 @@ try
     CommandOutcome<ApplyPendingResult> RollBackStagingWhenRefused(CommandOutcome<ApplyPendingResult> outcome, string projectPath,
         PendingChanges.PendingStagingMark? before, PendingChanges.PendingStagingMark? after, SourceStageResponse? stagedSource)
     {
-        // A reconciliation refusal means the project may have changed; the pending changes are then not this call's to take back.
+        // Reconciliation refusal: the project may have changed, so pending changes are not this call's to undo.
         if (outcome.Succeeded || outcome.Refusal is not { } refusal || refusal.Code == "apply.reconciliation-needed" ||
             before is null || after is null)
             return outcome;

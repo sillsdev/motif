@@ -110,7 +110,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
     }
 
-    // Stages a Writing System add plus a new default: a change that loses words, so the autonomous gate stands on it.
+    // Stages a Writing System add plus a new default, which loses words, so the autonomous gate stands on it.
     private static void StageGatedChangeInPendingChanges(string path)
     {
         ProjectStoreCommand.Run(path, "1.0", (database, _) =>
