@@ -60,6 +60,10 @@ try {
     Assert-True ($after[18] -eq $lines[18]) 'group-by with write-words is left alone'
     Assert-True ($after[19] -eq $lines[19]) 'a flag value running into a placeholder is left alone'
     Assert-True ($unhandled -match 'calls found 17, rewritten 11') "counts: $unhandled"
+    $noteLines = @($unhandled -split "`n" | Where-Object { $_ -match 'calls\.sh:\d+: note: stdout keys renamed: matched->total, baselineInfo->vsInfo, rowsWritten->out' })
+    Assert-True ($noteLines.Count -eq 4) "one note per rewritten --json call (lines 1, 3, 11, 13): $($noteLines.Count)"
+    Assert-True (@($noteLines | Where-Object { $_ -match 'calls\.sh:(2|4|5|8|9|10|12|14):' }).Count -eq 0) 'calls without --json get no note'
+    Assert-True ($noteLines[0] -match '> F\.summary\.json') 'the note says to capture stdout'
     Write-Host 'CorpusFormsRewrite tests passed'
 }
 finally {

@@ -74,11 +74,15 @@ Removed earlier and still refused by the old command: `--grammar` is `--at file:
 | row `vs.change`; `--where`, `--group` `change` or `vs.change` | row key `changeKind`; `change.kind` in expressions |
 | `--where` `inCorpus` (`twin.inCorpus`) | `in-corpus` (`twin.in-corpus`); the JSON key stays `inCorpus` |
 | `baselineInfo` | `vsInfo` |
+| `totals{types, tokens}`, present only on some calls | always present, with `total` |
 | `groups{columns, groups[]{key, values[], types, tokens}}` | `groups[]{<column>, count, types, tokens}` and `groupCount`; `count` equals `types`; a word with no value groups under null; the group key in each group object is the camelCase form of its column name (`--group parse.state` gives `parseState`, `change.kind` gives `changeKind`) |
 | `approved.words[].word`, `whatIfDraft.words[].word` | rows with `form` |
 | `whatIf.words[]` | merged into the rows, with `outcome`, `readingsVia`, `readingsOther`, `alternative` |
 | `written` | `out{path, format, rows, sha256}`; no rows are returned beside it |
+| `rowsWritten` | `out{path, format, rows, sha256}` (`words` is `rows`; no `withCounts` or `wholeCorpus`); with `--out`, no rows page on standard output. Capture standard output to keep the summary: `--json --out F > F.summary.json` |
 | `truncated{rows, shown, total, nextCursor}` | `nextCursor` at the top level whenever another page exists; `truncated{rows, nextCursor}` only when the 8 KB budget cut a page |
+
+`signatures` appears in rows only when the parse is read (`--vs`, or `readings` or `parse` in `--where` or `--group`), the same as before; `--select signatures` adds it and reads the parse. For each rewritten call that uses `--json`, the rewriter reports one note line naming these standard-output renames; it does not change the call.
 
 The text output is not the old text: it is `# words at <state>: <n> matched`, a `# column<TAB>column` line and one tab-separated line per row. A script that reads the text should read `--json`, or write the rows with `--out`.
 
