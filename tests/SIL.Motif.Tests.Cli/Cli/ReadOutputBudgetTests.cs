@@ -46,7 +46,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ("writing-systems", "writing-systems --project {p}"),
         ("texts list", "texts list --project {p}"),
         ("selection show", "selection show --project {p}"),
-        ("selection regression show", "selection regression show --project {p}"),
         ("config show", "config show --project {p}"),
         ("project tag", "project tag --project {p}"),
         ("source list", "source list --project {p}"),

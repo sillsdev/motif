@@ -167,6 +167,21 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Null(after);
     }
 
+    [Fact]
+    public void AnAffectedTrialThatMeasuredTheDeclaredGateSetsPassesTheAutonomousGate()
+    {
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("affected-gate", "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        RecordGate(proposalId, "affected-green");
+
+        Assert.Null(GateCheck(proposalId));
+        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
+            Attribution: new ApplyAttribution(ApplyModes.Autonomous, "Review confirmed")));
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+    }
+
     private string GateJobId(string proposalId)
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);

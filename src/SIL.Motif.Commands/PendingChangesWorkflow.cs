@@ -85,7 +85,7 @@ public static class PendingChangesWorkflow
         });
         return ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
             request.Force, request.Force || request.NoTrial ? DryRunSource.Bound : DryRunSource.Trial, request.Attribution, request.NoBackground,
-            request.RaiseLimit, request.SetAside, request.LockWait),
+            request.LockWait),
             cancellationToken, null, null);
     }
 
@@ -98,7 +98,7 @@ public static class PendingChangesWorkflow
     {
         ArgumentNullException.ThrowIfNull(request);
         return ApplyOne(new ApplyTarget(request.FwDataPath, request.ProposalId, null, request.Force,
-            DryRunSource.Bound, request.Attribution, request.NoBackground, request.RaiseLimit, request.SetAside,
+            DryRunSource.Bound, request.Attribution, request.NoBackground,
             request.LockWait), CancellationToken.None, null, null);
     }
 
@@ -106,8 +106,8 @@ public static class PendingChangesWorkflow
     internal static readonly AsyncLocal<Action?> BeforeFinalizeForTests = new();
 
     private sealed record ApplyTarget(string ProjectPath, string ProposalId, string? ExpectedRevision, bool Force,
-        DryRunSource DryRun, ApplyAttribution? Attribution, bool NoBackground = false, int? RaiseLimit = null,
-        IReadOnlyList<string>? SetAside = null, TimeSpan? LockWait = null);
+        DryRunSource DryRun, ApplyAttribution? Attribution, bool NoBackground = false,
+        TimeSpan? LockWait = null);
 
     // Where the Dry Run Apply binds comes from; it is the only thing the front doors choose.
     private enum DryRunSource
@@ -187,7 +187,7 @@ public static class PendingChangesWorkflow
         if (released.Value!.AlreadyInAppliedLog)
         {
             var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
-                identity.ProposalId, target.Force, target.Attribution, target.NoBackground, target.RaiseLimit, target.SetAside));
+                identity.ProposalId, target.Force, target.Attribution, target.NoBackground));
             return retry.Succeeded
                 ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, identity.Summary!))
                 : CommandOutcome<ApplyPendingResult>.Refused(retry.Refusal!);
@@ -232,7 +232,7 @@ public static class PendingChangesWorkflow
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
 
         var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Force,
-            target.Attribution, target.NoBackground, target.RaiseLimit, target.SetAside));
+            target.Attribution, target.NoBackground));
         if (applied.Succeeded)
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(applied.Value!,
                 identity.Summary!));

@@ -29,9 +29,6 @@ internal static class TrialCoverage
     /// <summary>The set id a gap reports for the words of an expect-added manifest.</summary>
     internal const string AddedManifestSet = "expect-added";
 
-    /// <summary>The set id a gap reports for the siblings the Trial sampled.</summary>
-    internal const string SiblingsSet = "siblings";
-
     /// <summary>The comparer that decides whether two spellings are one word: strict when the project keeps case.</summary>
     internal static StringComparer Comparer(bool keepCase) => keepCase ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
@@ -94,28 +91,19 @@ internal static class TrialCoverage
         }
     }
 
-    /// <summary>The words the Trial was asked to sample as siblings, in NFC and ordinal order; empty when it sampled none.</summary>
-    internal static IReadOnlyList<string> SampledSiblings(MotifDatabase database, SIL.Motif.Contract.Jobs.JobRecord job) =>
-        SIL.Motif.Worker.Jobs.TrialJobInput.Parse(job.InputJson).Siblings is { } input
-            ? [.. SIL.Motif.Worker.Jobs.JobWordLists.Read(database, input.Words).Select(word => word.Normalize(NormalizationForm.FormC))
-                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]
-            : [];
-
     /// <summary>The gaps of the resolved gate sets: the words each names that <paramref name="measured"/> lacks.</summary>
     internal static IReadOnlyList<ReadingCoverageGap> Gaps(IEnumerable<ResolvedGateSet> sets, IReadOnlySet<string> measured,
         bool keepCase) => [.. sets.Select(set => Gap(set.Id, set.Words, measured, keepCase)).OfType<ReadingCoverageGap>()];
 
     /// <summary>
-    /// A digest of the gate a receipt vouches for: each resolved set's id, role and words, and the sampled siblings.
+    /// A digest of the gate a receipt vouches for: each resolved set's id, role and words.
     /// Apply recomputes it, so a manifest, Selection or configuration edited after the receipt is refused.
     /// </summary>
-    internal static string GateDigest(IEnumerable<ResolvedGateSet> sets, IEnumerable<string> siblings)
+    internal static string GateDigest(IEnumerable<ResolvedGateSet> sets)
     {
         var text = new StringBuilder();
         foreach (var set in sets.OrderBy(item => item.Id, StringComparer.Ordinal))
             text.Append(set.Id).Append('\u001e').Append(set.Role).Append('\u001e').Append(string.Join('\u001f', set.Words)).Append('\n');
-        text.Append("siblings\u001e").Append(string.Join('\u001f', siblings.Select(word => word.Normalize(NormalizationForm.FormC))
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)));
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
     }
 

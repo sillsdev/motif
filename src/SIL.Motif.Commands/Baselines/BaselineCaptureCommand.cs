@@ -92,7 +92,6 @@ public static class BaselineCaptureCommand
                 string semanticDigest;
                 ProjectSummarySnapshot projectSummary;
                 TextWordsProjection textWordsProjection;
-                IReadOnlyList<RegressionObjectsPublish.Row> regressionObjects;
                 IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources = [];
                 try
                 {
@@ -102,7 +101,6 @@ public static class BaselineCaptureCommand
                     projectIdentity = cache.LangProject.Guid.ToString("D");
                     semanticDigest = BaselineSemanticDigest.Compute(cache, CancellationToken.None);
                     projectSummary = ProjectSummaryReader.Read(cache);
-                    regressionObjects = RegressionObjectsPublish.Prepare(database, cache, semanticDigest);
                     try
                     {
                         textWordsProjection = TextWordsProjectionBuilder.Build(cache, CancellationToken.None, includeCoverage: true);
@@ -140,7 +138,7 @@ public static class BaselineCaptureCommand
 
                     publication = new BaselineCapturePublisher(database, managedRoot)
                         .PublishAsync(project, bundlePath, declaredToken, copy.SourceLastWriteUtc,
-                            textWordsProjection, CancellationToken.None, projectSummary, sourceIdentity, regressionObjects)
+                            textWordsProjection, CancellationToken.None, projectSummary, sourceIdentity)
                         .GetAwaiter().GetResult();
                 }
                 catch (InvalidDataException ex)

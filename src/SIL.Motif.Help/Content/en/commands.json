@@ -31,7 +31,7 @@
   },
   "apply --proposal": {
     "title": "Apply one Proposal",
-    "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial and then its Regression Selection word lists under the word limit (--raise-limit, or --set-aside to set the named Active words aside in the same Apply, when it is over); Autonomous mode requires a project-declared gate and the newest Trial's green verdict for its required words, current policy and live project state. The optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and --force applies the bound Dry Run and skips Readiness, and Autonomous mode refuses it; MCP never applies.",
+    "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial; Autonomous mode requires a project-declared gate and the newest Trial's green verdict for its required words, current policy and live project state. The optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and --force applies the bound Dry Run and skips Readiness, and Autonomous mode refuses it; MCP never applies.",
     "source": "Hand-written from command behavior."
   },
   "assess": {
@@ -2784,11 +2784,6 @@
     "description": "Writes or replaces what a Proposal changes and why, in Markdown. The Rationale stays outside the Proposal's content, so rewriting it never changes what the Proposal does, and it can be rewritten until the Proposal is applied or closed.",
     "source": "Hand-written from command behavior."
   },
-  "proposal regression": {
-    "title": "List Regression words",
-    "description": "Use only when a Proposal should add, set aside or remove Regression Selection words when it is applied, or when a Trial of it should also measure words it does not add (--measure); otherwise leave the Selection to its own verbs. Records each word with who, when and why on the open Proposal and shows the lists as part of it; nothing reaches the Selection until Apply, and a Proposal that closes unapplied changes nothing. Apply stops over the word limit with the Selection's own refusal.",
-    "source": "Authored from the typed command contract and sillsdev/motif#830."
-  },
   "proposal review": {
     "title": "Review a Proposal's changes",
     "description": "Lists every change in one Proposal in the order to read them: grammar changes first, then word changes. Each entry says whether it has been looked at, and the list carries the Proposal's latest Trial.",
@@ -2927,36 +2922,6 @@
       "no-inflection"
     ],
     "redirect": "Removes a zero affix that adds no feature. Keep one the evidence shows is a real position, and check affected words in a Trial (guide no-inflection)."
-  },
-  "selection regression add": {
-    "title": "Add Regression words",
-    "description": "Use only when words should be measured by every Trial from now on, such as readings a change must not break; otherwise leave the set alone. Adds them as Active with who, when and why, creates the Regression Selection on first use, and reports any word already in it; an add that would take the Active words past the project's word limit is refused with the count, the limit and ranked suggestions, unless it raises the limit (--raise-limit) or names words to set aside (--set-aside).",
-    "source": "Authored from the typed command contract and sillsdev/motif#830."
-  },
-  "selection regression limit": {
-    "title": "Regression word limit",
-    "description": "Use only when you need the Regression Selection's word limit (default 5,000, set per project) with its Active count, headroom and the measured parse cost at that size, or when it should change; otherwise add or restore words and let the limit refuse. With --set and a reason it sets the limit and records who, when and why; a limit below the Active count is allowed and refuses every later add or restore until words are set aside.",
-    "source": "Authored from the typed command contract and sillsdev/motif#830."
-  },
-  "selection regression remove": {
-    "title": "Remove Regression words",
-    "description": "Use only when a word never belonged, such as a non-word or a typo, and its record should go with it; otherwise set it aside with selection regression set-aside so its record stays. Deletes the words for good and needs a reason, which the edit history keeps.",
-    "source": "Authored from the typed command contract and sillsdev/motif#830."
-  },
-  "selection regression restore": {
-    "title": "Restore Regression words",
-    "description": "Use only when a Dormant word should be measured by every Trial again; otherwise leave it set aside. Returns the named Dormant words to Active and refuses, naming it, any word that is not Dormant; a restore that would take the Active words past the project's word limit is refused unless it raises the limit (--raise-limit) or names words to set aside (--set-aside), and changes nothing when any word is refused.",
-    "source": "Authored from the typed command contract and sillsdev/motif#830."
-  },
-  "selection regression set-aside": {
-    "title": "Set aside Regression words",
-    "description": "Use only when an Active word should stop being measured by every Trial but its record should stay; otherwise remove it with selection regression remove. Makes the words Dormant with the date and your reason, and refuses, naming it, any word that is not Active. Restore brings one back.",
-    "source": "Authored from the typed command contract and sillsdev/motif#830."
-  },
-  "selection regression show": {
-    "title": "Show the Regression Selection",
-    "description": "Use only when you need the words every Trial measures whole, with each word's state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; and with --objects the grammar objects each word's last analyses used; otherwise read the Default Selection with selection show. Add --history to see who added, set aside, restored or removed a word, when and why. A project with no Regression Selection says so, and no word is assumed.",
-    "source": "Authored from the typed command contract and sillsdev/motif#830."
   },
   "selection set-default": {
     "title": "Choose a Default Selection",

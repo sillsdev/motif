@@ -127,8 +127,8 @@ public static class JobCommands
     /// <summary>
     /// Loads one Proposal — a committed revision or an uncommitted Draft, either resolves — through
     /// <see cref="ProposalRepository.Get"/>, refusing before any row is queued when it is absent, then
-    /// queues a Trial job and returns the job id that names it. A request with neither words nor all words
-    /// measures <see cref="DerivedTrialWords"/>, so every front end tries a Proposal the same way.
+    /// queues a Trial job and returns the job id that names it. The words it measures are the Affected Set and canary
+    /// <see cref="TrialWorkflow"/> froze, so every front end tries a Proposal the same way.
     /// </summary>
     public static CommandOutcome<JobEnqueuedResponse> EnqueueTrial(EnqueueTrialRequest request,
         string? parserPath = null)
@@ -257,14 +257,14 @@ public static class JobCommands
                 return CommandOutcome<JobEnqueuedResponse>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
             }
             // One spelling for job input, scope, Selection and the Trial's own word list, as an Assess stores it.
-            var words = (request.Words ?? (request.AllWords ? null : DerivedTrialWords(proposal)))
+            var words = request.Words
                 ?.Select(word => word.Normalize(System.Text.NormalizationForm.FormD))
                 .Distinct(StringComparer.Ordinal).ToArray();
-            var wordList = request.ReviewInputs is not null && words is not null &&
-                words.Sum(word => (long)Encoding.UTF8.GetByteCount(word) + 4) > 65536
+            var wordList = words is not null && words.Sum(word => (long)Encoding.UTF8.GetByteCount(word) + 4) > 65536
                 ? JobWordLists.Store(database, words) : null;
-            var input = new TrialJobInput(proposalJson, request.Scope, wordList is null ? words : null, request.AllWords, prerequisites,
-                request.Limits ?? ResolveTrialLimits(database, project, request.Scope, null)?.Limits,
+            var canaryList = request.CanaryWords is { Count: > 0 } canaryWords ? JobWordLists.Store(database, canaryWords) : null;
+            var input = new TrialJobInput(proposalJson, null, wordList is null ? words : null, request.AllWords, prerequisites,
+                request.Limits ?? ResolveTrialLimits(database, project, null, null)?.Limits,
                 request.BaselineAssessmentIds, request.NegativeWords, WordList: wordList,
                 ReviewInputs: request.ReviewInputs, ReviewBaselines: request.ReviewBaselines,
                 ReviewBeforeStopCode: request.ReviewBeforeStopCode,
@@ -279,14 +279,11 @@ public static class JobCommands
                     ExpectedCapped = request.ExpectedCapped?.ToArray(),
                     ExpectedGain = request.ExpectedGain?.ToArray(),
                     NoBackground = request.NoBackground,
-                    Sample = request.NoBaseSample ? TrialSampleKind.WorkingSet : TrialSampleKind.Stratified,
-                    SampleWords = request.NoBaseSample ? words!.Length : null,
-                    WordListDigest = request.NoBaseSample ? WordListDigest(words!) : null,
+                    Sample = request.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
+                    Affected = request.Affected,
+                    Canary = request.Canary,
+                    CanaryList = canaryList,
                     ExportRevision = record.DraftName is null ? record.IntentDigest : DraftRevision.Compute(record.ProposalJson),
-                    Siblings = request.SiblingSample is { } siblings
-                        ? new TrialSiblingsInput(JobWordLists.Store(database, siblings.Words), siblings.Pattern, siblings.Seed,
-                            siblings.Max, siblings.Forms, siblings.CorpusTypesSha256, siblings.Candidates, siblings.ParsedCandidates) { Warning = siblings.Warning, ReferrerForms = siblings.ReferrerForms, Referrers = siblings.Referrers, SkippedReferrerForms = siblings.SkippedReferrerForms }
-                        : null,
                     ReviewBeforeDispatches = request.ReviewBeforeDispatches?.Select(batch => batch with
                     {
                         WordList = JobWordLists.Store(database, batch.Words!),
@@ -349,13 +346,6 @@ public static class JobCommands
                 !string.Equals(word, word.Trim(), StringComparison.Ordinal)) == true)
             return new Refusal(RefusalCodes.JobInvalidWords, FailureReason.InvalidArgument,
                 "Trial words must be nonblank and have no surrounding whitespace.");
-        if (!request.NoBaseSample) return null;
-        if (request.Words is not { Count: > 0 } || request.AllWords)
-            return new Refusal(RefusalCodes.TrialNoBaseSampleInvalid, FailureReason.InvalidArgument,
-                "--no-base-sample measures exactly the words of --words <file>, so it needs a word list and cannot be used with --all-words.");
-        if (request.ReviewSetIds is not null)
-            return new Refusal(RefusalCodes.TrialNoBaseSampleInvalid, FailureReason.InvalidArgument,
-                "--no-base-sample already leaves out every review set, so do not also name --review-set.");
         return null;
     }
 
@@ -427,7 +417,7 @@ public static class JobCommands
         if (request.Limits is not null) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
-            var resolved = ResolveTrialLimits(database, project, request.Scope, parserPath);
+            var resolved = ResolveTrialLimits(database, project, null, parserPath);
             return CommandOutcome<EnqueueTrialRequest>.Success(resolved is null ? request
                 : request with { Limits = resolved.Limits, AdoptedNetDetail = resolved.Detail });
         });
@@ -453,55 +443,11 @@ public static class JobCommands
         });
     }
 
-    /// <summary>The words a Trial request would measure: its own, or those its Proposal touches; null means all.</summary>
-    internal static CommandOutcome<IReadOnlyList<string>?> ResolveTrialWords(EnqueueTrialRequest request)
-    {
-        if (InvalidTrialWords(request) is { } invalid)
-            return CommandOutcome<IReadOnlyList<string>?>.Refused(invalid);
-        if (request.ReviewProposal is { } frozen)
-        {
-            try
-            {
-                var proposal = ProposalJsonParser.Parse(CanonicalProposalJson(frozen));
-                return CommandOutcome<IReadOnlyList<string>?>.Success(request.Words is not null || request.AllWords
-                    ? request.Words : DerivedTrialWords(proposal));
-            }
-            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
-            {
-                return CommandOutcome<IReadOnlyList<string>?>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
-            }
-        }
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
-        {
-            var repository = new ProposalRepository(database);
-            try
-            {
-                var id = ProposalCommands.NormalizeId(request.ProposalId);
-                var record = repository.Get(CanonicalId.Parse(id));
-                if (record.DraftName is null) (record, _) = repository.GetFinalized(CanonicalId.Parse(id));
-                var proposal = ProposalJsonParser.Parse(CanonicalProposalJson(record));
-                return CommandOutcome<IReadOnlyList<string>?>.Success(request.Words is not null || request.AllWords
-                    ? request.Words : DerivedTrialWords(proposal));
-            }
-            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
-            {
-                return CommandOutcome<IReadOnlyList<string>?>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
-            }
-        });
-    }
-
-    /// <summary>
-    /// The words a Trial measures when its caller names none: the Default Selection (<see langword="null"/>) for a
-    /// Proposal with a grammar change, since that can move any word; the touched words for a word-only Proposal,
-    /// or the Default Selection when it names no word.
-    /// </summary>
-    public static IReadOnlyList<string>? DerivedTrialWords(SIL.Motif.Contract.Model.Proposal proposal)
-    {
-        ArgumentNullException.ThrowIfNull(proposal);
-        if (ChangeVocabulary.ChangesGrammar(proposal)) return null;
-        var touched = ProposalCommands.TrialScopeWords(proposal).ToArray();
-        return touched.Length == 0 ? null : touched;
-    }
+    /// <summary>The words a Trial request would measure: the Affected Set and canary the workflow froze, or the words an internal caller named; null means the Default Selection.</summary>
+    internal static CommandOutcome<IReadOnlyList<string>?> ResolveTrialWords(EnqueueTrialRequest request) =>
+        InvalidTrialWords(request) is { } invalid
+            ? CommandOutcome<IReadOnlyList<string>?>.Refused(invalid)
+            : CommandOutcome<IReadOnlyList<string>?>.Success(request.Words);
 
     /// <summary>
     /// Polls one Dry Run job until it reaches a terminal state, binds the published anchor onto the

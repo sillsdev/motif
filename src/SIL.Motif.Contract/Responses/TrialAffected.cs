@@ -1,0 +1,70 @@
+using System.Text.Json.Serialization;
+
+namespace SIL.Motif.Contract.Responses;
+
+/// <summary>The two universes a Trial can parse: the words its Proposal can change, or every word of the Texts and corpus.</summary>
+public static class TrialUniverse
+{
+    /// <summary>The words the Proposal's marked screens reach, plus the words an operation names and the budget rules add.</summary>
+    public const string Affected = "affected";
+
+    /// <summary>Every word of the Texts and the corpus.</summary>
+    public const string WholeCorpus = "whole-corpus";
+
+    /// <summary>The <c>--scope</c> values: <c>affected</c> (the default) and <c>all</c>.</summary>
+    public static readonly IReadOnlyList<string> Scopes = ["affected", "all"];
+}
+
+/// <summary>A marked query a screen refused on one side, which made the whole corpus the set.</summary>
+/// <param name="Query">The query's name.</param>
+/// <param name="Side">before or after.</param>
+/// <param name="Code">The screen's refusal code.</param>
+public sealed record TrialAffectedFallback(string Query, string Side, string Code);
+
+/// <summary>How many marked queries a Trial sent to the screens and what became of them.</summary>
+/// <param name="Sent">Queries sent, once per side.</param>
+/// <param name="Followed">Queries a screen answered.</param>
+/// <param name="Refused">Queries a screen refused.</param>
+public sealed record TrialAffectedMarks(int Sent, int Followed, int Refused);
+
+/// <summary>The screen that answered, and what it cost.</summary>
+/// <param name="Backend">The backend's name; <c>none needed</c> when the marks sent no query.</param>
+/// <param name="Seconds">The seconds both sides took together.</param>
+public sealed record TrialAffectedScreen(string Backend, double Seconds);
+
+/// <summary>
+/// The Affected Set a Trial froze before it measured, and the universe it parsed. A Trial never parses fewer words than this says.
+/// </summary>
+/// <param name="Scope">The <c>--scope</c> asked for: <c>affected</c> or <c>all</c>.</param>
+/// <param name="Universe">Which universe the Trial parsed: <see cref="TrialUniverse.Affected"/> or <see cref="TrialUniverse.WholeCorpus"/>.</param>
+/// <param name="Count">The words of the set the Trial measured.</param>
+/// <param name="UniverseWords">The words of the Texts and the corpus.</param>
+/// <param name="Digest">The digest of the set, <c>sha256:</c> over each word in NFC.</param>
+/// <param name="WholeCorpusReason">Why the universe is the whole corpus, or null when a screen bounded the set.</param>
+/// <param name="Fallbacks">The queries a screen refused.</param>
+/// <param name="Marks">What the marked queries became.</param>
+/// <param name="Screen">The screen and its cost.</param>
+public sealed record TrialAffected(string Scope, string Universe, int Count, int UniverseWords, string Digest,
+    string? WholeCorpusReason, IReadOnlyList<TrialAffectedFallback> Fallbacks, TrialAffectedMarks Marks, TrialAffectedScreen Screen)
+{
+    /// <summary>Words that stayed in the set only because their last Baseline parse stopped or used a limit's margin: <c>budget:*</c> fallbacks.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BudgetWords { get; init; }
+
+    /// <summary>Words the screen said no to that no saved Baseline parse could vouch for; they add nothing to the set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int NoBaselineRow { get; init; }
+
+    /// <summary>
+    /// Words of the declared <c>[gate] word-sets</c> that the Affected Set and the canary did not already hold; the Trial parses them
+    /// so the gate is measured. Counted apart from <see cref="Count"/> and the canary.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int GateWords { get; init; }
+}
+
+/// <summary>The seeded sample of words from outside the Affected Set that a Trial also measures; any change in it is an Alert.</summary>
+/// <param name="Size">The words sampled; at most <c>[trial] canary</c>, fewer when the universe outside the set is smaller.</param>
+/// <param name="Seed">The seed of the sample: the Proposal's intent digest and the Baseline, so a Trial of one Proposal on one Baseline draws the same words.</param>
+/// <param name="Digest">The digest of the sampled words, <c>sha256:</c> over each in NFC.</param>
+public sealed record TrialCanary(int Size, long Seed, string Digest);

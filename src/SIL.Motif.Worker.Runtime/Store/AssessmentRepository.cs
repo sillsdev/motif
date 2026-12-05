@@ -538,9 +538,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
                     }
                     InsertRows(connection, transaction, "AssessmentObjectTimings", ObjectTimingColumns,
                         prepared.ObjectTimings);
-                    if (assessment.Kind == AssessmentKinds.ParseTime && assessment.Assessor == "pangloss" && assessment.ProposalId is null)
-                        RegressionSelectionRepository.RefreshMeasured(connection, transaction,
-                            assessment.RequireWordMaterial().Rows, assessment.SavedUtc ?? DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
                     break;
                 case AssessmentRecordMaterial.PhonologyExamples examples:
                     PhonologyAssessmentRepository.Insert(connection, transaction, assessment, examples);

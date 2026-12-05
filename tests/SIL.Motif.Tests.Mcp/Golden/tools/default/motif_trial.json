@@ -1,6 +1,6 @@
 {
   "name": "motif_trial",
-  "description": "Trial a Proposal. Measures a Proposal on a throwaway copy and records review evidence, always including declared gate word sets. Read named losses, incomplete cases and new second readings held for review before deciding what to do.\nCommand: trial. Agent class: Evaluate.\nproposal: The exact canonical Proposal identity.\nwords: The explicit words to measure, or the configured Selection when omitted.\nnegative_words: Attested counterexamples that should not parse.\nno_background: True runs any Baseline recapture this Trial needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.\nno_base_sample: True measures exactly and leaves out every configured review word set, so the Trial is a working-set Trial that cannot stand in for a gate; it needs Words.\nexpect_loss: Words the author declares as intended losses before this Trial is queued.\nexpect_gold_doubled: Gold words the author allows to gain a Reading, each as the word, a tab and the reason.\nexpect_capped: Words the author expects to stop at the parser work limit; each is always measured.\nexpect_gain: Words the author expects the Trial to gain; each is always measured and reported as gained, not gained or already parsed.\ntouched: Adds to every attested word whose Baseline analysis uses an object the Proposal edits; needs .\nno_touched: Adds no touched words.\nRead Trial progress. Waits for a Trial job and reads its state. Read the stored review report after the Trial completes.\nCommand: trial --wait. Agent class: Evaluate.\njob: The exact job identity returned when evidence was queued.\nwait_seconds: The deadline for normal completion.\nwait_terminal: Cancel the job at the deadline and wait for its execution to end.",
+  "description": "Trial a Proposal. Measures a Proposal on a throwaway copy and records review evidence, always including declared gate word sets. Read named losses, incomplete cases and new second readings held for review before deciding what to do.\nCommand: trial. Agent class: Evaluate.\nproposal: The exact canonical Proposal identity.\nscope: What to parse: affected (the default) for the Proposal\u0027s Affected Set plus the canary, or all for every word of the Texts and the corpus.\nnegative_words: Attested counterexamples that should not parse.\nno_background: True runs any Baseline recapture this Trial needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.\nexpect_loss: Words the author declares as intended losses before this Trial is queued.\nexpect_gold_doubled: Gold words the author allows to gain a Reading, each as the word, a tab and the reason.\nexpect_capped: Words the author expects to stop at the parser work limit; each is always measured.\nexpect_gain: Words the author expects the Trial to gain; each is always measured and reported as gained, not gained or already parsed.\nRead Trial progress. Waits for a Trial job and reads its state. Read the stored review report after the Trial completes.\nCommand: trial --wait. Agent class: Evaluate.\njob: The exact job identity returned when evidence was queued.\nwait_seconds: The deadline for normal completion.\nwait_terminal: Cancel the job at the deadline and wait for its execution to end.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -12,16 +12,13 @@
         "type": "string",
         "description": "Resume this queued Trial job; no other input may change."
       },
-      "words": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "description": "Words to parse."
-      },
-      "words_file": {
+      "scope": {
         "type": "string",
-        "description": "Path to a UTF-8 word list."
+        "description": "What to parse: \u0027affected\u0027 (default) is the words the Proposal can change, which Motif computes and freezes, plus a seeded canary from outside it; \u0027all\u0027 is every word of the Texts and the corpus. Not with job.",
+        "enum": [
+          "affected",
+          "all"
+        ]
       },
       "negative_words": {
         "type": "array",
@@ -29,13 +26,6 @@
           "type": "string"
         },
         "description": "Attested counterexamples that should not parse."
-      },
-      "review_sets": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "description": "Named review sets to include."
       },
       "expect_loss": {
         "type": "array",
@@ -64,18 +54,6 @@
           "type": "string"
         },
         "description": "Words the change is meant to gain, frozen when the Trial is queued. Each is always measured, whatever the sample, and reported in gainTargets as gained, not gained or already parsed, by the same rule as the Reading delta\u0027s gained class (no Reading before, one after). They are reported only and never hold the report. A resumed Trial cannot change them."
-      },
-      "touched": {
-        "type": "boolean",
-        "description": "True makes finding the words the edited objects touch required; a Trial with words adds them (100, or 500 when asked) unless no_touched. Not with job."
-      },
-      "no_touched": {
-        "type": "boolean",
-        "description": "True measures exactly the words given. Not with job."
-      },
-      "no_base_sample": {
-        "type": "boolean",
-        "description": "True measures exactly the words given in words or wordsFile and adds no review word set: a working-set Trial for a development loop, recorded as sample working-set. It is never a gate and is compared only with another working-set Trial over the same list. Needs words; not with negative_words, review_sets or job."
       },
       "no_background": {
         "type": "boolean",

@@ -100,7 +100,7 @@ public static class ProposalDifferenceCommands
             if (TrialSampleKind.IsWorkingSet(trial.Sample))
                 return Refuse(RefusalCodes.TrialWorkingSetNotAGate, FailureReason.Refused,
                     "That Trial measured only a chosen word list (a working-set Trial), so a Difference cannot be produced from it. " +
-                    "Run a Trial without --no-base-sample.");
+                    "Run a Trial (`motif trial <id>`).");
             if (trial.Status != JobStatus.Completed)
                 return Refuse("difference.trial-incomplete", FailureReason.Refused,
                     "The Trial did not complete. Trial the Proposal again before comparing it.");

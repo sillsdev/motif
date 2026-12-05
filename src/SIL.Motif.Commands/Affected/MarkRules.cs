@@ -230,7 +230,7 @@ public static class MarkRules
             case MarkFamily.SourceApproval:
                 return operation.After is { ValueKind: JsonValueKind.Object } payload && payload.TryGetProperty("word", out var word) &&
                     word.ValueKind == JsonValueKind.String && word.GetString() is { Length: > 0 } text
-                    ? Done(OperationDisposition.DirectWords, null, words: [text.Normalize(System.Text.NormalizationForm.FormD)])
+                    ? Done(OperationDisposition.DirectWords, null, words: [text.Normalize(System.Text.NormalizationForm.FormC)])
                     : Done(OperationDisposition.Unmarkable, "a Source approval names no word");
         }
         var sides = context.Sides.Select(cache => (Cache: cache, Found: new Collector())).ToArray();

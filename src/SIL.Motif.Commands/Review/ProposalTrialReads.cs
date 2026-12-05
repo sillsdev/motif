@@ -216,12 +216,6 @@ public static class ProposalTrialReads
                          "doubledUndeclared", "doubledParsedBefore", "maxDoubled", "maxDoubledFrac", "doubledOverCap", "trialWordCount" })
                 if (expectations[key] is { } value) summary[key] = value.DeepClone();
         if (body["counts"] is { } counts) summary["counts"] = counts.DeepClone();
-        if (body["siblings"] is JsonObject siblings)
-            summary["siblings"] = new JsonObject
-            {
-                ["sampled"] = siblings["sampled"]?.DeepClone(), ["measured"] = siblings["measured"]?.DeepClone(),
-                ["lost"] = siblings["lost"]?.DeepClone(), ["doubled"] = siblings["doubled"]?.DeepClone(),
-            };
         if (body["receipt"] is { } receipt) summary["receipt"] = receipt.DeepClone();
         return summary;
     }

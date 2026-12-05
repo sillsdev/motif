@@ -53,12 +53,10 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void TheSameComposeStepsOnTwoCopiesGiveTheSameDigestAndSiblingSample()
+    public void TheSameComposeStepsOnTwoCopiesGiveTheSameDigest()
     {
         var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
         var digests = new List<string>();
-        var samples = new List<string>();
-        var corpus = Enumerable.Range(0, 60).Select(index => new CorpusType($"sita{index:D2}", index % 2 == 0)).ToArray();
         foreach (var (path, ws) in new[] { Prepare(), Prepare() })
         {
             Assert.True(ProposalCommands.New(new(path, Version, "pair", "Synthetic pair")).Succeeded);
@@ -73,14 +71,9 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
             Assert.True(result.Succeeded, result.Refusal?.Message);
             var digest = IntentDigest.Compute(LoadProposal(path, "pair"));
             digests.Add(digest);
-            var drawn = TrialSiblingSampler.Sample(corpus, "sha", ["sita"], null, 5, digest, new HashSet<string>());
-            Assert.True(drawn.Succeeded, drawn.Refusal?.Message);
-            var sample = drawn.Value!;
-            samples.Add(sample.Seed + ":" + string.Join(",", sample.Words));
         }
 
         Assert.Equal(digests[0], digests[1]);
-        Assert.Equal(samples[0], samples[1]);
     }
 
     [Fact]

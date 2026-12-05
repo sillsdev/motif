@@ -14,7 +14,7 @@ namespace SIL.Motif.Tests.Commands;
 internal static class StoreSchemaFixtures
 {
     /// <summary>Every schema with a fixture file.</summary>
-    public static readonly int[] All = [49, 55, 59, 61, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88];
+    public static readonly int[] All = [49, 55, 59, 61, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89];
 
     /// <summary>The raw note a store below schema 62 holds, which the upgrade folds into a comment.</summary>
     public const string Note = "Please reconsider.\n\n- the second gloss\n- café 'quoted'";
@@ -40,10 +40,17 @@ internal static class StoreSchemaFixtures
             Execute(db, "CREATE TABLE Jobs (Id INTEGER NOT NULL); INSERT INTO Jobs VALUES (1);");
             return;
         }
-        Execute(db, """
-            INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, InputJson, CreatedUtc, UpdatedUtc)
-                VALUES ('j1', 'k', 'trial', 'done', 'l1', '{}', '2020', '2020');
-            """);
+        if (schema >= 89)
+            Execute(db, """
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc)
+                    VALUES ('j1', 'k', 'trial', 'done', 'l1', '2020', '2020');
+                INSERT INTO JobPayloads (JobId, InputJson) VALUES ('j1', '{}');
+                """);
+        else
+            Execute(db, """
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, InputJson, CreatedUtc, UpdatedUtc)
+                    VALUES ('j1', 'k', 'trial', 'done', 'l1', '{}', '2020', '2020');
+                """);
         Execute(db, "INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion, CapturedUtc, " +
             "BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc) VALUES ('k', 'id', 'd', '" + SIL.Motif.Model.Snapshot.SnapshotFields.ProjectionVersion + "', '2020', 'b', " +
             "'/r', '/r/p.fwdata', '2020', '2020');");
