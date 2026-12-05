@@ -110,8 +110,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     // Verb modes still over the budget, each with why; one that now fits fails the test.
     private static readonly Dictionary<string, string> KnownOver = new()
     {
-        ["show [text]"] = "one operation fits, but the header carries the composer extensions in full (about 10 KB for 40 composed intents)",
-        ["show [json]"] = "one operation fits, but extensionsJson carries every composer's input and operation ids (about 20 KB for 40 composed intents)",
         ["query forms [text]"] = "has no page block; it prints every row until --limit",
         ["query forms [json]"] = "has no page block; it prints every row until --limit",
         ["overview [json]"] = "the stored-evidence sections are whole and 8.5 KB together; paging them is a design choice",

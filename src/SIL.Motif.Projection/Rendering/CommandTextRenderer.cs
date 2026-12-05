@@ -95,6 +95,8 @@ public static class CommandTextRenderer
             using var extensions = JsonDocument.Parse(projection.ExtensionsJson);
             sb.AppendLine($"  extensions:          {JsonSerializer.Serialize(extensions.RootElement)}");
         }
+        if (projection.ExtensionsOmittedBytes is { } omittedBytes)
+            sb.AppendLine($"  extensions:          omitted ({omittedBytes:N0} bytes); show --select intents --out <file> writes the composing intents");
         if (projection.Records is { } records)
         {
             var recordOffset = projection.OperationOffset ?? 0;
