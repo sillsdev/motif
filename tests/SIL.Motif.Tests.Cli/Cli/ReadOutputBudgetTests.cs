@@ -112,8 +112,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     {
         ["show [text]"] = "one operation fits, but the header carries the composer extensions in full (about 10 KB for 40 composed intents)",
         ["show [json]"] = "one operation fits, but extensionsJson carries every composer's input and operation ids (about 20 KB for 40 composed intents)",
-        ["query forms [text]"] = "has no page block; it prints every row until --limit",
-        ["query forms [json]"] = "has no page block; it prints every row until --limit",
         ["overview [json]"] = "the stored-evidence sections are whole and 8.5 KB together; paging them is a design choice",
         ["grammar progress [json]"] = "the per-code rows are whole and 12.5 KB together; paging them is a design choice",
         ["parsimony measures [json]"] = "the measure table is whole at 26 KB; paging it is a design choice",
@@ -171,6 +169,50 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
 
         output.WriteLine(table.ToString());
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures) + Environment.NewLine + table);
+    }
+
+    [Fact]
+    public void QueryFormsPagesByCursorToEveryRowAndOutWritesThemAllBeforeAnyCut()
+    {
+        var project = PrepareProject();
+        var outFile = Path.Combine(_root, "forms.json");
+        var whole = JsonNode.Parse(Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--json").Output)!;
+        var written = JsonNode.Parse(File.ReadAllText(outFile))!;
+        var total = written["result"]!["rows"]!.AsArray().Count;
+        Assert.True(total > whole["result"]!["rows"]!.AsArray().Count, "the first page must be shorter than the file");
+        Assert.Equal(total, whole["out"]!["rows"]!.GetValue<int>());
+        Assert.Equal(total, whole["result"]!["truncated"]!["total"]!.GetValue<int>());
+        Assert.StartsWith("motif query forms --project", whole["nextStep"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain("--out", whole["nextStep"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        var seen = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var arguments = new List<string> { "query", "forms", "--project", project, "--at", "baseline", "--json" };
+            if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
+            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
+            seen.AddRange(page["result"]!["rows"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()));
+            cursor = page["result"]!["truncated"]?["nextCursor"]?.GetValue<string>();
+        }
+        while (cursor is not null);
+
+        Assert.Equal(written["result"]!["rows"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()), seen);
+        Assert.Equal(7, Run("query", "forms", "--project", project, "--at", "baseline", "--limit", "7", "--json").Output
+            is { } exact ? JsonNode.Parse(exact)!["result"]!["rows"]!.AsArray().Count : -1);
+    }
+
+    [Fact]
+    public void QueryFormsRefusesAnOutFileThatExistsUnlessForcedAndACursorItDidNotIssue()
+    {
+        var project = PrepareProject();
+        var outFile = Path.Combine(_root, "exists.json");
+        File.WriteAllText(outFile, "kept");
+        Assert.NotEqual(0, Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--json").ExitCode);
+        Assert.Equal("kept", File.ReadAllText(outFile));
+        Assert.Equal(0, Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--force", "--json").ExitCode);
+        Assert.NotEqual("kept", File.ReadAllText(outFile));
+        Assert.NotEqual(0, Run("query", "forms", "--project", project, "--at", "baseline", "--cursor", "nonsense", "--json").ExitCode);
     }
 
     [Fact]

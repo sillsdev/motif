@@ -56,6 +56,10 @@ internal static class ParsimonyTools
                     if (SubjectQueryTool.Handles(a.Optional("from"))) return Task.FromResult(SubjectQueryTool.Run(c, a, ct));
                     var input = a.Copy();
                     input.Remove("project");
+                    var cursor = a.Optional("cursor");
+                    var outFile = a.Optional("out");
+                    var force = a.Flag("force");
+                    foreach (var paging in new[] { "cursor", "out", "force" }) input.Remove(paging);
                     if (input["query"] is { } queryNode)
                     {
                         if (queryNode is not JsonObject queryObject || input.Any(pair => pair.Key != "query"))
@@ -64,7 +68,7 @@ internal static class ParsimonyTools
                         {
                             return Task.FromResult(ToolOutcome.From(!QueryDocument.TryParse(queryObject, out var document, out var documentRefusal)
                                 ? CommandOutcome<FormsQueryResponse>.Refused(documentRefusal)
-                                : FormsQueryCommand.Run(new FormsQueryRequest(c.ProjectPath, c.ProductVersion, document.ToRecord()), c.QueryCache,
+                                : FormsQueryCommand.Run(new FormsQueryRequest(c.ProjectPath, c.ProductVersion, document.ToRecord(), cursor, outFile, force), c.QueryCache,
                                     c.JobParserPath)));
                         }
                         catch (QueryRefusalException refused)
@@ -79,7 +83,7 @@ internal static class ParsimonyTools
                     var record = JsonSerializer.Deserialize<QueryRecord>(input, options);
                     if (record is null) throw new JsonException("A query is required.");
                     return Task.FromResult(ToolOutcome.From(FormsQueryCommand.Run(
-                        new FormsQueryRequest(c.ProjectPath, c.ProductVersion, record), c.QueryCache, c.JobParserPath)));
+                        new FormsQueryRequest(c.ProjectPath, c.ProductVersion, record, cursor, outFile, force), c.QueryCache, c.JobParserPath)));
                 }
                 catch (JsonException error)
                 {
