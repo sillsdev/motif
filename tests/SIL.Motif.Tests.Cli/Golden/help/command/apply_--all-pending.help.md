@@ -18,6 +18,10 @@ When Apply is refused with `apply.not-ready`, the current evidence does not sati
 motif apply --all-pending --project <project> [--revision <r>] [--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--no-background] [--effects] [--json]
 ```
 
+## An agent does not apply a person's approvals
+
+An agent (MCP, `--autonomous` or `MOTIF_AUTONOMOUS`) never stages an approval, so an approval in a Proposal is one a person staged and has not applied: a word's approval or disapproval, a Source occurrence approve or clear, a `MotifApprovals` write or a person's Answer. When the pending changes holds any, Apply run by an agent is refused with `apply.person-approvals-need-person` before the Trial or gate is read, and nothing is changed. The message names the Proposal and the operation kinds; ask the person to run `motif apply --proposal <id> --project <project>` without `--autonomous`. A Proposal with none, such as one the agent made, applies to an agent as above. A person at the CLI is never refused.
+
 ## Mode, message and note
 
 Autonomous Apply requires a gate declared in `<project>.motif.toml`. Without one it refuses with `apply.gate-undeclared` and prints the exact TOML to add. Declare your gold word list as a named review set and list its id in `[gate] word-sets`; [project settings](cmd:config%20show) shows the format. The gate reuses the existing `[gain-gate]` policy and `[parsimony] block-on` list.

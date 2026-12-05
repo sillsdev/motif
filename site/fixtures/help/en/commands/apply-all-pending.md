@@ -16,6 +16,10 @@ When Apply is refused with `apply.not-ready`, the current evidence does not sati
 motif apply --all-pending --project <project> [--revision <r>] [--autonomous] [--message <text>] [--note] [--json]
 ```
 
+## An agent does not apply a person's approvals
+
+An agent (MCP, `--autonomous` or `MOTIF_AUTONOMOUS`) never stages an approval, so an approval in a Proposal is one a person staged and has not applied: a word's approval or disapproval, a Source occurrence approve or clear, a `MotifApprovals` write or a person's Answer. When the pending changes holds any, Apply run by an agent is refused with `apply.person-approvals-need-person` before the Trial or gate is read, and nothing is changed. The message names the Proposal and the operation kinds; ask the person to run `motif apply --proposal <id> --project <project>` without `--autonomous`. A Proposal with none, such as one the agent made, applies to an agent as above. A person at the CLI is never refused.
+
 ## Mode, message and note
 
 Every Receipt records how the Proposal was applied, `person` or `autonomous`, and a message. With no marker the mode is `person`, and the message defaults to the Proposal's label; `--message <text>` replaces it (one line, at most 128 characters). An agent declares Autonomous mode with `--autonomous` or by setting `MOTIF_AUTONOMOUS=1` in its environment, and an autonomous Apply is refused with `apply.message-required` unless it gives a `--message`; combining Autonomous mode with `--force` is refused with `apply.autonomous-force`. The window always records `person`.
