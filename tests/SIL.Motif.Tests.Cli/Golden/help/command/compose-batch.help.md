@@ -50,6 +50,8 @@ Select one of several values created with a phonological feature by its exact va
 
 For subsequent calls in the same Draft, or for saved features, use `lookup:phonological-feature:identity` and `lookup:phonological-feature-value:identity|slash`. Each feature or value matches an exact name or abbreviation in the default analysis writing system. Zero or several matches refuse; use a canonical ID to disambiguate. Lookup runs after earlier staged edits, and both lookup forms work in feature specs and rules.
 
+Over MCP, `motif_compose_batch` takes the same `as` and `@label` in each intent, so one call can create an environment and point an alternate form at it; the Dry Run is the same as the CLI file's.
+
 Labels must match `[A-Za-z][A-Za-z0-9_-]{0,20}` (1–21 ASCII characters). They are case-sensitive and unique within the file. Motif resolves them to canonical IDs before composing and declaring dependencies. They are not saved as intent data. Only a whole value that starts with `@` and names a declared label is replaced, so the plain text `ph` is never touched; the text `@home`, naming no declared label, is left as written; names, citations, and IDs in other fields keep their normal meaning.
 
 To replay a historic Proposal, write its intents as this file with [`show`](cmd:show)` --select intents --out <file>` and compose the file on a backup of the project.

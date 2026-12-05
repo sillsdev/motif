@@ -581,6 +581,47 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public async Task OneBatchCreatesAnEnvironmentAndPointsAnAlternateFormAtItByLabelAndProposalsListsTheDraftLabel()
+    {
+        using var project = new WalkthroughProject(pristine);
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await session.CallAsync("motif_start_proposal", ("draft", "batch-labels"),
+            ("label", "Environment then allomorph"), ("rationale", "One batch names what it creates."));
+
+        var batch = AgentTools.All.Single(tool => tool.Name == "motif_compose_batch");
+        var item = batch.InputSchema["properties"]!["intents"]!["items"]!["oneOf"]![0]!["properties"]!.AsObject();
+        Assert.True(item.ContainsKey("as"));
+
+        var phoneme = await session.CallAsync("motif_add_phoneme", ("draft", "batch-labels"),
+            ("name", "q"), ("representations", new[] { "q" }));
+        var phonemeId = Assert.Single(phoneme.GetProperty("result").GetProperty("operations").EnumerateArray(),
+            operation => operation.GetProperty("kind").GetString()!.EndsWith("/createPhonemes", StringComparison.Ordinal))
+            .GetProperty("entityId").GetString()!;
+        var prefix = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
+        var composed = await session.CallAsync("motif_compose_batch", ("draft", "batch-labels"), ("intents", new object[]
+        {
+            new { verb = "compose-author-environment", @as = "env",
+                intent = new { name = "after q", left = new[] { new { phoneme = phonemeId } }, right = Array.Empty<object>() } },
+            new { verb = "compose-author-alternate-form",
+                intent = new { entry = "entry:" + CanonicalId.FromGuid(project.Seed.FirstEntryId).Value, form = "mw", formWs = "fr",
+                    morphType = prefix, environments = new[] { "@env" } } },
+        }));
+        Assert.True(composed.GetProperty("ok").GetBoolean(), composed.ToString());
+        var operations = composed.GetProperty("result").GetProperty("intents").EnumerateArray()
+            .SelectMany(intent => intent.GetProperty("operations").EnumerateArray()).ToArray();
+        var environmentId = Assert.Single(operations, operation =>
+            operation.GetProperty("kind").GetString()!.EndsWith("/createEnvironments", StringComparison.Ordinal))
+            .GetProperty("entityId").GetString()!;
+        Assert.Contains(operations, operation =>
+            operation.GetProperty("kind").GetString()!.EndsWith("/addRefPhoneEnv", StringComparison.Ordinal));
+        Assert.False(string.IsNullOrEmpty(environmentId));
+
+        var listed = await session.CallAsync("motif_proposals");
+        Assert.Equal("Environment then allomorph", Assert.Single(listed.GetProperty("result").GetProperty("proposals")
+            .EnumerateArray()).GetProperty("label").GetString());
+    }
+
+    [Fact]
     public async Task DerivationalRestrictionToolSetsTheClassOnAStagedDerivationalEntryAndAlternateFormClassesAreRefused()
     {
         using var project = new WalkthroughProject(pristine);
