@@ -385,6 +385,44 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(NextStep.AskPerson, RefusalCatalog.Specs[RefusalCodes.GuideSourceListAmbiguous].Next!.Command);
     }
 
+    [Fact]
+    public void TheDerivedListGuidIsPinnedSoACloneCannotMakeAnotherList()
+    {
+        Assert.Equal(Guid.Parse("9daf34be-2090-8066-90a8-baa44ebf93c8"), GuideSourceBlock.ListGuid);
+    }
+
+    [Fact]
+    public void AHandMadeListUsedAloneLosesToADerivedOneThatArrivesLaterAndItsCitationsStopCounting()
+    {
+        var path = ProjectWith(cache =>
+        {
+            SeededGdrs.Seed(cache);
+            SeedSourcesList(cache, null, "Hand-made");
+        });
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Hand-made")));
+        Applied(path);
+        using var cache = OpenBaselineCopy(path);
+        Assert.Single(GdrSourceReader.Citations(cache));
+        Assert.Equal(["Hand-made"], GdrSourceReader.Scan(cache).Select(source => source.Title));
+
+        // The derived list arrives, as by Send/Receive from a clone that made it: it wins everywhere.
+        SeedSourcesList(cache, GuideSourceBlock.ListGuid, "Derived");
+        Assert.Empty(GdrSourceReader.Citations(cache));
+        Assert.Equal(["Derived"], GdrSourceReader.Scan(cache).Select(source => source.Title));
+    }
+
+    [Fact]
+    public void AListThatTurnsAmbiguousAfterStagingGivesTheCodedRefusalWhenTheWriterLooksForIt()
+    {
+        var path = Project();
+        using var cache = OpenBaselineCopy(path);
+        SeedSourcesList(cache, null, "One");
+        SeedSourcesList(cache, null, "Two");
+        var refusal = Assert.Throws<GuideSourceListAmbiguousException>(() => GdrSectionSupport.FindSourcesList(cache));
+        Assert.Equal(RefusalCodes.GuideSourceListAmbiguous, refusal.Code);
+        Assert.Contains("rename or delete all but one", refusal.Message);
+    }
+
     private LcmCache OpenBaselineCopy(string path)
     {
         var copy = Path.Combine(Path.GetDirectoryName(path)!, "scratch-" + Guid.NewGuid().ToString("N") + ".fwdata");

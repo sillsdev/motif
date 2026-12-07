@@ -89,7 +89,7 @@ public static class GdrSourceReader
                 {
                     var data = contents.get_Properties(run).GetStrPropValue((int)FwTextPropType.ktptObjData);
                     if (string.IsNullOrEmpty(data) || DefaultObjectMapper.Instance.Describe(data) is not { Guid: { } guid }) continue;
-                    if (!cited.Add(guid) || !repository.TryGetObject(guid, out var target) || !IsSource(target)) continue;
+                    if (!cited.Add(guid) || !repository.TryGetObject(guid, out var target) || !IsSource(cache, target)) continue;
                     var line = contents.Text ?? "";
                     found.Add(new GdrSourceCitation(section.Guid, guid, line, Locator.Match(line) is { Success: true } match ? match.Groups["at"].Value : null));
                 }
@@ -97,11 +97,11 @@ public static class GdrSourceReader
         return found;
     }
 
-    private static bool IsSource(ICmObject target)
+    private static bool IsSource(LcmCache cache, ICmObject target)
     {
         if (target is not ICmPossibility) return false;
         var owner = target;
         while (owner is ICmPossibility) owner = owner.Owner;
-        return owner is ICmPossibilityList list && GdrSectionSupport.IsSourcesList(list);
+        return owner is ICmPossibilityList list && list == GdrSectionSupport.ResolveSourcesList(cache, out _);
     }
 }
