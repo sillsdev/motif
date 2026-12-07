@@ -77,6 +77,9 @@ public static class RejectionTraceLimits
 
     /// <summary>The longest operand value kept, in characters.</summary>
     public const int OperandValueCap = 120;
+
+    /// <summary>The most features a compound member sentence lists before it counts the rest.</summary>
+    public const int SentenceFeatureCap = 8;
 }
 
 /// <summary>The parser and grammar a rejection trace is bound to.</summary>

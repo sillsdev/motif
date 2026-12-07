@@ -51,6 +51,14 @@ public static class RejectionTraceProjection
         if (shown.Any(p => p.EarliestRejection?.Reason == RejectionTraceSentences.CutUnattributed))
             notes.Add("BUG INDICATOR: a path ends in cut_unattributed, which PanGloss records only when a ceiling stopped " +
                 "the row and no site named the path it cut. Report it to PanGloss with the word and the caps; it is not a grammar finding.");
+        var compoundSeen = events.Values.Any(e => Str(e, "reason") is { } r &&
+            (r == RejectionTraceSentences.CompoundNonheadNotRoot || CompoundMember(r) is not null));
+        var cutBy = Strings(capture, "truncatedBy");
+        var droppedEvents = Count(capture, "omittedEvents");
+        if (compoundSeen && (cutBy.Count > 0 || droppedEvents.Value is > 0 || droppedEvents.Accuracy != "exact"))
+            notes.Add("PanGloss's capture dropped events" + (cutBy.Count > 0 ? " (cut off by " + string.Join(", ", cutBy) + ")" : string.Empty) +
+                " and keeps at most four compound-rule observations per row, so the compound-rule reason that explains this word may be missing. " +
+                "Run 'motif explain --word <word> --max-paths 64' for the widest capture, or 'motif explain --word <word> --show steps --project <fwdata>' for the full tree trace.");
         if (outputs.Count > 0 && terminal.Any(p => Str(p, "outcome") == "rejected"))
             notes.Add("The word has outputs; the rejected paths are other candidates for the same spelling.");
 
@@ -134,9 +142,10 @@ public static class RejectionTraceProjection
             ? UnmetSentence(subject, unmet, omitted)
             : reason == RejectionTraceSentences.CompoundNonheadNotRoot
                 ? CompoundNonheadSentence(subject, related, operands)
-                : RejectionTraceSentences.For(reason, kind);
+                : CompoundMemberSentence(reason, kind, subject, related, operands, mappings)
+                    ?? RejectionTraceSentences.For(reason, kind);
         return new RejectionTraceEvent(e.GetProperty("eventId").GetInt32(), Str(e, "direction")!, Str(e, "stage")!, reason,
-            subject, related, Operands(operands), sentence)
+            subject, related, Operands(reason, operands, mappings), sentence)
         { Unmet = unmet.Count > 0 ? unmet : null, UnmetOmitted = omitted };
     }
 
@@ -157,6 +166,96 @@ public static class RejectionTraceProjection
             (shapes.Count > 0 ? ", for example " + string.Join(", ", shapes.Select(x => $"'{x}'")) : string.Empty) + ".";
         return text + " This is an observation, not a stop.";
     }
+
+    private static (string Member, string What)? CompoundMember(string reason) => reason switch
+    {
+        "head_pattern" => ("head", "pattern"),
+        "nonhead_pattern" => ("non-head", "pattern"),
+        "head_required_syntactic_features" => ("head", "syntactic"),
+        "nonhead_required_syntactic_features" => ("non-head", "syntactic"),
+        "head_productivity_features" => ("head", "productivity"),
+        "nonhead_productivity_features" => ("non-head", "productivity"),
+        _ => null,
+    };
+
+    /// <summary>The sentence for the six compound member reasons, or null for any other reason.</summary>
+    private static string? CompoundMemberSentence(
+        string reason, string kind, RejectionTraceObject rule, IReadOnlyList<RejectionTraceRelated> related,
+        JsonElement operands, Dictionary<(string, string), JsonElement> mappings)
+    {
+        if (CompoundMember(reason) is not var (member, what)) return null;
+        var subrule = related.FirstOrDefault(r => r.Role == "constraint_owner");
+        var site = $"Compounding rule {Label(rule)}" +
+            (subrule is null ? string.Empty : $" (subrule {Label(subrule.Object)})");
+        string text;
+        switch (what)
+        {
+            case "pattern":
+                var shape = Str(Obj(operands, "built"), "value");
+                var spelled = shape is null ? $"the {member} member" : $"the {member} member '{shape}'";
+                var ruleSite = $"Compounding rule {Label(rule)}";
+                text = kind == "reject"
+                    ? $"{ruleSite}: no subrule's {member} pattern matches {spelled}" +
+                        (subrule is null ? "." : $"; the last failure was subrule {Label(subrule.Object)}.")
+                    : $"{site}: {spelled} does not match the subrule's {member} pattern.";
+                break;
+            case "syntactic":
+                text = $"{site}: the {member} member's features do not unify with the syntactic features the rule requires" +
+                    FeatureClause(operands, mappings, "requires", "the member has") + ".";
+                break;
+            default:
+                var nonhead = reason.StartsWith("nonhead", StringComparison.Ordinal);
+                var who = nonhead ? "a root matching the subrule's first member" : "the head member";
+                text = $"{site}: {who} lacks the MPR features the rule's {member} productivity restriction requires" +
+                    FeatureClause(operands, mappings, "requires", nonhead ? "the first such root has" : "the head has") + ".";
+                break;
+        }
+        return kind == "observe" ? text + " This is an observation, not a stop." : text;
+    }
+
+    /// <summary>The clause <c>(requires [a]; has [b])</c>, or nothing without a required list.</summary>
+    private static string FeatureClause(
+        JsonElement operands, Dictionary<(string, string), JsonElement> mappings, string requiredWord, string actualWord)
+    {
+        var required = FeatureList(operands, "required", mappings, RejectionTraceLimits.SentenceFeatureCap);
+        if (required is null) return string.Empty;
+        var actual = FeatureList(operands, "actual", mappings, RejectionTraceLimits.SentenceFeatureCap);
+        return $" ({requiredWord} {required}" + (actual is null ? string.Empty : $"; {actualWord} {actual}") + ")";
+    }
+
+    /// <summary>A feature array as <c>[a, b]</c>, capped; unnamed entries are counted.</summary>
+    private static string? FeatureList(
+        JsonElement operands, string name, Dictionary<(string, string), JsonElement> mappings, int cap = int.MaxValue)
+    {
+        if (operands.ValueKind != JsonValueKind.Object || !operands.TryGetProperty(name, out var list) ||
+            list.ValueKind != JsonValueKind.Array) return null;
+        var items = new List<string>();
+        var skipped = 0;
+        foreach (var item in list.EnumerateArray())
+        {
+            // A required entry wraps the feature with its polarity and order; an actual entry is the feature itself.
+            var feature = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("feature", out var inner) ? inner : item;
+            var path = ObjectLabels(feature, "path", mappings);
+            if (path.Count == 0) { skipped++; continue; }
+            var values = ObjectLabels(feature, "values", mappings);
+            items.Add(string.Join("/", path) + (values.Count > 0 ? "=" + string.Join("|", values) : string.Empty));
+        }
+        if (items.Count == 0 && skipped == 0) return name == "required" ? null : "[]";
+        var shown = items.Take(cap).ToList();
+        var text = string.Join(", ", shown) + (items.Count > shown.Count
+            ? $"{(shown.Count > 0 ? ", " : string.Empty)}and {(items.Count - shown.Count).ToString(CultureInfo.InvariantCulture)} more" : string.Empty);
+        if (skipped > 0)
+            text += (text.Length > 0 ? "; " : string.Empty) +
+                $"{skipped.ToString(CultureInfo.InvariantCulture)} the trace gives no name for";
+        return "[" + text + "]";
+    }
+
+    private static List<string> ObjectLabels(JsonElement feature, string name, Dictionary<(string, string), JsonElement> mappings) =>
+        feature.ValueKind == JsonValueKind.Object && feature.TryGetProperty(name, out var refs) &&
+        refs.ValueKind == JsonValueKind.Array
+            ? refs.EnumerateArray().Where(r => Str(r, "kind") is not null && Str(r, "key") is not null)
+                .Select(r => Label(ToObject(Str(r, "kind")!, Str(r, "key")!, mappings))).ToList()
+            : [];
 
     private static List<RejectionTraceUnmetEnvironment> UnmetOf(
         JsonElement operands, Dictionary<(string, string), JsonElement> mappings, out int omitted)
@@ -196,9 +295,17 @@ public static class RejectionTraceProjection
 
     /// <summary>A grammar object by its own canonical id when it resolves, else by its compiled key.</summary>
     internal static string Label(RejectionTraceObject value) =>
-        value.Ids.FirstOrDefault(i => i.IsSubject)?.Id ?? value.Key;
+        value.Ids.FirstOrDefault(i => i.IsSubject)?.Id ?? ShortKey(value.Key);
 
-    private static IReadOnlyDictionary<string, string> Operands(JsonElement operands)
+    /// <summary>A compiled key as <c>kind:address</c>; any other key unchanged.</summary>
+    private static string ShortKey(string key)
+    {
+        var parts = key.Split(':', 4);
+        return parts.Length == 4 && parts[1].StartsWith("source-bytes", StringComparison.Ordinal) ? parts[3] : key;
+    }
+
+    private static IReadOnlyDictionary<string, string> Operands(
+        string reason, JsonElement operands, Dictionary<(string, string), JsonElement> mappings)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         if (operands.ValueKind != JsonValueKind.Object) return result;
@@ -220,6 +327,12 @@ public static class RejectionTraceProjection
             result.Count < RejectionTraceLimits.OperandEntryCap)
             result["examples"] = string.Join(", ", examples.EnumerateArray()
                 .Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!));
+        // The features a compounding gate required and the member had are arrays of references, so they are named here.
+        foreach (var name in reason.EndsWith("_syntactic_features", StringComparison.Ordinal) ||
+                reason.EndsWith("_productivity_features", StringComparison.Ordinal) ? new[] { "required", "actual" } : [])
+            if (FeatureList(operands, name, mappings) is { } features && result.Count < RejectionTraceLimits.OperandEntryCap)
+                result[name] = features.Length > RejectionTraceLimits.OperandValueCap
+                    ? features[..RejectionTraceLimits.OperandValueCap] + "…" : features;
         // A built surface is an object of value and kind, so it is not a scalar the loop above kept.
         if (operands.TryGetProperty("built", out var built) && built.ValueKind == JsonValueKind.Object &&
             Str(built, "value") is { } builtValue && result.Count < RejectionTraceLimits.OperandEntryCap)
