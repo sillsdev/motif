@@ -250,6 +250,10 @@
     "why": "A writing system the project needs is not set up here. This is a setup problem, not damaged data; tell the linguist what the message says to fix, and do not retry unchanged.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "cli.unknown-flag": {
+    "why": "The command was given a flag its usage line does not list, so it was not run and nothing was recorded. Remove the flag, or use the one the message suggests; the usage line in the message lists every flag the command takes.",
+    "source": "Hand-written from the shared CLI flag check."
+  },
   "tool.unknown-argument": {
     "why": "The call named an argument this tool does not have, so it was not run. Remove the argument the message names, or check the tool's input schema.",
     "source": "Hand-written from the Motif MCP refusal advice."

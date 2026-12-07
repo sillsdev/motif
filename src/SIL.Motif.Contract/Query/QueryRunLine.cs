@@ -37,6 +37,9 @@ public static class QueryRunLine
 
     private static readonly Dictionary<string, string> Moved = BuildMoved();
 
+    /// <summary>What a flag that moved or went became, or null when <paramref name="flag"/> is not one.</summary>
+    public static string? MovedRemedy(string flag) => Moved.GetValueOrDefault(flag);
+
     private static Dictionary<string, string> BuildMoved()
     {
         const string scorer = "is no longer a flag of query: the scorer is a member of the document hypothesis test --file reads.";

@@ -774,7 +774,6 @@
   "SIL.Motif.Tests.Cli.TrialReviewRenderingTests": 0.1,
   "SIL.Motif.Tests.Cli.TrialSiblingsFlagTests": 6.6,
   "SIL.Motif.Tests.Cli.TrialUpdateGateArgvTests": 0.5,
-  "SIL.Motif.Tests.Cli.TrialWordResultsArgvTests": 0.7,
   "SIL.Motif.Tests.Cli.UnreadableProposalRefusalCliTests": 1.9,
   "SIL.Motif.Tests.Cli.UnresolvedScriptWordsCliTests": 1.1,
   "SIL.Motif.Tests.Cli.UsageRecordingTests": 0.5,

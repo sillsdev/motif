@@ -20,24 +20,6 @@ internal static class CorpusQueryCli
     public static bool Handles(IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals) =>
         flags.ContainsKey("corpus") || positionals.FirstOrDefault() == "pairs" || positionals is ["corpus", "forms", ..];
 
-    private static readonly Dictionary<string, string> MovedFlags = new(StringComparer.Ordinal)
-    {
-        ["grammar"] = "is now --at file:<fwdata>, or --at baseline, --at <proposalId> or --at trial:<jobId>.",
-        ["baseline-grammar"] = "is now --vs file:<fwdata>, or --vs baseline, --vs <proposalId> or --vs trial:<jobId>.",
-        ["what-if-draft"] = "is now --at draft:<name>.",
-        ["what-if-retire"] = "is now --at retire:<id,id,...>.",
-    };
-
-    /// <summary>A refusal naming where a removed flag went, or null when none of the flags is a removed one.</summary>
-    public static Refusal? MovedFlag(IReadOnlyDictionary<string, string> flags)
-    {
-        foreach (var (name, moved) in MovedFlags)
-            if (flags.ContainsKey(name))
-                return new Refusal(RefusalCodes.QueryStateInvalid, FailureReason.InvalidArgument, $"--{name} {moved}",
-                    new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = name, ["next"] = "motif query corpus forms --at <state> --vs <state>" });
-        return null;
-    }
-
     private static readonly string[] FormsFlags = ["corpus", "where", "query-json", "at", "vs", "segments", "fold-case", "split-hyphens", "limit", "cursor", "project", "thorough", "segment-test", "group-by", "sum", "sample", "seed", "write-words", "with-counts", "force", "count-by", "adjacent", "by-morph", "twin", "approved", "no-wait", "out", "format", "json"];
 
     /// <summary>True for <c>query --corpus &lt;words&gt; forms ...</c>.</summary>

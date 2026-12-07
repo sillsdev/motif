@@ -251,6 +251,17 @@ try
     if (CliPositionalArity.StrayMessage(verb, flags, positionals) is { } strayMessage)
         return Usage(strayMessage, flags.ContainsKey("json") || asJson);
 
+    // One flag check from the same usage lines: a flag the command does not declare is refused, never dropped.
+    if (CliFlagCheck.Unknown(commandName, flags.Keys) is var (flagMessage, flagUsage))
+    {
+        if (flags.ContainsKey("json") || asJson)
+            error.WriteLine(ProjectionJson.Serialize(new FailureEnvelope(FailureReason.InvalidArgument, flagMessage,
+                code: HostRefusalCodes.CliUnknownFlag, next: flagUsage)));
+        else
+            error.WriteLine(flagMessage + Environment.NewLine + flagUsage);
+        return FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument);
+    }
+
     if ((verb == "apply" || flags.ContainsKey("apply")) &&
         ApplyAttributionCheck.Refusal(ApplyAttributionFromFlags(flags, environment), flags.ContainsKey("force"))
             is { } attributionRefusal)
@@ -1439,12 +1450,6 @@ try
             break;
 
         case "apply":
-            // Declared sets live on the gate Trial; a flag that repeated them here is refused.
-            if (new[] { "expect-loss", "expect-gold-doubled", "expect-capped", "expect-gain", "expect-gold-lost", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac" }
-                    .FirstOrDefault(flags.ContainsKey) is { } removedApplyFlag)
-                return Usage($"apply takes no --{removedApplyFlag}: Apply uses the sets declared on its gate Trial. Declare on the Trial: " +
-                    "'motif trial ... --wait --expect-loss <file> --expect-gold-doubled <file> --expect-capped <file> --expect-gain <file>', or afterwards 'motif proposal trial --project <fwdata> <proposalId> " +
-                    "--refresh-report --expect-loss <file>', then run apply again.", asJson);
             var applyAttribution = ApplyAttributionFromFlags(flags, environment);
             var applyNoBackground = flags.ContainsKey("no-background");
             int? applyRaise = null;
@@ -1564,6 +1569,7 @@ try
                 return Usage(
                     "Usage: motif add-document --project <fwdata> --corpus <id> --doc <id> " +
                     "--source <file-or-url> [--title <text>] [--licence <text>] [--may-derive true|false] " +
+                    "[--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] " +
                     "[--licence-basis <text>]", asJson);
             }
 
@@ -2125,9 +2131,6 @@ try
                 if (positionals.Count < 3 || positionals[1] is not ("add" or "edit" or "delete") ||
                     !flags.TryGetValue("project", out var commentProject))
                     return Usage(commentUsage, asJson);
-                if (positionals[1] != "add" && (flags.ContainsKey("author") || flags.ContainsKey("person")))
-                    return Usage("Only 'proposal comment add' takes --author or --person; an edit or delete is " +
-                        "the person's own. " + commentUsage, asJson);
                 var wantsText = positionals[1] != "delete";
                 var textSources = new[] { "text", "file" }.Count(flags.ContainsKey);
                 if (wantsText ? textSources != 1 : textSources != 0) return Usage(commentUsage, asJson);
@@ -2248,8 +2251,6 @@ try
             {
                 var textUsage = UsageLineFor("proposal rationale");
                 if (!flags.TryGetValue("project", out var textProject)) return Usage(textUsage, asJson);
-                if (flags.ContainsKey("clear"))
-                    return Usage("A Rationale cannot be cleared, only rewritten: give --text or --file. " + textUsage, asJson);
                 if (new[] { "text", "file" }.Count(flags.ContainsKey) != 1) return Usage(textUsage, asJson);
                 string textBody;
                 if (flags.TryGetValue("file", out var textFile))
@@ -2684,11 +2685,6 @@ try
             }
             if (CorpusQueryCli.Handles(flags, positionals) && CorpusQueryCli.IsForms(positionals))
             {
-                if (CorpusQueryCli.MovedFlag(flags) is { } movedFlag)
-                {
-                    result = RenderCommand(CommandOutcome<SIL.Motif.Contract.Query.Corpus.CorpusFormsResponse>.Refused(movedFlag));
-                    break;
-                }
                 if (!CorpusQueryCli.TryBuildFormsRequest(flags, positionals, source =>
                     {
                         try
@@ -3239,16 +3235,16 @@ try
             if (wordformCommand == "dispose" && flags.ContainsKey("from-file"))
             {
                 if (!flags.TryGetValue("project", out var bulkProject) || positionals.Count != 1 ||
-                    flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "from-file" or "format" or "input-format" or
+                    flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "from-file" or "format" or
                         "replace" or "dry-run" or "by")) ||
                     flags["from-file"] == "true" || flags.TryGetValue("dry-run", out var dryRunValue) && dryRunValue != "true")
                     return Usage(UsageLineFor("wordform dispose --from-file"), asJson);
-                var inputFormat = flags.GetValueOrDefault("input-format");
+                string? inputFormat = null;
                 var outputLines = false;
                 if (flags.TryGetValue("format", out var bulkFormat))
                 {
                     if (bulkFormat == "json") outputLines = true;
-                    else if (bulkFormat is "tsv" or "jsonl" or "ledger" && inputFormat is null) inputFormat = bulkFormat;
+                    else if (bulkFormat is "tsv" or "jsonl" or "ledger") inputFormat = bulkFormat;
                     else return Usage("--format must be tsv, jsonl or ledger (the file's format) or json (one JSON object per row).", asJson);
                 }
                 var bulk = WordTypeDispositionCommands.RecordFromFile(new DisposeFromFileRequest(bulkProject, CliProductVersion(),
@@ -3455,17 +3451,14 @@ try
 
         case "explain":
         {
-            var explainAllowed = new[] { "project", "word", "morpheme", "with", "expect", "batch", "load", "at", "vs", "show",
-                "max-paths", "max-work", "timeout-ms", "out", "force", "cursor", "limit", "json", "format", "autonomous" };
-            var stray = flags.Keys.FirstOrDefault(flag => !explainAllowed.Contains(flag));
             string? Text(string name) => flags.TryGetValue(name, out var value) && value != "true" ? value : null;
             bool Malformed(params string[] names) => names.Any(name => flags.GetValueOrDefault(name) == "true");
             long? Number(string name) => long.TryParse(Text(name), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) ? n : null;
-            if (positionals.Count != 0 || stray is not null || flags.Keys.All(flag => flag is "json" or "format" or "autonomous") ||
+            if (positionals.Count != 0 || flags.Keys.All(flag => flag is "json" or "format" or "autonomous") ||
                 Malformed("project", "word", "morpheme", "with", "expect", "batch", "load", "at", "vs", "show", "out", "cursor", "format") ||
                 new[] { "max-paths", "max-work", "timeout-ms", "limit" }.Any(name => flags.ContainsKey(name) && Number(name) is null) ||
                 flags.GetValueOrDefault("format") is { } explainFormat && (explainFormat != "md" || asJson))
-                return Usage("Usage: motif " + UsageLineFor("explain") + (stray is null ? "" : " (unknown option --" + stray + ")"), asJson);
+                return Usage("Usage: motif " + UsageLineFor("explain"), asJson);
             var explainRequest = new ExplainRequest(Text("project"), Text("word"), Text("morpheme"),
                 ReadRepeatedFlagValues(flags, "with"), ReadRepeatedFlagValues(flags, "expect"), Text("batch"), Text("load"),
                 Text("at"), Text("vs"), Text("show"), (int?)Number("max-paths"), Number("max-work"), (int?)Number("timeout-ms"),
@@ -4398,7 +4391,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            if (name is "latest" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
                 flags[name] = "true";
                 continue;

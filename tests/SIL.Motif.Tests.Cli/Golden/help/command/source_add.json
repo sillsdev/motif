@@ -5,8 +5,8 @@
   "title": "Add a Source",
   "description": "Stages a new Source of any kind (a Paratext project, a corpus folder, a word list or a list of non-words) in the pending changes. With --folder it records a Paratext folder on this machine at once. With --apply the pending changes are applied straight away.",
   "usage": [
-    "Usage: motif source add --project \u003Cfwdata\u003E \u003Cid\u003E --name \u003Ctext\u003E --versification \u003Cname\u003E --context \u003Cranges\u003E [--kind paratext] [--folder \u003Cpath\u003E] [--apply] [--json]",
-    "Usage: motif source add --project \u003Cfwdata\u003E \u003Cid\u003E --name \u003Ctext\u003E --kind corpus|word-list|non-word --path \u003Cfolder|file\u003E [--origin \u003Ctext\u003E] [--licence \u003Ctext\u003E] [--uri \u003Curl\u003E] [--tokeniser \u003Cname\u003E --tokeniser-version \u003Cv\u003E] [--tokeniser-notes \u003Ctext\u003E] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis \u003Ctext\u003E] [--apply] [--json]"
+    "Usage: motif source add --project \u003Cfwdata\u003E \u003Cid\u003E --name \u003Ctext\u003E --versification \u003Cname\u003E --context \u003Cranges\u003E [--kind paratext] [--folder \u003Cpath\u003E] [--apply [--message \u003Ctext\u003E] [--note] [--effects]] [--json]",
+    "Usage: motif source add --project \u003Cfwdata\u003E \u003Cid\u003E --name \u003Ctext\u003E --kind corpus|word-list|non-word --path \u003Cfolder|file\u003E [--origin \u003Ctext\u003E] [--licence \u003Ctext\u003E] [--filter \u003Ctext\u003E] [--uri \u003Curl\u003E] [--tokeniser \u003Cname\u003E --tokeniser-version \u003Cv\u003E] [--tokeniser-notes \u003Ctext\u003E] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis \u003Ctext\u003E] [--apply [--message \u003Ctext\u003E] [--note] [--effects]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/source-add/"
