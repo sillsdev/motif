@@ -411,10 +411,7 @@ public static class BacklogCommands
         });
     }
 
-    /// <summary>
-    /// Reads an export back; an id already held with the same content is skipped, with different content it is refused. The whole
-    /// file is checked first and written in one transaction, so a bad line refuses all of it and nothing is stored.
-    /// </summary>
+    /// <summary>Reads an export back and stores it whole or not at all; held ids with the same content are skipped, others refused.</summary>
     public static CommandOutcome<BacklogImportResponse> Import(ImportBacklogRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -540,7 +537,7 @@ public static class BacklogCommands
 
     private static bool IsLabelName(string name) => name.Length > 0 && !name.Any(char.IsWhiteSpace) && !name.Contains(',');
 
-    // The checks that need only the file: ids, outcomes, ranges, kinds, label names and the shape of every reference.
+    // The checks that need only the file: ids, outcomes, ranges, kinds, label names and reference shapes.
     private static void CheckFile(List<(int Line, string Name, string Description)> labels,
         List<(int Line, JsonObject Node, BacklogItemRow Row)> items)
     {
