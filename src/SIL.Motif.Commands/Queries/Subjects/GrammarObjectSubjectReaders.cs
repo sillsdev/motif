@@ -42,8 +42,15 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
                 values["notation"] = notation;
                 if (found.Object is IPhEnvironment) values["whole-word"] = WholeWord(notation);
             }
+            var prohibition = found.Object as IMoAdhocProhib;
+            var prohibitionMembers = prohibition is null ? null : Members(prohibition);
             if (needed.Contains("members"))
-                values["members"] = found.Object is IPhNCSegments segments ? segments.SegmentsRC.Count : null;
+                values["members"] = found.Object is IPhNCSegments segments ? segments.SegmentsRC.Count : prohibitionMembers?.Count;
+            if (needed.Contains("adjacency")) values["adjacency"] = prohibition?.Adjacency;
+            if (needed.Contains("member-ids"))
+                values["member-ids"] = prohibitionMembers is null ? null : string.Join(", ", prohibitionMembers.Select(member => Id(member)));
+            if (needed.Contains("member-labels"))
+                values["member-labels"] = prohibitionMembers is null ? null : string.Join(", ", prohibitionMembers.Select(MemberLabel));
             if (needed.Contains("uses")) values["uses"] = Users(found.Object, found.Class).Count;
             var compound = found.Object as IMoCompoundRule;
             if (needed.Contains("kind")) values["kind"] = compound is null ? null : compound is IMoEndoCompound ? "endo" : "exo";
@@ -55,7 +62,8 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             if (needed.Contains("result-class")) values["result-class"] = Result(compound)?.InflectionClassRA is { } resultClass ? Label(resultClass.Name) : null;
             if (needed.Contains("headedness"))
                 values["headedness"] = compound is IMoEndoCompound endo ? endo.HeadLast ? "right" : "left" : null;
-            if (needed.Contains("disabled")) values["disabled"] = compound is null ? null : compound.Disabled;
+            if (needed.Contains("disabled"))
+                values["disabled"] = compound is not null ? compound.Disabled : prohibition?.Disabled;
             if (needed.Contains("stratum")) values["stratum"] = compound?.StratumRA is { } stratum ? Label(stratum.Name) : null;
             if (needed.Contains("link"))
                 values["link"] = projectName is null ? null : FieldWorksLinks.For(cache, projectName, found.Object);
@@ -64,6 +72,40 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             yield return new SubjectRow(id, values);
         }
     }
+
+    // A prohibition lists its first member, then the rest.
+    private static List<ICmObject> Members(IMoAdhocProhib prohibition)
+    {
+        var members = new List<ICmObject>();
+        switch (prohibition)
+        {
+            case IMoAlloAdhocProhib allomorphs:
+                if (allomorphs.FirstAllomorphRA is { } first) members.Add(first);
+                members.AddRange(allomorphs.RestOfAllosRS);
+                break;
+            case IMoMorphAdhocProhib morphemes:
+                if (morphemes.FirstMorphemeRA is { } firstMorpheme) members.Add(firstMorpheme);
+                members.AddRange(morphemes.RestOfMorphsRS);
+                break;
+        }
+        return members;
+    }
+
+    // A form reads as its text and its entry's headword; an analysis as its entry's headword and kind.
+    private string MemberLabel(ICmObject member)
+    {
+        var entry = member.Owner as ILexEntry;
+        var headword = entry?.HeadWord?.Text;
+        return member switch
+        {
+            IMoForm form => FormLabel(LexiconReader.FormText(cache, form), headword, member),
+            IMoMorphSynAnalysis msa => $"{headword ?? Id(member)} ({msa.ClassName.Replace("Mo", "", StringComparison.Ordinal).Replace("Msa", "", StringComparison.Ordinal)})",
+            _ => Id(member),
+        };
+    }
+
+    private static string FormLabel(string? text, string? headword, ICmObject member) =>
+        string.IsNullOrEmpty(text) ? headword ?? Id(member) : text == headword || headword is null ? text : $"{text} ({headword})";
 
     private string? Label(IMultiAccessorBase? accessor) => LexiconReader.Text(cache, accessor);
 
@@ -81,7 +123,7 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
     /// <summary>One row per object that refers to a grammar object.</summary>
     public IEnumerable<SubjectRow> Uses(IReadOnlySet<string> needed)
     {
-        foreach (var found in Enumerate())
+        foreach (var found in Enumerate().Where(item => item.Class != "adhoc_prohibition"))
             foreach (var user in Users(found.Object, found.Class))
             {
                 var targetId = Id(found.Object);
@@ -194,6 +236,8 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
                 yield return new("stem_name", stemName, Name(stemName.Name), null, Name(category.Name));
         foreach (var rule in language.MorphologicalDataOA.CompoundRulesOS)
             yield return new("compound_rule", rule, Name(rule.Name), null, null);
+        foreach (var prohibition in language.MorphologicalDataOA.AdhocCoProhibitionsOC.OrderBy(item => item.Guid))
+            yield return new("adhoc_prohibition", prohibition, null, null, null);
     }
 
     private static IEnumerable<ICmPossibility> Flatten(IEnumerable<ICmPossibility> items) =>

@@ -17,7 +17,7 @@ internal sealed class SetEntryDoNotParseDefinition : ComposerDefinition<SetEntry
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("target", IdRole.Target, required: true),
-        Field.Flag("expectedDoNotParse", required: true),
+        Field.Flag("expectedDoNotParse"),
         Field.Flag("doNotParse", required: true));
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =

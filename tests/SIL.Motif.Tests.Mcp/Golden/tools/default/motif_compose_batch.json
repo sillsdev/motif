@@ -5939,7 +5939,7 @@
                         "disabled"
                       ],
                       "additionalProperties": false,
-                      "description": "Complete expected-current state: kind; nullable first (Key Allomorph / Key Morpheme); ordered rest (Other Allomorph(s) / Other Morpheme(s)) and legacy allomorphs arrays; integer adjacency; Boolean disabled (the inverse of Active). Includes disabled records and every legacy occurrence."
+                      "description": "Optional guard; omit it to take the current state read at staging. Complete expected-current state: kind; nullable first (Key Allomorph / Key Morpheme); ordered rest (Other Allomorph(s) / Other Morpheme(s)) and legacy allomorphs arrays; integer adjacency (shown by query objects); Boolean disabled (the inverse of Active). Includes disabled records and every legacy occurrence. A mismatch refuses with adhoc-prohibition.stale."
                     },
                     "references": {
                       "type": "object",
@@ -5991,7 +5991,6 @@
                   "additionalProperties": false,
                   "required": [
                     "target",
-                    "expected",
                     "references"
                   ]
                 },
@@ -6110,13 +6109,12 @@
                         "disabled"
                       ],
                       "additionalProperties": false,
-                      "description": "Complete expected-current state: kind; nullable first (Key Allomorph / Key Morpheme); ordered rest (Other Allomorph(s) / Other Morpheme(s)) and legacy allomorphs arrays; integer adjacency; Boolean disabled (the inverse of Active). Includes disabled records and every legacy occurrence."
+                      "description": "Optional guard; omit it to take the current state read at staging. Complete expected-current state: kind; nullable first (Key Allomorph / Key Morpheme); ordered rest (Other Allomorph(s) / Other Morpheme(s)) and legacy allomorphs arrays; integer adjacency (shown by query objects); Boolean disabled (the inverse of Active). Includes disabled records and every legacy occurrence. A mismatch refuses with adhoc-prohibition.stale."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
-                    "target",
-                    "expected"
+                    "target"
                   ]
                 },
                 "citation": {
@@ -10337,7 +10335,7 @@
                   "properties": {
                     "expectedNoDefaultCompounding": {
                       "type": "boolean",
-                      "description": "Whether default compounding is turned off now: true when it is, false when it is on."
+                      "description": "Optional staging guard; omit it to skip the check (Apply still refuses a changed target). Whether default compounding is turned off now: true when it is, false when it is on."
                     },
                     "noDefaultCompounding": {
                       "type": "boolean",
@@ -10346,7 +10344,6 @@
                   },
                   "additionalProperties": false,
                   "required": [
-                    "expectedNoDefaultCompounding",
                     "noDefaultCompounding"
                   ]
                 },
@@ -10423,7 +10420,7 @@
                     },
                     "expectedMaxApps": {
                       "type": "number",
-                      "description": "The affix\u0027s repeat count now: 1 when the project sets none."
+                      "description": "Optional staging guard; omit it to skip the check (Apply still refuses a changed target). The affix\u0027s repeat count now: 1 when the project sets none."
                     },
                     "maxApps": {
                       "type": "number",
@@ -10433,7 +10430,6 @@
                   "additionalProperties": false,
                   "required": [
                     "msa",
-                    "expectedMaxApps",
                     "maxApps"
                   ]
                 },
@@ -10506,7 +10502,7 @@
                   "properties": {
                     "expectedNotOnClitics": {
                       "type": "boolean",
-                      "description": "Whether the rules stay off the clitic now: true when they do (also when the project never set it), false when they run on the clitic."
+                      "description": "Optional staging guard; omit it to skip the check (Apply still refuses a changed target). Whether the rules stay off the clitic now: true when they do (also when the project never set it), false when they run on the clitic."
                     },
                     "notOnClitics": {
                       "type": "boolean",
@@ -10515,7 +10511,6 @@
                   },
                   "additionalProperties": false,
                   "required": [
-                    "expectedNotOnClitics",
                     "notOnClitics"
                   ]
                 },
@@ -11328,7 +11323,7 @@
                     },
                     "expectedDoNotParse": {
                       "type": "boolean",
-                      "description": "The flag value currently stored on the entry."
+                      "description": "Optional staging guard; omit it to skip the check (Apply still refuses a changed target). The flag value currently stored on the entry."
                     },
                     "doNotParse": {
                       "type": "boolean",
@@ -11338,7 +11333,6 @@
                   "additionalProperties": false,
                   "required": [
                     "target",
-                    "expectedDoNotParse",
                     "doNotParse"
                   ]
                 },

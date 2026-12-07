@@ -19,7 +19,7 @@ internal sealed class SetNotOnCliticsDefinition : ComposerDefinition<SetNotOnCli
 
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
-        Field.Flag("expectedNotOnClitics", required: true),
+        Field.Flag("expectedNotOnClitics"),
         Field.Flag("notOnClitics", required: true));
 
     /// <inheritdoc />

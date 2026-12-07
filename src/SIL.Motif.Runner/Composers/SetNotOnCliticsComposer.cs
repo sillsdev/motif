@@ -12,21 +12,25 @@ namespace SIL.Motif.Runner.Composers;
 /// <summary>Whether the parser's phonological rules are to stay off the clitic stratum, and the value the project must hold now.</summary>
 /// <param name="ExpectedNotOnClitics">The flag as the project holds it when the Draft is composed.</param>
 /// <param name="NotOnClitics">True to run phonological rules on the word before a clitic attaches, false to run them on the clitic stratum too.</param>
-public sealed record SetNotOnCliticsIntent(bool ExpectedNotOnClitics, bool NotOnClitics);
+public sealed record SetNotOnCliticsIntent(bool? ExpectedNotOnClitics, bool NotOnClitics);
 
 /// <summary>Parses the closed JSON intent for setting where phonological rules run relative to clitics.</summary>
 public static class SetNotOnCliticsIntentParser
 {
     private const string ConstructName = "SetNotOnClitics";
 
-    /// <summary>Reads both required Boolean values; any other property is refused.</summary>
+    /// <summary>Reads the required notOnClitics and the optional expectedNotOnClitics Booleans; any other property is refused.</summary>
     public static SetNotOnCliticsIntent Parse(JsonElement authored)
     {
         SoundSystemIntentParsing.Object(authored, ConstructName, "expectedNotOnClitics", "notOnClitics");
         return new SetNotOnCliticsIntent(
-            RequiredBoolean(authored, "expectedNotOnClitics"),
+            OptionalBoolean(authored, "expectedNotOnClitics"),
             RequiredBoolean(authored, "notOnClitics"));
     }
+
+    private static bool? OptionalBoolean(JsonElement authored, string propertyName) =>
+        authored.TryGetProperty(propertyName, out var value) && value.ValueKind != JsonValueKind.Null
+            ? RequiredBoolean(authored, propertyName) : null;
 
     private static bool RequiredBoolean(JsonElement authored, string propertyName)
     {
@@ -65,10 +69,10 @@ public static class SetNotOnCliticsComposer
             throw new InvalidOperationException(
                 $"'{ConstructName}': the project's NotOnClitics value is not 0, 1, true or false, which FieldWorks cannot read either ({error.Message}); fix it in FieldWorks first.");
         }
-        if (current != intent.ExpectedNotOnClitics)
+        if (intent.ExpectedNotOnClitics is { } expected && current != expected)
             throw new InvalidOperationException(
                 $"'{ConstructName}': the project has NotOnClitics={current}; " +
-                $"the intent expected NotOnClitics={intent.ExpectedNotOnClitics}.");
+                $"the intent expected NotOnClitics={expected}.");
 
         return [new OperationEnvelope(
             operationId: CanonicalId.Mint(),

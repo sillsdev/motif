@@ -12,4 +12,6 @@ public static partial class RefusalCodes
     public const string AdhocProhibitionSelf = "adhoc-prohibition.self";
     /// <summary>The project has no morphology data to own the prohibition.</summary>
     public const string AdhocProhibitionNoMorphologyData = "adhoc-prohibition.no-morphology-data";
+    /// <summary>The prohibition's adjacency, Disabled flag or members differ from the expected state the intent gave.</summary>
+    public const string AdhocProhibitionStale = "adhoc-prohibition.stale";
 }

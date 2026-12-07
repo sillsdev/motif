@@ -16,7 +16,7 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="Msa">The id of the affix's morphosyntactic analysis (inflectional, derivational or unclassified).</param>
 /// <param name="ExpectedMaxApps">The count as the project holds it when the Draft is composed; 1 when none is set.</param>
 /// <param name="MaxApps">The count to set, 1 to <see cref="AffixMaxApps.Cap"/>; 1 removes the setting.</param>
-public sealed record SetAffixMaxAppsIntent(CanonicalId Msa, int ExpectedMaxApps, int MaxApps);
+public sealed record SetAffixMaxAppsIntent(CanonicalId Msa, int? ExpectedMaxApps, int MaxApps);
 
 /// <summary>Parses the closed JSON intent for setting an affix repeat count.</summary>
 public static class SetAffixMaxAppsIntentParser
@@ -30,7 +30,7 @@ public static class SetAffixMaxAppsIntentParser
         if (!authored.TryGetProperty("msa", out var msa) || msa.ValueKind != JsonValueKind.String ||
             !CanonicalId.TryParse(msa.GetString(), out var id))
             throw new ContractParseException($"'{ConstructName}': 'msa' is required and must be a canonical id string.");
-        return new SetAffixMaxAppsIntent(id, Integer(authored, "expectedMaxApps"), Integer(authored, "maxApps"));
+        return new SetAffixMaxAppsIntent(id, authored.TryGetProperty("expectedMaxApps", out var given) && given.ValueKind != JsonValueKind.Null ? Integer(authored, "expectedMaxApps") : null, Integer(authored, "maxApps"));
     }
 
     private static int Integer(JsonElement authored, string propertyName)
@@ -97,9 +97,9 @@ public static class SetAffixMaxAppsComposer
             throw new InvalidOperationException(
                 $"'{ConstructName}': the project's maxApps for this affix is not a whole number, which the parser cannot read either ({error.Message}); fix it in FieldWorks first.");
         }
-        if (current != intent.ExpectedMaxApps)
+        if (intent.ExpectedMaxApps is { } expected && current != expected)
             throw new AffixMaxAppsRefusal(RefusalCodes.AffixMaxAppsStale,
-                $"'{ConstructName}': the project has maxApps={current} for '{CanonicalId.FromGuid(msa.Guid).Value}'; the intent expected maxApps={intent.ExpectedMaxApps}.");
+                $"'{ConstructName}': the project has maxApps={current} for '{CanonicalId.FromGuid(msa.Guid).Value}'; the intent expected maxApps={expected}.");
 
         return [new OperationEnvelope(
             operationId: CanonicalId.Mint(),

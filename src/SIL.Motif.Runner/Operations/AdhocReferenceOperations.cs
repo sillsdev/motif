@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -41,7 +42,8 @@ internal static class AdhocReferenceEditing
     internal static void RequireExpected(IMoAdhocProhib rule, AdhocReferenceState expected)
     {
         if (!AdhocReferenceState.Read(rule).Same(expected))
-            throw new InvalidOperationException($"Prohibition '{CanonicalId.FromGuid(rule.Guid)}' no longer matches expected-current state; reread it.");
+            throw new AdhocRefusal(RefusalCodes.AdhocProhibitionStale,
+                $"Prohibition '{CanonicalId.FromGuid(rule.Guid)}' no longer matches expected-current state; reread it with `query objects --where \"class is adhoc_prohibition\"`, or omit expected to take the current state.");
     }
 
     internal static void Validate(LcmCache cache, AdhocReferenceState before, AdhocReferenceState after)

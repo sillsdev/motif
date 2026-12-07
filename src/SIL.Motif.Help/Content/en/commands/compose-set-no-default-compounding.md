@@ -5,7 +5,7 @@ motif compose-set-no-default-compounding --project language.fwdata --draft <name
   --intent '{"expectedNoDefaultCompounding":false,"noDefaultCompounding":true}'
 ```
 
-The parser joins any two stems into a word by default, even when the project has no compound rules, unless the project's parser settings say otherwise. This composer sets that choice: `true` turns the built-in default compounding off, `false` turns it on again. `expectedNoDefaultCompounding` must match the value Motif reads while preparing the Draft; a stale value is refused.
+The parser joins any two stems into a word by default, even when the project has no compound rules, unless the project's parser settings say otherwise. This composer sets that choice: `true` turns the built-in default compounding off, `false` turns it on again. `expectedNoDefaultCompounding` is optional: leave it out to take the value Motif reads while preparing the Draft, or give it to refuse staging when the project no longer holds it. Apply refuses either way if the target changed after the Dry Run.
 
 Only the one setting changes. Every other parser setting in the project is kept. Setting the value the project already holds changes nothing.
 
