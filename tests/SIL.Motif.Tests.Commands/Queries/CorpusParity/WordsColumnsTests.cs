@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Ids;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
@@ -216,12 +217,12 @@ public sealed class WordsColumnsTests
         var readings = row["parses"]!.AsArray();
         Assert.Equal(2, readings.Count);
         var fused = readings.Single(reading => reading!.AsArray().Count == 1)!.AsArray().Single()!.AsObject();
-        Assert.Equal(("tofauti", CorpusParityFixture.Fused), ((string)fused["text"]!, (string)fused["msa"]!));
-        Assert.Equal(CorpusParityFixture.Fused.Replace("a", "c"), (string)fused["form"]!);
-        Assert.NotNull((string?)fused["entry"]);
+        Assert.Equal(("tofauti", CanonicalId.FromGuid(Guid.Parse(CorpusParityFixture.Fused)).Value), ((string)fused["text"]!, (string)fused["msa"]!));
+        Assert.Equal(CanonicalId.FromGuid(Guid.Parse(CorpusParityFixture.Fused.Replace("a", "c"))).Value, (string)fused["form"]!);
+        Assert.True(CanonicalId.TryParse((string?)fused["entry"], out _));
         var split = readings.Single(reading => reading!.AsArray().Count == 2)!.AsArray();
         Assert.Equal(["tofaut", "i"], split.Select(morph => (string)morph!["text"]!));
-        Assert.Equal([CorpusParityFixture.Root, CorpusParityFixture.Deriv], split.Select(morph => (string)morph!["msa"]!));
+        Assert.Equal(new[] { CorpusParityFixture.Root, CorpusParityFixture.Deriv }.Select(id => CanonicalId.FromGuid(Guid.Parse(id)).Value), split.Select(morph => (string)morph!["msa"]!));
         Assert.All(split, morph => Assert.False(string.IsNullOrEmpty((string?)morph!["entry"])));
     }
 
