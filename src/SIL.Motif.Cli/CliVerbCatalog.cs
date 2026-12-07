@@ -574,7 +574,7 @@ public static class CliVerbCatalog
             "Trace", "forms", "forms transduce",
             new[]
             {
-                "forms transduce --from <ws> --to <ws> (--converter <icu-id> | --converter-rules <file>) [--kinds lexeme,allomorph,phoneme-code,wordform] --project <fwdata> [--overwrite] [--write --draft <name>] [--json]",
+                "forms transduce --from <ws> --to <ws> (--converter <icu-id> | --converter-rules <file>) [--kinds lexeme,allomorph,phoneme-code,wordform] --project <fwdata> [--overwrite] [--write --draft <name> [--guide <GDR-n>[,<GDR-n>...]]] [--json]",
                 "Fills the --to writing system's forms from the --from forms with an ICU transliterator such as Tamil-Latin, once, as FieldWorks' Bulk Edit,",
                 "Transduce does (--converter-rules takes a file of custom ICU transform rules; --kinds limits which kinds convert, so phoneme codes can take their own rules in a second pass): lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it only counts what it would fill, skip (the target already",
                 "holds text, kept unless --overwrite, or already equals the result) and fail (the converter gave nothing). --write stages the writes in the Draft; a person Applies.",
@@ -760,12 +760,14 @@ public static class CliVerbCatalog
                                descriptor.Verb.StartsWith("retire-", StringComparison.Ordinal) ||
                                descriptor.Verb is "add-set-gloss" or "add-delete-lexeme-form" or "promote-gloss" or
                                    "order-allomorphs";
-        if (!supportsCitation || descriptor.UsageLines.Any(line => line.Contains("--cite-source", StringComparison.Ordinal)))
-            return descriptor;
-        return descriptor with
+        var guideSuffix = SIL.Motif.Commands.ProposalCommands.CitesGuideSections(descriptor.Verb) &&
+                          !descriptor.UsageLines.Any(line => line.Contains("--guide", StringComparison.Ordinal))
+            ? " [--guide <GDR-n>[,<GDR-n>...]]" : "";
+        var citeSuffix = supportsCitation && !descriptor.UsageLines.Any(line => line.Contains("--cite-source", StringComparison.Ordinal))
+            ? " [--cite-source <text> [--cite-locator <text>]]" : "";
+        return guideSuffix + citeSuffix == "" ? descriptor : descriptor with
         {
-            UsageLines = descriptor.UsageLines.Select(line =>
-                line + " [--cite-source <text> [--cite-locator <text>]]").ToArray(),
+            UsageLines = descriptor.UsageLines.Select(line => line + guideSuffix + citeSuffix).ToArray(),
         };
     }).ToArray();
 }

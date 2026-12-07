@@ -165,7 +165,8 @@ public static partial class ProposalCommands
                     var step = request.Steps[index];
                     if (TryBuildStep(problems, index, step.Verb, step.Intent,
                             step.As is null ? null : JsonSerializer.SerializeToElement(step.As), labels,
-                            () => step.Cite, new AnswerSession(database, project, request.Proposal, request.Autonomous || IsAgentCall)) is { } built)
+                            () => step.Cite, new AnswerSession(database, project, request.Proposal, request.Autonomous || IsAgentCall),
+                            step.Guides) is { } built)
                         steps.Add(built);
                 }
                 if (problems.Count > 0) throw new BatchPreflightException(problems);
@@ -248,10 +249,10 @@ public static partial class ProposalCommands
                 problems.Add(new(index, verb, "entry", $"Intent {index} ({verb}): an entry repeats a property."));
                 continue;
             }
-            if (properties.Any(property => property.Name is not ("verb" or "intent" or "citation" or "as")))
+            if (properties.Any(property => property.Name is not ("verb" or "intent" or "citation" or "as" or "guides")))
             {
                 problems.Add(new(index, verb, "entry",
-                    $"Intent {index} ({verb}): each entry has 'verb' and 'intent', with optional 'citation' and 'as'."));
+                    $"Intent {index} ({verb}): each entry has 'verb' and 'intent', with optional 'citation', 'as' and 'guides'."));
                 continue;
             }
             if (verbValue.ValueKind != JsonValueKind.String || !hasIntent)
@@ -260,22 +261,36 @@ public static partial class ProposalCommands
                     $"Intent {index} ({verb}): each entry has 'verb' (a composing verb) and 'intent'."));
                 continue;
             }
+            IReadOnlyList<string>? entryGuides = null;
+            if (entry.TryGetProperty("guides", out var guidesValue))
+            {
+                try
+                {
+                    entryGuides = ComposeStepRequest.ParseGuides(guidesValue);
+                }
+                catch (InvalidOperationException exception)
+                {
+                    problems.Add(new(index, verb, "guides", $"Intent {index} ({verb}): {exception.Message}"));
+                    continue;
+                }
+            }
             if (TryBuildStep(problems, index, verb, intent.Clone(),
                     entry.TryGetProperty("as", out var labelValue) ? labelValue : null,
                     labels, () => entry.TryGetProperty("citation", out var citationValue)
                         ? OperationCitation.Parse(citationValue)
-                        : null, answers) is { } step)
+                        : null, answers, entryGuides) is { } step)
                 steps.Add(step);
         }
         return steps;
     }
 
     private static ComposeStep? TryBuildStep(List<BatchProblem> problems, int index, string verb, JsonElement intent,
-        JsonElement? labelValue, HashSet<string> labels, Func<OperationCitation?> readCitation, AnswerSession? answers = null)
+        JsonElement? labelValue, HashSet<string> labels, Func<OperationCitation?> readCitation, AnswerSession? answers = null,
+        IReadOnlyList<string>? guides = null)
     {
         try
         {
-            return BuildStep(index, verb, intent, labelValue, labels, readCitation, answers);
+            return BuildStep(index, verb, intent, labelValue, labels, readCitation, answers, guides);
         }
         catch (BatchEntryException exception)
         {
@@ -285,7 +300,8 @@ public static partial class ProposalCommands
     }
 
     private static ComposeStep BuildStep(int index, string verb, JsonElement intent, JsonElement? labelValue,
-        HashSet<string> labels, Func<OperationCitation?> readCitation, AnswerSession? answers = null)
+        HashSet<string> labels, Func<OperationCitation?> readCitation, AnswerSession? answers = null,
+        IReadOnlyList<string>? guides = null)
     {
         if (!DraftComposers.TryGetValue(verb, out var composer))
             throw new BatchEntryException(index, verb, "verb",
@@ -314,7 +330,7 @@ public static partial class ProposalCommands
             throw new BatchEntryException(index, verb, "citation", $"Intent {index} ({verb}): {exception.Message}");
         }
         if (TryAnswerStep(answers, verb, intent, out var answerStep)) return answerStep with { Citation = citation, Label = label };
-        return ComposeStep.From(composer, intent, citation, label, resolvePlacementLabels: true);
+        return ComposeStep.From(composer, intent, citation, label, resolvePlacementLabels: true, guides: guides);
     }
 
     private sealed class BatchEntryException(int index, string verb, string field, string message) : InvalidOperationException(message)

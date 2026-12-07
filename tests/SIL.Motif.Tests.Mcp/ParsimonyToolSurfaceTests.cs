@@ -158,7 +158,7 @@ public sealed class ParsimonyToolSurfaceTests
             Assert.Equal(AgentClass.Draft, tool.Tool.Class);
             Assert.False(tool.Describe().Annotations!.ReadOnlyHint);
             Assert.Contains("person", tool.Description, StringComparison.Ordinal);
-            Assert.Equal(arguments.Append("project"), tool.Tool.ArgumentNames);
+            Assert.Equal(arguments.Append("project").Append("guide"), tool.Tool.ArgumentNames);
         }
 
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("apply", StringComparison.Ordinal));

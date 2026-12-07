@@ -61,6 +61,7 @@ public static class PendingChanges
     internal static PendingChangesSnapshot ReadForSelection(MotifDatabase database, ProjectLocator project) =>
         Snapshot(database, project, new ProposalRepository(database), persistFitState: false);
 
+    // Cites no Guide section (#1310): this records opinions on wordform analyses and changes no grammar.
     public static CommandOutcome<PendingChangesSnapshot> Put(PutPendingChangeRequest request) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
@@ -124,6 +125,7 @@ public static class PendingChanges
                 });
         });
 
+    // Cites no Guide section (#1310): this records opinions on wordform analyses and changes no grammar.
     public static CommandOutcome<PendingChangesSnapshot> RemoveAnalysis(RemoveAnalysisRequest request)
     {
         if (request.AnalysisId is { } analysisId && request.TextId is null && request.AnalysisIds is null)
@@ -261,6 +263,7 @@ public static class PendingChanges
         });
     }
 
+    // Cites no Guide section (#1310): this records opinions on wordform analyses and changes no grammar.
     public static CommandOutcome<PendingChangesSnapshot> AcceptNewSet(AcceptNewSetRequest request) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
@@ -694,6 +697,7 @@ public static class PendingChanges
 
     private sealed record PutDetails(string? SkippedWord, string? ReplacedChangeId, string? CancelledChangeId);
 
+    // Cites no Guide section (#1310): this records opinions on wordform analyses and changes no grammar.
     public static CommandOutcome<PendingChangesSnapshot> Remove(RemovePendingChangeRequest request) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {

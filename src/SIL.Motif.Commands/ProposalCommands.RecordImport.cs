@@ -111,7 +111,7 @@ public static partial class ProposalCommands
                         var recorded = JsonNode.Parse(input(lowering).GetRawText())!.AsObject();
                         recorded["operationsDigest"] = OperationsDigest(lowering.Operations);
                         return (JsonSerializer.SerializeToElement(recorded), lowering.Operations);
-                    }, Authored: authored),
+                    }, Authored: authored, CitesGuide: true),
                     // The empty step makes the batch validate the last operation against the scratch project.
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };

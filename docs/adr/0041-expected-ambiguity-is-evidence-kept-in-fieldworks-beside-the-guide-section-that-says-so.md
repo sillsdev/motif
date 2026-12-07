@@ -42,6 +42,12 @@ An agent may clear only rows whose recorded `by` is its own creator name (`evide
 
 The Autonomous Trial gate (#1182) is untouched: an evidence Proposal gets no exemption from it in S1. Apply readiness does have one: `guide/evidence/create` and `guide/evidence/delete` are listed in `ProseOnlyProposalReadiness` (mapped to the Guide-sections field), like the other Guide-note kinds, so a person can Apply an evidence Proposal without a Trial Assessment. No other kind gains the exemption, and an agent's Apply stays governed by the Trial gate. A Reading list per row is part of the block but empty in S1; the later `--from-trial` slice fills it. `--expect-gold-doubled` stays until the gate reads these rows.
 
+### D7. Every agent grammar change cites a Guide section
+
+The D4 rule extends from evidence rows to every grammar change an agent stages (MCP, `--autonomous` or `MOTIF_AUTONOMOUS`). `--guide <GDR-n>[,<GDR-n>...]` (MCP: the `guide` argument) is the call's default for every intent it stages; a compose or compose_batch row's own `guides` replaces that default for the row and never merges with it. Staging refuses an agent that cites none, or any caller that names a section that does not resolve, as `guide.cite-required`, with a `next` naming `--guide`. The default is carried as an ambient scope of the call, like the caller's identity, so the one staging path and the three direct routes (`add-set-gloss`, `add-delete-lexeme-form`, `promote-gloss`) enforce it without each request type carrying a field.
+
+Each staged operation records `{"type":"guideRefs","by":"agent"|"person","sections":[<section GUIDs>]}` in its provenance. It is review metadata outside the digest, like a citation. A person may cite but need not, and a person's uncited change records nothing. Agent Apply is refused a Proposal holding an operation stamped `by: agent` with no section (`apply.agent-changes-uncited`), however it got there; this backstops a Proposal staged by an older build. There is no setting. Not covered: `put-pending-change`, Answers and `wordform expect`, which already requires `--guide`. Showing a person's uncited change as uncited in Guide search and Proposal review is left to #1279 and #1282.
+
 ## Consequences
 
 - The Guide gains a new kind of child item that old Motif and other tools treat as an ordinary item; they show it under its section. Motif's own readers hide it.

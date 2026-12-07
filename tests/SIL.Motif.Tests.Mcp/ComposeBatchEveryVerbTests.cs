@@ -78,6 +78,7 @@ public sealed class ComposeBatchEveryVerbTests(PristineProjectFixture pristine)
         });
         var environment = CanonicalId.FromGuid(created.Guid).Value;
         var loader = new FwDataProjectLoader();
+        SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
         loader.Save(cache);
         cache.Dispose();
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
@@ -93,7 +94,7 @@ public sealed class ComposeBatchEveryVerbTests(PristineProjectFixture pristine)
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)),
             new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Builtin);
-        var arguments = new JsonObject { ["project"] = path, ["draft"] = "via-mcp", ["intents"] = intents.DeepClone() }
+        var arguments = new JsonObject { ["project"] = path, ["draft"] = "via-mcp", ["guide"] = "GDR-1", ["intents"] = intents.DeepClone() }
             .ToDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value));
         var staged = await MotifMcpServer.CallAsync(context, tools, "motif_compose_batch", arguments, CancellationToken.None);
         Assert.False(staged.IsError == true, staged.StructuredContent?.ToString());

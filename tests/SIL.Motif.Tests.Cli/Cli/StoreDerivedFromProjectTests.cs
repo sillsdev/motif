@@ -1,3 +1,4 @@
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using System;
 using System.Diagnostics;
@@ -16,6 +17,7 @@ namespace SIL.Motif.Tests.Cli;
 /// Proposal's address was the working directory a command happened to run from rather than the
 /// project it was about. These pin that the paired database is derived from <c>--project</c> alone.
 /// </summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class StoreDerivedFromProjectTests : IDisposable
 {
     private readonly string _projectDir =
@@ -26,12 +28,21 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
     private readonly string _cwdA;
     private readonly string _cwdB;
 
-    public StoreDerivedFromProjectTests()
+    public StoreDerivedFromProjectTests(PristineProjectFixture pristine)
     {
         Directory.CreateDirectory(_projectDir);
         Directory.CreateDirectory(_workerRoot);
-        _fwDataPath = Path.Combine(_projectDir, "Project.fwdata");
-        File.WriteAllText(_fwDataPath, string.Empty);
+        using (var scratch = pristine.NewScratch())
+        {
+            SeededGdrs.Seed(scratch);
+            new FwDataProjectLoader().Save(scratch);
+            var source = Path.GetDirectoryName(scratch.ProjectId.Path)!;
+            foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(_projectDir, Path.GetRelativePath(source, directory)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+                File.Copy(file, Path.Combine(_projectDir, Path.GetRelativePath(source, file)));
+            _fwDataPath = Path.Combine(_projectDir, Path.GetFileName(scratch.ProjectId.Path));
+        }
 
         _cwdA = Path.Combine(_projectDir, "cwd-a");
         _cwdB = Path.Combine(_projectDir, "cwd-b");
@@ -54,13 +65,13 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
         try
         {
             Directory.SetCurrentDirectory(_cwdA);
-            var fromCwdA = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(_fwDataPath, "Project"));
+            var fromCwdA = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)));
 
             Directory.SetCurrentDirectory(_cwdB);
-            var fromCwdB = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(_fwDataPath, "Project"));
+            var fromCwdB = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)));
 
             Assert.Equal(fromCwdA, fromCwdB);
-            Assert.Equal(Path.Combine(_projectDir, "Project.motif.db"), fromCwdA);
+            Assert.Equal(Path.Combine(_projectDir, Path.GetFileNameWithoutExtension(_fwDataPath) + ".motif.db"), fromCwdA);
         }
         finally
         {
@@ -80,7 +91,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
             0,
             RunCli(
                 _cwdB,
-                $"add-set-gloss --project \"{_fwDataPath}\" --draft d --target {target} --ws en --text hi")
+                $"add-set-gloss --project \"{_fwDataPath}\" --draft d --target {target} --ws en --text hi --guide GDR-1")
                 .ExitCode);
         Assert.Equal(
             0,
@@ -101,10 +112,10 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
         Assert.Contains(proposalId, showFromB.Output);
 
         // The Proposal lives beside the project, not in either working directory a command ran from.
-        var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(_fwDataPath, "Project"));
+        var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)));
         Assert.NotEqual(Path.GetFullPath(_projectDir), Path.GetFullPath(_workerRoot));
         Assert.True(File.Exists(databasePath));
-        Assert.False(File.Exists(Path.Combine(_workerRoot, "Project.motif.db")));
+        Assert.False(File.Exists(Path.Combine(_workerRoot, Path.GetFileNameWithoutExtension(_fwDataPath) + ".motif.db")));
     }
 
     /// <summary>
@@ -124,16 +135,16 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
             "\"tokenisation\":{\"method\":\"whitespace-and-punctuation\",\"version\":\"1\"}," +
             "\"documents\":[{\"documentId\":\"d1\",\"title\":\"One\",\"source\":\"doc.txt\",\"licence\":\"CC0\"}]}");
         var addCorpus = RunCli(_cwdA, $"add-corpus-bundle --project \"{_fwDataPath}\" --bundle bundle.json");
-        Assert.Equal(0, addCorpus.ExitCode);
+        Assert.True(addCorpus.ExitCode == 0, addCorpus.Error + addCorpus.Output);
 
         Assert.Equal(0, RunCli(_cwdB, $"new --project \"{_fwDataPath}\" --draft d").ExitCode);
 
         var promote = RunCli(
             _cwdB,
             $"promote-gloss --project \"{_fwDataPath}\" --draft d --target {target} --ws en --text hello " +
-            "--corpus wiki-testlang");
+            "--guide GDR-1 --corpus wiki-testlang");
 
-        Assert.Equal(0, promote.ExitCode);
+        Assert.True(promote.ExitCode == 0, promote.Error + promote.Output);
         Assert.Contains("promoted from corpus 'wiki-testlang'", promote.Output);
     }
 

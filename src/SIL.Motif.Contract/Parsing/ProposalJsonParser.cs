@@ -246,6 +246,7 @@ public static class ProposalJsonParser
         }
         _ = OperationCitation.FromProvenance(provenance);
         _ = DecisionEvidence.FromProvenance(provenance);
+        _ = OperationGuideRefs.FromProvenance(provenance);
 
         var extensions = ParseExtensions(operationEl, "an operation");
 

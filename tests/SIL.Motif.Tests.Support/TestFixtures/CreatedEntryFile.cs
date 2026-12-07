@@ -38,6 +38,7 @@ internal static class CreatedEntryFile
             sense.MorphoSyntaxAnalysisRA = msa;
             sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
         });
+        SeededGdrs.Seed(cache);
         new FwDataProjectLoader().Save(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);

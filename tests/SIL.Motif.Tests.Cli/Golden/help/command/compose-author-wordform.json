@@ -5,7 +5,7 @@
   "title": "Author a wordform",
   "description": "Stores one wordform by its form and writing system, the way FieldWorks does when a word is first parsed in a text, so a spelling or analysis can be recorded for a corpus word the project lacks. Its identity comes from the form and a vernacular writing system alone, so replaying the same intent gives the same operation. A wordform the project already holds stages nothing.",
   "usage": [
-    "Usage: motif compose-author-wordform --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+    "Usage: motif compose-author-wordform --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--guide \u003CGDR-n\u003E[,\u003CGDR-n\u003E...]] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/compose-author-wordform/"

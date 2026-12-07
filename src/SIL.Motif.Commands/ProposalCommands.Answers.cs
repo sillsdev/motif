@@ -160,7 +160,9 @@ public static partial class ProposalCommands
                 (cache, _) => (authored, [.. selected.Value.SelectMany(change => AnswerComposer.Build(cache, change, intent, assistant,
                     item => StoredOpinion(item, CorpusWordOpinionAgents.Person), item => StoredOpinion(item, CorpusWordOpinionAgents.Assistant), null, PendingCorrection, StandingDisposition, PersonApprovesAny).Operations)]),
                 ReplacePrevious: (_, operation) => selected.Value.Any(change => AnswerOperations.ReplacedBy(operation, change.Id, _by)),
-                Authored: authored, Independent: true);
+                Authored: authored, Independent: true,
+                // An answer records an opinion on a question and changes no grammar, so it cites no Guide section.
+                CitesGuide: false);
         }
 
         // The word's standing disposition in the Motif store.

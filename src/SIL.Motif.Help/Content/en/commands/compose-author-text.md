@@ -22,3 +22,5 @@ When the project or an earlier operation in the Draft already holds the Text, an
 The result lists created wordforms and the Text by identity. Inspect the Draft's Dry Run, revise it, then Finalize for review. Only a person can Apply the Proposal.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on every operation this command produces.
+
+Citing a Grammar Guide section is not needed here, for an agent or a person: authoring a Text adds corpus data, not grammar.

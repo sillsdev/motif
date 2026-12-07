@@ -1,3 +1,4 @@
+using SIL.Motif.Host.LcmUtils;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -25,6 +26,7 @@ namespace SIL.Motif.Tests.Cli;
 /// licence obligation (e.g. CC-BY-SA attribution) is never lost between the evidence and the entry it
 /// justified.
 /// </summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class PromoteGlossTests : IDisposable
 {
     private const string ProductVersion = "1.0";
@@ -34,13 +36,15 @@ public sealed class PromoteGlossTests : IDisposable
     private readonly string _workerRoot;
     private readonly string _fwDataPath;
 
-    public PromoteGlossTests()
+    public PromoteGlossTests(PristineProjectFixture pristine)
     {
         Directory.CreateDirectory(_root);
         _workerRoot = Path.Combine(_root, "worker");
         Directory.CreateDirectory(_workerRoot);
-        _fwDataPath = Path.Combine(_root, "Project.fwdata");
-        File.WriteAllText(_fwDataPath, string.Empty);
+        using var scratch = pristine.NewScratch();
+        _fwDataPath = scratch.ProjectId.Path;
+        SeededGdrs.Seed(scratch);
+        new FwDataProjectLoader().Save(scratch);
     }
 
     private CommandOutcome<CorpusAddedResponse> AddCorpus(
@@ -85,7 +89,7 @@ public sealed class PromoteGlossTests : IDisposable
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
         var result = CliInProcess.Run(start,
             "promote-gloss", "--project", _fwDataPath, "--draft", "cited", "--target", CanonicalId.Mint().Value,
-            "--ws", "en", "--text", "a cited gloss", "--corpus", "wiki-testlang", "--cite-source",
+            "--ws", "en", "--text", "a cited gloss", "--guide", "GDR-1", "--corpus", "wiki-testlang", "--cite-source",
             "Grammar 2026", "--cite-locator", "§ 6", "--json");
 
         Assert.Equal(0, result.ExitCode);

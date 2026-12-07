@@ -39,3 +39,8 @@ How the routes are guarded (one check, by effect, in `ProposalCommands.AgentAppr
   is read). No agent can stage such an operation, so one in a Proposal is a person's, staged and not yet applied; the refusal names
   the Proposal and the kinds and says a person runs `motif apply --proposal <id>`. A Proposal without them, such as a lane's own,
   applies to an agent as before; a person at the CLI is never refused.
+- **An agent's grammar change cites the Guide** (owner, #1310, 2026-12-05). Every staging route an agent can reach (typed composers, `compose`,
+  `compose-batch`, `import`, `add-set-gloss`, `add-delete-lexeme-form`, `promote-gloss`) refuses an agent that cites no resolving
+  Grammar Guide section, as `guide.cite-required` (`ProposalCommands.ResolveGuideCitation`). A new staging verb must call it, or
+  `ProposalCommands.CitesGuideSections` and the MCP `guide` argument will not cover it. Agent Apply refuses an uncited agent operation
+  (`apply.agent-changes-uncited`).

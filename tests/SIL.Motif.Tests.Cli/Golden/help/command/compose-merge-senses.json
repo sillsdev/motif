@@ -5,7 +5,7 @@
   "title": "Merge senses",
   "description": "Merges one sense into another sense of the same entry or parent sense so the two become one sense, through LibLCM\u0027s own sense merge; Motif stages a Draft for a person to review and Apply. It refuses senses that are not true duplicates (the same analysis, gloss and definition) and names every field that differs, unless force is true, which merges them and lists every difference in the Dry Run.",
   "usage": [
-    "Usage: motif compose-merge-senses --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+    "Usage: motif compose-merge-senses --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--guide \u003CGDR-n\u003E[,\u003CGDR-n\u003E...]] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/compose-merge-senses/"

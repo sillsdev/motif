@@ -26,6 +26,7 @@ public sealed class MultipleOutcomeRuleAcceptanceTests(PristineProjectFixture pr
     [InlineData(9)]
     public async Task McpAuthorsAndReordersOutcomesInADraftAndAStaleGuardChangesNothing(int count)
     {
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         var phones = new Dictionary<string, string>();
@@ -39,6 +40,7 @@ public sealed class MultipleOutcomeRuleAcceptanceTests(PristineProjectFixture pr
             phones[letter] = ops.Single(o => o.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!.Value.Value;
         }
         var loader = new FwDataProjectLoader();
+        SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
         loader.Save(cache);
         cache.Dispose();
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);

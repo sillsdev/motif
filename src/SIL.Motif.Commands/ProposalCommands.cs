@@ -207,7 +207,7 @@ public static partial class ProposalCommands
     public static CommandOutcome<SetGlossAddedResponse> AddSetGloss(AddSetGlossRequest request,
         SIL.Motif.Contract.Model.OperationCitation? citation = null)
     {
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
             {
@@ -230,6 +230,7 @@ public static partial class ProposalCommands
                         Fact(("draftName", request.DraftName))));
                 }
 
+                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations);
                 var previous = draft.Operations.LastOrDefault(operation =>
                     operation.Kind == LexicalSenseOperationKinds.SetGloss &&
                     operation.Target == targetId.Value &&
@@ -256,6 +257,7 @@ public static partial class ProposalCommands
                     DropRecordImportMark(draft, previous.OperationId);
                 }
                 (previous ?? authored).Cite(citation);
+                (previous ?? authored).CiteGuides(guideRefs);
                 EnsureContractVersion(draft, LexicalSenseOperationKinds.SetGloss);
                 RequireNoSlotConflict(draft, (previous ?? authored).OperationId);
 
@@ -288,7 +290,7 @@ public static partial class ProposalCommands
     public static CommandOutcome<DeleteLexemeFormAddedResponse> AddDeleteLexemeForm(
         AddDeleteLexemeFormRequest request, SIL.Motif.Contract.Model.OperationCitation? citation = null)
     {
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
             {
@@ -302,6 +304,7 @@ public static partial class ProposalCommands
                         InvalidTarget(request.Target, idError));
                 }
 
+                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations);
                 var operationId = DraftOperationId("delete-lexeme-form", draft, targetId.Value);
 
                 var operation = new DraftOperation
@@ -312,6 +315,7 @@ public static partial class ProposalCommands
                     After = new Dictionary<string, JsonElement>(),
                 };
                 operation.Cite(citation);
+                operation.CiteGuides(guideRefs);
                 draft.Operations.Add(operation);
                 EnsureContractVersion(draft, LexEntryLexemeFormOperationKinds.DeleteLexemeForm);
                 RequireNoSlotConflict(draft, operationId.Value);
@@ -387,7 +391,7 @@ public static partial class ProposalCommands
     public static CommandOutcome<PromoteGlossAddedResponse> PromoteGloss(PromoteGlossRequest request,
         SIL.Motif.Contract.Model.OperationCitation? citation = null)
     {
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
             {
@@ -421,6 +425,7 @@ public static partial class ProposalCommands
                 if (string.IsNullOrEmpty(request.Ws))
                     return CommandOutcome<PromoteGlossAddedResponse>.Refused(InvalidWs(request.DraftName));
 
+                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations);
                 var operationId = DraftOperationId("promote-gloss", draft, targetId.Value + "|" + request.Ws);
 
                 var operation = new DraftOperation
@@ -435,6 +440,7 @@ public static partial class ProposalCommands
                     },
                 };
                 operation.Cite(citation);
+                operation.CiteGuides(guideRefs);
                 draft.Operations.Add(operation);
                 EnsureContractVersion(draft, LexicalSenseOperationKinds.SetGloss);
                 RequireNoSlotConflict(draft, operationId.Value);
@@ -2266,6 +2272,10 @@ public static partial class ProposalCommands
                 return CommandOutcome<ApplyProjection>.Refused(pendingRefusal);
             if (record.Status != ManifestStatus.Applied && AgentApplyPersonApprovalsRefusal(id, envelope.Operations, record.IsPendingChanges) is { } personApprovals)
                 return CommandOutcome<ApplyProjection>.Refused(personApprovals);
+            if (record.Status != ManifestStatus.Applied && AgentApplyUncitedRefusal(id, envelope.Operations, record.IsPendingChanges) is { } uncited)
+                return CommandOutcome<ApplyProjection>.Refused(uncited);
+            if (record.Status != ManifestStatus.Applied && ApplyMissingGuideRefusal(project, id, envelope.Operations, record.IsPendingChanges) is { } missingGuide)
+                return CommandOutcome<ApplyProjection>.Refused(missingGuide);
             if (record.Status != ManifestStatus.Applied &&
                 SIL.Motif.Commands.Answers.AnswerStoreWriter.Preflight(database, project, record.ProposalId.Value, envelope) is { } answerRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(answerRefusal);

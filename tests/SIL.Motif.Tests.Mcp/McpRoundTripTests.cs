@@ -47,7 +47,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public async Task ProgressLeavesMissingAndOlderStoresUnchanged(bool older)
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         if (older)
         {
@@ -94,7 +94,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData(true, "fw-md")]
     public async Task GdrShowLeavesMissingAndOlderStoresUnchanged(bool older, string? format)
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         if (older)
         {
@@ -127,7 +127,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GdrShowDoesNotInitializeAnEmptyStoreForTheNotice()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         File.WriteAllBytes(store, []);
         var files = CaptureStoreFiles(store);
@@ -149,7 +149,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GdrShowDoesNotCreateAStoreLeaseForAnOlderStoreNoticeRead()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         using (var database = ProjectMotifDatabase.Open(project.FwDataPath))
         using (var connection = database.OpenConnection())
@@ -188,7 +188,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GdrShowCarriesTheOpenRequestNoticeForACurrentStore()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         Assert.True(RequestCommands.Create(new CreateRequestRequest(project.FwDataPath,
             MotifProductVersion.CurrentText, "word", "wordform", "wordform", "Check this word.")).Succeeded);
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
@@ -355,7 +355,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public async Task UnderlyingFormToolsStageGuardedWritesWithoutApplying(bool citation)
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var alternate = AddAlternateForms(project, pristine.Seed, count: 1)[0];
         string ws;
         string expected;
@@ -392,7 +392,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task LexicalTextToolsStageGuardedEditsAndClearsWithoutChangingSavedBytes()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var bytes = File.ReadAllBytes(project.FwDataPath);
         var sense = CanonicalId.FromGuid(project.Seed.FirstSenseId).Value;
         var entry = CanonicalId.FromGuid(project.Seed.FirstEntryId).Value;
@@ -435,7 +435,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task DefinitionGuardsKeepLookupTextLiteralThroughMcp()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var loader = new FwDataProjectLoader();
         void SaveDefinition(string text)
         {
@@ -473,7 +473,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task EntryDoNotParseToolStagesWithoutApplying()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var projectHash = HashProject(project.FwDataPath);
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         await session.CallAsync("motif_start_proposal", ("draft", "entry-flag"),
@@ -493,7 +493,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GrammarCheckAndWarningsReturnMcpErrorsWithoutABaseline()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var profile = Path.Combine(project.ManagedRoot, "grammar-tools.json");
         File.WriteAllText(profile, """
             {"name":"grammar-tools","tools":[{"tool":"motif_check_grammar"},{"tool":"motif_findings"}]}
@@ -517,7 +517,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AffixAuthoringToolsRouteEntryConditionsAndAnAlternateForm()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var projectHash = HashProject(project.FwDataPath);
         await using var session = await Session.StartAsync(project.FwDataPath,
             new McpLaunchOptions(Profile: "phonology"));
@@ -583,7 +583,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task OneBatchCreatesAnEnvironmentAndPointsAnAlternateFormAtItByLabelAndProposalsListsTheDraftLabel()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         await session.CallAsync("motif_start_proposal", ("draft", "batch-labels"),
             ("label", "Environment then allomorph"), ("rationale", "One batch names what it creates."));
@@ -624,7 +624,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task DerivationalRestrictionToolSetsTheClassOnAStagedDerivationalEntryAndAlternateFormClassesAreRefused()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath,
             new McpLaunchOptions(Profile: "phonology"));
         await session.CallAsync("motif_start_proposal", ("draft", "derivational"),
@@ -669,7 +669,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task MotifQueryNamesTheCursorOfTheRowsAPageLeftOut()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
 
@@ -688,8 +688,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task KnownProjectSelectorsKeepDraftsInTheirOwnProjectsInOneSession()
     {
-        using var first = new WalkthroughProject(pristine);
-        using var second = new WalkthroughProject(pristine);
+        using var first = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var second = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(first.FwDataPath, new McpLaunchOptions(Profile: "full"));
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), second.FwDataPath, "second");
 
@@ -711,7 +711,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task DefaultMcpToolsAuthorStructuredLexicalAndGrammarIntentsThroughFinalizeAndDryRun()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         Assert.True(BaselineCaptureCommand.Capture(
             new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var runner = new InProcessRunnerLauncher(
@@ -806,7 +806,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task TheBatchStagesARetirementIntentWithTheOrdinaryIntentBeforeIt()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var retirementIntent = AddDuplicateAffixRetirementIntent(project, pristine.Seed);
         await using var experimental = await Session.StartAsync(project.FwDataPath,
             new McpLaunchOptions(Profile: "parsimony-experimental"));
@@ -835,6 +835,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         {
             ["project"] = project.FwDataPath,
             ["draft"] = batchDraft,
+            ["guide"] = "GDR-1",
             ["intents"] = new object[]
             {
                 new { verb = "compose-author-phoneme", intent = new { name = "T1BatchSafeRetirement", representations = new[] { "t1q" } } },
@@ -863,6 +864,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         await session.Client.CallToolAsync("motif_compose", new Dictionary<string, object?>
         {
             ["project"] = session.ProjectPath,
+            ["guide"] = "GDR-1",
             ["draft"] = draft,
             ["steps"] = steps,
         });
@@ -870,7 +872,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ACompositionStepRunsARetirement()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var retirementIntent = AddDuplicateAffixRetirementIntent(project, pristine.Seed);
         using var parsed = JsonDocument.Parse(retirementIntent);
         await using var session = await Session.StartAsync(project.FwDataPath,
@@ -893,7 +895,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData("motif_import_record", "page", 1)]
     public async Task TheOldPagingArgumentsAreRefusedAsUnknown(string tool, string argument, int value)
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var refused = await session.Client.CallToolAsync(tool, new Dictionary<string, object?>
         {
@@ -907,7 +909,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AddFeatureValueToolComposesItsOperationsIntoTheDraftAndRefusesUnknownArguments()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var (featStruc, feature, value) = SeedFeatureStructureWithClosedFeature(project);
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "feature-value"),
@@ -942,7 +944,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AddAllomorphRequiredFeaturesToolStagesItsOwningCreateAndValuesWithoutApplying()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var (_, feature, value) = SeedFeatureStructureWithClosedFeature(project);
         string form;
         var loader = new FwDataProjectLoader();
@@ -1009,7 +1011,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AnEmptyDraftCanBeWithdrawnThroughMcp()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
 
         var started = await session.CallAsync("motif_start_proposal", ("draft", "empty-draft"),
@@ -1028,7 +1030,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ACommentTheLinguistLeftIsReportedOnEveryResultAboutTheProposalUntilTheNextRationale()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "noted-draft"),
             ("label", "A noted draft"), ("rationale", "Why this draft exists."));
@@ -1061,7 +1063,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ShowingAProposalPagesItsOperationsAndNamesTheNextCursor()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "paged-draft"),
             ("label", "A paged draft"), ("rationale", "Many phonemes."));
@@ -1109,7 +1111,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task TheProposalsListIsPagedAndNamesTheNextCursor()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         for (var i = 0; i < 3; i++)
             await session.CallAsync("motif_start_proposal", ("draft", "listed-" + i), ("label", "L" + i), ("rationale", "r"));
@@ -1124,11 +1126,11 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ComposingManyIntentsReturnsEveryIntent()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         await session.CallAsync("motif_start_proposal", ("draft", "bulk"), ("label", "Bulk"), ("rationale", "Many."));
 
-        var batched = (await session.CallAsync("motif_compose_batch", ("draft", "bulk"), ("intents",
+        var batched = (await session.CallAsync("motif_compose_batch", ("draft", "bulk"), ("guide", "GDR-1"), ("intents",
             Enumerable.Range(0, 40).Select(i => (object)new
             {
                 verb = "compose-author-phoneme", intent = new { name = "Bk" + i, representations = new[] { "bk" + i } },
@@ -1177,7 +1179,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ProposalCommentsNoticeDoesNotRecreateAUseLeaseRemovedAfterTheToolRead()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "lease-notice"),
             ("label", "Lease notice"), ("rationale", "Check the Comments notice read."));
@@ -1220,7 +1222,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ProposalCommentsNoticeIgnoresACorruptStoreAfterTheToolRead()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "corrupt-notice"),
             ("label", "Corrupt notice"), ("rationale", "Keep the tool result if the notice store is corrupt."));
@@ -1251,7 +1253,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AnAgentAddsAnAttributedCommentWhichDoesNotRaiseTheFlagAndCannotBeEditedOrDeletedByTool()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "agent-comment-draft"),
             ("label", "An agent comment draft"), ("rationale", "Why this draft exists."));
@@ -1271,7 +1273,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AnAgentIsToldTheFindingsOfItsRationaleAndCommentAndFinalizeRefusesUntilTheRationaleIsClean()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "findings-draft"),
@@ -1280,7 +1282,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var lexicon = await session.CallAsync("motif_query", ("from", "entries"), ("where", "form is " + SeededProject.FirstForm), ("select", "+senses"));
         var sense = lexicon.GetProperty("result").GetProperty("rows")[0].GetProperty("senses")[0];
         await session.CallAsync("motif_set_gloss", ("draft", "findings-draft"), ("sense", sense.GetProperty("id").GetString()!),
-            ("ws", lexicon.GetProperty("result").GetProperty("glossWs").GetString()!), ("text", "gloss-2"));
+            ("ws", lexicon.GetProperty("result").GetProperty("glossWs").GetString()!), ("text", "gloss-2"), ("guide", "GDR-1"));
 
         var written = await session.CallAsync("motif_set_rationale", ("proposal", proposalId),
             ("rationale", "The form [text-1]{ws=qaa-x-unknown} is new."));
@@ -1302,7 +1304,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task TryWordParsesAWordWithADraftsChangesAndNamesTheDraftItTracedAgainst()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var runner = new InProcessRunnerLauncher(
             new JobRunnerLaunchOptions(project.ManagedRoot, FakeParser.ExecutablePath));
@@ -1365,7 +1367,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ExplainLoadReadsASavedTraceEvenThoughTheSessionHasAProject()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var saved = Path.Combine(project.ManagedRoot, "saved-trace.json");
         File.WriteAllText(saved, """
@@ -1383,7 +1385,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AnAgentMeasuresADraftBeforeFinalizingItsUnchangedContent()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var callLogDirectory = Path.Combine(project.ManagedRoot, "calls");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var runner = new InProcessRunnerLauncher(
@@ -1483,7 +1485,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData("entries")]
     public async Task AReadBeforeAnyBaselineIsAToolErrorThatSaysHowToTakeOne(string subject)
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
 
         var result = await session.Client.CallToolAsync("motif_query",
@@ -1498,7 +1500,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task TheBuiltCliListsToolsAndServesAReadOverStdio()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         Assert.True(BaselineCaptureCommand.Capture(
             new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         var serverErrors = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -1530,7 +1532,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AProfileThatRenamesAndHidesToolsChangesWhatTheClientSees()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "lean"));
 
         var names = (await session.Client.ListToolsAsync()).Select(tool => tool.Name).ToList();
@@ -1544,7 +1546,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ExperimentalParsimonyToolsAndResourceUseTheSharedCommandHandlers()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var prohibitionId = CreateAllomorphProhibition(project);
         var slotId = CreateAffixSlot(project);
         Assert.True(BaselineCaptureCommand.Capture(
@@ -1670,7 +1672,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ExperimentalDispositionToolsStageMeasuredChangesWithoutApplyingThem()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var savedDispositions = SeedSavedDispositions(project);
         var duplicateRules = CreateDuplicateAllomorphProhibitions(project);
         Assert.True(BaselineCaptureCommand.Capture(
@@ -1761,7 +1763,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task PhonologyToolsUseDraftReferencesAndReturnActionableRefusals()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "phonology"));
         await session.CallAsync("motif_start_proposal", ("draft", "sounds"), ("label", "Add vowel context"),
             ("rationale", "Synthetic phonological contrast."));
@@ -1797,7 +1799,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AffixProcessToolResolvesEarlierStagedReferencesAndPersistsTypedOperations()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath,
             new McpLaunchOptions(Profile: "phonology"));
         await session.CallAsync("motif_start_proposal", ("draft", "process"),
@@ -1861,7 +1863,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task EditingOnePhonemeRepresentationReportsOneOperation()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         string phonemeId;
         using (var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath))
         {
@@ -1884,7 +1886,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task MergePhonemeToolStagesTheMergeAndNeverApplies()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         string sourceId;
         string targetId;
         Guid sourceGuid;
@@ -1927,7 +1929,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ChangeAffixKindToolStagesTheNewInfoAndNeverApplies()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         string msaId;
         Guid msaGuid = default;
         using (var cache = new FwDataProjectLoader().LoadCache(project.FwDataPath))
@@ -1975,7 +1977,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task EditPhonemeToolStagesADigraphOnAnEarlierPhonemeAndNeverApplies()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath,
             new McpLaunchOptions(Profile: "phonology"));
         await session.CallAsync("motif_start_proposal", ("draft", "digraphs"),
@@ -2001,7 +2003,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AllomorphConditionToolAcceptsItsCamelCaseIntentFields()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         await using var session = await Session.StartAsync(project.FwDataPath,
             new McpLaunchOptions(Profile: "parsimony-experimental"));
         await session.CallAsync("motif_start_proposal", ("draft", "condition"),
@@ -2018,7 +2020,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AllomorphOrderToolAcceptsItsCamelCaseIntentFields()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var expectedAlternates = AddAlternateForms(project, pristine.Seed, count: 2);
         await using var session = await Session.StartAsync(project.FwDataPath,
             new McpLaunchOptions(Profile: "parsimony-experimental"));
@@ -2044,7 +2046,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task MotifProposalsListsAppliedProposalsByComposerLikeTheCliVerb()
     {
-        using var project = new WalkthroughProject(pristine);
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         const string version = "1.0";
         Assert.True(ProposalCommands.New(new NewDraftRequest(project.FwDataPath, version, "by-composer", "By composer")).Succeeded);
         var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(project.FwDataPath, version, "by-composer", """
@@ -2119,9 +2121,21 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         {
             var input = arguments.ToDictionary(pair => pair.Name, pair => pair.Value);
             if (tool is not ("motif_guide" or "motif_list_projects")) input.TryAdd("project", _project);
+            // An agent's staging call cites a Guide section; the seeded project has GDR-1.
+            if (await TakesGuide(tool)) input.TryAdd("guide", "GDR-1");
             var result = await Client.CallToolAsync(tool, input);
             Assert.True(result.IsError != true, ((TextContentBlock)result.Content[0]).Text);
             return result.StructuredContent!.Value;
+        }
+
+        private HashSet<string>? _guideTools;
+
+        private async Task<bool> TakesGuide(string tool)
+        {
+            _guideTools ??= (await Client.ListToolsAsync()).Where(item =>
+                item.JsonSchema.TryGetProperty("properties", out var properties) && properties.TryGetProperty("guide", out _))
+                .Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
+            return _guideTools.Contains(tool);
         }
 
         public async ValueTask DisposeAsync()

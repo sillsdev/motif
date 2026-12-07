@@ -160,6 +160,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         File.WriteAllText(single, edited);
 
         using var caller = who == "mcp" ? CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session") : null;
+        using var guide = GuideCitation.Enter(["GDR-1"]);
         var imported = SIL.Motif.Commands.Records.RecordImportCommand.Run(
             new RecordImportRequest(world.Path, single, DraftName: who + "-draft", Autonomous: who == "autonomous"));
 

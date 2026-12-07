@@ -62,6 +62,8 @@ public sealed class ProposalWorkflowTests : IDisposable
         _seed = pristine.Seed;
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
+        SeededGdrs.Seed(scratch);
+        new FwDataProjectLoader().Save(scratch);
     }
 
     public void Dispose()
@@ -493,7 +495,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         deleteStart.Environment["MOTIF_AUTONOMOUS"] = "1";
         var delete = CliInProcess.Run(deleteStart, "add-delete-lexeme-form", "--project",
             _fwDataPath, "--draft", deleteDraft, "--target", CanonicalId.FromGuid(_seed.FirstEntryId).Value,
-            "--cite-source", "Grammar 2026", "--cite-locator", "§ 5", "--json");
+            "--guide", "GDR-1", "--cite-source", "Grammar 2026", "--cite-locator", "§ 5", "--json");
 
         Assert.Equal(0, gloss.ExitCode);
         Assert.Equal(0, delete.ExitCode);

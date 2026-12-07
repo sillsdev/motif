@@ -459,14 +459,19 @@ public static partial class ProposalCommands
         bool Independent = false,
         PendingRowSpec? PendingRow = null,
         int? ExpandedFrom = null,
-        string? Target = null)
+        string? Target = null,
+        IReadOnlyList<string>? Guides = null,
+        bool CitesGuide = false)
     {
+        // Guides replace the call's default sections; CitesGuide marks a grammar change.
         internal static ComposeStep From(IComposerDefinition composer, JsonElement authored,
-            OperationCitation? citation = null, string? label = null, bool resolvePlacementLabels = false) =>
+            OperationCitation? citation = null, string? label = null, bool resolvePlacementLabels = false,
+            IReadOnlyList<string>? guides = null) =>
             new(composer.Verb, composer.Composer,
                 (cache, proposalId) => (authored, composer.Compose(cache, authored, proposalId, () => CanonicalId.Mint())),
                 composer.ValidateAppend, composer.CanReplacePrevious ? composer.ReplacePrevious : null,
-                composer.RelatedObjects, authored, citation, label, composer, resolvePlacementLabels);
+                composer.RelatedObjects, authored, citation, label, composer, resolvePlacementLabels,
+                Guides: guides, CitesGuide: !GuideExemptComposers.Contains(composer.Verb, StringComparer.Ordinal));
     }
 
     private class ComposeStepException(int index, Exception inner) : Exception(inner.Message, inner)
@@ -550,6 +555,7 @@ public static partial class ProposalCommands
             foreach (var kept in draft.Operations.Where(operation => operation.DependsOn.Any(bridged.ContainsKey)))
                 kept.DependsOn = BridgeDependencies(kept.DependsOn, bridged).ToList();
             IReadOnlyList<ComposeAdvisory> scratchAdvisories = [];
+            var stepGuides = new OperationGuideRefs?[steps.Count];
             string? shadowedUnreadable = null;
             var shadowedReport = advisories is null ? null : StoredShadowedReport(database, project, out shadowedUnreadable);
             var composed = ProjectReadCache.ReadSaved(project, (_, cache) =>
@@ -656,6 +662,7 @@ public static partial class ProposalCommands
                             }
                         }
                         if (agent) RefuseAgentApprovals(operations);
+                        if (step.CitesGuide) stepGuides[index] = ResolveGuideCitation(cache, step.Guides, agent);
                         CanonicalId? labeledEntity = null;
                         if (step.Label is { } labelForPrincipal && step.Verb == PhonologicalRuleComposerVerb)
                         {
@@ -794,6 +801,7 @@ public static partial class ProposalCommands
                 {
                     var authored = ToDraftOperation(declared);
                     authored.Cite(step.Citation);
+                    if (stepGuides[stepPosition] is { } guideRefs) authored.CiteGuides(guideRefs);
                     if (changeId is not null)
                         authored.Extensions = JsonSerializer.SerializeToElement(new
                         {
@@ -835,6 +843,8 @@ public static partial class ProposalCommands
                             stagedByAgent = step.PendingRow is null ? (bool?)null : SIL.Motif.Host.CallerIdentity.IsAgent,
                             expandedFrom = step.ExpandedFrom,
                             target = step.Target,
+                            guides = stepGuides[stepPosition] is { Sections.Count: > 0 } cited
+                                ? cited.Sections.Select(section => section.ToString("D")).ToArray() : null,
                             label = step.Label,
                             authored = AuthoredWhenChanged(step, result.Input),
                             composeCall,

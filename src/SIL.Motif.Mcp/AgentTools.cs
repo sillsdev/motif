@@ -75,6 +75,7 @@ internal static class AgentTools
                 ? tool with { InputSchema = batchSchema }
                 : tool.Name == "motif_compose" ? tool with { InputSchema = composeSchema } : tool)
             .Select(tool => tool.Name == FindComposerTool ? FindComposerSchema(tool) : tool)
+            .Select(GuideArgument.Add)
             .Select(tool => Exposure.ToolRoutes.Derive(tool, [.. StepVerbs]))
             .ToArray();
     }
@@ -610,7 +611,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeIntent(
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), "retire-allomorph", a.Required("intent_json"))),
-                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))),
+                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))) { CitesGuide = true },
         new("motif_retire_redundant_zero_affix",
             ComposerTools.Describe("retire-redundant-zero-affix"),
             AgentClass.Draft,
@@ -623,7 +624,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeIntent(
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), "retire-redundant-zero-affix", a.Required("intent_json"))),
-                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize for a person to Apply."))),
+                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize for a person to Apply."))) { CitesGuide = true },
         new("motif_edit_adhoc_prohibition",
             string.Empty,
             AgentClass.Draft,
@@ -1263,6 +1264,7 @@ internal static class AgentTools
             ("verb", Schema.String("Composing verb for this intent.", pair.Verb), true),
             ("intent", pair.Schema.DeepClone().AsObject(), true),
             ("citation", citation.DeepClone().AsObject(), false),
+            ("guides", Schema.StringArray(GuideArgument.RowDescription), false),
             ("as", Schema.String("Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch " +
                 "writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example " +
                 "{\"verb\":\"compose-author-environment\",\"as\":\"env\",...} then \"environments\":[\"@env\"]. Not with forEach."), false),
@@ -1292,7 +1294,8 @@ internal static class AgentTools
             ("intent", pair.Schema.DeepClone().AsObject(), true),
             ("as", Schema.String("Optional label that a later step writes as @label (or @label:kind) as a whole value in " +
                 "place of the id this step creates, such as a rule's placement."), false),
-            ("cite", citation.DeepClone().AsObject(), false))).ToArray());
+            ("cite", citation.DeepClone().AsObject(), false),
+            ("guides", Schema.StringArray(GuideArgument.RowDescription), false))).ToArray());
         var step = new JsonObject
         {
             ["type"] = "object",

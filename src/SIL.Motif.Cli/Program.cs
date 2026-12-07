@@ -445,6 +445,13 @@ try
         return applied;
     }
 
+    // --guide is the call's default Grammar Guide sections for every change it stages; a typed verb has one intent.
+    using var guideScope = flags.TryGetValue("guide", out var guideFlag) && ProposalCommands.CitesGuideSections(verb)
+        ? SIL.Motif.Host.GuideCitation.Enter(SIL.Motif.Host.GuideCitation.ParseList(guideFlag))
+        : null;
+    if (guideScope is not null && (guideFlag == "true" || SIL.Motif.Host.GuideCitation.ParseList(guideFlag).Count == 0))
+        return Usage("--guide needs a comma list of Grammar Guide sections, such as --guide GDR-62,GDR-61.", asJson);
+
     var hasCitationFlag = flags.ContainsKey("cite-source") || flags.ContainsKey("cite-locator");
     SIL.Motif.Contract.Model.OperationCitation? commandCitation = null;
     if (hasCitationFlag)
@@ -525,7 +532,7 @@ try
             if (!flags.TryGetValue("project", out var importProject) ||
                 flags.ContainsKey("file") == flags.ContainsKey("dir") ||
                 flags.Keys.Any(key => key is not ("project" or "file" or "dir" or "draft" or "cursor" or "limit" or "rows" or "strict" or "json"
-                    or "refused-only" or "report" or "source" or "revision" or "licence")) ||
+                    or "refused-only" or "report" or "source" or "revision" or "licence" or "guide")) ||
                 flags.ContainsKey("dir") == false && flags.Keys.Any(key => key is "rows" or "refused-only" or "report" or "source" or "revision" or "licence") ||
                 flags.ContainsKey("refused-only") && !flags.ContainsKey("rows") && !flags.ContainsKey("cursor") ||
                 flags.ContainsKey("dir") && flags.ContainsKey("limit") && !flags.ContainsKey("rows") && !flags.ContainsKey("cursor") ||
@@ -3272,7 +3279,7 @@ try
                 if (example is not null) { result = new CommandResult(0, example); break; }
                 return Usage("Usage: motif " + UsageLineFor("forms transduce") + " Examples: " + string.Join(", ", HelpCatalog.ExampleNames()) + ".", asJson);
             }
-            var transduceAllowed = new[] { "project", "from", "to", "converter", "converter-rules", "kinds", "overwrite", "write", "draft", "json" };
+            var transduceAllowed = new[] { "project", "from", "to", "converter", "converter-rules", "kinds", "overwrite", "write", "draft", "guide", "json" };
             flags.TryGetValue("converter", out var transduceConverter);
             flags.TryGetValue("converter-rules", out var transduceRules);
             if (!flags.TryGetValue("project", out var transduceProject) || !flags.TryGetValue("from", out var transduceFrom) ||
@@ -3280,8 +3287,13 @@ try
                 transduceRules == "true" || flags.GetValueOrDefault("kinds") == "true" ||
                 flags.Keys.Any(flag => !transduceAllowed.Contains(flag)) || positionals.Count != 1 ||
                 transduceFrom == "true" || transduceTo == "true" || transduceConverter == "true" ||
-                flags.GetValueOrDefault("draft") == "true")
+                flags.GetValueOrDefault("draft") == "true" ||
+                flags.TryGetValue("guide", out var transduceGuide) &&
+                (transduceGuide == "true" || SIL.Motif.Host.GuideCitation.ParseList(transduceGuide).Count == 0))
                 return Usage("Usage: motif " + UsageLineFor("forms transduce"), asJson);
+            // --write stages a grammar change like any compose, so --guide cites its sections.
+            using var transduceGuideScope = flags.TryGetValue("guide", out var transduceCited)
+                ? SIL.Motif.Host.GuideCitation.Enter(SIL.Motif.Host.GuideCitation.ParseList(transduceCited)) : null;
             result = RenderCommand(FormsTransduceCommand.Run(new FormsTransduceRequest(transduceProject, transduceFrom, transduceTo,
                 transduceConverter, flags.ContainsKey("overwrite"), flags.ContainsKey("write"), flags.GetValueOrDefault("draft"),
                 transduceRules, flags.GetValueOrDefault("kinds"))));

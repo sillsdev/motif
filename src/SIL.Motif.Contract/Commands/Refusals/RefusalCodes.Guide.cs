@@ -2,6 +2,8 @@ namespace SIL.Motif.Contract.Commands;
 
 public static partial class RefusalCodes
 {
+    /// <summary>An agent's grammar change names no Grammar Guide section that resolves, or a caller named one that does not.</summary>
+    public const string GuideCiteRequired = "guide.cite-required";
     /// <summary>Two lists share the Grammar Guide name, or two records share an abbreviation.</summary>
     public const string GdrAmbiguous = "guide.ambiguous";
     /// <summary>The exact Baseline file is missing, so no Grammar Guide section can be read.</summary>

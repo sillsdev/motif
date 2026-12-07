@@ -38,4 +38,6 @@ $sign = [\u0BBE\u0BBF\u0BC0\u0BC1\u0BC2\u0BC6\u0BC7\u0BC8\u0BCA\u0BCB\u0BCC\u0BC
 
 (one such pair per consonant; the full file has all of them). A form the rules turn into nothing, such as a lone pulli, counts as failed and is not staged. The `tamil-codes` file maps each vowel sign to the code of its independent vowel and the pulli to nothing, so a sign phoneme and its vowel share a code (`compose-merge-phoneme` folds the pair) and the pulli phoneme gets no `ta-Latn` code; then `compose-rewrite-environments` with `drop` removes the pulli from environments.
 
-The MCP tool `motif_forms_transduce` takes `from`, `to`, `converter`, `converter_rules`, `kinds`, `overwrite`, `write` and `draft` and returns the `--json` document.
+The MCP tool `motif_forms_transduce` takes `from`, `to`, `converter`, `converter_rules`, `kinds`, `overwrite`, `write`, `draft` and `guide` and returns the `--json` document.
+
+With `--write`, an agent (MCP, `--autonomous` or `MOTIF_AUTONOMOUS`) must cite at least one Grammar Guide section: add `--guide <GDR-n>[,<GDR-n>...]` (MCP: the `guide` argument), or the call is refused with `guide.cite-required` and nothing is staged. A person may cite too, but need not.

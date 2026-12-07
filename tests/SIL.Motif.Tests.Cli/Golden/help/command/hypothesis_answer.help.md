@@ -13,3 +13,5 @@ motif hypothesis answer H-12 --project <fwdata> --question 1 --answer yes
 ## Related commands
 
 - [Check a change's neighbours](cmd:hypothesis%20neighbours) is the check that runs before any new object.
+
+Answering needs no Grammar Guide citation, for an agent or a person: an answer records an opinion on a question and changes no grammar.

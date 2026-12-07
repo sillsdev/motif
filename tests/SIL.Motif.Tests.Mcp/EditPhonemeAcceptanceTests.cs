@@ -60,6 +60,7 @@ public sealed class EditPhonemeAcceptanceTests(PristineProjectFixture pristine)
             });
             qCodeId = added.Guid;
             outsideId = outside.Guid;
+            SeededGdrs.Seed(cache);
             loader.Save(cache);
         }
         var originalProjectHash = SHA256.HashData(File.ReadAllBytes(path));
@@ -163,7 +164,14 @@ public sealed class EditPhonemeAcceptanceTests(PristineProjectFixture pristine)
                 json = json.Replace(JsonSerializer.Serialize(entity), JsonSerializer.Serialize("entity-" + index),
                     StringComparison.Ordinal);
         }
-        return JsonNode.Parse(json)!;
+        var node = JsonNode.Parse(json)!;
+        // The MCP call is an agent's, so only it records who cited the Guide section.
+        foreach (var operation in node.AsArray())
+            if (operation!.AsObject().FirstOrDefault(pair => string.Equals(pair.Key, "provenance", StringComparison.OrdinalIgnoreCase))
+                    .Value is JsonArray provenance)
+                foreach (var entry in provenance.Where(entry => entry?["type"]?.GetValue<string>() == "guideRefs").ToArray())
+                    provenance.Remove(entry);
+        return node;
     }
 
     private sealed class Session : IAsyncDisposable
@@ -243,7 +251,7 @@ public sealed class EditPhonemeAcceptanceTests(PristineProjectFixture pristine)
 
         public async Task<CallToolResult> Edit(string path, string draft, Dictionary<string, object?> intent)
         {
-            var arguments = new Dictionary<string, object?>(intent) { ["project"] = path, ["draft"] = draft };
+            var arguments = new Dictionary<string, object?>(intent) { ["project"] = path, ["draft"] = draft, ["guide"] = "GDR-1" };
             return await _client.CallToolAsync("motif_edit_phoneme", arguments);
         }
 
