@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Ids;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Query.Phon;
 using SIL.Motif.Contract.Query.Readings;
@@ -413,9 +414,11 @@ public static class CorpusFormsQuery
                 Parses: withParses && readings?.Get(word.Form) is { } parsed ? ParsesOf(parsed) : null))];
     }
 
-    // Each reading of the word as its morphs in surface order, with the ids a person checks a mechanism against.
+    // Each reading as its morphs in surface order, ids in the 22-character form.
     private static IReadOnlyList<IReadOnlyList<ParseMorph>> ParsesOf(WordReadings word) =>
-        [.. word.Readings.Select(reading => (IReadOnlyList<ParseMorph>)[.. reading.Morphs.Select(morph => new ParseMorph(morph.Text, morph.Entry, morph.Msa, morph.Form))])];
+        [.. word.Readings.Select(reading => (IReadOnlyList<ParseMorph>)[.. reading.Morphs.Select(morph => new ParseMorph(morph.Text, Canonical(morph.Entry), Canonical(morph.Msa)!, Canonical(morph.Form)!))])];
+
+    private static string? Canonical(string? id) => Guid.TryParse(id, out var guid) ? CanonicalId.FromGuid(guid).Value : id;
 
     private sealed class CorpusView(CorpusRow row, IReadingSource? readings, ReadingTests? tests, TwinSet? twins, BaselineCells? baseline) : IQueryRowView
     {
