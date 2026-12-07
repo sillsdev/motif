@@ -1993,7 +1993,9 @@ public static partial class ProposalCommands
         if (currentBaseline is null)
             return null;
 
-        var matches = new List<SIL.Motif.Model.DryRun.DryRun>();
+        // Matches share the bound anchor, so they are one Dry Run in substance; bind the newest.
+        SIL.Motif.Model.DryRun.DryRun? newest = null;
+        var newestKey = (Created: "", Id: "");
         var jobs = new JobRepository(database);
         // Headers pick the published jobs; each is read in full alone.
         foreach (var header in jobs.ListHeadersByProjectAndKind(workspaceKey, JobCommands.DryRunKind))
@@ -2034,7 +2036,13 @@ public static partial class ProposalCommands
                     !new BaselineRepository(database).IsCurrentEvidence(workspaceKey, completion.BaselineToken))
                     continue;
 
-                matches.Add(dryRun);
+                var key = (header.CreatedUtc, header.JobId);
+                if (newest is null || string.CompareOrdinal(key.CreatedUtc, newestKey.Created) > 0 ||
+                    (key.CreatedUtc == newestKey.Created && string.CompareOrdinal(key.JobId, newestKey.Id) > 0))
+                {
+                    newest = dryRun;
+                    newestKey = (key.CreatedUtc, key.JobId);
+                }
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or
                                                KeyNotFoundException or JsonException or ContractParseException or
@@ -2045,7 +2053,7 @@ public static partial class ProposalCommands
             }
         }
 
-        return matches.Count == 1 ? matches[0] : null;
+        return newest;
     }
 
     /// <summary>The Dry Run of the Proposal's current Trial, when it is the one the bound anchor names.</summary>

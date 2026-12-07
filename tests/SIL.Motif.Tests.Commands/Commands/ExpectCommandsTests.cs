@@ -467,6 +467,32 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void APersonsApplySucceedsWhenSeveralDryRunsOfTheProposalFinishInTheSameSecond()
+    {
+        var path = Project();
+        Assert.True(ExpectCommands.Stage(Stage(path, ["kitabu"], "GDR-2")).Succeeded);
+        var autonomous = new ApplyAttribution(ApplyModes.Autonomous, "Review confirmed");
+        var frozen = new DateTime(2026, 12, 7, 10, 0, 0, DateTimeKind.Utc);
+        SIL.Motif.Runner.DryRun.ProposalDryRunner.ClockForTests.Value = () => frozen;
+        try
+        {
+            // Each refused agent Apply leaves a Dry Run of the same Proposal; all three anchors are equal.
+            using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "agent-a"))
+                Assert.Equal(RefusalCodes.ApplyGateUndeclared, TryApply(path, autonomous).Refusal!.Code);
+            using (CallerIdentity.Enter(CallerIdentity.CliPrefix + "lane-a"))
+            using (CallerIdentity.EnterAutonomousCli())
+                Assert.Equal(RefusalCodes.ApplyGateUndeclared, TryApply(path, autonomous).Refusal!.Code);
+
+            Applied(path);
+        }
+        finally
+        {
+            SIL.Motif.Runner.DryRun.ProposalDryRunner.ClockForTests.Value = null;
+        }
+        Assert.Single(Batches(path));
+    }
+
+    [Fact]
     public void ASectionWhoseProseOpensWithTheFenceStaysAGuideSection()
     {
         var path = ProjectWith(cache =>
