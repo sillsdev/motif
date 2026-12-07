@@ -72,20 +72,29 @@ public sealed class CorpusQueryCliTests(PristineProjectFixture pristine) : IDisp
     }
 
     [Fact]
-    public void OutWritesEveryMatchedRowWhateverTheLimitShows()
+    public void OutWritesTheLimitedPageAndEveryMatchedRowWithNoLimit()
     {
         var corpus = ManyWords(155);
-        var file = Path.Combine(_folder, "all.jsonl");
+        var file = Path.Combine(_folder, "page.jsonl");
         var (code, json, error) = Run("query", "--corpus", corpus, "forms", "--where", "tokens > 0", "--limit", "10", "--out", file, "--json");
         Assert.True(code == 0, error);
         using var answer = JsonDocument.Parse(json);
         Assert.Equal(10, answer.RootElement.GetProperty("rows").GetArrayLength());
-        Assert.Equal(155, answer.RootElement.GetProperty("rowsWritten").GetProperty("words").GetInt32());
+        Assert.Equal(10, answer.RootElement.GetProperty("rowsWritten").GetProperty("words").GetInt32());
+        Assert.Equal(155, answer.RootElement.GetProperty("matched").GetInt32());
         var lines = File.ReadAllLines(file);
-        Assert.Equal(155, lines.Length);
-        Assert.Equal(155, lines.Select(line => JsonDocument.Parse(line).RootElement.GetProperty("form").GetString()).Distinct().Count());
+        Assert.Equal(10, lines.Length);
+        Assert.Equal(answer.RootElement.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("form").GetString()),
+            lines.Select(line => JsonDocument.Parse(line).RootElement.GetProperty("form").GetString()));
 
-        var (again, _, refused) = Run("query", "--corpus", corpus, "forms", "--where", "tokens > 0", "--out", file, "--json");
+        var all = Path.Combine(_folder, "all.jsonl");
+        var (whole, _, wholeError) = Run("query", "--corpus", corpus, "forms", "--where", "tokens > 0", "--out", all, "--json");
+        Assert.True(whole == 0, wholeError);
+        var everything = File.ReadAllLines(all);
+        Assert.Equal(155, everything.Length);
+        Assert.Equal(155, everything.Select(line => JsonDocument.Parse(line).RootElement.GetProperty("form").GetString()).Distinct().Count());
+
+        var (again, _, refused) = Run("query", "--corpus", corpus, "forms", "--where", "tokens > 0", "--out", all, "--json");
         Assert.NotEqual(0, again);
         Assert.Contains("--force", refused + json);
     }

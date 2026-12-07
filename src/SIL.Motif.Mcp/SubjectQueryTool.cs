@@ -29,7 +29,7 @@ internal static class SubjectQueryTool
         ("having", Schema.String("Subjects: an expression over count and the group columns that keeps groups."), false),
         ("limit", Schema.Integer("Subjects: the most rows or groups one page holds. Default 25.", 1, 200), false),
         ("cursor", Schema.String("Subjects: the next_cursor a previous page returned."), false),
-        ("out", Schema.String("Subjects: a file to write every matched row to instead of returning them."), false),
+        ("out", Schema.String("Subjects: a file to write the matched rows to instead of returning them: every row, or only the page limit and cursor name when you give either."), false),
         ("format", Schema.String("Subjects: the format of out; words writes the selected columns tab-joined with no header line; readings also writes the four manifest files with manifests or manifests:keep-case, and manifests refuses where, select, group, having, sort and cursor.", "tsv", "jsonl", "words", "manifests", "manifests:keep-case"), false),
         ("force", Schema.Boolean("Subjects: let out replace an existing file."), false),
         ("fold_case", Schema.Boolean("Subjects: is, not, in and has ignore case."), false),
@@ -74,7 +74,7 @@ internal static class SubjectQueryTool
             JsonValue value when value.TryGetValue<string>(out var text) => text,
             _ => null,
         };
-        var limit = args.Copy()["limit"] is { } limitNode ? limitNode.GetValue<int>() : SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit;
+        int? limit = args.Copy()["limit"] is { } limitNode ? limitNode.GetValue<int>() : null;
         var examples = args.Copy()["examples"] is { } examplesNode ? examplesNode.GetValue<int>() : 0;
         var request = new SubjectQueryRequest(context.ProjectPath, subject, args.Optional("at"), args.Optional("where"), args.Optional("select"),
             group, args.Optional("having"), examples, args.Optional("sort"), limit, args.Optional("cursor"), args.Optional("out"),

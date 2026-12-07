@@ -16,7 +16,8 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 /// <param name="Path">The file to write.</param>
 /// <param name="Format">tsv, jsonl or words.</param>
 /// <param name="Force">Whether an existing file is replaced.</param>
-public sealed record SubjectOut(string Path, string Format, bool Force);
+/// <param name="Limit">The most rows the file holds when <c>--limit</c> was given, counted from the cursor; with none the file holds every row from the cursor on.</param>
+public sealed record SubjectOut(string Path, string Format, bool Force, int? Limit = null);
 
 /// <summary>Runs a subject read against an open grammar state; every verb and tool that reads a subject goes through here.</summary>
 public static class SubjectRunner
@@ -143,7 +144,8 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"{output.Path} exists; add --force to replace it.", "out", [], plan.Subject.Example + $" --out {output.Path} --force");
         var text = new StringBuilder();
         if (output.Format == "tsv") text.Append(string.Join('\t', plan.Select.Select(column => column.Key))).Append('\n');
-        foreach (var row in result.Rows)
+        var kept = result.Rows.Skip(plan.Offset).Take(output.Limit ?? int.MaxValue).ToList();
+        foreach (var row in kept)
         {
             var json = SubjectEngine.RowJson(plan, row);
             if (output.Format == "jsonl") text.Append(RawJson(json)).Append('\n');
@@ -154,7 +156,8 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, error, "out", [], plan.Subject.Example);
         header["subject"] = plan.Subject.Name;
         header["total"] = result.Total;
-        header["out"] = SubjectFiles.Receipt(output.Path, output.Format, result.Rows.Count, bytes);
+        header["out"] = SubjectFiles.Receipt(output.Path, output.Format, kept.Count, bytes);
+        if (plan.Offset + kept.Count < result.Rows.Count) header["nextCursor"] = ResultPaging.Cursor(plan.Offset + kept.Count);
         return CommandOutcome<JsonObject>.Success(header);
     }
 

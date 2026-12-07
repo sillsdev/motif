@@ -53,7 +53,7 @@ internal static class PagingFlags
         where T : class =>
         flags.ContainsKey("limit") ? cut(window.Offset, window.Limit) : ReadBudget.Fit(window.Limit, rows => cut(window.Offset, rows), finish);
 
-    /// <summary>The capped answer, and with <c>--out</c> a file holding every row beside its receipt.</summary>
+    /// <summary>The capped answer, and with <c>--out</c> a file holding the same page when <c>--limit</c> or <c>--cursor</c> was given and every row otherwise, beside its receipt.</summary>
     internal static CommandOutcome<T> Paged<T>(
         T whole, PagingWindow window, IReadOnlyDictionary<string, string> flags, string verb,
         Func<T, int, int, T> cut, Func<T, int> total, Func<T, Func<string, string>, T> withStep, Func<T, OutReceipt, T> withOut)
@@ -62,7 +62,9 @@ internal static class PagingFlags
         OutReceipt? receipt = null;
         if (flags.TryGetValue("out", out var path))
         {
-            var written = ReadFile.WriteWhole(path, flags.ContainsKey("force"), cut(whole, 0, int.MaxValue), total(whole));
+            int? fileLimit = flags.ContainsKey("limit") ? window.Limit : null;
+            var written = ReadFile.WriteWhole(path, flags.ContainsKey("force"), cut(whole, window.Offset, fileLimit ?? int.MaxValue),
+                ReadFile.RowsWritten(total(whole), window.Offset, fileLimit));
             if (written.Refusal is not null) return CommandOutcome<T>.Refused(written.Refusal);
             receipt = written.Receipt;
         }

@@ -38,7 +38,7 @@ internal static class SubjectQueryCli
         if (refusal is not null) return CommandTextRenderer.Render(CommandOutcome<JsonObject>.Refused(refusal), asJson);
         if (!int.TryParse(flags.GetValueOrDefault("examples", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var examples)) return null;
         var request = new SubjectQueryRequest(project, subject, at, flags.GetValueOrDefault("where"), flags.GetValueOrDefault("select"),
-            flags.GetValueOrDefault("group"), flags.GetValueOrDefault("having"), examples, flags.GetValueOrDefault("sort"), window.Limit,
+            flags.GetValueOrDefault("group"), flags.GetValueOrDefault("having"), examples, flags.GetValueOrDefault("sort"), flags.ContainsKey("limit") ? window.Limit : null,
             flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.GetValueOrDefault("format"), flags.ContainsKey("force"), flags.ContainsKey("fold-case"),
             flags.GetValueOrDefault("in"), flags.GetValueOrDefault("vs"),
             flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null, flags.ContainsKey("no-wait"), flags.GetValueOrDefault("sample"));
@@ -71,7 +71,7 @@ internal static class SubjectQueryCli
         if (answer["warnings"] is JsonArray warnings)
             foreach (var warning in warnings) text.Append("# warning: ").Append(warning!.GetValue<string>()).Append('\n');
         if (answer["out"] is JsonObject receipt)
-            text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
+            text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]} of {answer["total"]} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
         var items = (answer["rows"] ?? answer["groups"]) as JsonArray;
         if (items is { Count: > 0 })
         {

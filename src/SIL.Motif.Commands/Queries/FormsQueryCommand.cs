@@ -99,14 +99,16 @@ public static class FormsQueryCommand
         return outcome.Succeeded ? Page(outcome.Value!, request) : outcome;
     }
 
-    // An explicit limit keeps that many rows; else a page fits the read budget. A written file holds all.
+    // An explicit limit keeps that many rows, else a page fits the read budget; --out holds the same page.
     private static CommandOutcome<FormsQueryResponse> Page(FormsQueryResponse whole, FormsQueryRequest request)
     {
         if (ReadPaging.Offset(request.Cursor, out var offset) is { } invalidCursor)
             return CommandOutcome<FormsQueryResponse>.Refused(invalidCursor);
         if (request.Out is { } path)
         {
-            var written = ReadFile.WriteWhole(path, request.Force, whole, whole.RowCount);
+            var written = ReadFile.WriteWhole(path, request.Force,
+                request.Query.Limit is null && offset == 0 ? whole : whole.Window(offset, request.Query.Limit ?? int.MaxValue),
+                ReadFile.RowsWritten(whole.RowCount, offset, request.Query.Limit));
             if (written.Refusal is not null) return CommandOutcome<FormsQueryResponse>.Refused(written.Refusal);
             whole = whole with { Out = written.Receipt };
         }

@@ -16,7 +16,7 @@ public static class SubjectQueryCommand
     public static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force);
+        var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force, request.Limit);
         if (request.Out is null && (request.Format is not null || request.Force))
             return Refuse(request.Subject, "--format and --force go with --out.", "out");
         var isReadings = request.Subject == ReadSubjects.Readings.Name;
@@ -53,7 +53,7 @@ public static class SubjectQueryCommand
 
     /// <summary>The engine's view of a request.</summary>
     public static SubjectQuery ToQuery(SubjectQueryRequest request) => new(request.Subject, request.Where, request.Select,
-        SubjectEngine.SplitList(request.Group), request.Having, request.Examples, request.Sort, request.Limit, request.Cursor, request.FoldCase);
+        SubjectEngine.SplitList(request.Group), request.Having, request.Examples, request.Sort, request.Limit ?? ResultPaging.DefaultLimit, request.Cursor, request.FoldCase);
 
     /// <summary>One line of a batch: the line as given, and either the query it names or why it cannot run.</summary>
     public sealed record BatchSlot(JsonNode Query, SubjectQuery? Request, Refusal? Bad);
