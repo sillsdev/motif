@@ -14,8 +14,8 @@ public sealed class ExposurePolicyTests
     public void GdrShowIsAReleasedReadGdrEditAndAddStageInTheReleasedSetAndTheOtherGdrCommandsAreAutonomousOnly()
     {
         var commands = CommandCatalog.All.Where(command => command.Name.StartsWith("guide ", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(["guide add", "guide check", "guide decide", "guide edit", "guide list", "guide move", "guide refresh-tables", "guide show"], commands.Select(command => command.Name).Order(StringComparer.Ordinal));
-        string[] agentTools = ["guide show", "guide list", "guide check", "guide decide", "guide edit", "guide add", "guide move", "guide refresh-tables"];
+        Assert.Equal(["guide add", "guide check", "guide decide", "guide edit", "guide list", "guide move", "guide refresh-tables", "guide show", "guide source add", "guide source link", "guide source list"], commands.Select(command => command.Name).Order(StringComparer.Ordinal));
+        string[] agentTools = ["guide show", "guide list", "guide check", "guide decide", "guide edit", "guide add", "guide move", "guide refresh-tables", "guide source add", "guide source link", "guide source list"];
         foreach (var command in commands)
         {
             Assert.Equal(agentTools.Contains(command.Name) ? CommandSurface.Released : CommandSurface.Autonomous, command.Surface);

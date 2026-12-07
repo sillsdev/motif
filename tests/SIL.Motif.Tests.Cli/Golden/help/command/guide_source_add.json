@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "guide source add",
+  "slug": "guide-source-add",
+  "title": "Stage a typed source",
+  "description": "Stages a published grammar, dictionary, corpus, morphological analyser, article or person as an item of the project\u0027s \u0027Guide Sources\u0027 list, under the item for its kind. One Draft operation also makes the list and the kind item when the project lacks them, and nothing reaches the FieldWorks project until a person applies the Draft. An analyser needs its repository and exact revision, the other kinds a citation or a URL; it records a source, not an approval: cite it from a section with guide source link, apply, and capture a new Baseline before wordform expect stage accepts the section.",
+  "usage": [
+    "Usage: motif guide source add --project \u003Cfwdata\u003E --kind \u003Cgrammar|dictionary|corpus|analyser|article|person\u003E --title \u003Ctext\u003E [--citation \u003Ctext\u003E] [--url \u003Curl\u003E] [--repo \u003Curl\u003E] [--revision \u003Crev\u003E] [--author \u003Ctext\u003E] [--edition \u003Ctext\u003E] [--license \u003Ctext\u003E] [--draft \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/guide-source-add/"
+}

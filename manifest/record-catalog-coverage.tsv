@@ -1726,6 +1726,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	guide/evidence/delete	(no direct field edit)
 # Handler	guide/section/create	(no direct field edit)
 # Handler	guide/section/move	(no direct field edit)
+# Handler	guide/source/create	(no direct field edit)
 # Handler	lexical/lexDb/createEntries	(no direct field edit)
 # Handler	lexical/lexEntry/addRefDialectLabels	LexEntry	DialectLabels	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/addRefDoNotPublishIn	LexEntry	DoNotPublishIn	AddReference	Forbidden	-		Unspecified	False

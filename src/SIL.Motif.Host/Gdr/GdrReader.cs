@@ -202,6 +202,20 @@ public static class GdrReader
             LinkData(projectName, target));
     }
 
+    /// <summary>
+    /// A link to <paramref name="item"/>, an item of a custom list such as a Guide section or a source, as a run's object data
+    /// naming the project <paramref name="projectName"/> and the tool FieldWorks opens the item in.
+    /// </summary>
+    public static string ItemLinkData(LcmCache cache, string projectName, ICmObject item)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(projectName);
+        ArgumentNullException.ThrowIfNull(item);
+        var target = FieldWorksLinks.TargetFor(cache, item) ?? CustomListTarget(item) ??
+            throw new InvalidOperationException("No FieldWorks tool opens this item, so it cannot be linked.");
+        return LinkData(projectName, target);
+    }
+
     // FieldWorks lists a custom (unowned) list's items in a tool named for the list, as ListTool is.
     private static FieldWorksLinkTarget? CustomListTarget(ICmObject item)
     {

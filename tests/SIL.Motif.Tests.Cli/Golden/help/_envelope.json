@@ -164,6 +164,24 @@
           "summary": "Reads one Grammar Guide section from the current Baseline.",
           "gate": "Released",
           "helpTopic": "motif help guide show"
+        },
+        {
+          "name": "guide source add",
+          "summary": "Stages a published grammar, dictionary, corpus, morphological analyser, article or person as an i...",
+          "gate": "Released",
+          "helpTopic": "motif help guide source add"
+        },
+        {
+          "name": "guide source link",
+          "summary": "Stages a citation line at the end of a Guide section\u0027s Discussion: \u0027Source: \u003Clink to the source\u003E,...",
+          "gate": "Released",
+          "helpTopic": "motif help guide source link"
+        },
+        {
+          "name": "guide source list",
+          "summary": "Lists the sources in the current Baseline\u0027s \u0027Guide Sources\u0027 list with their typed fields, who sta...",
+          "gate": "Released",
+          "helpTopic": "motif help guide source list"
         }
       ]
     },
