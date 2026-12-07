@@ -204,11 +204,11 @@ public static class GdrSectionSupport
         list.Name.AvailableWritingSystemIds.Any(ws => list.Name.get_String(ws).Text == SIL.Motif.Contract.Gdr.GuideSourceBlock.ListName);
 
     /// <summary>
-    /// The "Guide Sources" list, or null when the project has none. Throws when two lists carry the name, so a source is never
+    /// The "Guide Sources" list, or null when the project has none. Throws the coded <see cref="GuideSourceListAmbiguousException"/> when several lists carry the name and none is derived, so a source is never
     /// written to a list Motif cannot tell from another.
     /// </summary>
-    public static ICmPossibilityList? FindSourcesList(LcmCache cache, string kind) =>
-        ResolveSourcesList(cache, out var count) ?? (count > 1 ? throw new InvalidOperationException($"'{kind}': {SourcesListAmbiguity(count)}") : null);
+    public static ICmPossibilityList? FindSourcesList(LcmCache cache) =>
+        ResolveSourcesList(cache, out var count) ?? (count > 1 ? throw new GuideSourceListAmbiguousException(SourcesListAmbiguity(count)) : null);
 
     /// <summary>
     /// The one "Guide Sources" list every reader and writer uses: the only list of that name, or among several the one with the

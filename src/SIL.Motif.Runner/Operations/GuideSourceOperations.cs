@@ -73,7 +73,7 @@ internal sealed class GuideSourceCreateHandler : IOperationHandler
 
         var before = Read(cache, entityId);
         var analysis = cache.DefaultAnalWs;
-        var list = GdrSectionSupport.FindSourcesList(cache, Kind);
+        var list = GdrSectionSupport.FindSourcesList(cache);
         if (list is null)
         {
             list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(GuideSourceBlock.ListGuid, GuideSourceBlock.ListName, analysis);

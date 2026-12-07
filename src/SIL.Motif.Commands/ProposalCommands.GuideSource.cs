@@ -49,7 +49,7 @@ public static partial class ProposalCommands
                                 $"The {kind.Label} list already holds '{title}' ({CanonicalId.FromGuid(held.Id).Value}); cite that source with 'guide source link'.");
                         if (GdrSourceReader.Ambiguity(cache) is { } ambiguousLists)
                             throw new GuideSourceRefusal(RefusalCodes.GuideSourceListAmbiguous, FailureReason.Refused, ambiguousLists);
-                        var list = GdrSectionSupport.FindSourcesList(cache, GuideSourceOperationKinds.Create);
+                        var list = GdrSectionSupport.FindSourcesList(cache);
                         listCreated = list is null;
                         kindCreated = list is null || !list.PossibilitiesOS.Any(item => GdrSectionSupport.HasName(item.Name, kind.Label));
                         var now = DateTimeOffset.UtcNow;
