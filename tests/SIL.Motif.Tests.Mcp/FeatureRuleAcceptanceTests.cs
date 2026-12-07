@@ -43,6 +43,7 @@ public sealed class FeatureRuleAcceptanceTests(PristineProjectFixture pristine)
             cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(nc);
         });
         var naturalClass = CanonicalId.FromGuid(nc.Guid).Value;
+        SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
         loader.Save(cache);
         cache.Dispose();
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
@@ -60,7 +61,7 @@ public sealed class FeatureRuleAcceptanceTests(PristineProjectFixture pristine)
         };
         var start = new ProcessStartInfo(BuildOutput.Cli);
         var cli = CliInProcess.Run(start, "compose-author-phonological-rule", "--project", path,
-            "--draft", "cli-alpha", "--intent", intent.ToJsonString(), "--json");
+            "--draft", "cli-alpha", "--intent", intent.ToJsonString(), "--guide", "GDR-1", "--json");
         Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)),
             new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
@@ -68,6 +69,7 @@ public sealed class FeatureRuleAcceptanceTests(PristineProjectFixture pristine)
         var arguments = intent.DeepClone().AsObject();
         arguments["draft"] = "mcp-alpha";
         arguments["project"] = path;
+        arguments["guide"] = "GDR-1";
         var mcp = await MotifMcpServer.CallAsync(context, tools, "motif_add_phonological_rule", Arguments(arguments), CancellationToken.None);
         Assert.False(mcp.IsError == true, mcp.StructuredContent?.ToString());
         var staged = ReadDraft("mcp-alpha");

@@ -69,7 +69,7 @@ public sealed class ToolSurfaceTests
     {
         var tool = AgentTools.All.Single(item => item.Name == name);
         Assert.Equal(AgentClass.Draft, tool.Class);
-        Assert.Equal(arguments.Order(StringComparer.Ordinal), tool.ArgumentNames.Order(StringComparer.Ordinal));
+        Assert.Equal(arguments.Union(["guide"]).Order(StringComparer.Ordinal), tool.ArgumentNames.Order(StringComparer.Ordinal));
         Assert.False(tool.InputSchema["additionalProperties"]!.GetValue<bool>());
     }
 
@@ -81,7 +81,7 @@ public sealed class ToolSurfaceTests
         Assert.Contains("does not stop the entry parsing", tool.Description, StringComparison.Ordinal);
         Assert.Contains("all parse a flagged entry", tool.Description, StringComparison.Ordinal);
         Assert.Contains("retype or delete it", tool.Description, StringComparison.Ordinal);
-        Assert.Equal(new[] { "draft", "target", "expected_do_not_parse", "do_not_parse", "project" }.Order(StringComparer.Ordinal),
+        Assert.Equal(new[] { "draft", "target", "expected_do_not_parse", "do_not_parse", "project", "guide" }.Order(StringComparer.Ordinal),
             tool.ArgumentNames.Order(StringComparer.Ordinal));
     }
 
@@ -105,7 +105,7 @@ public sealed class ToolSurfaceTests
     public void TheHandWrittenToolsKeepTheirArguments(string name, string[] arguments)
     {
         var tool = AgentTools.All.Single(candidate => candidate.Name == name);
-        Assert.Equal(arguments.Order(StringComparer.Ordinal), tool.ArgumentNames.Order(StringComparer.Ordinal));
+        Assert.Equal(arguments.Union(["guide"]).Order(StringComparer.Ordinal), tool.ArgumentNames.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -414,7 +414,7 @@ public sealed class ToolSurfaceTests
         var alternateProperties = alternate["properties"]!.AsObject();
         Assert.Equal(new[]
         {
-            "draft", "entry", "form", "form_ws", "morph_type", "environments", "inflection_classes", "placement", "project",
+            "draft", "entry", "form", "form_ws", "morph_type", "environments", "inflection_classes", "placement", "project", "guide",
         }, alternateProperties.Select(property => property.Key));
         Assert.Equal(new[] { "draft", "entry", "form", "form_ws", "morph_type", "project" },
             alternate["required"]!.AsArray().Select(value => value!.GetValue<string>()));
@@ -442,7 +442,7 @@ public sealed class ToolSurfaceTests
         var alternateBranch = branches.Single(branch =>
             branch!["properties"]!["verb"]!["enum"]![0]!.GetValue<string>() == "compose-author-alternate-form")!;
         var alternateBranchProperties = alternateBranch["properties"]!.AsObject();
-        Assert.Equal(new[] { "verb", "intent", "citation", "as", "forEach" }, alternateBranchProperties.Select(property => property.Key));
+        Assert.Equal(new[] { "verb", "intent", "citation", "guides", "as", "forEach" }, alternateBranchProperties.Select(property => property.Key));
         Assert.False(alternateBranch["additionalProperties"]!.GetValue<bool>());
         var alternateIntent = alternateBranchProperties["intent"]!;
         var alternateIntentProperties = alternateIntent["properties"]!.AsObject();
@@ -601,8 +601,10 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
         Guid duplicateEnvironmentGuid = default;
         var suggestionGuids = new List<Guid>();
         var baselineEnvironmentCount = 0;
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         using var project = new WalkthroughProject(pristine, configure: (cache, _, _) =>
         {
+            SeededGdrs.Seed(cache);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
                 var phonology = cache.LangProject.PhonologicalDataOA;

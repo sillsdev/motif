@@ -36,6 +36,7 @@ public static class RecordImportDoomedFile
             types.PossibilitiesOS.Add(item);
             typeItem = item.Guid;
         });
+        SeededGdrs.Seed(cache);
         new FwDataProjectLoader().Save(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);

@@ -297,6 +297,8 @@ public static class PendingChangesWorkflow
             return CommandOutcome<ApplyIdentity>.Refused(personApprovals);
         if (ProposalCommands.AgentApplyUncitedRefusal(id, content.Operations, isPending) is { } uncited)
             return CommandOutcome<ApplyIdentity>.Refused(uncited);
+        if (ProposalCommands.ApplyMissingGuideRefusal(project, id, content.Operations, isPending) is { } missingGuide)
+            return CommandOutcome<ApplyIdentity>.Refused(missingGuide);
         if (target.DryRun == DryRunSource.Trial && CheckTrial(database, project, record.ProposalId, parserPath) is { } refusal &&
             !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project, content.Operations)))
             return CommandOutcome<ApplyIdentity>.Refused(refusal);

@@ -34,6 +34,7 @@ public sealed class RuleCategoryMcpTests(PristineProjectFixture pristine)
     [Fact]
     public async Task McpAcceptsTheShorthandAndRefusesMixingItWithRightHandSides()
     {
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         var ids = new Dictionary<string, string>();
@@ -43,6 +44,7 @@ public sealed class RuleCategoryMcpTests(PristineProjectFixture pristine)
         var verb = Apply(cache, AuthorPartOfSpeechComposer.Build(cache, new AuthorPartOfSpeechIntent("Verb", analysis, "V")),
             CmPossibilityListPossibilitiesOperationKinds.Create);
         var loader = new FwDataProjectLoader();
+        SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
         loader.Save(cache);
         cache.Dispose();
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);

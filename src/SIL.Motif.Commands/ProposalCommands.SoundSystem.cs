@@ -471,7 +471,7 @@ public static partial class ProposalCommands
                 (cache, proposalId) => (authored, composer.Compose(cache, authored, proposalId, () => CanonicalId.Mint())),
                 composer.ValidateAppend, composer.CanReplacePrevious ? composer.ReplacePrevious : null,
                 composer.RelatedObjects, authored, citation, label, composer, resolvePlacementLabels,
-                Guides: guides, CitesGuide: true);
+                Guides: guides, CitesGuide: !GuideExemptComposers.Contains(composer.Verb, StringComparer.Ordinal));
     }
 
     private class ComposeStepException(int index, Exception inner) : Exception(inner.Message, inner)

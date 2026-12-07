@@ -55,6 +55,7 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
             infl.PartOfSpeechRA = nounCategory;
             affix = CanonicalId.FromGuid(infl.Guid).Value;
         });
+        SeededGdrs.Seed(cache);
         new FwDataProjectLoader().Save(cache);
         return new(cache.ProjectId.Path, rule, noun, verb, affix);
     }
@@ -71,6 +72,7 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
 
     private static CommandOutcome<object> Run(string route, World world, string verb, object intent, bool autonomous)
     {
+        using var guide = GuideCitation.Enter(["GDR-1"]);
         var draft = "retarget-" + Interlocked.Increment(ref _drafts);
         Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Retarget")).Succeeded);
         var json = JsonSerializer.Serialize(intent);

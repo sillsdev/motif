@@ -20,6 +20,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ApplyPendingChanges, FailureReason.Refused),
         Spec(RefusalCodes.ApplyPersonApprovalsNeedPerson, FailureReason.Refused, NextStep.PersonStep()),
         Spec(RefusalCodes.ApplyAgentChangesUncited, FailureReason.Refused, Command("guide list", Caller("project"))),
+        Spec(RefusalCodes.ApplyGuideSectionMissing, FailureReason.Refused, Command("guide list", Caller("project"))),
         Spec(RefusalCodes.ApplyPendingCorrections, FailureReason.Refused),
         Spec(RefusalCodes.ApplyOrphanedAnswerOperations, FailureReason.Refused),
         Spec(RefusalCodes.ApplyGateUndeclared, FailureReason.Refused),

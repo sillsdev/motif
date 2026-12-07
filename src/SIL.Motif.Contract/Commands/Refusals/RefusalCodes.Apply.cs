@@ -45,4 +45,7 @@ public static partial class RefusalCodes
     public const string ApplyPersonApprovalsNeedPerson = "apply.person-approvals-need-person";
     /// <summary>An agent asked to apply a Proposal that holds an agent's grammar change citing no Grammar Guide section.</summary>
     public const string ApplyAgentChangesUncited = "apply.agent-changes-uncited";
+
+    /// <summary>A Proposal cites a Grammar Guide section that is no longer in the project and that the Proposal does not create.</summary>
+    public const string ApplyGuideSectionMissing = "apply.guide-section-missing";
 }

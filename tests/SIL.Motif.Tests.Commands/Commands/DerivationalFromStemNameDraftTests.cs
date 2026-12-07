@@ -57,6 +57,7 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
             (msa, stemName, foreign) = (CanonicalId.FromGuid(derivational.Guid).Value,
                 CanonicalId.FromGuid(own.Guid).Value, CanonicalId.FromGuid(other.Guid).Value);
         });
+        SeededGdrs.Seed(cache);
         new FwDataProjectLoader().Save(cache);
         return new(cache.ProjectId.Path, msa, stemName, foreign);
     }
@@ -69,6 +70,7 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
         var draft = "from-stem-name-" + Interlocked.Increment(ref _drafts);
         Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "From stem name")).Succeeded);
         var json = JsonSerializer.Serialize(intent);
+        using var guide = GuideCitation.Enter(["GDR-1"]);
         switch (route)
         {
             case "compose":

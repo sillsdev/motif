@@ -86,6 +86,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
                 keeps = CanonicalId.FromGuid(Analysis("keeps", false).Guid);
                 foreach (var text in extras ?? []) extra[text] = CanonicalId.FromGuid(Analysis(text, false).Guid);
             });
+            SeededGdrs.Seed(cache);
             new FwDataProjectLoader().Save(cache);
             var path = cache.ProjectId.Path;
             Capture(path);

@@ -11,3 +11,5 @@ motif remove-pending-change --project <fwdata> --expected-revision <revision> --
 ```
 
 The change ids and the revision come from `pending-changes`. A `source add --apply` that is refused leaves its staged change in place when other changes were pending; this command takes it out.
+
+Pending-change writers (`pending put`, remove-analysis, accept-new-set and this command) need no Grammar Guide citation, for an agent or a person: they record opinions on wordform analyses and change no grammar.

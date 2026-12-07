@@ -30,10 +30,11 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void TheToolIsADraftToolThatTakesAFileAnOptionalDraftAndACursorAndNeverApplies()
     {
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         var tool = AgentTools.All.Single(item => item.Name == "motif_import_record");
         Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.Draft, tool.Class);
         Assert.False(tool.ReadOnly);
-        Assert.Equal(["cursor", "dir", "draft", "file", "licence", "limit", "project", "refused_only", "revision", "rows", "source", "strict"], tool.ArgumentNames.Order(StringComparer.Ordinal));
+        Assert.Equal(["cursor", "dir", "draft", "file", "guide", "licence", "limit", "project", "refused_only", "revision", "rows", "source", "strict"], tool.ArgumentNames.Order(StringComparer.Ordinal));
         Assert.False(tool.InputSchema["additionalProperties"]!.GetValue<bool>());
         Assert.NotNull(tool.OutputSchema);
         Assert.Contains(tool.Routes, route => route.Command == "import");
@@ -58,6 +59,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
             entry.SensesOS.Add(sense);
             sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
         });
+        SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
         new FwDataProjectLoader().Save(cache);
         path = cache.ProjectId.Path;
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
@@ -92,6 +94,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
                 sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss" + index);
             }
         });
+        SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
         new FwDataProjectLoader().Save(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
@@ -197,6 +200,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public async Task TheDraftArgumentCreatesExactlyOneDraftAppliesNothingAndMatchesTheCli()
     {
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         var (path, file) = Fixture();
         var before = SHA256.HashData(File.ReadAllBytes(path));
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
@@ -231,6 +235,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public async Task AFileForANewEntryStagesOneDraftAndAnIncompleteOneIsRefusedWithItsCode()
     {
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         var (path, file) = CreatedEntryFile.Build(pristine);
         var incomplete = CreatedEntryFile.Edited(path, file, "incomplete.md", document => document.Data["senses"] = null);
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
@@ -255,6 +260,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public async Task CliAndMcpReturnTheSameResponseAndTheMcpOutputConformsToTheSharedSchema()
     {
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         Directory.CreateDirectory(_folder);
         string path, file;
         using (var cache = pristine.NewScratch())
@@ -272,7 +278,8 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
                 entry.SensesOS.Add(sense);
                 sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
             });
-            new FwDataProjectLoader().Save(cache);
+            SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
+        new FwDataProjectLoader().Save(cache);
             path = cache.ProjectId.Path;
             var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
             var exporter = new ProjectRecordExporter(cache, schema);
@@ -313,6 +320,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public async Task PageTwoThroughTheToolListsTheRest()
     {
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         var (path, file) = SevenEdits(pristine, _folder);
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "import-page");
@@ -334,6 +342,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public async Task StrictThroughTheToolIsAcceptedOnACleanFile()
     {
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         var (path, file) = Fixture();
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "import-strict");
@@ -350,6 +359,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public async Task StrictWithARefusedChangeIsAnErrorAndAPartialStageSucceedsWithTheCount()
     {
+        using var citedGuide = SIL.Motif.Host.GuideCitation.Enter(["GDR-1"]);
         var (path, file) = RecordImportDoomedFile.Create(pristine, Path.Combine(_folder, "doomed"));
         var inside = Path.Combine(Path.GetDirectoryName(path)!, "doomed.md");
         File.Copy(file, inside, true);

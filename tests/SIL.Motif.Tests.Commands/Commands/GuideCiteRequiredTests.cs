@@ -242,4 +242,77 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
             new(OperationGuideRefs.Agent, [Guid.NewGuid()]))).ToArray();
         Assert.Null(ProposalCommands.AgentApplyUncitedRefusal(proposalId, cited));
     }
+
+    [Theory]
+    [InlineData("intent")]
+    [InlineData("setgloss")]
+    public void AnAgentMayCiteASectionStagedInTheSameDraft(string route)
+    {
+        var world = NewWorld();
+        var draft = NewDraft(world);
+        using var agent = Agent();
+        var section = ProposalCommands.StageGdrSection(world.Path, "Written with the rule", null, null, null, null, draft);
+        Assert.True(section.Succeeded, section.Refusal?.Message);
+        using var scope = GuideCitation.Enter([section.Value!.Abbreviation]);
+        var outcome = route == "intent"
+            ? Stage("intent", world, draft)
+            : Erase(ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)")));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var staged = CanonicalId.Parse(section.Value.Id).ToGuid();
+        Assert.Contains(Refs(Read(world.Path, draft)), r => r is not null && r.Sections.Contains(staged));
+    }
+
+    [Fact]
+    public void ASectionNobodyStagedIsStillRefusedInTheDraft()
+    {
+        var world = NewWorld();
+        var draft = NewDraft(world);
+        using var agent = Agent();
+        using var scope = GuideCitation.Enter(["GDR-77"]);
+        Assert.Equal(RefusalCodes.GuideCiteRequired,
+            ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)")).Refusal!.Code);
+    }
+
+    [Fact]
+    public void AuthoringATextNeedsNoGuideFromAnAgent()
+    {
+        Assert.False(ProposalCommands.CitesGuideSections("compose-author-text"));
+        Assert.True(ProposalCommands.CitesGuideSections("compose-author-alternate-form"));
+        Assert.True(ProposalCommands.CitesGuideSections("forms transduce"));
+    }
+
+    [Fact]
+    public void ApplyRefusesACitedSectionThatIsGoneUnlessTheProposalCreatesIt()
+    {
+        var world = NewWorld();
+        var draft = NewDraft(world);
+        using (GuideCitation.Enter(["GDR-1"]))
+        using (Agent())
+            Assert.True(Stage("intent", world, draft).Succeeded);
+        var operations = Read(world.Path, draft).Operations;
+        OperationEnvelope Envelope(DraftOperation operation, Guid cited) => new(
+            CanonicalId.Parse(operation.OperationId), operation.Kind,
+            provenance: OperationGuideRefs.Replace(operation.Provenance, new(OperationGuideRefs.Agent, [cited])));
+        var project = new SIL.Motif.Contract.Projects.ProjectLocator(world.Path, "cite");
+        var proposalId = CanonicalId.Mint("proposal").Value;
+        var saved = Refs(Read(world.Path, draft)).First()!.Sections.Single();
+        Assert.Null(ProposalCommands.ApplyMissingGuideRefusal(project, proposalId,
+            operations.Select(operation => Envelope(operation, saved)).ToArray()));
+        var gone = ProposalCommands.ApplyMissingGuideRefusal(project, proposalId,
+            operations.Select(operation => Envelope(operation, Guid.NewGuid())).ToArray());
+        Assert.Equal(RefusalCodes.ApplyGuideSectionMissing, gone!.Code);
+        Assert.Contains("guide list", gone.Message);
+    }
+
+    [Fact]
+    public void AnAgentMayApplyAnOperationStagedBeforeCitationsExisted()
+    {
+        var world = NewWorld();
+        var draft = NewDraft(world);
+        Assert.True(Stage("intent", world, draft).Succeeded);
+        var operations = Read(world.Path, draft).Operations
+            .Select(operation => new OperationEnvelope(CanonicalId.Parse(operation.OperationId), operation.Kind)).ToArray();
+        using var agent = Agent();
+        Assert.Null(ProposalCommands.AgentApplyUncitedRefusal(CanonicalId.Mint("proposal").Value, operations));
+    }
 }

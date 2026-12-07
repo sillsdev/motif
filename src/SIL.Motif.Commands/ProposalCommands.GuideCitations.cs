@@ -1,6 +1,9 @@
 using SIL.LCModel;
 using SIL.Motif.Commands.Answers;
+using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
@@ -16,11 +19,15 @@ public static partial class ProposalCommands
 {
     // The verbs besides the typed composers that stage a grammar change and so take --guide.
     private static readonly string[] GuideCitingVerbs =
-        ["compose", "compose-batch", "add-set-gloss", "add-delete-lexeme-form", "promote-gloss", "import"];
+        ["compose", "compose-batch", "add-set-gloss", "add-delete-lexeme-form", "promote-gloss", "import", "forms transduce"];
+
+    // Not grammar, so never cited: compose-author-text writes corpus text.
+    internal static readonly string[] GuideExemptComposers = ["compose-author-text"];
 
     /// <summary>Whether the command named <paramref name="name"/> stages a grammar change that can cite Guide sections.</summary>
     public static bool CitesGuideSections(string name) =>
-        DraftComposers.ContainsKey(name) || GuideCitingVerbs.Contains(name, StringComparer.Ordinal);
+        !GuideExemptComposers.Contains(name, StringComparer.Ordinal) &&
+        (DraftComposers.ContainsKey(name) || GuideCitingVerbs.Contains(name, StringComparer.Ordinal));
 
     /// <summary>
     /// What an intent cites: the sections it names, else the call's default. A person's change needs none; an agent's must
@@ -30,7 +37,8 @@ public static partial class ProposalCommands
     /// The references to record on each operation, or <see langword="null"/> when a person cited nothing and none is recorded.
     /// </returns>
     /// <exception cref="AnswerRefusal">An agent cited nothing, or a named section does not resolve.</exception>
-    internal static OperationGuideRefs? ResolveGuideCitation(LcmCache cache, IReadOnlyList<string>? perIntent, bool agent)
+    internal static OperationGuideRefs? ResolveGuideCitation(LcmCache cache, IReadOnlyList<string>? perIntent, bool agent,
+        IReadOnlyDictionary<string, Guid>? stagedSections = null)
     {
         var named = perIntent ?? GuideCitation.Default;
         var who = agent ? OperationGuideRefs.Agent : OperationGuideRefs.Person;
@@ -45,6 +53,13 @@ public static partial class ProposalCommands
         var sections = new List<Guid>();
         foreach (var id in named)
         {
+            // A section the same Draft stages counts: a lane writes the Guide section and the rule together.
+            if (GdrEvidenceReader.FindSection(cache, id) is null && stagedSections is not null &&
+                stagedSections.TryGetValue(id.Trim(), out var stagedGuid))
+            {
+                if (!sections.Contains(stagedGuid)) sections.Add(stagedGuid);
+                continue;
+            }
             var section = GdrEvidenceReader.FindSection(cache, id) ??
                 throw new AnswerRefusal(RefusalCodes.GuideCiteRequired, FailureReason.InvalidArgument,
                     $"No Grammar Guide section is named '{id}', so the change cites no section that resolves. " +
@@ -56,12 +71,51 @@ public static partial class ProposalCommands
     }
 
     /// <summary>Resolves the call's citation for a verb that stages without composing, opening the project only when it must.</summary>
-    internal static OperationGuideRefs? ResolveGuideCitationFor(MotifDatabase database, ProjectLocator project)
+    internal static OperationGuideRefs? ResolveGuideCitationFor(MotifDatabase database, ProjectLocator project,
+        IEnumerable<DraftOperation> draftOperations)
     {
         var agent = IsAgentCall;
         if (!agent && GuideCitation.Default is not { Count: > 0 }) return null;
         using var scope = ComposeProjectScope.Ensure(database, project);
-        return ProjectReadCache.ReadSaved(project, (_, cache) => ResolveGuideCitation(cache, null, agent));
+        return ProjectReadCache.ReadSaved(project, (_, cache) => ResolveGuideCitation(cache, null, agent, StagedSections(draftOperations)));
+    }
+
+    // The Guide sections a Draft creates, by their GDR number and canonical id.
+    private static Dictionary<string, Guid> StagedSections(IEnumerable<DraftOperation> operations)
+    {
+        var staged = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        foreach (var operation in operations.Where(operation => operation.Kind == GdrSectionOperationKinds.Create))
+        {
+            if (operation.EntityId is not { } entity || !CanonicalId.TryParse(entity, out var entityId)) continue;
+            staged[entity] = entityId.ToGuid();
+            if (operation.After.TryGetValue("id", out var number) && number.ValueKind == System.Text.Json.JsonValueKind.String)
+                staged[number.GetString()!] = entityId.ToGuid();
+        }
+        return staged;
+    }
+
+    /// <summary>
+    /// Apply is refused a Proposal citing a Guide section that is neither in the project nor created by the Proposal itself,
+    /// such as one deleted, or staged in a Draft since discarded.
+    /// </summary>
+    internal static Refusal? ApplyMissingGuideRefusal(ProjectLocator project, string proposalId,
+        IReadOnlyList<OperationEnvelope> operations, bool pendingChanges = false)
+    {
+        var cited = operations.Select(operation => OperationGuideRefs.FromProvenance(operation.Provenance))
+            .Where(refs => refs is not null).SelectMany(refs => refs!.Sections).Distinct().ToArray();
+        if (cited.Length == 0) return null;
+        var created = operations.Where(operation => operation.Kind == GdrSectionOperationKinds.Create && operation.EntityId is not null)
+            .Select(operation => operation.EntityId!.Value.ToGuid()).ToHashSet();
+        var missing = ProjectReadCache.ReadSaved(project, (_, cache) =>
+            cited.Where(guid => !created.Contains(guid) &&
+                    GdrEvidenceReader.FindSection(cache, CanonicalId.FromGuid(guid).Value) is null)
+                .Select(guid => CanonicalId.FromGuid(guid).Value).ToArray());
+        if (missing.Length == 0) return null;
+        var id = NormalizeId(proposalId);
+        return new Refusal(RefusalCodes.ApplyGuideSectionMissing, FailureReason.Refused,
+            $"Proposal {id} cites Grammar Guide section(s) that no longer exist ({string.Join(", ", missing)}), so nothing was applied. " +
+            "Restage the changes citing a section that exists (`guide list --project <fwdata>` lists them), or restore the section first.",
+            Fact(("proposalId", id), ("sections", string.Join(",", missing))));
     }
 
     /// <summary>

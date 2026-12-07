@@ -230,7 +230,7 @@ public static partial class ProposalCommands
                         Fact(("draftName", request.DraftName))));
                 }
 
-                var guideRefs = ResolveGuideCitationFor(database, project);
+                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations);
                 var previous = draft.Operations.LastOrDefault(operation =>
                     operation.Kind == LexicalSenseOperationKinds.SetGloss &&
                     operation.Target == targetId.Value &&
@@ -304,7 +304,7 @@ public static partial class ProposalCommands
                         InvalidTarget(request.Target, idError));
                 }
 
-                var guideRefs = ResolveGuideCitationFor(database, project);
+                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations);
                 var operationId = DraftOperationId("delete-lexeme-form", draft, targetId.Value);
 
                 var operation = new DraftOperation
@@ -425,7 +425,7 @@ public static partial class ProposalCommands
                 if (string.IsNullOrEmpty(request.Ws))
                     return CommandOutcome<PromoteGlossAddedResponse>.Refused(InvalidWs(request.DraftName));
 
-                var guideRefs = ResolveGuideCitationFor(database, project);
+                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations);
                 var operationId = DraftOperationId("promote-gloss", draft, targetId.Value + "|" + request.Ws);
 
                 var operation = new DraftOperation
@@ -2274,6 +2274,8 @@ public static partial class ProposalCommands
                 return CommandOutcome<ApplyProjection>.Refused(personApprovals);
             if (record.Status != ManifestStatus.Applied && AgentApplyUncitedRefusal(id, envelope.Operations, record.IsPendingChanges) is { } uncited)
                 return CommandOutcome<ApplyProjection>.Refused(uncited);
+            if (record.Status != ManifestStatus.Applied && ApplyMissingGuideRefusal(project, id, envelope.Operations, record.IsPendingChanges) is { } missingGuide)
+                return CommandOutcome<ApplyProjection>.Refused(missingGuide);
             if (record.Status != ManifestStatus.Applied &&
                 SIL.Motif.Commands.Answers.AnswerStoreWriter.Preflight(database, project, record.ProposalId.Value, envelope) is { } answerRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(answerRefusal);

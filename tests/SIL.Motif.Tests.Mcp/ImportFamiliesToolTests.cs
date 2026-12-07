@@ -36,6 +36,8 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
             using var cache = pristine.NewScratch();
             var seeded = ImportFamilyScenarios.Seed(cache);
             if (item is not null) Prepare(cache, seeded, item);
+            SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
             Project = cache.ProjectId.Path;
             Folder = Path.GetDirectoryName(Project)!;
             File = WriteEditedFile(cache, seeded, Folder, "entry.md", edit);
@@ -61,6 +63,7 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
             {
                 ["project"] = JsonSerializer.SerializeToElement(Project),
                 ["file"] = JsonSerializer.SerializeToElement(File),
+                ["guide"] = JsonSerializer.SerializeToElement("GDR-1"),
             };
             if (draft is not null) arguments["draft"] = JsonSerializer.SerializeToElement(draft);
             if (cursor is not null) arguments["cursor"] = JsonSerializer.SerializeToElement(cursor);
@@ -81,7 +84,7 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
 
         public CliProcessResult Import(string? draft = null, string? cursor = null, bool strict = false, int? limit = null)
         {
-            var arguments = new List<string> { "import", "--project", Project, "--file", File, "--json" };
+            var arguments = new List<string> { "import", "--project", Project, "--file", File, "--guide", "GDR-1", "--json" };
             if (draft is not null) arguments.AddRange(["--draft", draft]);
             if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
             if (strict) arguments.Add("--strict");

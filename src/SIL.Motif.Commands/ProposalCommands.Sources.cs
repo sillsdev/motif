@@ -106,6 +106,7 @@ public static partial class ProposalCommands
                 var authored = JsonSerializer.SerializeToElement(authoredInput);
                 var step = ComposeStep.From(definition, authored) with
                 {
+                    CitesGuide = false,
                     PendingRow = new PendingRowSpec(SourceChangeFit.Domain, kind, source.Trim(), summary),
                 };
                 var composed = Single(ComposeStepsIntoDraft(database, project, draftName, [step]));
@@ -191,6 +192,7 @@ public static partial class ProposalCommands
                 var steps = plan(scope, id).Select(item => ComposeStep.From(new SetOccurrenceApprovalDefinition(),
                     JsonSerializer.SerializeToElement(item.Intent)) with
                 {
+                    CitesGuide = false,
                     PendingRow = new PendingRowSpec(SourceApprovalFit.Domain, approving ? "source-approve" : "source-clear",
                         id, item.Anchor == anchor ? summary : $"Approve {item.Anchor} in Source {id}"),
                 }).ToArray();

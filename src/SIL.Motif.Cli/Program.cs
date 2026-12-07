@@ -3278,7 +3278,7 @@ try
                 if (example is not null) { result = new CommandResult(0, example); break; }
                 return Usage("Usage: motif " + UsageLineFor("forms transduce") + " Examples: " + string.Join(", ", HelpCatalog.ExampleNames()) + ".", asJson);
             }
-            var transduceAllowed = new[] { "project", "from", "to", "converter", "converter-rules", "kinds", "overwrite", "write", "draft", "json" };
+            var transduceAllowed = new[] { "project", "from", "to", "converter", "converter-rules", "kinds", "overwrite", "write", "draft", "guide", "json" };
             flags.TryGetValue("converter", out var transduceConverter);
             flags.TryGetValue("converter-rules", out var transduceRules);
             if (!flags.TryGetValue("project", out var transduceProject) || !flags.TryGetValue("from", out var transduceFrom) ||
@@ -3286,8 +3286,13 @@ try
                 transduceRules == "true" || flags.GetValueOrDefault("kinds") == "true" ||
                 flags.Keys.Any(flag => !transduceAllowed.Contains(flag)) || positionals.Count != 1 ||
                 transduceFrom == "true" || transduceTo == "true" || transduceConverter == "true" ||
-                flags.GetValueOrDefault("draft") == "true")
+                flags.GetValueOrDefault("draft") == "true" ||
+                flags.TryGetValue("guide", out var transduceGuide) &&
+                (transduceGuide == "true" || SIL.Motif.Host.GuideCitation.ParseList(transduceGuide).Count == 0))
                 return Usage("Usage: motif " + UsageLineFor("forms transduce"), asJson);
+            // --write stages a grammar change like any compose, so --guide cites its sections.
+            using var transduceGuideScope = flags.TryGetValue("guide", out var transduceCited)
+                ? SIL.Motif.Host.GuideCitation.Enter(SIL.Motif.Host.GuideCitation.ParseList(transduceCited)) : null;
             result = RenderCommand(FormsTransduceCommand.Run(new FormsTransduceRequest(transduceProject, transduceFrom, transduceTo,
                 transduceConverter, flags.ContainsKey("overwrite"), flags.ContainsKey("write"), flags.GetValueOrDefault("draft"),
                 transduceRules, flags.GetValueOrDefault("kinds"))));
