@@ -2,7 +2,7 @@
 
 Warnings carry PanGloss's explanation and advice so someone can read the same finding in Motif, an exported report, or the parser's documentation. Motif preserves the reported subject's state rather than resolving a missing reference against a later project.
 
-Motif accepts only a grammar-health document whose `schema` is `pangloss.grammar-health` and whose `schemaVersion` is 6, documented by the PanGloss v0.39.17 source tag named in `pangloss-release.json`. Earlier versions and unknown future versions are refused with an instruction to update PanGloss and Motif together.
+Motif accepts only a grammar-health document whose `schema` is `pangloss.grammar-health` and whose `schemaVersion` is 6, documented by the PanGloss v0.39.18 source tag named in `pangloss-release.json`. Earlier versions and unknown future versions are refused with an instruction to update PanGloss and Motif together.
 
 PanGloss reports an unreadable phonological environment as a warning. Roots ignore that restriction but keep valid ones; ordinary affixes add an unrestricted pass beside valid passes; an infix with no valid position is skipped. Missing references and unrelated fatal conversion issues still refuse.
 
