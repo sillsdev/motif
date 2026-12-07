@@ -20,7 +20,23 @@ public static class Readiness
         string? CorrectnessAssessmentExemptionReason = null,
         bool HasDroppedGrammar = false,
         string? DroppedGrammarReason = null,
-        DroppedGrammar? Dropped = null);
+        DroppedGrammar? Dropped = null)
+    {
+        /// <summary>The approved analyses whose bundles lack a Morph or MSA, one per analysis, when that is why evidence is incomplete.</summary>
+        public IReadOnlyList<OrphanApproval> Orphans { get; init; } = [];
+    }
+
+    /// <summary>One approved analysis no parse can match, and what its bundles lack.</summary>
+    /// <param name="Word">The word the analysis belongs to.</param>
+    /// <param name="AnalysisId">The analysis' canonical id, or null when the Assessment did not freeze it.</param>
+    /// <param name="Problem">Which bundle lacks what.</param>
+    public sealed record OrphanApproval(string Word, string? AnalysisId, string Problem);
+
+    /// <summary>The retiring route a refusal names for <see cref="OrphanApproval"/> rows.</summary>
+    public const string RetireNext =
+        "retire each listed analysis with compose-edit-analysis-decision " +
+        "{\"decision\":\"unknown\",\"analysis\":\"<analysis id>\"} (person-only today: an agent is refused with " +
+        "compose.approve-person-only), then apply with --force last, the person-only override";
 
     /// <summary>
     /// The reasons a Proposal is not ready to apply, in the same wording a refusal message quotes verbatim.
@@ -105,6 +121,17 @@ public static class Readiness
             reasons.Add($"its per-word correctness evidence is incomplete or unavailable for {shown}{more}: {cause.Key}");
         }
 
+        var orphans = lacking.Where(word => word.Correctness is not null && word.Morphology is
+            { InvalidShape: false, Capped: false, TimedOut: false } && word.Outcome != "memory-capped")
+            .SelectMany(Orphans).ToArray();
+        if (orphans.Length > 0)
+        {
+            var shown = string.Join("; ", orphans.Take(10).Select(item =>
+                $"\"{item.Word}\" analysis {item.AnalysisId ?? "(id not recorded)"}: {item.Problem}"));
+            reasons.Add($"{orphans.Length} approved analysis(es) have a morph bundle no parse can match: {shown}" +
+                (orphans.Length > 10 ? $"; and {orphans.Length - 10} more" : ""));
+        }
+
         // Two Assessments only mean anything against each other when they measured the same project state.
         if (currentBaselineToken is not null &&
             !string.Equals(currentBaselineToken, candidateBaselineToken, StringComparison.Ordinal))
@@ -142,8 +169,27 @@ public static class Readiness
                 "try the Proposal again";
         if (droppedReason is not null) reasons.Add(droppedReason);
         return new Decision(reasons, isRegression, HasDroppedGrammar: hasDroppedGrammar,
-            DroppedGrammarReason: droppedReason, Dropped: hasDroppedGrammar ? droppedGrammar : null);
+            DroppedGrammarReason: droppedReason, Dropped: hasDroppedGrammar ? droppedGrammar : null)
+        { Orphans = orphans };
     }
+
+    private static IEnumerable<OrphanApproval> Orphans(AssessedWord word) =>
+        word.Correctness!.Expectations
+            .Where(item => item.Morphs.Count == 0 || item.Morphs.Any(morph => morph.Form is null || morph.Msa is null))
+            .Select(item =>
+            {
+                var parts = new List<string>();
+                if (item.Morphs.Count == 0) parts.Add("it has no morph bundles");
+                for (var index = 0; index < item.Morphs.Count; index++)
+                {
+                    var morph = item.Morphs[index];
+                    if (morph.Form is not null && morph.Msa is not null) continue;
+                    parts.Add(morph.Form is null && morph.Msa is null
+                        ? $"bundle {index + 1} of {item.Morphs.Count} is empty (no Morph and no MSA)"
+                        : $"bundle {index + 1} of {item.Morphs.Count} has no {(morph.Form is null ? "Morph" : "MSA")}");
+                }
+                return new OrphanApproval(word.Word, item.SourceAnalysisId, string.Join(", ", parts));
+            });
 
     private static bool SameInvalidReason(ParseWordEvidence before, ParseWordEvidence after) =>
         before.InvalidShape && after.InvalidShape &&

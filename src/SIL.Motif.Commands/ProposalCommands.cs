@@ -2323,8 +2323,11 @@ public static partial class ProposalCommands
                         : readiness.HasDroppedGrammar ? "apply.dropped-grammar" : "apply.not-ready",
                     FailureReason.Refused,
                     $"Proposal {id} is not ready to apply: {string.Join("; ", readiness.Reasons)}. {guidance}" +
-                    DescribeCandidate(candidate, authorization.Considered, authorization.Unread),
-                    Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId))));
+                    DescribeCandidate(candidate, authorization.Considered, authorization.Unread) +
+                    (readiness.Orphans.Count > 0 ? " Next: " + Readiness.RetireNext + "." : ""),
+                    readiness.Orphans.Count > 0
+                        ? Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId), ("next", Readiness.RetireNext))
+                        : Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId))));
             }
 
             // Judge the word limit before the project changes.

@@ -177,6 +177,8 @@ public static class GrammarCheckQuery
                 projected = IgnoredEnvironmentWarnings.AddTo(projected, Cache());
                 projected = RepeatedEnvironmentMaterialWarnings.AddTo(projected, Cache());
                 projected = EntryHygieneWarnings.AddTo(projected, Cache());
+                if (storedAnalyses != StoredAnalysisComparison.Off)
+                    projected = StoredAnalysisBundleWarnings.AddTo(projected, Cache());
                 projected = ReduplicationOrderWarnings.AddTo(projected, Cache());
                 response = projected with
                 {
