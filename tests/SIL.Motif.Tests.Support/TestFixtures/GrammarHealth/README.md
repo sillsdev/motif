@@ -30,8 +30,8 @@ The schema-v4 producer and error fixtures cover structured subject status and na
 
 The input is the synthetic `rust/crates/pg-fwdata/tests/data/fixture.fwdata` from PanGloss tag `v0.10.0`, prepared exactly as `pg-cli/src/tests.rs::fwdata_fixture_with_pattern_root` with no extra HC settings: repair the dangling environment reference, replace the ranna form with `t[V]*d`, and change that entry's MSA category to Noun. Prepared input SHA-256: `7076b021c908d0a9d8cc9b0945bb678b180c4e5744dc54da303e661887819ce0`. Capture command: `pangloss grammar-health fixture.fwdata --fw-project "release compatibility probe"`. Output SHA-256: `7acccd09b6dd4927b66bb222d8bcdf034d9487632ca2ca74d383e80e18f17fc0`. The recorded project name is synthetic.
 
-`import-warning-codes-v0.39.15.json` lists the 85 `ImportWarningCode` values of PanGloss tag `v0.39.15`, commit
-`ff36806e4c825610965e4f0128500c8cff2d1400`, `rust/crates/pg-snapshot/src/warning.rs` (`import_warning_codes!`). Its separate `grammarHealthCodes` array
+`import-warning-codes-v0.39.17.json` lists the 85 `ImportWarningCode` values of PanGloss tag `v0.39.17`, commit
+`6ce353334b75160c663f42f4f335261e81160195`, `rust/crates/pg-snapshot/src/warning.rs` (`import_warning_codes!`). Its separate `grammarHealthCodes` array
 contains the 15 additional codes documented under `docs/diagnostics/`; these are not import codes.
 The two arrays cover all 101 diagnostic pages at that tag. It holds codes only and no
 grammar data. `DroppedGrammarClassifierTests` checks that every code on Motif's dropped-grammar list is in it.
@@ -42,7 +42,7 @@ The `schema-v6-*` files are explicit schema-6 derivatives of the historical capt
 fixtures above, with `schema_version` rewritten as the `schema` id and `schemaVersion` 6. They add `fst_checked: false`, `fst_check_error: null`, and nonblocking FST labels.
 They are not claimed as unmodified release captures. `schema-v6-navigation.json` derives from the
 0.10.0 capture and `schema-v6-seeded.json` from the 0.6.2 capture. The parser integration tests build
-disposable LibLCM projects and verify schema 6 directly with the pinned 0.39.15 executable.
+disposable LibLCM projects and verify schema 6 directly with the pinned 0.39.17 executable.
 
 `pangloss-v0.16.0-producer.json` is unmodified stdout from the released Linux x64 0.16.0 binary,
 SHA-256 `5d40168401ef7fb6a0c2851ee6b3969d8f0e580c22825a096303833284675f9a`.
