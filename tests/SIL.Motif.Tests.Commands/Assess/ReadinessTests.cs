@@ -29,6 +29,28 @@ public sealed class ReadinessTests
     }
 
     [Fact]
+    public void AnApprovedAnalysisWithAnEmptyBundleIsNamedPerWordWithTheRetiringRouteAndStillBlocks()
+    {
+        var candidate = Build("candidate", ("ndíg", false));
+        var word = candidate.Words[0];
+        var empty = new ApprovedMorphology([new ApprovedMorph(null, null, null, [])]) { SourceAnalysisId = "EWUUXEDASRql38eH5J-VgA" };
+        var noMsa = new ApprovedMorphology([new ApprovedMorph("0b1f4a0e-5a8e-4a54-8a3c-5d7a6f3c2e11", null, null, [])]) { SourceAnalysisId = "AAAAAAAAAAAAAAAAAAAAAA" };
+        candidate = candidate with { Words = [word with { Correctness = word.Correctness! with { Expectations = [empty, noMsa] } }] };
+
+        var decision = Readiness.Evaluate(candidate, null, null, "same", false);
+
+        Assert.NotEmpty(decision.Reasons);
+        Assert.Equal(2, decision.Orphans.Count);
+        var named = Assert.Single(decision.Reasons, reason => reason.Contains("EWUUXEDASRql38eH5J-VgA"));
+        Assert.Contains("\"ndíg\"", named);
+        Assert.Contains("bundle 1 of 1 is empty (no Morph and no MSA)", named);
+        Assert.Contains("bundle 1 of 1 has no MSA", named);
+        Assert.Contains("\"decision\":\"unknown\"", Readiness.RetireNext);
+        Assert.Contains("person-only", Readiness.RetireNext);
+        Assert.EndsWith("the person-only override", Readiness.RetireNext);
+    }
+
+    [Fact]
     public void AMemoryStoppedWordNamesTheMemoryLimitInTheReadinessReason()
     {
         var candidate = Build("candidate", ("alpha", true));

@@ -44,4 +44,7 @@ public static class GrammarFindingCodes
 
     /// <summary>A prefix form written with its hyphen after it on the wrong side, or a suffix form with its hyphen before the wrong side.</summary>
     public const string AffixHyphenOnWrongSide = "lexicon.affix-hyphen-on-wrong-side";
+
+    /// <summary>An approved analysis with a morph bundle that has no morph or no MSA (or no bundle at all), which no parse can match.</summary>
+    public const string StoredAnalysisBundleIncomplete = "grammar.stored-analysis.bundle-incomplete";
 }

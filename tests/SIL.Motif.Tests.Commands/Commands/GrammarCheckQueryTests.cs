@@ -304,6 +304,60 @@ public sealed class GrammarCheckQueryTests : IDisposable
     }
 
     [Fact]
+    public void ApprovedAnalysesWithAnEmptyOrHalfEmptyBundleAreWarningsNamingWordAnalysisAndBundleButAWholeOneIsNot()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        Guid emptyId = default, noMsaId = default, noMorphId = default, wholeId = default;
+        using (var cache = loader.LoadCache(fwDataPath))
+        {
+            var services = cache.ServiceLocator;
+            var seed = _pristine.Seed;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var entry = services.GetInstance<ILexEntryRepository>().GetObject(seed.FirstEntryId);
+                var msa = entry.MorphoSyntaxAnalysesOC.First();
+                var wordform = services.GetInstance<IWfiWordformFactory>()
+                    .Create(SIL.LCModel.Core.Text.TsStringUtils.MakeString("ndig", cache.DefaultVernWs));
+                IWfiAnalysis Approved(Action<IWfiMorphBundle> fill)
+                {
+                    var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+                    wordform.AnalysesOC.Add(analysis);
+                    var bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+                    analysis.MorphBundlesOS.Add(bundle);
+                    fill(bundle);
+                    cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+                    return analysis;
+                }
+                emptyId = Approved(_ => { }).Guid;
+                noMsaId = Approved(bundle => bundle.MorphRA = entry.LexemeFormOA).Guid;
+                noMorphId = Approved(bundle => bundle.MsaRA = msa).Guid;
+                wholeId = Approved(bundle => { bundle.MorphRA = entry.LexemeFormOA; bundle.MsaRA = msa; }).Guid;
+            });
+            loader.Save(cache);
+        }
+
+        Capture(fwDataPath);
+        var check = Check(fwDataPath);
+
+        var warnings = check.Findings.Where(item => item.Code == GrammarFindingCodes.StoredAnalysisBundleIncomplete).ToArray();
+        Assert.Equal(3, warnings.Length);
+        string Text(Guid id) => Assert.Single(warnings, item => item.Subject[0].ObjectId == CanonicalId.FromGuid(id).Value).Description;
+        Assert.Contains("'ndig'", Text(emptyId), StringComparison.Ordinal);
+        Assert.Contains("bundle 1 of 1 is empty (no Morph and no MSA)", Text(emptyId), StringComparison.Ordinal);
+        Assert.Contains("bundle 1 of 1 has no MSA", Text(noMsaId), StringComparison.Ordinal);
+        Assert.Contains("bundle 1 of 1 has no Morph", Text(noMorphId), StringComparison.Ordinal);
+        Assert.DoesNotContain(warnings, item => item.Subject[0].ObjectId == CanonicalId.FromGuid(wholeId).Value);
+        Assert.Contains("compose-edit-analysis-decision", warnings[0].Guidance, StringComparison.Ordinal);
+        Assert.Equal(3, Assert.Single(check.Summary, item => item.Code == GrammarFindingCodes.StoredAnalysisBundleIncomplete).Count);
+
+        var off = AssertOutcome(GrammarCheckQuery.Query(new GrammarCheckRequest(fwDataPath, StoredAnalyses: StoredAnalysisComparison.Off),
+            new FakeInvoker { Respond = _ => new PanGlossOutcome.Completed(GrammarHealthReports.With(), string.Empty, TimeSpan.Zero) },
+            CancellationToken.None));
+        Assert.DoesNotContain(off.Findings, item => item.Code == GrammarFindingCodes.StoredAnalysisBundleIncomplete);
+    }
+
+    [Fact]
     public void AnAffixTemplateWithNoSlotIsAWarningNamingItAndTheComposerThatAddsASlot()
     {
         var fwDataPath = _pristine.CopyProjectFile();
