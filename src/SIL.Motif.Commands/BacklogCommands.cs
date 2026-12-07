@@ -547,31 +547,31 @@ public static class BacklogCommands
             if (!seen.Add(row.ItemId)) throw new ImportRefusal(line, "id", $"'{row.ItemId}' appears twice in the file");
             if (string.IsNullOrWhiteSpace(row.Title)) throw new ImportRefusal(line, "title", "is empty");
             if (row.Position < 1) throw new ImportRefusal(line, "position", "counts from 1");
-            if (row.Rung is < 1) throw new ImportRefusal(line, "rung.planned", "counts from 1");
-            if (row.RungTried.Any(rung => rung < 1)) throw new ImportRefusal(line, "rung.tried", "counts from 1");
+            if (row.Rung is < 1) throw new ImportRefusal(line, "rung/planned", "counts from 1");
+            if (row.RungTried.Any(rung => rung < 1)) throw new ImportRefusal(line, "rung/tried", "counts from 1");
             if (row.Effect is not null && !Effects.Contains(row.Effect)) throw new ImportRefusal(line, "effect", "is not gain, change or lose");
             if (row.Words.Any(word => word.Effect is not null && !Effects.Contains(word.Effect)))
-                throw new ImportRefusal(line, "words.effect", "is not gain, change or lose");
+                throw new ImportRefusal(line, "words/effect", "is not gain, change or lose");
             if (row.ParentId is not null && !ItemPattern.IsMatch(row.ParentId)) throw new ImportRefusal(line, "parent", "is not an item id");
             if (node["closed"] is not null && !Outcomes.Contains(row.ClosedKind ?? ""))
-                throw new ImportRefusal(line, "closed.outcome", "is not done, answered or dropped");
+                throw new ImportRefusal(line, "closed/outcome", "is not done, answered or dropped");
             if (row.ClosedRef is not null && !ItemPattern.IsMatch(row.ClosedRef))
-                throw new ImportRefusal(line, "closed." + (row.ClosedRefKind == "merged-into" ? "mergedInto" : "supersededBy"), "is not an item id");
-            if (row.ClosedGuide is not null && !GuidePattern.IsMatch(row.ClosedGuide)) throw new ImportRefusal(line, "closed.guide", "is not a GDR-n id");
+                throw new ImportRefusal(line, "closed/" + (row.ClosedRefKind == "merged-into" ? "mergedInto" : "supersededBy"), "is not an item id");
+            if (row.ClosedGuide is not null && !GuidePattern.IsMatch(row.ClosedGuide)) throw new ImportRefusal(line, "closed/guide", "is not a GDR-n id");
             foreach (var label in Field(line, "labels", () => node["labels"]?.AsArray().Select(l => (string?)l ?? "").ToList() ?? []))
             {
                 if (!IsLabelName(label)) throw new ImportRefusal(line, "labels", $"'{label}' is not one word with no spaces or commas");
             }
             foreach (var link in Field(line, "links", () => node["links"]?.AsArray().ToList() ?? []))
             {
-                var kind = Field(line, "links.kind", () => (string?)link?["kind"]);
-                var reference = Field(line, "links.ref", () => (string?)link?["ref"]);
-                if (kind is null || !BacklogLinkKinds.All.Contains(kind)) throw new ImportRefusal(line, "links.kind", $"'{kind}' is not a link kind");
-                if (string.IsNullOrWhiteSpace(reference)) throw new ImportRefusal(line, "links.ref", "is empty");
+                var kind = Field(line, "links/kind", () => (string?)link?["kind"]);
+                var reference = Field(line, "links/ref", () => (string?)link?["ref"]);
+                if (kind is null || !BacklogLinkKinds.All.Contains(kind)) throw new ImportRefusal(line, "links/kind", $"'{kind}' is not a link kind");
+                if (string.IsNullOrWhiteSpace(reference)) throw new ImportRefusal(line, "links/ref", "is empty");
                 if (kind == BacklogLinkKinds.Guide && !GuidePattern.IsMatch(reference))
-                    throw new ImportRefusal(line, "links.ref", $"'{reference}' is not a GDR-n id");
+                    throw new ImportRefusal(line, "links/ref", $"'{reference}' is not a GDR-n id");
                 if (kind == BacklogLinkKinds.FollowUpOf && !ItemPattern.IsMatch(reference))
-                    throw new ImportRefusal(line, "links.ref", $"'{reference}' is not an item id");
+                    throw new ImportRefusal(line, "links/ref", $"'{reference}' is not an item id");
             }
         }
     }
@@ -586,7 +586,7 @@ public static class BacklogCommands
         {
             if (row.ParentId is not null && !known.Contains(row.ParentId)) throw new ImportRefusal(line, "parent", $"'{row.ParentId}' is in neither the file nor the store");
             if (row.ClosedRef is not null && !known.Contains(row.ClosedRef))
-                throw new ImportRefusal(line, "closed." + (row.ClosedRefKind == "merged-into" ? "mergedInto" : "supersededBy"), $"'{row.ClosedRef}' is in neither the file nor the store");
+                throw new ImportRefusal(line, "closed/" + (row.ClosedRefKind == "merged-into" ? "mergedInto" : "supersededBy"), $"'{row.ClosedRef}' is in neither the file nor the store");
             foreach (var label in node["labels"]?.AsArray().Select(l => (string)l!) ?? [])
             {
                 if (!defined.Contains(label)) throw new ImportRefusal(line, "labels", $"'{label}' has no label line in the file and is not defined in the store");
@@ -596,7 +596,7 @@ public static class BacklogCommands
                 var kind = (string)link["kind"]!;
                 var reference = (string)link["ref"]!;
                 if (kind is BacklogLinkKinds.BlockedBy or BacklogLinkKinds.FollowUpOf && ItemPattern.IsMatch(reference) && !known.Contains(reference.ToUpperInvariant()))
-                    throw new ImportRefusal(line, "links.ref", $"'{reference}' is in neither the file nor the store");
+                    throw new ImportRefusal(line, "links/ref", $"'{reference}' is in neither the file nor the store");
             }
         }
     }
@@ -663,21 +663,21 @@ public static class BacklogCommands
         var updated = Field(line, "updated", () => node["updated"] as JsonObject);
         var rung = Field(line, "rung", () => node["rung"] as JsonObject);
         var now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
-        var superseded = S(closed?["supersededBy"], "closed.supersededBy");
-        var merged = S(closed?["mergedInto"], "closed.mergedInto");
+        var superseded = S(closed?["supersededBy"], "closed/supersededBy");
+        var merged = S(closed?["mergedInto"], "closed/mergedInto");
         return new BacklogItemRow(id, seq, S(node["title"], "title") ?? "", S(node["intent"], "intent"), S(node["scope"], "scope"),
             S(node["wordSet"], "wordSet"),
             Field(line, "words", () => node["words"]?.AsArray().OfType<JsonObject>().Select(w => new BacklogWord((string)w["form"]!, (string?)w["effect"])).ToList()) ?? [],
-            S(node["effect"], "effect"), I(rung?["planned"], "rung.planned"),
-            Field(line, "rung.tried", () => rung?["tried"]?.AsArray().Select(t => (int)t!).ToList()) ?? [],
+            S(node["effect"], "effect"), I(rung?["planned"], "rung/planned"),
+            Field(line, "rung/tried", () => rung?["tried"]?.AsArray().Select(t => (int)t!).ToList()) ?? [],
             Field(line, "cites", () => node["cites"]?.AsArray().Select(c => (string)c!).ToList()) ?? [],
             Field(line, "question", () => (bool?)node["question"]) ?? false, S(node["parent"], "parent")?.Trim().ToUpperInvariant(),
-            I(node["position"], "position") ?? 1, S(created?["by"], "created.by") ?? "import", S(created?["session"], "created.session"),
-            S(created?["at"], "created.at") ?? now, S(updated?["by"], "updated.by") ?? S(created?["by"], "created.by") ?? "import",
-            S(updated?["at"], "updated.at") ?? S(created?["at"], "created.at") ?? now, S(closed?["outcome"], "closed.outcome"),
-            S(closed?["text"], "closed.text"), S(closed?["guide"], "closed.guide"),
+            I(node["position"], "position") ?? 1, S(created?["by"], "created/by") ?? "import", S(created?["session"], "created/session"),
+            S(created?["at"], "created/at") ?? now, S(updated?["by"], "updated/by") ?? S(created?["by"], "created/by") ?? "import",
+            S(updated?["at"], "updated/at") ?? S(created?["at"], "created/at") ?? now, S(closed?["outcome"], "closed/outcome"),
+            S(closed?["text"], "closed/text"), S(closed?["guide"], "closed/guide"),
             superseded is not null ? "superseded-by" : merged is not null ? "merged-into" : null,
-            (superseded ?? merged)?.Trim().ToUpperInvariant(), S(closed?["by"], "closed.by"), S(closed?["at"], "closed.at"));
+            (superseded ?? merged)?.Trim().ToUpperInvariant(), S(closed?["by"], "closed/by"), S(closed?["at"], "closed/at"));
     }
 
     // The exported line of one item; derived state is written for readers and ignored on import.

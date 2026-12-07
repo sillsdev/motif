@@ -179,7 +179,7 @@ public sealed class BacklogCommandsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("\"outcome\":\"dropped\"", "\"outcome\":\"finished\"", "closed.outcome")]
+    [InlineData("\"outcome\":\"dropped\"", "\"outcome\":\"finished\"", "closed/outcome")]
     [InlineData("\"parent\":\"BI-1\"", "\"parent\":\"BI-77\"", "parent")]
     [InlineData("\"parent\":\"BI-1\"", "\"parent\":\"first\"", "parent")]
     [InlineData("\"id\":\"BI-3\"", "\"id\":\"BI-99999999999\"", "id")]
@@ -187,12 +187,12 @@ public sealed class BacklogCommandsTests : IDisposable
     [InlineData("\"position\":1", "\"position\":0", "position")]
     [InlineData("\"position\":1", "\"position\":\"one\"", "position")]
     [InlineData("\"position\":1", "\"position\":99999999999", "position")]
-    [InlineData("\"tried\":[]", "\"planned\":0,\"tried\":[]", "rung.planned")]
+    [InlineData("\"tried\":[]", "\"planned\":0,\"tried\":[]", "rung/planned")]
     [InlineData("\"labels\":[\"area:noun\"]", "\"labels\":[\"area:verb\"]", "labels")]
     [InlineData("\"labels\":[\"area:noun\"]", "\"labels\":[\"area noun\"]", "labels")]
-    [InlineData("\"ref\":\"BI-1\"", "\"ref\":\"BI-88\"", "links.ref")]
-    [InlineData("\"kind\":\"blocked-by\"", "\"kind\":\"bogus\"", "links.kind")]
-    [InlineData("\"supersededBy\":\"BI-1\"", "\"supersededBy\":\"BI-55\"", "closed.supersededBy")]
+    [InlineData("\"ref\":\"BI-1\"", "\"ref\":\"BI-88\"", "links/ref")]
+    [InlineData("\"kind\":\"blocked-by\"", "\"kind\":\"bogus\"", "links/kind")]
+    [InlineData("\"supersededBy\":\"BI-1\"", "\"supersededBy\":\"BI-55\"", "closed/supersededBy")]
     [InlineData("\"words\":[]", "\"effect\":\"sideways\",\"words\":[]", "effect")]
     public void ImportRefusesAnyBadLineNamingItsLineAndFieldAndWritesNothing(string from, string to, string field)
     {
