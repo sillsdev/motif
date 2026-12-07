@@ -191,6 +191,8 @@ internal static class StoreUpgradeSteps
             Authored: ["CorpusWordOpinions"], Derived: [], Changes: []),
         new(89, "A job's input and Dry Run text move to the new JobPayloads table, and a Trial job records its Proposal and sample kind in two new Jobs columns. Jobs are derived and are dropped, so a Trial, once rerun, is stored in the new shape.",
             Authored: [], Derived: ["JobPayloads"], Changes: []),
+        new(90, "Backlog items, their labels and links are authored workflow data and are carried; the tables are new and an older store holds none.",
+            Authored: ["BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks"], Derived: [], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

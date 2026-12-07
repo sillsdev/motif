@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog add",
+  "slug": "backlog-add",
+  "title": "Add a Backlog item",
+  "description": "Adds an item to the project\u0027s Backlog: a change to make or, with --question, a question to answer. It returns the permanent BI-n id. The Backlog is kept in Motif\u0027s store and never writes the FieldWorks project.",
+  "usage": [
+    "Usage: motif backlog add --project \u003Cfwdata\u003E --title \u003Ctext\u003E [--intent \u003Ctext\u003E] [--parent \u003CBI-n\u003E [--at \u003Cn\u003E]] [--scope \u003Ctext\u003E] [--word-set \u003Cid\u003E] [--words \u003Cw,...\u003E] [--effect gain|change|lose] [--rung \u003Cn\u003E] [--guide \u003CGDR-n\u003E] [--label \u003Cl,...\u003E] [--blocked-by \u003CBI-n|ref,...\u003E] [--cite \u003Ctext\u003E] [--question] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-add/"
+}

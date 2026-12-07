@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog import",
+  "slug": "backlog-import",
+  "title": "Import a Backlog",
+  "description": "Reads a file written by \u0060backlog export\u0060 and adds the items and labels, keeping their ids.",
+  "usage": [
+    "Usage: motif backlog import --project \u003Cfwdata\u003E --file \u003Citems.jsonl\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-import/"
+}

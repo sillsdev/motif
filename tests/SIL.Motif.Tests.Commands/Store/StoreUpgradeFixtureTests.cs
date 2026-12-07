@@ -146,6 +146,45 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
     }
 
     [Fact]
+    public void AStoreFromBeforeTheBacklogKeepsItsProposalsAndGainsEmptyBacklogTables()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        Create(Source, Project, 89);
+        SqliteConnection.ClearAllPools();
+        using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
+        using var connection = upgraded.OpenConnection();
+        Assert.Equal(2, Scalar(connection, "SELECT COUNT(*) FROM Proposals;"));
+        foreach (var table in new[] { "BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks" })
+            Assert.Equal(0, Scalar(connection, $"SELECT COUNT(*) FROM {table};"));
+    }
+
+    [Fact]
+    public void BacklogItemsLabelsAndLinksSurviveAStoreUpgrade()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        using (var first = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0)))
+        {
+            var repository = new BacklogRepository(first);
+            repository.DefineLabel("area:verb", "Verb work");
+            var parent = repository.Add(new BacklogRepository.NewItem("Verb classes", null, null, null, [], null, null, false, null, null, "cli:test", null));
+            var child = repository.Add(new BacklogRepository.NewItem("Class 3", "why", "slot NEG", null, [], null, null, false, parent.ItemId, null, "cli:test", null));
+            repository.AddLabel(child.ItemId, "area:verb");
+            repository.AddLink(child.ItemId, "blocked-by", "pangloss#891", null, "cli:test");
+        }
+        SqliteConnection.ClearAllPools();
+        // Downgrade the stamped version so the next open crosses a step and runs the upgrade copy.
+        using (var db = Open(Source)) Execute(db, "PRAGMA user_version = 89;");
+        SqliteConnection.ClearAllPools();
+        using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
+        var kept = new BacklogRepository(upgraded);
+        Assert.Equal(["BI-1", "BI-2"], kept.AllItems().Select(item => item.ItemId));
+        Assert.Equal("BI-1", kept.Get("BI-2")!.ParentId);
+        Assert.Equal(["area:verb"], kept.LabelsOf("BI-2"));
+        Assert.Equal("pangloss#891", Assert.Single(kept.LinksOf("BI-2")).Ref);
+        Assert.Equal("Verb work", Assert.Single(kept.Labels()).Description);
+    }
+
+    [Fact]
     public void AStoreFromBeforeJobPayloadsDropsItsJobsKeepsItsProposalsAndGainsTheEmptyPayloadTable()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);

@@ -3,6 +3,89 @@
   "siteRoot": "https://motif-docs.pages.dev",
   "verbGroups": [
     {
+      "group": "backlog",
+      "verbs": [
+        {
+          "name": "backlog add",
+          "summary": "Adds an item to the project\u0027s Backlog: a change to make or, with --question, a question to answer.",
+          "gate": "Released",
+          "helpTopic": "motif help backlog add"
+        },
+        {
+          "name": "backlog close",
+          "summary": "Closes an item with one outcome: Done by hand, Answered with the answer text, or Dropped with a r...",
+          "gate": "Released",
+          "helpTopic": "motif help backlog close"
+        },
+        {
+          "name": "backlog edit",
+          "summary": "Changes an item\u0027s title, intent, scope, rung, parent or place among its siblings.",
+          "gate": "Released",
+          "helpTopic": "motif help backlog edit"
+        },
+        {
+          "name": "backlog export",
+          "summary": "Writes the labels and items as JSON lines, parents before their parts, with each item\u0027s outcome,...",
+          "gate": "Released",
+          "helpTopic": "motif help backlog export"
+        },
+        {
+          "name": "backlog import",
+          "summary": "Reads a file written by \u0060backlog export\u0060 and adds the items and labels, keeping their ids.",
+          "gate": "Released",
+          "helpTopic": "motif help backlog import"
+        },
+        {
+          "name": "backlog label add",
+          "summary": "Puts one or more labels on an item.",
+          "gate": "Released",
+          "helpTopic": "motif help backlog label add"
+        },
+        {
+          "name": "backlog label define",
+          "summary": "Defines a label for the project, or changes its description.",
+          "gate": "Released",
+          "helpTopic": "motif help backlog label define"
+        },
+        {
+          "name": "backlog label list",
+          "summary": "Lists the project\u0027s labels with a description and how many items carry each.",
+          "gate": "Released",
+          "helpTopic": "motif help backlog label list"
+        },
+        {
+          "name": "backlog label remove",
+          "summary": "Takes one or more labels off an item.",
+          "gate": "Released",
+          "helpTopic": "motif help backlog label remove"
+        },
+        {
+          "name": "backlog link",
+          "summary": "Links an item to what blocks it, what it was found during, what it follows up, the Proposal that...",
+          "gate": "Released",
+          "helpTopic": "motif help backlog link"
+        },
+        {
+          "name": "backlog list",
+          "summary": "Lists Backlog items, newest ids last, with each item\u0027s state: Open (and Draft or Proposed while a...",
+          "gate": "Released",
+          "helpTopic": "motif help backlog list"
+        },
+        {
+          "name": "backlog show",
+          "summary": "Shows one item with its state, parent, labels, links and the roll-up of its parts.",
+          "gate": "Released",
+          "helpTopic": "motif help backlog show"
+        },
+        {
+          "name": "backlog unlink",
+          "summary": "Removes a link from an item.",
+          "gate": "Released",
+          "helpTopic": "motif help backlog unlink"
+        }
+      ]
+    },
+    {
       "group": "baseline",
       "verbs": [
         {

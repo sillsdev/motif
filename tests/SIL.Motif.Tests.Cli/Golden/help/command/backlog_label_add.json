@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog label add",
+  "slug": "backlog-label-add",
+  "title": "Label a Backlog item",
+  "description": "Puts one or more labels on an item.",
+  "usage": [
+    "Usage: motif backlog label add \u003CBI-n\u003E \u003Clabel\u003E[,\u003Clabel\u003E...] --project \u003Cfwdata\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-label-add/"
+}

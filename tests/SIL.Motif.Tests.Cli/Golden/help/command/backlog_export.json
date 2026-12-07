@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog export",
+  "slug": "backlog-export",
+  "title": "Export the Backlog",
+  "description": "Writes the labels and items as JSON lines, parents before their parts, with each item\u0027s outcome, links and the Proposals that resolve it.",
+  "usage": [
+    "Usage: motif backlog export --project \u003Cfwdata\u003E [--out \u003Citems.jsonl\u003E [--force]] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-export/"
+}
