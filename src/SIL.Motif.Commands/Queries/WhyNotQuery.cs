@@ -14,7 +14,7 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Which word to explain and the morph sequences it was expected to parse as.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Word">The exact word form.</param>
-/// <param name="Expect">One to 16 candidates, each <c>morph,morph|morph,…</c>; see the explain Help page for the spelling.</param>
+/// <param name="Expect">One to 16 candidates, each <c>morph,morph|morph,…</c>, a morph being a Motif id or a name; see the explain Help page for the spelling.</param>
 /// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.</param>
 public sealed record WhyNotRequest(string ProjectPath, string Word, IReadOnlyList<string> Expect, string? At = null);
 
@@ -36,7 +36,7 @@ public static class WhyNotQuery
         WhyNotRequest request, string? parserPath, CancellationToken cancellationToken = default, Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (Check(request) is { Candidates: null } invalid) return invalid.Refusal!;
+        if (Check(request) is { Sequences: null } invalid) return invalid.Refusal!;
         using var invoker = new PanGlossInvoker(parserPath);
         return Explain(request, invoker, cancellationToken, notice);
     }
@@ -45,7 +45,7 @@ public static class WhyNotQuery
         WhyNotRequest request, IPanGlossInvoker invoker, CancellationToken cancellationToken, Action<string>? notice = null)
     {
         var checkedRequest = Check(request);
-        if (checkedRequest.Candidates is not { } candidates) return checkedRequest.Refusal!;
+        if (checkedRequest.Sequences is not { } sequences) return checkedRequest.Refusal!;
         var proposalId = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WhyNotResponse>(request.ProjectPath), (database, project) =>
         {
@@ -57,6 +57,9 @@ public static class WhyNotQuery
             using var copy = ScriptSpellingLookup.OpenIfNeeded(database, project, traced.FwDataPath);
             var lookup = ScriptSpellingLookup.Resolve(copy, request.Word);
             if (lookup.Refusal is not null) return CommandOutcome<WhyNotResponse>.Refused(lookup.Refusal);
+            var mapped = MapMorphemes(sequences, traced.FwDataPath);
+            if (mapped.Refusal is not null) return CommandOutcome<WhyNotResponse>.Refused(mapped.Refusal);
+            var candidates = mapped.Candidates!;
             parseLease.Release();
             var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, lookup.Word, candidates,
                 traced.Described, cancellationToken);
@@ -118,7 +121,7 @@ public static class WhyNotQuery
                     ParserExecutionRefusal.From(RefusalCodes.ExplainInputRefused, projectPath, refused));
             case PanGlossOutcome.Unavailable { MissingCapability: "why-not-guid-choices" } incapable:
                 return Refuse(RefusalCodes.ExplainParserUnsupported, FailureReason.Refused,
-                    incapable.Detail + " Update PanGloss to a release after 0.27.0 that declares it (why-not slice 4), or name every morph by its id.");
+                    incapable.Detail + " Update PanGloss to a release after 0.27.0 that declares it (why-not slice 4).");
             case PanGlossOutcome.Unavailable { MissingCapability: not null } incapable:
                 return Refuse(RefusalCodes.ExplainParserUnsupported, FailureReason.Refused,
                     incapable.Detail + " Update PanGloss to a release whose --describe declares interfaces.whyNot.");
@@ -130,7 +133,25 @@ public static class WhyNotQuery
         }
     }
 
-    private readonly record struct Checked(IReadOnlyList<WhyNotCandidate>? Candidates, CommandOutcome<WhyNotResponse>? Refusal);
+    /// <summary>Maps the named morphemes to the parser's identities.</summary>
+    private static (IReadOnlyList<WhyNotCandidate>? Candidates, Refusal? Refusal) MapMorphemes(
+        IReadOnlyList<ExpectedSequence> sequences, string grammarProjectPath)
+    {
+        FwdataLexicon lexicon;
+        try { lexicon = FwdataLexicon.Read(grammarProjectPath, withForms: true); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return (null, new Refusal(RefusalCodes.ExplainMalformed, FailureReason.Refused,
+                $"The project's lexicon could not be read to find the morphemes named in --expect ({exception.Message})."));
+        }
+        var (candidates, refusal) = WhyNotExpectation.Resolve(sequences, lexicon.Forms!, lexicon.Analyses);
+        if (refusal is not null) return (null, refusal);
+        return WhyNotInput.Problem(candidates!) is { } problem
+            ? (null, new Refusal(RefusalCodes.ExplainExpectInvalid, FailureReason.InvalidArgument, problem))
+            : (candidates, null);
+    }
+
+    private readonly record struct Checked(IReadOnlyList<ExpectedSequence>? Sequences, CommandOutcome<WhyNotResponse>? Refusal);
 
     private static Checked Check(WhyNotRequest request)
     {
@@ -143,18 +164,26 @@ public static class WhyNotQuery
             return Invalid($"Give at most {WhyNotLimits.MaxCandidates.ToString(CultureInfo.InvariantCulture)} candidates; there were {request.Expect.Count.ToString(CultureInfo.InvariantCulture)}.");
         if (!string.IsNullOrWhiteSpace(request.At) && request.At != "baseline" && !CanonicalId.TryParse(request.At, out _))
             return Invalid($"'{request.At}' is neither 'baseline' nor a Proposal id.");
-        var candidates = new List<WhyNotCandidate>(request.Expect.Count);
+        var sequences = new List<ExpectedSequence>(request.Expect.Count);
         foreach (var spec in request.Expect)
         {
-            if (!WhyNotCandidateSpec.TryParse(spec, out var candidate, out var error)) return Invalid(error);
-            candidates.Add(candidate!);
+            if (spec.Contains('@', StringComparison.Ordinal))
+            {
+                const string next = "Omit @...; allomorph pins need PanGloss support for allomorph GUIDs.";
+                return new Checked(null, Refuse(RefusalCodes.ExplainAllomorphPinUnsupported, FailureReason.Refused,
+                    $"'{spec}' pins an allomorph with @, which Motif cannot give the parser yet. Next: {next}", next));
+            }
+            if (!WhyNotExpectation.TryParse(spec, out var sequence, out var error)) return Invalid(error);
+            sequences.Add(sequence!);
         }
-        return WhyNotInput.Problem(candidates) is { } problem ? Invalid(problem) : new Checked(candidates, null);
+        return new Checked(sequences, null);
     }
 
     private static Checked Invalid(string message) =>
         new(null, Refuse(RefusalCodes.ExplainExpectInvalid, FailureReason.InvalidArgument, message));
 
-    private static CommandOutcome<WhyNotResponse> Refuse(string code, FailureReason reason, string message) =>
-        CommandOutcome<WhyNotResponse>.Refused(new Refusal(code, reason, message));
+    private static CommandOutcome<WhyNotResponse> Refuse(string code, FailureReason reason, string message, string? next = null) =>
+        CommandOutcome<WhyNotResponse>.Refused(next is null
+            ? new Refusal(code, reason, message)
+            : new Refusal(code, reason, message, new Dictionary<string, string> { ["next"] = next }));
 }

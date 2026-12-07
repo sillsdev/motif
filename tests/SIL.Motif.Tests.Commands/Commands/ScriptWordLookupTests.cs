@@ -40,7 +40,7 @@ public sealed class ScriptWordLookupTests(PristineProjectFixture pristine) : IDi
         var invoker = new RecordingInvoker();
         ScriptSpellingLookup.CopiesOpened = 0;
 
-        WhyNotQuery.Explain(new WhyNotRequest(path, "kibak", ["kib,ak"]), invoker, CancellationToken.None);
+        WhyNotQuery.Explain(new WhyNotRequest(path, "kibak", [FirstMorpheme()]), invoker, CancellationToken.None);
 
         Assert.Equal(0, ScriptSpellingLookup.CopiesOpened);
         Assert.Equal(["kibak"], invoker.Words);
@@ -53,7 +53,7 @@ public sealed class ScriptWordLookupTests(PristineProjectFixture pristine) : IDi
         var invoker = new RecordingInvoker();
         ScriptSpellingLookup.CopiesOpened = 0;
 
-        WhyNotQuery.Explain(new WhyNotRequest(path, "\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD", ["kib,ak"]), invoker, CancellationToken.None);
+        WhyNotQuery.Explain(new WhyNotRequest(path, "\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD", [FirstMorpheme()]), invoker, CancellationToken.None);
 
         Assert.Equal(1, ScriptSpellingLookup.CopiesOpened);
         Assert.Equal(["phonemic"], invoker.Words);
@@ -68,13 +68,15 @@ public sealed class ScriptWordLookupTests(PristineProjectFixture pristine) : IDi
         var path = Capture(withScript: true);
         var invoker = new RecordingInvoker();
 
-        var outcome = WhyNotQuery.Explain(new WhyNotRequest(path, word, ["kib,ak"]), invoker, CancellationToken.None);
+        var outcome = WhyNotQuery.Explain(new WhyNotRequest(path, word, [FirstMorpheme()]), invoker, CancellationToken.None);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("selection.words-unresolved", outcome.Refusal!.Code);
         Assert.True(outcome.Refusal.Facts.ContainsKey(fact));
         Assert.Empty(invoker.Words);
     }
+
+    private string FirstMorpheme() => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).ToString();
 
     private string Capture(bool withScript)
     {
@@ -225,7 +227,7 @@ public sealed class ScriptWordLookupTests(PristineProjectFixture pristine) : IDi
         var path = Capture(withScript: true);
         var invoker = new RecordingInvoker();
 
-        WhyNotQuery.Explain(new WhyNotRequest(path, "qa", ["kib,ak"]), invoker, CancellationToken.None);
+        WhyNotQuery.Explain(new WhyNotRequest(path, "qa", [FirstMorpheme()]), invoker, CancellationToken.None);
 
         Assert.Equal(["qa"], invoker.Words);
     }

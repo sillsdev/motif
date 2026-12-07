@@ -2,14 +2,14 @@ using System.Globalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.PanGloss;
 
-namespace SIL.Motif.Commands.Queries;
+namespace SIL.Motif.Tests.Parser;
 
 /// <summary>
-/// Reads one expected morph sequence as a person writes it: <c>,</c> between positions, <c>|</c> between choices at a
+/// Test helper: reads one candidate in the parser's own spelling, with <c>grammar.xml</c> ids, the way <c>pangloss why-not</c> takes it: <c>,</c> between positions, <c>|</c> between choices at a
 /// position, <c>@</c> to pin an allomorph, <c>id=entry:msa</c> to name a morph by id and check its FieldWorks identity,
 /// and <c>entry:msa</c> alone to name an entry by FieldWorks identity. A guid is a textual GUID or a Motif canonical id.
 /// </summary>
-public static class WhyNotCandidateSpec
+public static class WhyNotWireSpec
 {
     /// <summary>The most positions one candidate may have.</summary>
     public const int MaxPositions = 32;

@@ -246,7 +246,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         using var _ = scratch;
         var invoker = Recording();
 
-        WhyNotQuery.Explain(new WhyNotRequest(path, Word, ["sag"], proposalId), invoker, CancellationToken.None);
+        WhyNotQuery.Explain(new WhyNotRequest(path, Word, [SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).ToString()], proposalId), invoker, CancellationToken.None);
 
         AssertTracedAfterGrammar(invoker, decoy);
     }

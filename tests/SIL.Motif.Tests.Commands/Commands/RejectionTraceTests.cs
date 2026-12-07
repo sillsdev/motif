@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.Parser;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -671,7 +672,7 @@ public sealed class RejectionTraceTests
 
     private static WhyNotResponse Expected(string report)
     {
-        Assert.True(WhyNotCandidateSpec.TryParse("sal", out var candidate, out var parseError), parseError);
+        Assert.True(WhyNotWireSpec.TryParse("sal", out var candidate, out var parseError), parseError);
         Assert.True(WhyNotProjection.TryProject(report, "w", "baseline", [candidate!],
             ["no_morph_match", "environment_unmet"], out var response, out var error), error);
         return response!;

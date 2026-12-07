@@ -272,7 +272,9 @@ internal sealed class FwdataLexicon
         var allomorphForms = forms.Select(pair => (pair.Key, Text: Best(pair.Value.Form, vernacularWss)))
             .Where(pair => pair.Text is not null).ToDictionary(pair => pair.Key, pair => pair.Text!.Normalize(NormalizationForm.FormD), StringComparer.OrdinalIgnoreCase);
         var known = entries.Select(entry => new LexiconEntry(entry.Guid, HeadWordOf(entry, forms, affixMarks, vernacularWss),
-            FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))])).ToList();
+            FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))],
+            [.. entry.Senses.Select(id => (id, senses.GetValueOrDefault(id)?.Msa))],
+            [.. (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates)])).ToList();
         return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)), AllomorphForms = allomorphForms };
     }
 
@@ -395,7 +397,14 @@ internal sealed class UnsupportedModelVersionException(string? version) : Except
 }
 
 /// <summary>One entry as a person names it: the headword shown for it and every form it is written with.</summary>
-internal sealed record LexiconEntry(string Guid, string HeadWord, IReadOnlyList<string> Forms, IReadOnlyList<(string Msa, string Class)> Msas);
+/// <param name="Guid">The entry's id.</param>
+/// <param name="HeadWord">The headword shown for the entry.</param>
+/// <param name="Forms">Every form the entry is written with.</param>
+/// <param name="Msas">Each analysis id with its LibLCM class.</param>
+/// <param name="Senses">Each sense id with the analysis it names, when it names one; empty when the reader did not collect them.</param>
+/// <param name="AllomorphIds">The ids of the entry's lexeme form and alternate forms; empty when the reader did not collect them.</param>
+internal sealed record LexiconEntry(string Guid, string HeadWord, IReadOnlyList<string> Forms, IReadOnlyList<(string Msa, string Class)> Msas,
+    IReadOnlyList<(string Sense, string? Msa)>? Senses = null, IReadOnlyList<string>? AllomorphIds = null);
 
 /// <summary>
 /// Names a morpheme of the project by what a person types, as <see cref="FormsMorphemeResolver"/> does through LibLCM:
@@ -418,6 +427,12 @@ internal sealed class LexiconForms
 
     /// <summary>The entries, for a test that compares them with LibLCM's.</summary>
     internal IEnumerable<LexiconEntry> Entries => _entries.Values;
+
+    /// <summary>The entry with this id, or null.</summary>
+    internal LexiconEntry? Entry(string guid) => _entries.GetValueOrDefault(guid);
+
+    /// <summary>The entry that owns the analysis with this id, or null.</summary>
+    internal LexiconEntry? OwnerOfMsa(string msa) => _msas.TryGetValue(msa, out var owned) ? owned.Owner : null;
 
     /// <summary>Names the morpheme <paramref name="spec"/>; a root must be a stem, any other morpheme an affix.</summary>
     public MorphemeLookup Resolve(string spec, bool asRoot)
