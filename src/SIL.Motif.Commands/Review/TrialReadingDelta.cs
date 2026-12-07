@@ -84,7 +84,9 @@ public static class TrialReadingDelta
             try
             {
                 var receipt = Locate(database, project, request);
-                if (receipt is null) return Unavailable("No retained evidence export matches this Trial.");
+                if (receipt is null)
+                    return request.JobId is { } missing ? CommandOutcome<ReadingDelta>.Refused(NoExport(database, request.ProjectPath, missing))
+                        : Unavailable("No retained evidence export matches this Trial.");
                 return Build(database, receipt, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory, vet);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or
@@ -146,7 +148,7 @@ public static class TrialReadingDelta
             {
                 var request = new ReadTrialDeltaRequest(projectPath, JobId: jobId);
                 var receipt = Locate(database, project, request);
-                if (receipt is null) return Refused<T>(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, "No retained evidence export matches this Trial.");
+                if (receipt is null) return CommandOutcome<T>.Refused(NoExport(database, projectPath, jobId));
                 if (beforeIsBaseline && MovedBaseline(database, receipt) is { } moved) return CommandOutcome<T>.Refused(moved);
                 var measured = Measure(database, receipt, options);
                 var (aliases, aliasRefusal) = Aliases(database, receipt, request, options);
@@ -161,6 +163,26 @@ public static class TrialReadingDelta
                 return Refused<T>(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, "The retained Trial evidence export could not be read.");
             }
         });
+    }
+
+    /// <summary>Why a Trial has no retained export, and the read that still works.</summary>
+    private static Refusal NoExport(MotifDatabase database, string projectPath, string jobId)
+    {
+        var job = new JobRepository(database).Get(jobId);
+        var why = job is null
+            ? $"Trial {jobId} has no job in this project's store: it never ran here, its Proposal closed and its evidence was evicted " +
+              "(a rejected, withdrawn or superseded Proposal, or an applied one older than the last 3, loses its Trials), or a store upgrade dropped it."
+            : job.Kind != JobCommands.TrialKind
+                ? $"{jobId} is a {job.Kind} job, not a Trial."
+                : job.Status is JobStatus.Completed
+                    ? $"Trial {jobId} completed at {job.UpdatedUtc} but its evidence export is no longer retained (evicted or swept)."
+                    : $"Trial {jobId} is {job.Status} (last update {job.UpdatedUtc}) and has retained no evidence export.";
+        var copy = TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(jobId)) is not null;
+        var next = (copy ? $"The Trial's frozen copy is still there: read its words with query words --at trial:{jobId} --project {projectPath}. " : "") +
+            $"For a per-Reading read, run the Trial again (motif trial --project {projectPath} <proposalId>) and read the new job.";
+        return new Refusal(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, why + " " + next,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+                { ["jobId"] = jobId, ["jobStatus"] = job?.Status.ToString() ?? "absent", ["frozenCopy"] = copy ? "present" : "absent" });
     }
 
     private static CommandOutcome<T> Refused<T>(string code, FailureReason reason, string message) where T : class =>

@@ -1428,6 +1428,27 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public void AQueuedTrialWithoutReviewInputsRetainsItsExport()
+    {
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var assessor = new FakeAssessor("pangloss", [AssessmentKind.Correctness], rawForScope: (_, _, _) =>
+        {
+            var morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, UnanalysedWordform, 1, false, false, false, [], []);
+            return new AssessmentRaw.WordMeasurements([new AssessedWord(UnanalysedWordform, "no-analysis", []) { Morphology = morphology }]);
+        });
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "queued trial");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], exportRevision: "sha256:" + new string('b', 64));
+
+        var finished = RunAndFinish(BuildHandler(lanes, assessor), job);
+
+        Assert.True(finished.Status == JobStatus.Completed, finished.Status + ": " + finished.ResultJson);
+        var export = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, job.JobId));
+        Assert.Equal(1, export.Denominators.Submitted);
+    }
+
+    [Fact]
     public void ReviewKeepsAnEarlierPartitionWhenTheNextBatchRunsOutOfMemory()
     {
         using var cache = new FwDataProjectLoader().LoadScratchCache(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
@@ -2925,10 +2946,10 @@ public sealed class TrialJobHandlerTests : IDisposable
 
     private JobRecord CreateTrialJob(string proposalJson, IReadOnlyList<string>? words = null, bool allWords = false,
         string? createdUtc = null, bool startRunning = true, JobWordList? wordList = null,
-        ReviewInputReference? reviewInputs = null, string? beforePartial = null)
+        ReviewInputReference? reviewInputs = null, string? beforePartial = null, string? exportRevision = null)
     {
         var inputJson = JsonSerializer.Serialize(new
-            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial },
+            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision },
             SIL.Motif.Contract.MotifJson.CreateOptions());
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
             TrialJobHandler.TrialKind, inputJson, createdUtc ?? "2026-08-29T00:00:00Z");
