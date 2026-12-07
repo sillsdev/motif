@@ -89,6 +89,16 @@ not combine unrelated changes, and belongs to exactly one project: the same chan
 two Proposals, each Applied on its own. The desktop supports several Proposals and comparisons of alternatives; motif-Bible handles one Proposal at a time.
 _Avoid_: PR, change set, change group, patch, branch
 
+**Backlog item** (BI-n):
+A planned change or an open question about one project's grammar, kept in the project's Motif store beside its Proposals
+([ADR 0043](docs/adr/0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md)). It is separate from a
+Proposal as an issue is from a pull request: it carries no operations and is never applied. An item is Open or Closed. A Closed
+item is Done (a Proposal that resolves it was applied, or it was closed by hand), Answered (a question, with its answer) or
+Dropped (with a reason). While Open it shows Draft or Proposed when a linked Proposal is. An item may be part of one parent, may carry
+project labels, and may link to other items, Proposals, words and Guide sections; only a blocked-by link blocks. Its id is permanent and
+never reused, so an expect-file reason may cite it. A Request is a question put to Claude; a Backlog item is not.
+_Avoid_: ticket, task, issue, epic, Request, hypothesis, Disposition
+
 **Request**:
 Something a person asks Claude about by naming it to Claude in Claude Desktop (the window has no Ask Claude), with an optional note in
 the person's own words. A Request targets a Proposal, Comment, Guide section, word, word group or Passage. A Proposal answers a Request; the Request is answered when that Proposal is

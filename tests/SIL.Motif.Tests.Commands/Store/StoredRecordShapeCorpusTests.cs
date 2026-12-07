@@ -112,6 +112,9 @@ public sealed class StoredRecordShapeCorpusTests
         new("JobPayloads.InputJson"),
         new("Jobs.ProgressJson"),
         new("Jobs.ResultJson"),
+        new("BacklogItems.WordsJson", J<List<BacklogWord>>(Web)),
+        new("BacklogItems.RungTriedJson", J<List<int>>(Web)),
+        new("BacklogItems.CitesJson", J<List<string>>(Web)),
         new("Hypotheses.PredictionsJson", J<List<string>>(Web)),
         new("Hypotheses.QuestionsJson", J<List<HypothesisQuestion>>(Web)),
         new("HypothesisTests.ControlHitsJson", J<Dictionary<string, int>>(Web)),
@@ -203,7 +206,7 @@ public sealed class StoredRecordShapeCorpusTests
     // Columns with a reader above but no stored row in any lane store copy yet; the first sample removes the entry.
     private static readonly HashSet<string> NoSampleYet =
     [
-        "HypothesisTests.ControlHitsJson",
+        "HypothesisTests.ControlHitsJson", "BacklogItems.WordsJson", "BacklogItems.RungTriedJson", "BacklogItems.CitesJson",
         "NamedSelections.TextIdsJson", "NamedSelections.AddedWordsJson", "NamedSelections.WordListJson",
         "ParserRefusals.RefusalJson", "ParsedAnalyses.MorphemeGuidsJson", "RegressionWords.GrammarObjectsJson",
         "RegressionWords.DerivedObjectsJson", "Assessments.SubjectJson", "Assessments.SelectionProvenanceJson",

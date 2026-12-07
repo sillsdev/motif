@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 89;
+    public const int CurrentSchema = 90;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -36,7 +36,7 @@ public static class MotifSchema
                 BaselineDdl + BaselineTextWordsDdl + BaselineTextReadIndexDdl + ProgressDdl + RetainedInvocationDdl + ParsimonyBundleDdl + ParsimonyBundleLifetimeDdl +
                 GrammarCheckDdl + PendingChangeFitDdl + ReviewMarkDdl +
                 ReadOccurrenceDdl + ParserRefusalDdl + ProposalDifferenceDdl + PhonologyExampleDdl +
-                PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + HypothesisDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + StoreIdentityDdl;
+                PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + HypothesisDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + BacklogDdl + StoreIdentityDdl;
             command.ExecuteNonQuery();
         }
 
@@ -161,6 +161,7 @@ public static class MotifSchema
             "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples",
             "PhonologyAssessmentBindings", "PhonologyAssessmentRows", "PhonologyAssessmentDependencies", "BeforeAssessmentBinding",
             "Requests", "Hypotheses", "HypothesisProposals", "HypothesisTests", "StoreRelocations", "WordTypeDispositions", "CorpusScreenSummaries",
+            "BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks",
             "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces",
             "IndexedCorpusHeads", "IndexedCorpusGenerations", "IndexedCorpusDocuments", "IndexedCorpusShards",
             "IndexedCorpusForms", "IndexedCorpusOccurrences", "IndexedCorpusWeights", "IndexedCorpusShardWeights",
@@ -184,6 +185,7 @@ public static class MotifSchema
             "IX_Hypotheses_Shape", "IX_Hypotheses_Seq", "IX_Hypotheses_StatusSeq", "IX_HypothesisProposals_Proposal",
             "IX_WordTypeDispositions_Current", "IX_WordTypeDispositions_History", "IX_WordTypeDispositions_Category",
             "IX_CorpusScreenSummaries_Key", "IX_CorpusScreenSummaries_Taken",
+            "IX_BacklogItems_Seq", "IX_BacklogItems_Parent", "IX_BacklogOwnerLabels_Label", "IX_BacklogLinks_Owner", "IX_BacklogLinks_Ref",
             "IX_IndexedCorpusOccurrences_Form", "IX_IndexedCorpusOccurrences_Anchor",
             "IX_IndexedCorpusDocuments_Shard", "IX_IndexedCorpusShards_Stage"
         };
@@ -335,7 +337,7 @@ public static class MotifSchema
             "AssessedWords" => "AUTOINCREMENT",
             "RetainedInvocationMembers" => "UNIQUE (AssessmentId)",
             "ReadOccurrences" => "CHECK (WordIndex >= 0)",
-            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" or "RegressionEdits" or "RegressionLimitEdits" => "AUTOINCREMENT",
+            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" or "RegressionEdits" or "RegressionLimitEdits" or "BacklogLinks" => "AUTOINCREMENT",
             _ => null
         };
         using var command = connection.CreateCommand();
@@ -496,6 +498,9 @@ public static class MotifSchema
         "IX_HypothesisProposals_Proposal" => "HypothesisProposals",
         "IX_WordTypeDispositions_Current" or "IX_WordTypeDispositions_History" or "IX_WordTypeDispositions_Category" => "WordTypeDispositions",
         "IX_CorpusScreenSummaries_Key" or "IX_CorpusScreenSummaries_Taken" => "CorpusScreenSummaries",
+        "IX_BacklogItems_Seq" or "IX_BacklogItems_Parent" => "BacklogItems",
+        "IX_BacklogOwnerLabels_Label" => "BacklogOwnerLabels",
+        "IX_BacklogLinks_Owner" or "IX_BacklogLinks_Ref" => "BacklogLinks",
         _ => throw new InvalidDataException($"Motif index {index} is not registered.")
     };
 
@@ -562,6 +567,11 @@ public static class MotifSchema
         "IX_WordTypeDispositions_Category" => ["Category", "FormKey"],
         "IX_CorpusScreenSummaries_Key" => ["GrammarKind", "GrammarDigest", "CorpusDigest", "Backend", "ParserIdentity"],
         "IX_CorpusScreenSummaries_Taken" => ["TakenUtc"],
+        "IX_BacklogItems_Seq" => ["Seq"],
+        "IX_BacklogItems_Parent" => ["ParentId", "Position"],
+        "IX_BacklogOwnerLabels_Label" => ["Label"],
+        "IX_BacklogLinks_Owner" => ["OwnerId", "Kind"],
+        "IX_BacklogLinks_Ref" => ["Kind", "Ref"],
         _ => throw new InvalidDataException($"Motif index {index} is not registered.")
     };
 
@@ -868,6 +878,21 @@ public static class MotifSchema
         [C("SummaryId", "INTEGER", false, 1), C("GrammarKind", "TEXT", true), C("GrammarDigest", "TEXT", true),
             C("CorpusDigest", "TEXT", true), C("Backend", "TEXT", true), C("ParserIdentity", "TEXT", true),
             C("BaselineDigest", "TEXT"), C("TakenUtc", "TEXT", true), C("SummaryJson", "TEXT", true)],
+        "BacklogItems" =>
+        [C("ItemId", "TEXT", false, 1), C("Seq", "INTEGER", true), C("Title", "TEXT", true), C("Intent", "TEXT"),
+            C("Scope", "TEXT"), C("WordSet", "TEXT"), C("WordsJson", "TEXT", true, defaultValue: "'[]'"), C("Effect", "TEXT"),
+            C("Rung", "INTEGER"), C("RungTriedJson", "TEXT", true, defaultValue: "'[]'"),
+            C("CitesJson", "TEXT", true, defaultValue: "'[]'"), C("IsQuestion", "INTEGER", true, defaultValue: "0"),
+            C("ParentId", "TEXT"), C("Position", "INTEGER", true), C("CreatedBy", "TEXT", true), C("CreatedSession", "TEXT"),
+            C("CreatedUtc", "TEXT", true), C("UpdatedBy", "TEXT", true), C("UpdatedUtc", "TEXT", true),
+            C("ClosedKind", "TEXT"), C("ClosedText", "TEXT"), C("ClosedGuide", "TEXT"), C("ClosedRefKind", "TEXT"),
+            C("ClosedRef", "TEXT"), C("ClosedBy", "TEXT"), C("ClosedUtc", "TEXT")],
+        "BacklogLabels" => [C("Name", "TEXT", false, 1), C("Description", "TEXT", true, defaultValue: "''")],
+        "BacklogOwnerLabels" => [C("OwnerId", "TEXT", true, 1), C("Label", "TEXT", true, 2)],
+        "BacklogLinks" =>
+        [C("LinkId", "INTEGER", false, 1), C("OwnerId", "TEXT", true), C("Kind", "TEXT", true), C("Ref", "TEXT", true),
+            C("Text", "TEXT"), C("CreatedBy", "TEXT", true), C("CreatedUtc", "TEXT", true), C("ClearedUtc", "TEXT"),
+            C("Answer", "TEXT")],
         "MotifStoreIdentity" => [C("Id", "INTEGER", false, 1), C("StoreId", "TEXT", true)],
         "StoreRelocations" =>
         [C("RelocationId", "INTEGER", false, 1), C("OldFwDataPath", "TEXT", true), C("NewFwDataPath", "TEXT", true),
@@ -1165,6 +1190,63 @@ public static class MotifSchema
         CREATE UNIQUE INDEX IX_WordTypeDispositions_Current ON WordTypeDispositions(FormKey) WHERE EndedUtc IS NULL;
         CREATE INDEX IX_WordTypeDispositions_History ON WordTypeDispositions(FormKey, DispositionId);
         CREATE INDEX IX_WordTypeDispositions_Category ON WordTypeDispositions(Category, FormKey) WHERE EndedUtc IS NULL;
+        """;
+
+    // Backlog items are workflow data of one grammar's store (ADR 0043); they never enter the FieldWorks project.
+    internal const string BacklogDdl = """
+        CREATE TABLE BacklogItems (
+            ItemId TEXT PRIMARY KEY,
+            Seq INTEGER NOT NULL,
+            Title TEXT NOT NULL,
+            Intent TEXT NULL,
+            Scope TEXT NULL,
+            WordSet TEXT NULL,
+            WordsJson TEXT NOT NULL DEFAULT '[]',
+            Effect TEXT NULL,
+            Rung INTEGER NULL,
+            RungTriedJson TEXT NOT NULL DEFAULT '[]',
+            CitesJson TEXT NOT NULL DEFAULT '[]',
+            IsQuestion INTEGER NOT NULL DEFAULT 0 CHECK (IsQuestion IN (0, 1)),
+            ParentId TEXT NULL,
+            Position INTEGER NOT NULL,
+            CreatedBy TEXT NOT NULL,
+            CreatedSession TEXT NULL,
+            CreatedUtc TEXT NOT NULL,
+            UpdatedBy TEXT NOT NULL,
+            UpdatedUtc TEXT NOT NULL,
+            ClosedKind TEXT NULL CHECK (ClosedKind IS NULL OR ClosedKind IN ('done', 'answered', 'dropped')),
+            ClosedText TEXT NULL,
+            ClosedGuide TEXT NULL,
+            ClosedRefKind TEXT NULL,
+            ClosedRef TEXT NULL,
+            ClosedBy TEXT NULL,
+            ClosedUtc TEXT NULL
+        );
+        CREATE INDEX IX_BacklogItems_Seq ON BacklogItems(Seq);
+        CREATE INDEX IX_BacklogItems_Parent ON BacklogItems(ParentId, Position);
+        CREATE TABLE BacklogLabels (
+            Name TEXT PRIMARY KEY,
+            Description TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE BacklogOwnerLabels (
+            OwnerId TEXT NOT NULL,
+            Label TEXT NOT NULL,
+            PRIMARY KEY (OwnerId, Label)
+        );
+        CREATE INDEX IX_BacklogOwnerLabels_Label ON BacklogOwnerLabels(Label);
+        CREATE TABLE BacklogLinks (
+            LinkId INTEGER PRIMARY KEY AUTOINCREMENT,
+            OwnerId TEXT NOT NULL,
+            Kind TEXT NOT NULL,
+            Ref TEXT NOT NULL,
+            Text TEXT NULL,
+            CreatedBy TEXT NOT NULL,
+            CreatedUtc TEXT NOT NULL,
+            ClearedUtc TEXT NULL,
+            Answer TEXT NULL
+        );
+        CREATE INDEX IX_BacklogLinks_Owner ON BacklogLinks(OwnerId, Kind);
+        CREATE INDEX IX_BacklogLinks_Ref ON BacklogLinks(Kind, Ref);
         """;
 
     /// <summary>

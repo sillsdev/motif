@@ -2917,6 +2917,102 @@ try
             }
             return Usage("Usage: motif request (create | withdraw | ask-again) ... --project <fwdata>", asJson);
 
+        case "backlog":
+        {
+            var backlogSub = positionals.Count > 0 ? positionals[0] : "";
+            var labelSub = backlogSub == "label" ? (positionals.Count > 1 ? positionals[1] : "") : null;
+            var backlogName = labelSub is not null ? "backlog label " + labelSub : "backlog " + backlogSub;
+            if (!flags.TryGetValue("project", out var backlogProject) || backlogSub == "")
+                return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
+            string[]? Names(string? list) => list?.Split(new[] { ',', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            int? Number(string name) => int.TryParse(flags.GetValueOrDefault(name), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+            bool Switch(string name) => flags.GetValueOrDefault(name) == "true";
+            foreach (var numeric in new[] { "at", "rung" })
+                if (flags.ContainsKey(numeric) && Number(numeric) is null)
+                    return Usage($"--{numeric} takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
+            switch (backlogName)
+            {
+                case "backlog add":
+                    if (positionals.Count != 1 || !flags.TryGetValue("title", out var addTitle) || addTitle == "true")
+                        return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Add(new AddBacklogItemRequest(backlogProject, CliProductVersion(), addTitle,
+                        flags.GetValueOrDefault("intent"), flags.GetValueOrDefault("parent"), Number("at"), flags.GetValueOrDefault("scope"),
+                        flags.GetValueOrDefault("word-set"), Names(flags.GetValueOrDefault("words")), flags.GetValueOrDefault("effect"),
+                        Number("rung"), flags.GetValueOrDefault("guide"), Names(flags.GetValueOrDefault("label")),
+                        Names(flags.GetValueOrDefault("blocked-by")), Names(flags.GetValueOrDefault("cite")), Switch("question"))));
+                    break;
+                case "backlog list":
+                    if (positionals.Count != 1) return Usage(UsageLineFor(backlogName), asJson);
+                    if (!PagingFlags.TryLimit(flags, 50, out var backlogLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                    result = RenderCommand(BacklogCommands.List(new ListBacklogRequest(backlogProject, CliProductVersion(), Switch("open"),
+                        Switch("closed"), flags.GetValueOrDefault("outcome"), Switch("question"), flags.GetValueOrDefault("needs-decision"),
+                        flags.GetValueOrDefault("stage"), flags.GetValueOrDefault("label"), flags.GetValueOrDefault("parent"), Switch("blocked"),
+                        flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("cursor"),
+                        backlogLimit)));
+                    break;
+                case "backlog show":
+                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Show(new ShowBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1])));
+                    break;
+                case "backlog edit":
+                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Edit(new EditBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
+                        flags.GetValueOrDefault("title"), flags.GetValueOrDefault("intent"), flags.GetValueOrDefault("scope"),
+                        flags.GetValueOrDefault("parent"), Switch("no-parent"), Number("at"), Number("rung"), flags.GetValueOrDefault("guide"))));
+                    break;
+                case "backlog close":
+                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Close(new CloseBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
+                        Switch("done"), flags.GetValueOrDefault("answer"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("drop"),
+                        flags.GetValueOrDefault("superseded-by"), flags.GetValueOrDefault("merged-into"), Switch("cascade"))));
+                    break;
+                case "backlog label add":
+                case "backlog label remove":
+                    if (positionals.Count != 4 || Names(positionals[3]) is not { Length: > 0 } labelNames)
+                        return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(labelSub == "add"
+                        ? BacklogCommands.AddLabels(new AddBacklogLabelRequest(backlogProject, CliProductVersion(), positionals[2], labelNames))
+                        : BacklogCommands.RemoveLabels(new RemoveBacklogLabelRequest(backlogProject, CliProductVersion(), positionals[2], labelNames)));
+                    break;
+                case "backlog label define":
+                    if (positionals.Count != 3 || !flags.TryGetValue("description", out var labelDescription))
+                        return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(backlogProject, CliProductVersion(),
+                        positionals[2], labelDescription)));
+                    break;
+                case "backlog label list":
+                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.ListLabels(new ListBacklogLabelsRequest(backlogProject, CliProductVersion())));
+                    break;
+                case "backlog link":
+                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Link(new LinkBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
+                        flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("follow-up-of"),
+                        flags.GetValueOrDefault("resolved-by"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
+                        flags.GetValueOrDefault("ask"))));
+                    break;
+                case "backlog unlink":
+                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Unlink(new UnlinkBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
+                        flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("follow-up-of"),
+                        flags.GetValueOrDefault("resolved-by"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
+                        flags.GetValueOrDefault("answer"))));
+                    break;
+                case "backlog export":
+                    if (positionals.Count != 1) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Export(new ExportBacklogRequest(backlogProject, CliProductVersion(),
+                        flags.GetValueOrDefault("out"), Switch("force"))));
+                    break;
+                case "backlog import":
+                    if (positionals.Count != 1 || !flags.TryGetValue("file", out var backlogFile)) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Import(new ImportBacklogRequest(backlogProject, CliProductVersion(), backlogFile)));
+                    break;
+                default:
+                    return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
+            }
+            break;
+        }
+
         case "hypothesis":
         {
             var sub = positionals.Count > 0 ? positionals[0] : "";
@@ -4243,7 +4339,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims")
+            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
                 flags[name] = "true";
                 continue;

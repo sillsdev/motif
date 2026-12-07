@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog edit",
+  "slug": "backlog-edit",
+  "title": "Change a Backlog item",
+  "description": "Changes an item\u0027s title, intent, scope, rung, parent or place among its siblings.",
+  "usage": [
+    "Usage: motif backlog edit \u003CBI-n\u003E --project \u003Cfwdata\u003E [--title \u003Ctext\u003E] [--intent \u003Ctext\u003E] [--scope \u003Ctext\u003E] [--parent \u003CBI-n\u003E | --no-parent] [--at \u003Cn\u003E] [--rung \u003Cn\u003E] [--guide \u003CGDR-n\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-edit/"
+}

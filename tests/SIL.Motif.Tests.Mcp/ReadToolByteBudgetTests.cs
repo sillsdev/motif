@@ -31,6 +31,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     // Tool to reason; a line must go when default arguments run the tool.
     private static readonly Dictionary<string, string> NotMeasured = new(StringComparer.Ordinal)
     {
+        ["motif_backlog_show"] = "needs a stored Backlog item",
         ["motif_coverage"] = "needs ledger, sidecar and frequency files",
         ["motif_findings"] = "the fixture Baseline has no grammar check run",
         ["motif_group"] = "needs an ending or pattern",
@@ -59,6 +60,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     // Tool to reason; a line must go when limit 1 returns less than limit 100.
     private static readonly Dictionary<string, string> LimitNotProvable = new(StringComparer.Ordinal)
     {
+        ["motif_backlog_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_evidence_export"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_list_hypotheses"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_list_requests"] = "limit 1 and limit 100 return the same bytes on the fixtures",

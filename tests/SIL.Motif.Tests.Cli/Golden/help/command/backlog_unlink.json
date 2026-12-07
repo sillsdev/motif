@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog unlink",
+  "slug": "backlog-unlink",
+  "title": "Remove a Backlog link",
+  "description": "Removes a link from an item. For a needs-decision link it records the decision.",
+  "usage": [
+    "Usage: motif backlog unlink \u003CBI-n\u003E --project \u003Cfwdata\u003E (--blocked-by \u003Cref\u003E | --found-during \u003Cref\u003E | --follow-up-of \u003CBI-n\u003E | --resolved-by \u003Cproposal\u003E | --guide \u003CGDR-n\u003E | --needs-decision [\u003Crole\u003E] [--answer \u003Ctext\u003E]) [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-unlink/"
+}

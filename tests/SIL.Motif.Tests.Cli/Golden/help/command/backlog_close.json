@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog close",
+  "slug": "backlog-close",
+  "title": "Close a Backlog item",
+  "description": "Closes an item with one outcome: Done by hand, Answered with the answer text, or Dropped with a reason.",
+  "usage": [
+    "Usage: motif backlog close \u003CBI-n\u003E --project \u003Cfwdata\u003E (--done | --answer \u003Ctext\u003E [--guide \u003CGDR-n\u003E] | --drop \u003Creason\u003E [--superseded-by \u003CBI-n\u003E | --merged-into \u003CBI-n\u003E] [--cascade]) [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-close/"
+}

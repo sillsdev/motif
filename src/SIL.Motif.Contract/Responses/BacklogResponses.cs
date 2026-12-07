@@ -1,0 +1,99 @@
+namespace SIL.Motif.Contract.Responses;
+
+/// <summary>A target word a Backlog item names.</summary>
+/// <param name="Form">The word form.</param>
+/// <param name="Effect"><c>gain</c>, <c>change</c> or <c>lose</c>, or null.</param>
+public sealed record BacklogWordItem(string Form, string? Effect);
+
+/// <summary>A link on a Backlog item.</summary>
+/// <param name="Kind"><c>blocked-by</c>, <c>found-during</c>, <c>follow-up-of</c>, <c>resolves</c>, <c>guide</c> or <c>needs-decision</c>.</param>
+/// <param name="Ref">A <c>BI-n</c>, an external reference such as <c>pangloss#891</c>, a Proposal id, a <c>GDR-n</c>, or for a needs-decision link the role.</param>
+/// <param name="External">Whether the reference is text Motif does not resolve.</param>
+/// <param name="Text">For a needs-decision link, the question.</param>
+/// <param name="Cleared">Whether the link no longer holds: a decision answered, or a blocker closed.</param>
+/// <param name="Answer">For a cleared needs-decision link, the recorded answer.</param>
+public sealed record BacklogLinkItem(string Kind, string Ref, bool External, string? Text, bool Cleared, string? Answer);
+
+/// <summary>How many of an item's children are in each state.</summary>
+/// <param name="Total">All children, at any depth below the item that are leaves, or the item's direct children when it has no deeper ones.</param>
+/// <param name="Done">Children closed as Done.</param>
+/// <param name="Answered">Children closed as Answered.</param>
+/// <param name="Dropped">Children closed as Dropped.</param>
+/// <param name="Open">Children still open.</param>
+/// <param name="Blocked">Open children with an open blocker.</param>
+/// <param name="Text">The roll-up in words, such as <c>3 of 20 done, 1 blocked</c>.</param>
+public sealed record BacklogRollup(int Total, int Done, int Answered, int Dropped, int Open, int Blocked, string Text);
+
+/// <summary>One Backlog item as a front end shows it, with its state read from its linked Proposals.</summary>
+/// <param name="Id">The permanent id, <c>BI-n</c>; never reused.</param>
+/// <param name="Title">The title.</param>
+/// <param name="Intent">The intent in words, or null.</param>
+/// <param name="Scope">The scope, such as a slot or class, or null.</param>
+/// <param name="WordSet">A saved word set id, or null.</param>
+/// <param name="Words">Target words with their effects.</param>
+/// <param name="Effect">The effect the change should have on the target words.</param>
+/// <param name="Rung">The mechanism-ladder rung planned, or null.</param>
+/// <param name="RungTried">Rungs already tried.</param>
+/// <param name="Cites">Free-text citations.</param>
+/// <param name="Question">Whether the item is a question to answer rather than a change to make.</param>
+/// <param name="Parent">The parent item, or null.</param>
+/// <param name="Position">The item's place among its siblings, from 1.</param>
+/// <param name="Labels">The labels.</param>
+/// <param name="Status"><c>open</c> or <c>closed</c>.</param>
+/// <param name="Stage">While open, <c>draft</c> or <c>proposed</c> when a linked Draft or Proposal says so, else null.</param>
+/// <param name="Outcome">When closed, <c>done</c>, <c>answered</c> or <c>dropped</c>.</param>
+/// <param name="Blocked">Whether an open blocked-by link holds the item.</param>
+/// <param name="Answer">The answer, for an answered item.</param>
+/// <param name="DropReason">The reason, for a dropped item.</param>
+/// <param name="ClosedGuide">The Guide section an answer cites.</param>
+/// <param name="SupersededBy">The item that replaces a dropped item.</param>
+/// <param name="MergedInto">The item a dropped item was merged into.</param>
+/// <param name="Links">Every link, including cleared ones.</param>
+/// <param name="Children">The ids of the direct children in order.</param>
+/// <param name="Rollup">The children's roll-up, or null when the item has none.</param>
+/// <param name="CreatedBy">Who created it, as the call log names the caller.</param>
+/// <param name="CreatedSession">The session that created it, or null.</param>
+/// <param name="CreatedUtc">When it was created.</param>
+/// <param name="UpdatedBy">Who last changed it.</param>
+/// <param name="UpdatedUtc">When it was last changed.</param>
+public sealed record BacklogItemView(
+    string Id, string Title, string? Intent, string? Scope, string? WordSet, IReadOnlyList<BacklogWordItem> Words, string? Effect,
+    int? Rung, IReadOnlyList<int> RungTried, IReadOnlyList<string> Cites, bool Question, string? Parent, int Position,
+    IReadOnlyList<string> Labels, string Status, string? Stage, string? Outcome, bool Blocked, string? Answer, string? DropReason,
+    string? ClosedGuide, string? SupersededBy, string? MergedInto, IReadOnlyList<BacklogLinkItem> Links,
+    IReadOnlyList<string> Children, BacklogRollup? Rollup, string CreatedBy, string? CreatedSession, string CreatedUtc,
+    string UpdatedBy, string UpdatedUtc);
+
+/// <summary>The answer of every Backlog verb that returns one item.</summary>
+/// <param name="Item">The item as it stands now.</param>
+/// <param name="Note">What changed, in a sentence, or null.</param>
+public sealed record BacklogItemResponse(BacklogItemView Item, string? Note = null);
+
+/// <summary>A page of Backlog items.</summary>
+/// <param name="Items">The items on this page, in id order.</param>
+/// <param name="Total">How many items match.</param>
+/// <param name="NextCursor">The cursor of the next page, or null.</param>
+public sealed record BacklogListResponse(IReadOnlyList<BacklogItemView> Items, int Total, string? NextCursor);
+
+/// <summary>A defined label.</summary>
+/// <param name="Name">The label.</param>
+/// <param name="Description">What it means.</param>
+/// <param name="Items">How many items carry it.</param>
+public sealed record BacklogLabelItem(string Name, string Description, int Items);
+
+/// <summary>The labels of a project's Backlog.</summary>
+/// <param name="Labels">Every defined label.</param>
+public sealed record BacklogLabelsResponse(IReadOnlyList<BacklogLabelItem> Labels);
+
+/// <summary>What an export wrote.</summary>
+/// <param name="Path">The file written, or null when the lines are returned.</param>
+/// <param name="Labels">Label lines.</param>
+/// <param name="Items">Item lines.</param>
+/// <param name="Text">The JSONL text, when no file was named.</param>
+public sealed record BacklogExportResponse(string? Path, int Labels, int Items, string? Text);
+
+/// <summary>What an import did.</summary>
+/// <param name="Labels">Labels added or updated.</param>
+/// <param name="Imported">Items added with their ids kept.</param>
+/// <param name="Unchanged">Items already held with the same content.</param>
+public sealed record BacklogImportResponse(int Labels, int Imported, int Unchanged);

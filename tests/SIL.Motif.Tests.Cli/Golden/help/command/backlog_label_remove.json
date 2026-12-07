@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog label remove",
+  "slug": "backlog-label-remove",
+  "title": "Unlabel a Backlog item",
+  "description": "Takes one or more labels off an item.",
+  "usage": [
+    "Usage: motif backlog label remove \u003CBI-n\u003E \u003Clabel\u003E[,\u003Clabel\u003E...] --project \u003Cfwdata\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-label-remove/"
+}

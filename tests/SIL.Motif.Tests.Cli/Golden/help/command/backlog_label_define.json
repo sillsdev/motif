@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog label define",
+  "slug": "backlog-label-define",
+  "title": "Define a Backlog label",
+  "description": "Defines a label for the project, or changes its description.",
+  "usage": [
+    "Usage: motif backlog label define \u003Clabel\u003E --description \u003Ctext\u003E --project \u003Cfwdata\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-label-define/"
+}

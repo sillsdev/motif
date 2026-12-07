@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog link",
+  "slug": "backlog-link",
+  "title": "Link a Backlog item",
+  "description": "Links an item to what blocks it, what it was found during, what it follows up, the Proposal that resolves it, a Guide section, or a role that has to decide.",
+  "usage": [
+    "Usage: motif backlog link \u003CBI-n\u003E --project \u003Cfwdata\u003E (--blocked-by \u003CBI-n|ref\u003E | --found-during \u003CBI-n|proposal|ref\u003E | --follow-up-of \u003CBI-n\u003E | --resolved-by \u003Cproposal\u003E | --guide \u003CGDR-n\u003E | --needs-decision \u003Crole\u003E --ask \u003Cquestion\u003E) [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-link/"
+}

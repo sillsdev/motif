@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "backlog label list",
+  "slug": "backlog-label-list",
+  "title": "List Backlog labels",
+  "description": "Lists the project\u0027s labels with a description and how many items carry each.",
+  "usage": [
+    "Usage: motif backlog label list --project \u003Cfwdata\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/backlog-label-list/"
+}
