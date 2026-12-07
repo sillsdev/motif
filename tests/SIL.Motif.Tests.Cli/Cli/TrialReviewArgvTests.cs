@@ -1335,6 +1335,20 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public void TheHeldGateReasonNamesEveryHeldWordUpToTheCapThenCountsTheRest()
+    {
+        var three = TrialGateEvaluation.HeldReason(["vyakula", "chakula", "kwakuwa"]);
+        Assert.Contains("3 attested word(s)", three);
+        Assert.Contains("held for review: chakula, kwakuwa, vyakula.", three);
+        var many = Enumerable.Range(0, 25).Select(index => "w" + index.ToString("D2")).ToArray();
+        var capped = TrialGateEvaluation.HeldReason(many);
+        Assert.Contains("w19", capped);
+        Assert.DoesNotContain("w20", capped);
+        Assert.Contains("and 5 more", capped);
+        Assert.Contains("--expect-gold-doubled", capped);
+    }
+
+    [Fact]
     public void AGoldWordThatRetiresAndGainsWithEveryReadingExactIsHeldNotUnmeasuredForIdentity()
     {
         var seed = SeedRetireAndGain(signed: true, waiver: null);
@@ -1347,6 +1361,7 @@ public sealed class TrialReviewArgvTests
             Assert.DoesNotContain(result.Report.Limitations, item => item.Code == TrialGateEvaluation.HoldIdentityUnavailable);
             Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
             Assert.Contains("--expect-gold-doubled", result.Gate.Reason);
+            Assert.Contains("held for review: word.", result.Gate.Reason);
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }

@@ -58,12 +58,27 @@ public static class TrialGateEvaluation
                 lostCount, matched, [], stopped);
         if (result.Report.HeldWords is { Count: > 0 } held)
             return new TrialGate(TrialGateState.Unmeasured,
-                held.Count + " attested word(s) have a new competing reading held for review (declare a deliberate one with --expect-gold-doubled).", lostCount, matched, [], stopped);
+                HeldReason(held), lostCount, matched, [], stopped);
         if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == HoldIdentityUnavailable) is { } unmeasuredHold)
             return new TrialGate(TrialGateState.Unmeasured, unmeasuredHold.Text, lostCount, matched, [], stopped);
         if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == BaselineReplaced) is { } replaced)
             return new TrialGate(TrialGateState.Unmeasured, replaced.Text, lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
+    }
+
+    /// <summary>The most held words the gate reason names; the rest are counted and read from the report.</summary>
+    public const int MaxNamedHeldWords = 20;
+
+    /// <summary>The gate reason for held words: names up to <see cref="MaxNamedHeldWords"/> of them, then counts the rest.</summary>
+    /// <param name="held">The held words of the report, each a word with a new competing reading.</param>
+    public static string HeldReason(IReadOnlyList<string> held)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+        var named = held.Order(StringComparer.Ordinal).Take(MaxNamedHeldWords).ToArray();
+        var more = held.Count - named.Length;
+        return held.Count + " attested word(s) have a new competing reading held for review: " + string.Join(", ", named) +
+               (more > 0 ? " and " + more + " more (read all in heldWords of `motif proposal trial --json`)" : "") +
+               ". Declare a deliberate one with --expect-gold-doubled <file> (word<TAB>reason lines).";
     }
 
     private static string Key(string word) => word.Normalize(System.Text.NormalizationForm.FormC);
