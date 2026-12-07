@@ -2,6 +2,30 @@
   "source.index-missing": {"why": "Set the Source folder and capture the saved project to queue indexing.", "source": "Hand-written from the Source Passage read contract."},
   "source.index-stale": {"why": "Capture the saved project and wait for Source indexing to finish.", "source": "Hand-written from the Source Passage read contract."},
   "source.generation-changed": {"why": "Start at the first page of the current generation.", "source": "Hand-written from the Source Passage read contract."},
+  "rewrite-lexeme-form.choose-one": {
+    "why": "Give either an explicit entries list or a where expression with writingSystem, pattern and replacement, not both and not neither.",
+    "source": "Hand-written from RewriteLexemeFormIntentParser."
+  },
+  "rewrite-lexeme-form.pattern-invalid": {
+    "why": "The pattern is not a valid .NET regular expression. Fix the pattern and stage again.",
+    "source": "Hand-written from LexemeFormPatternExpander."
+  },
+  "rewrite-lexeme-form.pattern-timeout": {
+    "why": "The pattern ran longer than two seconds on one form, so nothing was staged. Simplify the pattern and stage again.",
+    "source": "Hand-written from LexemeFormPatternExpander."
+  },
+  "rewrite-lexeme-form.where-invalid": {
+    "why": "The where is not a query entries --where expression the project can read. Try it with motif query entries --where first.",
+    "source": "Hand-written from LexemeFormPatternExpander."
+  },
+  "rewrite-lexeme-form.pattern-matches-nothing": {
+    "why": "No selected entry has a lexeme form the pattern changes. Check the pattern against the forms with motif query entries --select form@<ws>, then stage again.",
+    "source": "Hand-written from LexemeFormPatternExpander."
+  },
+  "rewrite-lexeme-form.empty-form": {
+    "why": "The pattern would leave one or more lexeme forms empty, so nothing was staged; the message gives the count and the first forms. Narrow the where or change the pattern or replacement so every form keeps some text.",
+    "source": "Hand-written from LexemeFormPatternExpander."
+  },
   "baseline.missing": {
     "why": "No Baseline exists for this project, so there is nothing to compare against. Run `motif baseline capture --project <fwdata>`; when the message says a store upgrade dropped the Baseline, that is why it is missing.",
     "source": "Hand-written from the Motif MCP refusal advice."

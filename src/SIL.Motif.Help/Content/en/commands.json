@@ -1873,12 +1873,17 @@
     "fields": {
       "draft": "Draft name.",
       "entries": "The entries to rewrite, each with entryGuid, writingSystem, expectedForm and newForm; a current form that differs from expectedForm refuses the whole batch.",
+      "where": "Pattern mode, instead of entries: a query entries --where expression that selects the entries whose lexeme form to rewrite.",
+      "writingSystem": "Pattern mode: the vernacular writing system whose lexeme form is matched and rewritten.",
+      "pattern": "Pattern mode: a .NET regular expression matched against each selected form in NFC; a form it does not change is left out.",
+      "replacement": "Pattern mode: the .NET replacement text, which may be empty and may use $1 groups; a replacement that leaves a form empty refuses.",
       "setEmptyCitationForm": "When true, an entry with no citation form in that writing system gets its old lexeme form as the citation form.",
       "foldStressMarks": "When true, omit newForm: it is computed from expectedForm by removing U+0300, U+0301, U+0302, U+0304 and U+030C only. This destructive spelling fold is not phonological realization; use false and explicit newForm when distinctions condition grammar."
     },
     "goals": [
       "Restore source-supported underlying forms without replacing form identities",
       "Rewrite the lexeme form of many entries at once",
+      "Rewrite forms by regular expression across the entries a query selects",
       "Keep the selected source headword as Citation Form"
     ],
     "guides": [

@@ -2,12 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Runner.Composers;
@@ -23,8 +27,98 @@ public sealed record LexemeFormRewrite(CanonicalId Entry, string WritingSystem, 
 /// <param name="Rewrites">The entries to rewrite, each at most once per writing system.</param>
 /// <param name="SetEmptyCitationForm">When true, an entry whose citation form is empty in that writing system gets the old lexeme form as its citation form.</param>
 /// <param name="FoldStressMarks">When true, each new form is computed by LexemeFormFolding.Fold and no rewrite may carry one.</param>
+/// <param name="Pattern">The pattern mode: a where expression, a writing system, a regex and its replacement; null when the batch lists its entries.</param>
 public sealed record RewriteLexemeFormIntent(
-    IReadOnlyList<LexemeFormRewrite> Rewrites, bool SetEmptyCitationForm, bool FoldStressMarks);
+    IReadOnlyList<LexemeFormRewrite> Rewrites, bool SetEmptyCitationForm, bool FoldStressMarks,
+    LexemeFormPattern? Pattern = null);
+
+/// <summary>A regular-expression rewrite over the entries a <c>query entries --where</c> expression selects.</summary>
+/// <param name="Where">The <c>query entries --where</c> expression that selects the entries.</param>
+/// <param name="WritingSystem">The vernacular writing system whose lexeme form is rewritten.</param>
+/// <param name="Pattern">A .NET regular expression, matched against the form in NFC.</param>
+/// <param name="Replacement">The .NET replacement text; may be empty and may use <c>$1</c> groups.</param>
+public sealed record LexemeFormPattern(string Where, string WritingSystem, string Pattern, string Replacement);
+
+/// <summary>A refusal of a rewrite-lexeme-form intent, with its stable code and the call that fixes it.</summary>
+public sealed class RewriteLexemeFormRefusalException(string code, string message, string next)
+    : ProposalRefusalException(code, FailureReason.InvalidArgument, message,
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["next"] = next });
+
+/// <summary>Turns a <see cref="LexemeFormPattern"/> into explicit rewrites, each guarded by the form the entry holds now.</summary>
+public static class LexemeFormPatternExpander
+{
+    /// <summary>The longest one regex match may run on one form.</summary>
+    public static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(2);
+
+    private const string QueryNext = "motif query entries --project <fwdata> --select id,form@<ws> --where 'form@<ws> ~ \"<text>\"'";
+
+    /// <summary>The regex, or a pattern-invalid refusal.</summary>
+    public static Regex Compile(string pattern)
+    {
+        try { return new Regex(pattern.Normalize(NormalizationForm.FormC), RegexOptions.CultureInvariant, MatchTimeout); }
+        catch (ArgumentException error)
+        {
+            throw new RewriteLexemeFormRefusalException(RefusalCodes.RewriteLexemeFormPatternInvalid,
+                $"'RewriteLexemeForm': the pattern is not a valid .NET regular expression: {error.Message}",
+                "Fix the pattern and stage again; a plain literal such as ' \\*\\* \\(w\\)$' needs its metacharacters escaped.");
+        }
+    }
+
+    /// <summary>
+    /// One rewrite per candidate entry whose lexeme form in the writing system the pattern changes. An entry without
+    /// a lexeme form there, or one the pattern leaves as it is, is skipped; no match anywhere, or a match that
+    /// leaves an empty form, is a refusal.
+    /// </summary>
+    public static IReadOnlyList<LexemeFormRewrite> Expand(LcmCache cache, LexemeFormPattern pattern, IEnumerable<CanonicalId> candidates)
+    {
+        var regex = Compile(pattern.Pattern);
+        LexicalFormAuthoring.RequireWritingSystem(cache, pattern.WritingSystem, vernacular: true, "RewriteLexemeForm");
+        var ws = cache.WritingSystemFactory.GetWsFromStr(pattern.WritingSystem);
+        var replacement = pattern.Replacement.Normalize(NormalizationForm.FormC);
+        var rewrites = new List<LexemeFormRewrite>();
+        var blanked = new List<(CanonicalId Id, string Form)>();
+        foreach (var id in candidates)
+        {
+            if (LexicalFormAuthoring.Resolve<ICmObject>(cache, id, "RewriteLexemeForm") is not ILexEntry entry) continue;
+            var current = entry.LexemeFormOA?.Form.get_String(ws).Text;
+            if (string.IsNullOrEmpty(current)) continue;
+            string next;
+            try { next = regex.Replace(current.Normalize(NormalizationForm.FormC), replacement).Normalize(NormalizationForm.FormC); }
+            catch (RegexMatchTimeoutException)
+            {
+                throw new RewriteLexemeFormRefusalException(RefusalCodes.RewriteLexemeFormPatternTimeout,
+                    $"'RewriteLexemeForm': the pattern ran longer than {MatchTimeout.TotalSeconds:0} seconds on the form '{current}' of entry '{id.Value}'; " +
+                    "nothing was staged.",
+                    "Simplify the pattern, for example anchor it and avoid nested repeats, and stage again.");
+            }
+            if (Same(current, next)) continue;
+            if (string.IsNullOrWhiteSpace(next))
+            {
+                blanked.Add((id, current));
+                continue;
+            }
+            rewrites.Add(new(id, pattern.WritingSystem, current, next));
+        }
+        if (blanked.Count > 0)
+        {
+            const int Shown = 10;
+            var listed = string.Join("; ", blanked.Take(Shown).Select(item => $"'{item.Form}' ({item.Id.Value})"));
+            throw new RewriteLexemeFormRefusalException(RefusalCodes.RewriteLexemeFormEmptyForm,
+                $"'RewriteLexemeForm': the pattern would leave {blanked.Count} lexeme form(s) empty, so nothing was staged: {listed}" +
+                (blanked.Count > Shown ? $"; and {blanked.Count - Shown} more." : "."),
+                "Narrow the where or the pattern so every form keeps some text; read the selected forms with " +
+                "motif query entries --project <fwdata> --where '<your where>' --select id,form@<ws> --out forms.tsv.");
+        }
+        if (rewrites.Count == 0)
+            throw new RewriteLexemeFormRefusalException(RefusalCodes.RewriteLexemeFormPatternMatchesNothing,
+                $"'RewriteLexemeForm': no entry the where selects has a '{pattern.WritingSystem}' lexeme form the pattern changes.",
+                QueryNext);
+        return rewrites;
+    }
+
+    private static bool Same(string a, string b) =>
+        string.Equals(a.Normalize(NormalizationForm.FormD), b.Normalize(NormalizationForm.FormD), StringComparison.Ordinal);
+}
 
 /// <summary>
 /// The legacy spelling fold: decompose to NFD, drop the listed combining marks, recompose to NFC.
@@ -58,9 +152,31 @@ public static class RewriteLexemeFormIntentParser
 
     public static RewriteLexemeFormIntent Parse(JsonElement input)
     {
-        SoundSystemIntentParsing.Object(input, Construct, "entries", "setEmptyCitationForm", "foldStressMarks");
+        SoundSystemIntentParsing.Object(input, Construct, "entries", "setEmptyCitationForm", "foldStressMarks",
+            "where", "writingSystem", "pattern", "replacement");
         var setCitation = OptionalFlag(input, "setEmptyCitationForm");
         var fold = OptionalFlag(input, "foldStressMarks");
+        var hasEntries = input.TryGetProperty("entries", out _);
+        var hasWhere = input.TryGetProperty("where", out _);
+        if (hasEntries == hasWhere)
+            throw new RewriteLexemeFormRefusalException(RefusalCodes.RewriteLexemeFormChooseOne,
+                $"'{Construct}': give exactly one of 'entries' (an explicit list) or 'where' (with 'writingSystem', 'pattern' and 'replacement'); " +
+                (hasEntries ? "both were given." : "neither was given."),
+                "Repeat the call with either {\"entries\":[...]} or {\"where\":\"...\",\"writingSystem\":\"...\",\"pattern\":\"...\",\"replacement\":\"...\"}.");
+        if (hasWhere)
+        {
+            if (fold) throw new ContractParseException($"'{Construct}': 'foldStressMarks' works on an explicit 'entries' list, not with 'where'.");
+            var where = SoundSystemIntentParsing.Text(input, "where");
+            if (string.IsNullOrWhiteSpace(where)) throw new ContractParseException($"'{Construct}': 'where' must not be blank.");
+            var pattern = SoundSystemIntentParsing.Text(input, "pattern");
+            if (pattern.Length == 0) throw new ContractParseException($"'{Construct}': 'pattern' must not be empty.");
+            LexemeFormPatternExpander.Compile(pattern);
+            return new([], setCitation, false, new(where, SoundSystemIntentParsing.Text(input, "writingSystem"), pattern,
+                SoundSystemIntentParsing.Text(input, "replacement")));
+        }
+        foreach (var name in new[] { "writingSystem", "pattern", "replacement" })
+            if (input.TryGetProperty(name, out _))
+                throw new ContractParseException($"'{Construct}': '{name}' belongs to 'where'; an 'entries' list names its writing system on each item.");
         var rewrites = new List<LexemeFormRewrite>();
         foreach (var item in SoundSystemIntentParsing.Array(input, "entries"))
         {
