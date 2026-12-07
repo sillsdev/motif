@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 90;
+    public const int CurrentSchema = 91;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -701,7 +701,7 @@ public static class MotifSchema
             C("CreatedUtc", "TEXT", true), C("UpdatedUtc", "TEXT", true),
             C("TimeLimitMode", "TEXT", true), C("ExplicitPerWordLimitMs", "INTEGER"),
             C("PerWordParserWorkLimit", "INTEGER"), C("Revision", "INTEGER", true), C("AssessBudgetSeconds", "INTEGER", true, defaultValue: "3600"),
-            C("WordListJson", "TEXT"),
+            C("WordListJson", "TEXT"), C("ExcludedTextIdsJson", "TEXT", true, defaultValue: "'[]'"),
             C("Kind", "TEXT", true, defaultValue: "'named'"), C("RegressionWordLimit", "INTEGER")],
         "RegressionWords" =>
         [C("Word", "TEXT", false, 1), C("State", "TEXT", true), C("AddedSource", "TEXT", true), C("AddedBy", "TEXT", true),
@@ -1385,6 +1385,7 @@ public static class MotifSchema
             Revision INTEGER NOT NULL CHECK (Revision > 0),
             AssessBudgetSeconds INTEGER NOT NULL DEFAULT 3600 CHECK (AssessBudgetSeconds >= 60),
             WordListJson TEXT NULL,
+            ExcludedTextIdsJson TEXT NOT NULL DEFAULT '[]',
             Kind TEXT NOT NULL DEFAULT 'named' CHECK (Kind IN ('named', 'regression')),
             RegressionWordLimit INTEGER NULL CHECK (RegressionWordLimit IS NULL OR RegressionWordLimit > 0),
             CHECK ((Kind = 'regression') = (SelectionName = 'regression')),

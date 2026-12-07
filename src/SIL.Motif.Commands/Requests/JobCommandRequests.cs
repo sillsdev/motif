@@ -27,6 +27,9 @@ public sealed record EnqueueTrialRequest(
     TrialLimits? Limits = null, IReadOnlyList<string>? BaselineAssessmentIds = null,
     IReadOnlyList<string>? NegativeWords = null, bool NoBackground = false, bool NoBaseSample = false)
 {
+    /// <summary>The default Selection the Trial froze when it was queued; null when it names its own words.</summary>
+    internal SIL.Motif.Worker.Jobs.FrozenDefaultSelection? FrozenSelection { get; init; }
+
     /// <summary>Words the author declares as intended losses before this Trial is queued.</summary>
     public IReadOnlyList<string>? ExpectedLosses { get; init; }
 

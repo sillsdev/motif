@@ -482,7 +482,7 @@ public static class TrialReadingDelta
             var cases = input.ReviewInputs is { } reference ? ReviewInputArtifacts.Read(database, reference)?.Inputs.Cases : null;
             if (cases is null)
             {
-                if (input.Words is { Count: > 0 } || input.WordList is not null) sources.Add("explicit-words");
+                if (input.DefaultSelection is null && (input.Words is { Count: > 0 } || input.WordList is not null)) sources.Add("explicit-words");
             }
             else
             {

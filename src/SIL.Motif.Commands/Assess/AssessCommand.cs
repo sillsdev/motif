@@ -297,7 +297,7 @@ public static class AssessCommand
                 // A saved limit equal to the default counts as unset, so the project's [parser] work-limit applies.
                 defaultLimits = SelectionLimitPolicy.FollowingProject(saved.Limits, configured.PerWordParserWorkLimit);
                 selectionRequest = new SelectionRequest(false, saved.TextIds, saved.AddedWords, false, null,
-                    PerWordParserWorkLimit: defaultLimits.PerWordParserWorkLimit);
+                    PerWordParserWorkLimit: defaultLimits.PerWordParserWorkLimit, ExcludedTextIds: saved.ExcludedTextIds);
             }
             else
             {
@@ -321,7 +321,8 @@ public static class AssessCommand
             }
 
             var population = WordPopulation.ForAssess(
-                namedSelection, composition.Selection.Words.Count, composition.Projection.Provenance);
+                namedSelection, composition.Selection.Words.Count, composition.Projection.Provenance,
+                composition.Descriptor.ExcludedTextIds);
 
             if (request.FullObjectTimingDetail && (request.Selection is null ||
                 composition.Selection.Words.Count > AssessmentScopeConfiguration.DefaultTimingDetailWords))

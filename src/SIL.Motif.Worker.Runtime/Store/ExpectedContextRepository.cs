@@ -68,7 +68,8 @@ internal static class ExpectedContextRepository
             if (declaration is null || declaration.Name != evidence.DeclarationName ||
                 !declaration.TextIds.SequenceEqual(evidence.DeclarationTextIds) ||
                 !declaration.AddedWords.SequenceEqual(evidence.DeclarationAddedWords, StringComparer.Ordinal) ||
-                !declaration.TextIds.SequenceEqual(expected.TextIds) ||
+                !declaration.ExcludedTextIds.SequenceEqual(evidence.DeclarationExcludedTextIds) ||
+                !SameTexts(declaration, expected.TextIds) ||
                 !declaration.AddedWords.SequenceEqual(expected.AddedWords, StringComparer.Ordinal))
                 return false;
         }
@@ -113,6 +114,14 @@ internal static class ExpectedContextRepository
             return false;
         var warnings = ReadWarningIdentities(connection, transaction, expected, root);
         return evidence.WarningIdentities.SequenceEqual(warnings, StringComparer.Ordinal);
+    }
+
+    // The Texts a declaration measures: those named less those excluded, else every Text but the excluded.
+    private static bool SameTexts(NamedSelectionRecord declaration, IReadOnlyList<Guid> expected)
+    {
+        if (declaration.ExcludedTextIds.Count == 0) return declaration.TextIds.SequenceEqual(expected);
+        if (declaration.TextIds.Count == 0) return !expected.Any(declaration.ExcludedTextIds.Contains);
+        return declaration.EffectiveTextIds(() => []).SequenceEqual(expected);
     }
 
     internal static bool MatchesNamedRoot(AssessmentRecord root, ExpectedContext expected) =>

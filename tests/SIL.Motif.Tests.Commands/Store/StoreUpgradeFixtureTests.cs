@@ -159,6 +159,18 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
     }
 
     [Fact]
+    public void AStoreFromBeforeExcludedTextsKeepsItsSelectionAndReadsNoneExcluded()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        Create(Source, Project, 90);
+        SqliteConnection.ClearAllPools();
+        using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
+        using var connection = upgraded.OpenConnection();
+        Assert.Equal(1, Scalar(connection, "SELECT COUNT(*) FROM NamedSelections WHERE SelectionName = 'sel' AND ExcludedTextIdsJson = '[]';"));
+        Assert.Equal(1, Scalar(connection, "SELECT COUNT(*) FROM NamedSelections;"));
+    }
+
+    [Fact]
     public void BacklogItemsLabelsAndLinksSurviveAStoreUpgrade()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);

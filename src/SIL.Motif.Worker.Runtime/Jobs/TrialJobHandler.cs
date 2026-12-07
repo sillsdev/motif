@@ -31,6 +31,13 @@ using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 
 namespace SIL.Motif.Worker.Jobs;
 
+/// <summary>The Texts a default-Selection Trial measured and the Texts it kept out, frozen when it was queued.</summary>
+/// <param name="TextIds">The Texts measured: those named less those excluded, or every Text but the excluded.</param>
+/// <param name="ExcludedTextIds">The Texts the default Selection kept out; excluded Texts' words are on neither side.</param>
+public sealed record FrozenDefaultSelection(
+    [property: JsonPropertyName("textIds")] IReadOnlyList<Guid> TextIds,
+    [property: JsonPropertyName("excludedTextIds")] IReadOnlyList<Guid> ExcludedTextIds);
+
 /// <summary>
 /// The closed wire shape a Trial job's <c>InputJson</c> carries. Written by the CLI when it enqueues a
 /// Trial and read back by <see cref="TrialJobHandler"/> — the two never share the proposal JSON any other
@@ -62,6 +69,13 @@ public sealed record TrialJobInput(
     [property: JsonPropertyName("reviewRevision")] string? ReviewRevision = null,
     [property: JsonPropertyName("reviewCounterSemantics")] int? ReviewCounterSemantics = null)
 {
+    /// <summary>
+    /// The default Selection a Trial measured, as it stood when the Trial was queued; null when the Trial named its own
+    /// words. Its <see cref="Words"/> are the words both sides measure, so a later change to the default moves neither.
+    /// </summary>
+    [JsonPropertyName("defaultSelection"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FrozenDefaultSelection? DefaultSelection { get; init; }
+
     /// <summary>True when the Trial was queued foreground-only: it queues no Parsimony job after it commits.</summary>
     [JsonPropertyName("noBackground")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

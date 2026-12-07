@@ -19,6 +19,19 @@ public sealed record NamedSelectionRecord(
 {
     /// <summary>The word-list file the added words came from and each word's count; null for typed words.</summary>
     public SelectionWordList? WordList { get; init; }
+
+    /// <summary>The Texts kept out of the Selection, in ordinal order of their GUID text; empty for none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<Guid> ExcludedTextIds { get; init; } = [];
+
+    /// <summary>The exclusions as a serialized record carries them: absent when none, so old digests hold.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("ExcludedTextIds"),
+     System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Guid>? ExcludedTextIdsWhenAny => ExcludedTextIds.Count == 0 ? null : ExcludedTextIds;
+
+    /// <summary>The Texts this Selection measures given every Text the project has; see <see cref="SelectionTexts.Effective"/>.</summary>
+    public IReadOnlyList<Guid> EffectiveTextIds(Func<IEnumerable<Guid>> allTextIds) =>
+        SelectionTexts.Effective(TextIds, ExcludedTextIds, allTextIds);
 }
 
 /// <summary>Raised when a Selection write was based on a revision that is no longer current.</summary>
@@ -78,7 +91,7 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
 
     private const string DefaultWordListSelect = """
         SELECT {0} FROM DefaultSelection d JOIN NamedSelections s ON s.SelectionName = d.SelectionName
-        WHERE d.Id = 1 AND s.TextIdsJson = '[]' AND s.WordListJson IS NOT NULL{1};
+        WHERE d.Id = 1 AND s.TextIdsJson = '[]' AND s.ExcludedTextIdsJson = '[]' AND s.WordListJson IS NOT NULL{1};
         """;
 
     // The words as a save stores them: trimmed, in NFD, distinct and in ordinal order.
@@ -144,7 +157,7 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
         command.CommandText = $"""
             SELECT s.SelectionName, s.TextIdsJson, s.AddedWordsJson, s.CreatedUtc, s.UpdatedUtc,
                 s.TimeLimitMode, s.ExplicitPerWordLimitMs, s.PerWordParserWorkLimit, s.Revision, s.AssessBudgetSeconds,
-                s.WordListJson
+                s.WordListJson, s.ExcludedTextIdsJson
             FROM {pointerTable} d JOIN NamedSelections s ON s.SelectionName = d.SelectionName
             WHERE d.Id = 1;
             """;
@@ -164,7 +177,7 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
         command.CommandText = """
             SELECT SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc,
                 TimeLimitMode, ExplicitPerWordLimitMs, PerWordParserWorkLimit, Revision, AssessBudgetSeconds,
-                WordListJson
+                WordListJson, ExcludedTextIdsJson
             FROM NamedSelections WHERE SelectionName = $name;
             """;
         command.Parameters.AddWithValue("$name", name.Trim());
@@ -175,12 +188,14 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
     /// <summary>Saves Selection inputs and makes that Selection the project's default atomically.</summary>
     public NamedSelectionRecord SetDefault(
         string name, IReadOnlyList<Guid> textIds, IReadOnlyList<string> addedWords,
-        SelectionParsingLimits limits, string? expectedRevision, SelectionWordList? wordList = null) =>
-        Save(name, textIds, addedWords, limits, expectedRevision, "DefaultSelection", wordList);
+        SelectionParsingLimits limits, string? expectedRevision, SelectionWordList? wordList = null,
+        IReadOnlyList<Guid>? excludedTextIds = null) =>
+        Save(name, textIds, addedWords, limits, expectedRevision, "DefaultSelection", wordList, excludedTextIds);
 
     private NamedSelectionRecord Save(
         string name, IReadOnlyList<Guid> textIds, IReadOnlyList<string> addedWords,
-        SelectionParsingLimits limits, string? expectedRevision, string pointerTable, SelectionWordList? wordList)
+        SelectionParsingLimits limits, string? expectedRevision, string pointerTable, SelectionWordList? wordList,
+        IReadOnlyList<Guid>? excludedTextIds = null)
     {
         RequireName(name);
         ArgumentNullException.ThrowIfNull(textIds);
@@ -188,6 +203,7 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
         ValidateLimits(limits);
         name = name.Trim();
         var canonicalTextIds = textIds.Distinct().OrderBy(id => id.ToString("D"), StringComparer.Ordinal).ToArray();
+        var canonicalExcluded = (excludedTextIds ?? []).Distinct().OrderBy(id => id.ToString("D"), StringComparer.Ordinal).ToArray();
         var canonicalWords = CanonicalWords(addedWords);
         var wordSet = canonicalWords.ToHashSet(StringComparer.Ordinal);
         var keptList = wordList is null ? null : wordList with
@@ -207,7 +223,7 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
 
         var revision = existing is { } current ? checked(current.Revision + 1) : 1;
         if (keptList is null && existing is not null)
-            keptList = StoredListForSameInputs(connection, transaction, name, canonicalTextIds, canonicalWords);
+            keptList = StoredListForSameInputs(connection, transaction, name, canonicalTextIds, canonicalWords, canonicalExcluded);
         if (existing is null)
         {
             using var insert = connection.CreateCommand();
@@ -215,11 +231,12 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
             insert.CommandText = """
                 INSERT INTO NamedSelections
                     (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc,
-                     TimeLimitMode, ExplicitPerWordLimitMs, PerWordParserWorkLimit, Revision, AssessBudgetSeconds, WordListJson)
+                     TimeLimitMode, ExplicitPerWordLimitMs, PerWordParserWorkLimit, Revision, AssessBudgetSeconds, WordListJson,
+                     ExcludedTextIdsJson)
                 VALUES ($name, $texts, $words, $created, $updated, $timeMode, $timeLimit, $parserWorkLimit, $revision, $budget,
-                    $wordList);
+                    $wordList, $excluded);
                 """;
-            AddInputParameters(insert, name, canonicalTextIds, canonicalWords, limits, now, revision);
+            AddInputParameters(insert, name, canonicalTextIds, canonicalWords, limits, now, revision, canonicalExcluded);
             insert.Parameters.AddWithValue("$wordList", WordListColumn(keptList));
             insert.Parameters.AddWithValue("$created", now);
             insert.ExecuteNonQuery();
@@ -232,10 +249,10 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
                 UPDATE NamedSelections SET TextIdsJson = $texts, AddedWordsJson = $words,
                     UpdatedUtc = $updated, TimeLimitMode = $timeMode,
                     ExplicitPerWordLimitMs = $timeLimit, PerWordParserWorkLimit = $parserWorkLimit, Revision = $revision, AssessBudgetSeconds = $budget,
-                    WordListJson = $wordList
+                    WordListJson = $wordList, ExcludedTextIdsJson = $excluded
                 WHERE SelectionName = $name AND Revision = $expected;
                 """;
-            AddInputParameters(update, name, canonicalTextIds, canonicalWords, limits, now, revision);
+            AddInputParameters(update, name, canonicalTextIds, canonicalWords, limits, now, revision, canonicalExcluded);
             update.Parameters.AddWithValue("$wordList", WordListColumn(keptList));
             update.Parameters.AddWithValue("$expected", existing.Value.Revision);
             if (update.ExecuteNonQuery() != 1)
@@ -245,7 +262,7 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
         SetPointer(connection, transaction, pointerTable, name);
         transaction.Commit();
         return new NamedSelectionRecord(name, canonicalTextIds, canonicalWords,
-            existing?.CreatedUtc ?? now, now, limits, revision) { WordList = keptList };
+            existing?.CreatedUtc ?? now, now, limits, revision) { WordList = keptList, ExcludedTextIds = canonicalExcluded };
     }
 
     /// <summary>Changes only the current Default Selection's limits when its revision still matches.</summary>
@@ -289,11 +306,11 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
 
     // A save naming no word list keeps the stored one while the Texts and words are the same; a change ends it.
     private static SelectionWordList? StoredListForSameInputs(SqliteConnection connection, SqliteTransaction transaction,
-        string name, IReadOnlyList<Guid> textIds, IReadOnlyList<string> words)
+        string name, IReadOnlyList<Guid> textIds, IReadOnlyList<string> words, IReadOnlyList<Guid> excluded)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT TextIdsJson, AddedWordsJson, WordListJson FROM NamedSelections WHERE SelectionName = $name;";
+        command.CommandText = "SELECT TextIdsJson, AddedWordsJson, WordListJson, ExcludedTextIdsJson FROM NamedSelections WHERE SelectionName = $name;";
         command.Parameters.AddWithValue("$name", name);
         using var reader = command.ExecuteReader();
         if (!reader.Read() || reader.IsDBNull(2)) return null;
@@ -301,7 +318,8 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
         {
             var storedTexts = JsonSerializer.Deserialize<Guid[]>(reader.GetString(0))!;
             var storedWords = JsonSerializer.Deserialize<string[]>(reader.GetString(1))!;
-            return storedTexts.SequenceEqual(textIds) && storedWords.SequenceEqual(words, StringComparer.Ordinal)
+            var storedExcluded = JsonSerializer.Deserialize<Guid[]>(reader.GetString(3))!;
+            return storedTexts.SequenceEqual(textIds) && storedExcluded.SequenceEqual(excluded) && storedWords.SequenceEqual(words, StringComparer.Ordinal)
                 ? JsonSerializer.Deserialize<SelectionWordList>(reader.GetString(2)) : null;
         }
         catch (JsonException) { return null; }
@@ -341,9 +359,11 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
     }
 
     private static void AddInputParameters(SqliteCommand command, string name, IReadOnlyList<Guid> textIds,
-        IReadOnlyList<string> words, SelectionParsingLimits limits, string now, long revision)
+        IReadOnlyList<string> words, SelectionParsingLimits limits, string now, long revision,
+        IReadOnlyList<Guid> excluded)
     {
         command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$excluded", JsonSerializer.Serialize(excluded));
         command.Parameters.AddWithValue("$texts", JsonSerializer.Serialize(textIds));
         command.Parameters.AddWithValue("$words", JsonSerializer.Serialize(words));
         command.Parameters.AddWithValue("$updated", now);
@@ -378,6 +398,7 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
                 limits, reader.GetInt64(8))
             {
                 WordList = reader.IsDBNull(10) ? null : JsonSerializer.Deserialize<SelectionWordList>(reader.GetString(10)),
+                ExcludedTextIds = JsonSerializer.Deserialize<Guid[]>(reader.GetString(11))!,
             };
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or

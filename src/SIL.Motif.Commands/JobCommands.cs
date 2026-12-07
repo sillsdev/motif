@@ -260,7 +260,21 @@ public static class JobCommands
             var words = (request.Words ?? (request.AllWords ? null : DerivedTrialWords(proposal)))
                 ?.Select(word => word.Normalize(System.Text.NormalizationForm.FormD))
                 .Distinct(StringComparer.Ordinal).ToArray();
-            var wordList = request.ReviewInputs is not null && words is not null &&
+            // A Trial of the default Selection measures the words it holds now, whatever the default becomes.
+            var frozen = request.FrozenSelection;
+            if (words is null && !request.AllWords && request.ReviewInputs is null)
+            {
+                if (ResolveFrozenDefault(database, project) is { } resolvedDefault)
+                {
+                    // Declared words and the Proposal's working set are measured whatever Text holds them, even an excluded one.
+                    words = AddDeclaredWords(request, resolvedDefault.Words,
+                        new ProposalRegressionWordsRepository(database).WorkingSet(ProposalCommands.NormalizeId(request.ProposalId)));
+                    frozen = resolvedDefault.Frozen;
+                }
+                else if (UnresolvedExclusionRefusal(database) is { } unresolved)
+                    return CommandOutcome<JobEnqueuedResponse>.Refused(unresolved);
+            }
+            var wordList = (request.ReviewInputs is not null || frozen is not null) && words is not null &&
                 words.Sum(word => (long)Encoding.UTF8.GetByteCount(word) + 4) > 65536
                 ? JobWordLists.Store(database, words) : null;
             var input = new TrialJobInput(proposalJson, request.Scope, wordList is null ? words : null, request.AllWords, prerequisites,
@@ -274,6 +288,7 @@ public static class JobCommands
                 ReviewCounterSemantics: request.ReviewInputs is null ? null : SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.StatsCounterSemanticsVersion)
                 {
                     CliPhases = CliPhases(request),
+                    DefaultSelection = frozen,
                     ExpectedLosses = request.ExpectedLosses?.ToArray(),
                     ExpectedGoldDoubled = request.ExpectedGoldDoubled?.ToArray(),
                     ExpectedCapped = request.ExpectedCapped?.ToArray(),
@@ -451,6 +466,44 @@ public static class JobCommands
                 return CommandOutcome<EnqueueTrialRequest>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
             }
         });
+    }
+
+    /// <summary>The frozen default words plus the declared words and working set, each listed once.</summary>
+    private static string[] AddDeclaredWords(EnqueueTrialRequest request, IEnumerable<string> defaultWords, IEnumerable<string> workingSet)
+    {
+        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain)
+            .Select(word => word.Normalize(System.Text.NormalizationForm.FormD));
+        return [.. TrialDeclaredWords.Merge(TrialDeclaredWords.Merge(defaultWords, declared), workingSet)];
+    }
+
+    /// <summary>
+    /// The refusal when the default Selection keeps Texts out and the Trial cannot freeze its words: the scope query
+    /// cannot tell which words belong to the excluded Texts, so it would measure them. Null when nothing is excluded.
+    /// </summary>
+    internal static Refusal? UnresolvedExclusionRefusal(MotifDatabase database) =>
+        new NamedSelectionRepository(database).GetDefault() is { ExcludedTextIds.Count: > 0 }
+            ? new Refusal(RefusalCodes.SelectionExcludedUnresolved, FailureReason.Refused,
+                "The default Selection keeps Texts out, but no current Baseline gives the words of the Texts it keeps in " +
+                "(or every Text is excluded), so the Trial cannot leave the excluded Texts' words out. " +
+                "Next: run `baseline capture`, or change the exclusion with `selection set-default`.")
+            : null;
+
+    private sealed record FrozenHolder(FrozenDefaultSelection? Frozen);
+
+    /// <summary>The default Selection as it stands now, frozen for a Trial; null when it names no word.</summary>
+    internal static FrozenDefaultSelection? FreezeDefaultSelection(string fwDataPath, string productVersion) =>
+        ProjectStoreCommand.Run(fwDataPath, productVersion, (database, project) =>
+            CommandOutcome<FrozenHolder>.Success(new FrozenHolder(ResolveFrozenDefault(database, project)?.Frozen))).Value?.Frozen;
+
+    private static (FrozenDefaultSelection Frozen, string[] Words)? ResolveFrozenDefault(MotifDatabase database, ProjectLocator project)
+    {
+        var current = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
+            .GetCurrentEvidence(ProjectWorkspaceKey.Compute(project));
+        var saved = new NamedSelectionRepository(database).GetDefault();
+        if (current is null || saved is null ||
+            CurrentEvidenceQuery.ResolveSelection(current.Summary, saved) is not { Succeeded: true, Value: { Selection.Words.Count: > 0 } resolved })
+            return null;
+        return (new FrozenDefaultSelection(resolved.ChosenTextIds, saved.ExcludedTextIds), [.. resolved.Selection.Words]);
     }
 
     /// <summary>The words a Trial request would measure: its own, or those its Proposal touches; null means all.</summary>

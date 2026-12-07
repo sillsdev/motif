@@ -868,7 +868,8 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
         if (request.ShownAssessment is { } shown)
             return ResolveShownAssessment(database, connection, transaction, shown, source, addedWords);
         var saved = new NamedSelectionRepository(database).GetDefault(connection, transaction);
-        var matchesDefault = saved is not null && saved.TextIds.SequenceEqual(textIds) &&
+        var matchesDefault = saved is not null &&
+            saved.EffectiveTextIds(() => source.Summary.Texts.Select(text => text.TextId)).SequenceEqual(textIds) &&
             saved.AddedWords.Select(Normalize).Where(word => word.Length > 0)
                 .SequenceEqual(addedWords, StringComparer.Ordinal);
         var preliminary = new ExpectedContext(source.Baseline.Token);
@@ -908,7 +909,10 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
             root?.AssessmentId,
             replacements.Select(assessment => assessment.AssessmentId).ToArray(),
             measurementIds,
-            warnings);
+            warnings)
+        {
+            DeclarationExcludedTextIds = matchesDefault ? saved!.ExcludedTextIds : [],
+        };
         ValidateSuppliedSnapshot(request.EvidenceSnapshot, source.Baseline, saved, matchesDefault, root,
             replacements, measurementIds, warnings);
         if (root is null)
@@ -1082,7 +1086,7 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
 
     private static bool SameDeclaration(NamedSelectionRecord? left, NamedSelectionRecord? right) =>
         left is null ? right is null : right is not null && left.Name == right.Name &&
-        left.TextIds.SequenceEqual(right.TextIds) &&
+        left.TextIds.SequenceEqual(right.TextIds) && left.ExcludedTextIds.SequenceEqual(right.ExcludedTextIds) &&
         left.AddedWords.SequenceEqual(right.AddedWords, StringComparer.Ordinal);
 
     private CommandOutcome<SelectionRead<SelectionSummary>> ReadSummary(

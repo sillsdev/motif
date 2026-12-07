@@ -99,7 +99,7 @@ public static class ParsimonyCommands
                 var selection = resolved.Value!.Selection;
                 scopeBinding = scopeBinding with
                 {
-                    Selection = new ParsimonySelectionSnapshot(selection.Name, saved.TextIds,
+                    Selection = new ParsimonySelectionSnapshot(selection.Name, resolved.Value!.ChosenTextIds,
                         saved.AddedWords, selection.Words, selection.Sha256),
                 };
             }
@@ -210,7 +210,7 @@ public static class ParsimonyCommands
                     if (!resolved.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(resolved.Refusal!);
                     var selection = resolved.Value!.Selection;
                     scope = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ParsimonySelection,
-                        new ParsimonySelectionSnapshot(selection.Name, saved.TextIds, saved.AddedWords,
+                        new ParsimonySelectionSnapshot(selection.Name, resolved.Value!.ChosenTextIds, saved.AddedWords,
                             selection.Words, selection.Sha256));
                 }
             }
@@ -291,7 +291,7 @@ public static class ParsimonyCommands
                 if (!resolved.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(resolved.Refusal!);
                 var selection = resolved.Value!.Selection;
                 scopeBinding = new ParsimonyScopeBinding(request.EvidenceScope,
-                    new ParsimonySelectionSnapshot(selection.Name, saved.TextIds, saved.AddedWords,
+                    new ParsimonySelectionSnapshot(selection.Name, resolved.Value!.ChosenTextIds, saved.AddedWords,
                         selection.Words, selection.Sha256));
             }
 

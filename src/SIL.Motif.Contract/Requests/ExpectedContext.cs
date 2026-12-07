@@ -12,7 +12,11 @@ public sealed record SelectionEvidenceExpectation(
     string? RootAssessmentId,
     IReadOnlyList<string> ReplacementAssessmentIds,
     IReadOnlyList<string> MeasurementAssessmentIds,
-    IReadOnlyList<string> WarningIdentities);
+    IReadOnlyList<string> WarningIdentities)
+{
+    /// <summary>The Texts the declaration keeps out; empty for none.</summary>
+    public IReadOnlyList<Guid> DeclarationExcludedTextIds { get; init; } = [];
+}
 
 /// <summary>The Proposal's own Trial a write was made against, instead of the project's current evidence.</summary>
 /// <param name="ProposalId">The Proposal the Trial belongs to.</param>

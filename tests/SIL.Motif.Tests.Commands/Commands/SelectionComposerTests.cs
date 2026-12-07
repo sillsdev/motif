@@ -48,6 +48,24 @@ public sealed class SelectionComposerTests : IDisposable
     }
 
     [Fact]
+    public void ATextTheRequestExcludesContributesNoWordsAndIsNamedInTheDescriptor()
+    {
+        // The request the grammar check and an Assess of the default Selection both build from the saved Selection.
+        var extra = SeededProject.SeedExtraText(_cache, "Extra Text", "mobilesandy");
+
+        var outcome = SelectionComposer.Compose(_cache,
+            NoSources with { ExcludedTextIds = [extra] }, NewRepository());
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.DoesNotContain("mobilesandy", outcome.Value!.Selection.Words);
+        Assert.Contains(SeededProject.AnalysedWordForm, outcome.Value.Selection.Words);
+        Assert.Equal([_text.TextId], outcome.Value.Descriptor.TextIds);
+        Assert.Equal([extra], outcome.Value.Descriptor.ExcludedTextIds);
+        var withExtra = SelectionComposer.Compose(_cache, NoSources with { TextIds = [extra] }, NewRepository());
+        Assert.Contains("mobilesandy", withExtra.Value!.Selection.Words);
+    }
+
+    [Fact]
     public void SelectingARepeatedWordDoesNotBuildItsMorphologyAtEveryOccurrence()
     {
         var segment = _cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(_text.FirstSegmentId);

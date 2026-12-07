@@ -1766,7 +1766,13 @@ public static class CommandTextRenderer
             _ => "none",
         };
         return $"Default Selection: {selection.Name}{Environment.NewLine}" +
-            $"  Texts:           {selection.TextIds.Count:N0}{Environment.NewLine}" +
+            (selection.TextIds.Count == 0 && selection.ExcludedTextIds.Count > 0
+                ? $"  Texts:           every Text but the excluded{Environment.NewLine}"
+                : $"  Texts:           {selection.TextIds.Count:N0}{Environment.NewLine}") +
+            (selection.ExcludedTextIds.Count > 0
+                ? $"  Excluded Texts:  {selection.ExcludedTextIds.Count:N0}: " +
+                  $"{string.Join(",", selection.ExcludedTextIds.Select(id => id.ToString("D")))}{Environment.NewLine}"
+                : string.Empty) +
             $"  Added words:     {selection.AddedWords.Count:N0}{Environment.NewLine}" +
             (selection.WordList is { } list
                 ? $"  Word list:       {list.Source} {list.Sha256}, {list.Counts.Count:N0} words with a count, " +

@@ -138,6 +138,7 @@ public sealed class StoredRecordShapeCorpusTests
         new("NamedSelections.TextIdsJson", J<Guid[]>(Plain)),
         new("NamedSelections.AddedWordsJson", J<string[]>(Plain)),
         new("NamedSelections.WordListJson", J<SelectionWordList>(Motif)),
+        new("NamedSelections.ExcludedTextIdsJson", J<Guid[]>(Plain)),
         new("ParserRefusals.RefusalJson", J<Refusal>(Plain)),
         new("ParsedAnalyses.MorphemeGuidsJson", J<List<string>>(Plain)),
         new("ParsimonyBundles.BaselineTokenJson", J<BaselineToken>(Web)),
@@ -208,6 +209,7 @@ public sealed class StoredRecordShapeCorpusTests
     [
         "HypothesisTests.ControlHitsJson", "BacklogItems.WordsJson", "BacklogItems.RungTriedJson", "BacklogItems.CitesJson",
         "NamedSelections.TextIdsJson", "NamedSelections.AddedWordsJson", "NamedSelections.WordListJson",
+        "NamedSelections.ExcludedTextIdsJson",
         "ParserRefusals.RefusalJson", "ParsedAnalyses.MorphemeGuidsJson", "RegressionWords.GrammarObjectsJson",
         "RegressionWords.DerivedObjectsJson", "Assessments.SubjectJson", "Assessments.SelectionProvenanceJson",
         "ProposalDifferences.SummaryJson", "ProposalDifferenceCases.FactsJson", "ReadOccurrences.FingerprintJson",

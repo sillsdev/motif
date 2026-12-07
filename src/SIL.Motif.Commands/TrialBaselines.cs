@@ -208,6 +208,17 @@ public static class TrialBaselines
         var resolved = JobCommands.ResolveTrialWords(request);
         if (!resolved.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(resolved.Refusal!);
         var words = resolved.Value;
+        // A Trial of the default Selection freezes the Texts it measures and the Texts it keeps out as it is queued.
+        if (words is null && !request.AllWords && request.FrozenSelection is null)
+        {
+            request = request with { FrozenSelection = JobCommands.FreezeDefaultSelection(request.FwDataPath, request.ProductVersion) };
+            if (request.FrozenSelection is null && request.ReviewInputs is null &&
+                ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+                    JobCommands.UnresolvedExclusionRefusal(database) is { } unresolved
+                        ? CommandOutcome<SelectionPresent>.Refused(unresolved)
+                        : CommandOutcome<SelectionPresent>.Success(new SelectionPresent())).Refusal is { } excluded)
+                return CommandOutcome<JobEnqueuedResponse>.Refused(excluded);
+        }
         // Declared words join the sample after the caps, so none is trimmed.
         if (!request.AllWords && words is not null &&
             TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain) is { Count: > 0 } declared)

@@ -29,7 +29,9 @@ public sealed record WordPopulation(string Name, int? Count, string Source)
     /// <param name="namedSelection">The saved default Selection's name when the run used it, otherwise null.</param>
     /// <param name="count">The distinct words in the composed Selection.</param>
     /// <param name="provenance">One entry per source the composer drew on.</param>
-    public static WordPopulation ForAssess(string? namedSelection, int count, IReadOnlyList<SelectionProvenanceEntry> provenance)
+    /// <param name="excludedTexts">The Texts the saved Selection keeps out, named in the source; null or empty for none.</param>
+    public static WordPopulation ForAssess(string? namedSelection, int count, IReadOnlyList<SelectionProvenanceEntry> provenance,
+        IReadOnlyList<System.Guid>? excludedTexts = null)
     {
         var sources = provenance.Select(entry => entry.Source == "all-wordforms"
             ? WordformInventorySource + $": {entry.Count:N0}"
@@ -37,8 +39,15 @@ public sealed record WordPopulation(string Name, int? Count, string Source)
         var name = namedSelection is not null ? "default Selection '" + namedSelection + "'"
             : provenance is [{ Source: "all-wordforms" }] ? "all wordforms"
             : provenance.Count == 1 ? provenance[0].Source.Replace('-', ' ') : "composed Selection";
-        return new WordPopulation(name, count, sources.Length == 0 ? "no source" : string.Join("; ", sources));
+        return new WordPopulation(name, count,
+            (sources.Length == 0 ? "no source" : string.Join("; ", sources)) + ExcludedPart(excludedTexts));
     }
+
+    /// <summary>The words that name the Texts a Selection keeps out; empty when none are excluded.</summary>
+    public static string ExcludedPart(IReadOnlyList<System.Guid>? excludedTexts) =>
+        excludedTexts is not { Count: > 0 } ? ""
+            : $"; excluding {excludedTexts.Count:N0} " + (excludedTexts.Count == 1 ? "Text" : "Texts") + ": " +
+              string.Join(",", excludedTexts.Select(id => id.ToString("D")));
 
     /// <summary>
     /// The distinct words a finished Trial measured across all its ParseTime Assessments, so review partitions are
@@ -56,13 +65,15 @@ public sealed record WordPopulation(string Name, int? Count, string Source)
     /// <param name="workingSet">True when no review word set was added to the caller's words.</param>
     /// <param name="count">The distinct words the Trial's Assessments measured, or null while it has not finished.</param>
     /// <param name="declared">The distinct words the author declared with --expect-loss or --expect-gold-doubled; each is always measured.</param>
-    public static WordPopulation ForTrial(TrialWordScope scope, bool workingSet, int? count, int declared = 0)
+    /// <param name="excludedTexts">The Texts the saved default Selection keeps out, named when the scope is the default Selection.</param>
+    public static WordPopulation ForTrial(TrialWordScope scope, bool workingSet, int? count, int declared = 0,
+        IReadOnlyList<System.Guid>? excludedTexts = null)
     {
         var part = declared > 0 ? $"; declared ({declared:N0}): the words named by --expect-loss and --expect-gold-doubled, always measured" : "";
         return scope switch
         {
             TrialWordScope.AllWords => new WordPopulation("all wordforms", count, WordformInventorySource + part),
-            TrialWordScope.DefaultSelection => new WordPopulation(declared > 0 ? $"default Selection + declared ({declared:N0})" : "default Selection", count, "the saved default Selection" + part),
+            TrialWordScope.DefaultSelection => new WordPopulation(declared > 0 ? $"default Selection + declared ({declared:N0})" : "default Selection", count, "the saved default Selection" + ExcludedPart(excludedTexts) + part),
             _ when workingSet => new WordPopulation("working set", count, "the listed or touched words only" + part),
             _ => new WordPopulation("Trial sample", count,
                 "the listed or touched words plus the project's configured review word sets" + part),

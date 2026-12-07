@@ -2389,6 +2389,99 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal("assess.invalid-replacement", outside.Refusal!.Code);
     }
 
+    private FakeAssessor NewNoAnalysisAssessor(string fwDataPath) =>
+        new("fake-assessor", CollectedKinds, rawForScope: (scope, _, kind) =>
+            kind == AssessmentKind.ParseTime ? new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
+                ((AssessmentScope.Words)scope).WordForms.Select((word, index) => new SIL.Motif.Host.Parser.WordAnalysis(index, word, 1,
+                    SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none")).ToArray(), 1000, fwDataPath, []))
+                : new AssessmentRaw.WordMeasurements([]))
+        {
+            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(_managedRootsParent, scope, candidate),
+        };
+
+    [Fact]
+    public void ADefaultSelectionThatExcludesTextsMeasuresTheOthersAndNamesTheExcludedOnes()
+    {
+        using var seeded = NewSeededScratch();
+        var other = Guid.NewGuid();
+        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(seeded.FwDataPath, "Default", [], [],
+            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [other] });
+        Assert.True(saved.Succeeded, saved.Refusal?.Message);
+        Assert.Equal([other], saved.Value!.Selection!.ExcludedTextIds);
+        Assert.Empty(saved.Value.Selection.TextIds);
+        var shown = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(seeded.FwDataPath));
+        Assert.Equal([other], shown.Value!.Selection!.ExcludedTextIds);
+
+        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, rawForScope: (scope, _, kind) =>
+            kind == AssessmentKind.ParseTime ? new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
+                ((AssessmentScope.Words)scope).WordForms.Select((word, index) => new SIL.Motif.Host.Parser.WordAnalysis(index, word, 1,
+                    SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none")).ToArray(), 1000, seeded.FwDataPath, []))
+                : new AssessmentRaw.WordMeasurements([]))
+        {
+            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(_managedRootsParent, scope, candidate),
+        };
+        var run = AssessCommand.Run(new AssessRequest(seeded.FwDataPath), NewManagedRoot(),
+            assessor, NewInvoker(), null, CancellationToken.None);
+
+        Assert.True(run.Succeeded, run.Refusal?.Message);
+        var words = run.Value!.Measurements.Single(item => item.Kind == AssessmentKinds.ParseTime);
+        Assert.Contains(other.ToString("D"), run.Value!.Population!.Source, StringComparison.Ordinal);
+        Assert.Contains("excluding 1 Text", run.Value.Population!.Source, StringComparison.Ordinal);
+        var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(seeded.FwDataPath);
+        Assert.True(evidence.Succeeded, evidence.Refusal?.Message);
+        Assert.Equal([seeded.Seeded.TextId], evidence.Value!.Selection!.ChosenTextIds);
+        Assert.True(evidence.Value.Selection.TextCount > 0);
+        Assert.NotNull(words);
+    }
+
+    [Fact]
+    public void ExcludingTheOnlyTextLeavesNothingToMeasureAndExclusionBeatsInclusion()
+    {
+        using var seeded = NewSeededScratch();
+        var textId = seeded.Seeded.TextId;
+        var baseline = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
+            new SelectionRequest(true, [], [], false, null)), NewManagedRoot(), NewNoAnalysisAssessor(seeded.FwDataPath),
+            NewInvoker(), null, CancellationToken.None);
+        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+
+        var onlyExcluded = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(seeded.FwDataPath, "Default", [], [],
+            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [textId] });
+        Assert.True(onlyExcluded.Succeeded, onlyExcluded.Refusal?.Message);
+        var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(seeded.FwDataPath);
+        Assert.Equal("selection.empty", evidence.Refusal?.Code);
+
+        var both = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(seeded.FwDataPath, "Both", [textId], [],
+            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [textId] });
+        Assert.False(both.Succeeded);
+        Assert.Equal("selection.empty", both.Refusal!.Code);
+
+        var cleared = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(seeded.FwDataPath, "Default", [textId], [],
+            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), onlyExcluded.Value!.Selection!.Revision) { ExcludedTextIds = [] });
+        Assert.True(cleared.Succeeded, cleared.Refusal?.Message);
+        Assert.Empty(cleared.Value!.Selection!.ExcludedTextIds);
+    }
+
+    [Fact]
+    public void ExcludingAGuidThatIsNotATextIsRefusedAndNamesTextsList()
+    {
+        using var seeded = NewSeededScratch();
+        var assessor = NewNoAnalysisAssessor(seeded.FwDataPath);
+        var baseline = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
+            new SelectionRequest(true, [], [], false, null)), NewManagedRoot(), assessor, NewInvoker(), null, CancellationToken.None);
+        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+        var notText = Guid.NewGuid();
+
+        var refused = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(seeded.FwDataPath, "Default", [], [],
+            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [notText] });
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal("selection.excluded-not-text", refused.Refusal!.Code);
+        Assert.Equal(FailureReason.InvalidArgument, refused.Refusal.Reason);
+        Assert.Contains(notText.ToString("D"), refused.Refusal.Message, StringComparison.Ordinal);
+        var next = SIL.Motif.Contract.Commands.RefusalCatalog.Specs[refused.Refusal.Code].StepFor(refused.Refusal.Facts);
+        Assert.Equal("texts list", next!.Command);
+    }
+
     [Fact]
     public void CancellationWhileTheAssessorIsRunningRecordsNoAssessments()
     {

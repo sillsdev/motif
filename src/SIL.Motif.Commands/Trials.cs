@@ -451,7 +451,7 @@ public static class Trials
 
         var allWords = completion?.AllWords ?? input.AllWords;
         var wordScope = allWords ? TrialWordScope.AllWords
-            : input.Words is null && input.WordList is null ? TrialWordScope.DefaultSelection
+            : input.DefaultSelection is not null || (input.Words is null && input.WordList is null) ? TrialWordScope.DefaultSelection
                 : TrialWordScope.ChosenWords;
         // Null until the Trial finishes; then the union of its ParseTime Selections, partitions included.
         int? measuredWords = WordPopulation.MeasuredUnion(completed,
@@ -461,7 +461,8 @@ public static class Trials
         {
             WordScope = wordScope,
             Population = WordPopulation.ForTrial(wordScope, TrialSampleKind.IsWorkingSet(input.Sample), measuredWords,
-                TrialDeclaredWords.Of(input.ExpectedLosses, input.ExpectedGoldDoubled, input.ExpectedCapped, input.ExpectedGain).Count),
+                TrialDeclaredWords.Of(input.ExpectedLosses, input.ExpectedGoldDoubled, input.ExpectedCapped, input.ExpectedGain).Count,
+                input.DefaultSelection?.ExcludedTextIds),
             Label = label,
             AnswersDigest = SIL.Motif.Contract.Model.AnswerOperations.Records(proposal).Count > 0 ? SIL.Motif.Contract.Model.AnswerOperations.Digest(proposal) : null,
             FreshnessReasons = evidenceFreshness is { Reasons.Count: > 0 } ? evidenceFreshness.Reasons : null,

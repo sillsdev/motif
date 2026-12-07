@@ -8,6 +8,10 @@ public static partial class RefusalCodes
     public const string SelectionNotFound = "selection.not-found";
     public const string SelectionParsimonyNameIsDefault = "selection.parsimony-name-is-default";
     public const string SelectionTextNotFound = "selection.text-not-found";
+    /// <summary>A GUID named to be excluded from a Selection is not a Text of the project.</summary>
+    public const string SelectionExcludedNotText = "selection.excluded-not-text";
+    /// <summary>The default Selection keeps Texts out but no current Baseline (or no Text left) says which words to measure.</summary>
+    public const string SelectionExcludedUnresolved = "selection.excluded-unresolved";
     /// <summary>Named words are spelled in a non-default vernacular writing system whose wordform has no default spelling.</summary>
     public const string SelectionWordsUnresolved = "selection.words-unresolved";
     /// <summary>A Selection limit policy is missing or not valid.</summary>

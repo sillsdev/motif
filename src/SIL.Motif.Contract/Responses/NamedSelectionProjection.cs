@@ -18,6 +18,9 @@ public sealed record NamedSelectionProjection(
     /// <summary>The word-list file the added words came from and each word's count; null for typed words.</summary>
     public SelectionWordList? WordList { get; init; }
 
+    /// <summary>The Texts kept out of the Selection for good; empty for none. Texts added later are in unless named here.</summary>
+    public IReadOnlyList<Guid> ExcludedTextIds { get; init; } = [];
+
     [JsonIgnore]
     public int? PerWordLimitMs => Limits.TimeMode == SelectionTimeLimitMode.Explicit
         ? Limits.ExplicitPerWordLimitMs : null;
