@@ -18,6 +18,9 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 /// <param name="Force">Whether an existing file is replaced.</param>
 public sealed record SubjectOut(string Path, string Format, bool Force);
 
+/// <summary>A subject query planned and run: its plan and every row it matched.</summary>
+internal sealed record SubjectEvaluation(SubjectPlan Plan, SubjectResult Result);
+
 /// <summary>Runs a subject read against an open grammar state; every verb and tool that reads a subject goes through here.</summary>
 public static class SubjectRunner
 {
@@ -80,22 +83,9 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(subject, "affected reads one Proposal and does not batch: name it with --at <proposalId>.", "batch", [], subject.Example);
         if (subject.Name == ReadSubjects.Words.Name)
             return SubjectEngine.Refuse<JsonObject>(subject, "words reads one source and does not batch: give --in and --where.", "batch", [], subject.Example);
-        query = CanonicalWritingSystems(cache, query);
-        var plan = SubjectEngine.Plan(subject, query);
-        if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
-        if (attested is not null && (subject.Name != ReadSubjects.Entries.Name ||
-            !plan.Value!.Needed.Any(column => column == "forms" || column.StartsWith("forms@", StringComparison.Ordinal))))
-            return SubjectEngine.Refuse<JsonObject>(subject, "--in counts the words that parse through each allomorph, and only entries rows with +forms list allomorphs: read entries with --select +forms.",
-                "in", [], "motif query entries --project <fwdata> --in corpus:<paths> --select id,headword,+forms");
-        if (plan.Value!.Needed.Select(SubjectDescriptor.WritingSystemOf).OfType<string>().FirstOrDefault(ws => !KnownWritingSystem(cache, ws)) is { } missing)
-        {
-            var ids = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).Order(StringComparer.Ordinal).ToList();
-            return SubjectEngine.Refuse<JsonObject>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws> and forms@<ws> name one of: {string.Join(", ", ids)}.",
-                "select", ids, $"{subject.Example} --select form@{(ids.Count > 0 ? ids[0] : "<ws>")}");
-        }
-        var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested);
-        var result = SubjectEngine.Run(plan.Value, rows);
-        if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
+        var evaluated = Evaluate(cache, subject, query, projectName, attested);
+        if (!evaluated.Succeeded) return CommandOutcome<JsonObject>.Refused(evaluated.Refusal!);
+        var (plan, result) = evaluated.Value!;
         var header = new JsonObject();
         stamp(header);
         if (attested is not null && subject.Name == ReadSubjects.Entries.Name) header["attested"] = attested.Header.DeepClone();
@@ -103,8 +93,31 @@ public static class SubjectRunner
             header["glossWs"] = analysis.Id;
         if (SubjectValueCheck.Warnings(cache, subject.Name, query.Where, query.FoldCase) is { Count: > 0 } warnings)
             header["warnings"] = new JsonArray([.. warnings.Select(warning => (JsonNode)warning)]);
-        if (output is null) return CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header));
-        return WriteOut(plan.Value, result.Value!, output, header);
+        if (output is null) return CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan, result, header));
+        return WriteOut(plan, result, output, header);
+    }
+
+    /// <summary>Plans and runs one subject query against an open project: the plan and every row it matched, before any page is cut.</summary>
+    internal static CommandOutcome<SubjectEvaluation> Evaluate(LcmCache cache, SubjectDescriptor subject, SubjectQuery query,
+        string? projectName, AllomorphAttestation? attested)
+    {
+        query = CanonicalWritingSystems(cache, query);
+        var plan = SubjectEngine.Plan(subject, query);
+        if (!plan.Succeeded) return CommandOutcome<SubjectEvaluation>.Refused(plan.Refusal!);
+        if (attested is not null && (subject.Name != ReadSubjects.Entries.Name ||
+            !plan.Value!.Needed.Any(column => column == "forms" || column.StartsWith("forms@", StringComparison.Ordinal))))
+            return SubjectEngine.Refuse<SubjectEvaluation>(subject, "--in counts the words that parse through each allomorph, and only entries rows with +forms list allomorphs: read entries with --select +forms.",
+                "in", [], "motif query entries --project <fwdata> --in corpus:<paths> --select id,headword,+forms");
+        if (plan.Value!.Needed.Select(SubjectDescriptor.WritingSystemOf).OfType<string>().FirstOrDefault(ws => !KnownWritingSystem(cache, ws)) is { } missing)
+        {
+            var ids = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).Order(StringComparer.Ordinal).ToList();
+            return SubjectEngine.Refuse<SubjectEvaluation>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws> and forms@<ws> name one of: {string.Join(", ", ids)}.",
+                "select", ids, $"{subject.Example} --select form@{(ids.Count > 0 ? ids[0] : "<ws>")}");
+        }
+        var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested);
+        var result = SubjectEngine.Run(plan.Value, rows);
+        if (!result.Succeeded) return CommandOutcome<SubjectEvaluation>.Refused(result.Refusal!);
+        return CommandOutcome<SubjectEvaluation>.Success(new SubjectEvaluation(plan.Value!, result.Value!));
     }
 
     private static bool KnownWritingSystem(LcmCache cache, string ws) =>

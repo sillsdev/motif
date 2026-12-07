@@ -49,6 +49,12 @@ public sealed class RefusalDefaultReasonTests
     // Codes whose reason the scan cannot resolve from a refusal construction.
     private static readonly Dictionary<string, string> NotDeterminable = new(StringComparer.Ordinal)
     {
+        ["rewrite-lexeme-form.choose-one"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",
+        ["rewrite-lexeme-form.pattern-invalid"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",
+        ["rewrite-lexeme-form.pattern-timeout"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",
+        ["rewrite-lexeme-form.where-invalid"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",
+        ["rewrite-lexeme-form.pattern-matches-nothing"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",
+        ["rewrite-lexeme-form.empty-form"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",
         ["draft.foreach-targets-file-unavailable"] = "reason not determinable statically: chosen from the expansion problem code in ProposalCommands.PreflightRefusal",
         ["draft.foreach-empty"] = "reason not determinable statically: chosen from the expansion problem code in ProposalCommands.PreflightRefusal",
         ["draft.foreach-nested"] = "reason not determinable statically: chosen from the expansion problem code in ProposalCommands.PreflightRefusal",

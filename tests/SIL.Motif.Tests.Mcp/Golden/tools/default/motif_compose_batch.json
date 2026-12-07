@@ -10946,6 +10946,22 @@
                       },
                       "description": "The entries to rewrite, each with entryGuid, writingSystem, expectedForm and newForm; a current form that differs from expectedForm refuses the whole batch."
                     },
+                    "where": {
+                      "type": "string",
+                      "description": "Pattern mode, instead of entries: a query entries --where expression that selects the entries whose lexeme form to rewrite."
+                    },
+                    "writingSystem": {
+                      "type": "string",
+                      "description": "Pattern mode: the vernacular writing system whose lexeme form is matched and rewritten."
+                    },
+                    "pattern": {
+                      "type": "string",
+                      "description": "Pattern mode: a .NET regular expression matched against each selected form in NFC; a form it does not change is left out."
+                    },
+                    "replacement": {
+                      "type": "string",
+                      "description": "Pattern mode: the .NET replacement text, which may be empty and may use $1 groups; a replacement that leaves a form empty refuses."
+                    },
                     "setEmptyCitationForm": {
                       "type": "boolean",
                       "description": "When true, an entry with no citation form in that writing system gets its old lexeme form as the citation form."
@@ -10955,10 +10971,7 @@
                       "description": "When true, omit newForm: it is computed from expectedForm by removing U\u002B0300, U\u002B0301, U\u002B0302, U\u002B0304 and U\u002B030C only. This destructive spelling fold is not phonological realization; use false and explicit newForm when distinctions condition grammar."
                     }
                   },
-                  "additionalProperties": false,
-                  "required": [
-                    "entries"
-                  ]
+                  "additionalProperties": false
                 },
                 "citation": {
                   "type": "object",

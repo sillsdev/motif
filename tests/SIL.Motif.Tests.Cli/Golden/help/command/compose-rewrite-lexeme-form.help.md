@@ -15,6 +15,21 @@ The legacy `foldStressMarks` option computes the new form from `expectedForm` an
 
 `setEmptyCitationForm` copies the old lexeme spelling into an empty Citation Form in that writing system. It leaves an existing Citation Form alone and skips an entry whose lexeme form would not change. To preserve a different selected source headword, use [Edit a citation form](cmd:compose-edit-citation-form). To edit an existing ordinary alternate, use [Edit an allomorph form](cmd:compose-edit-allomorph-form).
 
+## Rewrite by pattern
+
+```sh
+motif compose-rewrite-lexeme-form --project language.fwdata --draft <name> \
+  --intent '{"where":"form@etu ~ \"\\*\\*\"","writingSystem":"etu","pattern":" \\*\\* \\(w\\)$","replacement":""}'
+```
+
+Instead of an `entries` list, give `where`, `writingSystem`, `pattern` and `replacement` (exactly one of `entries` or `where`). Motif selects the entries with the engine behind `motif query entries --where`, so the selection is the rows that read shows. For each selected entry it matches the .NET regular expression `pattern` against the stored lexeme form in `writingSystem` and replaces every match with `replacement` (`$1` groups work; an empty replacement deletes the match). The pattern sees the stored form, so an affix marker the project holds as literal text can be matched; filter the `where` by morph type when that matters. Pattern, replacement and form are all compared and written in NFC, so write a composed letter literally, not as a decomposed escape. A form that takes longer than 2 seconds refuses the whole batch.
+
+Each entry's current form is recorded when the Draft is staged. The Dry Run lists every form before and after, and its count is the number of forms the pattern changed. An entry the pattern does not change (an NFC-only difference counts as unchanged), or that has no lexeme form in that writing system, is left out. Staging writes nothing to the project. If a form changes between the Dry Run and Apply, Apply refuses as drift and asks for a new Dry Run; a form that changed between staging and the Dry Run appears in the Dry Run as its current form, so read the pairs before you Apply.
+
+It rewrites only the lexeme form (the `MoForm` of the entry) in the one writing system; citation forms, alternate forms and allomorphs are not touched. `setEmptyCitationForm` works with it; `foldStressMarks` does not.
+
+Refusals, each with a code and a next step: `rewrite-lexeme-form.choose-one` (both or neither of `entries` and `where`), `rewrite-lexeme-form.pattern-invalid` (not a regular expression), `rewrite-lexeme-form.pattern-timeout` (names the form; nothing is staged), `rewrite-lexeme-form.where-invalid`, `rewrite-lexeme-form.pattern-matches-nothing` (no selected form changes) and `rewrite-lexeme-form.empty-form` (forms would be left empty; the message gives the count and the first ten).
+
 The command stages writes in the Draft. Finish the Draft, inspect its Dry Run and Trial the actual written words; only a person can Apply a Proposal. A spelling-only result cannot prove quantity or stress erased before output.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on the operations this command produces.
