@@ -63,8 +63,7 @@ internal static class MorphSeqSupport
     }
 
     /// <summary>One morph of a sequence: its text, then <c>/</c> and its gloss when the project gives one; the head of its analysis id when no text was placed.</summary>
-    public static string Label(ReadingMorph morph) =>
-        (morph.Text.Length > 0 ? morph.Text : morph.Msa.Length >= 8 ? morph.Msa[..8] : morph.Msa) + (morph.Gloss is { Length: > 0 } ? "/" + morph.Gloss : "");
+    public static string Label(ReadingMorph morph) => ReadingColumns.Label(morph);
 
     /// <summary>One morph with its entry and analysis ids and gloss, read from the reading rather than projected a second time.</summary>
     public static MorphSeqMorph Describe(ReadingMorph morph) => new(morph.Text, morph.Gloss is { Length: > 0 } ? morph.Gloss : null, morph.Entry, morph.Msa);

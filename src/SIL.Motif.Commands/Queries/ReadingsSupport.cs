@@ -335,7 +335,7 @@ internal static class RootClassAmbiguity
 internal static class ReadingsIdRefusals
 {
     public static QueryRefusalException CausesNeedProject(string? failure) => new(new Refusal(RefusalCodes.QueryReadingsNeedsProject, FailureReason.InvalidArgument,
-        "--group-by cause tells a harmless homophone from a different root only with each morph's class, which PanGloss's batch does not give and the project's lexicon does. " +
+        "The cause column tells a harmless homophone from a different root only with each morph's class, which PanGloss's batch does not give and the project's lexicon does. " +
         "Pass --project <fwdata> (or a .fwdata as --at file:<path>)." + (failure is null ? "" : " " + failure),
         new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--project" }));
 

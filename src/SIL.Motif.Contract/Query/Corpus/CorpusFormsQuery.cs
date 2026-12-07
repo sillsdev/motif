@@ -65,6 +65,14 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool ReadParse { get; init; }
 
+    /// <summary>Whether each row carries <c>cause</c> and <c>causeDetail</c>; only the words subject sets it, for a selected <c>cause</c> or <c>cause.detail</c>.</summary>
+    [JsonIgnore]
+    public bool WithCause { get; init; }
+
+    /// <summary>Whether each row carries its <c>morphSeq</c> list; only the words subject sets it, for a selected <c>morphSeq</c>.</summary>
+    [JsonIgnore]
+    public bool WithMorphSeq { get; init; }
+
     /// <summary>Whether each row also lists the readings of its parse at <see cref="At"/> with the ids of each morph; only the words subject sets it, for <c>+parses</c>.</summary>
     [JsonIgnore]
     public bool WithParses { get; init; }
@@ -89,6 +97,9 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="Vs">The word's parse under <c>--vs</c> (parseState, readings, signature) and the change from it to the <c>--at</c> parse; null when not asked.</param>
 /// <param name="AtForm">With the sides paired by wordform, the word's spelling on the <c>--at</c> side (<c>vs.form</c> is its spelling on the <c>--vs</c> side); null otherwise.</param>
 /// <param name="Disposition">The category of the word type's standing disposition; null when it has none or the read did not join the store's.</param>
+/// <param name="Cause">With a selected <c>cause</c>: why the word's readings differ, one of <c>ReadingCause.All</c>; null for a word with fewer than two readings.</param>
+/// <param name="CauseDetail">With a selected <c>cause.detail</c>: the sub-label of a same-segmentation cause; null otherwise.</param>
+/// <param name="MorphSeq">With a selected <c>morphSeq</c>: the distinct morph sequences of the word's readings; null when not asked.</param>
 /// <param name="Parses">With <c>+parses</c>, each accepting reading of the word at <c>--at</c> as its morphs; null otherwise. Never in the corpus-forms JSON: the words subject reads it from the row.</param>
 public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState = null, IReadOnlyList<QueryMatch>? Matches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesHit>? Realizes = null,
@@ -98,7 +109,10 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
     [property: JsonPropertyName("vs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaselineCell? Vs = null,
     [property: JsonPropertyName("atForm"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AtForm = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Disposition = null,
-    [property: JsonIgnore] IReadOnlyList<IReadOnlyList<ParseMorph>>? Parses = null);
+    [property: JsonIgnore] IReadOnlyList<IReadOnlyList<ParseMorph>>? Parses = null,
+    [property: JsonIgnore] string? Cause = null,
+    [property: JsonIgnore] string? CauseDetail = null,
+    [property: JsonIgnore] IReadOnlyList<string>? MorphSeq = null);
 
 /// <summary>One morph of an accepting reading as <c>+parses</c> lists it: the surface text and the ids of its entry, analysis and allomorph.</summary>
 /// <param name="Text">The surface text the morph occupies; empty when the parser placed no span.</param>
@@ -333,7 +347,7 @@ public static class CorpusFormsQuery
     public static void CheckExpression(QueryExpr where) => QueryExprCompiler.CompileTri(where, Spec, (_, _) => Tri.Unknown);
 
     private static readonly QuerySpec Spec = new(
-        column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
+        column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" || ReadingColumns.IsColumn(column) || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
         _ => false, column => column is "tokens" or "syllables" or "readings" || TwinSet.IsNumeric(column) || BaselineSet.IsNumeric(column));
 
     /// <summary>Whether a name is a column a corpus <c>--where</c> reads.</summary>
@@ -341,7 +355,7 @@ public static class CorpusFormsQuery
 
     /// <summary>Whether a name is a column a corpus word has, so it can be grouped by.</summary>
     public static bool IsGroupColumn(string column) =>
-        column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
+        column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" || ReadingColumns.IsColumn(column) || column == ReadingColumns.Realizes || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
 
     /// <summary>Whether a name is a column the corpus <c>forms</c> grouping takes: a column of the words, or <c>suffix:&lt;pattern&gt;</c>.</summary>
     public static bool IsCorpusGroupColumn(string column) => IsGroupColumn(column) || SuffixColumn.IsColumn(column);
@@ -358,12 +372,16 @@ public static class CorpusFormsQuery
         {
             if (!corpus.TryGet(row.Form, out var word)) continue;
             var view = corpus.Row(word);
-            var values = columns.Select(column => Values(view, readings, column, twins, baseline) is { Count: > 0 } found ? string.Join(",", found) : NoValue).ToArray();
-            var key = string.Join(" | ", values);
-            counts[key] = counts.TryGetValue(key, out var seen) ? (seen.Values, seen.Types + 1, seen.Tokens + row.Tokens) : (values, 1, row.Tokens);
-            if (baseline?.Cell(row.Form) is not { } cell) continue;
-            if (!kinds.TryGetValue(key, out var perKind)) kinds[key] = perKind = new Dictionary<string, (int, long)>(StringComparer.Ordinal);
-            perKind[cell.ChangeKind] = perKind.TryGetValue(cell.ChangeKind, out var had) ? (had.Types + 1, had.Tokens + row.Tokens) : (1, row.Tokens);
+            // A column with several values per word (morphSeq) puts the word in one group per value.
+            var choices = columns.Select(column => Choices(row, view, readings, column, twins, baseline)).ToList();
+            foreach (var values in choices.Aggregate<IReadOnlyList<string>, IEnumerable<string[]>>([[]], (tails, options) => tails.SelectMany(tail => options.Select(option => (string[])[.. tail, option]))))
+            {
+                var key = string.Join(" | ", values);
+                counts[key] = counts.TryGetValue(key, out var seen) ? (seen.Values, seen.Types + 1, seen.Tokens + row.Tokens) : (values, 1, row.Tokens);
+                if (baseline?.Cell(row.Form) is not { } cell) continue;
+                if (!kinds.TryGetValue(key, out var perKind)) kinds[key] = perKind = new Dictionary<string, (int, long)>(StringComparer.Ordinal);
+                perKind[cell.ChangeKind] = perKind.TryGetValue(cell.ChangeKind, out var had) ? (had.Types + 1, had.Tokens + row.Tokens) : (1, row.Tokens);
+            }
         }
         return new ValueGroups(columns, [.. counts.OrderByDescending(pair => pair.Value.Tokens).ThenBy(pair => pair.Key, StringComparer.Ordinal)
             .Select(pair => new ValueGroup(pair.Key, pair.Value.Values, pair.Value.Types, pair.Value.Tokens,
@@ -385,6 +403,16 @@ public static class CorpusFormsQuery
         return System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(bytes);
     }
 
+    // The group keys one word has in a column: each value of a multi-valued one, else the joined values.
+    private static IReadOnlyList<string> Choices(CorpusFormRow row, CorpusRow view, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline)
+    {
+        IReadOnlyList<string> found = column == ReadingColumns.Realizes
+            ? [.. (row.Realizes ?? []).Select(hit => hit.Morpheme).Distinct(StringComparer.Ordinal)]
+            : Values(view, readings, column, twins, baseline);
+        if (found.Count == 0) return [NoValue];
+        return ReadingColumns.IsMulti(column) ? found : [string.Join(",", found)];
+    }
+
     private static IReadOnlyList<string> Values(CorpusRow row, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline)
     {
         if (baseline is not null && BaselineSet.IsColumn(column)) return baseline.Value(row.Word.Form, column);
@@ -393,6 +421,7 @@ public static class CorpusFormsQuery
         var word = readings.Get(row.Word.Form);
         if (column == "readings") return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
         if (column == "signature") return word is null ? [] : [BaselineSet.SignatureText(word)];
+        if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column);
         // A word with no parse entry is counted failed by the readings report, so it groups there.
         if (column == ParseStateColumn) return [word?.State ?? ReadingStates.Failed];
         return row.Get(column);
@@ -400,7 +429,7 @@ public static class CorpusFormsQuery
 
     /// <summary>Runs the expression; the matches and the undecided words come back from <paramref name="phon"/>.</summary>
     /// <returns>Every matching word, by token count then form.</returns>
-    public static IReadOnlyList<CorpusFormRow> Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParses = false)
+    public static IReadOnlyList<CorpusFormRow> Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParses = false, bool withCause = false, bool withMorphSeq = false)
     {
         ArgumentNullException.ThrowIfNull(corpus);
         var record = new QueryRecord(QuerySources.Forms, [], [], Examples: 0, Filter: where);
@@ -411,7 +440,10 @@ public static class CorpusFormsQuery
             .Select(word => new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : readings.Get(word.Form)?.State ?? "absent",
                 phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form),
                 Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition,
-                Parses: withParses && readings?.Get(word.Form) is { } parsed ? ParsesOf(parsed) : null))];
+                Parses: withParses && readings?.Get(word.Form) is { } parsed ? ParsesOf(parsed) : null,
+                Cause: withCause ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.Cause) is [var cause] ? cause : null : null,
+                CauseDetail: withCause ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,
+                MorphSeq: withMorphSeq && readings is not null ? ReadingColumns.Values(readings.Get(word.Form), ReadingColumns.MorphSeq) : null))];
     }
 
     // Each reading as its morphs in surface order, ids in the 22-character form.
@@ -435,6 +467,7 @@ public static class CorpusFormsQuery
             if (column == "readings") return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
             if (column == "signature") return word is null ? [] : [BaselineSet.SignatureText(word)];
             if (column == ParseStateColumn) return word is null ? Row.Get(column) : [word.State];
+            if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column);
             if (OnlyViaLowering.TryTarget(column, out var target))
                 return word is not null && ViaCount.Of(word, [target]).OnlyVia ? ["only"] : [];
             if (MorphSeqLowering.IsColumn(column))
