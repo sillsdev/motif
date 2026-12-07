@@ -9,6 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="SIL.Motif.Tests.Commands" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\SIL.Motif.Contract\SIL.Motif.Contract.csproj" />
     <ProjectReference Include="..\SIL.Motif.Model\SIL.Motif.Model.csproj" />
     <!-- liblcm's own load-back rules for text properties, so a rich-text edit refuses what liblcm could not read (ADR 0006). -->
