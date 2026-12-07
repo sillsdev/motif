@@ -26,7 +26,7 @@ public sealed class WhyNotTests : IDisposable
 
     private static WhyNotCandidate Parse(string spec)
     {
-        Assert.True(WhyNotCandidateSpec.TryParse(spec, out var candidate, out var error), error);
+        Assert.True(WhyNotWireSpec.TryParse(spec, out var candidate, out var error), error);
         return candidate!;
     }
 
@@ -66,15 +66,15 @@ public sealed class WhyNotTests : IDisposable
     [InlineData("zzz:yyy")]
     public void AMalformedCandidateIsRefusedWithASentence(string spec)
     {
-        Assert.False(WhyNotCandidateSpec.TryParse(spec, out _, out var error));
+        Assert.False(WhyNotWireSpec.TryParse(spec, out _, out var error));
         Assert.NotEmpty(error);
     }
 
     [Fact]
     public void CandidatesAreCappedByPositionsAndChoices()
     {
-        Assert.False(WhyNotCandidateSpec.TryParse(string.Join(',', Enumerable.Repeat("a", WhyNotCandidateSpec.MaxPositions + 1)), out _, out _));
-        Assert.False(WhyNotCandidateSpec.TryParse(string.Join('|', Enumerable.Repeat("a", WhyNotCandidateSpec.MaxChoices + 1)), out _, out _));
+        Assert.False(WhyNotWireSpec.TryParse(string.Join(',', Enumerable.Repeat("a", WhyNotWireSpec.MaxPositions + 1)), out _, out _));
+        Assert.False(WhyNotWireSpec.TryParse(string.Join('|', Enumerable.Repeat("a", WhyNotWireSpec.MaxChoices + 1)), out _, out _));
     }
 
     [Fact]

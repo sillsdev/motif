@@ -8,6 +8,7 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.ExplainRequestInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ExplainExpectInvalid, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.ExplainAllomorphPinUnsupported, FailureReason.Refused),
         Spec(RefusalCodes.ExplainParserUnsupported, FailureReason.Refused),
         Spec(RefusalCodes.ExplainInputRefused, FailureReason.Refused),
         Spec(RefusalCodes.ExplainMalformed, FailureReason.Refused),

@@ -70,7 +70,7 @@ public sealed class EvaluateVerbsLeaveTheStoreUnchangedTests : IDisposable
     public void WhyNotLeavesTheStoreBytesUnchanged()
     {
         var path = Captured();
-        Unchanged(path, () => WhyNotQuery.Explain(new WhyNotRequest(path, Word, ["a"]), Refusing(), CancellationToken.None));
+        Unchanged(path, () => WhyNotQuery.Explain(new WhyNotRequest(path, Word, [SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_pristine.Seed.FirstEntryId).ToString()]), Refusing(), CancellationToken.None));
     }
 
     [Fact]

@@ -51,7 +51,7 @@ public sealed class WhyNotLiveTests(PristineProjectFixture pristine)
             RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
         }
 
-        Assert.True(WhyNotCandidateSpec.TryParse(spec, out var candidate, out var error), error);
+        Assert.True(WhyNotWireSpec.TryParse(spec, out var candidate, out var error), error);
         using var invoker = new PanGlossInvoker(executable);
         var outcome = await invoker.RunAsync(new PanGlossRequest.WhyNot(path, SeededProject.FirstForm, [candidate!]),
             "why-not live", CancellationToken.None, TimeSpan.FromSeconds(60));

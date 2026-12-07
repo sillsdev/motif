@@ -6,6 +6,8 @@ public static partial class RefusalCodes
     public const string ExplainRequestInvalid = "explain.request-invalid";
     /// <summary>An explain --expect request names no word, no candidate, or a candidate PanGloss cannot be given, or is over a cap.</summary>
     public const string ExplainExpectInvalid = "explain.expect-invalid";
+    /// <summary>An explain --expect choice pins an allomorph with @, which Motif cannot map to the parser's allomorph keys yet.</summary>
+    public const string ExplainAllomorphPinUnsupported = "explain.allomorph-pin-unsupported";
     /// <summary>The installed PanGloss does not declare the why-not capability Motif reads, so it cannot answer.</summary>
     public const string ExplainParserUnsupported = "explain.parser-unsupported";
     /// <summary>PanGloss rejected the why-not input, such as an unknown morph id, and said why.</summary>

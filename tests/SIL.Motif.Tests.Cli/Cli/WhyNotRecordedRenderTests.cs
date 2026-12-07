@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.Parser;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands.Queries;
 using Xunit;
@@ -8,7 +9,7 @@ public sealed class WhyNotRecordedRenderTests
 {
     private static SIL.Motif.Host.PanGloss.WhyNotCandidate Cand(string spec)
     {
-        Assert.True(WhyNotCandidateSpec.TryParse(spec, out var candidate, out var error), error);
+        Assert.True(WhyNotWireSpec.TryParse(spec, out var candidate, out var error), error);
         return candidate!;
     }
 
