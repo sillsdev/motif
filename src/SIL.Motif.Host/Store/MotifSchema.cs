@@ -1192,11 +1192,6 @@ public static class MotifSchema
         CREATE INDEX IX_WordTypeDispositions_Category ON WordTypeDispositions(Category, FormKey) WHERE EndedUtc IS NULL;
         """;
 
-    /// <summary>
-    /// One screen of a project's corpus: how many word types and tokens a grammar may parse, cannot parse or leaves unknown. A
-    /// screen of the same grammar, corpus, backend and parser build replaces the last, so the table holds one row per measurement and
-    /// its history over Baselines stays queryable by <c>TakenUtc</c> and <c>BaselineDigest</c>.
-    /// </summary>
     // Backlog items are workflow data of one grammar's store (ADR 0043); they never enter the FieldWorks project.
     internal const string BacklogDdl = """
         CREATE TABLE BacklogItems (
@@ -1254,6 +1249,11 @@ public static class MotifSchema
         CREATE INDEX IX_BacklogLinks_Ref ON BacklogLinks(Kind, Ref);
         """;
 
+    /// <summary>
+    /// One screen of a project's corpus: how many word types and tokens a grammar may parse, cannot parse or leaves unknown. A
+    /// screen of the same grammar, corpus, backend and parser build replaces the last, so the table holds one row per measurement and
+    /// its history over Baselines stays queryable by <c>TakenUtc</c> and <c>BaselineDigest</c>.
+    /// </summary>
     internal const string CorpusScreenSummaryDdl = """
         CREATE TABLE CorpusScreenSummaries (
             SummaryId INTEGER PRIMARY KEY AUTOINCREMENT,
