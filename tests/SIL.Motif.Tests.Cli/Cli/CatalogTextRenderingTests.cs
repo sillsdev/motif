@@ -651,6 +651,29 @@ public sealed class CatalogTextRenderingTests
     }
 
     [Fact]
+    public void AssessSummaryTextNamesTheStoppedWordsAndTheQueryThatListsThemAll()
+    {
+        var page = new System.Text.Json.Nodes.JsonObject
+        {
+            ["counts"] = JsonSerializer.SerializeToNode(new AssessmentCounts(30, 0, 0, 0, 30, 0, 0, 0)),
+            ["assessment"] = "a/1",
+            ["showing"] = "showing 1-1 of 30",
+            ["stoppedWords"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["total"] = 30,
+                ["words"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["word"] = "big", ["stoppedBy"] = "work-limit" },
+                    new System.Text.Json.Nodes.JsonObject { ["word"] = "huge", ["stoppedBy"] = "work-limit" }),
+            },
+            ["words"] = new System.Text.Json.Nodes.JsonArray(),
+        };
+
+        var text = CommandTextRenderer.RenderAssessSummary(page, asJson: false).Output;
+
+        Assert.Contains("Stopped at a limit (30): big, huge and 28 more", text, StringComparison.Ordinal);
+        Assert.Contains("parse.state = capped or parse.state = timed-out", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TimingTextShowsNoPerRowWorkWhenItWasNotRecordedForEveryWord()
     {
         using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));

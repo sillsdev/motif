@@ -518,6 +518,77 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         Assert.NotNull(trial.Limits.SecondPass.PerWordLimit);
     }
 
+    [Fact]
+    public void AReadOfTheProposalTakesTheLimitsTheTrialFroze()
+    {
+        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
+        var request = NewRequest();
+        var supplied = new TrialLimits(TimeSpan.FromMilliseconds(700), new ParserWorkLimit(123));
+        var queued = TrialWorkflow.Enqueue(request with { Limits = supplied }, _project.ManagedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        var jobId = queued.Value!.Job.JobId;
+
+        var atProposal = ParseReadLimits.For(_project.FwDataPath, request.ProposalId, _parser);
+        var atTrial = ParseReadLimits.For(_project.FwDataPath, "trial:" + jobId, _parser);
+        var current = ParseReadLimits.For(_project.FwDataPath, null, _parser);
+
+        Assert.Equal(new ParserWorkLimit(123), atProposal.Work);
+        Assert.Equal(700, atProposal.TimeoutMs);
+        Assert.Contains("frozen by Trial job " + jobId, atProposal.Source);
+        Assert.Equal(atProposal, atTrial);
+        Assert.Equal(new ParserWorkLimit(5000), current.Work);
+        Assert.DoesNotContain("frozen", current.Source);
+    }
+
+    [Fact]
+    public void AReadOfTheProposalFollowsTheTrialsTwoPassPolicyAndPrintsBothPasses()
+    {
+        var request = NewRequest();
+        var (_, trial) = RunPair(request);
+
+        var read = ParseReadLimits.For(_project.FwDataPath, request.ProposalId, _parser);
+
+        Assert.Equal(trial.Limits!.PerWordParserWorkLimit, read.Work);
+        Assert.NotNull(trial.Limits.SecondPass);
+        Assert.Equal(trial.Limits.SecondPass.PerWordParserWorkLimit, read.SecondPass!.Work);
+        Assert.Equal((int)trial.Limits.SecondPass.PerWordLimit!.Value.TotalMilliseconds, read.SecondPass.TimeoutMs);
+        Assert.Equal(ParserWorkLimit.Default.Work * 10, read.SecondPass.Work.Work);
+    }
+
+    [Fact]
+    public void ACurrentLimitsReadAlsoHasASecondPassAndTheBaselineAndGrammarProgressReadsShareIt()
+    {
+        var current = ParseReadLimits.For(_project.FwDataPath, null, _parser);
+
+        Assert.Equal(current.Work.Work * 10, current.SecondPass!.Work.Work);
+        // Progress reads the live grammar at null; a Baseline read gets the same limits, so one index serves both.
+        Assert.Equal(current, ParseReadLimits.For(_project.FwDataPath, "baseline", _parser));
+    }
+
+    [Fact]
+    public void AProposalWithNoTrialReadsUnderTheCurrentLimitsAndSaysSo()
+    {
+        var request = NewRequest("untried");
+
+        var read = ParseReadLimits.For(_project.FwDataPath, request.ProposalId, _parser);
+
+        Assert.Contains("current", read.Source);
+        Assert.DoesNotContain("frozen", read.Source);
+    }
+
+    [Fact]
+    public void ATrialJobThatDoesNotExistIsRefusedWithACodeAndANextStepInsteadOfReadUnderOtherLimits()
+    {
+        var thrown = Assert.Throws<SIL.Motif.Contract.Query.QueryRefusalException>(() =>
+            ParseReadLimits.For(_project.FwDataPath, "trial:no-such-job", _parser));
+
+        Assert.Equal(RefusalCodes.QueryTrialNotFound, thrown.Refusal.Code);
+        Assert.Contains("Next:", thrown.Refusal.Message);
+        Assert.Equal("no-such-job", thrown.Refusal.Facts["job"]);
+        Assert.Throws<SIL.Motif.Contract.Query.QueryRefusalException>(() =>
+            ParseReadLimits.For(Path.Combine(_project.ManagedRoot, "no-store.fwdata"), "trial:no-such-job", _parser));
+    }
+
     private void SaveDefault(SelectionParsingLimits limits)
     {
         var saved = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(_project.FwDataPath));

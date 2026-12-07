@@ -54,7 +54,7 @@ public sealed class AnswerGrammarDigestTests : IDisposable
     public void AProposalOfOnlyAnswersLeavesTheGrammarContentDigestOfThePanGlossImportUnchanged()
     {
         var kitu = Seed("kitu");
-        var builder = new PanGlossIndexBuilder(PanGlossExecutable.TryLocate()!);
+        var builder = new PanGlossIndexBuilder(PanGlossExecutable.TryLocate()!, new SIL.Motif.Contract.Query.Corpus.ParseLimitsUsed(SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 180_000, "test"));
         string GrammarDigest()
         {
             new FwDataProjectLoader().Save(_cache);

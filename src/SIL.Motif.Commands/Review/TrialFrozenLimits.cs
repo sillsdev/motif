@@ -10,4 +10,10 @@ internal static class TrialFrozenLimits
         var job = new JobRepository(database).Get(jobId);
         return job is null ? null : TrialJobInput.Parse(job.InputJson).Limits?.PerWordParserWorkLimit;
     }
+
+    internal static SIL.Motif.Contract.Assess.TrialLimits? FrozenLimits(SIL.Motif.Host.Store.MotifDatabase database, string jobId)
+    {
+        var job = new JobRepository(database).Get(jobId);
+        return job is null ? null : TrialJobInput.Parse(job.InputJson).Limits;
+    }
 }

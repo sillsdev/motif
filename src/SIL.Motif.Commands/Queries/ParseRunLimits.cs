@@ -59,13 +59,16 @@ public static class ParseRunLimits
     /// the estimated time safety net. An unbounded setting has no time net.
     /// </summary>
     internal static TrialLimits SecondPass(MotifDatabase database, ParserWorkLimit? declared, ParserWorkLimit firstPass,
+        TimeSpan? firstPassNet) => SecondPass(ReadRate(new AssessmentRepository(database)), declared, firstPass, firstPassNet);
+
+    /// <summary><see cref="SecondPass(MotifDatabase, ParserWorkLimit?, ParserWorkLimit, TimeSpan?)"/> at a given parser rate, for a project with no store.</summary>
+    internal static TrialLimits SecondPass(ParserAttemptRate rate, ParserWorkLimit? declared, ParserWorkLimit firstPass,
         TimeSpan? firstPassNet)
     {
         var raised = declared ?? (firstPass.Work is { } work
             ? new ParserWorkLimit(work > long.MaxValue / SecondPassFactor ? long.MaxValue : work * SecondPassFactor)
             : ParserWorkLimit.Unbounded);
-        var resolved = Resolve(new SelectionParsingLimits(raised, SelectionTimeLimitMode.Estimated, null),
-            ReadRate(new AssessmentRepository(database)));
+        var resolved = Resolve(new SelectionParsingLimits(raised, SelectionTimeLimitMode.Estimated, null), rate);
         // A finite work limit always keeps a time net; only an explicit unbounded setting drops it.
         if (resolved.PerWordLimit is not null || raised.IsUnbounded) return resolved;
         var net = firstPassNet is { } first && first.TotalMilliseconds < int.MaxValue / SecondPassFactor

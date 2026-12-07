@@ -3,6 +3,8 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 
@@ -341,6 +343,12 @@ internal interface IRealizesIndexBuilder
     PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken) =>
         new(BatchInvocationEvidence.DigestSource(grammarPath), grammarPath, null);
 
+    /// <summary>
+    /// The per-word time net, in milliseconds, a build of this builder runs under (<see cref="long.MaxValue"/> for none), or null for a builder that keeps no
+    /// such record. The net is a safety stop and not part of <see cref="Identity"/>; a word that timed out under a shorter net than this one is parsed again.
+    /// </summary>
+    long? TimeNetMs => null;
+
     /// <summary>False for a builder that must never run, such as a Guide render's: a missing index is then refused, not built.</summary>
     bool CanBuild => true;
 
@@ -351,21 +359,33 @@ internal interface IRealizesIndexBuilder
     string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken);
 }
 
-/// <summary>The real builder: one <c>pangloss batch</c> child process with a few threads.</summary>
-internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBuilder
+/// <summary>The real builder: one <c>pangloss batch</c> child process with a few threads, under the given parse limits.</summary>
+internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed limits) : IRealizesIndexBuilder
 {
-    private const int WordTimeoutMs = 30000;
+    // The batch options that can change an answer; the time net is not one.
+    private readonly string[] _answerOptions = [.. WorkOptions(limits.Work, null), "--morph-spans"];
 
-    // The batch options that can change an answer; the thread count only changes how fast it comes.
-    private static readonly string[] AnswerOptions = ["--word-timeout-ms", WordTimeoutMs.ToString(), "--morph-spans"];
+    private static string[] WorkOptions(ParserWorkLimit work, int? timeoutMs) =>
+    [
+        "--work-cap", work.ToWorkCapArgument(),
+        .. timeoutMs is { } timeout ? new[] { "--word-timeout-ms", timeout.ToString(System.Globalization.CultureInfo.InvariantCulture) } : [],
+    ];
+
+    private string[] PassOptions(ParseLimitsUsed first) => [.. WorkOptions(first.Work, first.TimeoutMs), "--morph-spans"];
+
+    /// <summary>The net a timed-out word last ran under: the second pass's when there is one, else the first's.</summary>
+    public long? TimeNetMs => (limits.SecondPass is { } second ? second.TimeoutMs : limits.TimeoutMs) is { } net ? net : long.MaxValue;
 
     // The environment variables PanGloss documents as changing which parses are found; the child inherits them.
     private static readonly string[] ParseSettingEnvironment = ["HC_RSL"];
 
     /// <summary>The parser's bytes, the batch options and the environment settings that shape an answer, so changing any rebuilds the index.</summary>
-    public string Identity { get; } = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-        BatchInvocationEvidence.DigestFile(executable) + "\n" + string.Join(' ', AnswerOptions) + "\n" +
+    public string Identity => _identity ??= "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+        BatchInvocationEvidence.DigestFile(executable) + "\n" + string.Join(' ', _answerOptions) + "\n" +
+        (limits.SecondPass is { } pass ? "second-pass --work-cap " + pass.Work.ToWorkCapArgument() + "\n" : "") +
         string.Join(' ', ParseSettingEnvironment.Select(name => name + "=" + Environment.GetEnvironmentVariable(name))))));
+
+    private string? _identity;
 
     /// <summary>
     /// Imports the project with <c>pangloss import</c> into a private folder and digests that snapshot without the texts' import diagnostics and
@@ -442,6 +462,63 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
     public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
     {
         RequireMorphSpans(Describe(cancellationToken));
+        var analyses = RunBatch(grammarPath, words, PassOptions(limits), progress, cancellationToken);
+        if (limits.SecondPass is not { } second) return analyses;
+        // As a Trial does, the stopped words are parsed again under the second pass's limits.
+        try
+        {
+            var stopped = StoppedWords(analyses);
+            if (stopped.Count == 0) return analyses;
+            var again = RunBatch(grammarPath, stopped, PassOptions(new ParseLimitsUsed(second.Work, second.TimeoutMs, limits.Source)), null, cancellationToken);
+            try { ReplaceAnswers(analyses, again); }
+            finally { try { Directory.Delete(Path.GetDirectoryName(again)!, true); } catch (IOException) { } }
+            return analyses;
+        }
+        catch
+        {
+            try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
+            throw;
+        }
+    }
+
+    /// <summary>The words an <c>--analyses</c> file answers as capped or timed out.</summary>
+    internal static List<string> StoppedWords(string analysesPath)
+    {
+        var stopped = new List<string>();
+        foreach (var line in File.ReadLines(analysesPath))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            using var document = JsonDocument.Parse(line);
+            var row = document.RootElement;
+            if ((Flag(row, "capped") || Flag(row, "timedOut")) && row.GetProperty("word").GetString() is { } word) stopped.Add(word);
+        }
+        return stopped;
+    }
+
+    private static bool Flag(JsonElement row, string name) => row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+
+    /// <summary>Rewrites <paramref name="analysesPath"/> with the line of each word <paramref name="replacementsPath"/> answers again.</summary>
+    internal static void ReplaceAnswers(string analysesPath, string replacementsPath)
+    {
+        var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in File.ReadLines(replacementsPath))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            using var document = JsonDocument.Parse(line);
+            if (document.RootElement.GetProperty("word").GetString() is { } word) replacements[word] = line;
+        }
+        var merged = new List<string>();
+        foreach (var line in File.ReadLines(analysesPath))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            using var document = JsonDocument.Parse(line);
+            merged.Add(document.RootElement.GetProperty("word").GetString() is { } word && replacements.TryGetValue(word, out var again) ? again : line);
+        }
+        File.WriteAllLines(analysesPath, merged);
+    }
+
+    private string RunBatch(string grammarPath, IReadOnlyList<string> words, string[] options, Action<int, int>? progress, CancellationToken cancellationToken)
+    {
         SweepAbandoned(Path.GetTempPath());
         var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
         var wordsPath = Path.Combine(folder, "words.txt");
@@ -453,12 +530,13 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var argument in new[]
-                 {
-                     "batch", grammarPath, wordsPath, "--out", Path.Combine(folder, "out.tsv"), AnswerOptions[0], AnswerOptions[1],
-                     "--threads", Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString(), "--analyses", analyses, AnswerOptions[2],
-                 })
-            start.ArgumentList.Add(argument);
+        string[] arguments =
+        [
+            "batch", grammarPath, wordsPath, "--out", Path.Combine(folder, "out.tsv"),
+            "--threads", Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString(), "--analyses", analyses,
+            .. options,
+        ];
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
         var kept = false;
         try
         {
@@ -649,7 +727,7 @@ internal static class RealizesParseIndexCache
                 }
                 else Try(other);
             }
-            foreach (var marker in directory.EnumerateFiles("*.retried").Where(file => !File.Exists(file.FullName[..^".retried".Length])).ToList()) Try(marker);
+            foreach (var marker in directory.EnumerateFiles("*.retried").Concat(directory.EnumerateFiles("*.net")).Where(file => !File.Exists(file.FullName[..^(file.Extension.Length)])).ToList()) Try(marker);
             var stale = DateTime.UtcNow.AddDays(-1);
             foreach (var orphan in directory.EnumerateFiles("*.tmp").Concat(directory.EnumerateFiles("*.lock")).Concat(directory.EnumerateFiles("*.holder")).Concat(directory.EnumerateFiles("*.wait.*")).Where(file => file.LastWriteTimeUtc < stale).ToList())
                 // Old is not free: deleting a held lock would let a second build start.
@@ -774,10 +852,13 @@ internal static class RealizesParseIndexCache
         using var grammar = builder.Prepare(grammarPath, cancellationToken);
         var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
         ParseIndexAt At(RealizesParseIndex index, bool built) => new(index, built, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
-        if (TryRead(path, notice) is { } hit)
+        if (TryRead(path, notice) is { } hit0)
+        {
+            var hit = builder.CanBuild ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken) : hit0;
             return At(builder.CanBuild && TransientWords(hit).Count > 0 && !Retried(path)
                 ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken)
                 : hit, false);
+        }
         if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
         Directory.CreateDirectory(root);
         using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
@@ -792,6 +873,7 @@ internal static class RealizesParseIndexCache
         {
             var index = RealizesParseIndex.FromBatch(analyses, words);
             Store(root, path, index);
+            WriteNet(path, builder);
             return At(index, true);
         }
         finally
@@ -807,6 +889,75 @@ internal static class RealizesParseIndexCache
         File.Move(temporary, path, true);
         try { File.Delete(RetriedMarker(path)); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         Prune(root, path);
+    }
+
+    /// <summary>Beside the index: the time net, in milliseconds, its last parse ran under.</summary>
+    private static string NetFile(string path) => path + ".net";
+
+    // Sets the net record; shorterOnly keeps the shorter of it and this builder's.
+    private static void WriteNet(string path, IRealizesIndexBuilder builder, bool shorterOnly = false)
+    {
+        try
+        {
+            if (builder.TimeNetMs is not { } net)
+            {
+                if (!shorterOnly) File.Delete(NetFile(path));
+                return;
+            }
+            if (shorterOnly) net = Math.Min(net, StoredNet(path));
+            var temp = NetFile(path) + "." + Environment.ProcessId + ".tmp";
+            File.WriteAllText(temp, net.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            File.Move(temp, NetFile(path), true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static long StoredNet(string path) =>
+        File.Exists(NetFile(path)) && long.TryParse(File.ReadAllText(NetFile(path)).Trim(), System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out var net) ? net : 0;
+
+    /// <summary>The words that timed out, when the net this builder runs under is longer than the one the index was parsed under (none when it is not).</summary>
+    internal static List<string> TimedOutUnderShorterNet(string path, RealizesParseIndex index, IRealizesIndexBuilder builder)
+    {
+        if (builder.TimeNetMs is not { } now) return [];
+        var timedOut = index.Words.Where(word => word.Value.Status == IndexedStatus.TimedOut).Select(word => word.Key).ToList();
+        return timedOut.Count > 0 && StoredNet(path) < now ? timedOut : [];
+    }
+
+    // A word that timed out under a shorter net than this query's is parsed again.
+    private static RealizesParseIndex WidenTimeouts(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
+        string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken)
+    {
+        if (TimedOutUnderShorterNet(path, hit, builder).Count == 0) return hit;
+        try
+        {
+            using var buildLock = BuildLock.Acquire(path, grammarPath, project, 0, notice, waiting ?? BuildWaiting.Default, cancellationToken);
+            var current = buildLock is not null && TryRead(path, notice) is { } fresh ? fresh : hit;
+            var again = TimedOutUnderShorterNet(path, current, builder);
+            if (again.Count == 0) return current;
+            notice($"parsing again the {again.Count} word types that timed out under a shorter time limit");
+            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
+            try
+            {
+                var merged = new Dictionary<string, IndexedWord>(current.Words, StringComparer.Ordinal);
+                foreach (var (word, answer) in RealizesParseIndex.FromBatch(analyses, again).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed))
+                    merged[word] = answer;
+                current = new RealizesParseIndex(merged);
+                Store(root, path, current);
+                WriteNet(path, builder);
+                return current;
+            }
+            finally
+            {
+                try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
+            }
+        }
+        catch (Exception exception) when (exception is RealizesIndexException
+            || exception is SIL.Motif.Contract.Query.QueryRefusalException { Refusal.Code: SIL.Motif.Contract.Commands.RefusalCodes.QueryParseIndexBusy })
+        {
+            notice("the parse index kept its timed-out words: " + exception.Message);
+            return hit;
+        }
     }
 
     // Parses the unanswered words once per index; a busy lock or failed parse serves the hit as it is.
@@ -831,6 +982,7 @@ internal static class RealizesParseIndexCache
                     foreach (var (word, answer) in changed) merged[word] = answer;
                     current = new RealizesParseIndex(merged);
                     Store(root, path, current);
+                    WriteNet(path, builder, shorterOnly: true);
                 }
                 MarkRetried(path);
                 return current;

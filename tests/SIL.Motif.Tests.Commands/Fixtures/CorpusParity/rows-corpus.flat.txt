@@ -1,4 +1,4 @@
-schema	"motif.query.corpus-forms.v3"
+schema	"motif.query.corpus-forms.v4"
 corpus.source	"\u003Cdir\u003E/words.tsv"
 corpus.types	12
 corpus.tokens	193

@@ -105,10 +105,11 @@ public static class CorpusQueryCommand
         IDictionary<string, double>? phases, CatalogRead? read, StructuralInputs? structural, bool validateOnly = false,
         Func<string, WordformInventory>? wordforms = null)
     {
+        var readLimits = new Lazy<ParseLimitsUsed>(() => ParseReadLimits.For(request.ProjectPath, request.At, parserPath));
         if (!allowIndexBuild)
         {
             var inner = indexBuilder;
-            indexBuilder = new NoBuildIndexBuilder(() => inner ?? RealizesQuery.BatchBuilder(parserPath));
+            indexBuilder = new NoBuildIndexBuilder(() => inner ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value));
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         void Phase(string name, double since) { if (phases is not null) phases[name] = Math.Round((phases.TryGetValue(name, out var spent) ? spent : 0) + clock.Elapsed.TotalMilliseconds - since, 1); }
@@ -324,7 +325,7 @@ public static class CorpusQueryCommand
             var allomorphCatalog = new Lazy<MorphCatalog?>(() => catalog ?? (read ?? new CatalogRead()).Load(request.ProjectPath, request.GrammarPath, out _, false));
             var context = new RealizesContext(corpus, string.IsNullOrWhiteSpace(request.GrammarPath) ? null : request.GrammarPath,
                 string.IsNullOrWhiteSpace(request.ProjectPath) ? null : request.ProjectPath, request.FoldCase,
-                () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), cacheRoot ?? RealizesParseIndexCache.DefaultRoot,
+                () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), cacheRoot ?? RealizesParseIndexCache.DefaultRoot,
                 notice ?? (_ => { }),
                 string.IsNullOrWhiteSpace(request.GrammarPath) && realizesGrammar is null ? null
                     : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), request.Thorough, catalog is null ? null : catalog.MsasOf, request.NoWait,
@@ -400,7 +401,7 @@ public static class CorpusQueryCommand
                 try
                 {
                     built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, atWords,
-                        indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
+                        indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
                         waiting: Waiting(request));
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
@@ -409,7 +410,7 @@ public static class CorpusQueryCommand
                 readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity) { IndexKey = pairing is null ? null : pairing.AtForm };
                 var reported = words;
                 if (twins is not null)
-                    reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, notice, cancellationToken, request.NoWait)];
+                    reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait)];
                 readingsReport = readings.Report(reported, needsClasses);
                 targetIdentity?.Dispose();
                 targetIdentity = null;
@@ -420,7 +421,7 @@ public static class CorpusQueryCommand
                     {
                         before = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.BaselineGrammarPath!,
                             pairing is null ? words : [.. words.Select(pairing.VsForm).Distinct(StringComparer.Ordinal)],
-                            indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
+                            indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
                             waiting: Waiting(request));
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
@@ -563,7 +564,8 @@ public static class CorpusQueryCommand
                 realizes?.Sets, readingsReport, causes, whatIf, groups, totals, sample, written, morphSeqs, byMorph, baselineReport, approvedReport, draftReport,
                 Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
-                NextCursor: cutBy is { } next ? ResultPaging.Cursor(next) : null) { RowsWritten = rowsWritten });
+                NextCursor: cutBy is { } next ? ResultPaging.Cursor(next) : null)
+                { RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value });
         }
         catch (QueryRefusalException refused)
         {
@@ -608,7 +610,7 @@ public static class CorpusQueryCommand
 
     // A twin of a corpus word reads the corpus index; one the corpus lacks is parsed by a cached batch of its own.
     private static IReadOnlyList<string> BindTwins(TwinSet twins, CorpusWordList corpus, ParsedReadings readings, MorphCatalog? catalog, string grammarPath, string? cacheRoot,
-        IRealizesIndexBuilder? indexBuilder, string? parserPath, Action<string>? notice, CancellationToken cancellationToken, bool noWait = false)
+        IRealizesIndexBuilder? indexBuilder, string? parserPath, ParseLimitsUsed limits, Action<string>? notice, CancellationToken cancellationToken, bool noWait = false)
     {
         var absent = twins.AbsentForms(corpus);
         if (absent.Count > MaxAbsentTwins)
@@ -621,7 +623,7 @@ public static class CorpusQueryCommand
             {
                 // Their own folder, so a run of twin batches never evicts the corpus index.
                 var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absent,
-                    indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken,
+                    indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, limits), notice ?? (_ => { }), cancellationToken,
                     waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null);
                 extra = new ParsedReadings(built.Index, catalog);
             }
