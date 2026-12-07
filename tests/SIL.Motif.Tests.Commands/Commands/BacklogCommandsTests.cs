@@ -148,6 +148,158 @@ public sealed class BacklogCommandsTests : IDisposable
         Assert.Equal("backlog.id-conflict", Code(BacklogCommands.Import(new ImportBacklogRequest(project, V, file))));
     }
 
+    // An export with a label, a parent, a child blocked by it and a dropped item, to be damaged one way at a time.
+    private string ValidExport()
+    {
+        var source = NewProject("export-source");
+        Assert.True(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(source, V, "area:noun", "Nouns")).Succeeded);
+        Add(source, "parent", labels: ["area:noun"]);
+        Add(source, "child", parent: "BI-1", blockedBy: ["BI-1"]);
+        Add(source, "dropped");
+        Assert.True(Close(source, "BI-3", drop: "no", supersededBy: "BI-1").Succeeded);
+        var file = Path.Combine(_root, "valid.jsonl");
+        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(source, V, file)).Succeeded);
+        return file;
+    }
+
+    private string Damaged(string valid, string from, string to)
+    {
+        var text = File.ReadAllText(valid);
+        var at = text.IndexOf(from, StringComparison.Ordinal);
+        Assert.True(at >= 0, $"The export has no '{from}'.");
+        var file = Path.Combine(_root, "damaged-" + Guid.NewGuid().ToString("N") + ".jsonl");
+        File.WriteAllText(file, text[..at] + to + text[(at + from.Length)..]);
+        return file;
+    }
+
+    private void AssertNothingWritten(string project)
+    {
+        Assert.Equal(0, BacklogCommands.List(new ListBacklogRequest(project, V)).Value!.Total);
+        Assert.Empty(BacklogCommands.ListLabels(new ListBacklogLabelsRequest(project, V)).Value!.Labels);
+    }
+
+    [Theory]
+    [InlineData("\"outcome\":\"dropped\"", "\"outcome\":\"finished\"", "closed.outcome")]
+    [InlineData("\"parent\":\"BI-1\"", "\"parent\":\"BI-77\"", "parent")]
+    [InlineData("\"parent\":\"BI-1\"", "\"parent\":\"first\"", "parent")]
+    [InlineData("\"id\":\"BI-3\"", "\"id\":\"BI-99999999999\"", "id")]
+    [InlineData("\"id\":\"BI-3\"", "\"id\":\"BI-2\"", "id")]
+    [InlineData("\"position\":1", "\"position\":0", "position")]
+    [InlineData("\"position\":1", "\"position\":\"one\"", "position")]
+    [InlineData("\"position\":1", "\"position\":99999999999", "position")]
+    [InlineData("\"tried\":[]", "\"planned\":0,\"tried\":[]", "rung.planned")]
+    [InlineData("\"labels\":[\"area:noun\"]", "\"labels\":[\"area:verb\"]", "labels")]
+    [InlineData("\"labels\":[\"area:noun\"]", "\"labels\":[\"area noun\"]", "labels")]
+    [InlineData("\"ref\":\"BI-1\"", "\"ref\":\"BI-88\"", "links.ref")]
+    [InlineData("\"kind\":\"blocked-by\"", "\"kind\":\"bogus\"", "links.kind")]
+    [InlineData("\"supersededBy\":\"BI-1\"", "\"supersededBy\":\"BI-55\"", "closed.supersededBy")]
+    [InlineData("\"words\":[]", "\"effect\":\"sideways\",\"words\":[]", "effect")]
+    public void ImportRefusesAnyBadLineNamingItsLineAndFieldAndWritesNothing(string from, string to, string field)
+    {
+        var valid = ValidExport();
+        var file = Damaged(valid, from, to);
+        var target = NewProject("target");
+
+        var outcome = BacklogCommands.Import(new ImportBacklogRequest(target, V, file));
+
+        Assert.Equal("backlog.file-invalid", Code(outcome));
+        Assert.Contains($"field '{field}'", outcome.Refusal!.Message);
+        Assert.Matches(@"line \d+", outcome.Refusal.Message);
+        AssertNothingWritten(target);
+    }
+
+    [Fact]
+    public void ImportRefusesAParentLoopAndABlockerLoopAndWritesNothing()
+    {
+        var valid = ValidExport();
+        var parentLoop = Damaged(valid, "\"kind\":\"item\",\"id\":\"BI-1\",", "\"kind\":\"item\",\"id\":\"BI-1\",\"parent\":\"BI-2\",");
+        var blockerLoop = Damaged(valid, "\"links\":[]", "\"links\":[{\"kind\":\"blocked-by\",\"ref\":\"BI-2\"}]");
+        var target = NewProject("target");
+
+        var parent = BacklogCommands.Import(new ImportBacklogRequest(target, V, parentLoop));
+        var blocker = BacklogCommands.Import(new ImportBacklogRequest(target, V, blockerLoop));
+
+        Assert.Equal("backlog.cycle", Code(parent));
+        Assert.Equal("backlog.cycle", Code(blocker));
+        AssertNothingWritten(target);
+        Assert.True(BacklogCommands.Import(new ImportBacklogRequest(target, V, valid)).Succeeded);
+    }
+
+    [Fact]
+    public void ImportOfAValidFileStoresEverythingTogether()
+    {
+        var valid = ValidExport();
+        var target = NewProject("target");
+
+        var outcome = BacklogCommands.Import(new ImportBacklogRequest(target, V, valid));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal((1, 3, 0), (outcome.Value!.Labels, outcome.Value.Imported, outcome.Value.Unchanged));
+        Assert.Equal(["area:noun"], Show(target, "BI-1").Labels);
+        Assert.Equal("BI-1", Show(target, "BI-3").SupersededBy);
+    }
+
+    [Fact]
+    public void ALoopInStoredRowsDoesNotOverflowTheStackAndABlockerBelowItsParentReads()
+    {
+        var project = NewProject();
+        Add(project, "a");
+        Add(project, "b", parent: "BI-1", blockedBy: ["BI-1"]);
+
+        Assert.True(Show(project, "BI-1").Rollup is { Total: 1 });
+        Assert.True(Show(project, "BI-2").Blocked);
+
+        using (var database = ProjectMotifDatabase.Open(project))
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE BacklogItems SET ParentId = 'BI-2' WHERE ItemId = 'BI-1';";
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Equal(2, BacklogCommands.List(new ListBacklogRequest(project, V)).Value!.Total);
+        Assert.Equal("BI-2", Show(project, "BI-1").Parent);
+        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(project, V, Path.Combine(_root, "loop.jsonl"))).Succeeded);
+    }
+
+    [Fact]
+    public async Task TwoWritersAddingAtOnceNeverShareAnId()
+    {
+        var project = NewProject();
+        Add(project, "first");
+        var ids = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var writers = Enumerable.Range(0, 2).Select(writer => Task.Run(() =>
+        {
+            for (var n = 0; n < 15; n++)
+            {
+                var outcome = BacklogCommands.Add(new AddBacklogItemRequest(project, V, $"w{writer}-{n}"));
+                if (outcome.Succeeded) ids.Add(outcome.Value!.Item.Id);
+                else failures.Add(outcome.Refusal?.Message ?? "refused");
+            }
+        })).ToArray();
+        await Task.WhenAll(writers);
+
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+        Assert.Equal(ids.Count + 1, BacklogCommands.List(new ListBacklogRequest(project, V)).Value!.Total);
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void AnItemWithAnOpenChildReadsDoneWhenItsResolvingProposalIsApplied()
+    {
+        var project = NewProject();
+        Add(project, "parent");
+        Add(project, "child", parent: "BI-1");
+        var proposal = Proposal(project, "fix", "applied");
+
+        Assert.True(Link(project, "BI-1", resolvedBy: proposal).Succeeded);
+
+        var parent = Show(project, "BI-1");
+        Assert.Equal(("closed", "done"), (parent.Status, parent.Outcome));
+        Assert.Equal(1, parent.Rollup!.Open);
+    }
+
     [Fact]
     public void ImportRefusesAFileThatIsNotABacklogExport()
     {

@@ -144,12 +144,15 @@ public static class BacklogCommands
                     $"({string.Join(", ", openChildren.Take(5).Select(child => child.ItemId))}). Close or move them first" +
                     (dropping ? ", or drop them with it using cascade." : "."), item.ItemId);
             var by = CallerIdentity.Creator;
+            var closes = new List<BacklogRepository.ItemClose>();
             if (dropping && request.Cascade)
-                foreach (var child in Descendants(world, item.ItemId).Where(child => world.View(child).Status == "open"))
-                    repository.Close(child.ItemId, BacklogClosures.Dropped, request.Drop!.Trim() + $" (dropped with {item.ItemId})", null, null, null, by);
-            if (request.Done) repository.Close(item.ItemId, BacklogClosures.Done, "", null, null, null, by);
-            else if (dropping) repository.Close(item.ItemId, BacklogClosures.Dropped, request.Drop!.Trim(), null, refKind, reference, by);
-            else repository.Close(item.ItemId, BacklogClosures.Answered, request.Answer!.Trim(), request.Guide?.Trim().ToUpperInvariant(), null, null, by);
+                closes.AddRange(Descendants(world, item.ItemId).Where(child => world.View(child).Status == "open").Select(child =>
+                    new BacklogRepository.ItemClose(child.ItemId, BacklogClosures.Dropped, request.Drop!.Trim() + $" (dropped with {item.ItemId})",
+                        null, null, null, by)));
+            closes.Add(request.Done ? new(item.ItemId, BacklogClosures.Done, "", null, null, null, by)
+                : dropping ? new(item.ItemId, BacklogClosures.Dropped, request.Drop!.Trim(), null, refKind, reference, by)
+                : new(item.ItemId, BacklogClosures.Answered, request.Answer!.Trim(), request.Guide?.Trim().ToUpperInvariant(), null, null, by));
+            repository.CloseAll(closes);
             return Shown(repository, item.ItemId, $"Closed {item.ItemId}.");
         });
     }
@@ -408,80 +411,241 @@ public static class BacklogCommands
         });
     }
 
-    /// <summary>Reads an export back; an id already held with the same content is skipped, with different content it is refused.</summary>
+    /// <summary>
+    /// Reads an export back; an id already held with the same content is skipped, with different content it is refused. The whole
+    /// file is checked first and written in one transaction, so a bad line refuses all of it and nothing is stored.
+    /// </summary>
     public static CommandOutcome<BacklogImportResponse> Import(ImportBacklogRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!File.Exists(request.File)) return Invalid<BacklogImportResponse>($"The file '{request.File}' does not exist.");
-        var labels = new List<(string Name, string Description)>();
-        var items = new List<JsonObject>();
+        var labels = new List<(int Line, string Name, string Description)>();
+        var items = new List<(int Line, JsonObject Node, BacklogItemRow Row)>();
         try
         {
             var lineNumber = 0;
+            var any = false;
             foreach (var line in File.ReadLines(request.File))
             {
                 lineNumber++;
                 if (string.IsNullOrWhiteSpace(line)) continue;
-                var node = JsonNode.Parse(line) as JsonObject ?? throw new JsonException("not an object");
-                var kind = (string?)node["kind"];
-                if (lineNumber == 1 && (kind != "header" || (int?)node["schema"] != 1)) throw new JsonException("no header");
-                if (kind == "label") labels.Add(((string)node["name"]!, (string?)node["description"] ?? ""));
-                else if (kind == "item") items.Add(node);
-                else if (kind != "header") throw new JsonException($"unknown line kind '{kind}'");
+                JsonObject node;
+                try
+                {
+                    node = JsonNode.Parse(line) as JsonObject ?? throw new ImportRefusal(lineNumber, "line", "is not a JSON object");
+                }
+                catch (JsonException exception)
+                {
+                    throw new ImportRefusal(lineNumber, "line", $"is not valid JSON ({exception.Message})");
+                }
+                var kind = Field(lineNumber, "kind", () => (string?)node["kind"]);
+                if (!any && (kind != "header" || Field(lineNumber, "schema", () => (int?)node["schema"]) != 1))
+                    throw new ImportRefusal(lineNumber, "kind", "is not the header line, which comes first with schema 1");
+                any = true;
+                if (kind == "label")
+                {
+                    var name = Field(lineNumber, "name", () => (string?)node["name"]) ?? "";
+                    if (!IsLabelName(name)) throw new ImportRefusal(lineNumber, "name", "is not one word with no spaces or commas");
+                    labels.Add((lineNumber, name, Field(lineNumber, "description", () => (string?)node["description"]) ?? ""));
+                }
+                else if (kind == "item") items.Add((lineNumber, node, ImportedRow(lineNumber, node)));
+                else if (kind != "header") throw new ImportRefusal(lineNumber, "kind", $"'{kind}' is not header, label or item");
             }
-            if (lineNumber == 0) throw new JsonException("empty file");
-            foreach (var node in items) _ = ImportedRow(node);
+            if (!any) throw new ImportRefusal(0, "file", "is empty");
+            CheckFile(labels, items);
         }
-        catch (Exception exception) when (exception is JsonException or InvalidCastException or NullReferenceException or FormatException or IOException)
+        catch (ImportRefusal refusal)
         {
-            return Refused<BacklogImportResponse>(RefusalCodes.BacklogFileInvalid, FailureReason.InvalidArgument,
-                $"The file '{request.File}' is not a Backlog export: {exception.Message}.");
+            return FileInvalid<BacklogImportResponse>(request.File, refusal);
+        }
+        catch (IOException exception)
+        {
+            return Invalid<BacklogImportResponse>($"The file '{request.File}' cannot be read: {exception.Message}");
         }
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var repository = new BacklogRepository(database);
             var world = World.Read(repository);
-            var pending = new List<(JsonObject Node, BacklogItemRow Row)>();
-            foreach (var node in items)
+            var pending = new List<(int Line, JsonObject Node, BacklogItemRow Row)>();
+            foreach (var entry in items)
             {
-                var row = ImportedRow(node);
-                if (repository.Get(row.ItemId) is { } held)
+                if (repository.Get(entry.Row.ItemId) is { } held)
                 {
-                    var same = JsonNode.DeepEquals(Comparable(JsonSerializer.SerializeToNode(ExportLine(world, held), Lines)!.AsObject()), Comparable(node));
+                    var same = JsonNode.DeepEquals(Comparable(JsonSerializer.SerializeToNode(ExportLine(world, held), Lines)!.AsObject()), Comparable(entry.Node));
                     if (!same)
                         return Refused<BacklogImportResponse>(RefusalCodes.BacklogIdConflict, FailureReason.Refused,
-                            $"{row.ItemId} is already held with different content. Ids are never reused.", row.ItemId);
+                            $"{entry.Row.ItemId} is already held with different content. Ids are never reused.", entry.Row.ItemId);
                     continue;
                 }
-                pending.Add((node, row));
+                pending.Add(entry);
             }
-            foreach (var (name, description) in labels) repository.DefineLabel(name, description);
-            foreach (var (node, row) in pending) repository.Import(row);
-            foreach (var (node, row) in pending)
+            try
             {
-                foreach (var label in node["labels"]?.AsArray().Select(l => (string)l!) ?? [])
-                {
-                    if (repository.Labels().All(defined => defined.Name != label)) repository.DefineLabel(label, "");
-                    repository.AddLabel(row.ItemId, label);
-                }
+                if (ImportCycle(world, pending) is { } cycle)
+                    return Refused<BacklogImportResponse>(RefusalCodes.BacklogCycle, FailureReason.Refused, cycle.Message, cycle.ItemId);
+                CheckAgainstStore(repository, world, labels, items, pending);
+            }
+            catch (ImportRefusal refusal)
+            {
+                return FileInvalid<BacklogImportResponse>(request.File, refusal);
+            }
+            var itemLabels = new List<(string, string)>();
+            var links = new List<BacklogRepository.ImportedLink>();
+            foreach (var (_, node, row) in pending)
+            {
+                itemLabels.AddRange((node["labels"]?.AsArray().Select(l => (string)l!) ?? []).Select(label => (row.ItemId, label)));
                 foreach (var link in node["links"]?.AsArray().OfType<JsonObject>() ?? [])
                 {
                     var kind = (string)link["kind"]!;
                     var reference = (string)link["ref"]!;
-                    var cleared = (string?)link["clearedUtc"];
-                    if (kind == BacklogLinkKinds.Resolves)
-                    {
-                        if (!OpenLink(repository, reference, kind, row.ItemId)) repository.AddLink(reference, kind, row.ItemId, null, row.CreatedBy);
-                    }
-                    else repository.AddLink(row.ItemId, kind, reference, (string?)link["text"], (string?)link["by"] ?? row.CreatedBy,
-                        (string?)link["createdUtc"], cleared, (string?)link["answer"]);
+                    links.Add(kind == BacklogLinkKinds.Resolves
+                        ? new(reference, kind, row.ItemId, null, row.CreatedBy, null, null, null)
+                        : new(row.ItemId, kind, reference, (string?)link["text"], (string?)link["by"] ?? row.CreatedBy,
+                            (string?)link["createdUtc"], (string?)link["clearedUtc"], (string?)link["answer"]));
                 }
             }
+            repository.ImportAll(labels.Select(label => (label.Name, label.Description)).ToList(), pending.Select(entry => entry.Row).ToList(),
+                itemLabels, links);
             return CommandOutcome<BacklogImportResponse>.Success(new(labels.Count, pending.Count, items.Count - pending.Count));
         });
     }
 
-        // The stored content of an exported line, without derived state or who last touched it.
+    // A line of an import file that cannot be stored, with the field that is wrong.
+    private sealed class ImportRefusal(int line, string field, string detail) : Exception
+    {
+        public int Line { get; } = line;
+
+        public string Field { get; } = field;
+
+        public string Detail { get; } = detail;
+    }
+
+    private static CommandOutcome<T> FileInvalid<T>(string file, ImportRefusal refusal) where T : class =>
+        Refused<T>(RefusalCodes.BacklogFileInvalid, FailureReason.InvalidArgument,
+            $"The file '{file}' is not a Backlog export: " + (refusal.Line > 0 ? $"line {refusal.Line}, " : "") +
+            $"field '{refusal.Field}' {refusal.Detail}. Nothing was imported.");
+
+    private static T Field<T>(int line, string field, Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception exception) when (exception is FormatException or InvalidCastException or InvalidOperationException
+            or OverflowException or NullReferenceException)
+        {
+            throw new ImportRefusal(line, field, "has the wrong type or is out of range");
+        }
+    }
+
+    private static bool IsLabelName(string name) => name.Length > 0 && !name.Any(char.IsWhiteSpace) && !name.Contains(',');
+
+    // The checks that need only the file: ids, outcomes, ranges, kinds, label names and the shape of every reference.
+    private static void CheckFile(List<(int Line, string Name, string Description)> labels,
+        List<(int Line, JsonObject Node, BacklogItemRow Row)> items)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (line, node, row) in items)
+        {
+            if (!seen.Add(row.ItemId)) throw new ImportRefusal(line, "id", $"'{row.ItemId}' appears twice in the file");
+            if (string.IsNullOrWhiteSpace(row.Title)) throw new ImportRefusal(line, "title", "is empty");
+            if (row.Position < 1) throw new ImportRefusal(line, "position", "counts from 1");
+            if (row.Rung is < 1) throw new ImportRefusal(line, "rung.planned", "counts from 1");
+            if (row.RungTried.Any(rung => rung < 1)) throw new ImportRefusal(line, "rung.tried", "counts from 1");
+            if (row.Effect is not null && !Effects.Contains(row.Effect)) throw new ImportRefusal(line, "effect", "is not gain, change or lose");
+            if (row.Words.Any(word => word.Effect is not null && !Effects.Contains(word.Effect)))
+                throw new ImportRefusal(line, "words.effect", "is not gain, change or lose");
+            if (row.ParentId is not null && !ItemPattern.IsMatch(row.ParentId)) throw new ImportRefusal(line, "parent", "is not an item id");
+            if (node["closed"] is not null && !Outcomes.Contains(row.ClosedKind ?? ""))
+                throw new ImportRefusal(line, "closed.outcome", "is not done, answered or dropped");
+            if (row.ClosedRef is not null && !ItemPattern.IsMatch(row.ClosedRef))
+                throw new ImportRefusal(line, "closed." + (row.ClosedRefKind == "merged-into" ? "mergedInto" : "supersededBy"), "is not an item id");
+            if (row.ClosedGuide is not null && !GuidePattern.IsMatch(row.ClosedGuide)) throw new ImportRefusal(line, "closed.guide", "is not a GDR-n id");
+            foreach (var label in Field(line, "labels", () => node["labels"]?.AsArray().Select(l => (string?)l ?? "").ToList() ?? []))
+            {
+                if (!IsLabelName(label)) throw new ImportRefusal(line, "labels", $"'{label}' is not one word with no spaces or commas");
+            }
+            foreach (var link in Field(line, "links", () => node["links"]?.AsArray().ToList() ?? []))
+            {
+                var kind = Field(line, "links.kind", () => (string?)link?["kind"]);
+                var reference = Field(line, "links.ref", () => (string?)link?["ref"]);
+                if (kind is null || !BacklogLinkKinds.All.Contains(kind)) throw new ImportRefusal(line, "links.kind", $"'{kind}' is not a link kind");
+                if (string.IsNullOrWhiteSpace(reference)) throw new ImportRefusal(line, "links.ref", "is empty");
+                if (kind == BacklogLinkKinds.Guide && !GuidePattern.IsMatch(reference))
+                    throw new ImportRefusal(line, "links.ref", $"'{reference}' is not a GDR-n id");
+                if (kind == BacklogLinkKinds.FollowUpOf && !ItemPattern.IsMatch(reference))
+                    throw new ImportRefusal(line, "links.ref", $"'{reference}' is not an item id");
+            }
+        }
+    }
+
+    // The checks that need the store: that parents, links and labels name things the import will leave in place.
+    private static void CheckAgainstStore(BacklogRepository repository, World world, List<(int Line, string Name, string Description)> labels,
+        List<(int Line, JsonObject Node, BacklogItemRow Row)> items, List<(int Line, JsonObject Node, BacklogItemRow Row)> pending)
+    {
+        var known = world.Items.Select(item => item.ItemId).Concat(items.Select(entry => entry.Row.ItemId)).ToHashSet(StringComparer.Ordinal);
+        var defined = repository.Labels().Select(label => label.Name).Concat(labels.Select(label => label.Name)).ToHashSet(StringComparer.Ordinal);
+        foreach (var (line, node, row) in pending)
+        {
+            if (row.ParentId is not null && !known.Contains(row.ParentId)) throw new ImportRefusal(line, "parent", $"'{row.ParentId}' is in neither the file nor the store");
+            if (row.ClosedRef is not null && !known.Contains(row.ClosedRef))
+                throw new ImportRefusal(line, "closed." + (row.ClosedRefKind == "merged-into" ? "mergedInto" : "supersededBy"), $"'{row.ClosedRef}' is in neither the file nor the store");
+            foreach (var label in node["labels"]?.AsArray().Select(l => (string)l!) ?? [])
+            {
+                if (!defined.Contains(label)) throw new ImportRefusal(line, "labels", $"'{label}' has no label line in the file and is not defined in the store");
+            }
+            foreach (var link in node["links"]?.AsArray().OfType<JsonObject>() ?? [])
+            {
+                var kind = (string)link["kind"]!;
+                var reference = (string)link["ref"]!;
+                if (kind is BacklogLinkKinds.BlockedBy or BacklogLinkKinds.FollowUpOf && ItemPattern.IsMatch(reference) && !known.Contains(reference.ToUpperInvariant()))
+                    throw new ImportRefusal(line, "links.ref", $"'{reference}' is in neither the file nor the store");
+            }
+        }
+    }
+
+    // A parent or blocked-by loop the import would make, across the items already held and the ones it adds.
+    private static (string ItemId, string Message)? ImportCycle(World world, List<(int Line, JsonObject Node, BacklogItemRow Row)> pending)
+    {
+        var parentOf = world.Items.ToDictionary(item => item.ItemId, item => item.ParentId, StringComparer.Ordinal);
+        var blockers = world.AllLinks.Where(link => link.Kind == BacklogLinkKinds.BlockedBy && link.ClearedUtc is null && ItemPattern.IsMatch(link.OwnerId)
+                && ItemPattern.IsMatch(link.Ref)).GroupBy(link => link.OwnerId.ToUpperInvariant(), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Select(link => link.Ref.ToUpperInvariant()).ToList(), StringComparer.Ordinal);
+        foreach (var (_, node, row) in pending)
+        {
+            parentOf[row.ItemId] = row.ParentId;
+            foreach (var link in node["links"]?.AsArray().OfType<JsonObject>() ?? [])
+            {
+                if ((string?)link["kind"] != BacklogLinkKinds.BlockedBy || (string?)link["clearedUtc"] is not null) continue;
+                var reference = (string)link["ref"]!;
+                if (!ItemPattern.IsMatch(reference)) continue;
+                if (!blockers.TryGetValue(row.ItemId, out var list)) blockers[row.ItemId] = list = [];
+                list.Add(reference.ToUpperInvariant());
+            }
+        }
+        foreach (var (_, _, row) in pending)
+        {
+            var current = row.ParentId;
+            for (var seen = new HashSet<string>(StringComparer.Ordinal); current is not null && seen.Add(current); current = parentOf.GetValueOrDefault(current))
+            {
+                if (current == row.ItemId)
+                    return (row.ItemId, $"The file would make {row.ItemId} its own ancestor through its parent chain, so nothing was imported. Fix the parent fields and repeat the import.");
+            }
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            var stack = new Stack<string>(blockers.GetValueOrDefault(row.ItemId) ?? []);
+            while (stack.Count > 0)
+            {
+                var next = stack.Pop();
+                if (next == row.ItemId)
+                    return (row.ItemId, $"The file would make {row.ItemId} blocked by itself, directly or through other items, so nothing was imported. Fix the blocked-by links and repeat the import.");
+                if (visited.Add(next))
+                    foreach (var onward in blockers.GetValueOrDefault(next) ?? []) stack.Push(onward);
+            }
+        }
+        return null;
+    }
+
+    // The stored content of an exported line, without derived state or who last touched it.
     private static JsonNode Comparable(JsonObject line)
     {
         var copy = (JsonObject)line.DeepClone();
@@ -490,26 +654,33 @@ public static class BacklogCommands
         return copy;
     }
 
-    private static BacklogItemRow ImportedRow(JsonObject node)
+    private static BacklogItemRow ImportedRow(int line, JsonObject node)
     {
-        var id = ((string)node["id"]!).Trim().ToUpperInvariant();
-        if (!ItemPattern.IsMatch(id)) throw new FormatException($"'{id}' is not an item id");
-        var closed = node["closed"] as JsonObject;
-        var created = node["created"] as JsonObject;
-        var updated = node["updated"] as JsonObject;
-        var rung = node["rung"] as JsonObject;
-        return new BacklogItemRow(id, int.Parse(id[3..], CultureInfo.InvariantCulture), (string)node["title"]!, (string?)node["intent"],
-            (string?)node["scope"], (string?)node["wordSet"],
-            node["words"]?.AsArray().OfType<JsonObject>().Select(w => new BacklogWord((string)w["form"]!, (string?)w["effect"])).ToList() ?? [],
-            (string?)node["effect"], (int?)rung?["planned"], rung?["tried"]?.AsArray().Select(t => (int)t!).ToList() ?? [],
-            node["cites"]?.AsArray().Select(c => (string)c!).ToList() ?? [], (bool?)node["question"] ?? false, (string?)node["parent"],
-            (int?)node["position"] ?? 1, (string?)created?["by"] ?? "import", (string?)created?["session"],
-            (string?)created?["at"] ?? DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
-            (string?)updated?["by"] ?? (string?)created?["by"] ?? "import",
-            (string?)updated?["at"] ?? (string?)created?["at"] ?? DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
-            (string?)closed?["outcome"], (string?)closed?["text"], (string?)closed?["guide"],
-            (string?)closed?["supersededBy"] is not null ? "superseded-by" : (string?)closed?["mergedInto"] is not null ? "merged-into" : null,
-            (string?)closed?["supersededBy"] ?? (string?)closed?["mergedInto"], (string?)closed?["by"], (string?)closed?["at"]);
+        string? S(JsonNode? value, string field) => Field(line, field, () => (string?)value);
+        int? I(JsonNode? value, string field) => Field(line, field, () => (int?)value);
+        var id = (S(node["id"], "id") ?? "").Trim().ToUpperInvariant();
+        if (!ItemPattern.IsMatch(id) || !int.TryParse(id[3..], NumberStyles.None, CultureInfo.InvariantCulture, out var seq) || seq < 1)
+            throw new ImportRefusal(line, "id", $"'{id}' is not an item id");
+        var closed = Field(line, "closed", () => node["closed"] as JsonObject);
+        var created = Field(line, "created", () => node["created"] as JsonObject);
+        var updated = Field(line, "updated", () => node["updated"] as JsonObject);
+        var rung = Field(line, "rung", () => node["rung"] as JsonObject);
+        var now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        var superseded = S(closed?["supersededBy"], "closed.supersededBy");
+        var merged = S(closed?["mergedInto"], "closed.mergedInto");
+        return new BacklogItemRow(id, seq, S(node["title"], "title") ?? "", S(node["intent"], "intent"), S(node["scope"], "scope"),
+            S(node["wordSet"], "wordSet"),
+            Field(line, "words", () => node["words"]?.AsArray().OfType<JsonObject>().Select(w => new BacklogWord((string)w["form"]!, (string?)w["effect"])).ToList()) ?? [],
+            S(node["effect"], "effect"), I(rung?["planned"], "rung.planned"),
+            Field(line, "rung.tried", () => rung?["tried"]?.AsArray().Select(t => (int)t!).ToList()) ?? [],
+            Field(line, "cites", () => node["cites"]?.AsArray().Select(c => (string)c!).ToList()) ?? [],
+            Field(line, "question", () => (bool?)node["question"]) ?? false, S(node["parent"], "parent")?.Trim().ToUpperInvariant(),
+            I(node["position"], "position") ?? 1, S(created?["by"], "created.by") ?? "import", S(created?["session"], "created.session"),
+            S(created?["at"], "created.at") ?? now, S(updated?["by"], "updated.by") ?? S(created?["by"], "created.by") ?? "import",
+            S(updated?["at"], "updated.at") ?? S(created?["at"], "created.at") ?? now, S(closed?["outcome"], "closed.outcome"),
+            S(closed?["text"], "closed.text"), S(closed?["guide"], "closed.guide"),
+            superseded is not null ? "superseded-by" : merged is not null ? "merged-into" : null,
+            (superseded ?? merged)?.Trim().ToUpperInvariant(), S(closed?["by"], "closed.by"), S(closed?["at"], "closed.at"));
     }
 
     // The exported line of one item; derived state is written for readers and ignored on import.
@@ -568,6 +739,7 @@ public static class BacklogCommands
         private readonly ILookup<string, string> _labels;
         private readonly IReadOnlyDictionary<string, string> _statuses;
         private readonly Dictionary<string, BacklogItemView> _views = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
         private World(BacklogRepository repository, IReadOnlyList<BacklogItemRow> items, IReadOnlyList<BacklogLinkRow> links)
         {
@@ -598,6 +770,8 @@ public static class BacklogCommands
         public BacklogItemView View(BacklogItemRow item)
         {
             if (_views.TryGetValue(item.ItemId, out var held)) return held;
+            // A parent loop in hand-edited rows would recurse for ever; an item met again on the way down has no roll-up.
+            var looping = !_visiting.Add(item.ItemId);
             var resolvers = ResolvedBy(item.ItemId).Select(id => _statuses.GetValueOrDefault(id)).ToList();
             string status, outcome = null!, stage = null!;
             if (item.ClosedKind is not null) (status, outcome) = ("closed", item.ClosedKind);
@@ -612,7 +786,7 @@ public static class BacklogCommands
                 link.Text, link.ClearedUtc is not null || (link.Kind == BacklogLinkKinds.BlockedBy && BlockerClosed(link.Ref)), link.Answer)).ToList();
             links.AddRange(ResolvedBy(item.ItemId).Select(id => new BacklogLinkItem(BacklogLinkKinds.Resolves, id, false, null, false, null)));
             var blocked = status == "open" && links.Any(link => link.Kind == BacklogLinkKinds.BlockedBy && !link.Cleared);
-            var children = Children(item.ItemId).ToList();
+            var children = looping ? [] : Children(item.ItemId).ToList();
             BacklogRollup? rollup = null;
             if (children.Count > 0)
             {
@@ -635,6 +809,8 @@ public static class BacklogCommands
                 item.ClosedRefKind == "superseded-by" ? item.ClosedRef : null, item.ClosedRefKind == "merged-into" ? item.ClosedRef : null,
                 links, children.Select(child => child.ItemId).ToList(), rollup, item.CreatedBy, item.CreatedSession, item.CreatedUtc,
                 item.UpdatedBy, item.UpdatedUtc);
+            if (looping) return view;
+            _visiting.Remove(item.ItemId);
             _views[item.ItemId] = view;
             return view;
         }
@@ -644,7 +820,8 @@ public static class BacklogCommands
 
         // A blocker clears itself when the item it names closes; an external reference stays until unlinked.
         private bool BlockerClosed(string reference) =>
-            _byId.TryGetValue(reference.ToUpperInvariant(), out var blocker) && View(blocker).Status == "closed";
+            _byId.TryGetValue(reference.ToUpperInvariant(), out var blocker) &&
+            (blocker.ClosedKind is not null || ResolvedBy(blocker.ItemId).Any(id => _statuses.GetValueOrDefault(id) == Applied));
     }
 
     private static bool BlockerChainReaches(World world, string from, string target)

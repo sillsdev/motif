@@ -111,18 +111,6 @@ public sealed class BacklogRepository
         return Get(id)!;
     }
 
-    /// <summary>Stores a row exactly as exported, keeping its id; false when the id is already held.</summary>
-    public bool Import(BacklogItemRow row)
-    {
-        using var connection = _database.OpenConnection();
-        using var transaction = connection.BeginTransaction();
-        if (Convert.ToInt64(Scalar(connection, transaction, "SELECT COUNT(*) FROM BacklogItems WHERE ItemId = $id;", ("$id", row.ItemId)),
-                CultureInfo.InvariantCulture) > 0) return false;
-        Insert(connection, transaction, row);
-        transaction.Commit();
-        return true;
-    }
-
     private static void Insert(SqliteConnection connection, SqliteTransaction transaction, BacklogItemRow row)
     {
         using var insert = connection.CreateCommand();
@@ -230,24 +218,75 @@ public sealed class BacklogRepository
         return Get(current.ItemId)!;
     }
 
-    /// <summary>Closes the item by hand, as answered or dropped.</summary>
+    /// <summary>One close to write: the item, how it closed and, for a drop, what replaced it.</summary>
+    public sealed record ItemClose(string ItemId, string Kind, string Text, string? Guide, string? RefKind, string? Ref, string By);
+
+    /// <summary>Closes the item by hand, as done, answered or dropped.</summary>
     public BacklogItemRow Close(string itemId, string kind, string text, string? guide, string? refKind, string? reference, string by)
     {
-        using var connection = _database.OpenConnection();
-        using var update = connection.CreateCommand();
-        update.CommandText = "UPDATE BacklogItems SET ClosedKind = $kind, ClosedText = $text, ClosedGuide = $guide, " +
-            "ClosedRefKind = $refKind, ClosedRef = $ref, ClosedBy = $by, ClosedUtc = $now, UpdatedBy = $by, UpdatedUtc = $now " +
-            "WHERE ItemId = $id;";
-        update.Parameters.AddWithValue("$kind", kind);
-        update.Parameters.AddWithValue("$text", text);
-        update.Parameters.AddWithValue("$guide", Db(guide));
-        update.Parameters.AddWithValue("$refKind", Db(refKind));
-        update.Parameters.AddWithValue("$ref", Db(reference));
-        update.Parameters.AddWithValue("$by", by);
-        update.Parameters.AddWithValue("$now", Now());
-        update.Parameters.AddWithValue("$id", itemId.Trim().ToUpperInvariant());
-        update.ExecuteNonQuery();
+        CloseAll([new ItemClose(itemId, kind, text, guide, refKind, reference, by)]);
         return Get(itemId)!;
+    }
+
+    /// <summary>Closes every listed item in one transaction, so a cascade is written whole or not at all.</summary>
+    public void CloseAll(IReadOnlyList<ItemClose> closes)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var now = Now();
+        foreach (var close in closes)
+        {
+            using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = "UPDATE BacklogItems SET ClosedKind = $kind, ClosedText = $text, ClosedGuide = $guide, " +
+                "ClosedRefKind = $refKind, ClosedRef = $ref, ClosedBy = $by, ClosedUtc = $now, UpdatedBy = $by, UpdatedUtc = $now " +
+                "WHERE ItemId = $id;";
+            update.Parameters.AddWithValue("$kind", close.Kind);
+            update.Parameters.AddWithValue("$text", close.Text);
+            update.Parameters.AddWithValue("$guide", Db(close.Guide));
+            update.Parameters.AddWithValue("$refKind", Db(close.RefKind));
+            update.Parameters.AddWithValue("$ref", Db(close.Ref));
+            update.Parameters.AddWithValue("$by", close.By);
+            update.Parameters.AddWithValue("$now", now);
+            update.Parameters.AddWithValue("$id", close.ItemId.Trim().ToUpperInvariant());
+            update.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
+    /// <summary>A link to store as exported; the owner is an item, or a Proposal for a resolves link.</summary>
+    public sealed record ImportedLink(
+        string OwnerId, string Kind, string Ref, string? Text, string By, string? CreatedUtc, string? ClearedUtc, string? Answer);
+
+    /// <summary>Stores label definitions, items, their labels and their links in one transaction; items whose ids are held are not listed.</summary>
+    public void ImportAll(
+        IReadOnlyList<(string Name, string Description)> labels, IReadOnlyList<BacklogItemRow> items,
+        IReadOnlyList<(string ItemId, string Label)> itemLabels, IReadOnlyList<ImportedLink> links)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        foreach (var (name, description) in labels)
+            Run(connection, transaction, "INSERT INTO BacklogLabels (Name, Description) VALUES ($name, $description) " +
+                "ON CONFLICT(Name) DO UPDATE SET Description = excluded.Description;", ("$name", name), ("$description", description));
+        foreach (var row in items) Insert(connection, transaction, row);
+        foreach (var (itemId, label) in itemLabels)
+            Run(connection, transaction, "INSERT OR IGNORE INTO BacklogOwnerLabels (OwnerId, Label) VALUES ($id, $label);",
+                ("$id", itemId.ToUpperInvariant()), ("$label", label));
+        foreach (var link in links)
+            Run(connection, transaction, "INSERT INTO BacklogLinks (OwnerId, Kind, Ref, Text, CreatedBy, CreatedUtc, ClearedUtc, Answer) " +
+                "VALUES ($id, $kind, $ref, $text, $by, $created, $cleared, $answer);", ("$id", Owner(link.OwnerId)), ("$kind", link.Kind),
+                ("$ref", link.Ref), ("$text", Db(link.Text)), ("$by", link.By), ("$created", link.CreatedUtc ?? Now()),
+                ("$cleared", Db(link.ClearedUtc)), ("$answer", Db(link.Answer)));
+        transaction.Commit();
+    }
+
+    private static void Run(SqliteConnection connection, SqliteTransaction transaction, string sql, params (string, object)[] args)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in args) command.Parameters.AddWithValue(name, value);
+        command.ExecuteNonQuery();
     }
 
     /// <summary>Every defined label in name order.</summary>
