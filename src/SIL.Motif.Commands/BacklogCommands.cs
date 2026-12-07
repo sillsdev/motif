@@ -21,6 +21,8 @@ public static class BacklogCommands
     private static readonly Regex ItemPattern = new(@"^BI-\d+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly Regex GuidePattern = new(@"^GDR-\d+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly string[] Effects = ["gain", "change", "lose"];
+    private static readonly string Applied = ProposalLifecycle.ToWire(ProposalStatus.Applied);
+    private static readonly string Proposed = ProposalLifecycle.ToWire(ProposalStatus.Proposed);
     private static readonly string[] Outcomes = ["done", "answered", "dropped"];
 
     private static readonly JsonSerializerOptions Lines = new(JsonSerializerDefaults.Web)
@@ -323,7 +325,7 @@ public static class BacklogCommands
         var outcome = request.Outcome?.Trim().ToLowerInvariant();
         if (outcome is not null && !Outcomes.Contains(outcome)) return Invalid<BacklogListResponse>("The outcome is done, answered or dropped.");
         var stage = request.Stage?.Trim().ToLowerInvariant();
-        if (stage is not null and not ("draft" or "proposed")) return Invalid<BacklogListResponse>("The stage is draft or proposed.");
+        if (stage is not null && stage != "draft" && stage != Proposed) return Invalid<BacklogListResponse>("The stage is draft or proposed.");
         if (!ResultPaging.TryOffset(request.Cursor, out var offset) || !ResultPaging.IsValid(offset, request.Limit))
             return Refused<BacklogListResponse>(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 "The cursor must be the nextCursor a previous page returned and the limit from 1 to 200.");
@@ -505,7 +507,7 @@ public static class BacklogCommands
             (string?)created?["at"] ?? DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             (string?)updated?["by"] ?? (string?)created?["by"] ?? "import",
             (string?)updated?["at"] ?? (string?)created?["at"] ?? DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
-            (string?)closed?["outcome"] is "applied" ? null : (string?)closed?["outcome"], (string?)closed?["text"], (string?)closed?["guide"],
+            (string?)closed?["outcome"], (string?)closed?["text"], (string?)closed?["guide"],
             (string?)closed?["supersededBy"] is not null ? "superseded-by" : (string?)closed?["mergedInto"] is not null ? "merged-into" : null,
             (string?)closed?["supersededBy"] ?? (string?)closed?["mergedInto"], (string?)closed?["by"], (string?)closed?["at"]);
     }
@@ -599,11 +601,11 @@ public static class BacklogCommands
             var resolvers = ResolvedBy(item.ItemId).Select(id => _statuses.GetValueOrDefault(id)).ToList();
             string status, outcome = null!, stage = null!;
             if (item.ClosedKind is not null) (status, outcome) = ("closed", item.ClosedKind);
-            else if (resolvers.Contains("applied")) (status, outcome) = ("closed", "done");
+            else if (resolvers.Contains(Applied)) (status, outcome) = ("closed", "done");
             else
             {
                 status = "open";
-                stage = resolvers.Contains("proposed") ? "proposed" : resolvers.Contains("draft") ? "draft" : null!;
+                stage = resolvers.Contains(Proposed) ? Proposed : resolvers.Any(IsDraft) ? "draft" : null!;
             }
             var links = LinksOf(item.ItemId).Select(link => new BacklogLinkItem(link.Kind, link.Ref,
                 link.Kind is BacklogLinkKinds.BlockedBy or BacklogLinkKinds.FoundDuring or BacklogLinkKinds.FollowUpOf && !ItemPattern.IsMatch(link.Ref),
@@ -636,6 +638,9 @@ public static class BacklogCommands
             _views[item.ItemId] = view;
             return view;
         }
+
+        // A Draft's stored status is not one of the Proposal statuses.
+        private static bool IsDraft(string? status) => status is not null && ProposalLifecycle.Parse(status) is null;
 
         // A blocker clears itself when the item it names closes; an external reference stays until unlinked.
         private bool BlockerClosed(string reference) =>

@@ -34,6 +34,71 @@
     "description": "Runs PanGloss over chosen Texts or word forms and stores the resulting Assessments. After FieldWorks saves project changes, capture a new Baseline before measuring them. A word whose lowercase form differs and is not listed is also parsed as an extra row marked lowercaseOf, so the result reports inputWords, lowercaseWords and the stoppedWords separately.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
+  "backlog add": {
+    "title": "Add a Backlog item",
+    "description": "Adds an item to the project's Backlog: a change to make or, with --question, a question to answer. It returns the permanent BI-n id. The Backlog is kept in Motif's store and never writes the FieldWorks project.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog close": {
+    "title": "Close a Backlog item",
+    "description": "Closes an item with one outcome: Done by hand, Answered with the answer text, or Dropped with a reason.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog edit": {
+    "title": "Change a Backlog item",
+    "description": "Changes an item's title, intent, scope, rung, parent or place among its siblings.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog export": {
+    "title": "Export the Backlog",
+    "description": "Writes the labels and items as JSON lines, parents before their parts, with each item's outcome, links and the Proposals that resolve it.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog import": {
+    "title": "Import a Backlog",
+    "description": "Reads a file written by `backlog export` and adds the items and labels, keeping their ids.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog label add": {
+    "title": "Label a Backlog item",
+    "description": "Puts one or more labels on an item.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog label define": {
+    "title": "Define a Backlog label",
+    "description": "Defines a label for the project, or changes its description.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog label list": {
+    "title": "List Backlog labels",
+    "description": "Lists the project's labels with a description and how many items carry each.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog label remove": {
+    "title": "Unlabel a Backlog item",
+    "description": "Takes one or more labels off an item.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog link": {
+    "title": "Link a Backlog item",
+    "description": "Links an item to what blocks it, what it was found during, what it follows up, the Proposal that resolves it, a Guide section, or a role that has to decide.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog list": {
+    "title": "List Backlog items",
+    "description": "Lists Backlog items, newest ids last, with each item's state: Open (and Draft or Proposed while a linked Proposal says so), Done, Answered or Dropped.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog show": {
+    "title": "Show one Backlog item",
+    "description": "Shows one item with its state, parent, labels, links and the roll-up of its parts.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "backlog unlink": {
+    "title": "Remove a Backlog link",
+    "description": "Removes a link from an item. For a needs-decision link it records the decision.",
+    "source": "Hand-written from the Backlog design."
+  },
   "baseline capture": {
     "title": "Capture a Baseline",
     "description": "Reads the saved .fwdata project to create or reuse a file-backed Baseline. Use it when the latest FieldWorks save should be the point of comparison for later work.",
@@ -2501,71 +2566,6 @@
     "title": "Check a Hand Analysis",
     "description": "Validates a hand-analysis JSON file and resolves its saved FieldWorks identities without changing project records. Reports matching wordforms and allomorphs, marker defaults and type-mismatch consequences; Home and external Source guards remain unverified.",
     "source": "Hand-written from the hand-analysis contract and read-only project resolver."
-  },
-  "backlog add": {
-    "title": "Add a Backlog item",
-    "description": "Adds an item to the project's Backlog: a change to make or, with --question, a question to answer. It returns the permanent BI-n id. The Backlog is kept in Motif's store and never writes the FieldWorks project.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog list": {
-    "title": "List Backlog items",
-    "description": "Lists Backlog items, newest ids last, with each item's state: Open (and Draft or Proposed while a linked Proposal says so), Done, Answered or Dropped.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog show": {
-    "title": "Show one Backlog item",
-    "description": "Shows one item with its state, parent, labels, links and the roll-up of its parts.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog edit": {
-    "title": "Change a Backlog item",
-    "description": "Changes an item's title, intent, scope, rung, parent or place among its siblings.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog close": {
-    "title": "Close a Backlog item",
-    "description": "Closes an item with one outcome: Done by hand, Answered with the answer text, or Dropped with a reason.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog label add": {
-    "title": "Label a Backlog item",
-    "description": "Puts one or more labels on an item.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog label remove": {
-    "title": "Unlabel a Backlog item",
-    "description": "Takes one or more labels off an item.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog label define": {
-    "title": "Define a Backlog label",
-    "description": "Defines a label for the project, or changes its description.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog label list": {
-    "title": "List Backlog labels",
-    "description": "Lists the project's labels with a description and how many items carry each.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog link": {
-    "title": "Link a Backlog item",
-    "description": "Links an item to what blocks it, what it was found during, what it follows up, the Proposal that resolves it, a Guide section, or a role that has to decide.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog unlink": {
-    "title": "Remove a Backlog link",
-    "description": "Removes a link from an item. For a needs-decision link it records the decision.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog export": {
-    "title": "Export the Backlog",
-    "description": "Writes the labels and items as JSON lines, parents before their parts, with each item's outcome, links and the Proposals that resolve it.",
-    "source": "Hand-written from the Backlog design."
-  },
-  "backlog import": {
-    "title": "Import a Backlog",
-    "description": "Reads a file written by `backlog export` and adds the items and labels, keeping their ids.",
-    "source": "Hand-written from the Backlog design."
   },
   "hypothesis add": {
     "title": "State a hypothesis",

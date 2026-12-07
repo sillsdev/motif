@@ -415,9 +415,9 @@ public static class CommandCatalog
         new CommandDescriptor("backlog unlink", typeof(UnlinkBacklogItemRequest), typeof(BacklogItemResponse),
             CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("backlog export", typeof(ExportBacklogRequest), typeof(BacklogExportResponse),
-            CommandSurface.Released, AgentClass.Read){ ExposeAsAgentTool = false },
+            CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("backlog import", typeof(ImportBacklogRequest), typeof(BacklogImportResponse),
-            CommandSurface.Released, AgentClass.Draft){ ExposeAsAgentTool = false },
+            CommandSurface.Released, AgentClass.Draft),
         // WordTypeDispositionCommands: the three writes are agent-callable.
         new CommandDescriptor("wordform dispose", typeof(DisposeWordFormsRequest), typeof(DisposeFormsResponse),
             CommandSurface.Released, AgentClass.Draft),
