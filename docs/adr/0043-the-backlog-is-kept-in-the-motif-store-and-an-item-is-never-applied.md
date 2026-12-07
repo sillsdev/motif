@@ -24,7 +24,7 @@ Link kinds are resolves (Proposal to item), blocked-by (an item or an engine iss
 
 ### D5. Parents are items only
 
-An item has at most one parent. Children are ordered, and a parent shows `n of m done`. A parent cannot be closed while a child is open; a drop may cascade.
+An item has at most one parent. Children are ordered, and a parent shows `n of m done`. A parent cannot be closed by hand while a child is open; a drop may cascade, and the cascade is written in one transaction. The rule binds the Backlog's own close: an item is also Done when a Proposal that resolves it is applied, and Apply writes nothing here, so it cannot refuse on an open child. That item reads Done with its open children still counted in its roll-up, and the roll-up is how to see them.
 
 ### D6. The store upgrade carries the Backlog
 

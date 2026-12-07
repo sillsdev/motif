@@ -10,7 +10,7 @@ motif backlog close BI-13 --project <fwdata> --drop "Covered by BI-12" --merged-
 motif backlog close BI-14 --project <fwdata> --done
 ```
 
-An item whose Proposal is applied is Done without any call here. A parent cannot be closed while a part is still open; --cascade with --drop drops the open parts with it. A closed item is not reopened: add a new item that is a follow-up of it.
+An item whose Proposal is applied is Done without any call here, even when a child is still open: Apply writes nothing to the Backlog, so it cannot refuse, and the open child stays counted in the roll-up. A parent cannot be closed by hand while a part is still open; --cascade with --drop drops the open parts with it. A closed item is not reopened: add a new item that is a follow-up of it.
 
 ## Related commands
 
