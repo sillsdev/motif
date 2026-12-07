@@ -20,6 +20,29 @@ public static class AssessSummary
         descriptor.TextIds.Count == 0
             ? $"scored {response.Selection.Words.Count} listed words" : null;
 
+    /// <summary>The most stopped words a summary or a text report names; the rest are counted and read with a query.</summary>
+    public const int StoppedWordsShown = 25;
+
+    /// <summary>The words whose search stopped at a limit (work, time or memory), first <see cref="StoppedWordsShown"/> in order.</summary>
+    /// <param name="Total">How many words stopped.</param>
+    /// <param name="Words">The first words that stopped, each with the limit that stopped it when known.</param>
+    public sealed record StoppedWordList(int Total, IReadOnlyList<(string Word, string? StoppedBy)> Words);
+
+    /// <summary>Names the words that stopped at a limit; null when none did.</summary>
+    public static StoppedWordList? Stopped(IReadOnlyList<AssessmentWordResult> words)
+    {
+        var stopped = words.Where(row => row.IsIncomplete).ToArray();
+        return stopped.Length == 0 ? null
+            : new StoppedWordList(stopped.Length, [.. stopped.Take(StoppedWordsShown).Select(row => (row.Word, row.StoppedBy))]);
+    }
+
+    private static JsonObject? StoppedNode(IReadOnlyList<AssessmentWordResult> words) => Stopped(words) is not { } list ? null : new JsonObject
+    {
+        ["total"] = list.Total,
+        ["words"] = new JsonArray(list.Words.Select(row => (JsonNode)new JsonObject
+            { ["word"] = row.Word, ["stoppedBy"] = row.StoppedBy }).ToArray()),
+    };
+
     /// <summary>Projects a complete Assessment response without publishing unpaired parser costs.</summary>
     public static JsonObject Full(AssessCommandResponse response) => Full(response, Math.Clamp(Environment.ProcessorCount, 1, 8));
 
@@ -36,6 +59,7 @@ public static class AssessSummary
             response.Population,
         })!.AsObject();
         result["words"] = DetailedWords(response.Words, degree);
+        if (StoppedNode(response.Words) is { } stopped) result["stoppedWords"] = stopped;
         result["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." };
         if (Scope(response) is { } scope) result["scope"] = scope;
         return result;
@@ -107,6 +131,7 @@ public static class AssessSummary
             ["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." },
         };
         if (!string.IsNullOrEmpty(invocationId)) result["invocation"] = invocationId;
+        if (StoppedNode(words) is { } stopped) result["stoppedWords"] = stopped;
         var shares = WorkShares(words);
         result["words"] = new JsonArray(page.Select((row, index) =>
             detailed ? Detailed(row, shares.After[offset + index]) : Concise(row, shares.After[offset + index])).ToArray());

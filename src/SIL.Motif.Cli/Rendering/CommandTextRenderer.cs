@@ -1545,6 +1545,9 @@ public static class CommandTextRenderer
         var text = new StringBuilder();
         text.AppendLine(CountsLine(page["counts"]!.Deserialize<AssessmentCounts>(
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!));
+        if (page["stoppedWords"] is System.Text.Json.Nodes.JsonObject stoppedPage)
+            text.AppendLine(StoppedLine(stoppedPage["total"]!.GetValue<int>(),
+                stoppedPage["words"]!.AsArray().Select(row => row!["word"]!.GetValue<string>()).ToArray()));
         text.AppendLine(WordsGivenLine(page["inputWords"]?.GetValue<int>() ?? 0, page["lowercaseWords"]?.GetValue<int>() ?? 0));
         text.AppendLine("Assessment: " + page["assessment"] + "  (" + page["showing"] + ")");
         if (page["perWordParserWorkLimit"] is { } workLimit)
@@ -1568,6 +1571,10 @@ public static class CommandTextRenderer
     private static string WordsGivenLine(int given, int lowercase) =>
         $"  {given:N0} words given, {lowercase:N0} lowercase forms added";
 
+    private static string StoppedLine(int total, IReadOnlyList<string> shown) =>
+        $"  Stopped at a limit ({total:N0}): {string.Join(", ", shown)}" + (total > shown.Count ? $" and {total - shown.Count:N0} more" : "") +
+        "; all of them with --json, or motif query words --at <state> --where 'parse.state = capped or parse.state = timed-out' --out stopped.txt";
+
     private static string CountsLine(AssessmentCounts counts) =>
         $"  Counts: {counts.Words} word(s); {counts.Analysed} analysed " +
         $"({counts.Accepted} accepted, {counts.GuessOnly} guess-only); {counts.NoAnalysis} no-analysis; " +
@@ -1587,6 +1594,8 @@ public static class CommandTextRenderer
         text.AppendLine("  Assessments: " + string.Join(", ", response.AssessmentIds));
         text.AppendLine(LimitsLine(response.PerWordTimeLimitMs, response.PerWordParserWorkLimit.ToArgument()));
         text.AppendLine(CountsLine(response.Counts));
+        if (AssessSummary.Stopped(response.Words) is { } stopped)
+            text.AppendLine(StoppedLine(stopped.Total, [.. stopped.Words.Select(row => row.Word)]));
         text.AppendLine(WordsGivenLine(response.InputWords, response.LowercaseWords));
         if (response.CorpusWritingSystemWarning is { } corpusWarning) text.AppendLine("  Warning: " + corpusWarning);
         text.AppendLine();

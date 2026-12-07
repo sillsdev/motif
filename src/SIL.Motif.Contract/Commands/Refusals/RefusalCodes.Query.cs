@@ -66,6 +66,8 @@ public static partial class RefusalCodes
     public const string QueryParseIndexBusy = "query.parse-index-busy";
     /// <summary>A corpus query option is out of range or its pattern is not a valid regular expression.</summary>
     public const string QueryCorpusInvalid = "query.corpus-invalid";
+    /// <summary><c>--at trial:&lt;job&gt;</c> names no Trial job of the project, so there are no frozen limits to read under.</summary>
+    public const string QueryTrialNotFound = "query.trial-not-found";
     /// <summary><c>--write-words</c> names a file that exists and <c>--force</c> was not given; nothing was written.</summary>
     public const string QueryWriteWordsExists = "query.write-words-exists";
     /// <summary><c>not morph(...)</c> or <c>not seq(...)</c> was asked over a corpus parse that is not complete, so the absence it would claim is not proven.</summary>

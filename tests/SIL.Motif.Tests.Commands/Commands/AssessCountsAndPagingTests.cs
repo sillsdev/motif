@@ -80,6 +80,31 @@ public sealed class AssessCountsAndPagingTests
         Assert.Equal(2, page["counts"]!["capped"]!.GetValue<int>());
     }
 
+    [Fact]
+    public void ThePageAndTheFullJsonNameTheWordsThatStoppedAtALimit()
+    {
+        var response = new AssessCommandResponse(null!, null!, ["a-1"], "") { Words = Fixture(), Measurements = [new ProducedAssessmentReference("a-1", "ParseTime", "inv")] };
+
+        // The page shows only the first word, yet names every stopped word, with the limit that stopped each.
+        var page = AssessSummary.Page(response, 0, 1, false);
+        Assert.Equal(3, page["stoppedWords"]!["total"]!.GetValue<int>());
+        Assert.Equal(["slow", "big", "memory"], page["stoppedWords"]!["words"]!.AsArray().Select(row => row!["word"]!.GetValue<string>()));
+        Assert.Equal(3, AssessSummary.Full(response)["stoppedWords"]!["total"]!.GetValue<int>());
+        Assert.Null(AssessSummary.Page(new AssessCommandResponse(null!, null!, [], "") { Words = [Word("kaon", "analysed", Identified)] }, 0, 25, false)["stoppedWords"]);
+    }
+
+    [Fact]
+    public void TheStoppedWordsAreCappedAtTheFirstTwentyFiveAndTheTotalStaysExact()
+    {
+        var many = Enumerable.Range(0, 40).Select(index => Word("slow" + index, "capped")).ToArray();
+
+        var stopped = AssessSummary.Stopped(many)!;
+
+        Assert.Equal(40, stopped.Total);
+        Assert.Equal(AssessSummary.StoppedWordsShown, stopped.Words.Count);
+        Assert.Equal("slow0", stopped.Words[0].Word);
+    }
+
     private static AssessCommandResponse Big(int count) => new(null!, null!, ["a-1"], "")
     {
         Words = Enumerable.Range(0, count).Select(index => Word("w" + index, index % 3 == 0 ? "no-analysis"

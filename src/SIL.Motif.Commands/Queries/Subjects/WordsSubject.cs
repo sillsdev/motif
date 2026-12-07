@@ -255,6 +255,7 @@ internal static class WordsSubject
             var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
             if (request.At is not null) header["at"] = request.At;
             if (request.Vs is not null) header["vs"] = request.Vs;
+            if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
             var selected = (presets || withParses) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
             var arranged = WordsAnswer.Arrange(WordsAnswer.Reshape(response, group, header), group, selected, request.Sort, request.Having, withParses);
             if (!arranged.Succeeded) return arranged;

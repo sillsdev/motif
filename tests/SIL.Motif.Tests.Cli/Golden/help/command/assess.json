@@ -3,7 +3,7 @@
   "code": "assess",
   "slug": "assess",
   "title": "Measure a Selection",
-  "description": "Runs PanGloss over chosen Texts or word forms and stores the resulting Assessments. After FieldWorks saves project changes, capture a new Baseline before measuring them. A word whose lowercase form differs and is not listed is also parsed as an extra row marked lowercaseOf, so the result reports inputWords and lowercaseWords separately.",
+  "description": "Runs PanGloss over chosen Texts or word forms and stores the resulting Assessments. After FieldWorks saves project changes, capture a new Baseline before measuring them. A word whose lowercase form differs and is not listed is also parsed as an extra row marked lowercaseOf, so the result reports inputWords, lowercaseWords and the stoppedWords separately.",
   "usage": [
     "Usage: motif assess \u003Cproject\u003E [--texts \u003Cguid,guid\u003E] [--all-wordforms] [--words \u003Cfile\u003E] [--retry-failed] [--retry-work-over \u003Cparser-work\u003E] [--retry-source-assessment \u003Cid\u003E] [--replaces \u003Cassessment-id\u003E] [--full-object-timing] [--collect \u003Cname\u003E[,\u003Cname\u003E...]] [--time-limit-ms \u003Cms\u003E] [--parser-work-limit \u003Cwork|unbounded\u003E] [--max-seconds \u003Cseconds\u003E] [--summary [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E]] [--no-background] [--json]"
   ],

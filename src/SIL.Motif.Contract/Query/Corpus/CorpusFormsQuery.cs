@@ -305,11 +305,15 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     [property: JsonPropertyName("nextCursor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextCursor = null)
 {
     /// <summary>The schema name of the JSON form.</summary>
-    public const string SchemaName = "motif.query.corpus-forms.v3";
+    public const string SchemaName = "motif.query.corpus-forms.v4";
 
     /// <summary>The file <c>--out</c> wrote: every matched row, one JSON object per line, whatever <c>--limit</c> shows; null when not asked.</summary>
     [JsonPropertyName("rowsWritten"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WordsWritten? RowsWritten { get; init; }
+
+    /// <summary>The per-word limits the corpus parse ran under; null when the read parsed nothing.</summary>
+    [JsonPropertyName("parseLimits"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ParseLimitsUsed? ParseLimits { get; init; }
 }
 
 /// <summary>How the words of <c>--at</c> and <c>--vs</c> were paired for <c>change.kind</c>.</summary>

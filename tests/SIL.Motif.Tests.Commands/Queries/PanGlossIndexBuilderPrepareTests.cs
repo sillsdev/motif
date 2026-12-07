@@ -1,5 +1,7 @@
 using System.Text;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Query.Corpus;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Queries;
@@ -8,6 +10,8 @@ namespace SIL.Motif.Tests.Commands.Queries;
 public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("prepare-grammar-").FullName;
+
+    private static readonly ParseLimitsUsed Limits = new(ParserWorkLimit.Default, 180_000, "test");
 
     public void Dispose()
     {
@@ -47,7 +51,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     public void ASameSizeSameTimeRewriteOfASnapshotGrammarStillChangesTheDigest()
     {
         if (OperatingSystem.IsWindows()) return;
-        var builder = new PanGlossIndexBuilder(FakeParser());
+        var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         var grammar = Path.Combine(_folder, "g.json");
         File.WriteAllText(grammar, Snapshot("tika"));
         var stamp = File.GetLastWriteTimeUtc(grammar);
@@ -61,7 +65,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     public void AWritingSystemStoreEditChangesTheDigestAndATextEditDoesNot()
     {
         if (OperatingSystem.IsWindows()) return;
-        var builder = new PanGlossIndexBuilder(FakeParser());
+        var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         var fwdata = Project("tika", "[a i k t]");
         var before = DigestOf(builder, fwdata);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(fwdata)!, "WritingSystemStore", "se.ldml"), "[a i k t s]");
@@ -75,7 +79,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     public void TheParserIsRunOnTheVeryGrammarThatWasDigestedEvenIfTheProjectChangesAfterwards()
     {
         if (OperatingSystem.IsWindows()) return;
-        var builder = new PanGlossIndexBuilder(FakeParser());
+        var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         var fwdata = Project("tika", "[a]");
         using var prepared = builder.Prepare(fwdata, default);
         File.WriteAllText(fwdata, "tiki\n<texts/>");
@@ -90,7 +94,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     public void AFailedImportIsNoStoredParseForALookupAndAnIndexFailureForABuild()
     {
         if (OperatingSystem.IsWindows()) return;
-        var builder = new PanGlossIndexBuilder(FakeParser("echo 'fatal import issue' >&2\nexit 1\n"));
+        var builder = new PanGlossIndexBuilder(FakeParser("echo 'fatal import issue' >&2\nexit 1\n"), Limits);
         var fwdata = Project("tika", "[a]");
         var cache = Path.Combine(_folder, "cache");
         Assert.Null(RealizesParseIndexCache.TryLoad(cache, fwdata, ["tikas"], builder, default));
@@ -102,10 +106,196 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     {
         if (OperatingSystem.IsWindows()) return;
         var exe = FakeParser();
-        var plain = new PanGlossIndexBuilder(exe).Identity;
+        var plain = new PanGlossIndexBuilder(exe, Limits).Identity;
         Environment.SetEnvironmentVariable("HC_RSL", "7");
-        try { Assert.NotEqual(plain, new PanGlossIndexBuilder(exe).Identity); }
+        try { Assert.NotEqual(plain, new PanGlossIndexBuilder(exe, Limits).Identity); }
         finally { Environment.SetEnvironmentVariable("HC_RSL", null); }
-        Assert.Equal(plain, new PanGlossIndexBuilder(exe).Identity);
+        Assert.Equal(plain, new PanGlossIndexBuilder(exe, Limits).Identity);
+    }
+
+    [Fact]
+    public void TheParseLimitsArePartOfTheParserIdentity()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var exe = FakeParser();
+        var plain = new PanGlossIndexBuilder(exe, Limits).Identity;
+        Assert.Equal(plain, new PanGlossIndexBuilder(exe, Limits with { Source = "elsewhere" }).Identity);
+        Assert.NotEqual(plain, new PanGlossIndexBuilder(exe, Limits with { Work = 1_000_000 }).Identity);
+        // The time net is a safety stop that moves with every Assessment, so it is not part of the identity.
+        Assert.Equal(plain, new PanGlossIndexBuilder(exe, Limits with { TimeoutMs = 30_000 }).Identity);
+        Assert.Equal(plain, new PanGlossIndexBuilder(exe, Limits with { TimeoutMs = null }).Identity);
+        var withSecond = Limits with { SecondPass = new ParsePassLimits(new ParserWorkLimit(200_000_000), 1_800_000) };
+        Assert.NotEqual(plain, new PanGlossIndexBuilder(exe, withSecond).Identity);
+        Assert.Equal(new PanGlossIndexBuilder(exe, withSecond).Identity,
+            new PanGlossIndexBuilder(exe, withSecond with { SecondPass = new ParsePassLimits(new ParserWorkLimit(200_000_000), 5) }).Identity);
+        Assert.NotEqual(new PanGlossIndexBuilder(exe, withSecond).Identity,
+            new PanGlossIndexBuilder(exe, withSecond with { SecondPass = new ParsePassLimits(new ParserWorkLimit(300_000_000), 1_800_000) }).Identity);
+        Assert.NotEqual(plain, new PanGlossIndexBuilder(exe, Limits with { Work = ParserWorkLimit.Unbounded, TimeoutMs = null }).Identity);
+    }
+
+    [Fact]
+    public void AProjectWithNoStoreReadsUnderTheDefaultLimitsAndSaysSo()
+    {
+        var limits = ParseReadLimits.For(Path.Combine(_folder, "none.fwdata"), null, null);
+        Assert.Equal(ParserWorkLimit.Default, limits.Work);
+        Assert.NotNull(limits.TimeoutMs);
+        Assert.Contains("default", limits.Source);
+    }
+
+    // Lists batch --morph-spans, records each batch's arguments and caps the word at a --work-cap of 1000 or less.
+    private string LimitAwareParser()
+    {
+        var exe = Path.Combine(_folder, "limit-aware.sh");
+        File.WriteAllText(exe, "#!/bin/sh\n" +
+            "if [ \"$1\" = \"--describe\" ]; then echo '{\"commands\":[{\"name\":\"batch\",\"flags\":[{\"name\":\"--morph-spans\"}]}]}'; exit 0; fi\n" +
+            "echo \"$@\" >> \"" + _folder + "/batch-args.txt\"\n" +
+            "cap=''\ntime=''\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --work-cap) cap=\"$2\";; --word-timeout-ms) time=\"$2\";; --analyses) out=\"$2\";; esac\n  shift\ndone\n" +
+            "timed=false\nif [ -n \"$time\" ] && [ \"$time\" -le 1000 ]; then timed=true; fi\ncapped=false\nif [ \"$cap\" != unbounded ] && [ \"$cap\" -le 1000 ]; then capped=true; fi\n" +
+            "printf '{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"slowword\",\"elapsedMs\":0,\"capped\":%s,\"timedOut\":%s,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}\\n' \"$capped\" \"$timed\" > \"$out\"\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return exe;
+    }
+
+    private IndexedStatus? StatusUnder(string exe, ParseLimitsUsed limits)
+    {
+        var grammar = Path.Combine(_folder, "g.json");
+        File.WriteAllText(grammar, Snapshot("tika"));
+        var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(_folder, "cache"), grammar, ["slowword"],
+            new PanGlossIndexBuilder(exe, limits), _ => { }, default);
+        return built.Index.Get("slowword")?.Status;
+    }
+
+    [Fact]
+    public void ABatchRunsUnderTheLimitsItWasGivenAndASlowWordCapsUnderTheTrialsLimitsOnly()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var exe = LimitAwareParser();
+
+        // A Trial's frozen limits cap the word; the project default does not, through one cache folder.
+        Assert.Equal(IndexedStatus.Capped, StatusUnder(exe, new ParseLimitsUsed(new ParserWorkLimit(500), 7000, "frozen by Trial job j")));
+        Assert.Equal(IndexedStatus.Ok, StatusUnder(exe, new ParseLimitsUsed(ParserWorkLimit.Default, 180_000, "current")));
+
+        var batches = File.ReadAllLines(Path.Combine(_folder, "batch-args.txt"));
+        Assert.Equal(2, batches.Length);
+        Assert.Contains("--work-cap 500 ", batches[0] + " ");
+        Assert.Contains("--word-timeout-ms 7000", batches[0]);
+        Assert.Contains("--work-cap 20000000", batches[1]);
+        Assert.Contains("--word-timeout-ms 180000", batches[1]);
+    }
+
+    [Fact]
+    public void AnUnboundedLimitPassesUnboundedAndNoWordTimeout()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var exe = LimitAwareParser();
+
+        Assert.Equal(IndexedStatus.Ok, StatusUnder(exe, new ParseLimitsUsed(ParserWorkLimit.Unbounded, null, "test")));
+
+        var batch = File.ReadAllText(Path.Combine(_folder, "batch-args.txt"));
+        Assert.Contains("--work-cap unbounded", batch);
+        Assert.DoesNotContain("--word-timeout-ms", batch);
+    }
+
+    [Fact]
+    public void AWordCappedAtTheFirstLimitsButFinishedAtTheSecondPassesIsParsedNotCapped()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var exe = LimitAwareParser();
+        var twoPass = new ParseLimitsUsed(new ParserWorkLimit(500), 7000, "frozen by Trial job j") { SecondPass = new ParsePassLimits(new ParserWorkLimit(5000), 70_000) };
+
+        Assert.Equal(IndexedStatus.Ok, StatusUnder(exe, twoPass));
+
+        var batches = File.ReadAllLines(Path.Combine(_folder, "batch-args.txt"));
+        Assert.Equal(2, batches.Length);
+        Assert.Contains("--work-cap 500 ", batches[0] + " ");
+        Assert.Contains("--work-cap 5000 ", batches[1] + " ");
+        Assert.Contains("--word-timeout-ms 70000", batches[1]);
+    }
+
+    [Fact]
+    public void AWordStillCappedAtTheSecondPassStaysCappedAndAFinishedWordIsNotParsedTwice()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var exe = LimitAwareParser();
+        var stillCapped = new ParseLimitsUsed(new ParserWorkLimit(500), 7000, "j") { SecondPass = new ParsePassLimits(new ParserWorkLimit(800), 70_000) };
+        Assert.Equal(IndexedStatus.Capped, StatusUnder(exe, stillCapped));
+        File.Delete(Path.Combine(_folder, "batch-args.txt"));
+        Assert.Equal(IndexedStatus.Ok, StatusUnder(exe, new ParseLimitsUsed(new ParserWorkLimit(5_000_000), 7000, "j") { SecondPass = new ParsePassLimits(new ParserWorkLimit(50_000_000), 70_000) }));
+
+        // The word finished at the first limits, so there is nothing to stop and no second batch.
+        Assert.Single(File.ReadAllLines(Path.Combine(_folder, "batch-args.txt")));
+    }
+
+    [Fact]
+    public void ANewTimeNetNeitherRebuildsTheIndexNorServesATimeoutParsedUnderAShorterOne()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var exe = LimitAwareParser();
+        var args = Path.Combine(_folder, "batch-args.txt");
+
+        Assert.Equal(IndexedStatus.TimedOut, StatusUnder(exe, new ParseLimitsUsed(ParserWorkLimit.Default, 500, "a")));
+        Assert.Single(File.ReadAllLines(args));
+
+        // A longer net: the same cached index, but its timed-out word is parsed again under the longer net.
+        Assert.Equal(IndexedStatus.Ok, StatusUnder(exe, new ParseLimitsUsed(ParserWorkLimit.Default, 5000, "b")));
+        var second = File.ReadAllLines(args);
+        Assert.Equal(2, second.Length);
+        Assert.Contains("--word-timeout-ms 5000", second[1]);
+
+        // A shorter or equal net serves the index as it is.
+        Assert.Equal(IndexedStatus.Ok, StatusUnder(exe, new ParseLimitsUsed(ParserWorkLimit.Default, 500, "c")));
+        Assert.Equal(IndexedStatus.Ok, StatusUnder(exe, new ParseLimitsUsed(ParserWorkLimit.Default, 5000, "d")));
+        Assert.Equal(2, File.ReadAllLines(args).Length);
+    }
+
+    [Fact]
+    public void ATimeoutUnderTheSameNetIsServedAndNeverParsedAgain()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var exe = LimitAwareParser();
+        var limits = new ParseLimitsUsed(ParserWorkLimit.Default, 500, "a");
+
+        Assert.Equal(IndexedStatus.TimedOut, StatusUnder(exe, limits));
+        Assert.Equal(IndexedStatus.TimedOut, StatusUnder(exe, limits with { TimeoutMs = 400 }));
+
+        Assert.Single(File.ReadAllLines(Path.Combine(_folder, "batch-args.txt")));
+    }
+
+    [Fact]
+    public void AnUnansweredWordParsedAgainUnderAShorterNetIsNeverServedAsParsedUnderTheLongerOne()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var exe = Path.Combine(_folder, "lost-word.sh");
+        var words = _folder + "/words-seen.txt";
+        File.WriteAllText(exe, "#!/bin/sh\n" +
+            "if [ \"$1\" = \"--describe\" ]; then echo '{\"commands\":[{\"name\":\"batch\",\"flags\":[{\"name\":\"--morph-spans\"}]}]}'; exit 0; fi\n" +
+            "time=''\nwordsfile=\"$3\"\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --word-timeout-ms) time=\"$2\";; --analyses) out=\"$2\";; esac\n  shift\ndone\n" +
+            "timed=false\nif [ -n \"$time\" ] && [ \"$time\" -le 1000 ]; then timed=true; fi\n: > \"$out\"\n" +
+            "while read -r w; do\n  if [ \"$w\" = lostword ] && [ ! -e \"" + _folder + "/first-done\" ]; then continue; fi\n" +
+            "  printf '{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"%s\",\"elapsedMs\":0,\"capped\":false,\"timedOut\":%s,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}\\n' \"$w\" \"$timed\" >> \"$out\"\ndone < \"$wordsfile\"\n" +
+            "touch \"" + _folder + "/first-done\"\n");
+        File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var grammar = Path.Combine(_folder, "g.json");
+        File.WriteAllText(grammar, Snapshot("tika"));
+        var cache = Path.Combine(_folder, "cache");
+        IndexedStatus? Read(int net) => RealizesParseIndexCache.GetOrBuild(cache, grammar, ["slowword", "lostword"],
+            new PanGlossIndexBuilder(exe, new ParseLimitsUsed(ParserWorkLimit.Default, net, "t")), _ => { }, default).Index.Get("lostword")?.Status;
+
+        // The lost word gets no answer under 30 s; under 0.5 s it is parsed again and times out.
+        Assert.Equal(IndexedStatus.Failed, Read(30_000));
+        Assert.Equal(IndexedStatus.TimedOut, Read(500));
+        // The index now records 0.5 s, so a 5 s read parses the word again.
+        Assert.Equal(IndexedStatus.Ok, Read(5000));
+    }
+
+    [Fact]
+    public void TheNetRecordIsWrittenThroughATempFileThatIsMovedAndNeverLeftBehind()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var exe = LimitAwareParser();
+        Assert.Equal(IndexedStatus.TimedOut, StatusUnder(exe, new ParseLimitsUsed(ParserWorkLimit.Default, 500, "a")));
+        var cache = Path.Combine(_folder, "cache");
+        Assert.NotEmpty(Directory.GetFiles(cache, "*.net"));
+        Assert.Empty(Directory.GetFiles(cache, "*.tmp"));
     }
 }

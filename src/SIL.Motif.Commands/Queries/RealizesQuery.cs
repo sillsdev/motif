@@ -63,13 +63,13 @@ internal static class RealizesQuery
     internal static IReadOnlyCollection<string> Tiers { get; } = [RealizesTiers.Attested, RealizesTiers.Possible, RealizesTiers.Generated];
 
     /// <summary>The builder of the batch parse index for the grammar, or a refusal when PanGloss is missing.</summary>
-    internal static IRealizesIndexBuilder BatchBuilder(string? parserPath)
+    internal static IRealizesIndexBuilder BatchBuilder(string? parserPath, ParseLimitsUsed limits)
     {
         var executable = parserPath ?? PanGlossExecutable.TryLocate();
         if (executable is null)
             throw new QueryRefusalException(new Refusal(RefusalCodes.WordTraceParserUnavailable, FailureReason.Refused,
                 PanGlossExecutable.NotFoundMessage, ParserNotFoundFact.Mark(null, true)));
-        return new PanGlossIndexBuilder(executable);
+        return new PanGlossIndexBuilder(executable, limits);
     }
 
     /// <summary>Lowers the expression; a refusal comes back as a <see cref="QueryRefusalException"/>.</summary>

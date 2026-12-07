@@ -52,7 +52,7 @@ public static class CoverageCommands
             var stored = ReadStore(request);
             if (!stored.Succeeded) return CommandOutcome<MeasureInputs>.Refused(stored.Refusal!);
             var live = CoverageParse.Load(request.FwDataPath, needs.Sidecar.Fold, needs.NeedReadings,
-                () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath),
+                () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, ParseReadLimits.For(request.FwDataPath, null, parserPath)),
                 cacheRoot ?? RealizesParseIndexCache.DefaultRoot, notice ?? (_ => { }), cancellationToken, resolveCorpus);
             return live.Succeeded ? CommandOutcome<MeasureInputs>.Success(new(live.Value!, stored.Value))
                 : CommandOutcome<MeasureInputs>.Refused(live.Refusal!);

@@ -30,6 +30,18 @@ public sealed class WordsParseColumnTests
     }
 
     [Fact]
+    public void AReadOfTheParseNamesTheLimitsItRanUnder()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form,parse.state");
+        var outcome = WordsSubject.Run(request, null, default, forms => fixture.Forms(forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) }));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var limits = outcome.Value!["parseLimits"]!.AsObject();
+        Assert.Equal(20_000_000, limits["work"]!["work"]!.GetValue<long>());
+        Assert.False(string.IsNullOrEmpty((string?)limits["source"]));
+    }
+
+    [Fact]
     public void AWordTheBatchWroteNoAnswerForSaysFailedAndNeverNull()
     {
         using var fixture = new CorpusParityFixture();
