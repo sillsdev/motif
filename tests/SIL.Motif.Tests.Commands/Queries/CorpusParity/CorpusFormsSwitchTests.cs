@@ -173,6 +173,134 @@ public sealed class CorpusFormsSwitchTests
         Assert.Equal(old.Value!.Rows.Select(row => row.Form), forms);
     }
 
+    private static IEnumerable<JsonObject> GroupsOf(JsonObject answer) => answer["groups"]!.AsArray().Select(group => group!.AsObject());
+
+    [Fact]
+    public void GroupByCauseIsGroupCauseAndCauseDetailWithTheSameWordsAndTokensPerCause()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = fixture.Forms(OldAt(fixture, group: "cause") with { CorpusPath = fixture.Corpus(), ProjectPath = "p.fwdata" });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 1", group: "cause,cause.detail"), null, default, Engine(fixture));
+        Assert.True(now.Succeeded, now.Refusal?.Message);
+        var before = old.Value!.Causes!.Groups.ToDictionary(group => group.Cause + "/" + group.Detail, group => (group.Words, group.Tokens));
+        var after = GroupsOf(now.Value!).ToDictionary(group => group["cause"]!.GetValue<string>() + "/" + group["causeDetail"]?.GetValue<string>(),
+            group => (group["types"]!.GetValue<int>(), group["tokens"]!.GetValue<long>()));
+        Assert.NotEmpty(before);
+        Assert.Equal(before.OrderBy(pair => pair.Key), after.OrderBy(pair => pair.Key));
+        // The groups come in the order the old list did.
+        Assert.Equal(old.Value.Causes.Groups.Select(group => group.Cause + "/" + group.Detail), GroupsOf(now.Value!).Select(group => group["cause"]!.GetValue<string>() + "/" + group["causeDetail"]?.GetValue<string>()));
+        Assert.Equal(old.Value.Causes.Words, now.Value!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void CauseIsASelectAndWhereColumnWithTheValueTheOldGroupGave()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = fixture.Forms(OldAt(fixture, group: "cause") with { CorpusPath = fixture.Corpus(), ProjectPath = "p.fwdata" });
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 1", select: "form,cause"), null, default, Engine(fixture));
+        Assert.True(old.Succeeded && now.Succeeded, old.Refusal?.Message + now.Refusal?.Message);
+        var rows = now.Value!["rows"]!.AsArray().Select(row => row!.AsObject()).ToList();
+        foreach (var group in old.Value!.Causes!.Groups)
+            Assert.Equal(group.Words, rows.Count(row => row["cause"]!.GetValue<string>() == group.Cause));
+        Assert.Contains(old.Value.Causes.Groups, group => group.Example.Word == "tofauti");
+        Assert.Equal(old.Value.Causes.Groups.First(group => group.Example.Word == "tofauti").Cause, rows.Single(row => row["form"]!.GetValue<string>() == "tofauti")["cause"]!.GetValue<string>());
+        var filtered = WordsSubject.Run(Words(fixture, Now(fixture), "cause = same-morphs-reordered"), null, default, Engine(fixture));
+        Assert.True(filtered.Succeeded, filtered.Refusal?.Message);
+        Assert.Equal(old.Value.Causes.Groups.Single(group => group.Cause == "same-morphs-reordered").Words, filtered.Value!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void CauseNeedsTheGrammarAndTheProjectLikeTheOldGroup()
+    {
+        using var fixture = new CorpusParityFixture();
+        var noState = WordsSubject.Run(Words(fixture, null, "readings > 1", group: "cause"), null, default, Engine(fixture));
+        Assert.False(noState.Succeeded);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.QueryReadingsNeedsGrammar, noState.Refusal!.Code);
+    }
+
+    private static Dictionary<string, (long Types, long Tokens)> OldSequences(CorpusFormsResponse response) =>
+        response.MorphSeqs!.Sequences.ToDictionary(item => string.Join(" + ", item.Seq), item => ((long)item.Types, item.Tokens));
+
+    [Fact]
+    public void CountByMorphSeqIsGroupMorphSeqWithTheSameTypesAndTokensPerSequence()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = fixture.Forms(OldAt(fixture, "readings > 0") with { CorpusPath = fixture.Corpus(), CountBy = "morph-seq", ProjectPath = "p.fwdata", Limit = 3000 });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 0", group: "morph-seq") with { Limit = 200 }, null, default, Engine(fixture));
+        Assert.True(now.Succeeded, now.Refusal?.Message);
+        var before = OldSequences(old.Value!);
+        var after = GroupsOf(now.Value!).ToDictionary(group => group["morphSeq"]!.GetValue<string>(), group => ((long)group["types"]!.GetValue<int>(), group["tokens"]!.GetValue<long>()));
+        Assert.Equal(14, before.Count);
+        Assert.Equal(before.OrderBy(pair => pair.Key), after.OrderBy(pair => pair.Key));
+        // The groups come in the order the old list did.
+        Assert.Equal(old.Value!.MorphSeqs!.Sequences.Select(item => string.Join(" + ", item.Seq)), GroupsOf(now.Value!).Select(group => group["morphSeq"]!.GetValue<string>()));
+        // A word with two sequences is in both groups, as the old count had it.
+        Assert.True(after.Values.Sum(group => group.Item1) > now.Value!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void MorphSeqGroupsPageWithTheCursorInTheSameOrderAsOnePage()
+    {
+        using var fixture = new CorpusParityFixture();
+        var whole = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 0", group: "morph-seq") with { Limit = 200 }, null, default, Engine(fixture));
+        Assert.True(whole.Succeeded, whole.Refusal?.Message);
+        var request = Words(fixture, Now(fixture), "readings > 0", group: "morph-seq") with { Limit = 5 };
+        var keys = new List<string>();
+        for (var page = 0; page < 10; page++)
+        {
+            var answer = WordsSubject.Run(request, null, default, Engine(fixture));
+            Assert.True(answer.Succeeded, answer.Refusal?.Message);
+            keys.AddRange(GroupsOf(answer.Value!).Select(group => group["morphSeq"]!.GetValue<string>()));
+            if (answer.Value!["nextCursor"] is not { } next) break;
+            request = request with { Cursor = next.GetValue<string>() };
+        }
+        Assert.Equal(GroupsOf(whole.Value!).Select(group => group["morphSeq"]!.GetValue<string>()), keys);
+    }
+
+    [Fact]
+    public void MorphSeqIsASelectAndWhereColumnWhoseValuesAreTheOldSequences()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = fixture.Forms(OldAt(fixture, "readings > 0") with { CorpusPath = fixture.Corpus(), CountBy = "morph-seq", ProjectPath = "p.fwdata", Limit = 3000 });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var rows = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 0", select: "form,morph-seq") with { Limit = 200 }, null, default, Engine(fixture));
+        Assert.True(rows.Succeeded, rows.Refusal?.Message);
+        var perWord = rows.Value!["rows"]!.AsArray().ToDictionary(row => row!["form"]!.GetValue<string>(), row => row!["morphSeq"]!.AsArray().Select(item => item!.GetValue<string>()).ToList());
+        foreach (var sequence in old.Value!.MorphSeqs!.Sequences)
+        {
+            var key = string.Join(" + ", sequence.Seq);
+            Assert.Equal(sequence.Types, perWord.Count(pair => pair.Value.Contains(key)));
+            var filtered = WordsSubject.Run(Words(fixture, Now(fixture), "morph-seq = \"" + key + "\""), null, default, Engine(fixture));
+            Assert.True(filtered.Succeeded, filtered.Refusal?.Message);
+            Assert.Equal(sequence.Types, filtered.Value!["total"]!.GetValue<int>());
+        }
+    }
+
+    [Fact]
+    public void ByMorphIsGroupRealizesWithTheSameTypesAndTokensPerMorphemeIncludingTheOnesNoWordCarries()
+    {
+        using var fixture = new CorpusParityFixture();
+        var where = "realizes(" + CorpusParityFixture.Sm + ", attested)";
+        var old = fixture.Forms(OldAt(fixture, where) with { CorpusPath = fixture.Corpus(), ByMorph = true });
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), where, group: "realizes"), null, default, Engine(fixture));
+        Assert.True(now.Succeeded, now.Refusal?.Message);
+        var before = old.Value!.ByMorph!.Select(group => (group.Morpheme, (long)group.Types, group.Tokens)).ToList();
+        var after = GroupsOf(now.Value!).Select(group => (group["realizes"]!.GetValue<string>(), (long)group["types"]!.GetValue<int>(), group["tokens"]!.GetValue<long>())).ToList();
+        Assert.NotEmpty(before);
+        Assert.Equal(before, after);
+    }
+
+    [Fact]
+    public void GroupRealizesRefusesAQueryWithNoRealizes()
+    {
+        using var fixture = new CorpusParityFixture();
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "tokens > 0", group: "realizes"), null, default, Engine(fixture));
+        Assert.False(now.Succeeded);
+    }
+
     // The where texts the corpus-forms rewriter leaves in lane scripts, with shell variables given values.
     public static TheoryData<string> RewrittenWheres() => new()
     {

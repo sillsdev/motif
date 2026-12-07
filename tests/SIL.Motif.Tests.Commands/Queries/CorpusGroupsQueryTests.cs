@@ -119,7 +119,8 @@ public sealed class CorpusGroupsQueryTests : IDisposable
     public void ABadGroupingIsRefusedAndReadingsNeedAGrammar()
     {
         Assert.Contains("word", Forms(new CorpusFormsRequest(Listed(), GroupBy: "word")).Refusal!.Message);
-        Assert.Equal(RefusalCodes.QueryCorpusInvalid, Forms(new CorpusFormsRequest(Listed(), GroupBy: "cause,shape")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.QueryCorpusInvalid, Forms(new CorpusFormsRequest(Listed(), GroupBy: "word,shape")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.QueryReadingsNeedsGrammar, Forms(new CorpusFormsRequest(Listed(), GroupBy: "cause,shape")).Refusal!.Code);
         Assert.Equal(RefusalCodes.QueryCorpusInvalid, Forms(new CorpusFormsRequest(Listed(), GroupBy: "shape,shape")).Refusal!.Code);
         Assert.Equal(RefusalCodes.QueryCorpusInvalid, Forms(new CorpusFormsRequest(Listed(), GroupBy: "a,b,c")).Refusal!.Code);
         Assert.Contains("grammar", Forms(new CorpusFormsRequest(Listed(), GroupBy: "readings")).Refusal!.Message);

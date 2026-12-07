@@ -1,0 +1,43 @@
+using SIL.Motif.Contract.Query.Readings;
+
+namespace SIL.Motif.Contract.Query.Corpus;
+
+/// <summary>The columns of a corpus word that come from classifying or spelling out its readings: <c>cause</c>, <c>cause.detail</c> and <c>morph-seq</c>.</summary>
+public static class ReadingColumns
+{
+    /// <summary>Why the word's readings differ, one of <see cref="ReadingCause.All"/>; empty for a word with fewer than two readings.</summary>
+    public const string Cause = "cause";
+
+    /// <summary>The sub-label of a same-segmentation cause.</summary>
+    public const string CauseDetail = "cause.detail";
+
+    /// <summary>The distinct morph sequences of the word's readings, so a word with two readings has two values.</summary>
+    public const string MorphSeq = "morph-seq";
+
+    /// <summary>A group column only: the morphemes of the query's <c>realizes</c> predicates that the word carries.</summary>
+    public const string Realizes = "realizes";
+
+    /// <summary>Joins the morphs of a sequence.</summary>
+    public const string MorphSeparator = " + ";
+
+    /// <summary>Whether a name is one of these columns.</summary>
+    public static bool IsColumn(string column) => column is Cause or CauseDetail or MorphSeq;
+
+    /// <summary>Whether a word can have several values in the column, so a grouping counts it under each.</summary>
+    public static bool IsMulti(string column) => column is MorphSeq or Realizes;
+
+    /// <summary>One morph of a sequence: its text, then <c>/</c> and its gloss when the project gives one; the head of its analysis id when no text was placed.</summary>
+    public static string Label(ReadingMorph morph) =>
+        (morph.Text.Length > 0 ? morph.Text : morph.Msa.Length >= 8 ? morph.Msa[..8] : morph.Msa) + (morph.Gloss is { Length: > 0 } ? "/" + morph.Gloss : "");
+
+    /// <summary>The values of <paramref name="column"/> for a word; empty when the word has none.</summary>
+    public static IReadOnlyList<string> Values(WordReadings? word, string column)
+    {
+        if (word is null) return [];
+        if (column == MorphSeq)
+            return [.. word.Readings.Select(reading => string.Join(MorphSeparator, reading.Morphs.Select(Label))).Distinct(StringComparer.Ordinal)];
+        if (word.Readings.Count < 2) return [];
+        var (cause, detail) = ReadingCause.Classify(word.Readings);
+        return column == Cause ? [cause] : detail is null ? [] : [detail];
+    }
+}

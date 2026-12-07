@@ -260,6 +260,10 @@ public static class CorpusQueryCommand
             }
             else if (baselineColumns.Count > 0)
                 return Invalid($"{baselineColumns[0]} is a column of --vs; give the grammar to compare with, such as --vs file:before.fwdata.");
+            if (groupsColumns?.Contains(ReadingColumns.Realizes) == true && !RealizesLowering.Has(where))
+                return CommandOutcome<CorpusFormsResponse>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words,
+                    "--group realizes groups the rows of a realizes(...) query; the --where has none.", "group", [ReadingColumns.Realizes],
+                    "motif query words --in corpus:words.tsv --at baseline --project <fwdata> --where 'realizes(<morpheme>, attested)' --group realizes"));
             if (request.ByMorph && !RealizesLowering.Has(where)) return Invalid("by-morph groups the rows of a realizes(...) query; the query has none.");
             if (QueryExprTools.HasPatterns(where) && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(QueryRefusalException.PhonNeedsGrammar().Refusal);
@@ -267,6 +271,8 @@ public static class CorpusQueryCommand
                 return CommandOutcome<CorpusFormsResponse>.Refused(RealizesRefusals.NeedsProject().Refusal);
             if (groupsColumns?.Contains("readings") == true && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("--group-by readings").Refusal);
+            if (NamedReadingColumns(where, groupsColumns, request) is { Count: > 0 } named && string.IsNullOrWhiteSpace(request.GrammarPath))
+                return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(named[0]).Refusal);
             if ((readingsOnly || OnlyViaLowering.UsesReadings(where) || MorphSeqLowering.Has(where)) && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(
                     wantsCauses ? "--group-by cause" : wantsMorphSeqs ? "--count-by morph-seq" : wantsDraft ? "--at draft:" : readingsOnly ? "--at retire:" : MorphSeqLowering.Has(where) ? "morph and seq" : "readings and only-via").Refusal);
@@ -337,7 +343,8 @@ public static class CorpusQueryCommand
         var seqItems = MorphSeqSupport.ItemsOf(where);
         var twinParse = twins is not null && !string.IsNullOrWhiteSpace(request.GrammarPath);
         var comparing = request.BaselineGrammarPath is not null;
-        var usesReadings = comparing || request.ReadParse && !string.IsNullOrWhiteSpace(request.GrammarPath) || approvedWords is not null || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
+        var readingColumns = NamedReadingColumns(where, groupsColumns, request);
+        var usesReadings = comparing || readingColumns.Count > 0 || request.ReadParse && !string.IsNullOrWhiteSpace(request.GrammarPath) || approvedWords is not null || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
         MorphSeqPlan? seqPlan = null;
         StructureMap? draftStructure = null;
         MorphCatalog? draftCatalog = null;
@@ -347,7 +354,7 @@ public static class CorpusQueryCommand
             try
             {
                 var needsEntries = OnlyViaLowering.Find(where).Select(via => new ReadingTarget(via.Kind, via.Id)).Concat(retire).Where(target => target.Kind == "entry").ToList();
-                var needsClasses = wantsCauses || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
+                var needsClasses = wantsCauses || readingColumns.Any(column => column is ReadingColumns.Cause or ReadingColumns.CauseDetail) || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
                 string? catalogFailure = null;
                 var loaded = catalog;
                 var formEntries = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -368,7 +375,7 @@ public static class CorpusQueryCommand
                 if (loaded is not null)
                     foreach (var item in seqItems.Where(item => item.Kind == MorphItem.RootClassKind))
                         if (loaded.AmbiguousCategories(item.Value) is { Count: > 0 } both) throw RootClassAmbiguity.Of(item, both);
-                if (wantsCauses && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
+                if ((wantsCauses || readingColumns.Any(column => column is ReadingColumns.Cause or ReadingColumns.CauseDetail)) && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
                 if (needsEntries.Count > 0 && loaded is null) throw ReadingsRefusals.NeedsProject(needsEntries[0], catalogFailure);
                 var catalogUsed = loaded;
                 draftCatalog = loaded;
@@ -469,13 +476,16 @@ public static class CorpusQueryCommand
         {
             var lowered = OnlyViaLowering.Lower(realizes is null ? where : realizes.Lowered);
             if (seqPlan is not null) lowered = OnlyViaLowering.Lower(seqPlan.Lowered);
-            var rows = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParses);
+            var rows = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParses, request.WithCause, request.WithMorphSeq);
             if (realizes is not null) rows = [.. rows.Select(row => row with { Realizes = realizes.HitsFor(row.Form) })];
             var summary = new CorpusSummary(sources.Count > 1 ? string.Join(",", sources.Select(source => source.Path)) : corpusPath, corpus.TypeCount, corpus.TokenCount,
                 phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin);
             var matched = rows.Count;
             var matchedRows = rows;
             ValueGroups? groups = groupsColumns is null ? null : CorpusFormsQuery.Group(corpus, rows, groupsColumns, readings, twins, baseline);
+            if (groups is not null && realizes is not null && groupsColumns is [ReadingColumns.Realizes])
+                groups = groups with { Groups = [.. groups.Groups, .. realizes.Sets.Select(set => set.Morpheme).Distinct(StringComparer.Ordinal)
+                    .Where(morpheme => groups.Groups.All(group => group.Key != morpheme)).Order(StringComparer.Ordinal).Select(morpheme => new ValueGroup(morpheme, [morpheme], 0, 0, null))] };
             TypesTokens? totals = groups is not null || request.Sum is not null ? new TypesTokens(rows.Count, rows.Sum(row => row.Tokens)) : null;
             SampleInfo? sample = null;
             if (request.Sample is { } sampleSize)
@@ -621,6 +631,14 @@ public static class CorpusQueryCommand
         twins.Bind(corpus, readings.Get);
         return absent;
     }
+
+    // The cause and morphSeq columns the expression, the groups or the rows name, each once.
+    private static List<string> NamedReadingColumns(QueryExpr? where, IReadOnlyList<string>? groupColumns, CorpusFormsRequest request) =>
+    [
+        .. QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupColumns ?? [])
+            .Concat(request.WithCause ? [ReadingColumns.Cause] : []).Concat(request.WithMorphSeq ? [ReadingColumns.MorphSeq] : [])
+            .Where(ReadingColumns.IsColumn).Distinct(StringComparer.Ordinal),
+    ];
 
     // One group per morpheme set, including the ones no word carries, so a stem list shows its zeros.
     private static IReadOnlyList<MorphemeGroup> ByMorphemes(RealizesRun run, IReadOnlyList<CorpusFormRow> rows)

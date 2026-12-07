@@ -230,7 +230,11 @@ internal static class WordsSubject
                 FoldCase: request.FoldCase, Limit: all || group.Count > 0 ? int.MaxValue : Math.Max(1, wanted) + 1, ProjectPath: request.ProjectPath,
                 GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
                 Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
-            { ApprovedVs = true, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions };
+            {
+                ApprovedVs = true, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions,
+                WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
+                WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
+            };
             var outcome = engine is null
                 ? CorpusQueryCommand.Forms(forms, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
                 : engine(forms);
@@ -239,6 +243,14 @@ internal static class WordsSubject
             if (withParses && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count)
                 for (var index = 0; index < engineRows.Count; index++)
                     engineRows[index]!["parses"] = outcome.Value.Rows[index].Parses is { } parses ? JsonSerializer.SerializeToNode(parses, new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
+            if ((forms.WithCause || forms.WithMorphSeq) && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
+                for (var index = 0; index < readingRows.Count; index++)
+                {
+                    var forRow = outcome.Value.Rows[index];
+                    if (forRow.Cause is not null) readingRows[index]!["cause"] = forRow.Cause;
+                    if (forRow.CauseDetail is not null) readingRows[index]!["causeDetail"] = forRow.CauseDetail;
+                    if (forRow.MorphSeq is not null) readingRows[index]!["morphSeq"] = JsonSerializer.SerializeToNode(forRow.MorphSeq);
+                }
             if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = "texts";
             var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
             if (request.At is not null) header["at"] = request.At;

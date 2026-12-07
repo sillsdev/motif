@@ -35,9 +35,9 @@ internal static class CorpusFormsRewrite
         ["split-hyphens"] = "--split-hyphens has no query words form",
         ["thorough"] = "--thorough has no query words form",
         ["segment-test"] = "--segment-test has no query words form",
-        ["count-by"] = "--count-by has no query words form (dropped; for morph-sequence doubling use query readings --group signature)",
+        ["count-by"] = "--count-by morph-seq is --group morph-seq with --where 'readings > 0' added (docs/corpus-forms-to-words.md); rewrite it by hand",
         ["adjacent"] = "--adjacent has no query words form",
-        ["by-morph"] = "--by-morph has no query words form (query readings --group morph)",
+        ["by-morph"] = "--by-morph is --group realizes (docs/corpus-forms-to-words.md); rewrite it by hand",
     };
 
     private sealed record Tok(int Start, int End, string Raw);
@@ -363,7 +363,7 @@ internal static class CorpusFormsRewrite
                     {
                         var columns = Of(name).Split(',');
                         if (columns.Any(column => column == "cause" || column.StartsWith("suffix:", StringComparison.Ordinal)))
-                            throw new Unhandled("--group-by cause or suffix:<pattern> is dropped with no replacement");
+                            throw new Unhandled("--group-by cause is --group cause,cause.detail with --where 'readings > 1' added, and suffix:<pattern> is dropped (docs/corpus-forms-to-words.md); rewrite it by hand");
                         var (flag, value) = flags[name];
                         if (value is null) throw new Unhandled("--group-by=value form");
                         edits.Add(new Edit(flag.Start, flag.End, "--group"));

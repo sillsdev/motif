@@ -45,16 +45,16 @@ All 29 flags of `query corpus forms`, by name.
 | `--project <fwdata>` | `--project <fwdata>` | |
 | `--thorough` | none | |
 | `--segment-test engine\|identity` | none | |
-| `--group-by <cols>` | `--group <cols>` | One or two columns. `change` is `change.kind`. `signature` is retired; group on `readings` or read `+parses`. `cause` and `suffix:<pattern>` are not available on `words`. |
+| `--group-by <cols>` | `--group <cols>` | One or two columns. `change` is `change.kind`. `signature` is retired; group on `readings` or read `+parses`. `cause` is `--group cause,cause.detail`; `suffix:<pattern>` is not available on `words`. |
 | `--sum tokens` | dropped | `words` always answers `total` and `totals{types, tokens}`. |
 | `--sample <n>` | `--sample <n>` | |
 | `--seed <s>` | `--sample <n>:<s>` | Same words for the same seed. |
 | `--write-words <file>` | `--out <file> --format words --select form` | Every match, one form per line, byte for byte. |
 | `--with-counts` | `--select form,tokens` (with the line above) | `form<TAB>count` lines. |
 | `--force` | `--force` | |
-| `--count-by morph-seq` | none | |
+| `--count-by morph-seq` | `--group morph-seq` | See "Cause, morph sequences and morphemes". |
 | `--adjacent` | none | |
-| `--by-morph` | none | |
+| `--by-morph` | `--group realizes` | See "Cause, morph sequences and morphemes". |
 | `--twin <template>` | `--twin <template>` | Rows carry `twin{form, tokens, inCorpus, parseState, readings}`, a second template `twin2`; in `--where`, `twin.in-corpus`. |
 | `--no-wait` | `--no-wait` | |
 | `--out <file>` | `--out <file> --format jsonl` | `words` writes tsv unless told; the jsonl rows are the old rows under the renamed keys, line for line. With `--at draft:<name>`, `--out <file> --format words --select outcome,form,tokens,operations` is the old structural-words file. |
@@ -89,10 +89,25 @@ The text output is not the old text: it is `# words at <state>: <n> matched`, a 
 
 `motif_query_corpus_forms` becomes `motif_query` with `from: words`. snake_case names follow the table: `corpus` is `in` (`corpus:<paths>`), `group_by` is `group`, `write_words` is `out` with `format: words` and `select`, `approved` is `vs: approved:<file>`, `seed` goes into `sample` as `n:seed`.
 
+## Cause, morph sequences and morphemes
+
+Three corpus-forms options moved to columns of `words`. Each needs `--at` (a grammar), and `cause` also needs the project's lexicon (`--project <fwdata>` or `--at file:<fwdata>`) for each morph's class. `CorpusFormsSwitchTests` runs the old command and `words` on one recorded corpus and compares the counts.
+
+| Old | New | Notes |
+|---|---|---|
+| `--group-by cause` | `--where 'readings > 1' --group cause,cause.detail` | One group per cause, with `causeDetail` (`stems`, `affixes` or `mixed`) for `same-segmentation` and null otherwise, and the same `types` (was `words`) and `tokens`. The old command counted only words with two or more readings; `cause` is absent for the others, so without the `--where` they group under null. |
+| `--count-by morph-seq` | `--where 'readings > 0' --group morph-seq` | One group per distinct morph sequence, written `text/gloss` per morph joined by ` + `, with the same `types` and `tokens`. A word with two readings of different sequences is counted in both groups, so the group types add up to more than `total`. Words with no reading group under null; `readings > 0` leaves them out as the old count did. The old `--limit` (up to 3000) cut the list of sequences; groups page at most 200 at a time, in the same order (tokens, most first): read the next page with `--cursor <nextCursor>` until none is returned. |
+| `--by-morph` | `--where 'realizes(<morpheme>, attested)' --group realizes` | One group per morpheme the `realizes` predicates name, keyed by its form and `entry:msa` id as the old `morpheme` was, with the same `types` and `tokens`. A morpheme no word carries is a group with 0, as before. The five example words are not listed; read them with `--where` and `--select form`. |
+
+`cause`, `cause.detail` and `morph-seq` also work in `--select` (rows carry `cause`, `causeDetail` and the list `morphSeq`) and in `--where` (`cause = boundary-shift`, `morph-seq = "tofaut/root + i/der"`; a multi-valued `morph-seq` matches when any of the word's sequences does). `--group realizes` is a group column only, and is refused when `--where` has no `realizes(...)`.
+
+Two readings of one word whose morphs differ only in entry or analysis ids, with the same text and gloss at every morph, have the same `morph-seq` value, so they count once in one group; the old command counted them as two sequences with the same label.
+
+`--count-by morph-seq` with `seq(...)` or `morph(...)` in `--where` counted only the readings that satisfy the test. `--group morph-seq` lists every reading's sequence of each word the `--where` keeps.
+
 ## Not carried over
 
-`--query-json`, `--segments`, `--split-hyphens`, `--thorough`, `--segment-test`, `--count-by`, `--adjacent`, `--by-morph`, and the groupings `cause` and `suffix:<pattern>` have no `query words` form. Re-adding one takes a named caller. `--count-by morph-seq` counts each reading's morph sequence (text/gloss per morph) with types, tokens and examples, so a word with two readings is counted under both; `--group signatures` groups words by the whole joined set of their readings' signatures and names ids, not morph texts, and `query readings --group signature` reads a Trial's changes, not the corpus parse, so none of them gives the same counts. `--group-by cause` classifies why a word has more than one reading (lexicalised-vs-derived, homophonous affix, same segmentation, boundary shift, and so on) from the readings and the project's morph kinds; `words` has `readings` and `signatures` columns but no cause column. These are dropped with no replacement.
-
+`--query-json`, `--segments`, `--split-hyphens`, `--thorough`, `--segment-test`, `--adjacent` and the grouping `suffix:<pattern>` have no `query words` form. Re-adding one takes a named caller. 
 A call that prints more than 200 rows to a file (`--limit 300000 > file`) is rewritten to `--out file --format jsonl --force`: `words` pages at most 200 rows and the text table is gone, so the reader of that file reads jsonl rows.
 
 ## Calls the rewriter leaves, and the fix
@@ -102,6 +117,7 @@ A call that prints more than 200 rows to a file (`--limit 300000 > file`) is rew
 | The script passes its own `"$@"` on | Rewrite the head and fixed flags as above, and give callers the new spellings. |
 | A variable or template holds flags | Change the variable's content to new spellings (`--baseline-grammar F` to `--vs file:F`), then the call. |
 | `--limit N` above 200 with rows to standard output, not redirected to a file in the same call | Add `--out <file> --format jsonl --force` and read the file. |
-| `--group-by cause`, `suffix:<pattern>`, `--count-by` and the other dropped flags | Dropped, no replacement. For morph-sequence doubling use `query readings --group signature` (per morph: `morph`); it reads a Trial's retired and added readings, not the corpus parse. |
+| `suffix:<pattern>`, `--adjacent` and the other dropped flags | Dropped, no replacement. |
+| `--group-by cause`, `--count-by morph-seq`, `--by-morph` | `--group cause,cause.detail`, `--group morph-seq`, `--group realizes`, with the `--where` named in "Cause, morph sequences and morphemes". |
 | Prose, comments and Guide templates | Change `query corpus forms` to `query words` and the flags by the table; a script that reads `--out` rows reads the renamed keys. |
 | A `where` that names `base.` columns | `base.` is not a column of either command; use `vs.`. |
