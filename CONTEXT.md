@@ -134,7 +134,7 @@ _Avoid_: chat log, separate discussion record
 
 **Grammar Guide**:
 The readable story of a language's grammar, organised into Guide parts and Guide sections. It belongs to the
-FieldWorks project and is Motif's grammar sketch.
+FieldWorks project and is Motif's grammar sketch. An agent's grammar change cites at least one Grammar Guide section (`--guide`, MCP `guide`; a compose row's `guides` replaces it). Staging refuses an uncited agent change as `guide.cite-required`, and each operation records the cited sections as `guideRefs` provenance. A person may cite but need not ([ADR 0041](docs/adr/0041-expected-ambiguity-is-evidence-kept-in-fieldworks-beside-the-guide-section-that-says-so.md) D7).
 _Avoid_: GDR, Grammar Design Record, ADR
 
 **Guide part**:

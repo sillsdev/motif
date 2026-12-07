@@ -9,6 +9,8 @@ Composing operations does not set the Draft's review text. Before Finalize, add 
 The file names each intent's composing command and carries the same closed intent that command's `--intent` takes.
 Add an optional `citation` beside `intent`; Motif records it as operation provenance without changing the intent or its digest. A citation's `source` is at most 2000 characters and its `locator` at most 300; a longer one refuses the whole batch with the intent's position, command, `citation` field and the length it measured, so keep detailed offsets in your own evidence record and give Motif a short, stable locator.
 
+An agent (MCP, `--autonomous` or `MOTIF_AUTONOMOUS`) must cite at least one Grammar Guide section for every grammar change it stages: add `--guide <GDR-n>[,<GDR-n>...]` (MCP: the `guide` argument). Without one, or with a section that does not exist, the call is refused with `guide.cite-required` and nothing is staged. A person may cite sections too, but need not. Motif records the cited sections on each operation as review metadata; they do not change the intent or its digest. An entry's `"guides": ["GDR-62"]` replaces the call's `--guide` for that entry; it does not add to it.
+
 ```json
 {"intents": [
   {"verb": "compose-author-phoneme", "intent": {"name": "i", "representations": ["i"]},

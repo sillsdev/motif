@@ -5,7 +5,7 @@
   "title": "Compose many intents",
   "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize, and only a person can Apply.",
   "usage": [
-    "Usage: motif compose-batch --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intents \u003Cfile.json\u003E [--validate] [--json]"
+    "Usage: motif compose-batch --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intents \u003Cfile.json\u003E [--validate] [--json] [--guide \u003CGDR-n\u003E[,\u003CGDR-n\u003E...]]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/compose-batch/"

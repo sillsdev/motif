@@ -6,6 +6,8 @@ Composing operations does not set the Draft's review text. Before Finalize, add 
 
 Each step names a composing command and carries the same closed intent that command's `--intent` takes. A step may add a `cite` object, which Motif records as operation provenance without changing the intent or its digest.
 
+An agent (MCP, `--autonomous` or `MOTIF_AUTONOMOUS`) must cite at least one Grammar Guide section for every grammar change it stages: add `--guide <GDR-n>[,<GDR-n>...]` (MCP: the `guide` argument). Without one, or with a section that does not exist, the call is refused with `guide.cite-required` and nothing is staged. A person may cite sections too, but need not. Motif records the cited sections on each operation as review metadata; they do not change the intent or its digest. A step's `"guides": ["GDR-62"]` replaces the call's `--guide` for that step; it does not add to it.
+
 One step:
 
 ```sh

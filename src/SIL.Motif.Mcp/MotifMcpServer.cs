@@ -201,6 +201,7 @@ public static class MotifMcpServer
         var gated = tool.Tool.Serialized;
         try
         {
+            using var guideScope = GuideArgument.Take(tool.Tool, ref args);
             var toolArgs = new ToolArgs(args, tool.Tool.ArgumentNames);
             ValidateDetailAndLimit(tool, args);
             if (tool.Tool.ArgumentNames.Contains("project"))

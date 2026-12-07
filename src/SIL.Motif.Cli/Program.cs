@@ -444,6 +444,13 @@ try
         return applied;
     }
 
+    // --guide is the call's default Grammar Guide sections for every change it stages; a typed verb has one intent.
+    using var guideScope = flags.TryGetValue("guide", out var guideFlag) && ProposalCommands.CitesGuideSections(verb)
+        ? SIL.Motif.Host.GuideCitation.Enter(SIL.Motif.Host.GuideCitation.ParseList(guideFlag))
+        : null;
+    if (guideScope is not null && (guideFlag == "true" || SIL.Motif.Host.GuideCitation.ParseList(guideFlag).Count == 0))
+        return Usage("--guide needs a comma list of Grammar Guide sections, such as --guide GDR-62,GDR-61.", asJson);
+
     var hasCitationFlag = flags.ContainsKey("cite-source") || flags.ContainsKey("cite-locator");
     SIL.Motif.Contract.Model.OperationCitation? commandCitation = null;
     if (hasCitationFlag)
@@ -524,7 +531,7 @@ try
             if (!flags.TryGetValue("project", out var importProject) ||
                 flags.ContainsKey("file") == flags.ContainsKey("dir") ||
                 flags.Keys.Any(key => key is not ("project" or "file" or "dir" or "draft" or "cursor" or "limit" or "rows" or "strict" or "json"
-                    or "refused-only" or "report" or "source" or "revision" or "licence")) ||
+                    or "refused-only" or "report" or "source" or "revision" or "licence" or "guide")) ||
                 flags.ContainsKey("dir") == false && flags.Keys.Any(key => key is "rows" or "refused-only" or "report" or "source" or "revision" or "licence") ||
                 flags.ContainsKey("refused-only") && !flags.ContainsKey("rows") && !flags.ContainsKey("cursor") ||
                 flags.ContainsKey("dir") && flags.ContainsKey("limit") && !flags.ContainsKey("rows") && !flags.ContainsKey("cursor") ||

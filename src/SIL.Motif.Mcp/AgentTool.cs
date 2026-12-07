@@ -262,6 +262,9 @@ internal sealed record AgentTool(
 
     public bool NeedsProject { get; init; } = true;
 
+    /// <summary>Whether the tool stages grammar changes that cite Guide sections but is not derived from a catalog command that does.</summary>
+    public bool CitesGuide { get; init; }
+
     /// <summary>The short human title a client may show beside the name, or <see langword="null"/> for none.</summary>
     public string? Title { get; init; }
 

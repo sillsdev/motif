@@ -72,11 +72,11 @@ public static partial class ProposalCommands
                     $"Intent {from} ({verb}): 'forEach' is an object with exactly one of 'targets' (an array) or 'targetsFile' (a path).");
                 continue;
             }
-            if (entry.Any(property => property.Key is not ("verb" or "intent" or "citation" or "forEach" or "as")) ||
+            if (entry.Any(property => property.Key is not ("verb" or "intent" or "citation" or "forEach" or "as" or "guides")) ||
                 entry["intent"] is not JsonObject intent || entry["verb"] is not JsonValue)
             {
                 Refuse("entry", RefusalCodes.DraftInvalid,
-                    $"Intent {from} ({verb}): each entry has 'verb' and 'intent', with optional 'citation' and 'forEach'.");
+                    $"Intent {from} ({verb}): each entry has 'verb' and 'intent', with optional 'citation', 'guides' and 'forEach'.");
                 continue;
             }
             if (entry.ContainsKey("as"))
@@ -149,6 +149,7 @@ public static partial class ProposalCommands
                     ["intent"] = Substitute(intent, values),
                 };
                 if (entry["citation"] is { } citation) copy["citation"] = Substitute(citation, values);
+                if (entry["guides"] is { } guides) copy["guides"] = guides.DeepClone();
                 output.Add(copy);
                 rows.Add(new(from, target));
                 position++;

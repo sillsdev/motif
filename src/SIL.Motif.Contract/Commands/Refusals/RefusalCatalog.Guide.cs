@@ -6,6 +6,7 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsGuide() =>
     [
+        Spec(RefusalCodes.GuideCiteRequired, FailureReason.InvalidArgument, NextStep.Repeat(("guide", NextArg.Literal("<GDR-n>")))),
         Spec(RefusalCodes.GdrAmbiguous, FailureReason.Refused),
         Spec(RefusalCodes.GdrBaselineChanged, FailureReason.Refused),
         Spec(RefusalCodes.GdrBaselineUnavailable, FailureReason.StoreInconsistent),

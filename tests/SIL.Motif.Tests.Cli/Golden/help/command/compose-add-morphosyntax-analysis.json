@@ -5,7 +5,7 @@
   "title": "Add a grammatical analysis",
   "description": "Stages one more grammatical analysis on an entry that already has one, as FieldWorks holds it: an entry owns any number of analyses, each sense points at one, and the parser loads each as its own rule or stem. The new analysis can take existing senses, a new sense with a gloss, or neither; a derivational one can name its one From inflection class. It refuses a stem analysis on an affix, an affix analysis on a stem, and a sense of another entry, and a person reviews the Dry Run and Trial before Apply.",
   "usage": [
-    "Usage: motif compose-add-morphosyntax-analysis --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+    "Usage: motif compose-add-morphosyntax-analysis --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--guide \u003CGDR-n\u003E[,\u003CGDR-n\u003E...]] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/compose-add-morphosyntax-analysis/"

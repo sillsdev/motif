@@ -93,6 +93,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -166,6 +173,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -266,6 +280,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -371,6 +392,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -456,6 +484,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -625,6 +660,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -756,6 +798,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -1438,6 +1487,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -1649,6 +1705,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -1731,6 +1794,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -1833,6 +1903,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -1920,6 +1997,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -2031,6 +2115,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -2187,6 +2278,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -2300,6 +2398,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -2391,6 +2496,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -2493,6 +2605,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -2572,6 +2691,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -2662,6 +2788,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -2765,6 +2898,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -2850,6 +2990,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -2946,6 +3093,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -3031,6 +3185,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -3168,6 +3329,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -3304,6 +3472,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -3484,6 +3659,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -3629,6 +3811,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -3708,6 +3897,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -3777,6 +3973,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -3853,6 +4056,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -3927,6 +4137,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -4048,6 +4265,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -4140,6 +4364,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -4294,6 +4525,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -4382,6 +4620,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -4456,6 +4701,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -4532,6 +4784,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -4601,6 +4860,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -4681,6 +4947,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -4760,6 +5033,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -4834,6 +5114,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -4914,6 +5201,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -4998,6 +5292,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -5094,6 +5395,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -5178,6 +5486,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -5279,6 +5594,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -5393,6 +5715,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -5511,6 +5840,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -5676,6 +6012,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -5793,6 +6136,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -5872,6 +6222,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -5946,6 +6303,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -6056,6 +6420,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -6147,6 +6518,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -6232,6 +6610,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -6339,6 +6724,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -6433,6 +6825,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -6511,6 +6910,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -6609,6 +7015,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -6706,6 +7119,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -6781,6 +7201,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -6854,6 +7281,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -6934,6 +7368,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -7020,6 +7461,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -7165,6 +7613,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -7244,6 +7699,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -7321,6 +7783,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -7410,6 +7879,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -7520,6 +7996,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -7598,6 +8081,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -7689,6 +8179,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -8692,6 +9189,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -8774,6 +9278,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -8854,6 +9365,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -8928,6 +9446,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -9037,6 +9562,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -9111,6 +9643,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -9203,6 +9742,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -9289,6 +9835,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -9366,6 +9919,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -9452,6 +10012,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -9625,6 +10192,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -9711,6 +10285,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -9785,6 +10366,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -9866,6 +10454,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -9940,6 +10535,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -10025,6 +10627,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -10099,6 +10708,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -10168,6 +10784,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -10264,6 +10887,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -10345,6 +10975,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -10493,6 +11130,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -10628,6 +11272,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -10707,6 +11358,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -10802,6 +11460,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -10875,6 +11540,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -10977,6 +11649,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -11067,6 +11746,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -11151,6 +11837,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -11247,6 +11940,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -11341,6 +12041,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -11452,6 +12159,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -11534,6 +12248,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -12487,6 +13208,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -12579,6 +13307,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -12648,6 +13383,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -12719,6 +13461,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -12788,6 +13537,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -12863,6 +13619,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -12983,6 +13746,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -13057,6 +13827,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -13137,6 +13914,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -13211,6 +13995,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -13287,6 +14078,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -13362,6 +14160,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -13436,6 +14241,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -13610,6 +14422,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -13719,6 +14538,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -13793,6 +14619,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -13869,6 +14702,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -13943,6 +14783,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -14022,6 +14869,13 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
                 },
                 "as": {
                   "type": "string",
@@ -14165,6 +15019,13 @@
                   ],
                   "additionalProperties": false
                 },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
                 "as": {
                   "type": "string",
                   "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
@@ -14205,6 +15066,10 @@
       "project": {
         "type": "string",
         "description": "Known project name or recorded .fwdata path."
+      },
+      "guide": {
+        "type": "string",
+        "description": "Grammar Guide sections this change rests on, as a comma list of GDR numbers or canonical ids, such as GDR-62,GDR-61. Required: a change an agent stages must cite at least one section that exists (list them with motif_guide_show, leaving id out). It is the default for every change the call stages; a compose or compose_batch row\u0027s guides replaces it for that row."
       }
     },
     "required": [

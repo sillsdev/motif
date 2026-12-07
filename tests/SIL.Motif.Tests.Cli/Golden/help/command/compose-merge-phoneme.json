@@ -5,7 +5,7 @@
   "title": "Merge a phoneme into another",
   "description": "Stages a merge of one phoneme into another, the FieldWorks way of one phoneme with several codes: the codes of the first phoneme join those of the second in every writing system (a spelling the second already has in a writing system is dropped there), and natural classes, rule contexts and affix steps that name the first now name the second. The first phoneme is removed, and environments keep their text and stay valid. Dry Run and Trial before a person Applies the Proposal.",
   "usage": [
-    "Usage: motif compose-merge-phoneme --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+    "Usage: motif compose-merge-phoneme --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--guide \u003CGDR-n\u003E[,\u003CGDR-n\u003E...]] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/compose-merge-phoneme/"

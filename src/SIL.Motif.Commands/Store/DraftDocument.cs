@@ -96,6 +96,10 @@ public sealed class DraftOperation
     /// </summary>
     public void Cite(OperationCitation? citation) =>
         Provenance = OperationCitation.Replace(Provenance, citation).ToList();
+
+    /// <summary>Records the Guide sections the latest author of this operation cited and who that author was.</summary>
+    public void CiteGuides(OperationGuideRefs? refs) =>
+        Provenance = OperationGuideRefs.Replace(Provenance, refs).ToList();
 }
 
 /// <summary>Identity-relative neighbours preserved across Draft serialization and finalization.</summary>

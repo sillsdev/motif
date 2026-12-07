@@ -259,8 +259,26 @@ public sealed record ComposeBatchRequest(
 /// <param name="Intent">The closed intent JSON that verb takes.</param>
 /// <param name="As">An optional label a later step may write as <c>@label</c> in place of the id this step creates.</param>
 /// <param name="Cite">An optional source this step's changes were taken from.</param>
-public sealed record ComposeStepRequest(string Verb, JsonElement Intent, string? As = null, OperationCitation? Cite = null)
+/// <param name="Guides">
+/// Grammar Guide sections this step's changes rest on, each a GDR number or canonical id. They replace the call's default for
+/// this step; an agent's step must end with at least one that resolves.
+/// </param>
+public sealed record ComposeStepRequest(string Verb, JsonElement Intent, string? As = null, OperationCitation? Cite = null,
+    IReadOnlyList<string>? Guides = null)
 {
+    /// <summary>
+    /// Reads the <c>guides</c> of a step or batch entry: an array of section ids. An empty array names no section, so it
+    /// replaces the call's default with none.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The value is not an array of non-blank strings.</exception>
+    internal static IReadOnlyList<string> ParseGuides(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array ||
+            value.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString())))
+            throw new InvalidOperationException("'guides' is an array of Grammar Guide section ids, such as [\"GDR-62\",\"GDR-61\"].");
+        return value.EnumerateArray().Select(item => item.GetString()!.Trim()).ToArray();
+    }
+
     /// <summary>
     /// Reads a JSON array of steps, each <c>{"verb": "...", "intent": {...}}</c> with an optional <c>as</c> label and
     /// <c>cite</c> object, refusing any other property.
@@ -283,12 +301,12 @@ public sealed record ComposeStepRequest(string Verb, JsonElement Intent, string?
 
     private static ComposeStepRequest Parse(JsonElement entry, int index)
     {
-        const string shape = "each step has 'verb' and 'intent', with optional 'as' and 'cite'.";
+        const string shape = "each step has 'verb' and 'intent', with optional 'as', 'cite' and 'guides'.";
         if (entry.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException($"Step {index}: {shape}");
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in entry.EnumerateObject())
-            if (!names.Add(property.Name) || property.Name is not ("verb" or "intent" or "as" or "cite"))
+            if (!names.Add(property.Name) || property.Name is not ("verb" or "intent" or "as" or "cite" or "guides"))
                 throw new InvalidOperationException($"Step {index}: {shape}");
         if (!entry.TryGetProperty("verb", out var verb) || verb.ValueKind != JsonValueKind.String ||
             !entry.TryGetProperty("intent", out var intent))
@@ -307,7 +325,19 @@ public sealed record ComposeStepRequest(string Verb, JsonElement Intent, string?
         {
             throw new InvalidOperationException($"Step {index}: {exception.Message}", exception);
         }
-        return new ComposeStepRequest(verb.GetString()!, intent.Clone(), label, cite);
+        IReadOnlyList<string>? guides = null;
+        if (entry.TryGetProperty("guides", out var guidesValue))
+        {
+            try
+            {
+                guides = ParseGuides(guidesValue);
+            }
+            catch (InvalidOperationException exception)
+            {
+                throw new InvalidOperationException($"Step {index}: {exception.Message}", exception);
+            }
+        }
+        return new ComposeStepRequest(verb.GetString()!, intent.Clone(), label, cite, guides);
     }
 }
 

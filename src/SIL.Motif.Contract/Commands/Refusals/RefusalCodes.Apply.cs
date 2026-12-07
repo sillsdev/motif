@@ -43,4 +43,6 @@ public static partial class RefusalCodes
     public const string ApplyReceiptStale = "apply.receipt-stale";
     /// <summary>An agent asked to apply a Proposal that holds approvals a person staged and has not applied; the person applies it.</summary>
     public const string ApplyPersonApprovalsNeedPerson = "apply.person-approvals-need-person";
+    /// <summary>An agent asked to apply a Proposal that holds an agent's grammar change citing no Grammar Guide section.</summary>
+    public const string ApplyAgentChangesUncited = "apply.agent-changes-uncited";
 }

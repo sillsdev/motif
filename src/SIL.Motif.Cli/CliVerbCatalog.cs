@@ -760,12 +760,14 @@ public static class CliVerbCatalog
                                descriptor.Verb.StartsWith("retire-", StringComparison.Ordinal) ||
                                descriptor.Verb is "add-set-gloss" or "add-delete-lexeme-form" or "promote-gloss" or
                                    "order-allomorphs";
-        if (!supportsCitation || descriptor.UsageLines.Any(line => line.Contains("--cite-source", StringComparison.Ordinal)))
-            return descriptor;
-        return descriptor with
+        var guideSuffix = SIL.Motif.Commands.ProposalCommands.CitesGuideSections(descriptor.Verb) &&
+                          !descriptor.UsageLines.Any(line => line.Contains("--guide", StringComparison.Ordinal))
+            ? " [--guide <GDR-n>[,<GDR-n>...]]" : "";
+        var citeSuffix = supportsCitation && !descriptor.UsageLines.Any(line => line.Contains("--cite-source", StringComparison.Ordinal))
+            ? " [--cite-source <text> [--cite-locator <text>]]" : "";
+        return guideSuffix + citeSuffix == "" ? descriptor : descriptor with
         {
-            UsageLines = descriptor.UsageLines.Select(line =>
-                line + " [--cite-source <text> [--cite-locator <text>]]").ToArray(),
+            UsageLines = descriptor.UsageLines.Select(line => line + guideSuffix + citeSuffix).ToArray(),
         };
     }).ToArray();
 }
