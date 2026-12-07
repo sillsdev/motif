@@ -6,7 +6,7 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsConfig() =>
     [
-        Spec(RefusalCodes.ConfigInvalid, FailureReason.Refused),
+        Spec(RefusalCodes.ConfigInvalid, FailureReason.Refused, NextStep.PersonStep()),
     ];
 
     private static IEnumerable<string> WindowCodesConfig() =>
