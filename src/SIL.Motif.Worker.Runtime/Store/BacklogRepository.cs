@@ -160,7 +160,7 @@ public sealed class BacklogRepository
         insert.ExecuteNonQuery();
     }
 
-    // The position a child takes under a parent: the end, or at the asked slot with later siblings moved down by one.
+    // The place a child takes under a parent: the end, or the asked slot with later siblings moved down.
     private static int Place(SqliteConnection connection, SqliteTransaction transaction, string? parentId, int? at, string? moving)
     {
         var filter = parentId is null ? "ParentId IS NULL" : "ParentId = $parent";

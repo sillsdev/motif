@@ -391,7 +391,7 @@ public static class CommandCatalog
             CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("list hypotheses", typeof(ListHypothesesRequest), typeof(HypothesisListResponse),
             CommandSurface.Released, AgentClass.Read),
-        // BacklogCommands: planned changes and questions in the project's store; no write touches the FieldWorks project.
+        // BacklogCommands: planned changes and questions in the project's store, never the FieldWorks project.
         new CommandDescriptor("backlog add", typeof(AddBacklogItemRequest), typeof(BacklogItemResponse),
             CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("backlog list", typeof(ListBacklogRequest), typeof(BacklogListResponse),

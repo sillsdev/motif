@@ -479,7 +479,7 @@ public static class BacklogCommands
         });
     }
 
-        // The stored content of an exported line: derived state and who last touched it are not part of what an id means.
+        // The stored content of an exported line, without derived state or who last touched it.
     private static JsonNode Comparable(JsonObject line)
     {
         var copy = (JsonObject)line.DeepClone();
@@ -723,7 +723,7 @@ public static class BacklogCommands
 
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    // The session the caller's calls are logged under: the last part of an MCP identity, or MOTIF_SESSION at the CLI.
+    // The session the call is logged under: an MCP identity's last part, or MOTIF_SESSION at the CLI.
     private static string? Session() => CallerIdentity.McpCaller is { } mcp ? mcp[(mcp.LastIndexOf('/') + 1)..]
         : Environment.GetEnvironmentVariable(CallLog.SessionVariable) is { Length: > 0 } session ? session : null;
 
