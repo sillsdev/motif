@@ -78,7 +78,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     {
         PanGlossRequest.Batch { PerWordLimit: not null } batch when batch.Words.Count <= SmallBatchWordLimit &&
             PanGlossSlotWait.CurrentLog is not null => PanGlossJobClass.Small,
-        PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Small,
+        PanGlossRequest.Trace or PanGlossRequest.RuleCosts or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Small,
         _ => PanGlossJobClass.Batch,
     };
 

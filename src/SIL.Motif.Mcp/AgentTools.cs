@@ -905,7 +905,7 @@ internal static class AgentTools
                 ("load", Schema.String("A saved trace file to read back."), false),
                 ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build)."), false),
                 ("vs", Schema.String("'baseline', with word and a proposal id in at: why that Proposal lost Readings the Baseline had."), false),
-                ("show", Schema.String("With word: 'paths' (default) where each candidate path stopped, 'steps' the full trace of attempts, or 'forms' the forms generated from each analysis."), false),
+                ("show", Schema.String("With word: 'paths' (default) where each candidate path stopped, 'steps' the full trace of attempts, 'forms' the forms generated from each analysis, or 'work' the grammar objects that spent the word's parser work."), false),
                 ("max_paths", Schema.Integer("Most terminal paths to read; default 16 for paths, 64 for the comparison.", 1, 64), false),
                 ("max_work", Schema.Integer("Lowers PanGloss's generation work cap for each request; morpheme, batch and show=forms only.", 1, int.MaxValue), false),
                 ("timeout_ms", Schema.Integer("Deadline for each generate request in milliseconds, 1 to 240000; default 30000. Morpheme, batch and show=forms only.", 1, 240000), false),

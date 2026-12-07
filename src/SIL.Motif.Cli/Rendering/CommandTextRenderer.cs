@@ -157,6 +157,7 @@ public static class CommandTextRenderer
             InspectResponse r => RenderInspect(r),
             WordTraceResponse r => RenderTrace(r),
             RejectionTraceResponse r => RenderRejectionTrace(r),
+            WordWorkResponse r => WordWorkTextRenderer.Render(r),
             WhyNotResponse r => WhyNotRenderer.Render(r),
             WhyLostResponse r => WhyLostRenderer.Render(r),
             FormsExplainResponse r => FormsExplainMarkdown.Render(r),

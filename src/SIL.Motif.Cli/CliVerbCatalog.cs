@@ -550,14 +550,14 @@ public static class CliVerbCatalog
             "Trace", "explain", "explain",
             new[]
             {
-                "explain --word <word> --project <fwdata> [--at <baseline|proposal-id>] [--max-paths <1-64>] [--show paths|steps|forms] [--out <file> [--force]] [--cursor <c>] [--json|--format md]",
+                "explain --word <word> --project <fwdata> [--at <baseline|proposal-id>] [--max-paths <1-64>] [--show paths|steps|forms|work] [--out <file> [--force]] [--cursor <c>] [--json|--format md]",
                 "explain --word <word> --expect <morphs> [--expect <morphs> ...] --project <fwdata> [--at <baseline|proposal-id>] [--json]",
                 "explain --word <word> --at <proposal-id> --vs baseline --project <fwdata> [--max-paths <1-64>] [--json]",
                 "explain --morpheme <root> [--with <morpheme> ...] --project <fwdata> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--json|--format md]",
                 "explain --batch <rows.jsonl> --project <fwdata> --out <rows-out.jsonl> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--force] [--json]",
                 "explain --load <trace.json> [--json]",
                 "Why the parser did what it did for one word or one morpheme. --word alone shows where each candidate path stopped (paths),",
-                "its full trace of attempts (--show steps) or the forms generated from each analysis (--show forms); with --expect it asks why the",
+                "its full trace of attempts (--show steps), the forms generated from each analysis (--show forms) or the grammar objects that spent its parser work (--show work); with --expect it asks why the",
                 "word did not parse as those morphs; with --at <proposal> --vs baseline it says why the Proposal lost Readings. --morpheme generates every",
                 "form for a root, alone or with --with morphemes; --batch does so for many rows into --out; --load reads a saved trace.",
                 "JSON answers stop at 8 KB with counts whole and a nextCursor for the rest; --out writes everything. A project whose parser is busy",

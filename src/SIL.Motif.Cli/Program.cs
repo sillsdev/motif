@@ -202,6 +202,7 @@ try
         {
             WordTraceResponse r => RenderCommand(CommandOutcome<WordTraceResponse>.Success(r)),
             RejectionTraceResponse r => RenderCommand(CommandOutcome<RejectionTraceResponse>.Success(r)),
+            WordWorkResponse r => RenderCommand(CommandOutcome<WordWorkResponse>.Success(r)),
             WhyNotResponse r => RenderCommand(CommandOutcome<WhyNotResponse>.Success(r)),
             WhyLostResponse r => RenderCommand(CommandOutcome<WhyLostResponse>.Success(r)),
             FormsExplainResponse r => RenderCommand(CommandOutcome<FormsExplainResponse>.Success(r)),

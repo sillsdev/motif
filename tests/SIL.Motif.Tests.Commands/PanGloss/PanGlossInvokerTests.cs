@@ -530,6 +530,45 @@ public sealed class PanGlossInvokerTests : IDisposable
             "--work-cap", "700"], Argv(grammar));
     }
 
+    [Fact]
+    public async Task ARuleCostsRequestAsksForTheCostliestObjectsUnderTheWorkLimitWithoutATrace()
+    {
+        var grammar = Project("rule-costs");
+        FakeParser.Behave(_root, new
+        {
+            RuleCostsJson = "{\"topN\":25,\"objectCount\":1,\"workSteps\":100,\"attributedWorkSteps\":90,\"unattributedWorkSteps\":10," +
+                "\"stopped\":false,\"reproducible\":true,\"objects\":[{\"kind\":\"morphRule\",\"key\":\"mr1\",\"label\":\"N+V compound\"," +
+                "\"stratum\":\"Main\",\"direction\":\"analysis\",\"work_steps\":90,\"attempts\":4,\"outputs\":1,\"selfElapsedNs\":null}]}",
+        });
+        using var invoker = Invoker();
+
+        var outcome = await invoker.RunAsync(new PanGlossRequest.RuleCosts(grammar, "motifa", 25) { ParserWorkLimit = 700 },
+            "test:rule-costs", CancellationToken.None);
+
+        var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
+        Assert.Equal(["parse", grammar, "motifa", "--rule-costs=25", "--work-cap", "700"], Argv(grammar));
+        Assert.True(PanGlossRuleCosts.TryRead(completed.Output, out var costs, out _));
+        Assert.Equal(90, Assert.Single(costs!.Objects).WorkSteps);
+        Assert.Equal("N+V compound", costs.Objects[0].Label);
+    }
+
+    [Fact]
+    public async Task ARuleCostsRequestIsUnavailableWhenTheParserDoesNotDeclareTheFlag()
+    {
+        var grammar = Project("rule-costs-capability");
+        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "rule-costs-capability-parser"));
+        FakeParser.OmitDescribeEntries(executable, "parse --rule-costs");
+        using var queue = NewQueue();
+        using var invoker = new PanGlossInvoker(executable, queue);
+
+        var outcome = await invoker.RunAsync(new PanGlossRequest.RuleCosts(grammar, "motifa", 25),
+            "test:rule-costs-capability", CancellationToken.None);
+
+        var unavailable = Assert.IsType<PanGlossOutcome.Unavailable>(outcome);
+        Assert.Contains("parse --rule-costs", unavailable.Message, StringComparison.Ordinal);
+        Assert.Equal(["describe"], FakeParser.Invocations(executable));
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
