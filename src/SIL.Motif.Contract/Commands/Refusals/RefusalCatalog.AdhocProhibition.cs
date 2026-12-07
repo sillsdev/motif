@@ -11,5 +11,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.AdhocProhibitionDuplicate, FailureReason.Refused),
         Spec(RefusalCodes.AdhocProhibitionSelf, FailureReason.Refused),
         Spec(RefusalCodes.AdhocProhibitionNoMorphologyData, FailureReason.Refused),
+        Spec(RefusalCodes.AdhocProhibitionStale, FailureReason.Refused, Command("query objects", Caller("project"))),
     ];
 }

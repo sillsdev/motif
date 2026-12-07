@@ -22,7 +22,7 @@ internal sealed class SetAffixMaxAppsDefinition : ComposerDefinition<SetAffixMax
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("msa", IdRole.Target, required: true),
-        Field.Number("expectedMaxApps", required: true),
+        Field.Number("expectedMaxApps"),
         Field.Number("maxApps", required: true));
 
     /// <inheritdoc />

@@ -334,6 +334,10 @@
     "why": "The project has no morphology data to hold an ad hoc prohibition. Open it once in FieldWorks, then compose again.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "adhoc-prohibition.stale": {
+    "why": "The prohibition's members, adjacency or Disabled flag are no longer the expected state. Read it with `motif query objects --where \"class is adhoc_prohibition\"`, or leave expected out of the delete to take its current state.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
   "compound-rule.invalid-category": {
     "why": "Choose categories that exist: a part of speech in the project or created earlier in this Draft. Find ids with `motif query objects`.",
     "source": "Hand-written from the Motif MCP refusal advice."

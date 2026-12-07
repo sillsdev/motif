@@ -379,11 +379,21 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
     }
 
     [Fact]
-    public void TheIntentParserIsClosedAndNeedsAllThreeProperties()
+    public void AnOmittedExpectedCountTakesTheProjectsAndAGivenOneStillGuards()
+    {
+        var parsed = SetAffixMaxAppsIntentParser.Parse(JsonDocument.Parse($"{{\"msa\":\"{_msa.Value}\",\"maxApps\":2}}").RootElement);
+        Assert.Null(parsed.ExpectedMaxApps);
+        ApplyOps(_cache, SetAffixMaxAppsComposer.Build(_cache, parsed));
+        Assert.Contains("maxApps=\"2\"", Parameters, StringComparison.Ordinal);
+        Refusal(() => SetAffixMaxAppsComposer.Build(_cache, parsed with { ExpectedMaxApps = 3 }));
+    }
+
+    [Fact]
+    public void TheIntentParserIsClosedAndNeedsTheAffixAndTheCountButNotTheExpectedCount()
     {
         var ok = SetAffixMaxAppsIntentParser.Parse(JsonDocument.Parse($"{{\"msa\":\"{_msa.Value}\",\"expectedMaxApps\":1,\"maxApps\":2}}").RootElement);
-        Assert.Equal((_msa, 1, 2), (ok.Msa, ok.ExpectedMaxApps, ok.MaxApps));
-        foreach (var json in new[] { "{\"expectedMaxApps\":1,\"maxApps\":2}", $"{{\"msa\":\"{_msa.Value}\",\"maxApps\":2}}",
+        Assert.Equal((_msa, (int?)1, 2), (ok.Msa, ok.ExpectedMaxApps, ok.MaxApps));
+        foreach (var json in new[] { "{\"expectedMaxApps\":1,\"maxApps\":2}",
             $"{{\"msa\":\"{_msa.Value}\",\"expectedMaxApps\":1,\"maxApps\":\"2\"}}",
             $"{{\"msa\":\"{_msa.Value}\",\"expectedMaxApps\":1,\"maxApps\":2,\"extra\":1}}" })
             Assert.Throws<ContractParseException>(() => SetAffixMaxAppsIntentParser.Parse(JsonDocument.Parse(json).RootElement));

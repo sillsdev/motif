@@ -82,11 +82,11 @@ public static class ReadSubjects
     public static readonly IReadOnlyList<string> ObjectClasses =
     [
         "phoneme", "natural_class", "environment", "part_of_speech", "inflection_feature", "phonological_rule", "affix_template",
-        "affix_slot", "inflection_class", "phonological_feature", "stratum", "morph_type", "exception_feature", "stem_name", "compound_rule",
+        "affix_slot", "inflection_class", "phonological_feature", "stratum", "morph_type", "exception_feature", "stem_name", "compound_rule", "adhoc_prohibition",
     ];
 
     /// <summary>Grammar objects: one row per phoneme, class, environment, category, feature, rule, template, slot, stratum, morph type or stem name.</summary>
-    public static readonly SubjectDescriptor Objects = new("objects", "ICmObject", "One row per grammar object of the project: phonology, categories, features, templates, slots, rules and compound rules.",
+    public static readonly SubjectDescriptor Objects = new("objects", "ICmObject", "One row per grammar object of the project: phonology, categories, features, templates, slots, rules, compound rules and ad hoc prohibitions.",
     [
         Text("id", "The object's canonical id."),
         Text("class", "The kind of grammar object: " + string.Join(", ", ObjectClasses) + "."),
@@ -97,7 +97,10 @@ public static class ReadSubjects
         Text("parent", "The name of the owning category, class or feature value that holds it."),
         Text("notation", "An environment's string form, or a phonological rule written as input → output / left _ right with every right-hand side."),
         Text("whole-word", "true for an environment that anchors a word boundary on both sides of the target."),
-        Count("members", "How many members a natural class lists."),
+        Count("members", "How many members a natural class lists, or how many morphemes or allomorphs an ad hoc prohibition names (its first and its rest)."),
+        Count("adjacency", "An ad hoc prohibition's adjacency, the integer FieldWorks stores: 0 anywhere, 1 somewhere-to-right, 2 somewhere-to-left, 3 adjacent-to-right, 4 adjacent-to-left (the names compose-author-adhoc-prohibition takes); null for any other object."),
+        Text("member-ids", "An ad hoc prohibition's members in order, first then rest, as canonical ids separated by ', ': allomorph ids for an allomorph prohibition, morpheme (MSA) ids for a morpheme prohibition; null for any other object."),
+        Text("member-labels", "The same members as readable names, separated by ', ': a form's text with its entry's headword, or an analysis's entry headword and kind."),
         Count("uses", "How many objects refer to it."),
         Text("kind", "A compound rule's kind: endo (endocentric, MoEndoCompound) or exo (exocentric, MoExoCompound); null for any other object."),
         Text("left-category", "A compound rule's left member: the category it requires."),
@@ -107,7 +110,7 @@ public static class ReadSubjects
         Text("result-category", "A compound rule's result: an exocentric rule's own category, or an endocentric rule's overriding category; null when an endocentric rule has none and the head's category stands."),
         Text("result-class", "A compound rule's result inflection class, with the same nulls as result-category."),
         Text("headedness", "An endocentric compound rule's head member, left or right; null for an exocentric rule, which has none."),
-        Text("disabled", "true when the compound rule is switched off, false when it is on; null for any other object."),
+        Text("disabled", "true when the compound rule or ad hoc prohibition is switched off, false when it is on; null for any other object."),
         Text("stratum", "A compound rule's stratum, when it names one."),
         Preset("link", "The silfw: link that opens the object in FieldWorks, at its nearest owner a tool lists; null when no tool lists it, or when the read has no project name.", SubjectColumnKind.Text),
         Preset("detail", "The full grammar item of the object, with its kind-specific fields.", SubjectColumnKind.Text),

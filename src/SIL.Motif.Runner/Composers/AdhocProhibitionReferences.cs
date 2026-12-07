@@ -54,24 +54,26 @@ public sealed record AdhocReferenceState(string Kind, CanonicalId? First, IReadO
 }
 
 /// <summary>Retargets occurrences while preserving their entry, order, adjacency and enabled state.</summary>
-public sealed record EditAdhocProhibitionReferencesIntent(CanonicalId Target, AdhocReferenceState Expected, AdhocReferenceState References);
+public sealed record EditAdhocProhibitionReferencesIntent(CanonicalId Target, AdhocReferenceState? Expected, AdhocReferenceState References);
 
-/// <summary>Deletes one prohibition only when its complete authored state still matches.</summary>
-public sealed record DeleteAdhocProhibitionIntent(CanonicalId Target, AdhocReferenceState Expected);
+/// <summary>Deletes one prohibition by id; a given Expected must still match, and an omitted one is read at staging.</summary>
+public sealed record DeleteAdhocProhibitionIntent(CanonicalId Target, AdhocReferenceState? Expected = null);
 
 public static class AdhocProhibitionReferencesIntentParser
 {
     public static EditAdhocProhibitionReferencesIntent Edit(JsonElement value)
     {
         SoundSystemIntentParsing.Object(value, "EditAdhocProhibitionReferences", "target", "expected", "references");
-        return new(SoundSystemIntentParsing.Id(value, "target"), AdhocReferenceState.Parse(value.GetProperty("expected")),
+        return new(SoundSystemIntentParsing.Id(value, "target"),
+            value.TryGetProperty("expected", out var expected) && expected.ValueKind != JsonValueKind.Null ? AdhocReferenceState.Parse(expected) : null,
             AdhocReferenceState.Parse(value.GetProperty("references")));
     }
 
     public static DeleteAdhocProhibitionIntent Delete(JsonElement value)
     {
         SoundSystemIntentParsing.Object(value, "DeleteAdhocProhibition", "target", "expected");
-        return new(SoundSystemIntentParsing.Id(value, "target"), AdhocReferenceState.Parse(value.GetProperty("expected")));
+        return new(SoundSystemIntentParsing.Id(value, "target"),
+            value.TryGetProperty("expected", out var expected) && expected.ValueKind != JsonValueKind.Null ? AdhocReferenceState.Parse(expected) : null);
     }
 }
 
@@ -80,10 +82,11 @@ public static class EditAdhocProhibitionReferencesComposer
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditAdhocProhibitionReferencesIntent intent)
     {
         var rule = ReferenceFieldLowering.Resolve<IMoAdhocProhib>(cache, intent.Target, "EditAdhocProhibitionReferences");
-        AdhocReferenceEditing.RequireExpected(rule, intent.Expected);
-        AdhocReferenceEditing.Validate(cache, intent.Expected, intent.References);
+        var expected = intent.Expected ?? AdhocReferenceState.Read(rule);
+        AdhocReferenceEditing.RequireExpected(rule, expected);
+        AdhocReferenceEditing.Validate(cache, expected, intent.References);
         return [new(CanonicalId.Mint(), AdhocReferenceOperationKinds.Edit, target: intent.Target,
-            after: JsonSerializer.SerializeToElement(new { expected = intent.Expected.Wire(), references = intent.References.Wire() }),
+            after: JsonSerializer.SerializeToElement(new { expected = expected.Wire(), references = intent.References.Wire() }),
             rationale: "Retarget the prohibition references while keeping its other settings.")];
     }
 }
@@ -93,10 +96,11 @@ public static class DeleteAdhocProhibitionComposer
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, DeleteAdhocProhibitionIntent intent)
     {
         var rule = ReferenceFieldLowering.Resolve<IMoAdhocProhib>(cache, intent.Target, "DeleteAdhocProhibition");
-        AdhocReferenceEditing.RequireExpected(rule, intent.Expected);
+        var expected = intent.Expected ?? AdhocReferenceState.Read(rule);
+        AdhocReferenceEditing.RequireExpected(rule, expected);
         OwnedGraphGuard.RequireNoExternalReferences(cache, rule);
         return [new(CanonicalId.Mint(), AdhocReferenceOperationKinds.Delete, target: intent.Target,
-            after: JsonSerializer.SerializeToElement(new { expected = intent.Expected.Wire(), graphDigest = OwnedGraphGuard.Digest(cache, rule) }),
+            after: JsonSerializer.SerializeToElement(new { expected = expected.Wire(), graphDigest = OwnedGraphGuard.Digest(cache, rule) }),
             rationale: "Delete this prohibition and review native grammatical-analysis cleanup in the Dry Run.")];
     }
 }

@@ -87,14 +87,35 @@ public sealed class SetEntryDoNotParseComposerTests(PristineProjectFixture prist
         Assert.Throws<ContractParseException>(() => SetEntryDoNotParseIntentParser.Parse(JsonDocument.Parse(input).RootElement));
 
     [Fact]
-    public void IntentRequiresBothBooleanValues()
+    public void AFlagStagedWithoutExpectedRefusesAtApplyWhenTheEntryChangedAfterStaging()
+    {
+        var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+        var operations = SetEntryDoNotParseComposer.Build(_cache, new(CanonicalId.FromGuid(entry.Guid), null, true));
+        var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, operations);
+        var dry = ScratchDryRun.Of(_cache, proposal);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => entry.DoNotUseForParsing = true);
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests"));
+    }
+
+    [Fact]
+    public void AnOmittedExpectedFlagTakesTheSavedValueAndAGivenOneStillGuards()
+    {
+        var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+        var target = CanonicalId.FromGuid(entry.Guid);
+        var parsed = SetEntryDoNotParseIntentParser.Parse(JsonDocument.Parse($"{{\"target\":\"{target}\",\"doNotParse\":true}}").RootElement);
+        Assert.Null(parsed.ExpectedDoNotParse);
+        Assert.Single(SetEntryDoNotParseComposer.Build(_cache, parsed));
+        Assert.Throws<InvalidOperationException>(() => SetEntryDoNotParseComposer.Build(_cache, parsed with { ExpectedDoNotParse = true }));
+    }
+
+    [Fact]
+    public void IntentRequiresTheTargetAndTheRequestedValue()
     {
         var target = CanonicalId.FromGuid(pristine.Seed.FirstEntryId);
         foreach (var input in new[]
         {
-            $"{{\"target\":\"{target}\",\"doNotParse\":true}}",
-            $"{{\"target\":\"{target}\",\"expectedDoNotParse\":false}}",
-            $"{{\"target\":\"{target}\",\"expectedDoNotParse\":\"false\",\"doNotParse\":true}}"
+            $"{{\"target\":\"{target}\",\"expectedDoNotParse\":\"false\",\"doNotParse\":true}}",
+            $"{{\"target\":\"{target}\",\"expectedDoNotParse\":false}}"
         })
             Assert.Throws<ContractParseException>(() => SetEntryDoNotParseIntentParser.Parse(JsonDocument.Parse(input).RootElement));
         var valid = JsonDocument.Parse($"{{\"target\":\"{target}\",\"expectedDoNotParse\":false,\"doNotParse\":true}}");

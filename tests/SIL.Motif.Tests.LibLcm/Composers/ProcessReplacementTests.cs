@@ -49,13 +49,99 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
     }
 
     [Fact]
+    public void DeletionTakesTheProhibitionIdAloneAndRecordsTheStateItRead()
+    {
+        var (entry, process) = SeedProcess();
+        var other = _cache.LangProject.LexDbOA.Entries.First(item => item.Guid != entry.Guid).LexemeFormOA;
+        var rule = Rule(process, other);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => rule.Adjacency = 4);
+        var parsed = AdhocProhibitionReferencesIntentParser.Delete(System.Text.Json.JsonDocument.Parse($"{{\"target\":\"{Id(rule)}\"}}").RootElement);
+        Assert.Null(parsed.Expected);
+        var operations = DeleteAdhocProhibitionComposer.Build(_cache, parsed);
+        var recorded = AdhocReferenceState.Parse(Assert.Single(operations).After!.Value.GetProperty("expected"));
+        Assert.Equal(4, recorded.Adjacency);
+        Assert.True(recorded.Same(AdhocReferenceState.Read(rule)));
+        var proposal = Proposal(operations);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests");
+        Assert.False(rule.IsValidObject);
+    }
+
+    [Fact]
+    public void ADeletionStagedByIdRefusesAtApplyWhenTheProhibitionChangedAfterStaging()
+    {
+        var (entry, process) = SeedProcess();
+        var other = _cache.LangProject.LexDbOA.Entries.First(item => item.Guid != entry.Guid).LexemeFormOA;
+        var rule = Rule(process, other);
+        var proposal = Proposal(DeleteAdhocProhibitionComposer.Build(_cache, new(Id(rule))));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => rule.Adjacency = 2);
+        Assert.ThrowsAny<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests"));
+        Assert.True(rule.IsValidObject);
+    }
+
+    [Fact]
+    public void ARetargetStagedWithoutExpectedRefusesAtApplyWhenTheProhibitionChangedAfterStaging()
+    {
+        var entries = _cache.LangProject.LexDbOA.Entries.Take(2).ToArray();
+        var rule = _cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+        var alternate = _cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            entries[0].AlternateFormsOS.Add(alternate);
+            _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(rule);
+            rule.FirstAllomorphRA = entries[0].LexemeFormOA;
+            rule.RestOfAllosRS.Add(entries[1].LexemeFormOA);
+        });
+        var after = AdhocReferenceState.Read(rule) with { First = Id(alternate) };
+        var proposal = Proposal(EditAdhocProhibitionReferencesComposer.Build(_cache, new(Id(rule), null, after)));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => rule.Adjacency = 2);
+        Assert.ThrowsAny<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests"));
+        Assert.Equal(entries[0].LexemeFormOA.Guid, rule.FirstAllomorphRA.Guid);
+    }
+
+    [Fact]
+    public void AGivenExpectedStateThatDiffersRefusesWithTheStaleCode()
+    {
+        var (entry, process) = SeedProcess();
+        var other = _cache.LangProject.LexDbOA.Entries.First(item => item.Guid != entry.Guid).LexemeFormOA;
+        var rule = Rule(process, other);
+        var wrong = AdhocReferenceState.Read(rule) with { Adjacency = 3 };
+        var refusal = Assert.IsAssignableFrom<SIL.Motif.Runner.Execution.ProposalRefusalException>(Assert.ThrowsAny<InvalidOperationException>(
+            () => DeleteAdhocProhibitionComposer.Build(_cache, new(Id(rule), wrong))));
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.AdhocProhibitionStale, refusal.Code);
+        Assert.True(rule.IsValidObject);
+    }
+
+    [Fact]
+    public void RetargetWithoutExpectedReadsTheCurrentStateAtStaging()
+    {
+        var entries = _cache.LangProject.LexDbOA.Entries.Take(2).ToArray();
+        var rule = _cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+        var alternate = _cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            entries[0].AlternateFormsOS.Add(alternate);
+            _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(rule);
+            rule.FirstAllomorphRA = entries[0].LexemeFormOA;
+            rule.RestOfAllosRS.Add(entries[1].LexemeFormOA);
+            rule.Adjacency = 3;
+        });
+        var after = AdhocReferenceState.Read(rule) with { First = Id(alternate) };
+        SoundSystemComposerTests.Execute(_cache, EditAdhocProhibitionReferencesComposer.Build(_cache, new(Id(rule), null, after)));
+        Assert.Equal(alternate.Guid, rule.FirstAllomorphRA.Guid);
+        Assert.Equal(3, rule.Adjacency);
+    }
+
+    [Fact]
     public void DeletionChecksExpectedStateAndKeepsEveryReferencedForm()
     {
         var (entry, process) = SeedProcess();
         var other = _cache.LangProject.LexDbOA.Entries.First(item => item.Guid != entry.Guid).LexemeFormOA;
         var rule = Rule(process, other);
         var expected = AdhocReferenceState.Read(rule);
-        Assert.Throws<InvalidOperationException>(() => DeleteAdhocProhibitionComposer.Build(_cache,
+        Assert.ThrowsAny<InvalidOperationException>(() => DeleteAdhocProhibitionComposer.Build(_cache,
             new(Id(rule), expected with { Disabled = true })));
         var proposal = Proposal(DeleteAdhocProhibitionComposer.Build(_cache, new(Id(rule), expected)));
         var dryRun = ScratchDryRun.Of(_cache, proposal);

@@ -10,16 +10,16 @@ using SIL.Motif.Runner.Operations;
 namespace SIL.Motif.Runner.Composers;
 
 /// <summary>Names an entry and the expected and requested values of its do-not-parse flag.</summary>
-public sealed record SetEntryDoNotParseIntent(CanonicalId Target, bool ExpectedDoNotParse, bool DoNotParse);
+public sealed record SetEntryDoNotParseIntent(CanonicalId Target, bool? ExpectedDoNotParse, bool DoNotParse);
 
 /// <summary>Reads a closed intent for an entry's do-not-parse flag.</summary>
 public static class SetEntryDoNotParseIntentParser
 {
-    /// <summary>Requires the target and both Boolean values.</summary>
+    /// <summary>Requires the target and doNotParse; expectedDoNotParse is optional.</summary>
     public static SetEntryDoNotParseIntent Parse(JsonElement input)
     {
         SoundSystemIntentParsing.Object(input, "SetEntryDoNotParse", "target", "expectedDoNotParse", "doNotParse");
-        return new(SoundSystemIntentParsing.Id(input, "target"), Boolean(input, "expectedDoNotParse"),
+        return new(SoundSystemIntentParsing.Id(input, "target"), input.TryGetProperty("expectedDoNotParse", out var given) && given.ValueKind != JsonValueKind.Null ? Boolean(input, "expectedDoNotParse") : null,
             Boolean(input, "doNotParse"));
     }
 
@@ -46,9 +46,9 @@ public static class SetEntryDoNotParseComposer
         var target = LexicalFormAuthoring.Resolve<ICmObject>(cache, intent.Target, "SetEntryDoNotParse");
         if (target is not ILexEntry entry)
             throw new InvalidOperationException("The target must be a lexical entry.");
-        if (entry.DoNotUseForParsing != intent.ExpectedDoNotParse)
+        if (intent.ExpectedDoNotParse is { } expected && entry.DoNotUseForParsing != expected)
             throw new InvalidOperationException(
-                $"The entry has DoNotUseForParsing={entry.DoNotUseForParsing}; expected {intent.ExpectedDoNotParse}.");
+                $"The entry has DoNotUseForParsing={entry.DoNotUseForParsing}; expected {expected}.");
         return [new(CanonicalId.Mint(), LexEntryDoNotUseForParsingOperationKinds.SetDoNotUseForParsing,
             target: intent.Target, after: JsonSerializer.SerializeToElement(new { value = intent.DoNotParse }),
             rationale: intent.DoNotParse ? SetNote : ClearNote)];

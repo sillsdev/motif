@@ -19,7 +19,7 @@ internal sealed class EditAdhocProhibitionReferencesDefinition : ComposerDefinit
     public override string Composer => "EditAdhocProhibitionReferences";
     public override IReadOnlyList<string> Subjects { get; } = ["conditioned-allomorphy"];
     public override IntentShape Shape { get; } = IntentShape.Of(Field.Id("target", IdRole.Target, required: true),
-        Field.Nested("expected", AdhocReferenceShape.State, required: true), Field.Nested("references", AdhocReferenceShape.State, required: true));
+        Field.Nested("expected", AdhocReferenceShape.State), Field.Nested("references", AdhocReferenceShape.State, required: true));
     public override ComposerExposure Exposure { get; } = new(CommandSurface.Released, ToolName: "motif_edit_adhoc_prohibition_references");
     public override EditAdhocProhibitionReferencesIntent Parse(JsonElement authored) => AdhocProhibitionReferencesIntentParser.Edit(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, EditAdhocProhibitionReferencesIntent intent) =>
@@ -32,7 +32,7 @@ internal sealed class DeleteAdhocProhibitionDefinition : ComposerDefinition<Dele
     public override string Composer => "DeleteAdhocProhibition";
     public override IReadOnlyList<string> Subjects { get; } = ["conditioned-allomorphy"];
     public override IntentShape Shape { get; } = IntentShape.Of(Field.Id("target", IdRole.Target, required: true),
-        Field.Nested("expected", AdhocReferenceShape.State, required: true));
+        Field.Nested("expected", AdhocReferenceShape.State));
     public override ComposerExposure Exposure { get; } = new(CommandSurface.Released, ToolName: "motif_delete_adhoc_prohibition");
     public override DeleteAdhocProhibitionIntent Parse(JsonElement authored) => AdhocProhibitionReferencesIntentParser.Delete(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, DeleteAdhocProhibitionIntent intent) =>

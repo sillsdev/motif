@@ -107,6 +107,16 @@ public sealed class SetNoDefaultCompoundingComposerTests(PristineProjectFixture 
     }
 
     [Fact]
+    public void AnOmittedExpectedFlagTakesTheProjectsAndAGivenOneStillGuards()
+    {
+        SetParameters("<ParserParameters/>");
+        var parsed = SetNoDefaultCompoundingIntentParser.Parse(System.Text.Json.JsonDocument.Parse("{\"noDefaultCompounding\":true}").RootElement);
+        Assert.Null(parsed.ExpectedNoDefaultCompounding);
+        Assert.Single(SetNoDefaultCompoundingComposer.Build(_cache, parsed));
+        Assert.Throws<InvalidOperationException>(() => SetNoDefaultCompoundingComposer.Build(_cache, parsed with { ExpectedNoDefaultCompounding = true }));
+    }
+
+    [Fact]
     public void BuildRefusesAStaleExpectedValueAndMalformedXmlWithoutChangingTheProject()
     {
         SetParameters("<ParserParameters/>");

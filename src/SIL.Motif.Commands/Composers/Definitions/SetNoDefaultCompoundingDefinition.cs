@@ -19,7 +19,7 @@ internal sealed class SetNoDefaultCompoundingDefinition : ComposerDefinition<Set
 
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
-        Field.Flag("expectedNoDefaultCompounding", required: true),
+        Field.Flag("expectedNoDefaultCompounding"),
         Field.Flag("noDefaultCompounding", required: true));
 
     /// <inheritdoc />

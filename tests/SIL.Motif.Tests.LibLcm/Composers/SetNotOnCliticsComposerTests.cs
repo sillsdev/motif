@@ -108,6 +108,15 @@ public sealed class SetNotOnCliticsComposerTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void AnOmittedExpectedFlagTakesTheProjectsAndAGivenOneStillGuards()
+    {
+        var parsed = SetNotOnCliticsIntentParser.Parse(System.Text.Json.JsonDocument.Parse("{\"notOnClitics\":false}").RootElement);
+        Assert.Null(parsed.ExpectedNotOnClitics);
+        Assert.Single(SetNotOnCliticsComposer.Build(_cache, parsed));
+        Assert.Throws<InvalidOperationException>(() => SetNotOnCliticsComposer.Build(_cache, parsed with { ExpectedNotOnClitics = false }));
+    }
+
+    [Fact]
     public void BuildRefusesAStaleExpectedValueAndMalformedXmlWithoutChangingTheProject()
     {
         SetParameters("<ParserParameters/>");

@@ -736,7 +736,7 @@
   },
   "compose-delete-adhoc-prohibition": {
     "title": "Delete a prohibition",
-    "description": "Stages deletion of one flat ad hoc prohibition after checking its complete expected-current state. Referenced entries and forms are kept; the Dry Run lists any grammatical analyses and word-analysis references deleted by native FieldWorks cleanup.",
+    "description": "Stages deletion of one flat ad hoc prohibition by its id, reading its current state at staging; an optional expected state refuses a changed one. Referenced entries and forms are kept; the Dry Run lists any grammatical analyses and word-analysis references deleted by native FieldWorks cleanup.",
     "goals": [
       "delete ad hoc prohibition",
       "remove co-occurrence restriction blocking allomorph replacement"
@@ -745,7 +745,7 @@
     "fields": {
       "draft": "The Draft name from motif_start_proposal.",
       "target": "Canonical id of one flat allomorph or morpheme ad hoc prohibition.",
-      "expected": "Complete expected-current state: kind; nullable first (Key Allomorph / Key Morpheme); ordered rest (Other Allomorph(s) / Other Morpheme(s)) and legacy allomorphs arrays; integer adjacency; Boolean disabled (the inverse of Active). Includes disabled records and every legacy occurrence."
+      "expected": "Optional guard; omit it to take the current state read at staging. Complete expected-current state: kind; nullable first (Key Allomorph / Key Morpheme); ordered rest (Other Allomorph(s) / Other Morpheme(s)) and legacy allomorphs arrays; integer adjacency (shown by query objects); Boolean disabled (the inverse of Active). Includes disabled records and every legacy occurrence. A mismatch refuses with adhoc-prohibition.stale."
     },
     "guides": [
       "conditioned-allomorphs"
@@ -973,7 +973,7 @@
     "fields": {
       "draft": "The Draft name from motif_start_proposal.",
       "target": "Canonical id of one flat allomorph or morpheme ad hoc prohibition.",
-      "expected": "Complete expected-current state: kind; nullable first (Key Allomorph / Key Morpheme); ordered rest (Other Allomorph(s) / Other Morpheme(s)) and legacy allomorphs arrays; integer adjacency; Boolean disabled (the inverse of Active). Includes disabled records and every legacy occurrence.",
+      "expected": "Optional guard; omit it to take the current state read at staging. Complete expected-current state: kind; nullable first (Key Allomorph / Key Morpheme); ordered rest (Other Allomorph(s) / Other Morpheme(s)) and legacy allomorphs arrays; integer adjacency (shown by query objects); Boolean disabled (the inverse of Active). Includes disabled records and every legacy occurrence. A mismatch refuses with adhoc-prohibition.stale.",
       "references": "Complete desired state with the same kind, adjacency, disabled (inverse of Active) and occurrence counts/order: first is Key Allomorph / Key Morpheme; rest is Other Allomorph(s) / Other Morpheme(s). Each new form or MSA belongs to the same entry as the occurrence it replaces; native grammatical-analysis and word-analysis-reference deletions are listed by the Dry Run."
     },
     "guides": [
@@ -1893,7 +1893,7 @@
     "fields": {
       "draft": "Draft name.",
       "msa": "The id of the affix's morphosyntactic analysis (inflectional, derivational or unclassified affix).",
-      "expectedMaxApps": "The affix's repeat count now: 1 when the project sets none.",
+      "expectedMaxApps": "Optional staging guard; omit it to skip the check (Apply still refuses a changed target). The affix's repeat count now: 1 when the project sets none.",
       "maxApps": "The repeat count to set, a whole number from 1 to 3; 1 is the default and removes the setting."
     },
     "goals": [
@@ -1974,7 +1974,7 @@
     "fields": {
       "draft": "Draft name.",
       "target": "Id of the lexical entry.",
-      "expectedDoNotParse": "The flag value currently stored on the entry.",
+      "expectedDoNotParse": "Optional staging guard; omit it to skip the check (Apply still refuses a changed target). The flag value currently stored on the entry.",
       "doNotParse": "The flag value to store: true to mark the entry do-not-parse, false to clear it."
     },
     "goals": [
@@ -1993,7 +1993,7 @@
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
-      "expectedNoDefaultCompounding": "Whether default compounding is turned off now: true when it is, false when it is on.",
+      "expectedNoDefaultCompounding": "Optional staging guard; omit it to skip the check (Apply still refuses a changed target). Whether default compounding is turned off now: true when it is, false when it is on.",
       "noDefaultCompounding": "Whether default compounding should be turned off: true to turn it off, false to turn it on."
     },
     "goals": [
@@ -2012,7 +2012,7 @@
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
-      "expectedNotOnClitics": "Whether the rules stay off the clitic now: true when they do (also when the project never set it), false when they run on the clitic.",
+      "expectedNotOnClitics": "Optional staging guard; omit it to skip the check (Apply still refuses a changed target). Whether the rules stay off the clitic now: true when they do (also when the project never set it), false when they run on the clitic.",
       "notOnClitics": "Whether the rules should stay off the clitic: true to run them before a clitic attaches, false to run them on the word with its clitic."
     },
     "goals": [
