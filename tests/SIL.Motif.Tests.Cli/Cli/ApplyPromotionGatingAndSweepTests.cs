@@ -270,7 +270,20 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Equal("apply.gate-undeclared", refused.Refusal!.Code);
         Assert.Contains("[gate]\nword-sets = [\"gold\"]", refused.Refusal.Message);
         Assert.Contains("[[review-word-set]]", refused.Refusal.Message);
-        Assert.Contains("gold.jsonl", refused.Refusal.Message);
+        Assert.Contains("selection = \"Gold words\"", refused.Refusal.Message);
+        Assert.Contains("[gate] word-sets key", refused.Refusal.Message);
+        Assert.Contains("motif help config show", refused.Refusal.Message);
+        var next = SIL.Motif.Cli.CliNext.For(refused.Refusal.Reason, refused.Refusal.Code, refused.Refusal.Message, refused.Refusal.Facts);
+        Assert.Contains("word-sets", next);
+        Assert.Contains("Gold Selection", next);
+        Assert.Contains("motif help config show", next);
+        Assert.Contains("Declare an Autonomous Apply gate", next);
+        foreach (var code in new[] { "apply.trial-gate", "config.invalid" })
+        {
+            var other = SIL.Motif.Cli.CliNext.For(FailureReason.Refused, code, "m");
+            Assert.Contains("motif help config show", other);
+            Assert.Contains("Declare an Autonomous Apply gate", other);
+        }
     }
 
     [Theory]

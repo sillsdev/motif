@@ -145,11 +145,13 @@ internal static class AutonomousTrialGate
                 var existing = configuration.ReviewWordSets.FirstOrDefault();
                 var declaration = "[gate]\nword-sets = [\"" + (existing?.Id ?? "gold") + "\"]";
                 if (existing is null)
-                    declaration += "\n\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold words\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"";
+                    declaration += "\n\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold words\"\nrole = \"regression\"\nselection = \"Gold words\"";
                 return new Refusal(RefusalCodes.ApplyGateUndeclared, FailureReason.Refused,
-                    "Autonomous Apply requires a declared gate. Add this TOML to " + ProjectConfigurationReader.PathFor(project) +
-                    ":\n" + declaration + "\nSupply the named word-set manifest (or use selection = \"Your saved Selection\" instead of manifest), " +
-                    "then run a fresh Trial. The gate reuses [gain-gate] and [parsimony] block-on.");
+                    "Autonomous Apply requires a declared gate: the [gate] word-sets key in " + ProjectConfigurationReader.PathFor(project) +
+                    " names the Gold Selection (a review word set) that every Apply is measured against. Add this TOML:\n" + declaration +
+                    "\nSave the Selection named in selection = \"...\" (or use manifest = \"gold.jsonl\" for a JSONL word-set file), " +
+                    "then run a fresh Trial. The gate reuses [gain-gate] and [parsimony] block-on. See 'motif help config show', " +
+                    "section \"Declare an Autonomous Apply gate\".");
             }
             if (Trials.SelectGateJob(database, key, proposal.ProposalId.Value) is null &&
                 Trials.SelectJob(database, key, proposal.ProposalId.Value) is { } workingSet)
