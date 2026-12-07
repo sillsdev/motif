@@ -502,6 +502,37 @@ public sealed class GrammarCheckQueryTests : IDisposable
     }
 
     [Fact]
+    public void ANaturalClassHoldingAPhonemeWithoutACodeIsAWarningNamingBoth()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        Guid nyId;
+        using (var cache = loader.LoadCache(fwDataPath))
+        {
+            var phones = AddPhonemes(cache, true, ["a", "ny"]);
+            nyId = phones["ny"].Guid;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                phones["ny"].CodesOS.Clear();
+                var naturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+                cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+                naturalClass.Name.set_String(cache.DefaultAnalWs, "consonants");
+                naturalClass.Abbreviation.set_String(cache.DefaultAnalWs, "C");
+                naturalClass.SegmentsRC.Add(phones["a"]);
+                naturalClass.SegmentsRC.Add(phones["ny"]);
+            });
+            loader.Save(cache);
+        }
+        Capture(fwDataPath);
+        var check = Check(fwDataPath);
+        var warning = Assert.Single(check.Findings, item => item.Code == GrammarFindingCodes.NaturalClassMemberWithoutCode);
+        Assert.Equal(CanonicalId.FromGuid(nyId).Value, warning.Subject.Single().ObjectId);
+        Assert.Contains("'ny'", warning.Description);
+        Assert.Contains("'C'", warning.Description);
+        Assert.Contains("compose-edit-phoneme", warning.Guidance);
+    }
+
+    [Fact]
     public void APhonemeSpelledAsTwoOtherPhonemesIsAWarningButAnUnambiguousDigraphIsNot()
     {
         var fwDataPath = _pristine.CopyProjectFile();

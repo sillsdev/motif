@@ -68,8 +68,12 @@ public static partial class ProposalCommands
                 EditNaturalClassComposer.Build(cache, EditNaturalClassIntentParser.Parse(input)),
             ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
                 PhNCSegmentsSegmentsOperationKinds.AddRefSegments, PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments),
-            RelatedObjects: (cache, input) => EditNaturalClassComposer.ReadAffectedUsers(cache,
-                EditNaturalClassIntentParser.Parse(input).Target)),
+            RelatedObjects: (cache, input) =>
+            {
+                var intent = EditNaturalClassIntentParser.Parse(input);
+                return EditNaturalClassComposer.ReadAffectedUsers(cache, intent.Target)
+                    .Concat(EditNaturalClassComposer.ReadCodelessMemberWarnings(cache, intent)).ToArray();
+            }),
         new("compose-relink-natural-class", "RelinkNaturalClass", ["natural-classes", "phonological-rules"], (cache, input, _) =>
                 RelinkNaturalClassComposer.Build(cache, RelinkNaturalClassIntentParser.Parse(input)),
             ValidateAppend: (staged, input, operations) => RelinkNaturalClassComposer.RequireEarlierCreation(

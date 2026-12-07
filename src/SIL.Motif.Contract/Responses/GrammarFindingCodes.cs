@@ -24,6 +24,9 @@ public static class GrammarFindingCodes
     /// <summary>A featured lowercase phoneme missing an explicit titlecase or uppercase representation.</summary>
     public const string PhonemeCaseAliasMissing = "grammar.phoneme-case-alias-missing";
 
+    /// <summary>A natural class that holds a phoneme without a usable vernacular code, so the parser drops the whole class.</summary>
+    public const string NaturalClassMemberWithoutCode = "grammar.natural-class-member-without-code";
+
     /// <summary>A phoneme that no form, wordform, rule, natural class or environment uses.</summary>
     public const string PhonemeNeverUsed = "grammar.phoneme-never-used";
 

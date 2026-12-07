@@ -288,6 +288,51 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
         Assert.Throws<ContractParseException>(() => EditNaturalClassIntentParser.Parse(unknown.RootElement));
     }
 
+    [Fact]
+    public void AnUntouchedMemberWithoutACodeDoesNotBlockAnEditButIsWarnedAbout()
+    {
+        using var cache = pristine.NewScratch();
+        var authored = new List<OperationEnvelope>();
+        var a = CreatePhoneme(cache, authored, "a");
+        var ny = CreatePhoneme(cache, authored, "ny");
+        var gh = CreatePhoneme(cache, authored, "gh");
+        var naturalClass = CreateSegmentClass(cache, authored, "consonants", "C", [a, ny]);
+        RemoveCodes(cache, ny);
+
+        var intent = new EditNaturalClassIntent(naturalClass, [a, ny], [a, ny, gh]);
+        var operations = EditNaturalClassComposer.Build(cache, intent);
+        var added = Assert.Single(operations);
+        Assert.Equal(PhNCSegmentsSegmentsOperationKinds.AddRefSegments, added.Kind);
+        var warning = Assert.Single(EditNaturalClassComposer.ReadCodelessMemberWarnings(cache, intent));
+        Assert.Equal(EditNaturalClassComposer.CodelessMemberKind, warning.Kind);
+        Assert.Equal(ny.Value, warning.Id);
+        Assert.Contains($"Phoneme '{ny.Value}'", warning.Name);
+        Assert.Contains("consonants (C)", warning.Name);
+        Assert.Contains("compose-edit-phoneme", warning.Name);
+    }
+
+    [Fact]
+    public void AddingAPhonemeWithoutACodeIsRefusedNamingItAndTheFix()
+    {
+        using var cache = pristine.NewScratch();
+        var authored = new List<OperationEnvelope>();
+        var a = CreatePhoneme(cache, authored, "a");
+        var ny = CreatePhoneme(cache, authored, "ny");
+        var naturalClass = CreateSegmentClass(cache, authored, "consonants", "C", [a]);
+        RemoveCodes(cache, ny);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(naturalClass, [a], [a, ny])));
+        Assert.Contains($"Phoneme '{ny.Value}'", refusal.Message);
+        Assert.Contains(ny.Value, refusal.Message);
+        Assert.Contains("Next: give it a code with compose-edit-phoneme", refusal.Message);
+        Assert.Contains("\"representation\"", refusal.Message);
+    }
+
+    private static void RemoveCodes(LcmCache cache, CanonicalId phoneme) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            ((IPhPhoneme)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(phoneme.ToGuid())).CodesOS.Clear());
+
     private static CanonicalId CreatePhoneme(LcmCache cache, List<OperationEnvelope> operations, string value) =>
         SoundSystemComposerTests.Compose(cache, operations,
             () => AuthorPhonemeComposer.Build(cache, new(value, [value])));
