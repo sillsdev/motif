@@ -2354,7 +2354,7 @@
   },
   "explain": {
     "title": "Explain a word or a morpheme",
-    "description": "Says why the parser did what it did for one word or one morpheme, in the Baseline or after a Proposal: where each candidate path stopped, the full trace, the forms generated, why a word did not parse as morphs you expected, which Readings a Proposal lost, every form of a root, a batch of roots, or a saved trace. JSON answers stop at 8 KB with a cursor; --out writes everything.",
+    "description": "Says why the parser did what it did for one word or one morpheme, in the Baseline or after a Proposal: where each candidate path stopped, the full trace, the forms generated, why a word did not parse as morphs you expected, which Readings a Proposal lost, which grammar objects spent a word's parser work, every form of a root, a batch of roots, or a saved trace. JSON answers stop at 8 KB with a cursor; --out writes everything.",
     "source": "Hand-written from command behavior."
   },
   "finalize": {

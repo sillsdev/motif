@@ -16,7 +16,7 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="Load">A saved trace file to read back, with no project and no parser.</param>
 /// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.</param>
 /// <param name="Vs">With word and a Proposal id in at, <c>baseline</c> compares the word's Readings after the Proposal with the Baseline's and says why each lost one was lost.</param>
-/// <param name="Show">What to show about a word: <c>paths</c> (the default) where each candidate path stopped, <c>steps</c> the full trace of attempts, or <c>forms</c> the forms generated from each analysis.</param>
+/// <param name="Show">What to show about a word: <c>paths</c> (the default) where each candidate path stopped, <c>steps</c> the full trace of attempts, <c>forms</c> the forms generated from each analysis, or <c>work</c> the grammar objects that spent the word's parser work.</param>
 /// <param name="MaxPaths">The most terminal paths to read, 1 through 64; paths and the comparison only.</param>
 /// <param name="MaxWork">Lowers PanGloss's generation work cap for each request; morpheme, batch and show=forms only.</param>
 /// <param name="TimeoutMs">The wall-clock deadline for each generate request, 1 through 240000; morpheme, batch and show=forms only.</param>
@@ -52,6 +52,8 @@ public enum ExplainKind
     Steps,
     /// <summary>The forms generated from each analysis of the word.</summary>
     WordForms,
+    /// <summary>Which grammar objects spent the word's parser work.</summary>
+    Work,
     /// <summary>Why the word did not parse as the expected morphs.</summary>
     WhyNot,
     /// <summary>Why the word lost Readings after a Proposal.</summary>
@@ -123,10 +125,13 @@ public static class ExplainQuery
             "steps" => Only(request, ExplainKind.Steps, "--word --show steps",
                 ["--word", "--project", "--at", "--show", "--out", "--force", "--cursor", "--limit"],
                 "motif explain --word <word> --show steps --project <fwdata>"),
+            "work" => Only(request, ExplainKind.Work, "--word --show work",
+                ["--word", "--project", "--at", "--show", "--out", "--force", "--cursor", "--limit"],
+                "motif explain --word <word> --show work --project <fwdata>"),
             "forms" => Only(request, ExplainKind.WordForms, "--word --show forms",
                 ["--word", "--project", "--at", "--show", "--timeout-ms", "--max-work", "--out", "--force", "--cursor", "--limit"],
                 "motif explain --word <word> --show forms --project <fwdata>"),
-            _ => (null, Invalid($"--show takes paths, steps or forms, not '{request.Show}'.", ["paths", "steps", "forms"],
+            _ => (null, Invalid($"--show takes paths, steps, forms or work, not '{request.Show}'.", ["paths", "steps", "forms", "work"],
                 "motif explain --word <word> --show steps --project <fwdata>")),
         };
     }
@@ -160,6 +165,7 @@ public static class ExplainQuery
                 new ParseTraceRequest(request.ProjectPath!, request.Word!, at, request.MaxPaths, MorphLine: true), parserPath, cancellationToken, notice)),
             ExplainKind.Steps => Lift(WordTraceQuery.Query(
                 new WordTraceRequest(request.ProjectPath!, request.Word!, proposal), parserPath, cancellationToken, notice: notice)),
+            ExplainKind.Work => Lift(WordWorkQuery.Read(request.ProjectPath!, request.Word!, at, parserPath, cancellationToken, notice)),
             ExplainKind.WordForms => Lift(FormsExplainQuery.Explain(
                 new FormsExplainRequest(request.ProjectPath!, null, [], request.Word, at, request.TimeoutMs, request.MaxWork),
                 parserPath, cancellationToken, notice)),

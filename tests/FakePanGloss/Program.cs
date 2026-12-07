@@ -80,7 +80,7 @@ internal static class Program
             [new("--cache", true), new("--group", true), new("--json", false)], RunStats),
         new("parse", ["grammar", "word"],
             [new("--trace", true), new("--json", false), new("--trace-details", false),
-                new("--work-cap", true), new("--trace-rejections", true), new("--trace-max-paths", true)], RunParse),
+                new("--work-cap", true), new("--trace-rejections", true), new("--trace-max-paths", true), new("--rule-costs", true)], RunParse),
         new("serve", [],
             [new("--project", true), new("--work-cap", true), new("--word-timeout-ms", true),
                 new("--guess", true)], RunServe),
@@ -673,6 +673,13 @@ internal static class Program
         }
 
         var signature = behaviour.TraceSignature ?? word + "-sig";
+        // parse --rule-costs[=N] prints the parse line, then the costs on one `ruleCosts:` line, and no trace document.
+        if (args.Any(argument => argument.StartsWith("--rule-costs", StringComparison.Ordinal)))
+        {
+            Console.Out.Write(word + "\t" + signature + "\n");
+            if (behaviour.RuleCostsJson is { } costs) Console.Out.Write("ruleCosts:\t" + costs + "\n");
+            return behaviour.ExitCode;
+        }
         // Emit the trace envelope as bytes, matching serde_json's unescaped UTF-8 output.
         var envelope = TraceEnvelope(word, signature, behaviour.TraceJson, behaviour.TraceCapped,
             behaviour.TraceTimedOut, behaviour.TraceAnalyses);
@@ -1151,6 +1158,7 @@ internal static class Program
         public IReadOnlyList<FakeWord> Words { get; init; } = [new FakeWord("motifa", "complete")];
         public string? TraceSignature { get; init; }
         public string? TraceJson { get; init; }
+        public string? RuleCostsJson { get; init; }
         public IReadOnlyList<JsonElement>? TraceAnalyses { get; init; }
         public bool TraceCapped { get; init; }
         public bool TraceTimedOut { get; init; }

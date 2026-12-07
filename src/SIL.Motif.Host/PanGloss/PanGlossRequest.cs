@@ -297,6 +297,49 @@ public abstract record PanGlossRequest
     }
 
     /// <summary>
+    /// <c>pangloss parse &lt;grammar&gt; &lt;word&gt; --rule-costs=N</c>: one word parsed without a trace, printing the parse
+    /// line and then one <c>ruleCosts:</c> line naming the N grammar objects that reserved the most work. Collecting the
+    /// costs does not change the word's work, so the figures are the ones an ordinary parse spends under the same limit.
+    /// </summary>
+    /// <param name="GrammarPath">The grammar, or saved project, PanGloss parses against.</param>
+    /// <param name="Word">The single spelling to parse, exactly as written.</param>
+    /// <param name="TopObjects">How many costliest objects PanGloss lists, 1 or more.</param>
+    public sealed record RuleCosts(string GrammarPath, string Word, int TopObjects) : PanGlossRequest
+    {
+        /// <summary>The parser's work limit for this word; <see langword="null"/> keeps PanGloss's own runaway guard.</summary>
+        public ParserWorkLimit? ParserWorkLimit { get; init; }
+
+        public override string Subcommand => "parse";
+
+        internal override void Validate()
+        {
+            if (string.IsNullOrWhiteSpace(GrammarPath)) throw new ArgumentException("Required.", nameof(GrammarPath));
+            if (string.IsNullOrEmpty(Word)) throw new ArgumentException("Required.", nameof(Word));
+            if (TopObjects < 1) throw new ArgumentOutOfRangeException(nameof(TopObjects), "At least one object.");
+            if (!File.Exists(GrammarPath))
+                throw new FileNotFoundException("The grammar the parser must read does not exist.", GrammarPath);
+        }
+
+        internal override void AddArguments(ProcessStartInfo startInfo, string scratch)
+        {
+            startInfo.ArgumentList.Add("parse");
+            startInfo.ArgumentList.Add(GrammarPath);
+            startInfo.ArgumentList.Add(Word);
+            startInfo.ArgumentList.Add("--rule-costs=" + TopObjects.ToString(CultureInfo.InvariantCulture));
+            if (ParserWorkLimit is null) return;
+            startInfo.ArgumentList.Add("--work-cap");
+            startInfo.ArgumentList.Add(ParserWorkLimit.ToWorkCapArgument());
+        }
+
+        internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
+            TimeSpan elapsed, out BatchInvocationEvidence.BatchFileDigests? batchFileDigests)
+        {
+            batchFileDigests = null;
+            return new PanGlossOutcome.Completed(standardOutput, standardError, elapsed);
+        }
+    }
+
+    /// <summary>
     /// <c>pangloss parse &lt;grammar&gt; &lt;word&gt; --trace-rejections &lt;file&gt; --trace-max-paths &lt;n&gt;</c>: one
     /// word parsed by the same engine that answers an ordinary parse, with PanGloss's bounded rejection witnesses written
     /// as <c>pangloss.diagnostic</c> JSON lines. Motif never runs a second tracing parser; this is the only source of
