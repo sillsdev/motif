@@ -510,10 +510,12 @@ public static class CorpusQueryCommand
             WordsWritten? rowsWritten = null;
             if (request.Out is { } rowsPath && !wantsDraft)
             {
-                try { if (!WriteRows(rowsPath, matchedRows, request.Force, request.Format == "tsv")) return OutExists(rowsPath); }
+                // A limit or cursor cuts the file as it cuts the page; with neither, the file holds every match.
+                var fileRows = request.Limit is null && offset == 0 ? matchedRows : [.. rows.Skip(offset).Take(request.Limit ?? int.MaxValue)];
+                try { if (!WriteRows(rowsPath, fileRows, request.Force, request.Format == "tsv")) return OutExists(rowsPath); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"out: '{rowsPath}' cannot be written: {exception.Message}"); }
-                rowsWritten = new WordsWritten(rowsPath, matchedRows.Count, true, request.Where is null && request.QueryJson is null);
+                rowsWritten = new WordsWritten(rowsPath, fileRows.Count, true, request.Where is null && request.QueryJson is null);
             }
             CauseReport? causes = null;
             WhatIfReport? whatIf = null;

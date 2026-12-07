@@ -5,7 +5,7 @@ using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Query.Subjects;
 
-/// <summary>Writes the whole answer of a read to the file <c>--out</c> names, beside the budget that cuts the page.</summary>
+/// <summary>Writes the answer of a read to the file <c>--out</c> names: the page <c>--cursor</c> and <c>--limit</c> name when either was given, otherwise every row, beside the budget that cuts the stdout page.</summary>
 public static class ReadFile
 {
     /// <summary>Writes <paramref name="whole"/> to <paramref name="path"/> and receipts it; a refusal when the path is unusable or exists without <paramref name="force"/>.</summary>
@@ -26,6 +26,9 @@ public static class ReadFile
             return (null, Invalid($"--out '{path}' could not be written: {exception.Message}"));
         }
     }
+
+    /// <summary>How many of <paramref name="total"/> rows a file holds when it starts at <paramref name="offset"/> and keeps <paramref name="limit"/> rows, or every row from there when no limit was given.</summary>
+    public static int RowsWritten(int total, int offset, int? limit) => Math.Max(0, Math.Min(limit ?? int.MaxValue, total - offset));
 
     private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
 }

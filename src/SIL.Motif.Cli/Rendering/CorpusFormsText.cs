@@ -190,7 +190,7 @@ internal static class CorpusFormsText
         if (response.Written is { } written)
             text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Wrote {0} words to {1}{2}{3}", written.Words, written.Path, written.WithCounts ? " (form, count)" : "", written.WholeCorpus ? ": no --where, so this is every word type of the corpus" : ""));
         if (response.RowsWritten is { } rowsWritten)
-            text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Wrote all {0} matched rows to {1} (one JSON object per line){2}", rowsWritten.Words, rowsWritten.Path, rowsWritten.WholeCorpus ? ": no --where, so this is every word type of the corpus" : ""));
+            text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Wrote {0} of {1} matched rows to {2} (one JSON object per line){3}", rowsWritten.Words, response.Matched, rowsWritten.Path, rowsWritten.WholeCorpus ? ": no --where, so this is every word type of the corpus" : ""));
         if (response.Phon is { } phon) PhonText.Append(text, phon);
         text.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0} words match, showing {1}", response.Matched, response.Rows.Count));
         foreach (var row in response.Rows)

@@ -349,21 +349,59 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     [Theory]
     [InlineData("proposals", "proposals")]
     [InlineData("warnings", "findings")]
-    public void OutWritesEveryRowToAFileAndAnswersWithItsReceipt(string verb, string rows)
+    public void OutWritesTheRowsOfTheLimitedPageOrEveryRowWithNoLimitAndAnswersWithItsReceipt(string verb, string rows)
     {
         var project = PrepareProject();
-        var file = Path.Combine(_root, verb + "-all.json");
+        var all = Path.Combine(_root, verb + "-all.json");
+        var whole = JsonNode.Parse(Run(verb, "--project", project, "--out", all, "--json").Output)!;
+        var everything = JsonNode.Parse(File.ReadAllText(all))!;
+        var total = everything[rows]!.AsArray().Count;
+        Assert.True(total > 1);
+        Assert.Equal(total, whole["out"]!["rows"]!.GetValue<int>());
+
+        var file = Path.Combine(_root, verb + "-page.json");
         var page = JsonNode.Parse(Run(verb, "--project", project, "--limit", "1", "--out", file, "--json").Output)!;
         var written = JsonNode.Parse(File.ReadAllText(file))!;
 
         Assert.Single(page[rows]!.AsArray());
-        Assert.Equal(written[rows]!.AsArray().Count, page["out"]!["rows"]!.GetValue<int>());
-        Assert.True(written[rows]!.AsArray().Count > 1);
+        Assert.Single(written[rows]!.AsArray());
+        Assert.Equal(page[rows]![0]!.ToJsonString(), written[rows]![0]!.ToJsonString());
+        Assert.Equal(1, page["out"]!["rows"]!.GetValue<int>());
+        Assert.NotNull(written["nextCursor"]);
         Assert.Equal(file, page["out"]!["path"]!.GetValue<string>());
         Assert.StartsWith("sha256:", page["out"]!["sha256"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        var second = Path.Combine(_root, verb + "-second.json");
+        var cursor = page["nextCursor"]!.GetValue<string>();
+        var next = JsonNode.Parse(Run(verb, "--project", project, "--limit", "1", "--cursor", cursor, "--out", second, "--json").Output)!;
+        Assert.Equal(next[rows]![0]!.ToJsonString(), JsonNode.Parse(File.ReadAllText(second))![rows]![0]!.ToJsonString());
+        Assert.Equal(everything[rows]![1]!.ToJsonString(), next[rows]![0]!.ToJsonString());
+
         var again = Run(verb, "--project", project, "--out", file, "--json");
         Assert.NotEqual(0, again.ExitCode);
         Assert.Contains("exists", again.Output + again.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QueryFormsOutHonoursLimitAndCursorAndGrammarProgressDoesToo()
+    {
+        var project = PrepareProject();
+        var forms = Path.Combine(_root, "forms-limit.json");
+        var page = JsonNode.Parse(Run("query", "forms", "--project", project, "--at", "baseline", "--limit", "3", "--out", forms, "--json").Output)!;
+        var written = JsonNode.Parse(File.ReadAllText(forms))!;
+        Assert.Equal(3, written["result"]!["rows"]!.AsArray().Count);
+        Assert.Equal(3, page["out"]!["rows"]!.GetValue<int>());
+        Assert.Equal(page["result"]!["rows"]!.ToJsonString(), written["result"]!["rows"]!.ToJsonString());
+        Assert.True(written["result"]!["truncated"]!["total"]!.GetValue<int>() > 3);
+
+        var progress = Path.Combine(_root, "progress-limit.json");
+        var first = JsonNode.Parse(Run("grammar", "progress", "--project", project, "--limit", "2", "--out", progress, "--json").Output)!;
+        var measures = JsonNode.Parse(File.ReadAllText(progress))!;
+        Assert.Equal(2, measures["measures"]!.AsArray().Count);
+        Assert.Equal(2, first["out"]!["rows"]!.GetValue<int>());
+        Assert.Equal(first["measures"]!.ToJsonString(), measures["measures"]!.ToJsonString());
+        Assert.Equal(first["measuresTotal"]!.GetValue<int>(), measures["measuresTotal"]!.GetValue<int>());
+        Assert.NotNull(measures["nextCursor"]);
     }
 
     private string PrepareProject(Action<LcmCache>? seed = null)

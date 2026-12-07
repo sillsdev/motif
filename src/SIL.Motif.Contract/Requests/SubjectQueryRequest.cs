@@ -12,7 +12,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Sort">A column, with <c>:desc</c> for descending.</param>
 /// <param name="Limit">The most rows or groups one page holds, 1 to 200.</param>
 /// <param name="Cursor">The <c>nextCursor</c> of the page before.</param>
-/// <param name="Out">A file to write every matched row to instead of returning them.</param>
+/// <param name="Out">A file to write the matched rows to instead of returning them: every row, or the page limit and cursor name when either is given.</param>
 /// <param name="Format">The format of <paramref name="Out"/>: tsv or jsonl.</param>
 /// <param name="Force">Whether <paramref name="Out"/> may replace an existing file.</param>
 /// <param name="FoldCase">Whether <c>is</c>, <c>not</c>, <c>in</c> and <c>has</c> ignore case.</param>
@@ -31,7 +31,7 @@ public sealed record SubjectQueryRequest(
     string? Having = null,
     int Examples = 0,
     string? Sort = null,
-    int Limit = 25,
+    int? Limit = null,
     string? Cursor = null,
     string? Out = null,
     string? Format = null,

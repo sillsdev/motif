@@ -209,7 +209,8 @@ internal static class WordsSubject
         var all = output is not null || estimate || request.Vs?.StartsWith("approved:", StringComparison.Ordinal) == true ||
             !string.IsNullOrWhiteSpace(request.Sort) && group.Count == 0;
         // One row more than the page ends at, so the page knows another follows and names its cursor.
-        var wanted = request.Limit + offset;
+        var limit = request.Limit ?? ResultPaging.DefaultLimit;
+        var wanted = limit + offset;
         string? textsFolder = null;
         try
         {
@@ -262,10 +263,10 @@ internal static class WordsSubject
             var answer = arranged.Value!;
             if (presets)
             {
-                var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, output is null ? offset : 0, output is null ? request.Limit : int.MaxValue, output is null);
+                var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit : request.Limit ?? int.MaxValue, output is null);
                 if (!joined.Succeeded) return joined;
             }
-            return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, request.Limit)) : WriteOut(answer, request, output);
+            return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit)) : WriteOut(answer, request, output, offset);
         }
         finally
         {
@@ -323,9 +324,10 @@ internal static class WordsSubject
             System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\w.-])(parse\.state|readings)(?![\w-])", System.Text.RegularExpressions.RegexOptions.CultureInvariant));
 
     // The rows written one line each in the requested format, then the answer without them and with the receipt.
-    private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output)
+    private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output, int offset)
     {
-        var rows = ((JsonArray)answer["rows"]!).Select(row => row!.AsObject()).ToList();
+        var matched = ((JsonArray)answer["rows"]!).Count;
+        var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(output.Limit ?? int.MaxValue).Select(row => row!.AsObject()).ToList();
         var columns = rows.Count > 0 ? rows[0].Select(pair => pair.Key).ToList()
             : [.. (SubjectEngine.SplitList(request.Select) is { Count: > 0 } chosen ? chosen.Select(SubjectNaming.CamelCase) : ["form", "tokens"])];
         var text = new StringBuilder();
@@ -339,6 +341,7 @@ internal static class WordsSubject
         if (!SubjectFiles.TryWrite(output.Path, bytes, out var error)) return Refuse(error, "out", [], ReadSubjects.Words.Example);
         answer.Remove("rows");
         answer["out"] = SubjectFiles.Receipt(output.Path, output.Format, rows.Count, bytes);
+        if (offset + rows.Count < matched) answer["nextCursor"] = ResultPaging.Cursor(offset + rows.Count);
         return CommandOutcome<JsonObject>.Success(answer);
     }
 
