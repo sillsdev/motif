@@ -302,8 +302,9 @@ public static class SubjectEngine
     public static JsonObject RowJson(SubjectPlan plan, SubjectRow row)
     {
         var json = new JsonObject();
+        var values = row.Values;
         foreach (var column in plan.Select)
-            json[column.Key] = row.Values.TryGetValue(column.Name, out var value) ? value?.DeepClone() : null;
+            json[column.Key] = values.TryGetValue(column.Name, out var value) ? (row.ValuesAreFresh ? value : value?.DeepClone()) : null;
         return json;
     }
 

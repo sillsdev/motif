@@ -19,16 +19,49 @@ public sealed class SubjectRow
         if (flats is not null) foreach (var (column, texts) in flats) _flat[column] = texts;
     }
 
+    /// <summary>Creates a row whose JSON values are built each time they are read, so a result of many rows holds no JSON tree per row.</summary>
+    /// <param name="id">The id of the LibLCM object, the row's tie-break.</param>
+    /// <param name="values">Builds the JSON value of each computed column, by column name; the caller owns the nodes it returns.</param>
+    public SubjectRow(string id, Func<IReadOnlyDictionary<string, JsonNode?>> values)
+    {
+        Id = id;
+        _build = values;
+    }
+
+    private readonly Func<IReadOnlyDictionary<string, JsonNode?>>? _build;
+    private bool _flatFilled;
+    private readonly IReadOnlyDictionary<string, JsonNode?>? _values;
+
     /// <summary>The id of the LibLCM object.</summary>
     public string Id { get; }
 
-    /// <summary>The JSON value of each computed column, by column name.</summary>
-    public IReadOnlyDictionary<string, JsonNode?> Values { get; }
+    /// <summary>The JSON value of each computed column, by column name; a row made with a builder returns fresh nodes on every read.</summary>
+    public IReadOnlyDictionary<string, JsonNode?> Values
+    {
+        get => _values ?? _build!();
+        private init => _values = value;
+    }
+
+    /// <summary>Whether <see cref="Values"/> returns nodes nothing else holds, so a writer may take them without a copy.</summary>
+    public bool ValuesAreFresh => _build is not null;
 
     /// <summary>The texts a filter, group or sort reads in <paramref name="column"/>: none for null, each item of a list, an object's id and name.</summary>
     public IReadOnlyList<string> Flat(string column)
     {
         if (_flat.TryGetValue(column, out var cached)) return cached;
+        if (_build is not null && !_flatFilled)
+        {
+            // One build fills every column's texts, then its tree is dropped.
+            _flatFilled = true;
+            foreach (var (name, value) in _build())
+            {
+                if (_flat.ContainsKey(name)) continue;
+                var texts = new List<string>();
+                Collect(value, texts);
+                _flat[name] = texts;
+            }
+            if (_flat.TryGetValue(column, out cached)) return cached;
+        }
         var items = new List<string>();
         if (Values.TryGetValue(column, out var node)) Collect(node, items);
         return _flat[column] = items;

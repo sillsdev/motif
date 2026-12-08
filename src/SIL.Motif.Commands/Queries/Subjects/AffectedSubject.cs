@@ -132,7 +132,7 @@ internal static class AffectedSubject
         ["marginAt"] = BaselineBudget.Margin,
     };
 
-    private static SubjectRow Row(AffectedRow row) => new(row.Form, new Dictionary<string, JsonNode?>(StringComparer.Ordinal)
+    internal static SubjectRow Row(AffectedRow row) => new(row.Form, () => new Dictionary<string, JsonNode?>(StringComparer.Ordinal)
     {
         ["form"] = row.Form,
         ["source"] = new JsonArray([.. row.Sources.Select(item => (JsonNode)item)]),
