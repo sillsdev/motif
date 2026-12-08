@@ -48,9 +48,10 @@ public sealed record ExpectGuideRef(string Id, string Abbreviation);
 /// <param name="Class"><c>agent</c> or <c>person</c>.</param>
 /// <param name="At">When the batch was staged, UTC.</param>
 /// <param name="Item">The canonical id of the evidence sub-item that holds the row.</param>
+/// <param name="SupersededBy">For an older row that a newer batch replaced, the id of the winning batch's sub-item; null for a row in force.</param>
 public sealed record ExpectedRowView(
     string Form, string Key, string Role, string? WordId, IReadOnlyList<string> Readings, IReadOnlyList<ExpectGuideRef> Guides,
-    string? Note, string By, string Class, string At, string Item);
+    string? Note, string By, string Class, string At, string Item, string? SupersededBy = null);
 
 /// <summary>A page of active evidence rows, newest batch first for a word two batches name.</summary>
 /// <param name="HasBaseline">False when the project has no Baseline, so nothing was read.</param>

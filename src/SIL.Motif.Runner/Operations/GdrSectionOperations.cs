@@ -234,7 +234,7 @@ public static class GdrSectionSupport
 
     /// <summary>
     /// Throws on any write to an evidence item or what it owns, its Discussion and paragraphs, unless the operation kind is
-    /// <c>guide/evidence/create</c> or <c>guide/evidence/delete</c>, the only kinds that make or remove one.
+    /// <c>guide/evidence/create</c> or <c>guide/evidence/removeWords</c>, the only kinds that make or change one.
     /// </summary>
     internal static void RequireNotEvidence(ICmObject target, string kind)
     {
