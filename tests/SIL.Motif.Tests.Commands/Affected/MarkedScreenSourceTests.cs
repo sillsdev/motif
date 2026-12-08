@@ -57,7 +57,7 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         return marks;
     }
 
-    private static MarkedScreenRun Run(Canned invoker, AffectedMarks marks, string[]? words = null)
+    private static MarkedScreenRun Run(IPanGlossInvoker invoker, AffectedMarks marks, string[]? words = null)
     {
         var grammar = Path.GetTempFileName();
         try
@@ -188,6 +188,58 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
                 new MarkedScreenSource(new Cancelling()).Screen(new MarkedScreenInput(grammar, grammar, marks, Words, null), _ => { }, cancelled.Token));
         }
         finally { File.Delete(grammar); }
+    }
+
+    private sealed class Ending(PanGlossOutcome outcome) : IPanGlossInvoker
+    {
+        public TimeSpan? Cap { get; private set; }
+
+        public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            Cap = wallClockCap;
+            return Task.FromResult(outcome);
+        }
+    }
+
+    [Fact]
+    public void ARunThatPassesItsTimeLimitIsReportedAsTimedOutNotAsFailed()
+    {
+        var invoker = new Ending(new PanGlossOutcome.TimedOut(TimeSpan.FromSeconds(1370), "stopped"));
+        var run = Run(invoker, Marks(out _));
+        Assert.Equal("screen-unavailable:before-timed-out", run.WholeCorpusReason);
+        Assert.Equal(MarkedScreenSource.WallClockCap(Words.Length, 1), invoker.Cap);
+    }
+
+    [Theory]
+    [InlineData("before", "screen-unavailable:before-timed-out")]
+    [InlineData("after", "screen-unavailable:after-timed-out")]
+    public void ATimedOutRunNamesItsSide(string side, string expected) =>
+        Assert.Equal(expected, MarkedScreenSource.FailureReason(side, new PanGlossOutcome.TimedOut(TimeSpan.FromMinutes(10), "stopped")));
+
+    [Theory]
+    [InlineData("before", "screen-unavailable:before-memory-killed")]
+    [InlineData("after", "screen-unavailable:after-memory-killed")]
+    public void ARunKilledAtTheMemoryCeilingNamesItsSide(string side, string expected) =>
+        Assert.Equal(expected, MarkedScreenSource.FailureReason(side, new PanGlossOutcome.MemoryLimit(new PanGlossMemoryKill(1UL << 30, null))));
+
+    [Fact]
+    public void AnyOtherEndedRunStaysRunFailed()
+    {
+        Assert.Equal("screen-unavailable:after-run-failed", MarkedScreenSource.FailureReason("after", new PanGlossOutcome.Refused(1, "", "", "d")));
+        Assert.Equal("screen-unavailable:before-run-failed", MarkedScreenSource.FailureReason("before", new PanGlossOutcome.Incomplete("d", "")));
+        Assert.Equal("screen-unavailable:before-run-failed", MarkedScreenSource.FailureReason("before", new PanGlossOutcome.Unavailable("d")));
+    }
+
+    [Fact]
+    public void TheTimeLimitScalesWithQueriesPastFiftyAndNeverFallsBelowTheBase()
+    {
+        var baseCap = MarkedScreenSource.CapBase;
+        Assert.Equal(baseCap + TimeSpan.FromMilliseconds(5.0 * 1000), MarkedScreenSource.WallClockCap(1000, 1));
+        Assert.Equal(MarkedScreenSource.WallClockCap(1000, 1), MarkedScreenSource.WallClockCap(1000, 50));
+        Assert.Equal(baseCap + TimeSpan.FromMilliseconds(5.0 * 1000 * 28), MarkedScreenSource.WallClockCap(1000, 1400));
+        Assert.True(MarkedScreenSource.WallClockCap(154_004, 1_413) > TimeSpan.FromHours(1));
+        Assert.Equal(baseCap, MarkedScreenSource.WallClockCap(0, 5000));
+        Assert.Equal(Timeout.InfiniteTimeSpan, MarkedScreenSource.WallClockCap(10_000_000, 5_000));
     }
 
     private sealed class Cancelling : IPanGlossInvoker
