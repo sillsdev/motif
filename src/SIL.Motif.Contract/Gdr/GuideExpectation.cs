@@ -54,12 +54,7 @@ public sealed record GuideExpectation(GuideExpectedCount Bound, string? Where, s
         var list = tokens.ToList();
         var at = list.IndexOf("--where");
         if (at >= 0 && at + 1 < list.Count) list[at + 1] = "(" + list[at + 1] + ") and (" + predicate + ")";
-        else
-        {
-            var forms = list.IndexOf("where");
-            if (forms >= 1 && forms + 1 < list.Count && list[forms - 1] == "forms") list[forms + 1] = "(" + list[forms + 1] + ") and (" + predicate + ")";
-            else list.AddRange(["where", predicate]);
-        }
+        else list.AddRange(["--where", predicate]);
         var quoted = new List<string>();
         foreach (var token in list)
         {

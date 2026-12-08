@@ -209,14 +209,14 @@ public static class GrammarProgressCommand
     private static string NoCorpusMessage(ProjectLocator project, string? configurationProblem) =>
         "The project declares no corpus and has no default Selection. " +
         "Register the corpus as a Source: `motif source add <id> --kind corpus --path <words.tsv or folder>` and apply it " +
-        "(the word list that `query corpus forms` reads when it is given no --corpus), then run once " +
+        "(the word list that `query words` reads when it is given no --in), then run once " +
         $"`{StoreParseCommand}` to store its parse. " +
         "Or choose Texts for a default Selection, then assess." + (configurationProblem is null ? "" : " " + configurationProblem);
 
     // The index is keyed on the words as listed, so the command passes no --fold-case.
-    private const string StoreParseCommand = "motif query corpus forms --project <fwdata> --at baseline --group-by readings --sum tokens";
+    private const string StoreParseCommand = "motif query words --project <fwdata> --at baseline --group readings";
 
-    private const string StoreParseFold = " Pass no --fold-case or --split-hyphens: the stored parse index is keyed on the words as listed, and progress reads them as listed.";
+    private const string StoreParseFold = " Pass no --fold-case: the stored parse index is keyed on the words as listed, and progress reads them as listed.";
 
     private const string CorpusParseSource = "The stored parse index of the corpus Sources of the project, " +
         "cached for the current grammar and PanGloss build";

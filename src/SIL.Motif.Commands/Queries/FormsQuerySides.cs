@@ -64,7 +64,7 @@ internal static class FormsQuerySides
         using var states = resolved.Value!;
         if (states.At!.State.Kind == QueryStateKind.Draft)
             return Refuse(RefusalCodes.QueryStateInvalid, FailureReason.InvalidArgument,
-                "A draft: state is an estimate over the Baseline's corpus parse and gives no parse per form; read it with query corpus forms --at draft:<name>.", NextFacts);
+                "A draft: state is an estimate over the Baseline's corpus parse and gives no parse per form; read it with query words --at draft:<name>.", NextFacts);
         try
         {
             var projectFold = query.Fold?.Split(',', StringSplitOptions.TrimEntries).Contains(QueryFold.ProjectToken) == true;

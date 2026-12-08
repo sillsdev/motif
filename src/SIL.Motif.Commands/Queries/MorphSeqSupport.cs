@@ -22,7 +22,7 @@ internal static class MorphSeqSupport
         [.. MorphSeqLowering.Find(where).SelectMany(found => MorphSeqLowering.ItemsOf(found.Node)).Select(MorphItem.Parse).DistinctBy(item => item.Kind + ":" + item.Value, StringComparer.Ordinal)];
 
     /// <summary>Compiles the expression; <paramref name="entryOf"/> names the entry of a lexicon form item.</summary>
-    public static MorphSeqPlan Compile(QueryExpr where, bool adjacentAll, Func<MorphItem, string?> entryOf)
+    public static MorphSeqPlan Compile(QueryExpr where, Func<MorphItem, string?> entryOf)
     {
         var tests = new ReadingTests();
         var items = new List<(MorphItem, Func<ReadingMorph, bool>)>();
@@ -36,7 +36,7 @@ internal static class MorphSeqSupport
         var lowered = MorphSeqLowering.Lower(where, node => node switch
         {
             QueryMorphIs morph => tests.Add(CompileSeq([Matcher(morph.Item)], false)),
-            QueryMorphSeq seq => tests.Add(CompileSeq([.. seq.Items.Select(Matcher)], seq.Adjacent || adjacentAll)),
+            QueryMorphSeq seq => tests.Add(CompileSeq([.. seq.Items.Select(Matcher)], seq.Adjacent)),
             _ => throw new ArgumentException("Not a morph or seq."),
         });
         return new MorphSeqPlan(lowered, tests, items);
@@ -64,41 +64,6 @@ internal static class MorphSeqSupport
 
     /// <summary>One morph of a sequence: its text, then <c>/</c> and its gloss when the project gives one; the head of its analysis id when no text was placed.</summary>
     public static string Label(ReadingMorph morph) => ReadingColumns.Label(morph);
-
-    /// <summary>One morph with its entry and analysis ids and gloss, read from the reading rather than projected a second time.</summary>
-    public static MorphSeqMorph Describe(ReadingMorph morph) => new(morph.Text, morph.Gloss is { Length: > 0 } ? morph.Gloss : null, morph.Entry, morph.Msa);
-
-    /// <summary>
-    /// Counts the distinct morph sequences among the readings of the rows that pass <paramref name="keep"/>; a word counts once per distinct sequence.
-    /// </summary>
-    public static MorphSeqReport Count(IReadOnlyList<CorpusFormRow> rows, IReadingSource readings, Func<WordReading, bool> keep, bool complete, int limit)
-    {
-        var groups = new Dictionary<string, (IReadOnlyList<string> Seq, IReadOnlyList<MorphSeqMorph> Morphs, int Types, long Tokens, List<(string Word, long Tokens)> Examples)>(StringComparer.Ordinal);
-        var words = 0;
-        long tokens = 0;
-        foreach (var row in rows)
-        {
-            if (readings.Get(row.Form) is not { } entry) continue;
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var reading in entry.Readings)
-            {
-                if (!keep(reading)) continue;
-                var labels = reading.Morphs.Select(Label).ToArray();
-                var morphs = reading.Morphs.Select(Describe).ToArray();
-                var key = string.Join("\u001f", morphs.Select(morph => morph.Text + "/" + morph.Gloss + "/" + morph.Entry + "/" + morph.Msa));
-                if (!seen.Add(key)) continue;
-                if (!groups.TryGetValue(key, out var group)) group = (labels, morphs, 0, 0, []);
-                group.Examples.Add((row.Form, row.Tokens));
-                groups[key] = (group.Seq, group.Morphs, group.Types + 1, group.Tokens + row.Tokens, group.Examples);
-            }
-            if (seen.Count > 0) { words++; tokens += row.Tokens; }
-        }
-        var ordered = groups.Values.OrderByDescending(group => group.Tokens).ThenByDescending(group => group.Types)
-            .ThenBy(group => string.Join(" ", group.Seq), StringComparer.Ordinal).ToList();
-        return new MorphSeqReport(complete, words, tokens, ordered.Count, [.. ordered.Take(limit).Select(group => new MorphSeqEntry(group.Seq, group.Types, group.Tokens,
-            [.. group.Examples.OrderByDescending(example => example.Tokens).ThenBy(example => example.Word, StringComparer.Ordinal).Take(5).Select(example => example.Word)], group.Morphs))])
-        { Truncated = ordered.Count > limit && limit > 0 ? new SIL.Motif.Contract.Responses.RowsTruncated(ordered.Count - limit, limit, ordered.Count) : null };
-    }
 }
 
 /// <summary>Refusals of <c>morph</c> and <c>seq</c>.</summary>

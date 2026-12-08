@@ -1,6 +1,6 @@
 # Save the tables of a Grammar Guide's query blocks
 
-`guide refresh-tables --project <fwdata> [<GDR-n>] [--query <id>] [--draft <name>]` runs each `motif query corpus forms` block of the section (or of every section) read-only and stages its **saved table** in a Draft: a caption line, then a table of the first ten rows, stored straight after the block as ordinary FieldWorks paragraphs in the Table Header and Table Row styles. A linguist who opens the project in FieldWorks without Motif then sees the result.
+`guide refresh-tables --project <fwdata> [<GDR-n>] [--query <id>] [--draft <name>]` runs each corpus block of the section (or of every section) read-only and stages its **saved table** in a Draft: a caption line, then a table of the first ten rows, stored straight after the block as ordinary FieldWorks paragraphs in the Table Header and Table Row styles. A linguist who opens the project in FieldWorks without Motif then sees the result.
 
 The caption reads "Saved 2026-11-26 from Baseline 3f9a0c21d4be; 37 rows in all; Motif recomputes this when shown." The table holds at most ten rows in the query's own columns and sort; "N rows in all" counts every row, with "at least N" when the parse behind the rows was incomplete.
 

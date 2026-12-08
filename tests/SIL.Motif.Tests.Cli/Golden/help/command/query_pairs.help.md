@@ -7,7 +7,7 @@ motif query --corpus words.tsv pairs --differ suffix
 motif query --corpus texts/ pairs --differ suffix --x 'an|in' --having an,in --json
 ```
 
-See `query corpus forms` for the counts, readings and retirement questions, and the grammar-discovery-loop skill's question-to-command table for the whole list.
+See `query words` for the counts, readings and retirement questions, and the grammar-discovery-loop skill's question-to-command table for the whole list.
 
 ## The corpus
 

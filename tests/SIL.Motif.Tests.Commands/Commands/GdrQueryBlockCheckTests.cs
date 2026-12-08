@@ -30,7 +30,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         return new GdrQueryBlockSource("GDR-1", "Forms", Assert.Single(parsed.Queries), diagnostics);
     }
 
-    private const string Corpus = "motif query corpus forms --corpus words.tsv --at file:grammar.json forms where 'readings > 0'";
+    private const string Corpus = "motif query words --in corpus:words.tsv --at file:grammar.json --where 'readings > 0'";
 
     private sealed record Indexed(GuideEvidenceRunnerTests.Recorded Builder, string CacheRoot)
     {
@@ -375,7 +375,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         try
         {
             var recorded = RecordedIndex(folder, false, warm: false);
-            var grouped = "motif query corpus forms --corpus words.tsv --at file:grammar.json forms where 'readings > 0' --group-by parse.state";
+            var grouped = "motif query words --in corpus:words.tsv --at file:grammar.json --where 'readings > 0' --group parse.state";
             var result = GdrQueryBlockCheck.Check([Source("g", grouped), Source("f", Corpus)], Path.Combine(folder, "p.fwdata"), true,
                 TimeSpan.FromSeconds(30), null, Seam(recorded), buildIndex: true);
             var group = result.Runs[0];
@@ -392,7 +392,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     [Fact]
     public void ARefusedLineKeepsItsCodeAndDoesNotRun()
     {
-        var invalid = GuideQueryBlocks.Parse(Block("w", "motif query corpus forms --corpus words.tsv --write-words forms"));
+        var invalid = GuideQueryBlocks.Parse(Block("w", "motif query words --in corpus:words.tsv --out out.tsv"));
         var source = new GdrQueryBlockSource("GDR-1", null, Assert.Single(invalid.Queries), invalid.Diagnostics);
         var ran = false;
         var result = GdrQueryBlockCheck.Check([source], "p.fwdata", true, TimeSpan.FromSeconds(30), null,
@@ -494,7 +494,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     public void TheCheckReadsTheBlocksOfTheBaselineGuideAndNoRunLeavesThemSkipped()
     {
         var path = ProjectWithBlocks(
-            Block("refused", "motif query corpus forms --corpus words.tsv --write-words forms") + "\n\n" + Block("v1", "motif query forms") +
+            Block("refused", "motif query words --in corpus:words.tsv --out out.tsv") + "\n\n" + Block("v1", "motif query forms") +
             "\n\n```motif-show\nquery: missing\n```");
 
         var ran = GdrQuery.Check(new GdrCheckRequest(path)).Value!;

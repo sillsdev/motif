@@ -178,22 +178,6 @@ public sealed class ReadingCausesTests
     }
 
     [Fact]
-    public void GroupsKeepTheirSubLabelsApartInPriorityOrderAndWriteDetailOnlyWhenPresent()
-    {
-        var stems = new WordReadings(ReadingStates.Parsed, [R(M("x", "lubas", 0, MorphKinds.Stem, msa: "s1")), R(M("x", "lubas", 0, MorphKinds.Stem, msa: "s2"))]);
-        var mixed = new WordReadings(ReadingStates.Parsed, [R(M("x", "pend", 0, msa: "a")), R(M("x", "pend", 0, msa: "b"))]);
-        var builder = new CauseGroupBuilder();
-        builder.Add("mixedword", 1, mixed);
-        builder.Add("lubas", 5, stems);
-        var groups = builder.Build();
-        Assert.Equal([ReadingCause.Mixed, ReadingCause.Stems], groups.Select(group => group.Detail));
-        var json = System.Text.Json.JsonSerializer.Serialize(groups[1], new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-        Assert.Contains("\"detail\":\"stems\"", json);
-        var plain = new CauseGroup(ReadingCause.Other, false, 1, 1, groups[0].Example);
-        Assert.DoesNotContain("detail", System.Text.Json.JsonSerializer.Serialize(plain, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
-    }
-
-    [Fact]
     public void ADifferentStemWithTheSameSpellingIsNotHomophonousAffix()
     {
         var first = R(M("x", "pend", 0, MorphKinds.Stem, msa: "s1"));
@@ -217,24 +201,6 @@ public sealed class ReadingCausesTests
     {
         var one = R(M("root", "pend", 0));
         Assert.Equal(ReadingCause.Other, ReadingCause.Of([one, one]));
-    }
-
-    [Fact]
-    public void TheBuilderGroupsWordsInPriorityOrderWithTheMostFrequentWordAsExample()
-    {
-        var reordered = new WordReadings(ReadingStates.Parsed,
-            [R(M("a", "x", 0), M("b", "y", 1)), R(M("b", "y", 0), M("a", "x", 1))]);
-        var derived = new WordReadings(ReadingStates.Parsed, [R(M("s", "ab", 0)), R(M("r", "a", 0), M("d", "b", 1))]);
-        var builder = new CauseGroupBuilder();
-        builder.Add("xy", 3, reordered);
-        builder.Add("yx", 9, reordered);
-        builder.Add("ab", 1, derived);
-        var groups = builder.Build();
-        Assert.Equal([ReadingCause.LexicalisedVsDerived, ReadingCause.SameMorphsReordered], groups.Select(group => group.Cause));
-        var second = groups[1];
-        Assert.Equal((2, 12L, "yx"), (second.Words, second.Tokens, second.Example.Word));
-        Assert.Equal(2, second.Example.Readings.Count);
-        Assert.Equal(["x", "y"], second.Example.Readings[0].Morphs.Select(morph => morph.Text));
     }
 
     [Fact]

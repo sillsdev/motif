@@ -99,7 +99,7 @@ public sealed class TwinQueryTests : IDisposable
     {
         var grammarPath = Path.Combine(_folder, "grammar.json");
         File.WriteAllText(grammarPath, "grammar");
-        return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, null, grammar ? grammarPath : null, FoldCase: foldCase, GroupBy: groupBy, Twin: twin),
+        return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, GrammarPath: grammar ? grammarPath : null, FoldCase: foldCase, GroupBy: groupBy, Twin: twin),
             null, default, _builder, Path.Combine(_folder, "cache"));
     }
 

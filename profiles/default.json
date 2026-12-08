@@ -67,9 +67,6 @@
       "tool": "motif_query"
     },
     {
-      "tool": "motif_query_corpus_forms"
-    },
-    {
       "tool": "motif_hand_analysis_check"
     },
     {

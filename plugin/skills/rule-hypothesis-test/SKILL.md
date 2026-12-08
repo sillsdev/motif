@@ -10,7 +10,7 @@ description: >-
 
 A rule earns its place when its predictions beat chance on words nobody built it from. Chance is measured: the
 same prediction is rerun with other letters, and the rule must clear every one of them. This is step 4 of
-`grammar-discovery-loop`. Counts come from `motif_query_corpus_forms`; the ledger records the result.
+`grammar-discovery-loop`. Counts come from `motif_query` with `from: "words"`; the ledger records the result.
 Use Motif through the MCP tools; for the command line, see Help page `agents/start-here`.
 
 ## Known-language mode

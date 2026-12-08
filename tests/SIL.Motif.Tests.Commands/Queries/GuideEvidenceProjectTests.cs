@@ -62,7 +62,7 @@ public sealed class GuideEvidenceProjectTests(PristineProjectFixture pristine) :
         }
         File.WriteAllText(Path.Combine(folder, "words.tsv"), "kaon\t5\n");
         File.WriteAllText(Path.Combine(folder, "g.json"), "g");
-        var line = $"motif query corpus forms --corpus words.tsv --at file:g.json --project {Path.GetFileName(project)} forms where 'only-via(entry:{entry})'";
+        var line = $"motif query words --in corpus:words.tsv --at file:g.json --project {Path.GetFileName(project)} --where 'only-via(entry:{entry})'";
         var builder = new Recorded(Line("kaon", msa, "kaon") + "\n");
         Assert.True(QueryRunLine.TryParseRun(line, out var parsed, out _));
         Assert.True(CorpusQueryCommand.Forms(SIL.Motif.Contract.Query.Corpus.CorpusRunLine.Resolve(parsed.Corpus!, folder), null, default, builder, _cache).Succeeded);

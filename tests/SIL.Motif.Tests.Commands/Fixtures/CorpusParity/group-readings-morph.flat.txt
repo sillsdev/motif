@@ -1,0 +1,36 @@
+schema	"motif.query.corpus-forms.v4"
+corpus.source	"\u003Cdir\u003E/words.tsv"
+corpus.types	12
+corpus.tokens	193
+corpus.segmentation	"approximate"
+corpus.foldCase	false
+where	"morph(msa:00000000-0000-0000-0000-0000000000b1)"
+matched	7
+rows	[]
+readingsInfo.complete	false
+readingsInfo.types	12
+readingsInfo.capped	1
+readingsInfo.timedOut	0
+readingsInfo.failed	1
+readingsInfo.unsegmentable	0
+readingsInfo.unknownMsa	0
+readingsInfo.morphClasses	"project"
+readingsInfo.note	"1 words stopped at the parser\u0027s work limit, 0 at its word timeout and 1 got no answer, so their reading counts, cause groups and retire estimates may be low or missing."
+groups.columns[0]	"readings"
+groups.groups[0].key	"2"
+groups.groups[0].values[0]	"2"
+groups.groups[0].types	3
+groups.groups[0].tokens	90
+groups.groups[1].key	"1"
+groups.groups[1].values[0]	"1"
+groups.groups[1].types	4
+groups.groups[1].tokens	36
+totals.types	7
+totals.tokens	126
+parseLimits.work.work	20000000
+parseLimits.work.isUnbounded	false
+parseLimits.timeoutMs	80000
+parseLimits.source	"the default: the project has no store"
+parseLimits.secondPass.work.work	200000000
+parseLimits.secondPass.work.isUnbounded	false
+parseLimits.secondPass.timeoutMs	800000

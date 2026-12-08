@@ -5,30 +5,124 @@ using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Query.Corpus;
 
-/// <summary>
-/// Reads a Guide block's <c>run</c> line of the form <c>motif query corpus forms --corpus ... forms where '...' [--group-by ...] --at ...</c>
-/// into the request the read-only evaluator runs. A line that would write (<c>--write-words</c>) or whose answer a block cannot show is refused here, before anything runs.
-/// Relative paths in the line are resolved by <see cref="Resolve"/> against the project's folder.
-/// </summary>
+/// <summary>Reads a Guide block's <c>motif query words</c> run line into the request the read-only evaluator runs.</summary>
 public static class CorpusRunLine
 {
-    /// <summary>The words that start a corpus line after <c>motif query</c>.</summary>
-    public const string Words = "corpus forms";
+    /// <summary>The word that starts a corpus line after <c>motif query</c>.</summary>
+    public const string Words = "words";
 
-    private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "fold-case", "split-hyphens", "thorough", "adjacent", "json" };
+    private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "fold-case", "json" };
 
     private static readonly string[] ValueFlags =
-        ["corpus", "where", "at", "vs", "segments", "limit", "segment-test", "group-by", "sum", "sample", "seed", "twin", "project"];
+        ["corpus", "where", "at", "vs", "limit", "group-by", "sum", "sample", "seed", "twin", "project"];
 
     private static readonly string[] WriteFlags = ["write-words", "with-counts", "force", "out", "format"];
 
-    private static readonly string[] NotShownFlags = ["query-json", "count-by", "by-morph", "approved"];
+    private static readonly string[] NotShownFlags = ["query-json", "approved"];
 
-    /// <summary>Whether the tokens after <c>motif query</c> start a corpus line.</summary>
-    public static bool IsCorpusLine(IReadOnlyList<string> arguments) => arguments is ["corpus", "forms", ..];
+    /// <summary>Whether the tokens after <c>motif query</c> start a <c>words</c> line.</summary>
+    public static bool IsCorpusLine(IReadOnlyList<string> arguments) => arguments is ["words", ..];
 
-    /// <summary>Parses the tokens after <c>motif query corpus forms</c>.</summary>
-    public static bool TryParse(IReadOnlyList<string> arguments, [NotNullWhen(true)] out CorpusFormsRequest? request, [NotNullWhen(false)] out Refusal? refusal)
+    /// <summary>Whether the tokens after <c>motif query</c> are the retired <c>corpus forms</c> verb.</summary>
+    public static bool IsRetiredLine(IReadOnlyList<string> arguments) => arguments is ["corpus", "forms", ..];
+
+    /// <summary>The refusal text for the retired verb, shared by the command line and the Guide.</summary>
+    public const string RetiredMessage =
+        "motif query corpus forms is gone as of this release. Write motif query words --in corpus:<paths> " +
+        "[--where '<expression>'] [--group <columns>] [--at <state>]; --group-by cause is " +
+        "--where 'readings > 1' --group cause,cause.detail, --count-by morph-seq is --where 'readings > 0' --group morph-seq, and " +
+        "--by-morph is --where 'realizes(<morpheme>, attested)' --group realizes " +
+        "(docs/corpus-forms-to-words.md has the flag table, and " +
+        "dotnet run tools/CorpusFormsRewrite/rewrite-corpus-forms-calls.cs rewrites a script).";
+
+    /// <summary>The command that replaces the retired verb.</summary>
+    public const string RetiredNext = "motif query words --in corpus:<paths> --where '<expression>'";
+
+    /// <summary>The structured refusal for a line that still says <c>query corpus forms</c>.</summary>
+    public static Refusal Retired() => new(RefusalCodes.GuideQueryRunInvalid, FailureReason.InvalidArgument, RetiredMessage,
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["verb"] = "query corpus forms", ["next"] = RetiredNext });
+
+    private static readonly HashSet<string> WordsSwitches = new(StringComparer.Ordinal) { "fold-case" };
+
+    private static readonly string[] WordsValueFlags = ["in", "where", "group", "at", "vs", "sample", "limit", "twin", "project"];
+
+    /// <summary>Parses the tokens after <c>motif query words</c>; a flag that writes or that a block cannot show is refused.</summary>
+    public static bool TryParseWords(IReadOnlyList<string> arguments, [NotNullWhen(true)] out CorpusFormsRequest? request, [NotNullWhen(false)] out Refusal? refusal)
+    {
+        request = null;
+        var mapped = new List<string>();
+        var sawIn = false;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            var token = arguments[i];
+            if (!token.StartsWith("--", StringComparison.Ordinal))
+            {
+                refusal = Invalid("A corpus run line is: motif query words --in corpus:<paths> [--where '<expression>'] [more flags].", "positionals");
+                return false;
+            }
+            var name = token[2..];
+            if (WriteFlags.Contains(name) || name is "select")
+            {
+                refusal = new Refusal(RefusalCodes.GuideQueryRunNotReadOnly, FailureReason.Refused,
+                    $"A Guide block only reads; --{name} writes a file or shapes a file, so a block cannot use it. Run it from the command line instead.", Facts(name));
+                return false;
+            }
+            if (WordsSwitches.Contains(name)) { mapped.Add("--fold-case"); continue; }
+            if (!WordsValueFlags.Contains(name))
+            {
+                refusal = Invalid($"A corpus run line does not take --{name}.", name);
+                return false;
+            }
+            if (i + 1 >= arguments.Count || arguments[i + 1].StartsWith("--", StringComparison.Ordinal))
+            {
+                refusal = Invalid($"--{name} needs a value.", name);
+                return false;
+            }
+            var value = arguments[++i];
+            switch (name)
+            {
+                case "in":
+                    if (!value.StartsWith("corpus:", StringComparison.Ordinal))
+                    {
+                        refusal = Invalid($"A Guide block reads a corpus: --in corpus:<paths>, not --in {value}.", "in");
+                        return false;
+                    }
+                    sawIn = true;
+                    mapped.AddRange(["--corpus", value["corpus:".Length..]]);
+                    break;
+                case "where":
+                    mapped.AddRange(["--where", Subjects.WordsAnswer.EngineWhere(value)]);
+                    break;
+                case "group" when value.Split(',').Any(column => column.Trim().StartsWith("suffix:", StringComparison.Ordinal)):
+                    refusal = Invalid("--group suffix:<pattern> is not a column of words; group by a column query words lists.", "group");
+                    return false;
+                case "group":
+                    mapped.AddRange(["--group-by", string.Join(",", value.Split(',').Select(column => Subjects.WordsAnswer.EngineColumn(column.Trim())))]);
+                    break;
+                case "sample":
+                    var parts = value.Split(':', 2);
+                    mapped.AddRange(["--sample", parts[0]]);
+                    if (parts.Length == 2) mapped.AddRange(["--seed", parts[1]]);
+                    break;
+                case "vs" when value.StartsWith("approved:", StringComparison.Ordinal):
+                    refusal = Invalid("A Guide block does not show a comparison with approved readings; use --vs <state>.", "vs");
+                    return false;
+                default:
+                    mapped.AddRange([token, value]);
+                    break;
+            }
+        }
+        if (!sawIn)
+        {
+            refusal = Invalid("A corpus run line names its words with --in corpus:<paths>.", "in");
+            return false;
+        }
+        mapped.Add("forms");
+        return TryParse(mapped, out request, out refusal);
+    }
+
+    /// <summary>Parses the flags once <see cref="TryParseWords"/> has spelled them as the engine does.</summary>
+    private static bool TryParse(IReadOnlyList<string> arguments, [NotNullWhen(true)] out CorpusFormsRequest? request, [NotNullWhen(false)] out Refusal? refusal)
     {
         request = null;
         var flags = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -72,12 +166,12 @@ public static class CorpusRunLine
         if (positionals is ["forms", "where", var text]) where = where is null ? text : null;
         else if (positionals is not ["forms"])
         {
-            refusal = Invalid("A corpus run line is: motif query corpus forms --corpus <words> forms where '<expression>' [more flags].", "positionals");
+            refusal = Invalid("A corpus run line is: motif query words --in corpus:<paths> [--where '<expression>'] [more flags].", "positionals");
             return false;
         }
         if (corpora.Count == 0)
         {
-            refusal = Invalid("A corpus run line names its words with --corpus.", "corpus");
+            refusal = Invalid("A corpus run line names its words with --in corpus:<paths>.", "in");
             return false;
         }
         if (positionals is ["forms", "where", _] && flags.ContainsKey("where"))
@@ -102,11 +196,9 @@ public static class CorpusRunLine
             }
             seed = parsedSeed;
         }
-        request = new CorpusFormsRequest(string.Join("\n", corpora), where, null, null, flags.GetValueOrDefault("segments"),
-            flags.ContainsKey("fold-case"), flags.ContainsKey("split-hyphens"), limit, flags.GetValueOrDefault("segment-test"), flags.GetValueOrDefault("project"),
-            flags.GetValueOrDefault("group-by"), null, flags.ContainsKey("thorough"), flags.GetValueOrDefault("sum"), sample, seed, null, false, false, null,
-            flags.ContainsKey("adjacent"), false, twins.Count == 0 ? null : twins, null, null, false, null, null,
-            flags.GetValueOrDefault("at"), flags.GetValueOrDefault("vs"));
+        request = new CorpusFormsRequest(string.Join("\n", corpora), where, FoldCase: flags.ContainsKey("fold-case"), Limit: limit,
+            ProjectPath: flags.GetValueOrDefault("project"), GroupBy: flags.GetValueOrDefault("group-by"), Sum: flags.GetValueOrDefault("sum"), Sample: sample, Seed: seed,
+            Twin: twins.Count == 0 ? null : twins, At: flags.GetValueOrDefault("at"), Vs: flags.GetValueOrDefault("vs"));
         refusal = null;
         return true;
     }
@@ -120,7 +212,7 @@ public static class CorpusRunLine
             .Select(path => One(path)!);
         return request with
         {
-            CorpusPath = string.Join("\n", sources), GrammarPath = One(request.GrammarPath), SegmentsPath = One(request.SegmentsPath),
+            CorpusPath = string.Join("\n", sources), GrammarPath = One(request.GrammarPath),
             ProjectPath = One(request.ProjectPath), BaselineGrammarPath = One(request.BaselineGrammarPath), Approved = One(request.Approved),
             At = QueryState.MapFile(request.At, path => One(path)!), Vs = QueryState.MapFile(request.Vs, path => One(path)!),
         };
@@ -138,9 +230,8 @@ public static class CorpusRunLine
         var root = Canonical(Path.GetFullPath(baseDirectory));
         if (root is null) { refusal = Invalid("The project folder could not be resolved.", "project"); return false; }
         var named = new List<(string Flag, string? Path)>();
-        named.AddRange(request.CorpusPath!.Split(['\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(path => ("corpus", (string?)path)));
+        named.AddRange(request.CorpusPath!.Split(['\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(path => ("in", (string?)path)));
         named.Add(("grammar", request.GrammarPath));
-        named.Add(("segments", request.SegmentsPath));
         named.Add(("project", request.ProjectPath));
         named.Add(("at", QueryState.FilePathOf(request.At)));
         named.Add(("vs", QueryState.FilePathOf(request.Vs)));

@@ -18,7 +18,7 @@ internal sealed class CorpusStates : IDisposable
         [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Draft, QueryStateKind.Trial, QueryStateKind.File, QueryStateKind.Retire];
     private static readonly QueryStateKind[] VsKinds = [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial, QueryStateKind.File];
     private static readonly QueryStateKind[] VsKindsWithApproved = [.. VsKinds, QueryStateKind.Approved];
-    private const string CorpusNext = "motif query corpus forms --at <proposalId> --vs baseline --project <fwdata> --corpus <words> forms where '<expression>'";
+    private const string CorpusNext = "motif query words --in corpus:<words> --at <proposalId> --vs baseline --project <fwdata> --where '<expression>'";
 
     /// <summary>One resolved state: the grammar file to parse with, and the what-if inputs of a <c>draft:</c> or <c>retire:</c> state.</summary>
     /// <param name="State">The state as asked.</param>

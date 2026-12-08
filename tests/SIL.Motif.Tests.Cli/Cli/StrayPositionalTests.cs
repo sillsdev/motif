@@ -88,7 +88,7 @@ public sealed class StrayPositionalTests : IDisposable
         if (command == "query subject") return;
         var lead = LeadingWords(argv);
         // Strays go behind the command words and take the form one past its limit.
-        var own = Positionals(argv) - 1 - CliPositionalArity.NormalizedAway(command);
+        var own = Positionals(argv) - 1;
         var strays = Enumerable.Repeat(Stray, formMax - own + 1);
         string[] withStray = [.. argv[..lead], .. strays, .. argv[lead..]];
         var exit = Run(withStray, out var error);

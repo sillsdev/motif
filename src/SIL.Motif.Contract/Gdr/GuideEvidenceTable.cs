@@ -78,23 +78,7 @@ public sealed record GuideEvidenceTable(IReadOnlyList<string> Columns, IReadOnly
         long types;
         long? tokens = response.Totals?.Tokens;
         string noun;
-        if (response.Causes is { } causes)
-        {
-            types = causes.Words;
-            tokens = causes.Tokens;
-            noun = "words with more than one reading";
-            foreach (var group in causes.Groups)
-                cells.Add(chosen.Select(column => column switch
-                {
-                    "cause" => group.Cause + (group.Detail is null ? "" : "[" + group.Detail + "]"),
-                    "types" => Number(group.Words),
-                    "tokens" => Number(group.Tokens),
-                    "benign" => group.Benign ? "benign" : "",
-                    "example" => group.Example.Word,
-                    _ => "",
-                }).ToArray());
-        }
-        else if (response.Groups is { } groups)
+        if (response.Groups is { } groups)
         {
             types = response.Totals?.Types ?? response.Matched;
             noun = "word types in " + Number(groups.Groups.Count) + (groups.Groups.Count == 1 ? " group" : " groups");
@@ -137,7 +121,7 @@ public sealed record GuideEvidenceTable(IReadOnlyList<string> Columns, IReadOnly
         var infos = new[] { response.ReadingsInfo, response.BaselineInfo }.Where(info => info is not null).Cast<ReadingsReport>().ToList();
         var incomplete = infos.FirstOrDefault(info => !info.Complete);
         if (incomplete is null)
-            return response.Causes is { Complete: false } ? (false, "the parse is incomplete; the counts are lower bounds") : (true, null);
+            return (true, null);
         var parts = new List<string>();
         if (incomplete.Capped > 0) parts.Add(Number(incomplete.Capped) + " words stopped at the parser's work limit");
         if (incomplete.TimedOut > 0) parts.Add(Number(incomplete.TimedOut) + " timed out");

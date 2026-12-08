@@ -35,9 +35,7 @@ internal static class CorpusFormsRewrite
         ["split-hyphens"] = "--split-hyphens has no query words form",
         ["thorough"] = "--thorough has no query words form",
         ["segment-test"] = "--segment-test has no query words form",
-        ["count-by"] = "--count-by morph-seq is --group morph-seq with --where 'readings > 0' added (docs/corpus-forms-to-words.md); rewrite it by hand",
         ["adjacent"] = "--adjacent has no query words form",
-        ["by-morph"] = "--by-morph is --group realizes (docs/corpus-forms-to-words.md); rewrite it by hand",
     };
 
     private sealed record Tok(int Start, int End, string Raw);
@@ -87,6 +85,7 @@ internal static class CorpusFormsRewrite
                     if (!Head.IsMatch(head.Value) && head.Value != "query") throw new Unhandled("argument list built in code (Python or other argv)");
                     var (made, callers, json) = RewriteUnit(original, head);
                     if (json) jsonNotes.Add($"{relative}:{line}: note: {JsonKeyNote}");
+                    if (_droppedLimit) { jsonNotes.Add($"{relative}:{line}: note: --limit dropped: with --out the old call wrote the whole file, and query words writes only a page when --limit or --cursor is given"); _droppedLimit = false; }
                     edits.AddRange(made);
                     rewritten++;
                     wrapperCallers += callers;
@@ -235,6 +234,8 @@ internal static class CorpusFormsRewrite
     private static string Prefixed(string raw, string prefix) => raw.Length > 0 && raw[0] is '\'' or '"' ? raw[0] + prefix + raw[1..] : prefix + raw;
 
     // What a rewrite of one call leaves behind: its edits, the flags it names, and whether it passes "$@" on.
+    private static bool _droppedLimit;
+
     private sealed record Rewritten(List<Edit> Edits, HashSet<string> Flags, bool Passes);
 
     // A call, or a wrapper function's call that ends in "$@", which is rewritten with each caller in the file.
@@ -318,6 +319,7 @@ internal static class CorpusFormsRewrite
             if (prefix is not null) edits.Add(new Edit(value.Start, value.End, Prefixed(value.Raw, prefix)));
         }
         var extra = new StringBuilder();
+        var hasWhere = Has("where") || positional.Any(token => token.Raw == "where");
 
         foreach (var token in positional)
         {
@@ -362,15 +364,42 @@ internal static class CorpusFormsRewrite
                 case "group-by":
                     {
                         var columns = Of(name).Split(',');
-                        if (columns.Any(column => column == "cause" || column.StartsWith("suffix:", StringComparison.Ordinal)))
-                            throw new Unhandled("--group-by cause is --group cause,cause.detail with --where 'readings > 1' added, and suffix:<pattern> is dropped (docs/corpus-forms-to-words.md); rewrite it by hand");
+                        if (columns.Any(column => column.StartsWith("suffix:", StringComparison.Ordinal)))
+                            throw new Unhandled("--group-by suffix:<pattern> has no query words form (docs/corpus-forms-to-words.md)");
                         var (flag, value) = flags[name];
                         if (value is null) throw new Unhandled("--group-by=value form");
+                        if (columns.Contains("cause"))
+                        {
+                            if (columns.Length > 1) throw new Unhandled("--group-by cause with another column: query words groups cause with cause.detail, so write it by hand (docs/corpus-forms-to-words.md)");
+                            if (hasWhere) throw new Unhandled("--group-by cause with a --where: add readings > 1 to the expression by hand (docs/corpus-forms-to-words.md)");
+                            extra.Append(" --where 'readings > 1'");
+                            columns = ["cause", "cause.detail"];
+                        }
                         edits.Add(new Edit(flag.Start, flag.End, "--group"));
                         edits.Add(new Edit(value.Start, value.End, string.Join(',', columns.Select(column => column switch { "change" or "vs.change" => "change.kind", "signature" => "signatures", _ => column }))
                             .Pipe(joined => value.Raw.Length > 0 && value.Raw[0] is '\'' or '"' ? value.Raw[0] + joined + value.Raw[0] : joined)));
                         break;
                     }
+                case "count-by":
+                    {
+                        if (Of(name) != "morph-seq") throw new Unhandled("--count-by other than morph-seq");
+                        if (Has("group-by")) throw new Unhandled("--count-by together with --group-by");
+                        // A morph() or seq() in the --where already implies a reading.
+                        var readingTest = flags.ContainsKey("where") && Regex.IsMatch(Of("where"), @"\b(?:morph|seq)\s*\(");
+                        if (hasWhere && !readingTest) throw new Unhandled("--count-by morph-seq with a --where: add readings > 0 to the expression by hand (docs/corpus-forms-to-words.md)");
+                        var (flag, value) = flags[name];
+                        if (value is null) throw new Unhandled("--count-by=value form");
+                        edits.Add(new Edit(flag.Start, flag.End, "--group"));
+                        edits.Add(new Edit(value.Start, value.End, "morph-seq"));
+                        if (!hasWhere) extra.Append(" --where 'readings > 0'");
+                        break;
+                    }
+                case "by-morph":
+                    if (Has("group-by") || Has("count-by")) throw new Unhandled("--by-morph together with --group-by or --count-by");
+                    if (!hasWhere || !Regex.IsMatch(text[position..(tokens.Count > 0 ? tokens[^1].End : position)], @"realizes\s*\("))
+                        throw new Unhandled("--by-morph without a realizes(...) in the --where: query words needs one to name the morphemes (docs/corpus-forms-to-words.md)");
+                    edits.Add(new Edit(flags[name].Flag.Start, flags[name].Flag.End, "--group realizes"));
+                    break;
                 case "sum":
                     if (Of(name) != "tokens") throw new Unhandled("--sum other than tokens");
                     Remove(flags[name].Flag);
@@ -412,7 +441,8 @@ internal static class CorpusFormsRewrite
             }
         }
         var writes = Has("out") || Has("write-words");
-        if (Has("group-by") && writes) throw new Unhandled("--group-by together with --out or --write-words: query words does not combine --group with --out; make two calls");
+        var grouped = Has("group-by") || Has("count-by") || Has("by-morph");
+        if (grouped && writes) throw new Unhandled("--group-by together with --out or --write-words: query words does not combine --group with --out; make two calls");
         var redirected = false;
         var expression = positional.FirstOrDefault(token => positional.IndexOf(token) > 0 && positional[positional.IndexOf(token) - 1].Raw == "where");
         if (expression is not null)
@@ -422,13 +452,15 @@ internal static class CorpusFormsRewrite
         }
         if (flags.TryGetValue("limit", out var limit))
         {
-            if (writes) { Remove(limit.Flag); if (limit.Value is { } limitValue) Remove(limitValue); }
+            if (writes) { Remove(limit.Flag); if (limit.Value is { } limitValue) Remove(limitValue); _droppedLimit = true; }
             else if (!int.TryParse(Of("limit"), out var rows)) throw new Unhandled("--limit is a variable");
             else if (rows > 200)
             {
                 var end = tokens.Count > 0 ? tokens[^1].End : position;
                 var redirect = Regex.Match(text[end..], @"\A[ \t]*>[ \t]*([^\s|&;<>()`]+)");
-                if (Has("group-by") || !redirect.Success)
+                if (grouped)
+                    throw new Unhandled("--limit above 200 on a grouped call: query words pages groups 25 at a time by default and at most 200; read the rest with --cursor <nextCursor> (docs/corpus-forms-to-words.md)");
+                if (!redirect.Success)
                     throw new Unhandled("--limit above 200 without --out: query words pages at most 200 rows; write the rows with --out");
                 Remove(limit.Flag);
                 if (limit.Value is { } bigValue) Remove(bigValue);
@@ -436,7 +468,7 @@ internal static class CorpusFormsRewrite
                 redirected = true;
             }
         }
-        else if (!writes && !passes && !Has("group-by") && !Has("limit")) extra.Append(" --limit 100");
+        else if (!writes && !passes && !grouped && !Has("limit")) extra.Append(" --limit 100");
         if (Has("format") && !writes) throw new Unhandled("--format without --out");
         if (extra.Length > 0)
         {
@@ -455,7 +487,7 @@ internal static class CorpusFormsRewrite
     // The query words flag an old flag becomes; empty when the flag is dropped.
     private static string NewName(string old) => old switch
     {
-        "corpus" => "in", "grammar" or "what-if-draft" or "what-if-retire" => "at", "baseline-grammar" or "approved" => "vs", "group-by" => "group",
+        "corpus" => "in", "grammar" or "what-if-draft" or "what-if-retire" => "at", "baseline-grammar" or "approved" => "vs", "group-by" or "count-by" or "by-morph" => "group",
         "write-words" => "out", "sum" or "seed" or "with-counts" => "", _ => old,
     };
 

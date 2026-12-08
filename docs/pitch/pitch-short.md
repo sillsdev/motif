@@ -68,7 +68,7 @@ The Guide shows three things:
 - A **Text** is an interlinear document inside the FieldWorks project, with analyses people approved.
 - A **Corpus** is running text collected for the project, with its source, licence and tokenisation recorded. It stays outside the FieldWorks project, and each of its word types is unapproved until it has a Disposition.
 
-`motif query corpus forms` runs one query over a whole corpus. The Guide shows the same queries as tables, and `guide check` (Autonomous mode) reruns them.
+`motif query words` runs one query over a whole corpus. The Guide shows the same queries as tables, and `guide check` (Autonomous mode) reruns them.
 
 <div class="break"></div>
 

@@ -14,8 +14,8 @@ Mine the discovery set, not failures. Cluster the words the grammar does not par
 types); that is where the next rule comes from.
 
 - Affix candidates ranked by distinct stems: `motif_query_pairs(corpus: "<words.tsv>", differ: "suffix")` (or `"prefix"`; full).
-- Unparsed words by shape and token mass: `motif_query_corpus_forms(corpus: "<words.tsv>", where: "parse.state = none",
-  group_by: "shape", sum: "tokens", at: "file:<p>.fwdata", project: "<p>.fwdata")` (default).
+- Unparsed words by shape and token mass: `motif_query(from: "words", in: "corpus:<words.tsv>", where: "parse.state = none",
+  group: "shape", at: "file:<p>.fwdata", project: "<p>.fwdata")` (default).
 - Recurring partials, paradigm tables, alternation candidates from near-pairs (stem plus affix expected,
   surface differs by one edit at the boundary): [question-command-table.md](question-command-table.md).
 

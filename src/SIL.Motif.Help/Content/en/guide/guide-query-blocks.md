@@ -10,13 +10,13 @@ A block is a fenced `motif-query` block. Its `run:` line is one `motif query` li
 ```motif-query
 id: ing-forms
 title: Words in -ing
-run: motif query corpus forms --corpus words.tsv --at file:Testlang.fwdata forms --group-by parse.state
+run: motif query words --in corpus:words.tsv --at file:Testlang.fwdata --group parse.state
 columns: parse.state, types, tokens
 expect: >=1
 ```
 ````
 
-`expect:` is optional. It says how many rows the block should give. Use a number, a range such as `100..150`, or a bound such as `>=1`. A block is refused if its `run:` line would change something or names a file outside the project folder.
+`expect:` is optional. It says how many rows the block should give. Use a number, a range such as `100..150`, or a bound such as `>=1`. A block is refused if its `run:` line would change something or names a file outside the project folder. A corpus block takes `--in corpus:<paths>`, `--where`, `--group`, `--at`, `--vs`, `--sample`, `--limit`, `--twin`, `--fold-case` and `--project`. A `run:` line that still uses the retired `corpus forms` query is refused, naming `motif query words --in corpus:<paths> ...` as its replacement; `docs/corpus-forms-to-words.md` maps each flag.
 
 ## Claim blocks
 

@@ -16,6 +16,7 @@ using System.Threading;
 using System.Text.RegularExpressions;
 using SIL.Motif.Cli;
 using SIL.Motif.Cli.Rendering;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Baselines;
@@ -145,7 +146,6 @@ var usageArguments = args.Length > 0
     ? ParseArgs(args[1..], usageVerb == "query")
     : (new Dictionary<string, string>(StringComparer.Ordinal), new List<string>(),
         (IReadOnlyList<string>)Array.Empty<string>());
-usageArguments.Item2 = CliCommandNames.NormalizeQueryWords(usageVerb, usageArguments.Item1, usageArguments.Item2);
 var resolvedUsageCommand = args.Length > 0
     ? CliCommandNames.Resolve(usageVerb, usageArguments.Item1, usageArguments.Item2)
     : usageVerb;
@@ -218,7 +218,7 @@ try
 
     // Pinned by `ASuccessfulJsonVerbPrintsExactlyOneDocumentAndPickKeepsTheNamedFields`.
     var pickSpec = flags.Remove("pick", out var pickValue) ? pickValue : null;
-    var positionals = CliCommandNames.NormalizeQueryWords(verb, flags, parsedPositionals);
+    var positionals = parsedPositionals;
     var waitForTerminal = flags.ContainsKey("wait-terminal");
     if (waitForTerminal && !(verb is "dry-run" or "trial" && flags.ContainsKey("wait")) &&
         !(verb == "jobs" && positionals.FirstOrDefault() == "wait"))
@@ -248,7 +248,8 @@ try
         return refused.ExitCode;
     }
     // One arity check from the usage lines, before any verb reads its arguments.
-    if (CliPositionalArity.StrayMessage(verb, flags, positionals) is { } strayMessage)
+    if (!(verb == "query" && CorpusQueryCli.IsRetired(flags, positionals)) &&
+        CliPositionalArity.StrayMessage(verb, flags, positionals) is { } strayMessage)
         return Usage(strayMessage, flags.ContainsKey("json") || asJson);
 
     // One flag check from the same usage lines: a flag the command does not declare is refused, never dropped.
@@ -2683,18 +2684,9 @@ try
                     ProposalId: flags.GetValueOrDefault("proposal"))));
                 break;
             }
-            if (CorpusQueryCli.Handles(flags, positionals) && CorpusQueryCli.IsForms(positionals))
+            if (CorpusQueryCli.IsRetired(flags, positionals))
             {
-                if (!CorpusQueryCli.TryBuildFormsRequest(flags, positionals, source =>
-                    {
-                        try
-                        {
-                            return source == "-" ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd() : File.ReadAllText(source);
-                        }
-                        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
-                    }, out var corpusFormsRequest))
-                    return Usage(UsageLineFor("query corpus forms"), asJson);
-                result = RenderCommand(CorpusQueryCommand.Forms(corpusFormsRequest, JobRunnerLaunchOptions.ResolveParserPath(), notice: error.WriteLine));
+                result = RenderCommand(CommandOutcome<object>.Refused(CorpusRunLine.Retired()));
                 break;
             }
             if (CorpusQueryCli.Handles(flags, positionals))

@@ -74,7 +74,7 @@ public enum GuideBlockDiagnosticKind
     DuplicateId,
     /// <summary>A show directive's query names no defined id.</summary>
     UnknownQuery,
-    /// <summary>A query's run line is not a read-only <c>motif query</c>, <c>motif query corpus forms</c> or <c>motif group</c> line.</summary>
+    /// <summary>A query's run line is not a read-only <c>query</c>, <c>query words</c> or <c>group</c> line.</summary>
     InvalidRun,
     /// <summary>A <c>columns</c> or <c>sort</c> names a column the query's v2 answer does not have.</summary>
     UnknownColumn,
@@ -156,7 +156,7 @@ public static class GuideQueryBlocks
                 diagnostics.Add(new(GuideBlockDiagnosticKind.UnknownQuery, $"No query has the id \"{claim.Words}\" for this claim's words.", claim.Span, claim.Span.StartLine, "words"));
             else if (!QueryRunLine.TryParseRun(words.Run, out var wordsRun, out _) || wordsRun.Corpus is not { GroupBy: null })
                 diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField,
-                    $"The query \"{claim.Words}\" is not a motif query corpus forms line without --group-by, so it cannot list a claim's words.", claim.Span, claim.Span.StartLine, "words"));
+                    $"The query \"{claim.Words}\" is not a motif query words line without --group-by, so it cannot list a claim's words.", claim.Span, claim.Span.StartLine, "words"));
         }
         return new GuideBlocks(queries, shows, [.. diagnostics.OrderBy(d => d.Line)], claims);
     }
@@ -245,7 +245,7 @@ public static class GuideQueryBlocks
             }
             if (expectation.Where is not null && run.Length > 0 && corpus is null)
                 diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField,
-                    "expect ... where counts the rows of a motif query corpus forms line; this block's run line is not one.", span, line, "expect"));
+                    "expect ... where counts the rows of a motif query words line; this block's run line is not one.", span, line, "expect"));
             else if (expectation.Where is not null && corpus?.GroupBy is not null)
                 diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField,
                     "expect ... where cannot narrow a block that groups its rows (--group-by).", span, line, "expect"));

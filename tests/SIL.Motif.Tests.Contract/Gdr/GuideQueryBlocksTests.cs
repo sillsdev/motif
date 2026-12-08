@@ -27,7 +27,7 @@ public sealed class GuideQueryBlocksTests
     }
 
     private const string CorpusQuery =
-        "```motif-query\nid: fits\ntitle: Fits\nrun: motif query corpus forms --corpus words.tsv --at file:g.fwdata forms where 'form ~ \"a\"'\n{0}\n```";
+        "```motif-query\nid: fits\ntitle: Fits\nrun: motif query words --in corpus:words.tsv --at file:g.fwdata --where 'form ~ \"a\"'\n{0}\n```";
 
     private static GuideBlocks Corpus(params string[] expects) =>
         GuideQueryBlocks.Parse(CorpusQuery.Replace("{0}", string.Join("\n", expects.Select(e => "expect: " + e)), StringComparison.Ordinal));
@@ -120,12 +120,12 @@ public sealed class GuideQueryBlocksTests
     }
 
     [Fact]
-    public void AWhereOnALineThatIsNotACorpusFormsLineOrThatGroupsIsRefused()
+    public void AWhereOnALineThatIsNotAWordsLineOrThatGroupsIsRefused()
     {
         var v1 = GuideQueryBlocks.Parse(Query.Replace("sort:", "expect: none where form ~ \"a\"\nsort:", StringComparison.Ordinal));
         Assert.Equal(GuideBlockDiagnosticKind.MalformedField, Assert.Single(v1.Diagnostics).Kind);
         Assert.Empty(Assert.Single(v1.Queries).Expects);
-        var grouped = GuideQueryBlocks.Parse(CorpusQuery.Replace("forms where 'form ~ \"a\"'", "forms where 'form ~ \"a\"' --group-by parse.state", StringComparison.Ordinal)
+        var grouped = GuideQueryBlocks.Parse(CorpusQuery.Replace("--where 'form ~ \"a\"'", "--where 'form ~ \"a\"' --group parse.state", StringComparison.Ordinal)
             .Replace("{0}", "expect: none where tokens > 1", StringComparison.Ordinal));
         Assert.Equal(GuideBlockDiagnosticKind.MalformedField, Assert.Single(grouped.Diagnostics).Kind);
     }
@@ -146,9 +146,9 @@ public sealed class GuideQueryBlocksTests
     public void ABlockWithoutExpectHasNone() => Assert.Empty(Assert.Single(GuideQueryBlocks.Parse(Query).Queries).Expects);
 
     [Theory]
-    [InlineData("motif query corpus forms --corpus w.tsv forms where 'form ~ \"a\"'", "'motif' 'query' 'corpus' 'forms' '--corpus' 'w.tsv' 'forms' 'where' '(form ~ \"a\") and (readings > 1)'")]
-    [InlineData("motif query corpus forms --corpus w.tsv --where 'x = 1' forms", "'motif' 'query' 'corpus' 'forms' '--corpus' 'w.tsv' '--where' '(x = 1) and (readings > 1)' 'forms'")]
-    [InlineData("motif query corpus forms --corpus w.tsv forms --at file:g", "'motif' 'query' 'corpus' 'forms' '--corpus' 'w.tsv' 'forms' '--at' 'file:g' 'where' 'readings > 1'")]
+    [InlineData("motif query words --in corpus:w.tsv --where 'form ~ \"a\"'", "'motif' 'query' 'words' '--in' 'corpus:w.tsv' '--where' '(form ~ \"a\") and (readings > 1)'")]
+    [InlineData("motif query words --in corpus:w.tsv --where 'x = 1' --group parse.state", "'motif' 'query' 'words' '--in' 'corpus:w.tsv' '--where' '(x = 1) and (readings > 1)' '--group' 'parse.state'")]
+    [InlineData("motif query words --in corpus:w.tsv --at file:g", "'motif' 'query' 'words' '--in' 'corpus:w.tsv' '--at' 'file:g' '--where' 'readings > 1'")]
     public void ANarrowedRunAddsThePredicateToTheWhereOfTheRunLine(string run, string narrowed)
     {
         Assert.Equal(narrowed, GuideExpectation.NarrowedRun(run, "readings > 1"));
@@ -355,7 +355,7 @@ public sealed class GuideQueryBlocksTests
     }
 
     private const string WordsQuery =
-        "```motif-query\nid: pl-words\ntitle: Plural words\nrun: motif query corpus forms --corpus w.tsv --at file:g.fwdata forms where 'form ~ \"(?<stem>.+)s$\"'\n```\n";
+        "```motif-query\nid: pl-words\ntitle: Plural words\nrun: motif query words --in corpus:w.tsv --at file:g.fwdata --where 'form ~ \"(?<stem>.+)s$\"'\n```\n";
 
     [Fact]
     public void AClaimBlockParsesWithEveryKeyAndItsSpanIsAFenceSpan()
@@ -386,7 +386,7 @@ public sealed class GuideQueryBlocksTests
     [Fact]
     public void AClaimWhoseWordsBlockGroupsItsRowsIsRefused()
     {
-        var grouped = "```motif-query\nid: g\ntitle: g\nrun: motif query corpus forms --corpus w.tsv --at file:g.fwdata forms where 'tokens > 1' --group-by shape\n```\n";
+        var grouped = "```motif-query\nid: g\ntitle: g\nrun: motif query words --in corpus:w.tsv --at file:g.fwdata --where 'tokens > 1' --group shape\n```\n";
         Assert.Contains(GuideQueryBlocks.Parse(grouped + "```motif-claim\nid: a\nsays: s\nwords: g\nexpect: morph(text:a)\n```").Diagnostics,
             d => d.Kind == GuideBlockDiagnosticKind.MalformedField && d.Field == "words");
     }

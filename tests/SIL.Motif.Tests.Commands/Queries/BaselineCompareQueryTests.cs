@@ -113,14 +113,14 @@ public sealed class BaselineCompareQueryTests : IDisposable
     }
 
     private CommandOutcome<CorpusFormsResponse> Run(string? where, string? groupBy = null, string? sum = null, string? baseline = "base", string? grammar = "now", int? limit = null) =>
-        CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, null, grammar is null ? null : Grammar("g-" + grammar, grammar), GroupBy: groupBy, Sum: sum, Limit: limit,
+        CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, GrammarPath: grammar is null ? null : Grammar("g-" + grammar, grammar), GroupBy: groupBy, Sum: sum, Limit: limit,
             BaselineGrammarPath: baseline is null ? null : Grammar("b-" + baseline, baseline)), null, default, _builder, Path.Combine(_folder, "cache"));
 
     private CorpusFormRow MergedRow(string after, string? signature)
     {
         var corpus = Path.Combine(_folder, "merged.tsv");
         File.WriteAllText(corpus, "merged\t5\n");
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, null, null, Grammar("g-" + after, after), Sum: "tokens",
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, null, GrammarPath: Grammar("g-" + after, after), Sum: "tokens",
             BaselineGrammarPath: Grammar("b-merge-before", "merge-before")) { Signature = signature }, null, default, _builder, Path.Combine(_folder, "cache"));
         return Assert.Single(Ok(outcome).Rows);
     }
@@ -422,7 +422,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
     public void TheSameGrammarAsBaselineAndTargetIsRefused()
     {
         var path = Grammar("same", "now");
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind = lost", null, path, BaselineGrammarPath: path), null, default, _builder, Path.Combine(_folder, "cache"));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind = lost", GrammarPath: path, BaselineGrammarPath: path), null, default, _builder, Path.Combine(_folder, "cache"));
         Assert.Equal(RefusalCodes.QueryBaselineSameGrammar, outcome.Refusal!.Code);
         Assert.Empty(_builder.Built);
     }
@@ -440,7 +440,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
     [Fact]
     public void ABaselineThatCannotBeParsedIsRefusedNotAnsweredAsAllLost()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind = lost", null, Grammar("g", "now"), BaselineGrammarPath: Grammar("x", "missing")),
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind = lost", GrammarPath: Grammar("g", "now"), BaselineGrammarPath: Grammar("x", "missing")),
             null, default, new FailingBaseline(), Path.Combine(_folder, "cache"));
         Assert.Equal(RefusalCodes.QueryRealizesIndexFailed, outcome.Refusal!.Code);
     }

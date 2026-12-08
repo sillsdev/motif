@@ -76,60 +76,6 @@ public sealed class WorkerVerbParityTests : IDisposable
     }
 
     [Fact]
-    public async Task QueryCorpusFormsAnswersAsTheCliDoesForAWhereAndForAnInlineDocument()
-    {
-        var corpus = Write("words.tsv", Words);
-        var where = Cli("query", "--corpus", corpus, "forms", "--where", "tokens > 2", "--limit", "3");
-        Assert.True(where.ExitCode == 0, where.FailureDetails);
-        SameAnswer(where, await Mcp(_root, _project, "motif_query_corpus_forms",
-            new JsonObject { ["corpus"] = corpus, ["where"] = "tokens > 2", ["limit"] = 3 }));
-
-        const string document = "{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"where\":{\"field\":\"tokens\",\"op\":\"gt\",\"value\":2}}";
-        var file = Write("query.json", document);
-        var byFile = Cli("query", "--corpus", corpus, "forms", "--query-json", file);
-        SameAnswer(byFile, await Mcp(_root, _project, "motif_query_corpus_forms",
-            new JsonObject { ["corpus"] = corpus, ["query_json"] = JsonNode.Parse(document) }));
-    }
-
-    [Theory]
-    [InlineData("nonsense = x", "form, tokens, parse.state")]
-    [InlineData("vs.nonsense not same", "form, tokens, parse.state")]
-    public async Task QueryCorpusFormsRefusesAnUnknownWhereColumnListingTheColumnsAsTheCliDoes(string expression, string listed)
-    {
-        var corpus = Write("words.tsv", Words);
-        var cli = Cli("query", "--corpus", corpus, "forms", "--where", expression);
-        Assert.NotEqual(0, cli.ExitCode);
-        Assert.Contains(listed, cli.Error);
-        SameAnswer(cli, await Mcp(_root, _project, "motif_query_corpus_forms", new JsonObject { ["corpus"] = corpus, ["where"] = expression }));
-    }
-
-    [Fact]
-    public async Task QueryCorpusFormsNamesTheStateAndTheFileFlagsAsArguments()
-    {
-        var tool = AgentTools.All.Single(candidate => candidate.Name == "motif_query_corpus_forms");
-        Assert.Superset(new HashSet<string> { "at", "vs", "out", "write_words", "force", "twin" },
-            tool.ArgumentNames.ToHashSet());
-        var corpus = Write("words.tsv", Words);
-        var cli = Cli("query", "--corpus", corpus, "forms", "--project", _project, "--at", "draft:no-such-draft");
-        SameAnswer(cli, await Mcp(_root, _project, "motif_query_corpus_forms",
-            new JsonObject { ["corpus"] = corpus, ["at"] = "draft:no-such-draft" }));
-    }
-
-    [Fact]
-    public async Task QueryCorpusFormsWritesTheWordsFileAsTheCliDoes()
-    {
-        var corpus = Write("words.tsv", Words);
-        var cliOut = Path.Combine(_root, "cli-words.txt");
-        var mcpOut = Path.Combine(_root, "mcp-words.txt");
-        var cli = Cli("query", "--corpus", corpus, "forms", "--where", "tokens > 2", "--write-words", cliOut, "--with-counts");
-        Assert.True(cli.ExitCode == 0, cli.FailureDetails);
-        var mcp = await Mcp(_root, _project, "motif_query_corpus_forms", new JsonObject
-            { ["corpus"] = corpus, ["where"] = "tokens > 2", ["write_words"] = mcpOut, ["with_counts"] = true });
-        Assert.Null(mcp.Refusal);
-        Assert.Equal(File.ReadAllText(cliOut), File.ReadAllText(mcpOut));
-    }
-
-    [Fact]
     public async Task GenerateBatchRefusesAnExistingOutFileUnlessForcedAsTheCliDoes()
     {
         var rows = Write("rows.jsonl", "{\"id\":\"r1\",\"entry\":\"missing\"}\n");
@@ -144,22 +90,6 @@ public sealed class WorkerVerbParityTests : IDisposable
             new JsonObject { ["batch"] = rows, ["out"] = existing, ["force"] = true });
         Assert.DoesNotContain("exists; nothing was written", forced.Error);
         Assert.DoesNotContain("exists; nothing was written", forcedTool.Refusal?.Message ?? "");
-    }
-
-    [Fact]
-    public async Task QueryCorpusFormsRefusesAnExistingWordsFileUnlessForcedAsTheCliDoes()
-    {
-        var corpus = Write("words.tsv", Words);
-        var existing = Write("existing-words.txt", "keep");
-        var cli = Cli("query", "--corpus", corpus, "forms", "--where", "tokens > 2", "--write-words", existing);
-        Assert.NotEqual(0, cli.ExitCode);
-        SameAnswer(cli, await Mcp(_root, _project, "motif_query_corpus_forms",
-            new JsonObject { ["corpus"] = corpus, ["where"] = "tokens > 2", ["write_words"] = existing }));
-        Assert.Equal("keep", File.ReadAllText(existing));
-        var forced = await Mcp(_root, _project, "motif_query_corpus_forms",
-            new JsonObject { ["corpus"] = corpus, ["where"] = "tokens > 2", ["write_words"] = existing, ["force"] = true });
-        Assert.Null(forced.Refusal);
-        Assert.NotEqual("keep", File.ReadAllText(existing));
     }
 
     [Fact]

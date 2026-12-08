@@ -29,7 +29,7 @@ internal static class CliPositionalArity
         {
             var commandName = CliCommandNames.Resolve(verb, flags, take == positionals.Count ? positionals : positionals.Take(take).ToList());
             if (MaxFor(commandName) is not { } fromUsage) continue;
-            var max = fromUsage == Unbounded ? fromUsage : fromUsage - NormalizedAway(commandName);
+            var max = fromUsage;
             if (positionals.Count <= max) return null;
             var stray = positionals[max];
             var words = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
@@ -46,21 +46,6 @@ internal static class CliPositionalArity
             return $"motif {commandName} {takes}, but got '{stray}'.{hint}\nUsage: motif {string.Join("\nOR motif ", usage)}";
         }
         return null;
-    }
-
-    /// <summary>
-    /// How many of a query command's usage words <see cref="CliCommandNames.NormalizeQueryWords"/> drops before the count,
-    /// found by normalizing the words its first usage line spells out with the flags that line carries.
-    /// </summary>
-    internal static int NormalizedAway(string commandName)
-    {
-        if (!commandName.StartsWith("query ", StringComparison.Ordinal)) return 0;
-        var line = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
-            .SelectMany(descriptor => descriptor.UsageLines).FirstOrDefault(text => text.StartsWith("query ", StringComparison.Ordinal));
-        if (line is null) return 0;
-        var words = line.Split(' ').Skip(1).TakeWhile(word => char.IsLetter(word[0])).ToList();
-        var flags = Regex.Matches(line, @"--([a-z-]+)").Select(match => match.Groups[1].Value).Distinct().ToDictionary(name => name, _ => "x", StringComparer.Ordinal);
-        return words.Count - CliCommandNames.NormalizeQueryWords("query", flags, words).Count;
     }
 
     private static readonly Lazy<IReadOnlyDictionary<string, int>> ByCommandLazy = new(() =>

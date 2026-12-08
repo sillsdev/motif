@@ -138,10 +138,6 @@ internal static class CatalogTools
     {
         [typeof(PairsQueryRequest)] = new Dictionary<string, string?>
             { ["CorpusPath"] = "corpus", ["SegmentsPath"] = "segments", ["MaxXLength"] = "max_x", ["MaxResults"] = "limit" },
-        [typeof(CorpusFormsRequest)] = new Dictionary<string, string?>
-        {
-            ["CorpusPath"] = "corpus", ["SegmentsPath"] = "segments",
-        },
         [typeof(HandAnalysisCheckRequest)] = new Dictionary<string, string?> { ["InputJson"] = "input" },
         [typeof(GenerateBatchRequest)] = new Dictionary<string, string?> { ["BatchPath"] = "batch", ["OutPath"] = "out" },
         [typeof(ListHypothesesRequest)] = new Dictionary<string, string?> { ["HypothesisId"] = "id" },
@@ -152,7 +148,7 @@ internal static class CatalogTools
 
     // JSON documents held as text; the tool takes them inline where the CLI reads a file.
     private static readonly HashSet<(Type, string)> InlineJson =
-        [(typeof(CorpusFormsRequest), "QueryJson"), (typeof(HandAnalysisCheckRequest), "InputJson")];
+        [(typeof(HandAnalysisCheckRequest), "InputJson")];
 
     /// <summary>Renames a call's arguments to the request's own fields: the CLI-flag names back to properties, and an inline document to its text.</summary>
     internal static void ToRequestKeys(Type request, JsonObject json)

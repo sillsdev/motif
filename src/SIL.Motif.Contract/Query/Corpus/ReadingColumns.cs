@@ -31,11 +31,11 @@ public static class ReadingColumns
         (morph.Text.Length > 0 ? morph.Text : morph.Msa.Length >= 8 ? morph.Msa[..8] : morph.Msa) + (morph.Gloss is { Length: > 0 } ? "/" + morph.Gloss : "");
 
     /// <summary>The values of <paramref name="column"/> for a word; empty when the word has none.</summary>
-    public static IReadOnlyList<string> Values(WordReadings? word, string column)
+    public static IReadOnlyList<string> Values(WordReadings? word, string column, Func<WordReading, bool>? keepReading = null)
     {
         if (word is null) return [];
         if (column == MorphSeq)
-            return [.. word.Readings.Select(reading => string.Join(MorphSeparator, reading.Morphs.Select(Label))).Distinct(StringComparer.Ordinal)];
+            return [.. word.Readings.Where(reading => keepReading?.Invoke(reading) ?? true).Select(reading => string.Join(MorphSeparator, reading.Morphs.Select(Label))).Distinct(StringComparer.Ordinal)];
         if (word.Readings.Count < 2) return [];
         var (cause, detail) = ReadingCause.Classify(word.Readings);
         return column == Cause ? [cause] : detail is null ? [] : [detail];

@@ -51,61 +51,11 @@ public sealed class CorpusGroupsQueryTests : IDisposable
     }
 
     [Fact]
-    public void SuffixGroupingCountsTypesAndTokensPerMatchedSuffixAndParseState()
+    public void ASuffixColumnIsNotAGroupColumnAndTheRefusalNamesAColumnToUse()
     {
-        var response = Forms(new CorpusFormsRequest(Listed(), GroupBy: "suffix:aan|an|in,parse.state")).Value!;
-        // bahaan keys as aan, the longest match.
-        Assert.Equal(
-            new[] { ("(none) | parsed", 1, 5L), ("aan | parsed", 1, 4L), ("an | parsed", 1, 3L), ("(none) | unparsed", 1, 2L), ("in | unparsed", 1, 1L), ("(none) | (none)", 1, 1L) }
-                .OrderByDescending(group => group.Item3).ThenBy(group => group.Item1, StringComparer.Ordinal),
-            response.Groups!.Groups.Select(group => (group.Key, group.Types, group.Tokens)));
-        Assert.Equal(new TypesTokens(6, 16), response.Totals);
-    }
-
-    private string Words(params string[] forms) => Write("words.tsv", "form\tcount\n" + string.Concat(forms.Select(form => form + "\t1\n")));
-
-    private static IEnumerable<string> Keys(CorpusFormsResponse response) => response.Groups!.Groups.Select(group => group.Key).Order(StringComparer.Ordinal);
-
-    [Fact]
-    public void SuffixOrderOfAlternativesDoesNotChangeTheLongestMatch()
-    {
-        var forms = Words("bahaan", "kaonan", "kaonin");
-        Assert.Equal(Keys(Forms(new CorpusFormsRequest(forms, GroupBy: "suffix:aan|an|in")).Value!), Keys(Forms(new CorpusFormsRequest(forms, GroupBy: "suffix:an|aan|in")).Value!));
-        Assert.Equal(["aan", "an", "in"], Keys(Forms(new CorpusFormsRequest(forms, GroupBy: "suffix:an|aan|in")).Value!));
-    }
-
-    [Fact]
-    public void ASuffixNeverStartsOnATamilVowelSignOrACombiningMark()
-    {
-        // கான் is ka + aa-sign + na + virama; a suffix cannot begin at the bare aa-sign.
-        var tamil = Words("\u0B95\u0BBE\u0BA9\u0BCD", "\u0B95\u0BCA\u0BA9\u0BCD");
-        var keys = Keys(Forms(new CorpusFormsRequest(tamil, GroupBy: "suffix:\u0BBE\u0BA9\u0BCD|\u0BA9\u0BCD")).Value!).ToArray();
-        Assert.Equal(["\u0BA9\u0BCD"], keys);
-        Assert.Equal(["(none)", "\u0B95\u0BBE\u0BA9\u0BCD"], Keys(Forms(new CorpusFormsRequest(tamil, GroupBy: "suffix:\u0B95\u0BBE\u0BA9\u0BCD|\u0BCA\u0BA9\u0BCD")).Value!).Order(StringComparer.Ordinal));
-        // g + combining tilde has no precomposed form: suffix:g does not key the base alone.
-        var latin = Words("bag\u0303");
-        Assert.Equal(["(none)"], Keys(Forms(new CorpusFormsRequest(latin, GroupBy: "suffix:g")).Value!));
-        Assert.Equal(["g\u0303"], Keys(Forms(new CorpusFormsRequest(latin, GroupBy: "suffix:g|g\u0303")).Value!));
-    }
-
-    [Fact]
-    public void EveryBadSuffixColumnIsRefusedWithANextAndACommaIsExplained()
-    {
-        var second = Forms(new CorpusFormsRequest(Listed(), GroupBy: "suffix:an,suffix:(x")).Refusal!;
-        Assert.Equal(RefusalCodes.QueryCorpusInvalid, second.Code);
-        Assert.True(second.Facts.ContainsKey("next"));
-        var comma = Forms(new CorpusFormsRequest(Listed(), GroupBy: "suffix:a{1,2}")).Refusal!;
-        Assert.Contains("comma", comma.Message);
-        Assert.True(comma.Facts.ContainsKey("next"));
-    }
-
-    [Fact]
-    public void ABadSuffixPatternIsRefusedBeforeAnythingIsCounted()
-    {
-        Assert.Contains("needs a pattern", Forms(new CorpusFormsRequest(Listed(), GroupBy: "suffix:")).Refusal!.Message);
-        var bad = Forms(new CorpusFormsRequest(Listed(), GroupBy: "suffix:(an"));
-        Assert.Equal(RefusalCodes.QueryCorpusInvalid, bad.Refusal!.Code);
-        Assert.Contains("suffix:(an", bad.Refusal.Message);
+        var refused = Forms(new CorpusFormsRequest(Listed(), GroupBy: "suffix:an|in")).Refusal!;
+        Assert.Equal(RefusalCodes.QueryCorpusInvalid, refused.Code);
+        Assert.StartsWith("motif query words", refused.Facts["next"]);
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public sealed record CoverageStamp(string LedgerRevision, string LedgerSha256, s
 /// <summary>The live parse the states were measured from.</summary>
 /// <param name="GrammarRevision">The digest of the live grammar the parse was made at; the Correct and Stable tests are held to it too.</param>
 /// <param name="IndexBuilt">True when this call built the parse index, false when it loaded a stored one.</param>
-/// <param name="IndexSeconds">Seconds this call spent getting the index; a cold build takes minutes, so warm it first (<c>query corpus forms --at baseline</c>) when a caller has a short timeout.</param>
+/// <param name="IndexSeconds">Seconds this call spent getting the index; a cold build takes minutes, so warm it first (<c>query words --at baseline</c>) when a caller has a short timeout.</param>
 /// <param name="WordsInIndex">How many corpus word forms the parse index holds.</param>
 /// <param name="WordsStopped">Words that stopped at a work limit or timeout with no analysis; each is Open (parse-stopped), so a reader sees how uncertain the Open count is.</param>
 /// <param name="WordsFailed">Words the batch never answered, an infrastructure miss; each is in the <c>failed</c> state, never Open. A later call parses them again.</param>

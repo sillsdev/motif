@@ -17,7 +17,7 @@ namespace SIL.Motif.Commands;
 public static class GdrTableCommands
 {
     /// <summary>
-    /// Refreshes the saved table of each <c>motif query corpus forms</c> block of the section (or of every section) from a live run.
+    /// Refreshes the saved table of each <c>motif query words</c> block of the section (or of every section) from a live run.
     /// A block whose query is refused, has no built parse index or is another kind of line keeps the table it has, and is named in the answer.
     /// </summary>
     public static CommandOutcome<GdrRefreshTablesResponse> Refresh(GdrRefreshTablesRequest request, string? parserPath = null,
@@ -81,7 +81,7 @@ public static class GdrTableCommands
     {
         GdrRefreshedTable Skipped(string why) => new(query.Id, "skipped", why, 0, 0);
         if (!QueryRunLine.TryParseRun(query.Run, out var line, out _) || line.Corpus is null)
-            return Skipped("only a 'motif query corpus forms' run line has a table to save.");
+            return Skipped("only a 'motif query words' run line has a table to save.");
         var live = LiveTable(query, projectPath, parserPath, cancellationToken, read);
         if (live.Status != GuideEvidenceStatus.Ready || live.Table is not { } table) return Skipped(live.Message);
         var rows = table.Rows.Take(GdrSavedTables.MaxRows).ToArray();
