@@ -217,6 +217,136 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.Empty(last.Value!.Changes);
     }
 
+    // Stages one word-list Source per id (as an agent or a person) and blanks the author of the ids named.
+    private (string Path, Dictionary<string, string> Ids) StageForUnattributed(
+        (string Id, bool Agent, bool Unattributed)[] changes)
+    {
+        var path = ProjectWithBaseline();
+        var ids = new Dictionary<string, string>();
+        foreach (var (id, agent, _) in changes)
+        {
+            var folder = Path.Combine(_root, id + ".txt");
+            File.WriteAllText(folder, "alpha\n");
+            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+            ids[id] = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
+                .Single(change => change.Word == id).ChangeId;
+        }
+        using var database = ProjectMotifDatabase.Open(path);
+        var repository = new ProposalRepository(database);
+        var stored = JsonNode.Parse(repository.GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+        foreach (var entry in stored["composerProvenance"]!.AsArray())
+            foreach (var (id, _, unattributed) in changes)
+                if (unattributed && entry!["changeId"]?.GetValue<string>() == ids[id])
+                {
+                    entry.AsObject().Remove("stagedBy");
+                    entry.AsObject().Remove("stagedByAgent");
+                }
+        repository.SaveDraft(PendingChanges.DraftName, stored.ToJsonString());
+        return (path, ids);
+    }
+
+    private static CommandOutcome<PendingChangesSnapshot> RemoveAs(string path, string changeId, bool agent)
+    {
+        using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+        var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
+        return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changeId));
+    }
+
+    private static void SetMayRemoveUnattributed(string path, string text) =>
+        File.WriteAllText(Path.ChangeExtension(path, ".motif.toml"), text);
+
+    [Fact]
+    public void WithTheSettingOffAnAgentIsRefusedAnUnattributedChangeAndTheRefusalNamesTheSetting()
+    {
+        var (path, ids) = StageForUnattributed([("UNKNOWN", true, true)]);
+
+        var refused = RemoveAs(path, ids["UNKNOWN"], agent: true);
+
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Equal(ids["UNKNOWN"], refused.Refusal!.Facts[RefusalFactNames.UnknownAuthorChangeIds]);
+        Assert.Equal(RefusalFactNames.MayRemoveUnattributedSetting, refused.Refusal.Facts[RefusalFactNames.UnattributedSetting]);
+        Assert.Contains("may-remove-unattributed", refused.Refusal.Message);
+        Assert.Single(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
+    }
+
+    [Fact]
+    public void WithTheSettingOnAnAgentRemovesAnUnattributedChangeAndTheSuccessNamesIt()
+    {
+        var (path, ids) = StageForUnattributed([("UNKNOWN", true, true)]);
+        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = true\n");
+
+        var removed = RemoveAs(path, ids["UNKNOWN"], agent: true);
+
+        Assert.True(removed.Succeeded, removed.Refusal?.Message);
+        Assert.Empty(removed.Value!.Changes);
+        Assert.Equal([ids["UNKNOWN"]], removed.Value.RemovedUnattributedChangeIds);
+        Assert.Contains("\"removedUnattributedChangeIds\"", ProjectionJson.Serialize(removed.Value));
+    }
+
+    [Fact]
+    public async Task TheCliTextOfAnAgentsUnattributedRemovalNamesTheChangeAndConfigShowTextShowsTheSetting()
+    {
+        var (path, ids) = StageForUnattributed([("UNKNOWN", true, true)]);
+        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = true\n");
+        var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
+
+        var run = await CliProcess.RunAsync(_root, null, true, "remove-pending-change", "--project", path,
+            "--expected-revision", revision, "--change-id", ids["UNKNOWN"], "--autonomous");
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("may-remove-unattributed", run.Output);
+        Assert.Contains(ids["UNKNOWN"], run.Output);
+
+        var show = await CliProcess.RunAsync(_root, null, true, "config", "show", "--project", path);
+        Assert.Contains("may-remove-unattributed", show.Output);
+        Assert.Contains("on", show.Output.Split('\n').Single(line => line.Contains("may-remove-unattributed")));
+    }
+
+    [Fact]
+    public void WithTheSettingOnAnAgentIsStillRefusedAPersonsChangeAndTheRefusalDoesNotOfferTheSetting()
+    {
+        var (path, ids) = StageForUnattributed([("PERSON", false, false)]);
+        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = true\n");
+
+        var refused = RemoveAs(path, ids["PERSON"], agent: true);
+
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Equal(ids["PERSON"], refused.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);
+        Assert.False(refused.Refusal.Facts.ContainsKey(RefusalFactNames.UnattributedSetting));
+        Assert.DoesNotContain("may-remove-unattributed", refused.Refusal.Message);
+        Assert.Single(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
+    }
+
+    [Fact]
+    public void WithTheSettingOnAnAgentRemovesAnAgentsChangeAndOnlyAnUnattributedOneIsNamed()
+    {
+        var (path, ids) = StageForUnattributed([("OWN", true, false), ("UNKNOWN", true, true), ("PERSON", false, false)]);
+        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = true\n");
+
+        var own = RemoveAs(path, ids["OWN"], agent: true);
+        Assert.True(own.Succeeded, own.Refusal?.Message);
+        Assert.Null(own.Value!.RemovedUnattributedChangeIds);
+
+        var unknown = RemoveAs(path, ids["UNKNOWN"], agent: true);
+        Assert.True(unknown.Succeeded, unknown.Refusal?.Message);
+        Assert.Equal([ids["UNKNOWN"]], unknown.Value!.RemovedUnattributedChangeIds);
+
+        var person = RemoveAs(path, ids["PERSON"], agent: true);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, person.Refusal?.Code);
+        Assert.Single(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
+    }
+
+    [Fact]
+    public void AnAgentWithAMalformedConfigIsRefusedAnUnattributedChangeAsConfigInvalidAndAPersonIsNot()
+    {
+        var (path, ids) = StageForUnattributed([("UNKNOWN", true, true)]);
+        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = maybe\n");
+
+        Assert.Equal("config.invalid", RemoveAs(path, ids["UNKNOWN"], agent: true).Refusal?.Code);
+        Assert.True(RemoveAs(path, ids["UNKNOWN"], agent: false).Succeeded);
+    }
+
     [Fact]
     public void EverySourceStagingRouteStampsAnMcpCallerAndItRemovesItsOwnButNotAPersons()
     {

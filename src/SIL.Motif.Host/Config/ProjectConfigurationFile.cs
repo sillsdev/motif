@@ -22,7 +22,7 @@ public sealed class ProjectConfigurationException : Exception
 
 /// <summary>
 /// Parses and renders the small TOML subset <c>&lt;project&gt;.motif.toml</c> needs: fixed tables
-/// (<c>[regression]</c>, <c>[apply]</c>, <c>[retention]</c>) and an array (<c>[[scope]]</c>), each with a closed set
+/// (<c>[regression]</c>, <c>[apply]</c>, <c>[retention]</c>, <c>[agents]</c>) and an array (<c>[[scope]]</c>), each with a closed set
 /// of keys. No nested tables, dotted keys, or multiline strings — the file this project writes never needs
 /// them, and a hand-rolled reader can refuse an unknown key exactly, which is the one requirement a general
 /// TOML library's forgiving-by-design parsing would fight rather than help with.
@@ -40,12 +40,14 @@ public static class ProjectConfigurationFile
     private const string ParserTable = "parser";
     private const string CorpusTable = "corpus";
     private const string AlertsTable = "alerts";
+    private const string AgentsTable = "agents";
 
     private static readonly HashSet<string> RegressionKeys = new(StringComparer.Ordinal) { "gate" };
     private static readonly HashSet<string> ApplyKeys = new(StringComparer.Ordinal) { "purge-on-apply" };
     private static readonly HashSet<string> GainGateKeys = new(StringComparer.Ordinal) { "mode", "min-attested-per-object" };
     private static readonly HashSet<string> ParsimonyKeys = new(StringComparer.Ordinal) { "block-on", "fold" };
     private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit" };
+    private static readonly HashSet<string> AgentsKeys = new(StringComparer.Ordinal) { "may-remove-unattributed" };
     private static readonly HashSet<string> AlertsKeys = new(StringComparer.Ordinal) { "doubled-slop" };
     private static readonly HashSet<string> RetentionKeys = new(StringComparer.Ordinal) { "standalone-assessments-per-kind" };
 
@@ -72,6 +74,7 @@ public static class ProjectConfigurationFile
         ParserWorkLimit? projectWorkLimit = null;
         ParserWorkLimit? secondPassWorkLimit = null;
         double? doubledSlop = null;
+        bool? mayRemoveUnattributed = null;
         var declaredGate = false;
         var scopes = new List<AssessmentScopeConfiguration>();
         var reviewSets = new List<ReviewWordSetConfiguration>();
@@ -110,7 +113,7 @@ public static class ProjectConfigurationFile
                     throw Malformed(path, lineNumber, "'scope' must be declared as '[[scope]]', not '[scope]'");
                 if (name == CorpusTable)
                     throw Malformed(path, lineNumber, "the [corpus] table is gone; register each corpus as a Source with: motif source add <id> --kind corpus --path <folder> (or --kind word-list|non-word)");
-                if (name != ParserTable && name != AlertsTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable)
+                if (name != ParserTable && name != AlertsTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable && name != AgentsTable)
                     throw Malformed(path, lineNumber, $"unknown table '[{name}]'");
                 if (name == GateTable)
                 {
@@ -151,6 +154,11 @@ public static class ProjectConfigurationFile
                 case RetentionTable:
                     if (!RetentionKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[retention]");
                     standaloneCount = ParsePositiveInteger(path, lineNumber, key, rawValue);
+                    break;
+                case AgentsTable:
+                    if (!AgentsKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[agents]");
+                    if (mayRemoveUnattributed is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
+                    mayRemoveUnattributed = ParseBool(path, lineNumber, key, rawValue);
                     break;
                 case AlertsTable:
                     if (!AlertsKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[alerts]");
@@ -217,7 +225,8 @@ public static class ProjectConfigurationFile
             new GainGatePolicy(gateMode ?? GainGatePolicy.Default.Mode,
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
             blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit,
-            DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop };
+            DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop,
+            MayRemoveUnattributed = mayRemoveUnattributed ?? false };
     }
 
     /// <summary>Renders a resolved configuration back to the same TOML shape <see cref="Parse"/> reads.</summary>
@@ -248,6 +257,13 @@ public static class ProjectConfigurationFile
             sb.AppendLine();
             sb.AppendLine($"[{AlertsTable}]");
             sb.AppendLine($"doubled-slop = {configuration.DoubledSlop.ToString("R", CultureInfo.InvariantCulture)}");
+        }
+
+        if (configuration.MayRemoveUnattributed)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[{AgentsTable}]");
+            sb.AppendLine("may-remove-unattributed = true");
         }
 
         if (configuration.GateWordSets is { } gateSets)

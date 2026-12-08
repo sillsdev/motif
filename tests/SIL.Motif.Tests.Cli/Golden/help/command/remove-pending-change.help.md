@@ -4,6 +4,8 @@
 
 A person may remove any change. An agent (MCP, `--autonomous` or `MOTIF_AUTONOMOUS`) may remove only a change an agent staged. If any change it would remove was staged by a person, or its stager is not recorded, the call is refused with `agent.human-only`; the message and the `personChangeIds` and `unknownAuthorChangeIds` facts name those changes, and the person runs the command without `--autonomous`.
 
+A person may let an agent remove changes whose stager is not recorded by setting `may-remove-unattributed = true` under `[agents]` in `<project>.motif.toml` (see [config show](cmd:config%20show)). It is off by default. With it on, an agent removes a change with no known author, the success names the removed ids in `removedUnattributedChangeIds`, and the agent is never recorded as a person. It covers only changes with no recorded author: a change a person staged is still refused with `agent.human-only`. While it is off, the refusal's message and a `setting` fact name `[agents] may-remove-unattributed`. No Motif command or MCP tool sets it; a person sets it by editing `<project>.motif.toml`. Changes staged before authorship was recorded count as having no recorded author.
+
 ## Example
 
 ```text
