@@ -89,7 +89,7 @@ internal static class NegatedFeatureValueWarnings
         return "a grammar object";
     }
 
-    private static string Name(LcmCache cache, IMultiAccessorBase? name, string fallback)
+    internal static string Name(LcmCache cache, IMultiAccessorBase? name, string fallback)
     {
         if (name is null) return fallback;
         var text = WritingSystemTextReader.BestAnalysis(cache, name).Text;
