@@ -90,4 +90,8 @@ public static partial class RefusalCodes
     public const string QueryPhonFailed = "query.phon-failed";
     /// <summary>An <c>--approved</c> file cannot be read, or one of its lines is not a word with approved readings; the refusal names the line.</summary>
     public const string QueryApprovedInvalid = "query.approved-invalid";
+    /// <summary>A <c>--vs export:</c> file cannot be read as a words export, or lacks what the comparison needs; the refusal names what is missing and the build that wrote it.</summary>
+    public const string QueryExportUnreadable = "query.export-unreadable";
+    /// <summary>A <c>--vs export:</c> file is of a layout version this build does not read; the refusal names the build that wrote it.</summary>
+    public const string QueryExportVersion = "query.export-version";
 }

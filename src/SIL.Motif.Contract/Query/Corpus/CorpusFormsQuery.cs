@@ -50,6 +50,18 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool ApprovedVs { get; init; }
 
+    /// <summary>Whether <see cref="Vs"/> may be <c>export:&lt;file&gt;</c> and the rows may be written as an export; only the words subject sets it, and it is not in a request's JSON.</summary>
+    [JsonIgnore]
+    public bool ExportVs { get; init; }
+
+    /// <summary>Resolved from an <c>export:</c> <see cref="Vs"/>: the words export whose readings are the baseline; never sent by a person.</summary>
+    [JsonIgnore]
+    public string? BaselineExportPath { get; init; }
+
+    /// <summary>Whether the response carries every row's readings for <c>--format export</c>; only the words subject sets it.</summary>
+    [JsonIgnore]
+    public bool WithExport { get; init; }
+
     /// <summary>What <c>--vs</c> identifies each morph by, <c>allomorphs</c> (the default) or <c>morphs</c>; only the words subject sets it, and it is not in a request's JSON.</summary>
     [JsonIgnore]
     public string? Signature { get; init; }
@@ -262,6 +274,14 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     /// <summary>The per-word limits the corpus parse ran under; null when the read parsed nothing.</summary>
     [JsonPropertyName("parseLimits"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ParseLimitsUsed? ParseLimits { get; init; }
+
+    /// <summary>With <see cref="CorpusFormsRequest.WithExport"/>: the readings of every matched word and the digest of the grammar that gave them; never in the JSON.</summary>
+    [JsonIgnore]
+    public WordsExportBody? Export { get; init; }
+
+    /// <summary>With an <c>export:</c> <c>--vs</c>: the header of the export that was compared; never in the JSON.</summary>
+    [JsonIgnore]
+    public ExportHeader? VsExport { get; init; }
 }
 
 /// <summary>How the words of <c>--at</c> and <c>--vs</c> were paired for <c>change.kind</c>.</summary>

@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Corpus.Ledger;
@@ -149,7 +150,7 @@ internal static class WordsSubject
         foreach (var (argument, text) in new[] { ("where", request.Where), ("select", request.Select), ("sort", request.Sort), ("group", request.Group), ("having", request.Having) })
             if (WordsAnswer.RetiredSignatures(text) is { } retired)
                 return Refuse($"{retired} is retired from words; +{WordsAnswer.ParsesPreset} lists each reading's morphs with form, msa, entry and form ids: read the readings at one state with --at, and a second state with a second read.", argument, [],
-                    next + " --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsesPreset);
+                    "motif query words --in corpus:<words.tsv> --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsesPreset);
         var group = SubjectEngine.SplitList(request.Group);
         if (group.Count > 2 || group.Distinct(StringComparer.Ordinal).Count() != group.Count ||
             group.FirstOrDefault(column => !CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column))) is { } unknown)
@@ -192,8 +193,14 @@ internal static class WordsSubject
         if (output is not null)
         {
             if (group.Count > 0) return Refuse("--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], next + " --out words.txt --format words");
-            if (output.Format is not ("tsv" or "jsonl" or "words"))
-                return Refuse($"--format is tsv, jsonl or words, not {output.Format}.", "format", ["tsv", "jsonl", "words"], next + " --out words.txt --format words");
+            if (output.Format is not ("tsv" or "jsonl" or "words" or WordsExportFormat.FormatName))
+                return Refuse($"--format is tsv, jsonl, words or export, not {output.Format}.", "format", ["tsv", "jsonl", "words", WordsExportFormat.FormatName], next + " --out words.txt --format words");
+            if (output.Format == WordsExportFormat.FormatName && request.At is null)
+                return Refuse("--format export writes the readings of the grammar at a state: give --at (baseline, a Proposal id, trial:<jobId> or file:<fwdata>).", "at", [],
+                    next + " --project <fwdata> --at baseline --out words.export --format export");
+            if (output.Format == WordsExportFormat.FormatName && (request.At!.StartsWith("draft:", StringComparison.Ordinal) || request.At.StartsWith("retire:", StringComparison.Ordinal)))
+                return Refuse("--format export writes the parse of a grammar, and a draft: or retire: state is a what-if the parse index does not hold: use --at baseline, a Proposal id, trial:<jobId> or file:<fwdata>.", "at", ["baseline", "<proposalId>", "trial:<jobId>", "file:<fwdata>"],
+                    next + " --project <fwdata> --at baseline --out words.export --format export");
             if (File.Exists(output.Path) && !output.Force)
                 return Refuse($"{output.Path} exists; add --force to replace it.", "out", [], next + $" --out {output.Path} --force");
         }
@@ -234,7 +241,7 @@ internal static class WordsSubject
                 GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
                 Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
             {
-                ApprovedVs = true, Signature = request.Signature, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions,
+                ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, Signature = request.Signature, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions,
                 WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                 WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
             };
@@ -259,6 +266,7 @@ internal static class WordsSubject
             if (textSet is not null) header["texts"] = textSet.Header();
             if (request.At is not null) header["at"] = request.At;
             if (request.Vs is not null) header["vs"] = request.Vs;
+            if (outcome.Value!.VsExport is { } vsExport) header["vsExport"] = JsonSerializer.SerializeToNode(vsExport, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             if (request.Signature is not null) header["signature"] = request.Signature;
             if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
             var selected = (presets || withParses) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
@@ -270,7 +278,7 @@ internal static class WordsSubject
                 var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit : request.Limit ?? int.MaxValue, output is null);
                 if (!joined.Succeeded) return joined;
             }
-            return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit)) : WriteOut(answer, request, output, offset);
+            return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label);
         }
         finally
         {
@@ -328,12 +336,25 @@ internal static class WordsSubject
             System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\w.-])(parse\.state|readings)(?![\w-])", System.Text.RegularExpressions.RegexOptions.CultureInvariant));
 
     // The rows written one line each in the requested format, then the answer without them and with the receipt.
-    private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output, int offset)
+    private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output, int offset, WordsExportBody? export, string source)
     {
         var matched = ((JsonArray)answer["rows"]!).Count;
         var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(output.Limit ?? int.MaxValue).Select(row => row!.AsObject()).ToList();
         var columns = rows.Count > 0 ? rows[0].Select(pair => pair.Key).ToList()
             : [.. (SubjectEngine.SplitList(request.Select) is { Count: > 0 } chosen ? chosen.Select(SubjectNaming.CamelCase) : ["form", "tokens"])];
+        if (output.Format == WordsExportFormat.FormatName)
+        {
+            var kept = rows.Select(row => row["form"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+            var held = export!.Words.Where(word => kept.Contains(word.Form)).ToDictionary(word => word.Form, StringComparer.Ordinal);
+            var listed = rows.Select(row => held[row["form"]!.GetValue<string>()]).ToList();
+            var projectGuid = string.IsNullOrWhiteSpace(request.ProjectPath) ? null : FwDataProjectGuid.TryRead(request.ProjectPath);
+            var header = WordsExportFile.HeaderOf(export.GrammarDigest, request.At!, source, request.Where, request.Sample, listed.Count, projectGuid);
+            if (!SubjectFiles.TryWriteStream(output.Path, writer => WordsExportFile.Write(writer, header, listed), out var digest, out var failure)) return Refuse(failure, "out", [], ReadSubjects.Words.Example);
+            answer.Remove("rows");
+            answer["out"] = SubjectFiles.Receipt(output.Path, output.Format, listed.Count, digest);
+            if (offset + rows.Count < matched) answer["nextCursor"] = ResultPaging.Cursor(offset + rows.Count);
+            return CommandOutcome<JsonObject>.Success(answer);
+        }
         var text = new StringBuilder();
         if (output.Format == "tsv") text.Append(string.Join('\t', columns)).Append('\n');
         foreach (var row in rows)

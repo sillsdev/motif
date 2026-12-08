@@ -117,7 +117,7 @@
       },
       "vs": {
         "type": "string",
-        "description": "The state to compare with at (baseline, a Proposal id, trial:\u003CjobId\u003E or file:\u003Cfwdata\u003E); a vs.\u003Ccolumn\u003E selector or sort reads this state. For words, approved:\u003Cfile.jsonl\u003E compares the parse with approved readings."
+        "description": "The state to compare with at (baseline, a Proposal id, trial:\u003CjobId\u003E or file:\u003Cfwdata\u003E); a vs.\u003Ccolumn\u003E selector or sort reads this state. For words, approved:\u003Cfile.jsonl\u003E compares the parse with approved readings and export:\u003Cfile\u003E compares it with a words export a build wrote with format export."
       },
       "sort": {
         "type": "string",
@@ -147,11 +147,12 @@
       },
       "format": {
         "type": "string",
-        "description": "Subjects: the format of out; words writes the selected columns tab-joined with no header line; readings also writes the four manifest files with manifests or manifests:keep-case, and manifests refuses where, select, group, having, sort and cursor.",
+        "description": "Subjects: the format of out; words writes the selected columns tab-joined with no header line; export (words, needs at) writes the readings of every word with each morph\u0027s ids and identity digests under a header naming the build and grammar digest, for a later build to compare with vs export:\u003Cfile\u003E; readings also writes the four manifest files with manifests or manifests:keep-case, and manifests refuses where, select, group, having, sort and cursor.",
         "enum": [
           "tsv",
           "jsonl",
           "words",
+          "export",
           "manifests",
           "manifests:keep-case"
         ]

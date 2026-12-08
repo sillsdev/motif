@@ -255,8 +255,12 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             morphs = [.. morphs.Select(morph => morph with { Entry = identity!.EntryOf(morph.Form) ?? morph.Entry })];
         return new WordReading(morphs, analysis.Signature,
             identity?.Identity(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)).ToList(), form),
-            byMorphs ? string.Join("+", morphs.Select(morph => (morph.Entry ?? morph.Form) + "/" + morph.Msa + "/" + morph.InflType + "/" + morph.Text)) : null);
+            byMorphs ? ShapeOf(morphs) : null);
     }
+
+    /// <summary>The shape of a reading under <c>--signature morphs</c>: each morph as entry (form when none), MSA, inflection type and surface text.</summary>
+    internal static string ShapeOf(IEnumerable<ReadingMorph> morphs) =>
+        string.Join("+", morphs.Select(morph => (morph.Entry ?? morph.Form) + "/" + morph.Msa + "/" + morph.InflType + "/" + morph.Text));
 
     private ReadingMorph ToMorph(IndexedMorph morph, bool untrusted)
     {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Query;
@@ -161,7 +162,7 @@ public static class CorpusQueryCommand
         if (wantsDraft && structural?.Steps is null && string.IsNullOrWhiteSpace(request.ProjectPath)) return Invalid("--at draft: reads the Draft from the project: give --project <fwdata>.");
         var readingsOnly = wantsDraft || request.WhatIfRetire is { Count: > 0 };
         if (request.WhatIfRetire is { Count: 0 }) return Invalid("--at retire: needs at least one id.");
-        if (request.Where is null && !(readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.Approved is not null || request.ApprovedAnalyses is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null))
+        if (request.Where is null && !(readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.BaselineExportPath is not null || request.Approved is not null || request.ApprovedAnalyses is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null))
             return Invalid("Give the query as --where <expression>.");
         if (limit < 1) return Invalid("limit is a positive whole number.");
         if (!ResultPaging.TryOffset(request.Cursor, out var offset)) return Invalid("cursor must be the nextCursor a previous page returned.");
@@ -193,7 +194,9 @@ public static class CorpusQueryCommand
             if (vsTerms.Count > 0)
             {
                 if (request.BaselineGrammarPath is null)
-                    return Invalid($"vs.{QueryExprText.Print(vsTerms[0].Item)} is a term of --vs; give the state to compare with, such as --vs baseline.");
+                    return Invalid(request.BaselineExportPath is not null
+                        ? $"vs.{QueryExprText.Print(vsTerms[0].Item)} reads the --vs grammar, and an export holds readings, not a grammar; compare with --vs baseline instead."
+                        : $"vs.{QueryExprText.Print(vsTerms[0].Item)} is a term of --vs; give the state to compare with, such as --vs baseline.");
                 var sets = new List<IReadOnlyList<string>>();
                 foreach (var term in vsTerms)
                 {
@@ -226,8 +229,12 @@ public static class CorpusQueryCommand
             if (request.Dispositions is null && QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains("disposition"))
                 return Invalid("disposition joins the project's standing word type dispositions, which only the words subject reads: motif query words --project <fwdata> --where 'disposition exists'.");
             if (QueryExprTools.Leaves(where).Select(leaf => leaf.Field).FirstOrDefault(RemovedChange) is { } removed) return RenamedChange(removed);
-            if (WhereColumnRefusal(where, request.BaselineGrammarPath is not null) is { } badWhere) return CommandOutcome<CorpusFormsResponse>.Refused(badWhere);
+            if (WhereColumnRefusal(where, request.BaselineGrammarPath is not null || request.BaselineExportPath is not null) is { } badWhere) return CommandOutcome<CorpusFormsResponse>.Refused(badWhere);
             var baselineColumns = QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Where(BaselineSet.IsColumn).ToList();
+            if (request.BaselineExportPath is not null && string.IsNullOrWhiteSpace(request.GrammarPath))
+                return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("--vs export:").Refusal);
+            if (request.WithExport && string.IsNullOrWhiteSpace(request.GrammarPath))
+                return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("--format export").Refusal);
             if (request.BaselineGrammarPath is { } baselinePath)
             {
                 if (string.IsNullOrWhiteSpace(baselinePath)) return Invalid("--vs names a grammar.");
@@ -236,7 +243,7 @@ public static class CorpusQueryCommand
                     return CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryBaselineSameGrammar, FailureReason.InvalidArgument,
                         $"--vs and --at are the same file ('{request.GrammarPath}'), so every word would be unchanged. Compare two different grammars, such as the original and a copy you changed."));
             }
-            else if (baselineColumns.Count > 0)
+            else if (baselineColumns.Count > 0 && request.BaselineExportPath is null)
                 return Invalid($"{baselineColumns[0]} is a column of --vs; give the grammar to compare with, such as --vs file:before.fwdata.");
             if (groupsColumns?.Contains(ReadingColumns.Realizes) == true && !RealizesLowering.Has(where))
                 return CommandOutcome<CorpusFormsResponse>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words,
@@ -318,13 +325,15 @@ public static class CorpusQueryCommand
         var groupsRead = !string.IsNullOrWhiteSpace(request.GrammarPath) && groupsColumns?.Any(column => column is "readings" or CorpusFormsQuery.ParseStateColumn) == true;
         var seqItems = MorphSeqSupport.ItemsOf(where);
         var twinParse = twins is not null && !string.IsNullOrWhiteSpace(request.GrammarPath);
-        var comparing = request.BaselineGrammarPath is not null;
+        var comparing = request.BaselineGrammarPath is not null || request.BaselineExportPath is not null;
         var readingColumns = NamedReadingColumns(where, groupsColumns, request);
-        var usesReadings = comparing || readingColumns.Count > 0 || request.ReadParse && !string.IsNullOrWhiteSpace(request.GrammarPath) || approvedWords is not null || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
+        var usesReadings = comparing || readingColumns.Count > 0 || request.ReadParse && !string.IsNullOrWhiteSpace(request.GrammarPath) || approvedWords is not null || request.WithExport || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
         MorphSeqPlan? seqPlan = null;
         StructureMap? draftStructure = null;
         MorphCatalog? draftCatalog = null;
         IReadingIdentity? targetIdentity = null;
+        WordsExportBody? exportBody = null;
+        ExportHeader? vsExport = null;
         SignatureForms.TryParse(request.Signature, out var signatureForm);
         if (usesReadings)
         {
@@ -370,7 +379,8 @@ public static class CorpusQueryCommand
                     if (retire[at].Kind == "id" && catalogUsed is not null && catalogUsed.HasEntry(retire[at].Id)) retire[at] = retire[at] with { Kind = "entry" };
                 var words = corpus.Words.Select(word => word.Form).ToList();
                 WordformPairing? pairing = null;
-                if (comparing) (pairing, pairingInfo) = PairWords(request.GrammarPath!, request.BaselineGrammarPath!, corpus, wordforms ?? WordformInventory.Read);
+                if (request.BaselineGrammarPath is not null) (pairing, pairingInfo) = PairWords(request.GrammarPath!, request.BaselineGrammarPath, corpus, wordforms ?? WordformInventory.Read);
+                else if (comparing) pairingInfo = new CorpusPairing(PairingKinds.Form, "an export holds each word under the spelling it was parsed as", words.Count, 0, 0);
                 var atWords = pairing is null ? words : [.. words.Select(pairing.AtForm).Distinct(StringComparer.Ordinal)];
                 ParseIndexAt built;
                 var indexStart = clock.Elapsed.TotalMilliseconds;
@@ -382,15 +392,30 @@ public static class CorpusQueryCommand
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
-                targetIdentity = comparing ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
+                targetIdentity = comparing || request.WithExport ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
                 readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity, signatureForm) { IndexKey = pairing is null ? null : pairing.AtForm };
                 var reported = words;
                 if (twins is not null)
                     reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait)];
                 readingsReport = readings.Report(reported, needsClasses);
+                if (request.WithExport)
+                {
+                    var byAllomorphs = new ParsedReadings(built.Index, null, targetIdentity, SignatureForm.Allomorphs) { IndexKey = readings.IndexKey };
+                    var byMorphs = new ParsedReadings(built.Index, null, targetIdentity, SignatureForm.Morphs) { IndexKey = readings.IndexKey };
+                    exportBody = new WordsExportBody(built.GrammarDigest, [.. corpus.Words.Select(word => ExportWordOf(word.Form, word.Tokens, byAllomorphs, byMorphs))]);
+                }
                 targetIdentity?.Dispose();
                 targetIdentity = null;
-                if (comparing)
+                if (request.BaselineExportPath is { } exportPath)
+                {
+                    var exported = WordsExportFile.Read(exportPath, string.IsNullOrWhiteSpace(request.ProjectPath) ? null : FwDataProjectGuid.TryRead(request.ProjectPath));
+                    var exportReadings = new ExportReadings(exported, signatureForm);
+                    baselineReport = exportReadings.Report(words);
+                    baseline = BaselineCells.Bind(words, exportReadings, readings);
+                    readingsReport = WithBaseline(readingsReport, baselineReport, words.Count(word => baseline.Cell(word)?.ChangeKind == BaselineSet.Unknown));
+                    vsExport = exported.Header;
+                }
+                else if (comparing)
                 {
                     ParseIndexAt before;
                     try
@@ -526,7 +551,7 @@ public static class CorpusQueryCommand
                 Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
                 NextCursor: cutBy is { } next ? ResultPaging.Cursor(next) : null)
-                { RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value });
+                { RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value, Export = exportBody, VsExport = vsExport });
         }
         catch (QueryRefusalException refused)
         {
@@ -536,6 +561,17 @@ public static class CorpusQueryCommand
         {
             return Invalid(exception.Message);
         }
+    }
+
+    // One corpus word as the export holds it, each reading under both signatures.
+    private static ExportWord ExportWordOf(string form, long tokens, ParsedReadings byAllomorphs, ParsedReadings byMorphs)
+    {
+        var allomorphs = byAllomorphs.Get(form);
+        var morphs = byMorphs.Get(form);
+        if (allomorphs is null || morphs is null) return new ExportWord(form, tokens, ReadingStates.Failed, []);
+        return new ExportWord(form, tokens, allomorphs.State, [.. allomorphs.Readings.Select((reading, index) => new ExportReading(
+            [.. reading.Morphs.Select((morph, at) => new ExportMorph(morph.Form, morph.Msa, morph.InflType, morph.Entry, morphs.Readings[index].Morphs[at].Entry, morph.Text))],
+            reading.Signature, reading.Identity ?? "", morphs.Readings[index].Identity ?? ""))]);
     }
 
     // Pairs the sides by wordform when spellings or the default writing system changed, else by form.
