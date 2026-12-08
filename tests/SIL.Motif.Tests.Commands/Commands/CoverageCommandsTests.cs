@@ -550,7 +550,7 @@ public sealed class CoverageCommandsTests : IDisposable
     }
 
     [Fact]
-    public void ALaterRunParsesOnlyTheUnansweredWordsOnceAndKeepsTheTimedOutOneMarked()
+    public void ALaterRunParsesTheUnansweredWordOnceAndTheTimedOutWordAgainAndKeepsItMarkedWhileItTimesOut()
     {
         var request = Write(FiveTypes(), FiveFrequencies());
         var answers = new Dictionary<string, string> { ["alpha"] = "parses", ["beta"] = "timedout", ["gamma"] = "failed" };
@@ -560,20 +560,22 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.True(first.Measured.IndexBuilt);
         Assert.Equal(2, first.Measured.WordsStopped + first.Measured.WordsFailed);
 
-        // A timed-out word would time out again; only the unanswered one is parsed again.
-        answers["beta"] = "parses";
+        // A timeout depends on machine load, so the timed-out word is parsed again with the unanswered one.
         answers["gamma"] = "parses";
         var second = Succeeded(Live(request, builder, ["alpha", "beta", "gamma"]));
 
         Assert.False(second.Measured.IndexBuilt);
         Assert.Equal(2, builder.Calls.Count);
-        Assert.Equal(["gamma"], builder.Calls[1]);
+        Assert.Equal(["beta", "gamma"], builder.Calls[1]);
         Assert.Equal((1, 0), (second.Measured.WordsStopped, second.Measured.WordsFailed));
         Assert.Equal(new CoverageTally(0, 0), second.ByState.Failed.Current);
 
+        // Only the word that is still timed out is parsed on the third run.
         var third = Succeeded(Live(request, builder, ["alpha", "beta", "gamma"]));
-        Assert.Equal(2, builder.Calls.Count);
+        Assert.Equal(3, builder.Calls.Count);
+        Assert.Equal(["beta"], builder.Calls[2]);
         Assert.False(third.Measured.IndexBuilt);
+        Assert.Equal(1, third.Measured.WordsStopped);
     }
 
     [Fact]

@@ -92,10 +92,10 @@ internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAn
 internal sealed class RealizesParseIndex
 {
     /// <summary>The format tag; a file with another header is not read, so an index of an older format is rebuilt, never misread.</summary>
-    internal const string Header = "motif-realizes-parse-index/v3";
+    internal const string Header = "motif-realizes-parse-index/v4";
 
     /// <summary>The cache file suffix for this format, so older formats are never opened under the same key.</summary>
-    internal const string FileTag = "v3";
+    internal const string FileTag = "v4";
 
     public RealizesParseIndex(IReadOnlyDictionary<string, IndexedWord> words) => Words = words;
 
@@ -737,12 +737,14 @@ internal static class RealizesParseIndexCache
     }
 
     /// <summary>
-    /// The words the batch never answered: that is the machine's doing (a crash, a lost line), not the grammar's. The index is kept with them
-    /// marked by their status, and one later load parses just these again. A capped or timed-out word is deterministic under the same grammar
-    /// and limits and is never parsed again.
+    /// The words the machine decided: the batch never answered them (a crash, a lost line), or they timed out, which depends on the load of the
+    /// machine that parsed them. The index is kept with them marked by their status. An unanswered word is parsed again once per index
+    /// (<paramref name="unanswered"/> is false once it was); a timed-out word is parsed again on every hit, whatever the time net, so a gate never
+    /// serves another run's load as fact. A capped word is deterministic under the same grammar and limits and is never parsed again.
+    /// <paramref name="timedOut"/> false leaves the timed-out words to the caller that has just parsed them again.
     /// </summary>
-    internal static List<string> TransientWords(RealizesParseIndex index) =>
-        [.. index.Words.Where(word => word.Value.Status == IndexedStatus.Failed).Select(word => word.Key)];
+    internal static List<string> TransientWords(RealizesParseIndex index, bool timedOut = true, bool unanswered = true) =>
+        [.. index.Words.Where(word => (unanswered && word.Value.Status == IndexedStatus.Failed) || (timedOut && word.Value.Status == IndexedStatus.TimedOut)).Select(word => word.Key)];
 
     /// <summary>Beside the index until it is rewritten: its unanswered words were parsed again once.</summary>
     private static string RetriedMarker(string path) => path + ".retried";
@@ -855,8 +857,10 @@ internal static class RealizesParseIndexCache
         if (TryRead(path, notice) is { } hit0)
         {
             var hit = builder.CanBuild ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken) : hit0;
-            return At(builder.CanBuild && TransientWords(hit).Count > 0 && !Retried(path)
-                ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken)
+            // Widening has just parsed the timed-out words again; this load does not parse them twice.
+            var timedOut = ReferenceEquals(hit, hit0);
+            return At(builder.CanBuild && TransientWords(hit, timedOut, !Retried(path)).Count > 0
+                ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, timedOut)
                 : hit, false);
         }
         if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
@@ -962,21 +966,22 @@ internal static class RealizesParseIndexCache
 
     // Parses the unanswered words once per index; a busy lock or failed parse serves the hit as it is.
     private static RealizesParseIndex Reparse(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
-        string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken)
+        string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken, bool timedOut = true)
     {
         try
         {
-            using var buildLock = BuildLock.Acquire(path, grammarPath, project, TransientWords(hit).Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
+            using var buildLock = BuildLock.Acquire(path, grammarPath, project, TransientWords(hit, timedOut, !Retried(path)).Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
             // Another process may have parsed them again while this one waited.
             var current = buildLock is not null && TryRead(path, notice) is { } fresh ? fresh : hit;
-            var again = TransientWords(current);
-            if (again.Count == 0 || Retried(path)) return current;
-            notice($"parsing again the {again.Count} word types of the parse index that got no answer");
+            var again = TransientWords(current, timedOut, !Retried(path));
+            if (again.Count == 0) return current;
+            notice($"parsing again the {again.Count} word types of the parse index that got no answer or timed out");
             var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
             try
             {
                 var changed = RealizesParseIndex.FromBatch(analyses, again).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed).ToList();
-                if (changed.Count > 0)
+                // Words that timed out again are parsed once more next load anyway, so they do not rewrite the file.
+                if (changed.Any(answer => answer.Value.Status != IndexedStatus.TimedOut || current.Words[answer.Key].Status != IndexedStatus.TimedOut))
                 {
                     var merged = new Dictionary<string, IndexedWord>(current.Words, StringComparer.Ordinal);
                     foreach (var (word, answer) in changed) merged[word] = answer;
