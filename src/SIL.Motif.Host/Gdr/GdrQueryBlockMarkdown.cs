@@ -43,7 +43,8 @@ public static class GdrQueryBlockMarkdown
             result.AddRange(paragraphs.Skip(next).Take(first - next));
             var token = Token(blocks.Count);
             blocks.Add(new Lifted(token, texts[first..(last + 1)]));
-            var stand = new Paragraph { DefaultWs = paragraphs[first].DefaultWs };
+            // Normal, not unnamed: the writer would wrap an unnamed paragraph in a custom-style div with an empty name.
+            var stand = new Paragraph { DefaultWs = paragraphs[first].DefaultWs, Style = "Normal" };
             stand.Runs.Add(new Run { Ws = paragraphs[first].Runs.FirstOrDefault()?.Ws ?? paragraphs[first].DefaultWs, Text = token });
             result.Add(stand);
             next = last + 1;
@@ -90,7 +91,7 @@ public static class GdrQueryBlockMarkdown
 
     /// <summary>
     /// The paragraphs the reader returned with each stand-in replaced by one paragraph per line of its block, in the stand-in's
-    /// writing system and style, which is how a Guide stores a block.
+    /// writing system and with no named style, which is how a Guide stores a block.
     /// </summary>
     public static IReadOnlyList<Paragraph> RestoreParagraphs(IReadOnlyList<Paragraph> read, IReadOnlyList<Lifted> blocks)
     {
@@ -105,6 +106,7 @@ public static class GdrQueryBlockMarkdown
             {
                 var copy = paragraph.Clone(keepKey: false);
                 copy.Runs.Clear();
+                copy.Style = string.Empty;
                 if (line.Length > 0) copy.Runs.Add(paragraph.Runs[0].CloneWithText(line));
                 result.Add(copy);
             }

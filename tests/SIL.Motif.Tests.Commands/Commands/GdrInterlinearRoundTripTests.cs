@@ -104,6 +104,29 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void AQueryBlockIsShownWithoutAnEmptyCustomStyleDivAndTheExportReadsBack()
+    {
+        var path = ProjectWithGdrs();
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", "Before.\n\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query forms\n```\n\nAfter."));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.True(Apply(path).Succeeded);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+
+        var markdown = Markdown(path, "GDR-9");
+
+        Assert.DoesNotContain("custom-style=\"\"", markdown, StringComparison.Ordinal);
+        Assert.Contains("\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query forms\n```\n", markdown, StringComparison.Ordinal);
+        var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", markdown));
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        Assert.Empty(again.Value!.Fields);
+        // An older export with the fence in an empty-named div still reads.
+        var old = markdown.Replace("```motif-query", "::: {custom-style=\"\"}\n```motif-query", StringComparison.Ordinal)
+            .Replace("run: motif query forms\n```", "run: motif query forms\n```\n:::", StringComparison.Ordinal);
+        var legacy = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", old));
+        Assert.True(legacy.Succeeded, legacy.Refusal?.Message);
+    }
+
+    [Fact]
     public void ADivWhoseLinesAreNotTheLabelsIsRefusedAndNothingIsStaged()
     {
         var path = ProjectWithGdrs();
