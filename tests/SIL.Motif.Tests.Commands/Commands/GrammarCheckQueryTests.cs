@@ -934,6 +934,92 @@ public sealed class GrammarCheckQueryTests : IDisposable
         Assert.DoesNotContain(check.Advisories, item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName);
     }
 
+    [Theory]
+    [InlineData("no-root", true, "no root entry has category 'Nominal'")]
+    [InlineData("derived-only", true, "1 derivational affixes produce category 'Nominal'")]
+    [InlineData("restricted-out", true, "1 root entries of category 'Nominal' are excluded by the rule's restrictions: 'algo'")]
+    [InlineData("root", false, null)]
+    [InlineData("child-root", false, null)]
+    [InlineData("restricted-in", false, null)]
+    public void ACompoundWhoseNonHeadNoRootCanFillIsAWarningNamingTheRuleSideAndWhatIsDropped(string mode, bool warns, string? expected)
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        using (var cache = loader.LoadCache(fwDataPath))
+        {
+            var services = cache.ServiceLocator;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                IPartOfSpeech Category(string label, IPartOfSpeech? parent = null)
+                {
+                    var made = services.GetInstance<IPartOfSpeechFactory>().Create();
+                    if (parent is null) cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(made);
+                    else parent.SubPossibilitiesOS.Add(made);
+                    made.Name.set_String(cache.DefaultAnalWs, label);
+                    return made;
+                }
+                var nominal = Category("Nominal");
+                var proper = Category("Proper", parent: nominal);
+                var adjectival = Category("Adjectival");
+                var stemType = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                ILexEntry Root(string form, IPartOfSpeech category) => services.GetInstance<ILexEntryFactory>().Create(
+                    stemType, SIL.LCModel.Core.Text.TsStringUtils.MakeString(form, cache.DefaultVernWs), "gloss",
+                    new SandboxGenericMSA { MsaType = MsaType.kStem, MainPOS = category });
+                Root("blanco", adjectival);
+                var restriction = services.GetInstance<ICmPossibilityFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.ProdRestrictOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.ProdRestrictOA.PossibilitiesOS.Add(restriction);
+                restriction.Name.set_String(cache.DefaultAnalWs, "compounding");
+                switch (mode)
+                {
+                    case "root": Root("algo", nominal); break;
+                    case "child-root": Root("algo", proper); break;
+                    case "restricted-in": Root("algo", nominal).MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().Single().ProdRestrictRC.Add(restriction); break;
+                    case "restricted-out": Root("algo", nominal); break;
+                    case "derived-only":
+                        var affix = services.GetInstance<ILexEntryFactory>().Create();
+                        var form = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+                        affix.LexemeFormOA = form;
+                        form.Form.set_String(cache.DefaultVernWs, "ness");
+                        var derivational = services.GetInstance<IMoDerivAffMsaFactory>().Create();
+                        affix.MorphoSyntaxAnalysesOC.Add(derivational);
+                        derivational.FromPartOfSpeechRA = adjectival;
+                        derivational.ToPartOfSpeechRA = nominal;
+                        break;
+                }
+                var endo = services.GetInstance<IMoEndoCompoundFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(endo);
+                endo.HeadLast = true;
+                endo.Name.set_String(cache.DefaultAnalWs, "noun adjective");
+                endo.OverridingMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                endo.OverridingMsaOA.PartOfSpeechRA = adjectival;
+                endo.LeftMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                endo.LeftMsaOA.PartOfSpeechRA = nominal;
+                if (mode.StartsWith("restricted", StringComparison.Ordinal)) endo.LeftMsaOA.ProdRestrictRC.Add(restriction);
+                endo.RightMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                endo.RightMsaOA.PartOfSpeechRA = adjectival;
+            });
+            loader.Save(cache);
+        }
+
+        Capture(fwDataPath);
+        var check = Check(fwDataPath);
+
+        var findings = check.Findings.Where(item => item.Code == GrammarFindingCodes.CompoundNonHeadNoRoot).ToArray();
+        if (!warns)
+        {
+            Assert.Empty(findings);
+            Assert.DoesNotContain(check.Summary, item => item.Code == GrammarFindingCodes.CompoundNonHeadNoRoot);
+            return;
+        }
+        var finding = Assert.Single(findings);
+        Assert.Equal(GrammarDiagnosticLevel.Warning, finding.Severity);
+        Assert.Contains("Compound rule 'noun adjective': its left member", finding.Description, StringComparison.Ordinal);
+        Assert.Contains(expected!, finding.Description, StringComparison.Ordinal);
+        Assert.Contains("LT-22151", finding.Explanation, StringComparison.Ordinal);
+        Assert.Equal(1, Assert.Single(check.Summary, item => item.Code == GrammarFindingCodes.CompoundNonHeadNoRoot).Count);
+    }
+
     // Left category Nominal, right Adjectival; namedIn places the stem-named entry: left, right, leftChild or none.
     private string BuildCompound(bool stemNameOnNonHead, out Guid rule, out Guid stemName) =>
         BuildCompound(headLast: true, exocentric: false, stemNameOnNonHead ? "left" : "none", out rule, out stemName);
