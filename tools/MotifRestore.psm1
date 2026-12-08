@@ -51,13 +51,72 @@ function Get-MotifBuildNodeLimit {
     return [Math]::Max(2, [int][Math]::Floor($ProcessorCount / 4))
 }
 
+
+# The NuGet files a restore writes into each project's obj folder. A compile is up to date only when none is newer than its output.
+function Get-MotifRestoreOutputFiles {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $directories = [Collections.Generic.HashSet[string]]::new()
+    foreach ($name in @((& git -C $RepoRoot ls-files -z -- '*.csproj' 2>$null) -split "`0" | Where-Object { $_ })) {
+        $directory = [IO.Path]::GetDirectoryName($name)
+        [void] $directories.Add([IO.Path]::Combine($RepoRoot, $directory, 'obj'))
+    }
+    [void] $directories.Add([IO.Path]::Combine($RepoRoot, 'textediting', 'obj'))
+    foreach ($directory in $directories) {
+        if (-not [IO.Directory]::Exists($directory)) { continue }
+        foreach ($file in [IO.Directory]::EnumerateFiles($directory, '*', [IO.SearchOption]::TopDirectoryOnly)) {
+            $leaf = [IO.Path]::GetFileName($file)
+            if ($leaf -like '*.nuget.g.props' -or $leaf -like '*.nuget.g.targets' -or $leaf -like '*.nuget.dgspec.json' -or $leaf -eq 'project.assets.json' -or $leaf -eq 'project.nuget.cache') { $file }
+        }
+    }
+}
+
+function Get-MotifRestoreSnapshot {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $snapshot = @{}
+    try {
+        foreach ($file in @(Get-MotifRestoreOutputFiles -RepoRoot $RepoRoot)) {
+            $snapshot[$file] = [pscustomobject]@{ Time = [IO.File]::GetLastWriteTimeUtc($file); Bytes = [IO.File]::ReadAllBytes($file) }
+        }
+    }
+    catch { }
+    return $snapshot
+}
+
+# A restore rewrites its files even when nothing changed, which makes every project look as if its NuGet inputs changed and
+# recompile. A file whose bytes are what they were gets its old time back; a file that really changed keeps its new one.
+function Restore-MotifUnchangedTimes {
+    param([Parameter(Mandatory)][hashtable] $Snapshot)
+    $kept = 0
+    try {
+        foreach ($file in $Snapshot.Keys) {
+            if (-not [IO.File]::Exists($file)) { continue }
+            $before = $Snapshot[$file]
+            if ([IO.File]::GetLastWriteTimeUtc($file) -eq $before.Time) { continue }
+            $after = [IO.File]::ReadAllBytes($file)
+            if ([System.Linq.Enumerable]::SequenceEqual([byte[]] $after, [byte[]] $before.Bytes)) {
+                [IO.File]::SetLastWriteTimeUtc($file, $before.Time)
+                $kept++
+            }
+        }
+    }
+    catch { }
+    return $kept
+}
+
 function Invoke-MotifRestore {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string] $Target,
         [string] $ConfigFile,
-        [int] $MaxNodes = 0
+        [int] $MaxNodes = 0,
+        [string] $RepoRoot
     )
+
+    if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
+        $targetDirectory = if (Test-Path -LiteralPath $Target -PathType Container) { $Target } else { Split-Path -Parent $Target }
+        $RepoRoot = ((& git -C $targetDirectory rev-parse --show-toplevel 2>$null) | Select-Object -First 1)
+    }
+    $snapshot = if ($RepoRoot) { Get-MotifRestoreSnapshot -RepoRoot $RepoRoot } else { @{} }
 
     $arguments = @('restore', $Target, '--ignore-failed-sources', '--verbosity', 'minimal')
     if ($MaxNodes -gt 0) { $arguments += "-m:$MaxNodes" }
@@ -67,6 +126,7 @@ function Invoke-MotifRestore {
 
     $restoreOutput = @(& dotnet @arguments 2>&1 | ForEach-Object { [string]$_ })
     $restoreExitCode = $LASTEXITCODE
+    $unchangedFiles = Restore-MotifUnchangedTimes -Snapshot $snapshot
     $friendlyMessages = [System.Collections.Generic.List[string]]::new()
     $reportedPackages = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
@@ -92,6 +152,7 @@ function Invoke-MotifRestore {
 
     [pscustomobject]@{
         ExitCode = $restoreExitCode
+        UnchangedFiles = $unchangedFiles
         Output = @($restoreOutput) + @($friendlyMessages)
     }
 }

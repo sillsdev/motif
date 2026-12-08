@@ -12,13 +12,17 @@
   .PARAMETER MSBuildArgument
   Extra MSBuild arguments for the restore and the compiler-skipping build; the worktree's later builds must pass the same.
 
+  .PARAMETER CleanBuildOutput
+  Delete exactly what the restore treats as build output (bin/Debug and every folder Get-MotifObjDirectories lists,
+  textediting/bin included; never source), print what was deleted, then restore. For re-seeding a worktree that already built.
+
   .EXAMPLE
   pwsh tools/Restore-BuildSeed.ps1
 #>
 [CmdletBinding()]
-param([string] $RepoRoot = (Split-Path -Parent $PSScriptRoot), [string[]] $MSBuildArgument = @())
+param([string] $RepoRoot = (Split-Path -Parent $PSScriptRoot), [string[]] $MSBuildArgument = @(), [switch] $CleanBuildOutput)
 Import-Module (Join-Path $PSScriptRoot 'MotifBuildSeed.psm1') -Force
-try { Write-Host (Restore-MotifBuildSeed -RepoRoot $RepoRoot -MSBuildArgument $MSBuildArgument) }
+try { Write-Host (Restore-MotifBuildSeed -RepoRoot $RepoRoot -MSBuildArgument $MSBuildArgument -CleanBuildOutput:$CleanBuildOutput) }
 catch {
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 1

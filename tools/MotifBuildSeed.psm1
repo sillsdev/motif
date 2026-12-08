@@ -463,7 +463,7 @@ function Find-MotifProjectsHoldingRoot {
   .PARAMETER SkipPrime
   Do the copy, the rewrite and the stamps but run no dotnet restore or build. For tests of the file handling.
 #>
-function Restore-MotifBuildSeed {
+function Restore-MotifBuildSeedCore {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $RepoRoot, [string[]] $MSBuildArgument = @(), [switch] $SkipPrime)
     $objDirectories = @()
@@ -473,8 +473,13 @@ function Restore-MotifBuildSeed {
         $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
         $cleaned = Clear-MotifIncompleteSeed -RepoRoot $RepoRoot
         if ($cleaned) { return $cleaned }
-        if (Test-Path -LiteralPath (Join-Path $RepoRoot 'bin/Debug')) { return 'build seed: cold (bin/Debug exists)' }
-        if (@(Get-MotifObjDirectories -RepoRoot $RepoRoot).Count -gt 0) { return 'build seed: cold (an obj folder exists)' }
+        $fixHint = 'pwsh tools/Restore-BuildSeed.ps1 -CleanBuildOutput deletes the build output and re-seeds'
+        if (Test-Path -LiteralPath (Join-Path $RepoRoot 'bin/Debug')) { return "build seed: cold (bin/Debug exists; $fixHint)" }
+        $existingObj = @(Get-MotifObjDirectories -RepoRoot $RepoRoot)
+        if ($existingObj.Count -gt 0) {
+            $more = if ($existingObj.Count -gt 1) { " and $($existingObj.Count - 1) more" } else { '' }
+            return "build seed: cold (an obj folder exists: $($existingObj[0])$more; $fixHint)"
+        }
         $dirty = @(& git -C $RepoRoot status --porcelain)
         if ($LASTEXITCODE -ne 0) { throw 'git status failed' }
         if ($dirty.Count -gt 0) { return 'build seed: cold (the worktree has changes)' }
@@ -552,6 +557,7 @@ function Restore-MotifBuildSeed {
         foreach ($project in $holding) { [void] $recompile.Add($project) }
         foreach ($project in $recompile) { [IO.File]::SetLastWriteTimeUtc((Join-Path $RepoRoot $project), $now) }
         Remove-Item -LiteralPath (Get-MotifIncompleteMarker -RepoRoot $RepoRoot) -Force
+        $script:RestoreDetail = @{ result = $(if ($seed.Exact) { 'exact' } else { 'ancestor' }); seedSha = $seed.Sha; changedFiles = $changed.Count; holdingRoot = $holding.Count; deletedProjects = $deletedProjects }
         $kind = if ($seed.Exact) { 'exact' } else { "ancestor, $($changed.Count) changed files" }
         return "build seed: restored $($seed.Sha.Substring(0, 9)) ($kind; $($holding.Count) projects hold the old root and $deletedProjects hold deleted files, marked for recompile; scan $([Math]::Round($stopwatch.Elapsed.TotalSeconds, 1)) s)"
     }
@@ -559,6 +565,46 @@ function Restore-MotifBuildSeed {
         if ($copied) { Remove-MotifRestoredFolders -RepoRoot $RepoRoot -ObjDirectory $objDirectories }
         throw (Get-MotifSeedFailureMessage -Verb 'restore' -Cause $_.Exception.Message)
     }
+}
+
+# Every attempt appends one receipt line (tools/MotifBuildReceipts.psm1) and a restore leaves obj/.build-seed.json in the worktree.
+# Neither can fail the restore.
+function Restore-MotifBuildSeed {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot, [string[]] $MSBuildArgument = @(), [switch] $SkipPrime, [switch] $CleanBuildOutput)
+    $script:RestoreDetail = @{}
+    $deletedText = ''
+    if ($CleanBuildOutput -and -not (Test-MotifBuildSeedDisabled)) {
+        # Exactly what the restore treats as build output: bin/Debug and every folder Get-MotifObjDirectories lists; never source.
+        $resolvedRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
+        $objFolders = @(Get-MotifObjDirectories -RepoRoot $resolvedRoot)
+        $targets = @(@('bin/Debug') + $objFolders | Where-Object { Test-Path -LiteralPath (Join-Path $resolvedRoot $_) })
+        Remove-MotifRestoredFolders -RepoRoot $resolvedRoot -ObjDirectory $objFolders
+        $deletedText = "build seed: deleted $($targets.Count) build output folders: $($targets -join ', ')`n"
+    }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $message = $null
+    $failure = $null
+    try { $message = Restore-MotifBuildSeedCore -RepoRoot $RepoRoot -MSBuildArgument $MSBuildArgument -SkipPrime:$SkipPrime }
+    catch { $failure = $_ }
+    try {
+        $detail = $script:RestoreDetail
+        $text = if ($failure) { $failure.Exception.Message } else { [string] $message }
+        if (-not $detail.ContainsKey('result')) { $detail = @{ result = $(if ($failure) { 'failed' } else { 'miss' }); reason = $text; changedFiles = 0; seedSha = '' } }
+        $resolved = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
+        Import-Module (Join-Path $PSScriptRoot 'MotifBuildReceipts.psm1') -Force
+        $receipt = [ordered]@{ worktree = $resolved; head = (Get-MotifHeadSha -RepoRoot $resolved); seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1) }
+        foreach ($key in $detail.Keys) { $receipt[$key] = $detail[$key] }
+        Add-MotifReceipt -RepoRoot $resolved -Log restore -Value $receipt
+        if ($detail.result -in 'exact', 'ancestor') {
+            $obj = Join-Path $resolved 'obj'
+            New-Item -ItemType Directory -Force -Path $obj | Out-Null
+            [IO.File]::WriteAllText((Join-Path $obj '.build-seed.json'), ((@{ seeded = $true; timeUtc = [DateTime]::UtcNow.ToString('o') } + $detail) | ConvertTo-Json -Compress))
+        }
+    }
+    catch { }
+    if ($failure) { throw $failure }
+    return "$deletedText$message"
 }
 
 Export-ModuleMember -Function Clear-MotifIncompleteSeed, Find-MotifProjectsHoldingRoot, Save-MotifBuildSeed, Restore-MotifBuildSeed, Get-MotifBuildSeedKey, Get-MotifBuildSeedDirectory, Find-MotifBuildSeed, Remove-MotifSeedsOverCap, Get-MotifSeedList, Open-MotifSeedLock, Get-MotifObjDirectories

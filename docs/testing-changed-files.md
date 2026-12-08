@@ -122,6 +122,10 @@ and Windows with developer mode.
 
 ## Build seeds
 
+In a seeded worktree, build only through `./build.ps1` or the stile build-env shell. A raw `dotnet build` or `dotnet restore` without
+`NUGET_PACKAGES` set writes the package path with a trailing slash, which rewrites every `nuget.g.*` file that imports package
+targets and recompiles all 37 projects.
+
 A new worktree starts with no `bin/` or `obj/`, so its first build compiles all 37 projects (about 3 minutes cold). A build seed
 removes that. After a successful full Debug `./build.ps1` of a clean commit that is on `origin/main`, `tools/Save-BuildSeed.ps1`
 saves `bin/Debug` and every project's `obj/` to `<git common dir>/motif-build-seed/<sha>/` (about 400 MB each, at most 6, least
@@ -156,3 +160,12 @@ runs `tools/Restore-BuildSeed.ps1` in the new worktree: it copies the seed for H
   `build.ps1` and the next restore remove the partial copy and build cold.
 - `tools/MotifBuildSeed.Tests.ps1` tests the file handling (part of `./test.ps1`). `tools/Test-BuildSeed.ps1` (about 35 minutes,
   run by hand) proves a seeded tree builds byte-identical assemblies to a cold one and that a seeded test reads its own worktree's files.
+
+## Waits, leases and receipts
+
+`build.ps1` leases its MSBuild node count with `stile admit --lease --hold-pid` around restore and compile; `test.ps1` waits for a
+machine-wide test slot first (`MOTIF_TEST_SLOTS` unchanged) and then leases one job per concurrent test process, so a lease is never
+held while waiting for a slot. The wait for admission ends after `MOTIF_ADMIT_MAX_WAIT_SECONDS` (default 7200); `MOTIF_ADMIT=0` skips
+it when an outer scheduler already leased the run. Every restore and every build or test run appends a JSON line under
+`<git common dir>/motif-build-receipts/` (`restore.jsonl`, `runs.jsonl`, each trimmed to its newest 1000 lines past 2000);
+`pwsh tools/Get-BuildReceipts.ps1` prints the median and p90.

@@ -82,6 +82,13 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = $PSScriptRoot
+$runClock = [Diagnostics.Stopwatch]::StartNew()
+$script:runExit = $null
+$script:admission = $null
+$script:admitWait = 0.0
+$script:buildSeconds = 0.0
+# Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
+function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
 if (Test-Path -LiteralPath (Join-Path $repoRoot 'bin/.seed-incomplete')) {
     Import-Module (Join-Path $repoRoot 'tools/MotifBuildSeed.psm1') -Force
     Write-Host (Clear-MotifIncompleteSeed -RepoRoot $repoRoot)
@@ -121,6 +128,7 @@ Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 # Off Windows, check the SIL ICU stage now: a missing one fails here, not after the compile.
 if (-not $IsWindows -and -not $HygieneOnly) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
+Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
 Set-MotifBuildProcessPolicy
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif build'
 
@@ -182,7 +190,7 @@ else {
     & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') @grammarGuardArguments
     if ($LASTEXITCODE -ne 0) {
         Write-Host 'Grammar-data worktree guard failed.' -ForegroundColor Red
-        exit $LASTEXITCODE
+        Exit-Run $LASTEXITCODE
     }
     Complete-MotifGate $grammarGate
 }
@@ -202,7 +210,7 @@ else {
         if ($LASTEXITCODE -ne 0) {
             Write-Host ''
             Write-Host 'Comment hygiene failed. Run: dotnet run tools/CommentHygiene/comment-hygiene.cs -- -List' -ForegroundColor Red
-            exit 1
+            Exit-Run 1
         }
         Complete-MotifGate $commentGate
     }
@@ -212,7 +220,7 @@ else {
     else {
         Write-Step 'documentation hygiene'
         & (Join-Path $repoRoot 'tools/DocsHygiene/Check-Docs.ps1') -Root $repoRoot
-        if ($LASTEXITCODE -ne 0) { exit 1 }
+        if ($LASTEXITCODE -ne 0) { Exit-Run 1 }
         Complete-MotifGate $docsGate
     }
 
@@ -226,7 +234,7 @@ else {
         if ($LASTEXITCODE -ne 0) {
             Write-Host ''
             Write-Host 'Design-token hygiene failed. Run: dotnet run --file tools/TokenHygiene/token-hygiene.cs' -ForegroundColor Red
-            exit 1
+            Exit-Run 1
         }
         Complete-MotifGate $tokenGate
     }
@@ -247,7 +255,7 @@ if ($HygieneOnly) {
     Write-StepTimes
     Write-Host ''
     Write-Host 'Hygiene OK: grammar-data guard, comment, documentation, design-token and localization gates passed.' -ForegroundColor Green
-    exit 0
+    Exit-Run 0
 }
 
 $restoreModule = Join-Path $repoRoot 'tools/MotifRestore.psm1'
@@ -276,7 +284,7 @@ function Invoke-StampedRestore {
     if ($restore.ExitCode -ne 0) {
         Write-Host ''
         Write-Host $FailureText -ForegroundColor Red
-        exit 1
+        Exit-Run 1
     }
     Complete-MotifGate $restoreGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath $assetsFiles)
 }
@@ -292,12 +300,17 @@ function Invoke-StampedBuild {
     if ($LASTEXITCODE -ne 0) {
         Write-Host ''
         Write-Host $FailureText -ForegroundColor Red
-        exit 1
+        Exit-Run 1
     }
     Write-MotifSourceSet -RepoRoot $repoRoot
     Complete-MotifGate $buildGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
+# Lease the MSBuild nodes the restore and compile run, until the compile ends.
+$leaseNodes = if ($buildNodes -gt 0) { $buildNodes } else { [Environment]::ProcessorCount }
+$script:admission = Enter-MotifAdmission -Jobs $leaseNodes
+$script:admitWait = $script:admission.WaitSeconds
+$buildClock = [Diagnostics.Stopwatch]::StartNew()
 foreach ($buildTarget in $buildTargets) {
     $targetName = if ($Project) { [IO.Path]::GetFileNameWithoutExtension($buildTarget) } else { 'Motif.sln' }
     Invoke-StampedRestore -Target $buildTarget -Label $targetName -FailureText 'Restore failed.'
@@ -310,12 +323,14 @@ if ($Project) {
     Invoke-StampedBuild -Target $sampleProjectsTarget -Label 'SIL.Motif.SampleProjects' -FailureText 'SampleProjects build failed.'
 }
 
+$script:buildSeconds = [Math]::Round($buildClock.Elapsed.TotalSeconds, 1)
+Exit-MotifAdmission $script:admission
 if (-not $IsWindows) {
     Write-Step 'SIL ICU beside the product and test hosts'
     if (-not (Copy-MotifStagedIcu -RepoRoot $repoRoot -Configuration $Configuration)) {
         Write-Host ''
         Write-Host 'Staging SIL ICU failed.' -ForegroundColor Red
-        exit 1
+        Exit-Run 1
     }
 }
 
@@ -364,7 +379,7 @@ if ($Configuration -eq 'Release' -or $env:CI -match '^(?i:true|1|yes)$') {
 & (Join-Path $repoRoot 'tools/Test-PanGlossInterfaces.ps1') @interfaceGateArguments
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'PanGloss interface gate failed.' -ForegroundColor Red
-    exit 1
+    Exit-Run 1
 }
 Complete-MotifGate $interfaceGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
@@ -379,7 +394,7 @@ else {
         Write-Host ''
         Write-Host "Help golden is stale; entries that differ: $($helpDiffers -join ', ')" -ForegroundColor Red
         Write-Host "Regenerate with: pwsh ./tools/Update-HelpGolden.ps1 -Configuration $Configuration" -ForegroundColor Red
-        exit 1
+        Exit-Run 1
     }
     Complete-MotifGate $helpGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
@@ -392,7 +407,7 @@ if ($Configuration -eq 'Debug' -and -not $Project) {
     catch {
         Write-Host "The build itself succeeded; only the build seed failed: $($_.Exception.Message)" -ForegroundColor Red
         Write-StepTimes
-        exit 1
+        Exit-Run 1
     }
 }
 
@@ -400,9 +415,14 @@ Write-StepTimes
 Write-Host ''
 $hygieneText = if ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation and design-token hygiene' }
 Write-Host "Build OK: $hygieneText, restore, $targetText compiles, PanGloss interface gate and Help golden all passed." -ForegroundColor Green
-exit 0
+Exit-Run 0
 }
 finally {
+    Exit-MotifAdmission $script:admission
+    Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
+        mode = 'build'; target = $targetText; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
+        admitWaitSeconds = $script:admitWait; buildSeconds = $script:buildSeconds
+        totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
     try {
         if (-not $NoProcessSweep) {
             Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
