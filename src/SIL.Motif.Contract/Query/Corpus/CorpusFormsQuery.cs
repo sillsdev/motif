@@ -7,18 +7,13 @@ namespace SIL.Motif.Contract.Query.Corpus;
 
 /// <summary>Asks a plain corpus which forms satisfy a query expression, with no project (<c>motif query --corpus &lt;words&gt; forms</c>).</summary>
 /// <param name="CorpusPath">A TSV word list or a folder of .txt files; null reads the corpus Sources of <paramref name="ProjectPath"/>.</param>
-/// <param name="Where">The expression text, <c>phon(C V C V)</c> or any v2 text expression; null with <paramref name="QueryJson"/>.</param>
-/// <param name="QueryJson">A <c>motif.query.v2</c> document over the <c>forms</c> source; its <c>where</c> and <c>limit</c> apply.</param>
+/// <param name="Where">The expression text, <c>phon(C V C V)</c> or any v2 text expression.</param>
 /// <param name="GrammarPath">The grammar PanGloss loads to segment words and name natural classes; needed by <c>phon</c> and <c>env</c>, and parsed with by <c>realizes</c>.</param>
-/// <param name="SegmentsPath">An optional segment file of multi-character graphemes for the surface-only predicates.</param>
 /// <param name="FoldCase">Lower-case every form before counting.</param>
-/// <param name="SplitHyphens">Split running text at hyphens between letters.</param>
 /// <param name="Limit">The most rows one page returns; default 100. A cut names the rest in <c>truncated</c> and <c>nextCursor</c>.</param>
 /// <param name="Cursor">The <c>nextCursor</c> of the page before; the rows start there, in the same order, with the same filters.</param>
-/// <param name="SegmentTest"><c>engine</c> (the default) or <c>identity</c>, how <c>phon</c> and <c>env</c> match a segment; overrides the document's <c>segmentTest</c>.</param>
 /// <param name="ProjectPath">A FieldWorks project whose lexicon and stored analyses <c>realizes</c> reads, and whose entries name the morphs of a reading; with <paramref name="GrammarPath"/> both sources are used.</param>
-/// <param name="Thorough">Whether <c>realizes</c> at the <c>generated</c> tier takes three probe roots per rule environment instead of two.</param>
-/// <param name="GroupBy"><c>cause</c> (the words with more than one reading, by why), or one or two comma-separated columns (<c>parse.state</c>, <c>readings</c>, <c>shape</c>, <c>syllables</c>, <c>fold</c>, <c>initial:n</c>, <c>final:n</c>, <c>tokens</c>, <c>form</c>, or <c>suffix:&lt;pattern&gt;</c>, the end of the form that an end-anchored regular expression matches, starting on a segment boundary, such as <c>suffix:aan|an|in</c>; no comma in the pattern): types and tokens per distinct value.</param>
+/// <param name="GroupBy">One or two comma-separated columns (<c>parse.state</c>, <c>readings</c>, <c>shape</c>, <c>syllables</c>, <c>fold</c>, <c>initial:n</c>, <c>final:n</c>, <c>tokens</c>, <c>form</c>: types and tokens per distinct value.</param>
 /// <param name="At">The grammar state the corpus is parsed at: <c>baseline</c>, a Proposal id, <c>draft:&lt;name&gt;</c>, <c>trial:&lt;jobId&gt;</c>, <c>file:&lt;fwdata&gt;</c> or <c>retire:&lt;ids&gt;</c>. A Draft or retire state answers what would change, an estimate; a Proposal with no current Trial copy is read from a scratch build.</param>
 /// <param name="Vs">The grammar state to compare with, so the <c>base.</c> columns and <c>change</c> exist: <c>baseline</c>, a Proposal id, <c>trial:&lt;jobId&gt;</c> or <c>file:&lt;fwdata&gt;</c>.</param>
 /// <param name="WhatIfRetire">Resolved from an <c>at</c> of <c>retire:</c>; never sent by a person.</param>
@@ -28,9 +23,6 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="WriteWords">A file to write the matching (or sampled) forms to, one per line; every match, not just the first <paramref name="Limit"/>. A relative path resolves against the working directory of the process that runs the command (the server's, over MCP).</param>
 /// <param name="WithCounts">Write <c>form&lt;TAB&gt;count</c> lines instead of the form alone.</param>
 /// <param name="Force">Overwrite <paramref name="WriteWords"/> when it exists; otherwise that is refused and nothing is written.</param>
-/// <param name="CountBy"><c>morph-seq</c>: count the distinct morph sequences of the matching readings.</param>
-/// <param name="Adjacent">Every <c>seq(...)</c> needs its morphs next to each other, as if each said <c>adjacent=true</c>.</param>
-/// <param name="ByMorph">Group the rows of a <c>realizes</c> query per morpheme.</param>
 /// <param name="BaselineGrammarPath">Resolved from <c>vs</c>: the second grammar whose parse of the corpus is the baseline; the columns <c>vs.parse.state</c>, <c>vs.readings</c>, <c>vs.signature</c> and <c>change</c> compare <paramref name="GrammarPath"/> with it, word by word. Never sent by a person.</param>
 /// <param name="Twin">Templates that rewrite each match of the where's <c>form ~</c> regex from its groups; the twin columns describe the results.</param>
 /// <param name="Approved">A JSONL file of approved readings in the linguist-oracle format, one <c>{"type": "&lt;word&gt;", "readings": [{"gloss": "...", "class": "correct"}, ...]}</c> line per word, where a reading is approved when its <c>class</c> is <c>correct</c> and its <c>gloss</c> is the rendered morph sequence (<c>text/gloss</c> per morph joined by <c> + </c>); the answer then carries an <c>approved</c> comparison with what the grammar produces. Needs <paramref name="GrammarPath"/>.</param>
@@ -39,11 +31,11 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="Format">With <paramref name="Out"/> and no <c>draft:</c> state: <c>jsonl</c> (the default, one JSON row per line) or <c>tsv</c> (a header line, then one row per word with the JSON row's columns; tab, newline, carriage return and backslash in a value are written <c>\t</c>, <c>\n</c>, <c>\r</c> and <c>\\</c>, and a nested value is compact JSON). Both are UTF-8 with the text as written, never <c>\uXXXX</c>.</param>
 /// <param name="Out">With an <c>at</c> of <c>draft:</c>, a file to write every affected word to, one <c>outcome&lt;TAB&gt;word&lt;TAB&gt;tokens&lt;TAB&gt;operations</c> line each; <paramref name="Force"/> overwrites it. Resolved like <paramref name="WriteWords"/>.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null, string? QueryJson = null,
+public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null,
     [property: JsonIgnore] string? GrammarPath = null,
-    string? SegmentsPath = null, bool FoldCase = false, bool SplitHyphens = false, int? Limit = null, string? SegmentTest = null,
-    string? ProjectPath = null, string? GroupBy = null, [property: JsonIgnore] IReadOnlyList<string>? WhatIfRetire = null, bool Thorough = false, string? Sum = null, int? Sample = null,
-    long? Seed = null, string? WriteWords = null, bool WithCounts = false, bool Force = false, string? CountBy = null, bool Adjacent = false, bool ByMorph = false,
+    bool FoldCase = false, int? Limit = null,
+    string? ProjectPath = null, string? GroupBy = null, [property: JsonIgnore] IReadOnlyList<string>? WhatIfRetire = null, string? Sum = null, int? Sample = null,
+    long? Seed = null, string? WriteWords = null, bool WithCounts = false, bool Force = false,
     IReadOnlyList<string>? Twin = null, [property: JsonIgnore] string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false,
     [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null, string? Cursor = null, string? Format = null)
 {
@@ -137,13 +129,6 @@ public sealed record ParseMorph(string Text, string? Entry, string Msa, string F
 /// <param name="Note">What an incomplete or class-less run means for the answer; null when nothing needs saying.</param>
 public sealed record ReadingsReport(bool Complete, int Types, int Capped, int TimedOut, int Failed, int Unsegmentable, int UnknownMsa, string MorphClasses, string? Note);
 
-/// <summary>The words with more than one reading, grouped by cause (<c>--group-by cause</c>).</summary>
-/// <param name="Complete">Mirrors <see cref="ReadingsReport.Complete"/>.</param>
-/// <param name="Words">Word types with more than one reading among the matches.</param>
-/// <param name="Tokens">Their tokens.</param>
-/// <param name="Groups">One group per cause, in priority order.</param>
-public sealed record CauseReport(bool Complete, int Words, long Tokens, IReadOnlyList<CauseGroup> Groups);
-
 /// <summary>One word's loss under <c>--at retire:</c>.</summary>
 /// <param name="Word">The word.</param>
 /// <param name="Tokens">Its tokens.</param>
@@ -195,41 +180,6 @@ public sealed record WhatIfReport(bool Estimate, bool Exact, string Method, stri
 /// <param name="Capped">Capped words that use this id in a reading shown: not counted in Lost or Reduced.</param>
 public sealed record WhatIfId(string Id, TypesTokens Affected, TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped);
 
-/// <summary>One distinct morph sequence of the matching readings (<c>--count-by morph-seq</c>).</summary>
-/// <param name="Seq">The morphs in surface order, each as its text, then <c>/</c> and its gloss when the project gives one; a morph with no placed text shows the first eight characters of its analysis id.</param>
-/// <param name="Types">Word types with a matching reading that has the sequence; a word counts once per distinct sequence.</param>
-/// <param name="Tokens">Their tokens.</param>
-/// <param name="Examples">Up to five of the words, most frequent first.</param>
-/// <param name="Morphs">The same morphs with the ids that tell homograph stems apart, in the same order as <paramref name="Seq"/>; the sequences are grouped by these, so two entries with the same text and gloss are two sequences.</param>
-public sealed record MorphSeqEntry(IReadOnlyList<string> Seq, int Types, long Tokens, IReadOnlyList<string> Examples, IReadOnlyList<MorphSeqMorph> Morphs);
-
-/// <summary>One morph of a counted sequence, as the reading names it.</summary>
-/// <param name="Text">The morph's surface text; empty when PanGloss placed no span.</param>
-/// <param name="Gloss">The entry's gloss in the project; null when none or no project was named.</param>
-/// <param name="Entry">The lexical entry id, the same one <c>entry:</c> matches; null when not known.</param>
-/// <param name="Msa">The morphosyntactic analysis id, the same one <c>msa:</c> matches.</param>
-public sealed record MorphSeqMorph(string Text, string? Gloss, string? Entry, string Msa);
-
-/// <summary>The distinct morph sequences of the matching readings, by tokens.</summary>
-/// <param name="Complete">Mirrors <see cref="ReadingsReport.Complete"/>: false when a capped, timed-out or unanswered word may hide readings, so counts are lower bounds.</param>
-/// <param name="Words">Matching word types with at least one matching reading.</param>
-/// <param name="Tokens">Their tokens.</param>
-/// <param name="Distinct">How many distinct sequences there are; <paramref name="Sequences"/> lists at most --limit (default 100) of them.</param>
-/// <param name="Sequences">The most frequent sequences, by tokens then types then sequence.</param>
-public sealed record MorphSeqReport(bool Complete, int Words, long Tokens, int Distinct, IReadOnlyList<MorphSeqEntry> Sequences)
-{
-    /// <summary>What <c>--limit</c> left out of the list; null when it lists every entry.</summary>
-    [JsonPropertyName("truncated"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public SIL.Motif.Contract.Responses.RowsTruncated? Truncated { get; init; }
-}
-
-/// <summary>The matching words that carry one morpheme of a <c>realizes</c> query (<c>--by-morph</c>).</summary>
-/// <param name="Morpheme">The morpheme as the realizes set names it.</param>
-/// <param name="Types">Matching word types that carry one of its forms.</param>
-/// <param name="Tokens">Their tokens.</param>
-/// <param name="Examples">Up to five of the words, most frequent first.</param>
-public sealed record MorphemeGroup(string Morpheme, int Types, long Tokens, IReadOnlyList<string> Examples);
-
 /// <summary>One value (or pair of values) of the grouped columns with the matching words that carry it.</summary>
 /// <param name="Key">The values joined by <c> | </c>; <c>(none)</c> for a word with no value.</param>
 /// <param name="Values">One value per grouped column, in order.</param>
@@ -272,14 +222,11 @@ public sealed record WordsWritten(string Path, int Words, bool WithCounts, bool 
 /// <param name="Phon">What the pattern predicates could not decide, counted; null when the query has none.</param>
 /// <param name="Realizes">The variant set each <c>realizes</c> predicate searched for, with its completeness and compiled pattern; null when the query has none.</param>
 /// <param name="ReadingsInfo">The corpus parse a readings query read and whether it is complete; null when the query reads no readings.</param>
-/// <param name="Causes">The <c>--group-by cause</c> groups; null when not asked.</param>
 /// <param name="WhatIf">The <c>--at retire:</c> estimate; null when not asked.</param>
 /// <param name="Groups">The <c>--group-by &lt;column&gt;</c> groups over every match; null when not asked.</param>
 /// <param name="Totals">Types and tokens of every match; present with <c>--group-by &lt;column&gt;</c> or <c>--sum tokens</c>.</param>
 /// <param name="Sample">The <c>--sample</c> that was drawn; null when not asked.</param>
 /// <param name="Written">The <c>--write-words</c> file; null when not asked.</param>
-/// <param name="MorphSeqs">The <c>--count-by morph-seq</c> report; null when not asked.</param>
-/// <param name="ByMorph">The <c>--by-morph</c> groups of a <c>realizes</c> query, by tokens; null when not asked.</param>
 /// <param name="BaselineInfo">The corpus parse under <c>--vs</c> and whether it is complete; null when not asked. When it is not complete <c>readingsInfo.complete</c> is false too.</param>
 /// <param name="Approved">The <c>--approved</c> comparison of an approved-readings file with the grammar's readings; null when not asked.</param>
 /// <param name="WhatIfDraft">The answer for an <c>--at draft:</c> state; null when not asked.</param>
@@ -292,14 +239,11 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     IReadOnlyList<CorpusFormRow> Rows, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PhonReport? Phon,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesResult>? Realizes = null,
     [property: JsonPropertyName("readingsInfo"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReadingsReport? ReadingsInfo = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CauseReport? Causes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WhatIfReport? WhatIf = null,
     [property: JsonPropertyName("groups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ValueGroups? Groups = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TypesTokens? Totals = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SampleInfo? Sample = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WordsWritten? Written = null,
-    [property: JsonPropertyName("morphSeqs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MorphSeqReport? MorphSeqs = null,
-    [property: JsonPropertyName("byMorph"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MorphemeGroup>? ByMorph = null,
     [property: JsonPropertyName("baselineInfo"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReadingsReport? BaselineInfo = null,
     [property: JsonPropertyName("approved"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ApprovedReport? Approved = null,
     [property: JsonPropertyName("whatIfDraft"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuralWhatIfReport? WhatIfDraft = null,
@@ -365,14 +309,11 @@ public static class CorpusFormsQuery
     public static bool IsGroupColumn(string column) =>
         column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" || ReadingColumns.IsColumn(column) || column == ReadingColumns.Realizes || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
 
-    /// <summary>Whether a name is a column the corpus <c>forms</c> grouping takes: a column of the words, or <c>suffix:&lt;pattern&gt;</c>.</summary>
-    public static bool IsCorpusGroupColumn(string column) => IsGroupColumn(column) || SuffixColumn.IsColumn(column);
-
     /// <summary>The value a group key shows for a word with no value in the column.</summary>
     public const string NoValue = "(none)";
 
-    /// <summary>Counts the types and tokens of the rows per distinct value of the columns; groups run by tokens then key.</summary>
-    public static ValueGroups Group(CorpusWordList corpus, IReadOnlyList<CorpusFormRow> rows, IReadOnlyList<string> columns, IReadingSource? readings = null, TwinSet? twins = null, BaselineCells? baseline = null)
+    /// <summary>Counts the types and tokens of the rows per distinct value of the columns; groups run by tokens then key. <paramref name="keepReading"/> narrows the readings the <c>morph-seq</c> column lists to those a <c>seq</c> or <c>morph</c> test of the <c>--where</c> keeps.</summary>
+    public static ValueGroups Group(CorpusWordList corpus, IReadOnlyList<CorpusFormRow> rows, IReadOnlyList<string> columns, IReadingSource? readings = null, TwinSet? twins = null, BaselineCells? baseline = null, Func<WordReading, bool>? keepReading = null)
     {
         var counts = new Dictionary<string, (string[] Values, int Types, long Tokens)>(StringComparer.Ordinal);
         var kinds = new Dictionary<string, Dictionary<string, (int Types, long Tokens)>>(StringComparer.Ordinal);
@@ -381,7 +322,7 @@ public static class CorpusFormsQuery
             if (!corpus.TryGet(row.Form, out var word)) continue;
             var view = corpus.Row(word);
             // A column with several values per word (morphSeq) puts the word in one group per value.
-            var choices = columns.Select(column => Choices(row, view, readings, column, twins, baseline)).ToList();
+            var choices = columns.Select(column => Choices(row, view, readings, column, twins, baseline, keepReading)).ToList();
             foreach (var values in choices.Aggregate<IReadOnlyList<string>, IEnumerable<string[]>>([[]], (tails, options) => tails.SelectMany(tail => options.Select(option => (string[])[.. tail, option]))))
             {
                 var key = string.Join(" | ", values);
@@ -412,16 +353,16 @@ public static class CorpusFormsQuery
     }
 
     // The group keys one word has in a column: each value of a multi-valued one, else the joined values.
-    private static IReadOnlyList<string> Choices(CorpusFormRow row, CorpusRow view, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline)
+    private static IReadOnlyList<string> Choices(CorpusFormRow row, CorpusRow view, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline, Func<WordReading, bool>? keepReading)
     {
         IReadOnlyList<string> found = column == ReadingColumns.Realizes
             ? [.. (row.Realizes ?? []).Select(hit => hit.Morpheme).Distinct(StringComparer.Ordinal)]
-            : Values(view, readings, column, twins, baseline);
+            : Values(view, readings, column, twins, baseline, keepReading);
         if (found.Count == 0) return [NoValue];
         return ReadingColumns.IsMulti(column) ? found : [string.Join(",", found)];
     }
 
-    private static IReadOnlyList<string> Values(CorpusRow row, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline)
+    private static IReadOnlyList<string> Values(CorpusRow row, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline, Func<WordReading, bool>? keepReading)
     {
         if (baseline is not null && BaselineSet.IsColumn(column)) return baseline.Value(row.Word.Form, column);
         if (twins is not null && TwinSet.IsColumn(column)) return twins.Value(row.Word.Form, column);
@@ -429,7 +370,7 @@ public static class CorpusFormsQuery
         var word = readings.Get(row.Word.Form);
         if (column == "readings") return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
         if (column == "signature") return word is null ? [] : [BaselineSet.SignatureText(word)];
-        if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column);
+        if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column, keepReading);
         // A word with no parse entry is counted failed by the readings report, so it groups there.
         if (column == ParseStateColumn) return [word?.State ?? ReadingStates.Failed];
         return row.Get(column);

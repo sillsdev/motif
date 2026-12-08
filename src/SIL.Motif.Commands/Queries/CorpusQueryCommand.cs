@@ -117,36 +117,26 @@ public static class CorpusQueryCommand
         var limit = request.Limit ?? DefaultLimit;
         string segmentTest;
         var groupColumns = request.GroupBy is null ? null : request.GroupBy.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var wantsCauses = groupColumns is ["cause"];
         var retire = new List<ReadingTarget>();
         var listed = new RealizesListed();
         QueryExpr? printed = null;
         TwinSet? twins = null;
-        if (request.CountBy is not null && !string.Equals(request.CountBy, "morph-seq", StringComparison.Ordinal)) return Invalid("count-by is 'morph-seq'.");
-        var wantsMorphSeqs = request.CountBy is not null;
         if (request.GroupBy is not null)
         {
             if (groupColumns is not { Length: 1 or 2 } || groupColumns.Distinct(StringComparer.Ordinal).Count() != groupColumns.Length)
-                return InvalidGroup(groupColumns?.Any(SuffixColumn.IsColumn) == true
-                    ? "group-by is one or two different columns. A comma ends a column, so a suffix pattern cannot contain one."
-                    : "group-by is 'cause' or one or two different columns, such as parse.state or parse.state,shape.");
-            if (!wantsCauses && groupColumns.Select((column, index) => (column, index)).FirstOrDefault(pair => !CorpusFormsQuery.IsCorpusGroupColumn(pair.column)) is { column: not null } found)
+                return InvalidGroup("group-by is one or two different columns, such as parse.state or parse.state,shape.");
+            if (groupColumns.FirstOrDefault(column => !CorpusFormsQuery.IsGroupColumn(column)) is { } unknown)
             {
-                var unknown = found.column;
                 if (RemovedChange(unknown)) return RenamedChange(unknown);
-                if (found.index > 0 && SuffixColumn.IsColumn(groupColumns[found.index - 1]))
-                    return InvalidGroup($"'{unknown}' is not a column. A comma ends a --group-by column, so a suffix pattern cannot contain one (a{{1,2}} is split after 'a{{1'); write {{1}}|{{2}} alternatives instead.");
-                return InvalidGroup($"group-by is 'cause' or a column of the words (form, tokens, parse.state, readings, shape, syllables, fold, initial:n, final:n, suffix:<pattern>, and with --vs change.kind, vs.parse.state, vs.readings, vs.signature), not '{unknown}'.");
+                return InvalidGroup($"group-by is a column of the words (form, tokens, parse.state, readings, shape, syllables, fold, initial:n, final:n, and with --vs change.kind, vs.parse.state, vs.readings, vs.signature), not '{unknown}'.");
             }
         }
-        foreach (var suffixColumn in wantsCauses ? [] : groupColumns?.Where(SuffixColumn.IsColumn) ?? [])
-            if (SuffixColumn.Problem(suffixColumn) is { } suffixProblem) return CommandOutcome<CorpusFormsResponse>.Refused(WithGroupNext(suffixProblem));
         if (request.Sum is not null && !string.Equals(request.Sum, "tokens", StringComparison.Ordinal)) return Invalid("sum is 'tokens'.");
         if (request.Sample is < 1) return Invalid("sample is a positive whole number.");
         if (request.Seed is not null && request.Sample is null) return Invalid("seed goes with sample.");
         if (request.WithCounts && request.WriteWords is null) return Invalid("with-counts goes with write-words.");
         if (request.WriteWords is { } target0 && string.IsNullOrWhiteSpace(target0)) return Invalid("write-words names a file.");
-        var groupsColumns = wantsCauses ? null : groupColumns;
+        var groupsColumns = groupColumns;
         // Refused before the slow parse index is built.
         if (request.WriteWords is { } early && File.Exists(early) && !request.Force) return WriteWordsExists(early);
         foreach (var text in request.WhatIfRetire ?? [])
@@ -158,8 +148,8 @@ public static class CorpusQueryCommand
         var wantsDraft = request.WhatIfDraft is not null;
         if (wantsDraft && (string.IsNullOrWhiteSpace(request.WhatIfDraft) || request.WhatIfRetire is not null)) return Invalid("--at draft: names a Draft or Proposal and is not combined with retire:.");
         if (request.Out is not null && string.IsNullOrWhiteSpace(request.Out)) return Invalid("--out names a file.");
-        if (request.Format is not null && (request.Out is null || wantsDraft)) return Invalid("--format goes with --out and not with --at draft: (its structural-words file is fixed). Next: motif query corpus forms ... --out rows.tsv --format tsv");
-        if (request.Format is not null and not ("tsv" or "jsonl")) return Invalid($"--format is tsv or jsonl, not {request.Format}. Next: motif query corpus forms ... --out rows.tsv --format tsv");
+        if (request.Format is not null && (request.Out is null || wantsDraft)) return Invalid("--format goes with --out and not with --at draft: (its structural-words file is fixed). Next: motif query words ... --out rows.tsv --format tsv");
+        if (request.Format is not null and not ("tsv" or "jsonl")) return Invalid($"--format is tsv or jsonl, not {request.Format}. Next: motif query words ... --out rows.tsv --format tsv");
         if (request.Out is { } existing && !request.Force)
         {
             bool taken;
@@ -169,10 +159,10 @@ public static class CorpusQueryCommand
             if (taken) return OutExists(existing);
         }
         if (wantsDraft && structural?.Steps is null && string.IsNullOrWhiteSpace(request.ProjectPath)) return Invalid("--at draft: reads the Draft from the project: give --project <fwdata>.");
-        var readingsOnly = wantsCauses || wantsMorphSeqs || wantsDraft || request.WhatIfRetire is { Count: > 0 };
+        var readingsOnly = wantsDraft || request.WhatIfRetire is { Count: > 0 };
         if (request.WhatIfRetire is { Count: 0 }) return Invalid("--at retire: needs at least one id.");
-        if ((request.Where is null) == (request.QueryJson is null) && !((readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.Approved is not null || request.ApprovedAnalyses is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null) && request.Where is null && request.QueryJson is null))
-            return Invalid("Give the query as --where <expression> or as --query-json, one of the two.");
+        if (request.Where is null && !(readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.Approved is not null || request.ApprovedAnalyses is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null))
+            return Invalid("Give the query as --where <expression>.");
         if (limit < 1) return Invalid("limit is a positive whole number.");
         if (!ResultPaging.TryOffset(request.Cursor, out var offset)) return Invalid("cursor must be the nextCursor a previous page returned.");
         IReadOnlyList<DraftStep>? draftSteps = structural?.Steps;
@@ -193,23 +183,10 @@ public static class CorpusQueryCommand
                         group => (IReadOnlyList<string>)[.. group.SelectMany(pair => pair.Value).Distinct(StringComparer.Ordinal)], StringComparer.Ordinal)
                     : held, 0, ApprovedAnalysisKey.Of);
             }
-            if (request.Where is null && request.QueryJson is null) { where = null; segmentTest = PhonSegmentTest.Normalize(request.SegmentTest, "segment-test"); }
-            else if (request.QueryJson is { } json)
-            {
-                if (!QueryDocument.TryParse(json, out var document, out var documentRefusal))
-                    return CommandOutcome<CorpusFormsResponse>.Refused(documentRefusal);
-                if (document.From != QuerySources.Forms)
-                    return Invalid("A corpus holds forms only; the document's from must be forms.");
-                where = document.Where;
-                limit = request.Limit ?? document.Limit ?? DefaultLimit;
-                segmentTest = PhonSegmentTest.Normalize(request.SegmentTest ?? document.SegmentTest, request.SegmentTest is null ? "segmentTest" : "segment-test");
-            }
-            else
-            {
-                if (!QueryExprText.TryParse(request.Where!, out where, out var textRefusal))
-                    return CommandOutcome<CorpusFormsResponse>.Refused(textRefusal);
-                segmentTest = PhonSegmentTest.Normalize(request.SegmentTest, "segment-test");
-            }
+            segmentTest = PhonSegmentTest.Default;
+            if (request.Where is null) where = null;
+            else if (!QueryExprText.TryParse(request.Where, out where, out var textRefusal))
+                return CommandOutcome<CorpusFormsResponse>.Refused(textRefusal);
             printed = where;
             var vsTerms = new List<QueryVs>();
             where = VsTerms.Extract(where, vsTerms);
@@ -222,9 +199,9 @@ public static class CorpusQueryCommand
                 {
                     var sub = request with
                     {
-                        Where = QueryExprText.Print(term.Item), QueryJson = null, GrammarPath = request.BaselineGrammarPath, BaselineGrammarPath = null, At = null, Vs = null,
+                        Where = QueryExprText.Print(term.Item), GrammarPath = request.BaselineGrammarPath, BaselineGrammarPath = null, At = null, Vs = null,
                         WhatIfDraft = null, WhatIfRetire = null, Limit = int.MaxValue, Cursor = null, GroupBy = null, Sample = null, Seed = null, Out = null, WriteWords = null,
-                        WithCounts = false, Twin = null, Approved = null, Sum = null, CountBy = null, ByMorph = false, ApprovedAnalyses = null,
+                        WithCounts = false, Twin = null, Approved = null, Sum = null, ApprovedAnalyses = null,
                     };
                     var inner = FormsAt(sub, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, null, entryOfForm, allowIndexBuild, null, read, structural, validateOnly);
                     if (!inner.Succeeded) return inner;
@@ -265,7 +242,6 @@ public static class CorpusQueryCommand
                 return CommandOutcome<CorpusFormsResponse>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words,
                     "--group realizes groups the rows of a realizes(...) query; the --where has none.", "group", [ReadingColumns.Realizes],
                     "motif query words --in corpus:words.tsv --at baseline --project <fwdata> --where 'realizes(<morpheme>, attested)' --group realizes"));
-            if (request.ByMorph && !RealizesLowering.Has(where)) return Invalid("by-morph groups the rows of a realizes(...) query; the query has none.");
             if (QueryExprTools.HasPatterns(where) && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(QueryRefusalException.PhonNeedsGrammar().Refusal);
             if (RealizesLowering.Has(where) && string.IsNullOrWhiteSpace(request.GrammarPath) && string.IsNullOrWhiteSpace(request.ProjectPath))
@@ -276,7 +252,7 @@ public static class CorpusQueryCommand
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(named[0]).Refusal);
             if ((readingsOnly || OnlyViaLowering.UsesReadings(where) || MorphSeqLowering.Has(where)) && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(
-                    wantsCauses ? "--group-by cause" : wantsMorphSeqs ? "--count-by morph-seq" : wantsDraft ? "--at draft:" : readingsOnly ? "--at retire:" : MorphSeqLowering.Has(where) ? "morph and seq" : "readings and only-via").Refusal);
+                    wantsDraft ? "--at draft:" : readingsOnly ? "--at retire:" : MorphSeqLowering.Has(where) ? "morph and seq" : "readings and only-via").Refusal);
         }
         catch (QueryRefusalException refused)
         {
@@ -308,8 +284,7 @@ public static class CorpusQueryCommand
         var loadStart = clock.Elapsed.TotalMilliseconds;
         try
         {
-            var segments = request.SegmentsPath is { Length: > 0 } path ? CorpusSegments.Load(path) : CorpusSegments.None;
-            corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), new CorpusOptions(request.FoldCase, segments, request.SplitHyphens), out sources);
+            corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), new CorpusOptions(request.FoldCase), out sources);
             if (request.Dispositions is not null) corpus = corpus.WithDispositions(request.Dispositions);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
@@ -328,7 +303,7 @@ public static class CorpusQueryCommand
                 () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), cacheRoot ?? RealizesParseIndexCache.DefaultRoot,
                 notice ?? (_ => { }),
                 string.IsNullOrWhiteSpace(request.GrammarPath) && realizesGrammar is null ? null
-                    : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), request.Thorough, catalog is null ? null : catalog.MsasOf, request.NoWait,
+                    : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), false, catalog is null ? null : catalog.MsasOf, request.NoWait,
                 IsAllomorph: id => allomorphCatalog.Value?.HasAllomorph(id) == true);
             try { realizes = RealizesQuery.Prepare(where!, context, cancellationToken, listed); }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
@@ -356,7 +331,7 @@ public static class CorpusQueryCommand
             try
             {
                 var needsEntries = OnlyViaLowering.Find(where).Select(via => new ReadingTarget(via.Kind, via.Id)).Concat(retire).Where(target => target.Kind == "entry").ToList();
-                var needsClasses = wantsCauses || readingColumns.Any(column => column is ReadingColumns.Cause or ReadingColumns.CauseDetail) || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
+                var needsClasses = readingColumns.Any(column => column is ReadingColumns.Cause or ReadingColumns.CauseDetail) || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
                 string? catalogFailure = null;
                 var loaded = catalog;
                 var formEntries = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -377,7 +352,7 @@ public static class CorpusQueryCommand
                 if (loaded is not null)
                     foreach (var item in seqItems.Where(item => item.Kind == MorphItem.RootClassKind))
                         if (loaded.AmbiguousCategories(item.Value) is { Count: > 0 } both) throw RootClassAmbiguity.Of(item, both);
-                if ((wantsCauses || readingColumns.Any(column => column is ReadingColumns.Cause or ReadingColumns.CauseDetail)) && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
+                if (readingColumns.Any(column => column is ReadingColumns.Cause or ReadingColumns.CauseDetail) && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
                 if (needsEntries.Count > 0 && loaded is null) throw ReadingsRefusals.NeedsProject(needsEntries[0], catalogFailure);
                 var catalogUsed = loaded;
                 draftCatalog = loaded;
@@ -435,7 +410,7 @@ public static class CorpusQueryCommand
                 }
                 if (seqItems.Count > 0)
                 {
-                    seqPlan = MorphSeqSupport.Compile(realizes is null ? where! : realizes.Lowered!, request.Adjacent, item =>
+                    seqPlan = MorphSeqSupport.Compile(realizes is null ? where! : realizes.Lowered!, item =>
                         formEntries.TryGetValue(item.Kind + ":" + item.Value, out var resolved) ? resolved : entryOfForm?.Invoke(item));
                     if (seqItems.FirstOrDefault(item => item.NeedsLexiconForm && !formEntries.ContainsKey(item.Kind + ":" + item.Value) && entryOfForm?.Invoke(item) is null) is { } unresolved)
                         throw MorphSeqRefusals.NeedsProject(unresolved, catalogFailure);
@@ -484,7 +459,8 @@ public static class CorpusQueryCommand
                 phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin);
             var matched = rows.Count;
             var matchedRows = rows;
-            ValueGroups? groups = groupsColumns is null ? null : CorpusFormsQuery.Group(corpus, rows, groupsColumns, readings, twins, baseline);
+            ValueGroups? groups = groupsColumns is null ? null : CorpusFormsQuery.Group(corpus, rows, groupsColumns, readings, twins, baseline,
+                seqPlan is null ? null : seqPlan.Tests.ReadingFilter(seqPlan.Lowered));
             if (groups is not null && realizes is not null && groupsColumns is [ReadingColumns.Realizes])
                 groups = groups with { Groups = [.. groups.Groups, .. realizes.Sets.Select(set => set.Morpheme).Distinct(StringComparer.Ordinal)
                     .Where(morpheme => groups.Groups.All(group => group.Key != morpheme)).Order(StringComparer.Ordinal).Select(morpheme => new ValueGroup(morpheme, [morpheme], 0, 0, null))] };
@@ -498,7 +474,7 @@ public static class CorpusQueryCommand
                 if (request.Limit is null) limit = Math.Max(limit, sampleSize);
             }
             // A grouping is a summary: it lists no rows unless --limit asks for some.
-            if ((groups is not null || wantsMorphSeqs || approvedWords is not null) && request.Sample is null && request.Limit is null && request.QueryJson is null) limit = 0;
+            if ((groups is not null || approvedWords is not null) && request.Sample is null && request.Limit is null) limit = 0;
             WordsWritten? written = null;
             if (request.WriteWords is { } writePath)
             {
@@ -506,7 +482,7 @@ public static class CorpusQueryCommand
                 try { WriteWords(writePath, rows, request.WithCounts); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"write-words: '{writePath}' cannot be written: {exception.Message}"); }
-                written = new WordsWritten(writePath, rows.Count, request.WithCounts, request.Where is null && request.QueryJson is null && request.Sample is null);
+                written = new WordsWritten(writePath, rows.Count, request.WithCounts, request.Where is null && request.Sample is null);
             }
             WordsWritten? rowsWritten = null;
             if (request.Out is { } rowsPath && !wantsDraft)
@@ -516,27 +492,9 @@ public static class CorpusQueryCommand
                 try { if (!WriteRows(rowsPath, fileRows, request.Force, request.Format == "tsv")) return OutExists(rowsPath); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"out: '{rowsPath}' cannot be written: {exception.Message}"); }
-                rowsWritten = new WordsWritten(rowsPath, fileRows.Count, true, request.Where is null && request.QueryJson is null);
+                rowsWritten = new WordsWritten(rowsPath, fileRows.Count, true, request.Where is null);
             }
-            CauseReport? causes = null;
             WhatIfReport? whatIf = null;
-            if (readings is not null && wantsCauses)
-            {
-                var builder = new CauseGroupBuilder();
-                var tokens = 0L;
-                var count = 0;
-                foreach (var row in matchedRows)
-                    if (readings.Get(row.Form) is { Readings.Count: > 1 } word) { builder.Add(row.Form, row.Tokens, word); count++; tokens += row.Tokens; }
-                causes = new CauseReport(readingsReport!.Complete, count, tokens, builder.Build());
-            }
-            MorphSeqReport? morphSeqs = null;
-            if (readings is not null && wantsMorphSeqs)
-            {
-                var keep = seqPlan is null ? (_ => true) : seqPlan.Tests.ReadingFilter(seqPlan.Lowered);
-                morphSeqs = MorphSeqSupport.Count(matchedRows, readings, keep, readingsReport!.Complete, request.Limit ?? DefaultLimit);
-            }
-            IReadOnlyList<MorphemeGroup>? byMorph = null;
-            if (request.ByMorph && realizes is not null) byMorph = ByMorphemes(realizes, matchedRows);
             if (readings is not null && retire.Count > 0)
             {
                 whatIf = Retirement.Estimate(readings, [.. matchedRows.Select(row => (row.Form, row.Tokens))], retire, readingsReport!.Complete, limit);
@@ -564,7 +522,7 @@ public static class CorpusQueryCommand
             int? cutBy = limit > 0 && (long)offset + limit < rows.Count ? offset + limit : null;
             return CommandOutcome<CorpusFormsResponse>.Success(new CorpusFormsResponse(CorpusFormsResponse.SchemaName, summary,
                 printed is null ? null : QueryExprText.Print(printed), matched, [.. rows.Skip(offset).Take(limit)], phon is { Ran: true } ? phon.Report : null,
-                realizes?.Sets, readingsReport, causes, whatIf, groups, totals, sample, written, morphSeqs, byMorph, baselineReport, approvedReport, draftReport,
+                realizes?.Sets, readingsReport, whatIf, groups, totals, sample, written, baselineReport, approvedReport, draftReport,
                 Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
                 NextCursor: cutBy is { } next ? ResultPaging.Cursor(next) : null)
@@ -645,19 +603,6 @@ public static class CorpusQueryCommand
             .Where(ReadingColumns.IsColumn).Distinct(StringComparer.Ordinal),
     ];
 
-    // One group per morpheme set, including the ones no word carries, so a stem list shows its zeros.
-    private static IReadOnlyList<MorphemeGroup> ByMorphemes(RealizesRun run, IReadOnlyList<CorpusFormRow> rows)
-    {
-        var found = new Dictionary<string, List<CorpusFormRow>>(StringComparer.Ordinal);
-        foreach (var set in run.Sets) found.TryAdd(set.Morpheme, []);
-        foreach (var row in rows)
-            foreach (var hit in row.Realizes ?? [])
-                if (found.TryGetValue(hit.Morpheme, out var list) && !list.Contains(row)) list.Add(row);
-        return [.. found.Select(pair => new MorphemeGroup(pair.Key, pair.Value.Count, pair.Value.Sum(row => row.Tokens),
-                [.. pair.Value.OrderByDescending(row => row.Tokens).ThenBy(row => row.Form, StringComparer.Ordinal).Take(5).Select(row => row.Form)]))
-            .OrderByDescending(group => group.Tokens).ThenBy(group => group.Morpheme, StringComparer.Ordinal)];
-    }
-
     private static CommandOutcome<CorpusFormsResponse> OutExists(string path) =>
         CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument,
             $"out: '{path}' exists; nothing was written. Give --force to overwrite it or name another file."));
@@ -720,7 +665,7 @@ public static class CorpusQueryCommand
     {
         var columns = new List<string> { "form", "tokens", CorpusFormsQuery.ParseStateColumn, "readings", "signature", "shape", "syllables", "fold", "initial:n", "final:n" };
         if (withVs) columns.AddRange(BaselineSet.Columns);
-        const string next = "motif query --corpus words.tsv forms --at <proposal> --vs baseline --where 'change.kind not same'";
+        const string next = "motif query words --in corpus:words.tsv --at <proposal> --vs baseline --where 'change.kind not same'";
         foreach (var leaf in QueryExprTools.Leaves(where))
         {
             if (!CorpusFormsQuery.IsWhereColumn(leaf.Field))
@@ -737,15 +682,13 @@ public static class CorpusQueryCommand
         CommandOutcome<CorpusFormsResponse>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words,
             $"'{column}' is not a column. The kind of change from --vs to --at is change.kind.", "where",
             [BaselineSet.ChangeKindColumn],
-            "motif query --corpus words.tsv forms --at <proposal> --vs baseline --group-by change.kind --sum tokens"));
+            "motif query words --in corpus:words.tsv --at <proposal> --vs baseline --group change.kind"));
 
-    private const string SuffixNext = "motif query --corpus words.tsv forms --at baseline --project <fwdata> --group-by suffix:aan|an|in,parse.state";
+    private const string GroupNext = "motif query words --in corpus:words.tsv --at baseline --group parse.state,readings";
 
-    private static Refusal WithGroupNext(Refusal refusal) => new(refusal.Code, refusal.Reason, refusal.Message,
-        new Dictionary<string, string>(refusal.Facts, StringComparer.Ordinal) { ["argument"] = "group-by", ["next"] = SuffixNext });
-
-    private static CommandOutcome<CorpusFormsResponse> InvalidGroup(string message) => CommandOutcome<CorpusFormsResponse>.Refused(WithGroupNext(
-        new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, message)));
+    private static CommandOutcome<CorpusFormsResponse> InvalidGroup(string message) => CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(
+        RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, message,
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["argument"] = "group", ["next"] = GroupNext }));
 
     private static CommandOutcome<CorpusFormsResponse> Invalid(string message) =>
         CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, message));

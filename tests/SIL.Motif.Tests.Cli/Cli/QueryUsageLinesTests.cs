@@ -7,7 +7,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>Every <c>query</c> usage line the catalog prints for a command that needs no project must reach its own command, not the usage text.</summary>
 public sealed class QueryUsageLinesTests : IDisposable
 {
-    private static readonly string[] NoProjectCommands = ["query pairs", "query values", "query corpus forms"];
+    private static readonly string[] NoProjectCommands = ["query pairs", "query values"];
 
     private readonly string _folder = Directory.CreateTempSubdirectory("query-usage").FullName;
 
@@ -105,7 +105,7 @@ public sealed class QueryUsageLinesTests : IDisposable
         var ran = 0;
         foreach (var words in Expand(line, withOptional))
         {
-            if (words.Contains("--project") && !line.StartsWith("query corpus forms", StringComparison.Ordinal) && !line.StartsWith("query pairs", StringComparison.Ordinal)) continue;
+            if (words.Contains("--project") && !line.StartsWith("query pairs", StringComparison.Ordinal)) continue;
             var output = new StringWriter();
             var error = new StringWriter();
             var args = Fill(words);

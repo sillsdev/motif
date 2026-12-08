@@ -398,7 +398,7 @@ Licences are recorded per document: reading text to measure coverage is allowed 
 
 # Harvesting a corpus: one query, one result
 
-`motif query corpus forms` runs one query language, a JSON structure with a text form and a builder form that always agree ([ADR 0036](https://github.com/sillsdev/motif/blob/main/docs/adr/0036-motif-query-v2-is-one-json-ast-with-a-text-and-a-builder-view.md)). With a grammar, PanGloss parses every word type of the corpus once and Motif keeps the result as a cached parse index, so later questions are quick.
+`motif query words` runs one query language, a JSON structure with a text form and a builder form that always agree ([ADR 0036](https://github.com/sillsdev/motif/blob/main/docs/adr/0036-motif-query-v2-is-one-json-ast-with-a-text-and-a-builder-view.md)). With a grammar, PanGloss parses every word type of the corpus once and Motif keeps the result as a cached parse index, so later questions are quick.
 
 - **Find affixes and patterns**: words that carry a morpheme in any surface form (`realizes`), `morph()` and `seq()` conditions, sound-pattern conditions, and pairs of words that differ only by an affix
 - **Count and sample**: group by any column with token totals, count by morpheme sequence, draw a seeded sample, write the matching words to a file
@@ -493,7 +493,7 @@ One command catalogue sits behind the command line, the window and the MCP tools
 
 The command line has grown well past the demonstration it began as:
 
-- **Query**: `query`, `query corpus forms`, `lexicon find` with filters and batches, `explain`
+- **Query**: `query`, `query words`, `lexicon find` with filters and batches, `explain`
 - **Guide**: `guide show` and `guide edit`; `guide check` in Autonomous mode
 - **Proposals**: Draft, Dry Run, `proposal trial` and `query readings`, review, Apply
 - **Corpora and words**: `add-corpus-bundle`, `add-corpus`, `add-document`, `corpora`, `wordform dispose`
@@ -765,7 +765,7 @@ In Phase 1, the AI explains and drafts one change at a time. In Motif 2.0 it wor
 
 ### Statistical harvesting of the lexicon
 
-Parts of this already ship. `query corpus forms` finds, counts and samples the words a grammar cannot parse, and `--at retire:<ids>` estimates what retiring an entry would lose. Words the grammar cannot yet parse are the work queue. Statistical tools cluster them, suggest likely roots and affixes, and rank them by how often they occur, so authors spend their time where it matters most. This automated proposal stays in Phase 2.
+Parts of this already ship. `query words` finds, counts and samples the words a grammar cannot parse, and `--at retire:<ids>` estimates what retiring an entry would lose. Words the grammar cannot yet parse are the work queue. Statistical tools cluster them, suggest likely roots and affixes, and rank them by how often they occur, so authors spend their time where it matters most. This automated proposal stays in Phase 2.
 
 <div class="break"></div>
 
@@ -993,7 +993,7 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 - [PanGloss benchmark, 30 November 2026](https://github.com/sillsdev/PanGloss/blob/main/docs/benchmarks/2026-11-30-hc2025-multicore.md): PanGloss v0.35.7 against HermitCrab 2025 (SIL.Machine v3.7.11) on Tamil, start-up excluded, one core, and the best measured multi-core run (PanGloss on 16 of 20 logical cores, HermitCrab 2025 on 8 threads with server GC); the Cebuano 50-word sample (the HermitCrab builds that load the grammar); HermitCrab's 2026 speed-up and the FieldWorks 9 build (3.8.2)
 - Affix-prefilter counts (84.94% fewer Tamil instructions, 3.9 to 7.5× fewer work steps, small rises on Swahili and Sena): the PanGloss CHANGELOG
 - Motif agent stress-test records, November 2026 (internal; available on request): 41 findings from the Tamil and Swahili work, 26 to 30 November, of which 23 name a Motif or PanGloss issue and 7 of those are fixed; a Tamil Proposal tried on the whole corpus (89,584 word types) on 28 November, 0 lost and 403 types gained; a second Tamil Proposal on 30 November, 197 gained and 2 lost, both named by the Trial before Apply and accepted
-- Swahili `query corpus forms` example (words containing -ana): 3,000 word types, 30 November 2026
+- Swahili `query words` example (words containing -ana): 3,000 word types, 30 November 2026
 
 ---
 

@@ -145,8 +145,8 @@ public static class GuideClaimCheck
         if (!QueryRunLine.TryParseRun(words.Run, out var line, out var refusal))
             return Failed(GdrQueryBlockStatus.Refused, refusal.Code, refusal.Message);
         if (line.Corpus is not { GroupBy: null } corpus)
-            return Failed(GdrQueryBlockStatus.Refused, GdrSyncCodes.ClaimInvalid, $"The query \"{claim.Words}\" is not a motif query corpus forms line without --group-by.");
-        if (corpus.Where is not { Length: > 0 } wordsWhere || corpus.QueryJson is not null)
+            return Failed(GdrQueryBlockStatus.Refused, GdrSyncCodes.ClaimInvalid, $"The query \"{claim.Words}\" is not a motif query words line without --group-by.");
+        if (corpus.Where is not { Length: > 0 } wordsWhere)
             return Failed(GdrQueryBlockStatus.Refused, GdrSyncCodes.ClaimInvalid, $"The query \"{claim.Words}\" needs a where expression of its own to say which words the claim speaks of.");
         var baseDirectory = GuideEvidenceRunner.BaseDirectoryOf(projectPath);
         if (!CorpusRunLine.TryResolve(corpus, baseDirectory, out var request, out var outside))

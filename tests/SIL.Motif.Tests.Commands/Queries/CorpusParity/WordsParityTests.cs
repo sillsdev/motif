@@ -48,6 +48,8 @@ public sealed class WordsParityTests
         ["vs-group-readings"] = new(f => Words(f, Now(f), group: "readings", vs: Base(f)), ["readings"]),
         ["group-readings"] = new(f => Words(f, Now(f), group: "readings"), ["readings"]),
         ["group-parse-state"] = new(f => Words(f, Now(f), group: "parse.state"), ["parseState"]),
+        ["group-readings-morph"] = new(f => Words(f, Now(f), "morph(msa:" + CorpusParityFixture.Sm + ")", group: "readings"), ["readings"]),
+        ["group-readings-seq"] = new(f => Words(f, Now(f), "seq(msa:" + CorpusParityFixture.Root + ", msa:" + CorpusParityFixture.Sm + ", adjacent=true)", group: "readings"), ["readings"]),
         ["group-two"] = new(f => Words(f, Now(f), group: "parse.state,readings"), ["parseState", "readings"]),
         ["twin"] = new(f => Words(f, Now(f), CorpusParityFixture.Suffix, twin: ["$1il"])),
         ["what-if-retire"] = new(f => Words(f, "retire:" + CorpusParityFixture.Sm)),
@@ -81,6 +83,82 @@ public sealed class WordsParityTests
         var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
         Assert.Contains("change.kind", outcome.Refusal!.Message);
         Assert.Contains("change.kind", outcome.Refusal.Facts["next"]);
+    }
+
+    // A golden recorded once from the old verb, read by key.
+    private static Dictionary<string, string> Recorded(string name) =>
+        System.Text.Encoding.UTF8.GetString(Golden(name + ".flat.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('\t', 2))
+            .ToDictionary(parts => parts[0], parts => JsonNode.Parse(parts[1])!.ToString(), StringComparer.Ordinal);
+
+    private static JsonNode Answer(CorpusParityFixture fixture, SubjectQueryRequest request)
+    {
+        var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        return outcome.Value!;
+    }
+
+    private static List<(string Key, string Types, string Tokens)> NewGroups(JsonNode answer, string column) =>
+        [.. answer["groups"]!.AsArray().Select(group => (group![column]?.ToString() ?? "(none)", group["types"]!.ToString(), group["tokens"]!.ToString()))];
+
+    [Fact]
+    public void GroupCauseCountsTheCausesTheOldVerbRecorded()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = Recorded("group-cause");
+        var answer = Answer(fixture, Words(fixture, Now(fixture), "readings > 1", group: "cause,cause.detail") with { ProjectPath = "p.fwdata" });
+        var expected = Enumerable.Range(0, 99).TakeWhile(index => old.ContainsKey($"causes.groups[{index}].cause"))
+            .Select(index => (old[$"causes.groups[{index}].cause"], old[$"causes.groups[{index}].words"], old[$"causes.groups[{index}].tokens"])).ToList();
+        Assert.Equal(4, expected.Count);
+        Assert.Equal(expected, NewGroups(answer, "cause"));
+        Assert.Equal(old["causes.words"], answer["total"]!.ToString());
+        Assert.Equal(old["causes.tokens"], answer["totals"]!["tokens"]!.ToString());
+    }
+
+    [Theory]
+    [InlineData("morph-seq", "readings > 0", null)]
+    [InlineData("morph-seq-where", "readings > 0 and tokens > 5", null)]
+    [InlineData("morph-seq-retire", "readings > 0", "retire")]
+    [InlineData("morph-seq-seq", "seq", null)]
+    [InlineData("morph-seq-morph", "morph", null)]
+    public void GroupMorphSeqCountsTheSequencesTheOldVerbRecorded(string name, string where, string? state)
+    {
+        where = where switch
+        {
+            "seq" => "seq(msa:" + CorpusParityFixture.Root + ", msa:" + CorpusParityFixture.Sm + ", adjacent=true)",
+            "morph" => "morph(msa:" + CorpusParityFixture.Sm + ")",
+            _ => where,
+        };
+        using var fixture = new CorpusParityFixture();
+        var old = Recorded(name);
+        var answer = Answer(fixture, Words(fixture, state == "retire" ? "retire:" + CorpusParityFixture.Sm : Now(fixture), where, group: "morph-seq") with { ProjectPath = "p.fwdata", Limit = 200 });
+        var expected = Enumerable.Range(0, 99).TakeWhile(index => old.ContainsKey($"morphSeqs.sequences[{index}].types"))
+            .Select(index => (string.Join(" + ", Enumerable.Range(0, 99).TakeWhile(part => old.ContainsKey($"morphSeqs.sequences[{index}].seq[{part}]"))
+                .Select(part => old[$"morphSeqs.sequences[{index}].seq[{part}]"])), old[$"morphSeqs.sequences[{index}].types"], old[$"morphSeqs.sequences[{index}].tokens"])).ToList();
+        Assert.Equal(int.Parse(old["morphSeqs.distinct"]), expected.Count);
+        Assert.Equal(expected, NewGroups(answer, "morphSeq"));
+        Assert.Equal(old["morphSeqs.words"], answer["total"]!.ToString());
+        Assert.Equal(old["morphSeqs.tokens"], answer["totals"]!["tokens"]!.ToString());
+    }
+
+    [Fact]
+    public void GroupRealizesCountsTheMorphemeTheOldVerbRecorded()
+    {
+        using var fixture = new CorpusParityFixture();
+        var old = Recorded("by-morph");
+        var answer = Answer(fixture, Words(fixture, Now(fixture), "realizes(" + CorpusParityFixture.Sm + ", attested)", group: "realizes"));
+        var group = Assert.Single(answer["groups"]!.AsArray())!;
+        Assert.Equal(old["byMorph[0].morpheme"], group["realizes"]!.ToString());
+        // The old surface regex also matched kadilirunthu; words keeps only words a reading explains.
+        var oldRows = Enumerable.Range(0, 99).TakeWhile(index => old.ContainsKey($"rows[{index}].form")).Select(index => old[$"rows[{index}].form"]).ToList();
+        var newRows = Answer(fixture, Words(fixture, Now(fixture), "realizes(" + CorpusParityFixture.Sm + ", attested)", limit: 200))["rows"]!.AsArray().Select(row => row!["form"]!.ToString()).ToList();
+        Assert.Equal(["kadilirunthu"], oldRows.Except(newRows));
+        Assert.Empty(newRows.Except(oldRows));
+        Assert.Equal((int.Parse(old["byMorph[0].types"]) - 1, long.Parse(old["byMorph[0].tokens"]) - 4, int.Parse(old["matched"]) - 1),
+            (int.Parse(group["types"]!.ToString()), long.Parse(group["tokens"]!.ToString()), answer["total"]!.GetValue<int>()));
+        var oldForms = Enumerable.Range(0, 99).TakeWhile(index => old.ContainsKey($"realizes[0].forms[{index}].form"))
+            .Select(index => (old[$"realizes[0].forms[{index}].form"], old[$"realizes[0].forms[{index}].words"])).ToList();
+        var newForms = answer["realizes"]![0]!["forms"]!.AsArray().Select(form => (form!["form"]!.ToString(), form["words"]!.ToString())).ToList();
+        Assert.Equal(oldForms, newForms);
     }
 
     [Theory]

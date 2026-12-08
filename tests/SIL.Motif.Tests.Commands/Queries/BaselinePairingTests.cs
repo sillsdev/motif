@@ -86,7 +86,7 @@ public sealed class BaselinePairingTests : IDisposable
     ]);
 
     private CommandOutcome<CorpusFormsResponse> Run(string? where, Func<string, WordformInventory> wordforms, string? groupBy = null, params (string Word, int Tokens)[] words) =>
-        CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(words), where, null, Grammar("at", "latin"), GroupBy: groupBy, BaselineGrammarPath: Grammar("vs", "tamil")),
+        CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(words), where, GrammarPath: Grammar("at", "latin"), GroupBy: groupBy, BaselineGrammarPath: Grammar("vs", "tamil")),
             null, default, new Recorded(), Path.Combine(_folder, "cache"), wordforms: wordforms);
 
     private static CorpusFormsResponse Ok(CommandOutcome<CorpusFormsResponse> outcome) => outcome.Refusal is null

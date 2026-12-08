@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 
 namespace SIL.Motif.Commands.Queries;
 
-/// <summary>The rows of <c>query corpus forms --out --format tsv</c>: a header line, then one line per word with the JSON row's columns.</summary>
+/// <summary>The rows of <c>query words --out --format tsv</c>: a header line, then one line per word with the JSON row's columns.</summary>
 internal static class CorpusRowsTsv
 {
     private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

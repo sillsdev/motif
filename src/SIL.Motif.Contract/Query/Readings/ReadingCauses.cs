@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 
 namespace SIL.Motif.Contract.Query.Readings;
 
@@ -179,66 +178,4 @@ public static class ReadingCause
         while (tail < x.Count - head && tail < y.Count - head && SameAt(x[^(tail + 1)], y[^(tail + 1)])) tail++;
         return ([.. x.Skip(head).Take(x.Count - head - tail)], [.. y.Skip(head).Take(y.Count - head - tail)]);
     }
-}
-
-/// <summary>One morph of an example reading, as it is shown.</summary>
-/// <param name="Form">The form id.</param>
-/// <param name="Msa">The analysis id.</param>
-/// <param name="Text">The surface text.</param>
-/// <param name="Entry">The entry id when known.</param>
-/// <param name="Kind">The morph class when known.</param>
-/// <param name="Gloss">The entry's gloss when the project has one.</param>
-public sealed record CauseMorph(string Form, string Msa, string Text, string? Entry = null, string? Kind = null, string? Gloss = null);
-
-/// <summary>One example reading.</summary>
-/// <param name="Morphs">Its ordered morphs.</param>
-public sealed record CauseReading(IReadOnlyList<CauseMorph> Morphs);
-
-/// <summary>A word that shows a cause and its readings.</summary>
-/// <param name="Word">The word.</param>
-/// <param name="Readings">Its readings, at most <see cref="CauseGroupBuilder.ExampleReadings"/>.</param>
-public sealed record CauseExample(string Word, IReadOnlyList<CauseReading> Readings);
-
-/// <summary>The words that share a cause.</summary>
-/// <param name="Cause">One of <see cref="ReadingCause.All"/>.</param>
-/// <param name="Benign">True when the extra readings are only a spelling coincidence.</param>
-/// <param name="Words">How many word types.</param>
-/// <param name="Tokens">Their token total.</param>
-/// <param name="Example">The most frequent word of the group.</param>
-/// <param name="Detail">The sub-label (<c>stems</c>, <c>affixes</c> or <c>mixed</c> for <see cref="ReadingCause.SameSegmentation"/>); null otherwise.</param>
-public sealed record CauseGroup(string Cause, bool Benign, int Words, long Tokens, CauseExample Example,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null);
-
-/// <summary>Collects the words of a query into cause groups.</summary>
-public sealed class CauseGroupBuilder
-{
-    /// <summary>The most readings an example shows.</summary>
-    public const int ExampleReadings = 6;
-
-    private static readonly string[] Order = [.. ReadingCause.All];
-
-    private readonly Dictionary<(string Cause, string Detail), (int Words, long Tokens, string Word, long Best, WordReadings Readings)> _groups = [];
-
-    /// <summary>Adds a word with more than one reading.</summary>
-    public void Add(string word, long tokens, WordReadings readings)
-    {
-        var (cause, detail) = ReadingCause.Classify(readings.Readings);
-        var key = (cause, detail ?? "");
-        _groups[key] = _groups.TryGetValue(key, out var group)
-            ? (group.Words + 1, group.Tokens + tokens, tokens > group.Best ? word : group.Word, Math.Max(group.Best, tokens), tokens > group.Best ? readings : group.Readings)
-            : (1, tokens, word, tokens, readings);
-    }
-
-    /// <summary>The groups in cause priority order, a cause's sub-labels together.</summary>
-    public IReadOnlyList<CauseGroup> Build() =>
-    [
-        .. _groups.Keys.OrderBy(key => Array.IndexOf(Order, key.Cause)).ThenBy(key => key.Detail, StringComparer.Ordinal).Select(key =>
-        {
-            var group = _groups[key];
-            return new CauseGroup(key.Cause, ReadingCause.Benign(key.Cause), group.Words, group.Tokens, new CauseExample(group.Word,
-                [.. group.Readings.Readings.Take(ExampleReadings).Select(reading => new CauseReading(
-                    [.. reading.Morphs.Select(morph => new CauseMorph(morph.Form, morph.Msa, morph.Text, morph.Entry, morph.Kind, morph.Gloss))]))]),
-                key.Detail.Length == 0 ? null : key.Detail);
-        }),
-    ];
 }

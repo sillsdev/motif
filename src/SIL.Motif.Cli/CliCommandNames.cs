@@ -6,20 +6,6 @@ namespace SIL.Motif.Cli;
 /// <summary>Maps a verb with its flags and positionals to the catalog command name the surface gate checks.</summary>
 internal static class CliCommandNames
 {
-    /// <summary>
-    /// The words of <c>query corpus forms ...</c>, the names the usage lines print, reduced to the
-    /// <c>query --corpus ... forms ...</c> the dispatch reads; every other invocation is returned as is.
-    /// </summary>
-    internal static List<string> NormalizeQueryWords(string verb, IReadOnlyDictionary<string, string> flags,
-        List<string> positionals)
-    {
-        if (verb != "query") return positionals;
-        var words = positionals.ToList();
-        if (words is ["corpus", "forms", ..] && flags.ContainsKey("corpus")) words.RemoveAt(0);
-        if (words is ["forms", "forms", ..]) words.RemoveAt(0);
-        return words;
-    }
-
     internal static string Resolve(string verb, IReadOnlyDictionary<string, string> flags,
         IReadOnlyList<string> positionals)
     {
@@ -40,9 +26,8 @@ internal static class CliCommandNames
             return "selection regression " + positionals[1];
         if (verb == "query" && SubjectQueryCli.Handles(positionals)) return "query subject";
         if (verb == "query" && positionals.FirstOrDefault() == "timing") return "query timing";
-        if (verb == "query" && positionals is ["corpus", "forms", ..]) return "query corpus forms";
         if (verb == "query" && (flags.ContainsKey("corpus") || positionals.FirstOrDefault() == "pairs"))
-            return positionals.FirstOrDefault() == "forms" ? "query corpus forms" : "query pairs";
+            return "query pairs";
         if (verb == "forms" && positionals.FirstOrDefault() == "transduce") return "forms transduce";
         if (verb == "query" && (positionals.FirstOrDefault() is "forms" or "wordforms" or "saved" or "evidence" ||
                                 flags.ContainsKey("schema") || flags.ContainsKey("query-json"))) return "query forms";

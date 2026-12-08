@@ -82,7 +82,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         }
     }
 
-    private const string WordsLine = "motif query corpus forms --corpus words.tsv --at file:grammar.json --project p.fwdata forms where 'form ~ \"(?<stem>.+)s$\"'";
+    private const string WordsLine = "motif query words --in corpus:words.tsv --at file:grammar.json --project p.fwdata --where 'form ~ \"(?<stem>.+)s$\"'";
 
     private static GdrClaimSource Source(string expect, string[]? never = null, string[]? examples = null, string[]? exceptions = null, int support = 1,
         string wordsLine = WordsLine)
@@ -282,7 +282,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         var noun1 = "காடுவ";
         var noun2 = "நாடுய";
         var verb = "ஓடுவ";
-        var tamilLine = "motif query corpus forms --corpus words.tsv --at file:grammar.json --project p.fwdata forms where 'form ~ \"ு[யவ]$\"'";
+        var tamilLine = "motif query words --in corpus:words.tsv --at file:grammar.json --project p.fwdata --where 'form ~ \"ு[யவ]$\"'";
         var recording = string.Join("\n",
             Line(noun1, [Root(noun1[..^2]), Pl(noun1[^2..])]),
             Line(noun2, [Root(noun2[..^2]), Pl(noun2[^2..])]),

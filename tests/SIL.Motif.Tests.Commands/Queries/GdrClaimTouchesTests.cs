@@ -45,7 +45,7 @@ public sealed class GdrClaimTouchesTests
     [Fact]
     public void ScopesTakeTheFirstFormPatternOfTheWordsBlockAndSkipAClaimWithDiagnostics()
     {
-        var text = "```motif-query\nid: w\ntitle: t\nrun: motif query corpus forms --corpus c.tsv forms where 'form ~ \"(?<stem>.+)s$\"'\n```\n\n```motif-claim\nid: pl\nsays: s\nwords: w\nexpect: morph(PL)\n```";
+        var text = "```motif-query\nid: w\ntitle: t\nrun: motif query words --in corpus:c.tsv --where 'form ~ \"(?<stem>.+)s$\"'\n```\n\n```motif-claim\nid: pl\nsays: s\nwords: w\nexpect: morph(PL)\n```";
         var blocks = GuideQueryBlocks.Parse(text);
         var source = new GdrClaimSource("GDR-1", "Plural", blocks.Claims.Single(), blocks.Queries.Single(), [], [], []);
         var scope = Assert.Single(GdrClaimTouches.Scopes([source]));

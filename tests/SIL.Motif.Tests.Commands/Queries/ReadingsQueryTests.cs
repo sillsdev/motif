@@ -106,11 +106,11 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
     }.Where(row => withOm || row.Item1 != Om));
 
     private CommandOutcome<CorpusFormsResponse> Run(string? where, string? groupBy = null, string[]? retire = null, string? project = null,
-        string? grammar = "grammar.json", int? limit = null, string? json = null, MorphCatalog? catalog = null)
+        string? grammar = "grammar.json", int? limit = null, MorphCatalog? catalog = null)
     {
         var grammarPath = grammar is null ? null : Path.Combine(_folder, grammar);
         if (grammarPath is not null && !File.Exists(grammarPath)) File.WriteAllText(grammarPath, "grammar");
-        return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, json, grammarPath, ProjectPath: project, Limit: limit, GroupBy: groupBy, WhatIfRetire: retire),
+        return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, GrammarPath: grammarPath, ProjectPath: project, Limit: limit, GroupBy: groupBy, WhatIfRetire: retire),
             null, default, new Recorded(Recording), Path.Combine(_folder, "cache"), catalog: catalog);
     }
 
@@ -152,39 +152,6 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
-    public void GroupByCauseNamesEachKindInPriorityOrderWithAnExample()
-    {
-        var outcome = Run(null, groupBy: "cause", catalog: Catalog());
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        var causes = outcome.Value!.Causes!;
-        Assert.Equal(8, outcome.Value.Rows.Count);
-        Assert.False(causes.Complete);
-        Assert.Equal((4, 20 + 19 + 18 + 17), (causes.Words, (int)causes.Tokens));
-        Assert.Equal(["lexicalised-vs-derived", "same-morphs-reordered", "homophonous-affix", "boundary-shift"], causes.Groups.Select(group => group.Cause));
-        var lexicalised = causes.Groups[0];
-        Assert.Equal(("tofauti", 1, false), (lexicalised.Example.Word, lexicalised.Words, lexicalised.Benign));
-        Assert.Equal(["tofauti"], lexicalised.Example.Readings[0].Morphs.Select(morph => morph.Text));
-        Assert.Equal(["tofaut", "i"], lexicalised.Example.Readings[1].Morphs.Select(morph => morph.Text));
-        Assert.Equal("root", lexicalised.Example.Readings[1].Morphs[0].Gloss);
-        Assert.Equal("same-morphs-reordered", causes.Groups[1].Cause);
-        Assert.Equal("kulishana", causes.Groups[1].Example.Word);
-        Assert.True(causes.Groups[2].Benign);
-        Assert.Equal(("pendwa", "dupe"), (causes.Groups[2].Example.Word, causes.Groups[3].Example.Word));
-        Assert.False(causes.Groups[3].Benign);
-        Assert.All(causes.Groups, group => Assert.Null(group.Detail));
-    }
-
-    [Fact]
-    public void GroupByCauseHonoursTheWhereAndRefusesAnythingButCause()
-    {
-        var outcome = Run("tokens < 19", groupBy: "cause", catalog: Catalog());
-        Assert.Equal(2, outcome.Value!.Causes!.Words);
-        Assert.Equal(["pendwa", "dupe", "solo", "cappedw", "nothing", "missing"], outcome.Value.Rows.Select(row => row.Form));
-        var refused = Run(null, groupBy: "word");
-        Assert.Equal(RefusalCodes.QueryCorpusInvalid, refused.Refusal!.Code);
-    }
-
-    [Fact]
     public void OnlyViaFindsWordsWhoseEveryReadingUsesTheAnalysis()
     {
         var outcome = Run($"only-via(msa:{Root})");
@@ -195,9 +162,6 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         var negated = Run($"readings > 0 and not only-via(msa:{Root})").Value!.Rows.Select(row => row.Form);
         Assert.Contains("tofauti", negated);
         Assert.DoesNotContain("solo", negated);
-        var json = Run(null, json: "{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"where\":{\"only-via\":{\"msa\":\"" + Root + "\"}}}");
-        Assert.True(json.Succeeded, json.Refusal?.Message);
-        Assert.Equal(["kulishana", "pendwa", "solo"], json.Value!.Rows.Select(row => row.Form));
     }
 
     [Fact]
@@ -372,11 +336,5 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         var bare = Go(null, [suffixEntry.Guid.ToString("D")]).Value!.WhatIf!;
         Assert.Equal([$"entry:{suffixEntry.Guid:D}"], bare.Retire);
         Assert.Equal(what.Affected, bare.Affected);
-        // An inflectional suffix is not derivation once the project names the classes.
-        var cause = Go(null, group: "cause").Value!.Causes!;
-        var only = Assert.Single(cause.Groups);
-        Assert.Equal("clitic-or-stem-split", only.Cause);
-        Assert.Equal(["stem", "inflectional"], only.Example.Readings[0].Morphs.Select(morph => morph.Kind));
-        Assert.Equal(stemEntry.Guid.ToString("D"), only.Example.Readings[0].Morphs[0].Entry);
     }
 }

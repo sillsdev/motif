@@ -140,9 +140,9 @@ public sealed class GrammarProgressCorpusTests : IDisposable
         {
             var measure = Measure(response, id);
             Assert.Equal(GrammarProgressStatus.Unavailable, measure.Status);
-            Assert.Contains("motif query corpus forms --project <fwdata> --at baseline --group-by readings --sum tokens", measure.Reason);
+            Assert.Contains("motif query words --project <fwdata> --at baseline --group readings", measure.Reason);
             Assert.Contains("no --fold-case", measure.Reason);
-            Assert.DoesNotContain("--corpus", measure.Reason);
+            Assert.DoesNotContain("--in corpus", measure.Reason);
         }
     }
 

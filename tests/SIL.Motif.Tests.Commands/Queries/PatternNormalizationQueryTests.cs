@@ -22,7 +22,7 @@ public sealed class PatternNormalizationQueryTests : IDisposable
     {
         var path = Path.Combine(_folder, "words.tsv");
         File.WriteAllText(path, string.Concat((words ?? Words).Select((word, position) => word + "\t" + (position + 1) + "\n")));
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, where, null, null), null, default, null!, Path.Combine(_folder, "cache"));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, where), null, default, null!, Path.Combine(_folder, "cache"));
         return outcome.Refusal is null ? outcome.Value!.Rows.Count : throw new Xunit.Sdk.XunitException(outcome.Refusal.Code + ": " + outcome.Refusal.Message);
     }
 
@@ -64,7 +64,7 @@ public sealed class PatternNormalizationQueryTests : IDisposable
         Assert.Equal(RefusalCodes.QueryPatternNotNormalizable, refusal.Refusal.Code);
         var path = Path.Combine(_folder, "words.tsv");
         File.WriteAllText(path, "a\t1\n");
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, Where("[\u0B95\u0BC6\u0BBE]"), null, null), null, default, null!, _folder);
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, Where("[\u0B95\u0BC6\u0BBE]")), null, default, null!, _folder);
         Assert.Equal(RefusalCodes.QueryPatternNotNormalizable, outcome.Refusal?.Code);
     }
 
@@ -131,40 +131,31 @@ public sealed class PatternNormalizationQueryTests : IDisposable
     }
 
     // Inside an or, a field test runs through the expression compiler.
-    private long CountJson(string where, string[]? words = null)
-    {
-        var path = Path.Combine(_folder, "words.tsv");
-        File.WriteAllText(path, string.Concat((words ?? Words).Select((word, position) => word + "\t" + (position + 1) + "\n")));
-        var json = "{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"where\":" + where + "}";
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, null, json), null, default, null!, Path.Combine(_folder, "cache"));
-        return outcome.Refusal is null ? outcome.Value!.Rows.Count : throw new Xunit.Sdk.XunitException(outcome.Refusal.Code + ": " + outcome.Refusal.Message);
-    }
-
-    private static string Field(string op, string value) => "{\"field\":\"form\",\"op\":\"" + op + "\",\"value\":" + value + "}";
+    private static string Field(string op, string value) => "form " + op + " " + value;
 
     [Fact]
     public void TheExpressionCompilerCountsEqNeInAndNinTheSameInBothForms()
     {
         var nfc = "கோ";
         var nfd = nfc.Normalize(NormalizationForm.FormD);
-        var never = Field("eq", "\"zzz\"");
+        var never = Field("is", "\"zzz\"");
         var decomposedWords = Words.Select(word => word.Normalize(NormalizationForm.FormD)).ToArray();
-        long Or(string field, string[]? words = null) => CountJson("{\"or\":[" + field + "," + never + "]}", words);
-        var eq = Or(Field("eq", JsonQuote(nfc)));
+        long Or(string field, string[]? words = null) => Count("(" + field + ") or " + never, words);
+        var eq = Or(Field("is", JsonQuote(nfc)));
         Assert.True(eq >= 1);
-        Assert.Equal(eq, Or(Field("eq", JsonQuote(nfd))));
-        Assert.Equal(eq, Or(Field("eq", JsonQuote(nfc)), decomposedWords));
-        var ne = Or(Field("ne", JsonQuote(nfc)));
-        Assert.Equal(ne, Or(Field("ne", JsonQuote(nfd))));
-        Assert.Equal(ne, Or(Field("ne", JsonQuote(nfd)), decomposedWords));
-        var inCount = Or(Field("in", "[" + JsonQuote(nfc) + ",\"plain\"]"));
+        Assert.Equal(eq, Or(Field("is", JsonQuote(nfd))));
+        Assert.Equal(eq, Or(Field("is", JsonQuote(nfc)), decomposedWords));
+        var ne = Or(Field("not", JsonQuote(nfc)));
+        Assert.Equal(ne, Or(Field("not", JsonQuote(nfd))));
+        Assert.Equal(ne, Or(Field("not", JsonQuote(nfd)), decomposedWords));
+        var inCount = Or(Field("in", JsonQuote(nfc) + ",plain"));
         Assert.Equal(eq + 1, inCount);
-        Assert.Equal(inCount, Or(Field("in", "[" + JsonQuote(nfd) + ",\"plain\"]")));
-        Assert.Equal(inCount, Or(Field("in", "[" + JsonQuote(nfc) + ",\"plain\"]"), decomposedWords));
-        var nin = Or(Field("nin", "[" + JsonQuote(nfc) + ",\"plain\"]"));
-        Assert.Equal(nin, Or(Field("nin", "[" + JsonQuote(nfd) + ",\"plain\"]")));
-        Assert.Equal(nin, Or(Field("nin", "[" + JsonQuote(nfd) + ",\"plain\"]"), decomposedWords));
+        Assert.Equal(inCount, Or(Field("in", JsonQuote(nfd) + ",plain")));
+        Assert.Equal(inCount, Or(Field("in", JsonQuote(nfc) + ",plain"), decomposedWords));
+        var nin = Or(Field("not in", JsonQuote(nfc) + ",plain"));
+        Assert.Equal(nin, Or(Field("not in", JsonQuote(nfd) + ",plain")));
+        Assert.Equal(nin, Or(Field("not in", JsonQuote(nfd) + ",plain"), decomposedWords));
     }
 
-    private static string JsonQuote(string text) => System.Text.Json.JsonSerializer.Serialize(text);
+    private static string JsonQuote(string text) => "\"" + text + "\"";
 }

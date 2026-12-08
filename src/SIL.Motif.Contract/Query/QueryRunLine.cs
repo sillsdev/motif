@@ -90,8 +90,11 @@ public static class QueryRunLine
         var args = tokens.Skip(2).ToArray();
         switch (verb)
         {
+            case QueryVerb when SIL.Motif.Contract.Query.Corpus.CorpusRunLine.IsRetiredLine(args):
+                refusal = SIL.Motif.Contract.Query.Corpus.CorpusRunLine.Retired();
+                return false;
             case QueryVerb when SIL.Motif.Contract.Query.Corpus.CorpusRunLine.IsCorpusLine(args):
-                if (!SIL.Motif.Contract.Query.Corpus.CorpusRunLine.TryParse(args.Skip(2).ToArray(), out var corpus, out refusal)) return false;
+                if (!SIL.Motif.Contract.Query.Corpus.CorpusRunLine.TryParseWords(args.Skip(1).ToArray(), out var corpus, out refusal)) return false;
                 line = new RunLine(verb, null, null, corpus);
                 return true;
             case QueryVerb:

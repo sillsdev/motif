@@ -2449,7 +2449,7 @@
   },
   "grammar progress": {
     "title": "Show where a grammar stands",
-    "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the project's corpus Sources or of its default Selection, the review word sets of `[gate] word-sets`, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query corpus forms`, `trial` or `overview`.",
+    "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the project's corpus Sources or of its default Selection, the review word sets of `[gate] word-sets`, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query words`, `trial` or `overview`.",
     "source": "Authored from the typed grammar progress contract."
   },
   "group": {
@@ -2509,7 +2509,7 @@
   },
   "guide refresh-tables": {
     "title": "Save Guide query tables",
-    "description": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window's Save table write a table, and Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft.",
+    "description": "Runs each corpus block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window's Save table write a table, and Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "id": "The section's GDR-n number or canonical id; omit for every section with a query block.",
@@ -2604,7 +2604,7 @@
   },
   "hypothesis test": {
     "title": "Record a hypothesis result",
-    "description": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from `query corpus forms` counts, or from a scorer query that Motif runs, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
+    "description": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from `query words` counts, or from a scorer query that Motif runs, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
     "source": "Hand-written from command behavior."
   },
   "id convert": {
@@ -2932,11 +2932,6 @@
     "title": "List Proposals",
     "description": "Lists every Proposal with what it changes and the numbers its latest Trial measured beside today's. Proposals are grouped by what to do next; applied and set-aside ones are counted unless asked for. Add --include-set-aside to list closed ones too, or --status to list one status.",
     "source": "Hand-written from command behavior."
-  },
-  "query corpus forms": {
-    "title": "Query forms of a word list",
-    "description": "Reads a plain word list with no project and returns the words that satisfy a query expression, including phon(...) and env(...) patterns, which PanGloss evaluates against the grammar state given by --at; unsegmentable words are counted and sampled, never dropped.",
-    "source": "Hand-written from the corpus query contract."
   },
   "query forms": {
     "title": "Query forms",

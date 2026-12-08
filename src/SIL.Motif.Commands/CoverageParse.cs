@@ -22,7 +22,7 @@ internal interface IReadingProjector : IDisposable
 }
 
 /// <summary>
-/// Measures each word type at the live grammar from the whole-corpus parse index that <c>query corpus forms --at baseline</c> uses: the same
+/// Measures each word type at the live grammar from the whole-corpus parse index that <c>query words --at baseline</c> uses: the same
 /// word list (the project's Active corpus Sources as listed), the same cache and the same builder, so a warm index is loaded and a cold one is
 /// built once. It reads the index once and keeps one small check per type, so the corpus is never held twice. Every parsed type gets the count of
 /// its distinct analyses (form, analysis and inflection type ids in surface order) for the ambiguity measure, read from the index alone; a type

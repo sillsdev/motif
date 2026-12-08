@@ -52,7 +52,7 @@ public sealed record GuideEvidenceResult(GuideEvidenceStatus Status, GuideEviden
 }
 
 /// <summary>
-/// Runs the <c>run</c> line of a Guide <c>motif-query</c> block (a v2 <c>motif query corpus forms</c> line) through the same read-only
+/// Runs the <c>run</c> line of a Guide <c>motif-query</c> block (a v2 <c>motif query words</c> line) through the same read-only
 /// corpus evaluator the CLI uses, and shapes the answer for the block. It never writes, and it builds a parse index only when asked (the Guide check's --build): otherwise a cold
 /// index comes back as <see cref="GuideEvidenceStatus.ColdIndex"/> with the command that builds it (the CLI line itself builds, so
 /// running the run line in a terminal warms it). Relative paths in the line resolve against <c>baseDirectory</c>, the folder of the project.
@@ -102,7 +102,7 @@ public static class GuideEvidenceRunner
             new(status, table, message, code, command, Math.Round(clock.Elapsed.TotalMilliseconds, 1), phases);
         if (!QueryRunLine.TryParseRun(runLine, out var line, out var refusal)) return Done(GuideEvidenceStatus.Refused, null, Describe(refusal), refusal.Code, null);
         if (line.Corpus is not { } parsed)
-            return Done(GuideEvidenceStatus.Refused, null, RefusalCodes.GuideQueryRunInvalid + ": this evidence runner reads motif query corpus forms lines.", RefusalCodes.GuideQueryRunInvalid, null);
+            return Done(GuideEvidenceStatus.Refused, null, RefusalCodes.GuideQueryRunInvalid + ": this evidence runner reads motif query words lines.", RefusalCodes.GuideQueryRunInvalid, null);
         if (!CorpusRunLine.TryResolve(parsed, baseDirectory, out var request, out var outside)) return Done(GuideEvidenceStatus.Refused, null, Describe(outside), outside.Code, null);
         if (request.GroupBy is null && request.Sum is null) request = request with { Sum = "tokens" };
         CommandOutcome<CorpusFormsResponse> outcome;

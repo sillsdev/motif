@@ -8,7 +8,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>
-/// <c>morph</c>, <c>seq</c>, <c>--count-by morph-seq</c> and <c>realizes(@stems)</c> with <c>--by-morph</c> over a corpus parse. The batch lines carry
+/// <c>morph</c>, <c>seq</c>, <c>realizes(@stems)</c> with <c>--by-morph</c> over a corpus parse. The batch lines carry
 /// spans that tile each word, as in <see cref="ReadingsQueryTests"/>.
 /// </summary>
 public sealed class MorphSeqQueryTests : IDisposable
@@ -103,16 +103,14 @@ public sealed class MorphSeqQueryTests : IDisposable
         (Recp, Entries[2], MorphKinds.Derivational, "RECP"), (Sm, Entries[3], MorphKinds.Inflectional, "SM"),
     });
 
-    private CommandOutcome<CorpusFormsResponse> Run(string? where, bool capped = false, string? countBy = null, bool adjacent = false, bool byMorph = false,
-        bool withCatalog = true, string? project = "p.fwdata", string? json = null, int? limit = null, bool grammar = true, MorphCatalog? catalog = null,
+    private CommandOutcome<CorpusFormsResponse> Run(string? where, bool capped = false, bool withCatalog = true, string? project = "p.fwdata", int? limit = null, bool grammar = true, MorphCatalog? catalog = null,
         string? recording = null, string[]? words = null)
     {
         if (words is not null) File.WriteAllText(Path.Combine(_folder, "words.tsv"), string.Concat(words.Select(word => word + "\t1\n")));
         var grammarPath = Path.Combine(_folder, "grammar.json");
         File.WriteAllText(grammarPath, "grammar");
         var corpusPath = words is null ? Corpus() : Path.Combine(_folder, "words.tsv");
-        return CorpusQueryCommand.Forms(new CorpusFormsRequest(corpusPath, where, json, grammar ? grammarPath : null, ProjectPath: project, Limit: limit, CountBy: countBy,
-                Adjacent: adjacent, ByMorph: byMorph),
+        return CorpusQueryCommand.Forms(new CorpusFormsRequest(corpusPath, where, GrammarPath: grammar ? grammarPath : null, ProjectPath: project, Limit: limit),
             null, default, new Recorded(recording ?? Recording(capped), capped || recording is not null), Path.Combine(_folder, "cache" + (recording is null ? "" : "-own")), catalog: withCatalog ? catalog ?? Catalog() : null,
             entryOfForm: item => item.Value == "fany" ? Entries[0] : item.Value == "ish" ? Entries[1] : null);
     }
@@ -141,7 +139,7 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.NotEqual(Recording(false), nowRecording);
         var builder = new ByGrammar(Recording(false), nowRecording);
         CommandOutcome<CorpusFormsResponse> Forms(string where, string? vs) => CorpusQueryCommand.Forms(
-            new CorpusFormsRequest(Corpus(), where, null, now, ProjectPath: "p.fwdata", BaselineGrammarPath: vs), null, default, builder,
+            new CorpusFormsRequest(Corpus(), where, GrammarPath: now, ProjectPath: "p.fwdata", BaselineGrammarPath: vs), null, default, builder,
             Path.Combine(_folder, "cache-vs"), catalog: Catalog(), entryOfForm: item => item.Value == "fany" ? Entries[0] : item.Value == "ish" ? Entries[1] : null);
         var chain = $"seq(msa:{Caus}, msa:{Root})";
         Assert.Empty(Matched(Forms(chain, null)));
@@ -168,8 +166,7 @@ public sealed class MorphSeqQueryTests : IDisposable
         var gaps = Matched(Run($"seq(msa:{Caus}, msa:{Sm})"));
         Assert.Equal(["fanyisha", "fanyishana"], gaps);
         Assert.Equal(["fanyisha"], Matched(Run($"seq(msa:{Caus}, msa:{Sm}, adjacent=true)")));
-        Assert.Equal(["fanyisha"], Matched(Run($"seq(msa:{Caus}, msa:{Sm})", adjacent: true)));
-        Assert.Equal(["fanyishana"], Matched(Run($"seq(msa:{Root}, msa:{Caus}, msa:{Recp})", adjacent: true)));
+        Assert.Equal(["fanyishana"], Matched(Run($"seq(msa:{Root}, msa:{Caus}, msa:{Recp}, adjacent=true)")));
     }
 
     [Fact]
@@ -337,63 +334,6 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.True(complete.Value!.ReadingsInfo!.Complete);
     }
 
-    [Fact]
-    public void CountByMorphSeqCountsOneWordPerDistinctSequenceOverMatchingReadings()
-    {
-        var outcome = Run($"morph(msa:{Recp})", countBy: "morph-seq");
-        var report = outcome.Value!.MorphSeqs!;
-        Assert.True(report.Complete);
-        Assert.Equal(2, report.Words);
-        Assert.Equal(60, report.Tokens);
-        Assert.Equal(3, report.Distinct);
-        Assert.Equal(["fany/do", "ish/CAUS", "an/RECP", "a/SM"], report.Sequences[0].Seq);
-        Assert.Equal([1, 40, 1], [report.Sequences[0].Types, (int)report.Sequences[0].Tokens, report.Sequences[0].Examples.Count]);
-        Assert.Equal("fanyishana", report.Sequences[0].Examples[0]);
-        Assert.Equal(["fanyaana"], report.Sequences.Single(entry => entry.Seq.Contains("ana/RECP")).Examples);
-    }
-
-    [Fact]
-    public void CountByMorphSeqCarriesEachMorphsEntryMsaAndGloss()
-    {
-        var report = Run($"morph(msa:{Recp})", countBy: "morph-seq").Value!.MorphSeqs!;
-        var morphs = report.Sequences[0].Morphs;
-        Assert.Equal(report.Sequences[0].Seq.Count, morphs.Count);
-        Assert.Equal(["fany", "ish", "an", "a"], morphs.Select(morph => morph.Text));
-        Assert.Equal(["do", "CAUS", "RECP", "SM"], morphs.Select(morph => morph.Gloss));
-        Assert.Equal([Root, Caus, Recp, Sm], morphs.Select(morph => morph.Msa));
-        Assert.Equal([Entries[0], Entries[1], Entries[2], Entries[3]], morphs.Select(morph => morph.Entry));
-    }
-
-    [Fact]
-    public void CountByMorphSeqWithASeqKeepsOnlyTheReadingsThatSatisfyIt()
-    {
-        var report = Run("seq(do, CAUS, RECP)", countBy: "morph-seq").Value!.MorphSeqs!;
-        var only = Assert.Single(report.Sequences);
-        Assert.Equal(["fany/do", "ish/CAUS", "an/RECP", "a/SM"], only.Seq);
-        Assert.Equal(1, report.Distinct);
-    }
-
-    [Fact]
-    public void CountByMorphSeqWithoutAWhereCountsEveryReadingAndIsMarkedIncompleteWhenAWordWasCapped()
-    {
-        var outcome = Run(null, capped: true, countBy: "morph-seq", limit: 2);
-        var report = outcome.Value!.MorphSeqs!;
-        Assert.False(report.Complete);
-        Assert.Equal(2, report.Sequences.Count);
-        Assert.True(report.Distinct > 2);
-        Assert.Equal("fany/do ish/CAUS a/SM".Split(' '), report.Sequences[0].Seq);
-        Assert.Equal(RefusalCodes.QueryCorpusInvalid, Run(null, countBy: "bogus").Refusal!.Code);
-    }
-
-    [Fact]
-    public void ASeqInAQueryJsonDocumentRunsAndRoundTripsIntoTheHeader()
-    {
-        var json = "{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"where\":{\"seq\":{\"items\":[\"msa:" + Caus + "\",\"msa:" + Sm + "\"],\"adjacent\":true}}}";
-        var outcome = Run(null, json: json);
-        Assert.Equal(["fanyisha"], Matched(outcome));
-        Assert.Contains("adjacent=true", outcome.Value!.Where, StringComparison.Ordinal);
-    }
-
     private string Stems(params string[] lines)
     {
         var path = Path.Combine(_folder, "stems-" + Guid.NewGuid().ToString("N")[..6] + ".txt");
@@ -402,22 +342,12 @@ public sealed class MorphSeqQueryTests : IDisposable
     }
 
     [Fact]
-    public void ARealizesStemsFileMeansAnyOfItsLinesAndByMorphGroupsPerMorph()
+    public void ARealizesStemsFileMeansAnyOfItsLines()
     {
         var stems = Stems("# the stems", Root, "", Caus, $"{Entries[0]}:{Absent}");
-        var outcome = Run($"realizes(@{stems}, attested)", byMorph: true, project: null, withCatalog: false);
+        var outcome = Run($"realizes(@{stems}, attested)", project: null, withCatalog: false);
         Assert.Equal(["cappedw", "fanyaana", "fanyisha", "fanyishana", "ishfany", "other", "plain"], Matched(outcome));
-        var groups = outcome.Value!.ByMorph!;
-        Assert.Equal(3, groups.Count);
-        Assert.Equal(1, groups.Count(group => group.Types == 0 && group.Tokens == 0));
-        var root = groups.Single(group => group.Morpheme.Contains(Root, StringComparison.Ordinal));
-        Assert.Equal(7, root.Types);
-        Assert.Equal(159, root.Tokens);
-        Assert.Equal("fanyisha", root.Examples[0]);
-        var caus = groups.Single(group => group.Morpheme.Contains(Caus, StringComparison.Ordinal));
-        Assert.Equal(3, caus.Types);
-        Assert.Equal(120, caus.Tokens);
-        Assert.Equal(3, outcome.Value.Realizes!.Count);
+        Assert.Equal(3, outcome.Value!.Realizes!.Count);
         Assert.Contains(outcome.Value.Realizes!, set => set.Reasons.Any(reason => reason.Code == "no-parses"));
     }
 
@@ -431,11 +361,10 @@ public sealed class MorphSeqQueryTests : IDisposable
     }
 
     [Fact]
-    public void ABadStemsFileOrByMorphWithoutRealizesIsRefused()
+    public void ABadStemsFileIsRefused()
     {
         Assert.Equal(RefusalCodes.QueryCorpusUnreadable, Run($"realizes(@{Path.Combine(_folder, "missing.txt")}, attested)", project: null, withCatalog: false).Refusal!.Code);
         Assert.Equal(RefusalCodes.QueryCorpusInvalid, Run($"realizes(@{Stems("# nothing", "")}, attested)", project: null, withCatalog: false).Refusal!.Code);
-        Assert.Equal(RefusalCodes.QueryCorpusInvalid, Run($"morph(msa:{Root})", byMorph: true).Refusal!.Code);
         Assert.Equal(RefusalCodes.QueryRealizesNoParses, Run($"realizes({Entries[0]}:{Absent}, attested)", project: null, withCatalog: false).Refusal!.Code);
     }
 
@@ -479,7 +408,7 @@ public sealed class MorphSeqQueryTests : IDisposable
     [Fact]
     public void AnAllomorphTheProjectHoldsButNoParseCarriesRealizesNoWordsInsteadOfBeingRefused()
     {
-        var outcome = Run($"realizes({Absent}, attested)", project: null, byMorph: true, catalog: Catalog().WithAllomorphs([Absent]));
+        var outcome = Run($"realizes({Absent}, attested)", project: null, catalog: Catalog().WithAllomorphs([Absent]));
         Assert.Null(outcome.Refusal);
         Assert.Empty(Matched(outcome));
         Assert.Contains("carried by no corpus parse", outcome.Value!.Realizes!.SelectMany(set => set.Reasons).Select(reason => reason.Detail).Single());
@@ -518,7 +447,7 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.Empty(Matched(Run($"seq(msa:{Sm}, msa:{Recp})", recording: recording, words: words)));
         Assert.Empty(Matched(Run($"seq(msa:{Root}, msa:{Recp})", recording: recording, words: words)));
         Assert.Equal(["doublew", "gapw"], Matched(Run("seq(CAUS, CAUS)", recording: recording, words: words)));
-        Assert.Equal(["doublew"], Matched(Run("seq(CAUS, CAUS)", adjacent: true, recording: recording, words: words)));
+        Assert.Equal(["doublew"], Matched(Run("seq(CAUS, CAUS, adjacent=true)", recording: recording, words: words)));
         Assert.Equal(["crossw", "doublew", "gapw", "onew"], Matched(Run("morph(CAUS) or morph(do)", recording: recording, words: words)));
     }
 

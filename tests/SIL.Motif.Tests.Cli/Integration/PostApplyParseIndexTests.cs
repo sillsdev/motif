@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 namespace SIL.Motif.Tests.Integration;
 
 /// <summary>
-/// After a Proposal is applied and the Baseline recaptured, <c>query corpus forms --at baseline</c> reads the parse
+/// After a Proposal is applied and the Baseline recaptured, <c>query words --at baseline</c> reads the parse
 /// index that <c>--at &lt;Proposal&gt;</c> built from its scratch copy, so the first Baseline query after Apply is no cold build.
 /// </summary>
 [Trait("MotifTestLevel", "System")]
@@ -116,13 +116,13 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
             Assert.Equal(0, (await Run("baseline", "capture", "--project", project, "--json")).ExitCode);
 
             var proposal = await authorProposal(Run, project);
-            Assert.Equal(0, (await Run("query", "corpus", "forms", "--corpus", corpus, "--project", project, "--at", proposal, "--vs", "baseline", "--json")).ExitCode);
+            Assert.Equal(0, (await Run("query", "words", "--in", "corpus:" + corpus, "--project", project, "--at", proposal, "--vs", "baseline", "--json")).ExitCode);
             Assert.Equal(0, (await Run("dry-run", proposal, "--project", project, "--wait", "--wait-timeout-ms", "60000", "--json")).ExitCode);
             Assert.Equal(0, (await Run("apply", "--proposal", proposal, "--project", project, "--force", "--json")).ExitCode);
-            var stale = await Run("query", "corpus", "forms", "--corpus", corpus, "--project", project, "--at", "baseline", "--where", "tokens > 0", "--json");
+            var stale = await Run("query", "words", "--in", "corpus:" + corpus, "--project", project, "--at", "baseline", "--where", "tokens > 0", "--json");
             Assert.Equal("query.state-unavailable", JsonDocument.Parse(stale.Error).RootElement.GetProperty("code").GetString());
             Assert.Equal(0, (await Run("baseline", "capture", "--project", project, "--json")).ExitCode);
-            var after = await Run("query", "corpus", "forms", "--corpus", corpus, "--project", project, "--at", "baseline", "--where", "tokens > 0", "--json");
+            var after = await Run("query", "words", "--in", "corpus:" + corpus, "--project", project, "--at", "baseline", "--where", "tokens > 0", "--json");
             Assert.Equal(0, after.ExitCode);
             Assert.DoesNotContain("building parse index", after.Error);
         }

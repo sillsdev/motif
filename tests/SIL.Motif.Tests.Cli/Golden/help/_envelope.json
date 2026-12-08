@@ -238,7 +238,7 @@
         },
         {
           "name": "guide refresh-tables",
-          "summary": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-on...",
+          "summary": "Runs each corpus block of a Grammar Guide section, or of every section, read-only and stages its...",
           "gate": "Released",
           "helpTopic": "motif help guide refresh-tables"
         },
@@ -326,7 +326,7 @@
         },
         {
           "name": "hypothesis test",
-          "summary": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from \u0060query corpus...",
+          "summary": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from \u0060query words\u0060...",
           "gate": "Released",
           "helpTopic": "motif help hypothesis test"
         }
@@ -628,12 +628,6 @@
     {
       "group": "query",
       "verbs": [
-        {
-          "name": "query corpus forms",
-          "summary": "Reads a plain word list with no project and returns the words that satisfy a query expression, in...",
-          "gate": "Released",
-          "helpTopic": "motif help query corpus forms"
-        },
         {
           "name": "query forms",
           "summary": "Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not...",

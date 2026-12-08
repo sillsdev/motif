@@ -16,5 +16,5 @@
    MCP `motif_proposal_trial` (default). Trace a lost word with `motif explain --project <p>.fwdata --word <word> --at <proposalId> --vs baseline` only when it would help, and
    keep that diagnostic apart from batch evidence.
 6. Measure a word list against the Baseline: `motif assess <p>.fwdata --words work.tsv`. MCP `motif_assess` (default).
-7. Parse gates and corpus counts (MCP `motif_query_corpus_forms`): `motif query --corpus <words.tsv> forms --group-by parse.state --sum tokens
+7. Parse gates and corpus counts (MCP `motif_query` with `from: "words"`): `motif query words --in corpus:<words.tsv> --group parse.state
    --at file:<p>.fwdata --project <p>.fwdata`.

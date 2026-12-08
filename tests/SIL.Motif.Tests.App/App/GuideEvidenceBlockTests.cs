@@ -9,10 +9,10 @@ using static SIL.Motif.Tests.App.GuideQueryTestSupport;
 
 namespace SIL.Motif.Tests.App;
 
-/// <summary>A Guide block whose run line is a v2 <c>motif query corpus forms</c> line: shown from a read-only evaluator, never stored, never blocking.</summary>
+/// <summary>A Guide block whose run line is a v2 <c>motif query words</c> line: shown from a read-only evaluator, never stored, never blocking.</summary>
 public sealed class GuideEvidenceBlockTests
 {
-    private const string Run = "motif query corpus forms --corpus words.tsv --grammar g.fwdata forms where 'readings > 0'";
+    private const string Run = "motif query words --in corpus:words.tsv --at file:g.fwdata --where 'readings > 0'";
 
     private static readonly string[] Lines =
     [
