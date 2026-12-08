@@ -12,9 +12,10 @@ public sealed class ScreenRowException(string message) : Exception(message);
 /// <param name="Reason">The reason code of an undecided or a shape.invalid no.</param>
 /// <param name="Affected">maybe if any query is maybe, else undecided if any is, else no.</param>
 /// <param name="Uses">The names of the queries that are maybe.</param>
-/// <param name="QueryReasons">The reason code of each undecided query, by name.</param>
+/// <param name="QueryReason">The first, in ordinal order, of the reason codes of the row's undecided
+/// queries; null when it has none. A merged answer reads no other.</param>
 public sealed record PanGlossScreenRow(int Index, string Word, string Outcome, string? Reason, string Affected,
-    IReadOnlyList<string> Uses, IReadOnlyDictionary<string, string> QueryReasons);
+    IReadOnlyList<string> Uses, string? QueryReason);
 
 /// <summary>
 /// Reads the <c>screen-row</c> JSONL <c>pangloss screen --query</c> streams: <c>index</c> (0-based input line), <c>wordform</c> (echoed exactly),
@@ -57,12 +58,11 @@ public static class PanGlossScreenRows
         }
         var all = new PanGlossScreenRow[words.Count];
         for (var at = 0; at < all.Length; at++)
-            all[at] = read[at] ?? new PanGlossScreenRow(at, words[at], ScreenOutcomes.Undecided, NoRowReason, ScreenOutcomes.Undecided, [],
-                new Dictionary<string, string>());
+            all[at] = read[at] ?? new PanGlossScreenRow(at, words[at], ScreenOutcomes.Undecided, NoRowReason, ScreenOutcomes.Undecided, [], null);
         return all;
     }
 
-    // One string per query name, not one per word that uses it.
+    // One string per query name or reason code, not one per word that uses it.
     private static string Intern(Dictionary<string, string> names, string name) =>
         names.TryGetValue(name, out var known) ? known : names[name] = name;
 
@@ -75,23 +75,31 @@ public static class PanGlossScreenRows
         if (Need(row, "type").GetString() != RowType) throw new ScreenRowException($"its type is not {RowType}");
         var index = Need(row, "index").GetInt32();
         if (index < 0 || index >= words.Count) throw new ScreenRowException($"index {index} is outside the {words.Count} words sent");
-        var word = Need(row, "wordform").GetString() ?? throw new ScreenRowException("wordform is null");
-        if (!string.Equals(word, words[index], StringComparison.Ordinal))
-            throw new ScreenRowException($"index {index} echoes '{word}' but the word sent was '{words[index]}'");
+        var echoed = Need(row, "wordform").GetString() ?? throw new ScreenRowException("wordform is null");
+        if (!string.Equals(echoed, words[index], StringComparison.Ordinal))
+            throw new ScreenRowException($"index {index} echoes '{echoed}' but the word sent was '{words[index]}'");
+        var word = words[index];
         var outcome = Need(row, "outcome").GetString();
         if (!ScreenOutcomes.IsKnown(outcome)) throw new ScreenRowException($"outcome '{outcome}' is not yes, no or undecided");
-        var reason = row.TryGetProperty("reason", out var named) && named.ValueKind == JsonValueKind.String ? named.GetString() : null;
+        outcome = Intern(names, outcome!);
+        var reason = row.TryGetProperty("reason", out var named) && named.ValueKind == JsonValueKind.String ? Intern(names, named.GetString()!) : null;
         if (outcome == ScreenOutcomes.Undecided && string.IsNullOrWhiteSpace(reason))
             throw new ScreenRowException($"index {index} is undecided with no reason");
-        var affected = row.TryGetProperty("affected", out var marked) && marked.ValueKind == JsonValueKind.String ? marked.GetString()! : MarkedAnswers.Undecided;
+        var affected = row.TryGetProperty("affected", out var marked) && marked.ValueKind == JsonValueKind.String ? Intern(names, marked.GetString()!) : MarkedAnswers.Undecided;
         if (affected is not (MarkedAnswers.Maybe or MarkedAnswers.No or MarkedAnswers.Undecided))
             throw new ScreenRowException($"affected '{affected}' is not maybe, no or undecided");
         var uses = row.TryGetProperty("uses", out var used) && used.ValueKind == JsonValueKind.Array
             ? used.EnumerateArray().Select(item => Intern(names, item.GetString() ?? throw new ScreenRowException("uses holds a null"))).ToArray() : [];
-        var reasons = new Dictionary<string, string>(StringComparer.Ordinal);
+        // Fold as it streams: only the first reason is kept.
+        string? queryReason = null;
         if (row.TryGetProperty("queryReasons", out var because) && because.ValueKind == JsonValueKind.Object)
-            foreach (var property in because.EnumerateObject()) reasons[property.Name] = property.Value.GetString() ?? "";
-        return new PanGlossScreenRow(index, word, outcome!, reason, affected, uses, reasons);
+            foreach (var property in because.EnumerateObject())
+            {
+                var value = property.Value.GetString() ?? "";
+                if (queryReason is null || string.CompareOrdinal(value, queryReason) < 0) queryReason = value;
+            }
+        if (queryReason is not null) queryReason = Intern(names, queryReason);
+        return new PanGlossScreenRow(index, word, outcome, reason, affected, uses, queryReason);
     }
 }
 

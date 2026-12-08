@@ -97,6 +97,10 @@ internal static class AffectedSubject
                         screen = backend.Screen(new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
                             [.. universe.Select(word => word.Form)], project.FullFwDataPath), _ => { }, cancellationToken);
                     }
+                    catch (AffectedScratchException exception)
+                    {
+                        return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused, exception.Message));
+                    }
                     finally { (backend as IDisposable)?.Dispose(); }
                 }
                 var set = AffectedSet.Compute(universe, marks, screen, screen is null ? null : BaselineBudgetOf(database, project, baseline.Token), screen is null ? null : LowercaseOf(before.Cache));
@@ -174,6 +178,7 @@ internal static class AffectedSubject
         };
         if (set.Operations.Count > OperationsShown) header["operationsNotShown"] = set.Operations.Count - OperationsShown;
         if (fallbacks.Count > 0) header["fallbacks"] = fallbacks;
+        if (screen?.FailureDetail is { Length: > 0 } detail) header["screenDetail"] = detail;
         if (screen is { EnvGates.Count: > 0 })
             header["envGate"] = new JsonArray([.. screen.EnvGates.Select(gate => (JsonNode)new JsonObject
                 { ["query"] = gate.Query, ["side"] = gate.Side, ["status"] = gate.Status, ["reason"] = gate.Reason })]);

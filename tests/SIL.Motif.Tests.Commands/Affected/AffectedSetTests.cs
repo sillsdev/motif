@@ -100,6 +100,23 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
         Assert.Equal(1, set.Operations.Single().Words);
     }
 
+    [Fact]
+    public void AnOperationsWordCountEqualsTheRowsThatNameItsObjectCountedOnePerRow()
+    {
+        var marks = Marked(out var name);
+        var forms = Enumerable.Range(0, 400).Select(index => $"w{index:D3}").ToArray();
+        // Every third word is maybe; some name the object twice, others an unrelated object too.
+        var screen = Run(words: [.. forms.Select((form, index) => index % 3 == 0
+            ? new MarkedWord(form, "maybe", index % 2 == 0 ? [name, name] : [name, "other/object"], null)
+            : new MarkedWord(form, "no", [], null))]);
+
+        var set = AffectedSet.Compute(Words(forms), marks, screen);
+
+        var expected = set.Rows.Count(row => row.Objects.Any(object_ => object_ == name));
+        Assert.Equal(forms.Length / 3 + 1, expected);
+        Assert.Equal(expected, set.Operations.Single().Words);
+    }
+
     private const long WorkLimit = 20_000_000;
     private const int TimeoutMs = 1_000;
     private static readonly TrialBudget Trial = new(WorkLimit, TimeoutMs);

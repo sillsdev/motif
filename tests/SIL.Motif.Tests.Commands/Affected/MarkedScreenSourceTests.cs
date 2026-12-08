@@ -57,12 +57,12 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         return marks;
     }
 
-    private static MarkedScreenRun Run(IPanGlossInvoker invoker, AffectedMarks marks, string[]? words = null)
+    private static MarkedScreenRun Run(IPanGlossInvoker invoker, AffectedMarks marks, string[]? words = null, string? scratchRoot = null)
     {
         var grammar = Path.GetTempFileName();
         try
         {
-            return new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(grammar, grammar, marks, words ?? Words, null), _ => { }, default);
+            return new MarkedScreenSource(invoker, scratchRoot: scratchRoot).Screen(new MarkedScreenInput(grammar, grammar, marks, words ?? Words, null), _ => { }, default);
         }
         finally { File.Delete(grammar); }
     }
@@ -223,11 +223,137 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         Assert.Equal(expected, MarkedScreenSource.FailureReason(side, new PanGlossOutcome.MemoryLimit(new PanGlossMemoryKill(1UL << 30, null))));
 
     [Fact]
-    public void AnyOtherEndedRunStaysRunFailed()
+    public void EachOtherEndedRunHasItsOwnSuffixAndAnythingElseStaysRunFailed()
     {
-        Assert.Equal("screen-unavailable:after-run-failed", MarkedScreenSource.FailureReason("after", new PanGlossOutcome.Refused(1, "", "", "d")));
-        Assert.Equal("screen-unavailable:before-run-failed", MarkedScreenSource.FailureReason("before", new PanGlossOutcome.Incomplete("d", "")));
-        Assert.Equal("screen-unavailable:before-run-failed", MarkedScreenSource.FailureReason("before", new PanGlossOutcome.Unavailable("d")));
+        // A signal or crash status is parser-killed; the OOM exit is parser-oom; other nonzero exits are refused.
+        Assert.Equal("screen-unavailable:after-parser-killed", MarkedScreenSource.FailureReason("after", new PanGlossOutcome.Refused(137, "", "", "d") { TerminationSignal = 9 }));
+        Assert.Equal("screen-unavailable:after-parser-oom", MarkedScreenSource.FailureReason("after", new PanGlossOutcome.Refused(PanGlossError.OutOfMemoryExit, "", "", "d")));
+        Assert.Equal("screen-unavailable:after-refused", MarkedScreenSource.FailureReason("after", new PanGlossOutcome.Refused(1, "", "", "d")));
+        Assert.Equal("screen-unavailable:before-incomplete", MarkedScreenSource.FailureReason("before", new PanGlossOutcome.Incomplete("d", "")));
+        Assert.Equal("screen-unavailable:before-unavailable", MarkedScreenSource.FailureReason("before", new PanGlossOutcome.Unavailable("d")));
+        Assert.Equal("screen-unavailable:before-run-failed", MarkedScreenSource.FailureReason("before", new PanGlossOutcome.Cancelled()));
+    }
+
+    [Fact]
+    public void ARunThatEndsWithoutAnAnswerKeepsWhatThePanGlossSaid()
+    {
+        var run = Run(new Ending(new PanGlossOutcome.Refused(3, "boom", "", "pangloss said no")), Marks(out _));
+        Assert.Equal("screen-unavailable:before-refused", run.WholeCorpusReason);
+        Assert.Equal("pangloss said no", run.FailureDetail);
+    }
+
+    private static string NewRoot() => Path.Combine(Path.GetTempPath(), "motif-affected-test-" + Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public void ARefusedQueryOnTheBeforeSideReadsNoRowsAndRunsNoAfterScreenAndTheSetIsTheSame()
+    {
+        var marks = Marks(out var name);
+        var labels = new List<string>();
+        var invoker = new Canned((label, _) =>
+        {
+            labels.Add(label);
+            // Unparseable rows: reading them would give "unreadable", not query-refused.
+            return (["{not json"], Summary(name, "refused", "budget.query-answers"));
+        });
+
+        var run = Run(invoker, marks);
+        var set = AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run);
+
+        Assert.Equal(["affected-before"], labels);
+        Assert.Null(run.WholeCorpusReason);
+        Assert.Equal(new MarkedFallback(name, "before", "budget.query-answers"), Assert.Single(run.Fallbacks));
+        Assert.Equal("query-refused", set.WholeCorpusReason);
+        Assert.Equal(Words.Length, set.Rows.Count);
+        Assert.All(set.Rows, row => Assert.Equal("query-refused", row.Fallback));
+    }
+
+    [Fact]
+    public void ARefusedQueryOnTheAfterSideIsNotReadEitherAndKeepsTheBeforeSidesGates()
+    {
+        var marks = Marks(out var name);
+        var invoker = new Canned((label, _) => label.EndsWith("after")
+            ? (["{not json"], Summary(name, "refused", "budget.query-answers"))
+            : (LinesFor(Words, (i, w) => Row(i, w, "no", "no")).ToArray(), Summary(name, envGate: new() { ["status"] = "applied" })));
+
+        var run = Run(invoker, marks);
+
+        Assert.Equal(new MarkedFallback(name, "after", "budget.query-answers"), Assert.Single(run.Fallbacks));
+        Assert.Equal([new MarkedEnvGate(name, "before", "applied", null)], run.EnvGates);
+        Assert.Equal("query-refused", AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run).WholeCorpusReason);
+    }
+
+    [Fact]
+    public void ASidesRowsAreDeletedBeforeTheOtherSideRunsAndTheScratchIsRemovedOnSuccess()
+    {
+        var marks = Marks(out var name);
+        var root = NewRoot();
+        string? beforeRows = null;
+        var beforeGoneWhenAfterRuns = false;
+        var invoker = new Canned((label, screen) =>
+        {
+            if (label.EndsWith("before")) beforeRows = screen.RowsPath; else beforeGoneWhenAfterRuns = !File.Exists(beforeRows!);
+            return (LinesFor(Words, (i, w) => Row(i, w, "no", "no")).ToArray(), Summary(name));
+        });
+        try
+        {
+            var run = Run(invoker, marks, scratchRoot: root);
+            Assert.Null(run.WholeCorpusReason);
+            Assert.True(beforeGoneWhenAfterRuns);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void TheScratchIsRemovedWhenARunFailsOrIsCancelled()
+    {
+        var marks = Marks(out var name);
+        var root = NewRoot();
+        try
+        {
+            Run(new Ending(new PanGlossOutcome.Refused(1, "", "", "d")), marks, scratchRoot: root);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+            Run(new Canned((_, _) => (["{not json"], Summary(name))), marks, scratchRoot: root);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+            Assert.ThrowsAny<Exception>(() => Run(new Throwing(), marks, scratchRoot: root));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+            Assert.ThrowsAny<OperationCanceledException>(() => Run(new Cancelling(), marks, scratchRoot: root));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void AnUnwritableScratchRootFailsLoudlyAndNamesTheVariable()
+    {
+        var marks = Marks(out _);
+        var blocker = Path.GetTempFileName();
+        try
+        {
+            var failure = Assert.Throws<AffectedScratchException>(() =>
+                Run(new Ending(new PanGlossOutcome.Cancelled()), marks, scratchRoot: Path.Combine(blocker, "scratch")));
+            Assert.Contains("MOTIF_WORKER_ROOT", failure.Message);
+            Assert.Contains(Path.Combine(blocker, "scratch"), failure.Message);
+        }
+        finally { File.Delete(blocker); }
+    }
+
+    [Fact]
+    public void TheScratchRootDefaultsUnderTheWorkerRoot()
+    {
+        var worker = Environment.GetEnvironmentVariable("MOTIF_WORKER_ROOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("MOTIF_WORKER_ROOT", "/w/root");
+            Assert.Equal(Path.GetFullPath(Path.Combine("/w/root", "scratch", "affected-screen")), MarkedScreenSource.DefaultScratchRoot());
+        }
+        finally { Environment.SetEnvironmentVariable("MOTIF_WORKER_ROOT", worker); }
+    }
+
+    private sealed class Throwing : IPanGlossInvoker
+    {
+        public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null) =>
+            throw new InvalidOperationException("boom");
     }
 
     [Fact]

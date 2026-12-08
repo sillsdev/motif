@@ -132,7 +132,13 @@ internal static class AffectedSet
             }
         }
 
-        return new AffectedSetResult([.. rows.Values], whole, fallbacks, [.. marks.Operations.Select(operation => Summarize(operation, rows.Values, whole, fallbacks))],
+        // One pass counts the rows naming each object, so an operation is a lookup, not a scan.
+        var objectCounts = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var row in rows.Values)
+            foreach (var name in row.Objects.Count < 2 ? row.Objects : row.Objects.Distinct(StringComparer.Ordinal))
+                objectCounts[name] = objectCounts.GetValueOrDefault(name) + 1;
+
+        return new AffectedSetResult([.. rows.Values], whole, fallbacks, [.. marks.Operations.Select(operation => Summarize(operation, objectCounts, whole, fallbacks))],
             stoppedWords, marginWords);
     }
 
@@ -145,7 +151,7 @@ internal static class AffectedSet
     }
 
     private static OperationSummary Summarize(
-        OperationMarks operation, IEnumerable<AffectedRow> rows, string? whole, IReadOnlyList<MarkedFallback> fallbacks)
+        OperationMarks operation, IReadOnlyDictionary<string, long> objectCounts, string? whole, IReadOnlyList<MarkedFallback> fallbacks)
     {
         var disposition = operation.Disposition switch
         {
@@ -161,8 +167,8 @@ internal static class AffectedSet
             return new OperationSummary(operation.OperationId, operation.Kind, disposition, operation.Reason ?? whole, null);
         long? words = operation.Disposition switch
         {
-            OperationDisposition.Marked => rows.Count(row => row.Objects.Any(name => operation.Query is { } query && name == query.Name)),
-            OperationDisposition.DirectWords => rows.Count(row => row.Objects.Contains(operation.OperationId, StringComparer.Ordinal)),
+            OperationDisposition.Marked => operation.Query is { } query ? objectCounts.GetValueOrDefault(query.Name) : 0,
+            OperationDisposition.DirectWords => objectCounts.GetValueOrDefault(operation.OperationId),
             _ => 0,
         };
         return new OperationSummary(operation.OperationId, operation.Kind, disposition, operation.Reason, words);
