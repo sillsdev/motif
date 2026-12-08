@@ -143,6 +143,8 @@ public static class ProposalCommandRenderer
             text += $"Replaced pending change {replaced}.{Environment.NewLine}";
         if (snapshot.CancelledChangeId is { } cancelled)
             text += $"Cancelled pending change {cancelled}.{Environment.NewLine}";
+        if (snapshot.RemovedUnattributedChangeIds is { Count: > 0 } unattributed)
+            text += $"Removed change(s) with no known author under [agents] may-remove-unattributed: {string.Join(", ", unattributed)}.{Environment.NewLine}";
         if (snapshot.SkippedWord is { } skipped)
             text += $"Skipped {skipped}: an explicit choice is already pending for this word.{Environment.NewLine}";
         return text;

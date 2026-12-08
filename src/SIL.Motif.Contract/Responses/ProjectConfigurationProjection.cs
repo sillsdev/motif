@@ -28,6 +28,8 @@ public sealed record ProjectConfigurationProjection(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ParserWorkLimit? SecondPassWorkLimit { get; init; }
 
+    /// <summary>Whether an agent may remove pending changes with no recorded author (<c>[agents] may-remove-unattributed</c>); off by default.</summary>
+    public bool MayRemoveUnattributed { get; init; }
 }
 
 /// <summary>One declared Assessment scope, as reported by <c>config show</c>.</summary>

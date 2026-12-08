@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Analysis;
+using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -712,18 +713,35 @@ public static class PendingChanges
                 return Refuse("change.not-found", "The change is not in the pending Draft.",
                     ("changeId", request.ChangeId));
             var draft = ParseDraft(current.ProposalJson!);
+            string[]? removedUnattributed = null;
             if (SIL.Motif.Host.CallerIdentity.IsAgent)
             {
                 var (person, unknown) = NotAgentStaged(draft, request.ChangeId);
-                if (person.Length > 0 || unknown.Length > 0)
+                // A person's setting opens unknown-author changes only; a change a person staged still needs a person.
+                var mayRemoveUnknown = false;
+                if (unknown.Length > 0)
+                {
+                    try { mayRemoveUnknown = new ProjectConfigurationReader().Read(project).MayRemoveUnattributed; }
+                    catch (ProjectConfigurationException exception)
+                    {
+                        return Refuse("config.invalid", exception.Message,
+                            ("configPath", ProjectConfigurationReader.PathFor(project)));
+                    }
+                }
+                if (person.Length > 0 || (unknown.Length > 0 && !mayRemoveUnknown))
                     return Refuse(RefusalCodes.AgentHumanOnly,
                         "An agent removes only changes an agent staged. " +
                         (person.Length > 0 ? $"Staged by a person: {string.Join(", ", person)}. " : "") +
                         (unknown.Length > 0 ? $"No known author: {string.Join(", ", unknown)}. " : "") +
-                        "Ask the person to remove it.",
+                        "Ask the person to remove it" +
+                        (unknown.Length > 0 && !mayRemoveUnknown
+                            ? $", or to set {RefusalFactNames.MayRemoveUnattributedSetting} = true in the project's .motif.toml so an agent may remove changes with no known author."
+                            : "."),
                         ("changeId", request.ChangeId),
                         (RefusalFactNames.PersonChangeIds, person.Length > 0 ? string.Join(",", person) : null),
-                        (RefusalFactNames.UnknownAuthorChangeIds, unknown.Length > 0 ? string.Join(",", unknown) : null));
+                        (RefusalFactNames.UnknownAuthorChangeIds, unknown.Length > 0 ? string.Join(",", unknown) : null),
+                        (RefusalFactNames.UnattributedSetting, unknown.Length > 0 && !mayRemoveUnknown ? RefusalFactNames.MayRemoveUnattributedSetting : null));
+                if (unknown.Length > 0) removedUnattributed = unknown;
             }
             var removed = RemoveChange(draft, request.ChangeId);
             if (removed == 0)
@@ -732,8 +750,9 @@ public static class PendingChanges
             if (!TrySave(database, repository, target, JsonSerializer.Serialize(draft, JsonOptions)))
                 return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again.",
                     ("changeId", request.ChangeId), ("expectedRevision", request.ExpectedRevision));
-            return CommandOutcome<PendingChangesSnapshot>.Success(
-                Snapshot(database, project, repository, proposalId: request.ProposalId));
+            var snapshot = Snapshot(database, project, repository, proposalId: request.ProposalId);
+            return CommandOutcome<PendingChangesSnapshot>.Success(removedUnattributed is null
+                ? snapshot : snapshot with { RemovedUnattributedChangeIds = removedUnattributed });
         });
 
     /// <summary>The pending-changes Draft as it stood at one moment: its stored JSON, or null when there was none.</summary>

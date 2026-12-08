@@ -89,6 +89,17 @@ doubled-slop = 0.01
 
 `doubled-slop` is the share, from 0 to 1, of the words that parsed before a change that may gain a second Reading before the Trial raises `newly-doubled` Alerts. The default is 0.01; 0 raises on any.
 
+## Let an agent remove changes with no known author
+
+An agent removes pending changes an agent staged. A change a person staged, or a change whose stager is not recorded, needs a person, so `remove-pending-change` refuses it with `agent.human-only`. To let an agent remove the changes with no recorded author, a person adds this project setting:
+
+```toml
+[agents]
+may-remove-unattributed = true
+```
+
+It is off by default and covers only changes with no recorded author; a change a person staged is still refused. No Motif command or MCP tool sets it; a person sets it by editing `<project>.motif.toml` (project copy and store restore carry the file but never switch it on). A change staged before authorship was recorded counts as having no recorded author. `config show --json` reports it as `mayRemoveUnattributed`. See [remove-pending-change](cmd:remove-pending-change).
+
 ## Related commands
 
 - [Measure a Selection](cmd:assess) uses the configured scope when one is named.

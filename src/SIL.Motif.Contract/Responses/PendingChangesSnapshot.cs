@@ -98,4 +98,8 @@ public sealed record PendingChangesSnapshot(
 
     /// <summary>The earlier pending change cancelled by returning its reading to the project state.</summary>
     public string? CancelledChangeId { get; init; }
+
+    /// <summary>The change ids with no recorded author that an agent removed under the project's <c>[agents] may-remove-unattributed</c> setting; null otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? RemovedUnattributedChangeIds { get; init; }
 }

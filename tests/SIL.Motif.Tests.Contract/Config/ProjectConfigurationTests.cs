@@ -25,6 +25,27 @@ public sealed class ProjectConfigurationTests : IDisposable
     }
 
     [Fact]
+    public void MayRemoveUnattributedIsOffByDefaultAndRoundTripsWhenSet()
+    {
+        Assert.False(ProjectConfiguration.Defaults().MayRemoveUnattributed);
+        Assert.False(ProjectConfigurationFile.Parse("[agents]\nmay-remove-unattributed = false\n", "p.motif.toml").MayRemoveUnattributed);
+
+        var on = ProjectConfigurationFile.Parse("[agents]\nmay-remove-unattributed = true\n", "p.motif.toml");
+        Assert.True(on.MayRemoveUnattributed);
+        Assert.True(ProjectConfigurationFile.Parse(ProjectConfigurationFile.Render(on), "p.motif.toml").MayRemoveUnattributed);
+        Assert.DoesNotContain("[agents]", ProjectConfigurationFile.Render(ProjectConfiguration.Defaults()));
+    }
+
+    [Fact]
+    public void AnUnknownAgentsKeyOrANonBooleanValueIsRefused()
+    {
+        Assert.Contains("unknown key 'nope' in [agents]",
+            Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse("[agents]\nnope = true\n", "p.motif.toml")).Message);
+        Assert.Contains("must be 'true' or 'false'",
+            Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse("[agents]\nmay-remove-unattributed = 1\n", "p.motif.toml")).Message);
+    }
+
+    [Fact]
     public void AnAbsentFileYieldsTheDocumentedDefaults()
     {
         var configuration = new ProjectConfigurationReader().Read(Project());
