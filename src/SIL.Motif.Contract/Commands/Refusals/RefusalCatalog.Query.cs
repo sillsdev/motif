@@ -44,6 +44,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.QueryDraftOperationNeedsTrial, FailureReason.Refused),
         Spec(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryApprovedInvalid, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.QueryExportUnreadable, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.QueryExportVersion, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QuerySeqNegationIncomplete, FailureReason.Refused),
         Spec(RefusalCodes.QuerySeqItemUnknown, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryRootClassUnknown, FailureReason.InvalidArgument),

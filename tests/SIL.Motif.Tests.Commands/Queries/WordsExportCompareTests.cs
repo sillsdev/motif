@@ -1,0 +1,348 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Requests;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary><c>--format export</c> writes a parse and <c>--vs export:&lt;file&gt;</c> compares a later parse with it, as <c>--vs</c> a second grammar does.</summary>
+public sealed class WordsExportCompareTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("words-export").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, true);
+
+    private static string Guid(string text) => new System.Guid(MD5.HashData(Encoding.UTF8.GetBytes(text))).ToString("D");
+
+    // A reading is a list of morph texts; "a@2" is "a" under another MSA.
+    private static string Line(string word, params string[][] readings)
+    {
+        var analyses = new JsonArray();
+        foreach (var reading in readings)
+        {
+            var morphs = new JsonArray();
+            foreach (var text in reading) morphs.Add(new JsonObject { ["form"] = Guid("f" + text.Split('@')[0]), ["msa"] = Guid("m" + text), ["inflType"] = null, ["guessedString"] = null });
+            analyses.Add(new JsonObject { ["morphs"] = morphs });
+        }
+        return new JsonObject
+        {
+            ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0,
+            ["capped"] = false, ["timedOut"] = false, ["invalidShape"] = false, ["analyses"] = analyses, ["unavailable"] = new JsonArray(),
+        }.ToJsonString();
+    }
+
+    private static string[] R(params string[] morphs) => morphs;
+
+    private static string MergeLine(string form, string msa) => new JsonObject
+    {
+        ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = "merged", ["elapsedMs"] = 0,
+        ["capped"] = false, ["timedOut"] = false, ["invalidShape"] = false, ["unavailable"] = new JsonArray(),
+        ["analyses"] = new JsonArray(new JsonObject { ["morphs"] = new JsonArray(new JsonObject
+            { ["form"] = Guid(form), ["msa"] = Guid(msa), ["inflType"] = null, ["guessedString"] = null }) }),
+    }.ToJsonString();
+
+    private static readonly string[] Words = ["gain", "lose", "more", "fewer", "swap", "same", "none", "retarget"];
+
+    // Each grammar's recording is chosen by the text of its file; the merge grammars parse the one word "merged".
+    private static readonly Dictionary<string, string[]> Recordings = new()
+    {
+        ["base"] = [Line("gain"), Line("lose", R("a")), Line("more", R("a")), Line("fewer", R("a"), R("b")), Line("swap", R("a")), Line("same", R("a"), R("b")), Line("none"), Line("retarget", R("a"))],
+        ["now"] = [Line("gain", R("a")), Line("lose"), Line("more", R("a"), R("b")), Line("fewer", R("a")), Line("swap", R("c")), Line("same", R("b"), R("a")), Line("none"), Line("retarget", R("a@2"))],
+        ["merge-before"] = [MergeLine("fa", "m1")],
+        ["merge-after"] = [MergeLine("fb", "m1")],
+    };
+
+    private sealed class Recorded : IRealizesIndexBuilder
+    {
+        public string Identity { get; } = "export-recording".PadRight(16, '0');
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-export").FullName, "analyses.jsonl");
+            File.WriteAllText(path, string.Join("\n", Recordings[File.ReadAllText(grammarPath)]) + "\n");
+            return path;
+        }
+    }
+
+    private readonly Recorded _builder = new();
+
+    private string Grammar(string kind)
+    {
+        var path = Path.Combine(_folder, "g-" + kind + ".fwdata");
+        File.WriteAllText(path, kind);
+        return path;
+    }
+
+    private string Corpus(params string[] words)
+    {
+        var path = Path.Combine(_folder, "words-" + string.Join("-", words.Take(2)) + ".tsv");
+        File.WriteAllText(path, string.Concat(words.Select((word, position) => word + "\t" + (position + 1) + "\n")));
+        return path;
+    }
+
+    private CommandOutcome<CorpusFormsResponse> Engine(CorpusFormsRequest request) =>
+        CorpusQueryCommand.Forms(request, null, default, _builder, Path.Combine(_folder, "cache"));
+
+    private CommandOutcome<JsonObject> Run(string corpus, string? at, string? vs = null, string? group = null, string? signature = null, string? where = null, SubjectOut? output = null) =>
+        WordsSubject.Run(new SubjectQueryRequest(null, "words", at is null ? null : "file:" + Grammar(at), where, null, group, null, 0, null, 20, null, output?.Path, output?.Format,
+            false, false, "corpus:" + corpus, vs, null, false, null, signature), output, default, Engine);
+
+    private string Export(string corpus, string grammar, string? where = null)
+    {
+        var path = Path.Combine(_folder, grammar + "-" + Path.GetFileNameWithoutExtension(corpus) + ".export");
+        var written = Run(corpus, grammar, where: where, output: new SubjectOut(path, "export", true));
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        return path;
+    }
+
+    private static JsonObject Ok(CommandOutcome<JsonObject> outcome) => outcome.Refusal is null
+        ? outcome.Value!
+        : throw new Xunit.Sdk.XunitException(outcome.Refusal.Code + ": " + outcome.Refusal.Message);
+
+    private static Dictionary<string, string> Kinds(JsonObject answer) =>
+        answer["rows"]!.AsArray().ToDictionary(row => row!["form"]!.GetValue<string>(), row => row!["changeKind"]!.GetValue<string>());
+
+    [Fact]
+    public void AnExportComparedWithTheSameStateIsSameForEveryWord()
+    {
+        var corpus = Corpus(Words);
+        var export = Export(corpus, "base");
+        var answer = Ok(Run(corpus, "base", "export:" + export));
+        Assert.Equal(Words.Order(), Kinds(answer).Keys.Order());
+        Assert.All(Kinds(answer).Values, kind => Assert.Equal("same", kind));
+    }
+
+    [Fact]
+    public void AChangedGrammarGivesTheChangeKindsTheTwoGrammarsGive()
+    {
+        var corpus = Corpus(Words);
+        var export = Export(corpus, "base");
+        var fromExport = Kinds(Ok(Run(corpus, "now", "export:" + export)));
+        var live = Kinds(Ok(Run(corpus, "now", "file:" + Grammar("base"))));
+        Assert.Equal(live, fromExport);
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["gain"] = "gained", ["lose"] = "lost", ["more"] = "doubled", ["fewer"] = "fewer-readings", ["swap"] = "readings-changed",
+                ["same"] = "same", ["none"] = "same", ["retarget"] = "msa-retarget",
+            }, fromExport);
+    }
+
+    [Fact]
+    public void GroupByChangeKindCountsTheKindsOfAnExportComparison()
+    {
+        var corpus = Corpus(Words);
+        var export = Export(corpus, "base");
+        var groups = Ok(Run(corpus, "now", "export:" + export, group: "change.kind"))["groups"]!.AsArray();
+        var counts = groups.ToDictionary(group => group!["changeKind"]!.GetValue<string>(), group => group!["count"]!.GetValue<int>());
+        Assert.Equal(2, counts["same"]);
+        Assert.Equal(1, counts["gained"]);
+        Assert.Equal(1, counts["lost"]);
+    }
+
+    [Fact]
+    public void TheAnswerNamesTheExportItComparedWith()
+    {
+        var corpus = Corpus(Words);
+        var export = Export(corpus, "base");
+        var vsExport = Ok(Run(corpus, "now", "export:" + export))["vsExport"]!.AsObject();
+        Assert.Equal("motif-words-export", vsExport["export"]!.GetValue<string>());
+        Assert.Equal(SIL.Motif.Host.MotifProductVersion.DisplayText, vsExport["build"]!.GetValue<string>());
+        Assert.Equal(Words.Length, vsExport["words"]!.GetValue<int>());
+        Assert.False(string.IsNullOrWhiteSpace(vsExport["grammarDigest"]!.GetValue<string>()));
+        Assert.StartsWith("file:", vsExport["at"]!.GetValue<string>());
+        Assert.StartsWith("corpus:", vsExport["in"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void TheHeaderRecordsTheSelectionAndOneLineFollowsPerChosenWord()
+    {
+        var corpus = Corpus(Words);
+        var export = Export(corpus, "base", where: "tokens > 4");
+        var lines = File.ReadAllLines(export);
+        var header = JsonNode.Parse(lines[0])!.AsObject();
+        Assert.Equal("tokens > 4", header["where"]!.GetValue<string>());
+        Assert.Equal(lines.Length - 1, header["words"]!.GetValue<int>());
+        Assert.Equal(4, header["words"]!.GetValue<int>());
+        Assert.All(lines.Skip(1), line => Assert.True(JsonNode.Parse(line)!.AsObject().ContainsKey("readings")));
+    }
+
+    [Fact]
+    public void AWordTheExportLacksIsUnknownAndSaysSo()
+    {
+        var export = Export(Corpus("lose", "same"), "base");
+        var answer = Ok(Run(Corpus("lose", "same", "gain"), "now", "export:" + export));
+        Assert.Equal("unknown", Kinds(answer)["gain"]);
+        Assert.Equal("lost", Kinds(answer)["lose"]);
+    }
+
+    [Theory]
+    [InlineData("morphs", "same")]
+    [InlineData("allomorphs", "readings-changed")]
+    [InlineData(null, "readings-changed")]
+    public void AMergeOfSameShapeAllomorphsFollowsTheSignatureAnExportIsReadWith(string? signature, string kind)
+    {
+        var corpus = Corpus("merged");
+        var export = Export(corpus, "merge-before");
+        Assert.Equal(kind, Kinds(Ok(Run(corpus, "merge-after", "export:" + export, signature: signature)))["merged"]);
+    }
+
+    private string Edited(string source, Func<string[], string[]> edit)
+    {
+        var path = Path.Combine(_folder, "edited.export");
+        File.WriteAllLines(path, edit(File.ReadAllLines(source)));
+        return path;
+    }
+
+    private static void RefusedWith(CommandOutcome<JsonObject> outcome, string code, params string[] named)
+    {
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(code, outcome.Refusal!.Code);
+        foreach (var text in named) Assert.Contains(text, outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void AFileThatIsNotAnExportIsRefusedAndOldBuildsAreSaidToBeUnreadable()
+    {
+        var corpus = Corpus(Words);
+        var plain = Path.Combine(_folder, "plain.txt");
+        File.WriteAllText(plain, "gain\t1\nlose\t2\n");
+        RefusedWith(Run(corpus, "now", "export:" + plain), "query.export-unreadable", "not a words export", "before --format export");
+    }
+
+    [Fact]
+    public void AnExportOfAnotherVersionIsRefusedNamingTheBuildThatWroteIt()
+    {
+        var corpus = Corpus(Words);
+        var export = Edited(Export(corpus, "base"), lines =>
+        {
+            var header = JsonNode.Parse(lines[0])!.AsObject();
+            header["version"] = 9;
+            header["build"] = "0.0.1-old";
+            lines[0] = header.ToJsonString();
+            return lines;
+        });
+        var outcome = Run(corpus, "now", "export:" + export);
+        RefusedWith(outcome, "query.export-version", "0.0.1-old", "version 9");
+        Assert.Equal("0.0.1-old", outcome.Refusal!.Facts["build"]);
+    }
+
+    [Fact]
+    public void AnExportWithoutIdentityDigestsIsRefusedNamingWhatIsMissingAndTheBuild()
+    {
+        var corpus = Corpus(Words);
+        var export = Edited(Export(corpus, "base"), lines =>
+        {
+            var at = Array.FindIndex(lines, 1, line => JsonNode.Parse(line)!["readings"]!.AsArray().Count > 0);
+            var word = JsonNode.Parse(lines[at])!.AsObject();
+            foreach (var reading in word["readings"]!.AsArray()) reading!.AsObject().Remove("identityByMorphs");
+            lines[at] = word.ToJsonString();
+            return lines;
+        });
+        RefusedWith(Run(corpus, "now", "export:" + export), "query.export-unreadable", "identity", "line ", SIL.Motif.Host.MotifProductVersion.DisplayText);
+    }
+
+    [Fact]
+    public void AnExportWithoutAGrammarDigestIsRefused()
+    {
+        var corpus = Corpus(Words);
+        var export = Edited(Export(corpus, "base"), lines =>
+        {
+            var header = JsonNode.Parse(lines[0])!.AsObject();
+            header.Remove("grammarDigest");
+            lines[0] = header.ToJsonString();
+            return lines;
+        });
+        RefusedWith(Run(corpus, "now", "export:" + export), "query.export-unreadable", "grammarDigest");
+    }
+
+    [Fact]
+    public void ACutShortExportIsRefused()
+    {
+        var corpus = Corpus(Words);
+        var export = Edited(Export(corpus, "base"), lines => [.. lines.Take(4)]);
+        RefusedWith(Run(corpus, "now", "export:" + export), "query.export-unreadable", "cut short");
+    }
+
+    [Fact]
+    public void AMissingExportFileIsRefusedNamingIt()
+    {
+        var corpus = Corpus(Words);
+        RefusedWith(Run(corpus, "now", "export:" + Path.Combine(_folder, "nope.export")), "query.export-unreadable", "nope.export");
+    }
+
+    [Fact]
+    public void AnExportNeedsAnAtStateToCompareWithAndToWrite()
+    {
+        var corpus = Corpus(Words);
+        var export = Export(corpus, "base");
+        Assert.Equal("query.state-invalid", Run(corpus, null, "export:" + export).Refusal!.Code);
+        var path = Path.Combine(_folder, "none.export");
+        var outcome = Run(corpus, null, output: new SubjectOut(path, "export", true));
+        Assert.Equal("query.invalid", outcome.Refusal!.Code);
+        Assert.False(File.Exists(path));
+    }
+
+    [Theory]
+    [InlineData("where", "signatures > 1")]
+    [InlineData("select", "form,signatures")]
+    public void TheRetiredSignaturesRefusalNamesTheParsesCommandToRun(string argument, string text)
+    {
+        var outcome = WordsSubject.Run(new SubjectQueryRequest(null, "words", null, argument == "where" ? text : null, argument == "select" ? text : null, In: "corpus:x.tsv"), null, default, Engine);
+        var next = outcome.Refusal!.Facts["next"];
+        Assert.Equal("motif query words --in corpus:<words.tsv> --project <fwdata> --at baseline --select form,+parses", next);
+        Assert.Equal(argument, outcome.Refusal.Facts["argument"]);
+    }
+
+    [Theory]
+    [InlineData("draft:x")]
+    [InlineData("retire:abc")]
+    public void AWhatIfStateIsNotExportedAsIfItWereAParse(string at)
+    {
+        var corpus = Corpus(Words);
+        var path = Path.Combine(_folder, "whatif.export");
+        var outcome = WordsSubject.Run(new SubjectQueryRequest(null, "words", at, null, null, null, null, 0, null, 20, null, path, "export", false, false, "corpus:" + corpus, null, null, false, null, null),
+            new SubjectOut(path, "export", true), default, Engine);
+        Assert.Equal("query.invalid", outcome.Refusal!.Code);
+        Assert.Contains("baseline", outcome.Refusal.Facts["next"]);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void AnExportOfAnotherProjectIsRefusedAndOneOfTheSameProjectIsRead()
+    {
+        var corpus = Corpus(Words);
+        var export = Edited(Export(corpus, "base"), lines =>
+        {
+            var header = JsonNode.Parse(lines[0])!.AsObject();
+            header["projectGuid"] = "11111111-1111-1111-1111-111111111111";
+            lines[0] = header.ToJsonString();
+            return lines;
+        });
+        var refused = Assert.Throws<QueryRefusalException>(() => WordsExportFile.Read(export, "22222222-2222-2222-2222-222222222222"));
+        Assert.Equal("query.export-unreadable", refused.Refusal.Code);
+        Assert.Contains("11111111-1111-1111-1111-111111111111", refused.Refusal.Message);
+        Assert.Contains("--format export", refused.Refusal.Facts["next"]);
+        Assert.Equal("11111111-1111-1111-1111-111111111111", WordsExportFile.Read(export, "11111111-1111-1111-1111-111111111111").Header.ProjectGuid);
+        Assert.Equal(Words.Length, WordsExportFile.Read(export).Words.Count);
+    }
+
+    [Fact]
+    public void EveryUnreadableExportRefusalNamesTheCommandThatWritesOne()
+    {
+        var corpus = Corpus(Words);
+        var plain = Path.Combine(_folder, "plain2.txt");
+        File.WriteAllText(plain, "gain\t1\n");
+        foreach (var path in new[] { plain, Path.Combine(_folder, "absent.export") })
+            Assert.Contains("--format export", Assert.Throws<QueryRefusalException>(() => WordsExportFile.Read(path)).Refusal.Facts["next"]);
+        File.WriteAllText(Path.Combine(_folder, "empty.export"), "");
+        Assert.Contains("--format export", Assert.Throws<QueryRefusalException>(() => WordsExportFile.Read(Path.Combine(_folder, "empty.export"))).Refusal.Facts["next"]);
+        _ = corpus;
+    }
+}
