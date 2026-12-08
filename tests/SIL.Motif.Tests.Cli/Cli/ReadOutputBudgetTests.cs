@@ -6,6 +6,9 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Gdr;
+using SIL.Motif.Contract.HumanJudgments;
+using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Contract.Query.Subjects;
@@ -121,7 +124,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     // Verb modes still over the budget, each with why; one that now fits fails the test.
     private static readonly Dictionary<string, string> KnownOver = new()
     {
-        ["parsimony measures [json]"] = "the measure table is whole at 26 KB; paging it is a design choice",
     };
 
     public void Dispose()
@@ -247,6 +249,70 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
 
         Assert.Equal(written["measures"]!.AsArray().Select(measure => measure!["id"]!.GetValue<string>()), seen);
         Assert.NotEqual(0, Run("grammar", "progress", "--project", project, "--cursor", "nonsense", "--json").ExitCode);
+    }
+
+    [Fact]
+    public void ParsimonyMeasuresPagesByCursorThroughMeasuresThenViewsAndOutWritesThemAll()
+    {
+        var project = PrepareProject();
+        var outFile = Path.Combine(_root, "measures.json");
+        var first = JsonNode.Parse(Run("parsimony", "measures", "--project", project, "--out", outFile, "--json").Output)!;
+        var written = JsonNode.Parse(File.ReadAllText(outFile))!;
+        var measures = written["measures"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()).ToList();
+        var views = written["views"]!.AsArray().Select(row => "view:" + row!["code"]!.GetValue<string>()).ToList();
+        Assert.Equal(measures.Count, first["measuresTotal"]!.GetValue<int>());
+        Assert.Equal(views.Count, first["viewsTotal"]!.GetValue<int>());
+        Assert.Equal(measures.Count + views.Count, first["out"]!["rows"]!.GetValue<int>());
+        Assert.True(first["measures"]!.AsArray().Count < measures.Count, "the first page must be shorter than the catalog");
+        Assert.DoesNotContain("--out", first["nextStep"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        var seen = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var arguments = new List<string> { "parsimony", "measures", "--project", project, "--limit", "7", "--json" };
+            if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
+            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
+            Assert.True(page["measures"]!.AsArray().Count + page["views"]!.AsArray().Count <= 7);
+            seen.AddRange(page["measures"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()));
+            seen.AddRange(page["views"]!.AsArray().Select(row => "view:" + row!["code"]!.GetValue<string>()));
+            cursor = page["nextCursor"]?.GetValue<string>();
+        }
+        while (cursor is not null);
+
+        Assert.Equal(measures.Concat(views), seen);
+        Assert.NotEqual(0, Run("parsimony", "measures", "--project", project, "--cursor", "nonsense", "--json").ExitCode);
+        Assert.NotEqual(0, Run("parsimony", "measures", "--project", project, "--limit", "0", "--json").ExitCode);
+        var text = Run("parsimony", "measures", "--project", project).Output;
+        Assert.Contains("Next: motif parsimony measures --project", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParsimonyExpectationsReadsOnePageOfFourListsAndTheTotalsDescribeAllOfThem()
+    {
+        var negatives = Enumerable.Range(0, 3).Select(index => new ReviewedNegativeExpectation("case" + index, "j", "r", "n", "d", "en", "f" + index,
+            "c", new SurfaceNegativeTarget(), null, null, null, null!, null, null, "effective", null)).ToArray();
+        var readings = Enumerable.Range(0, 2).Select(index => new NativeReadingExpectation("Approved", "en", "w" + index, [], [], [], null)).ToArray();
+        var issues = new[] { new ParsimonyExpectationIssue("k", "s", "code", "detail") };
+        var whole = new ParsimonyExpectationProjection(ParsimonyExpectationProjection.ContractVersion, "p", "digest", negatives, readings, readings, issues);
+
+        var page = whole.Window(2, 4);
+        Assert.Equal(["f2"], page.ReviewedNegatives.Select(row => row.Form));
+        Assert.Equal(2, page.ApprovedReadings.Count);
+        Assert.Single(page.DisapprovedReadings);
+        Assert.Empty(page.Issues);
+        Assert.Equal(new ParsimonyExpectationTotals(3, 2, 2, 1), page.Totals);
+        Assert.Equal("digest", page.Digest);
+        Assert.Equal(ResultPaging.Cursor(6), page.NextCursor);
+
+        var last = whole.Window(6, 4);
+        Assert.Single(last.DisapprovedReadings);
+        Assert.Single(last.Issues);
+        Assert.Null(last.NextCursor);
+        var beyond = whole.Window(100, 4);
+        Assert.Equal(8, beyond.RowTotal);
+        Assert.Empty(beyond.ReviewedNegatives);
+        Assert.Null(beyond.NextCursor);
     }
 
     [Fact]

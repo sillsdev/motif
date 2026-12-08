@@ -1,9 +1,25 @@
 {
   "name": "motif_parsimony_measures",
-  "description": "List Parsimony measures. Lists registered grammar checks, their axes, evidence tiers, citations, and fixed views. It reads the catalog without invoking PanGloss.\nCommand: parsimony measures. Agent class: Read.\n",
+  "description": "List Parsimony measures. Lists registered grammar checks, their axes, evidence tiers, citations, and fixed views. It reads the catalog without invoking PanGloss. It returns the rows that fit the 8 KB read budget with the totals and names the next cursor; limit and cursor read the rest and out writes every row.\nCommand: parsimony measures. Agent class: Read.\nLimit: The most rows one page holds, 1 to 200, counting the measures and then the views; with none, as many as fit the read budget.\nCursor: The nextCursor of the page before.\nOut: A file to write every row to, or the page when limit or cursor is given; the answer carries its receipt.\nForce: Whether out may replace an existing file.",
   "inputSchema": {
     "type": "object",
     "properties": {
+      "limit": {
+        "type": "integer",
+        "description": "The most rows one page holds, 1 to 200, counting the measures and then the views; with none, as many as fit the read budget."
+      },
+      "cursor": {
+        "type": "string",
+        "description": "The nextCursor of the page before."
+      },
+      "out": {
+        "type": "string",
+        "description": "A file to write every row to, or the page when limit or cursor is given; the answer carries its receipt."
+      },
+      "force": {
+        "type": "boolean",
+        "description": "Whether out may replace an existing file."
+      },
       "project": {
         "type": "string",
         "description": "Known project name or recorded .fwdata path."

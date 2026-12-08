@@ -2,6 +2,10 @@
 
 `parsimony measures` lists the fixed Parsimony checks registered in this build, their axes, evidence tiers, required capabilities, citations, and recipe links. It reads the catalog and does not invoke PanGloss.
 
+## Paging
+
+The catalog is read as its measures and then its views, one run of rows. The answer holds as many rows as fit the 8 KB read budget, at least one. `measuresTotal` and `viewsTotal` say how many the catalog holds and, when more remain, `nextCursor` and `nextStep` say how to read them; follow `nextCursor` until it is absent. `--limit <1-200>` sets the page size exactly and `--cursor <nextCursor>` picks the page (MCP `limit` and `cursor`). `--out <file>` writes every row to that file as JSON (`--force` replaces one) and adds an `out` receipt with `path`, `format`, `rows` and `sha256`; the MCP resource `motif://parsimony/measures` reads the whole catalog. A cursor this command did not return, or a limit outside that range, is refused with `paging.invalid`.
+
 ## Example
 
 ```powershell

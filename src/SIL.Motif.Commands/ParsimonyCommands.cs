@@ -733,7 +733,9 @@ public static class ParsimonyCommands
             var project = ProjectStoreCommand.Locate(request.FwDataPath);
             var projection = ProjectReadCache.ReadSaved(project, (_, cache) =>
                 ParsimonyExpectationProjectionBuilder.Build(cache));
-            return CommandOutcome<ParsimonyExpectationProjection>.Success(projection);
+            return ReadPaging.Page(projection, projection.RowTotal, request.Limit, request.Cursor, request.Out, request.Force,
+                (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
+                (page, receipt) => page with { Out = receipt }, request.NextStep);
         }
         catch (FileNotFoundException exception)
         {

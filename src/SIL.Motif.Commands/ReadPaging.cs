@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands;
@@ -9,6 +10,32 @@ internal static class ReadPaging
     /// <summary>The offset <paramref name="cursor"/> names, or a refusal when this API did not issue it.</summary>
     internal static Refusal? Offset(string? cursor, out int offset) => ResultPaging.TryOffset(cursor, out offset) ? null
         : Invalid("--cursor must be the nextCursor a previous page returned.");
+
+    /// <summary>
+    /// The one page a read of a whole answer returns: exactly <paramref name="limit"/> rows when it was given, otherwise as many as fit the
+    /// read budget; <paramref name="outPath"/> writes the whole answer, or the page a limit or cursor names, and the page carries the receipt.
+    /// </summary>
+    internal static CommandOutcome<T> Page<T>(T whole, int total, int? limit, string? cursor, string? outPath, bool force,
+        Func<T, int, int, T> window, Func<T, Func<string, string>, T> withStep, Func<T, OutReceipt, T> withOut, Func<string, string>? nextStep)
+        where T : class
+    {
+        if (Offset(cursor, out var offset) is { } invalidCursor) return CommandOutcome<T>.Refused(invalidCursor);
+        if (limit is { } asked && !ResultPaging.IsValid(offset, asked))
+            return CommandOutcome<T>.Refused(Invalid($"Use a limit from 1 to {ResultPaging.MaxLimit}."));
+        var report = whole;
+        if (outPath is not null)
+        {
+            var written = ReadFile.WriteWhole(outPath, force,
+                limit is null && offset == 0 ? whole : window(whole, offset, limit ?? int.MaxValue),
+                ReadFile.RowsWritten(total, offset, limit));
+            if (written.Refusal is not null) return CommandOutcome<T>.Refused(written.Refusal);
+            report = withOut(whole, written.Receipt!);
+        }
+        T Step(T page) => nextStep is { } step ? withStep(page, step) : page;
+        return CommandOutcome<T>.Success(Step(limit is { } rows
+            ? window(report, offset, rows)
+            : ReadBudget.Fit(ResultPaging.MaxLimit, count => window(report, offset, count), Step)));
+    }
 
     private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
 }

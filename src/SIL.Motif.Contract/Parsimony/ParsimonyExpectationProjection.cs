@@ -22,6 +22,57 @@ public sealed record ParsimonyExpectationProjection(
 {
     /// <summary>The exact input contract for restrictiveness measures and paired verification.</summary>
     public const string ContractVersion = "parsimony-expectations/v1";
+
+    /// <summary>How many rows each list holds when the lists are one page of the projection; null when the answer is whole.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ParsimonyExpectationTotals? Totals { get; init; }
+
+    /// <summary>The cursor that starts the next page, which runs through the reviewed negatives, the approved and disapproved readings and then the issues; null at the end or when this is not a page.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The file holding every row, when <c>out</c> asked for one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
+    /// <summary>How many rows the projection holds in all four lists.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int RowTotal => Totals?.Sum ?? ReviewedNegatives.Count + ApprovedReadings.Count + DisapprovedReadings.Count + Issues.Count;
+
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
+    public ParsimonyExpectationProjection WithNextStep(Func<string, string> step) =>
+        NextCursor is { } next ? this with { NextStep = step(next) } : this;
+
+    /// <summary>One page of the four lists read as one run of rows; the digest and the totals still describe all of them.</summary>
+    public ParsimonyExpectationProjection Window(int offset, int limit)
+    {
+        var negatives = ResultPaging.Slice(offset, limit, 0, ReviewedNegatives.Count);
+        var approved = ResultPaging.Slice(offset, limit, ReviewedNegatives.Count, ApprovedReadings.Count);
+        var disapproved = ResultPaging.Slice(offset, limit, ReviewedNegatives.Count + ApprovedReadings.Count, DisapprovedReadings.Count);
+        var issues = ResultPaging.Slice(offset, limit, ReviewedNegatives.Count + ApprovedReadings.Count + DisapprovedReadings.Count, Issues.Count);
+        var totals = new ParsimonyExpectationTotals(ReviewedNegatives.Count, ApprovedReadings.Count, DisapprovedReadings.Count, Issues.Count);
+        return this with
+        {
+            ReviewedNegatives = [.. ReviewedNegatives.Skip(negatives.Start).Take(negatives.Take)],
+            ApprovedReadings = [.. ApprovedReadings.Skip(approved.Start).Take(approved.Take)],
+            DisapprovedReadings = [.. DisapprovedReadings.Skip(disapproved.Start).Take(disapproved.Take)],
+            Issues = [.. Issues.Skip(issues.Start).Take(issues.Take)],
+            Totals = totals,
+            NextCursor = ResultPaging.NextCursor(offset, negatives.Take + approved.Take + disapproved.Take + issues.Take, totals.Sum),
+        };
+    }
+}
+
+/// <summary>How many rows each list of a Parsimony expectation projection holds, when the answer is one page of it.</summary>
+public sealed record ParsimonyExpectationTotals(int ReviewedNegatives, int ApprovedReadings, int DisapprovedReadings, int Issues)
+{
+    /// <summary>The rows in all four lists.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Sum => ReviewedNegatives + ApprovedReadings + DisapprovedReadings + Issues;
 }
 
 /// <summary>One effective Notebook negative, retaining exact case and revision provenance.</summary>

@@ -1733,10 +1733,20 @@ try
             }
             if (positionals.SequenceEqual(new[] { "expectations" }))
             {
-                if (!flags.TryGetValue("project", out var expectationProject))
+                if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor" or "out" or "force")) ||
+                    !flags.TryGetValue("project", out var expectationProject))
                     return Usage(UsageLineFor("parsimony expectations"), asJson);
+                int? expectationLimit = null;
+                if (flags.ContainsKey("limit"))
+                {
+                    if (!PagingFlags.TryLimit(flags, 0, out var expectationLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    expectationLimit = expectationLimitNumber;
+                }
+                var expectationNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
                 result = RenderCommand(ParsimonyCommands.ReadExpectations(
-                    new ReadParsimonyExpectationsRequest(expectationProject, CliProductVersion())));
+                    new ReadParsimonyExpectationsRequest(expectationProject, CliProductVersion(), expectationLimit, flags.GetValueOrDefault("cursor"),
+                        flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
+                        next => PagingFlags.NextCommand("parsimony expectations", [], expectationNextFlags, next, expectationLimit))));
                 break;
             }
             if (positionals.Count == 2 && positionals[0] == "retirement-review")
@@ -1839,10 +1849,20 @@ try
             }
             if (positionals.FirstOrDefault() == "measures")
             {
-                if (!flags.TryGetValue("project", out var measureProject) || positionals.Count != 1)
-                    return Usage("Usage: motif parsimony measures --project <fwdata> [--json]", asJson);
+                if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor" or "out" or "force")) ||
+                    !flags.TryGetValue("project", out var measureProject) || positionals.Count != 1)
+                    return Usage(UsageLineFor("parsimony measures"), asJson);
+                int? measureLimit = null;
+                if (flags.ContainsKey("limit"))
+                {
+                    if (!PagingFlags.TryLimit(flags, 0, out var measureLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    measureLimit = measureLimitNumber;
+                }
+                var measureNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
                 result = RenderCommand(ParsimonyViewsCommand.Measures(new ListParsimonyMeasuresRequest(
-                    measureProject, CliProductVersion())));
+                    measureProject, CliProductVersion(), measureLimit, flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"),
+                    flags.ContainsKey("force"),
+                    next => PagingFlags.NextCommand("parsimony measures", [], measureNextFlags, next, measureLimit))));
                 break;
             }
             if (positionals.FirstOrDefault() == "view")

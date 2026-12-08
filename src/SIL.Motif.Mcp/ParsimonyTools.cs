@@ -18,6 +18,16 @@ internal static class ParsimonyTools
 {
     internal const string MeasuresResourceUri = "motif://parsimony/measures";
 
+    private static SIL.Motif.Commands.Catalog.CommandDescriptor MeasuresCommand =>
+        SIL.Motif.Commands.Catalog.CommandCatalog.All.Single(command => command.RequestType == typeof(ListParsimonyMeasuresRequest));
+
+    private static (string, JsonObject, bool)[] MeasuresArguments()
+    {
+        var wire = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        return [.. new[] { ("Limit", "limit"), ("Cursor", "cursor"), ("Out", "out"), ("Force", "force") }
+            .Select(field => CatalogTools.RequestArgument<ListParsimonyMeasuresRequest>(field.Item1, field.Item2, wire))];
+    }
+
     internal static IReadOnlyList<AgentTool> All { get; } =
     [
         new("motif_query", "Reads and groups forms, stems, uses or objects from available Trial evidence, reads forms at the Baseline or a Proposal, or reads the " + SIL.Motif.Contract.Query.Subjects.ReadSubjects.NameList() + " of a grammar state or Trial one LibLCM object per row; from readings with format manifests writes a Trial's four manifest files.", AgentClass.Read,
@@ -93,13 +103,12 @@ internal static class ParsimonyTools
         new("motif_parsimony_measures",
             string.Empty,
             AgentClass.Read,
-            Schema.Object(),
+            Schema.Object(MeasuresArguments()),
             true,
             true,
             false,
             false,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(ParsimonyViewsCommand.Measures(
-                new ListParsimonyMeasuresRequest(c.ProjectPath, c.ProductVersion))))) { Requests = [typeof(ListParsimonyMeasuresRequest)] },
+            (c, a, ct) => CatalogTools.Invoke(MeasuresCommand, c, a, ct)) { Requests = [typeof(ListParsimonyMeasuresRequest)] },
 
         new("motif_run_parsimony_measure",
             string.Empty,
