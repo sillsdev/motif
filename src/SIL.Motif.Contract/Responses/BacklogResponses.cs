@@ -79,7 +79,8 @@ public sealed record BacklogListResponse(IReadOnlyList<BacklogItemView> Items, i
 /// <param name="Name">The label.</param>
 /// <param name="Description">What it means.</param>
 /// <param name="Items">How many items carry it.</param>
-public sealed record BacklogLabelItem(string Name, string Description, int Items);
+/// <param name="Proposals">How many Drafts and Proposals carry it.</param>
+public sealed record BacklogLabelItem(string Name, string Description, int Items, int Proposals = 0);
 
 /// <summary>The labels of a project's Backlog.</summary>
 /// <param name="Labels">Every defined label.</param>

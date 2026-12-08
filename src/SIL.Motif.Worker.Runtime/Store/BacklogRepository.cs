@@ -313,13 +313,13 @@ public sealed class BacklogRepository
         command.ExecuteNonQuery();
     }
 
-    /// <summary>Puts a label on an item; a label already there stays.</summary>
+    /// <summary>Puts a label on an item or Proposal; a label already there stays.</summary>
     public void AddLabel(string itemId, string label)
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "INSERT OR IGNORE INTO BacklogOwnerLabels (OwnerId, Label) VALUES ($id, $label);";
-        command.Parameters.AddWithValue("$id", itemId.ToUpperInvariant());
+        command.Parameters.AddWithValue("$id", Owner(itemId));
         command.Parameters.AddWithValue("$label", label);
         command.ExecuteNonQuery();
     }
@@ -330,7 +330,7 @@ public sealed class BacklogRepository
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM BacklogOwnerLabels WHERE OwnerId = $id AND Label = $label;";
-        command.Parameters.AddWithValue("$id", itemId.ToUpperInvariant());
+        command.Parameters.AddWithValue("$id", Owner(itemId));
         command.Parameters.AddWithValue("$label", label);
         command.ExecuteNonQuery();
     }
@@ -341,7 +341,7 @@ public sealed class BacklogRepository
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT Label FROM BacklogOwnerLabels WHERE OwnerId = $id ORDER BY Label;";
-        command.Parameters.AddWithValue("$id", itemId.ToUpperInvariant());
+        command.Parameters.AddWithValue("$id", Owner(itemId));
         using var reader = command.ExecuteReader();
         var labels = new List<string>();
         while (reader.Read()) labels.Add(reader.GetString(0));

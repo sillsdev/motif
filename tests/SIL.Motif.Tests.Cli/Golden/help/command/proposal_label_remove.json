@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "proposal label remove",
+  "slug": "proposal-label-remove",
+  "title": "Remove a Proposal\u0027s label",
+  "description": "Takes one or more labels off a Draft or Proposal.",
+  "usage": [
+    "Usage: motif proposal label remove \u003CproposalId|draftName\u003E \u003Clabel\u003E[,\u003Clabel\u003E...] --project \u003Cfwdata\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/proposal-label-remove/"
+}

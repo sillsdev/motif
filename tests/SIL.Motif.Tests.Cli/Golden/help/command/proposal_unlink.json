@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "proposal unlink",
+  "slug": "proposal-unlink",
+  "title": "Remove a Proposal link",
+  "description": "Removes a link from a Draft or Proposal; for a needs-decision link, records the decision.",
+  "usage": [
+    "Usage: motif proposal unlink \u003CproposalId|draftName\u003E --project \u003Cfwdata\u003E (--resolves \u003CBI-n\u003E | --blocked-by \u003Cref\u003E | --found-during \u003Cref\u003E | --follow-up-of \u003CBI-n\u003E | --guide \u003CGDR-n\u003E | --needs-decision [\u003Crole\u003E] [--answer \u003Ctext\u003E]) [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/proposal-unlink/"
+}

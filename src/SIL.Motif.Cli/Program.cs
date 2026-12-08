@@ -2189,6 +2189,41 @@ try
                     : shown);
                 break;
             }
+            if (positionals.Count >= 1 && positionals[0] is ("label" or "link" or "unlink"))
+            {
+                var metaName = positionals[0] == "label" ? "proposal label " + (positionals.Count > 1 ? positionals[1] : "") : "proposal " + positionals[0];
+                var metaUsage = positionals[0] == "label" && positionals.Count > 1 && positionals[1] is not ("add" or "remove")
+                    ? "proposal label (add | remove) <proposalId|draftName> <label>[,<label>...] --project <fwdata>" : UsageLineFor(metaName);
+                if (!flags.TryGetValue("project", out var metaProject)) return Usage(metaUsage, asJson);
+                switch (metaName)
+                {
+                    case "proposal label add":
+                    case "proposal label remove":
+                        if (positionals.Count != 4) return Usage(metaUsage, asJson);
+                        var metaLabels = positionals[3].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                        result = RenderCommand(metaName.EndsWith("add", StringComparison.Ordinal)
+                            ? BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(metaProject, CliProductVersion(), positionals[2], metaLabels))
+                            : BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(metaProject, CliProductVersion(), positionals[2], metaLabels)));
+                        break;
+                    case "proposal link":
+                        if (positionals.Count != 2) return Usage(metaUsage, asJson);
+                        result = RenderCommand(BacklogCommands.LinkProposal(new LinkProposalRequest(metaProject, CliProductVersion(), positionals[1],
+                            flags.GetValueOrDefault("resolves"), flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"),
+                            flags.GetValueOrDefault("follow-up-of"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
+                            flags.GetValueOrDefault("ask"))));
+                        break;
+                    case "proposal unlink":
+                        if (positionals.Count != 2) return Usage(metaUsage, asJson);
+                        result = RenderCommand(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(metaProject, CliProductVersion(), positionals[1],
+                            flags.GetValueOrDefault("resolves"), flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"),
+                            flags.GetValueOrDefault("follow-up-of"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
+                            flags.GetValueOrDefault("answer"))));
+                        break;
+                    default:
+                        return Usage(metaUsage, asJson);
+                }
+                break;
+            }
             if (positionals.Count == 2 && positionals[0] == "rationale")
             {
                 var textUsage = UsageLineFor("proposal rationale");
@@ -2881,6 +2916,8 @@ try
                 return Usage(UsageLineFor("proposals"), asJson);
             if (flags.TryGetValue("composer", out var proposalsComposer) && string.IsNullOrWhiteSpace(proposalsComposer))
                 return Usage(UsageLineFor("proposals"), asJson);
+            if (flags.TryGetValue("label", out var proposalsLabel) && (string.IsNullOrWhiteSpace(proposalsLabel) || proposalsLabel == "true"))
+                return Usage(UsageLineFor("proposals"), asJson);
             var (proposalsWindow, proposalsPagingRefusal) = PagingFlags.Read(flags, ResultPaging.DefaultLimit);
             if (proposalsPagingRefusal is not null)
             {
@@ -2889,7 +2926,7 @@ try
             }
             result = RenderCommand(ProposalStandingsCommand.Read(new ProposalStandingsRequest(
                 proposalsProject, flags.ContainsKey("include-set-aside"), proposalsStatus,
-                flags.ContainsKey("applied"), proposalsComposer))
+                flags.ContainsKey("applied"), proposalsComposer, proposalsLabel))
                 .Then(standings => PagingFlags.Paged(standings, proposalsWindow, flags, "proposals", (all, offset, rows) => all.Window(offset, rows),
                     all => all.Proposals.Count, (page, step) => page.WithNextStep(step), (page, receipt) => page with { Out = receipt })));
             break;

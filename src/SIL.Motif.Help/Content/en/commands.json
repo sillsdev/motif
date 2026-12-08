@@ -2888,6 +2888,21 @@
     "description": "Replaces the text of a Comment on an open Proposal. Only a person edits a Comment; it then shows that it was edited, and when.",
     "source": "Hand-written from command behavior."
   },
+  "proposal label add": {
+    "title": "Label a Proposal",
+    "description": "Puts one or more labels on a Draft or Proposal.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "proposal label remove": {
+    "title": "Remove a Proposal's label",
+    "description": "Takes one or more labels off a Draft or Proposal.",
+    "source": "Hand-written from the Backlog design."
+  },
+  "proposal link": {
+    "title": "Link a Proposal",
+    "description": "Links a Draft or Proposal to the item it resolves, what blocks it, what it was found during, what it follows up, a Guide section, or a role that has to decide.",
+    "source": "Hand-written from the Backlog design."
+  },
   "proposal rationale": {
     "title": "Write a Proposal's Rationale",
     "description": "Writes or replaces what a Proposal changes and why, in Markdown. The Rationale stays outside the Proposal's content, so rewriting it never changes what the Proposal does, and it can be rewritten until the Proposal is applied or closed.",
@@ -2907,6 +2922,11 @@
     "title": "Read or check a Trial",
     "description": "Reads the saved report of a Proposal's Trial as a summary of at most 8 KB, writes the whole report and its rows to a file (--out), checks the Trial's Reading changes against expectations (exit 6 unless green), or rebuilds the report from retained evidence (--refresh-report). It reads stored evidence and does not rerun the parser; no list is ever cut.",
     "source": "Authored from the typed command contract."
+  },
+  "proposal unlink": {
+    "title": "Remove a Proposal link",
+    "description": "Removes a link from a Draft or Proposal; for a needs-decision link, records the decision.",
+    "source": "Hand-written from the Backlog design."
   },
   "proposals": {
     "title": "List Proposals",

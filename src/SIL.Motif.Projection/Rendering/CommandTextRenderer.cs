@@ -82,6 +82,11 @@ public static class CommandTextRenderer
         }
         if (projection.CommentsChanged)
             sb.AppendLine("  commentsChanged:     the person wrote after the Rationale");
+        if (projection.Labels is { Count: > 0 } labels)
+            sb.AppendLine($"  labels:              {string.Join(", ", labels)}");
+        foreach (var link in projection.Links ?? [])
+            sb.AppendLine($"  link:                {link.Kind} {link.Ref}" + (link.Text is null ? "" : $" ({link.Text})") +
+                (link.Cleared ? " (cleared)" : "") + (link.Answer is null ? "" : $" -> {link.Answer}"));
         if (projection.DraftName is not null)
             sb.AppendLine($"  draftName:           {projection.DraftName}");
         if (projection.DraftRevision is not null)

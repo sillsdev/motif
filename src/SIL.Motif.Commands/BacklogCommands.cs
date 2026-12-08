@@ -16,7 +16,7 @@ namespace SIL.Motif.Commands;
 /// applied and carries no operations; whether it is Done is read from the Proposals that resolve it, so Apply writes
 /// nothing here and no edit to the Backlog can move a grammar digest. Nothing here writes the FieldWorks project.
 /// </summary>
-public static class BacklogCommands
+public static partial class BacklogCommands
 {
     private static readonly Regex ItemPattern = new(@"^BI-\d+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly Regex GuidePattern = new(@"^GDR-\d+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
@@ -778,9 +778,7 @@ public static class BacklogCommands
                 status = "open";
                 stage = resolvers.Contains(Proposed) ? Proposed : resolvers.Any(IsDraft) ? "draft" : null!;
             }
-            var links = LinksOf(item.ItemId).Select(link => new BacklogLinkItem(link.Kind, link.Ref,
-                link.Kind is BacklogLinkKinds.BlockedBy or BacklogLinkKinds.FoundDuring or BacklogLinkKinds.FollowUpOf && !ItemPattern.IsMatch(link.Ref),
-                link.Text, link.ClearedUtc is not null || (link.Kind == BacklogLinkKinds.BlockedBy && BlockerClosed(link.Ref)), link.Answer)).ToList();
+            var links = LinksOf(item.ItemId).Select(LinkView).ToList();
             links.AddRange(ResolvedBy(item.ItemId).Select(id => new BacklogLinkItem(BacklogLinkKinds.Resolves, id, false, null, false, null)));
             var blocked = status == "open" && links.Any(link => link.Kind == BacklogLinkKinds.BlockedBy && !link.Cleared);
             var children = looping ? [] : Children(item.ItemId).ToList();
@@ -811,6 +809,20 @@ public static class BacklogCommands
             _views[item.ItemId] = view;
             return view;
         }
+
+        public IReadOnlyList<string> LabelsOf(string owner) => _labels[owner].ToList();
+
+        // A Draft or Proposal's labels and its own links; both are empty for one that has none.
+        public ProposalMetaView ProposalMeta(string id)
+        {
+            var links = LinksOf(id).Select(LinkView).ToList();
+            return new ProposalMetaView(id, LabelsOf(id), links,
+                links.Any(link => link.Kind == BacklogLinkKinds.BlockedBy && !link.Cleared));
+        }
+
+        public BacklogLinkItem LinkView(BacklogLinkRow link) => new(link.Kind, link.Ref,
+            link.Kind is BacklogLinkKinds.BlockedBy or BacklogLinkKinds.FoundDuring or BacklogLinkKinds.FollowUpOf && !ItemPattern.IsMatch(link.Ref),
+            link.Text, link.ClearedUtc is not null || (link.Kind == BacklogLinkKinds.BlockedBy && BlockerClosed(link.Ref)), link.Answer);
 
         // A Draft's stored status is not one of the Proposal statuses.
         private static bool IsDraft(string? status) => status is not null && ProposalLifecycle.Parse(status) is null;
@@ -863,9 +875,11 @@ public static class BacklogCommands
 
     private static BacklogLabelsResponse Labels(BacklogRepository repository)
     {
+        // The label tables are keyed by owner id: BI-n for an item, anything else for a Draft or Proposal.
         var counts = repository.AllItemLabels();
         return new BacklogLabelsResponse(repository.Labels().Select(label => new BacklogLabelItem(label.Name, label.Description,
-            counts.Count(group => group.Contains(label.Name)))).ToList());
+            counts.Count(group => ItemPattern.IsMatch(group.Key) && group.Contains(label.Name)),
+            counts.Count(group => !ItemPattern.IsMatch(group.Key) && group.Contains(label.Name)))).ToList());
     }
 
     private static bool OpenLink(BacklogRepository repository, string owner, string kind, string reference) =>

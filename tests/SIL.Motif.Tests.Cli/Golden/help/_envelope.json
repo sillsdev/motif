@@ -576,6 +576,24 @@
           "helpTopic": "motif help proposal comment edit"
         },
         {
+          "name": "proposal label add",
+          "summary": "Puts one or more labels on a Draft or Proposal.",
+          "gate": "Released",
+          "helpTopic": "motif help proposal label add"
+        },
+        {
+          "name": "proposal label remove",
+          "summary": "Takes one or more labels off a Draft or Proposal.",
+          "gate": "Released",
+          "helpTopic": "motif help proposal label remove"
+        },
+        {
+          "name": "proposal link",
+          "summary": "Links a Draft or Proposal to the item it resolves, what blocks it, what it was found during, what...",
+          "gate": "Released",
+          "helpTopic": "motif help proposal link"
+        },
+        {
           "name": "proposal rationale",
           "summary": "Writes or replaces what a Proposal changes and why, in Markdown.",
           "gate": "Released",
@@ -598,6 +616,12 @@
           "summary": "Reads the saved report of a Proposal\u0027s Trial as a summary of at most 8 KB, writes the whole repor...",
           "gate": "Released",
           "helpTopic": "motif help proposal trial"
+        },
+        {
+          "name": "proposal unlink",
+          "summary": "Removes a link from a Draft or Proposal; for a needs-decision link, records the decision.",
+          "gate": "Released",
+          "helpTopic": "motif help proposal unlink"
         }
       ]
     },

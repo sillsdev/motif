@@ -136,6 +136,19 @@ public sealed class ExposurePolicyTests
         Assert.Empty(hits);
     }
 
+    [Theory]
+    [MemberData(nameof(ShippedProfiles))]
+    public void TheProposalLabelAndLinkVerbsAreDraftClassAndOnlyTheFullProfileExposesThem(string name)
+    {
+        var policy = PolicyFor(Profile(name));
+        foreach (var verb in new[] { "proposal label add", "proposal label remove", "proposal link", "proposal unlink" })
+        {
+            var descriptor = CommandCatalog.All.Single(command => command.Name == verb);
+            Assert.Equal((CommandSurface.Released, AgentClass.Draft), (descriptor.Surface, descriptor.Agent));
+            Assert.Equal(name == "full", policy.Exposes(verb));
+        }
+    }
+
     [Fact]
     public void EveryRouteNamesACataloguedCommand()
     {
