@@ -1,6 +1,6 @@
-using System.Runtime.CompilerServices;
 using SIL.Motif.Contract.Responses;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Contract;
 
@@ -16,8 +16,8 @@ public sealed class ProposalRecordRowTests
           {"composer":"Other","input":{}}]}
         """;
 
-    private static string GoldenPath([CallerFilePath] string source = "") =>
-        Path.Combine(Path.GetDirectoryName(source)!, "..", "Golden", "ProposalShow", "records.json");
+    private static string GoldenPath() =>
+        SourceTree.TestProject("SIL.Motif.Tests.Contract", "Golden", "ProposalShow", "records.json");
 
     [Fact]
     public void TheManifestEntriesBecomeRowsInManifestOrder()

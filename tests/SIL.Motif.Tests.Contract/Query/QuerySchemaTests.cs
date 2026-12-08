@@ -1,14 +1,14 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Query;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Contract.Query;
 
 public sealed class QuerySchemaTests
 {
-    private static string GoldenPath([CallerFilePath] string source = "") =>
-        Path.Combine(Path.GetDirectoryName(source)!, "..", "Golden", "query.schema.json");
+    private static string GoldenPath() =>
+        SourceTree.TestProject("SIL.Motif.Tests.Contract", "Golden", "query.schema.json");
 
     [Fact]
     public void TheGeneratedSchemaMatchesTheGolden()
