@@ -317,6 +317,72 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "morph-type is suffix and form@ta ~ \"^[\\u0B85-\\u0B94]\"")));
     }
 
+    private Guid AddHomographAndCitationForms()
+    {
+        AddTamilAlternatives();
+        var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
+        using var cache = loader.LoadCache(_file);
+        var manager = cache.ServiceLocator.WritingSystemManager;
+        var homograph = Guid.Empty;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>();
+            var stem = entries.GetObject(Rich.StemEntry);
+            var suffix = entries.GetObject(Rich.SuffixEntry);
+            suffix.CitationForm.set_String(manager.GetWsFromStr("ta"), "cit-ta");
+            suffix.CitationForm.set_String(manager.GetWsFromStr("ta-Latn"), "cit-latn");
+            var twin = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var lexeme = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+            twin.LexemeFormOA = lexeme;
+            foreach (var id in stem.LexemeFormOA.Form.AvailableWritingSystemIds)
+                lexeme.Form.set_String(id, stem.LexemeFormOA.Form.get_String(id).Text);
+            lexeme.MorphTypeRA = stem.LexemeFormOA.MorphTypeRA;
+            stem.HomographNumber = 1;
+            twin.HomographNumber = 2;
+            homograph = twin.Guid;
+        });
+        loader.Save(cache);
+        return homograph;
+    }
+
+    [Fact]
+    public void LexemeFormMatchesEveryHomographWhereHeadwordCarriesTheNumber()
+    {
+        var twin = AddHomographAndCitationForms();
+        var stem = Read("entries", "id is " + Id(Rich.StemEntry), "id,headword,lexeme-form,citation-form")["rows"]![0]!.AsObject();
+        var form = stem["lexemeForm"]!.GetValue<string>();
+        Assert.EndsWith("1", stem["headword"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.NotEqual(form, stem["headword"]!.GetValue<string>());
+        Assert.Null(stem["citationForm"]);
+        Assert.Empty(Ids(Read("entries", "headword is " + form)));
+        Assert.Equal(new[] { Id(Rich.StemEntry), Id(twin) }.Order(StringComparer.Ordinal), Ids(Read("entries", "lexeme-form is " + form)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void CitationFormAndLexemeFormReadTheFirstWritingSystemOrANamedOne()
+    {
+        AddHomographAndCitationForms();
+        var row = Read("entries", "id is " + Id(Rich.SuffixEntry), "id,lexeme-form,lexeme-form@ta-Latn,citation-form,citation-form@ta-Latn,citation-form@TA,morph-type,category")["rows"]![0]!.AsObject();
+        Assert.Equal(["id", "lexeme-form", "lexeme-form@ta-Latn", "citation-form", "citation-form@ta-Latn", "citation-form@ta", "morph-type", "category"], row.Select(pair => pair.Key).Select(key => key == "lexemeForm" ? "lexeme-form" : key == "citationForm" ? "citation-form" : key == "morphType" ? "morph-type" : key));
+        Assert.Equal("pa", row["lexeme-form@ta-Latn"]!.GetValue<string>());
+        Assert.Equal("cit-latn", row["citation-form@ta-Latn"]!.GetValue<string>());
+        Assert.Equal("cit-ta", row["citation-form@ta"]!.GetValue<string>());
+        Assert.Contains(row["citationForm"]!.GetValue<string>(), new[] { "cit-ta", "cit-latn" });
+        Assert.Equal("suffix", row["morphType"]!.GetValue<string>());
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "citation-form@ta-Latn is cit-latn and morph-type is suffix")));
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "lexeme-form@ta-Latn is pa")));
+        Assert.Empty(Ids(Read("entries", "lexeme-form@ta-Latn is cit-latn")));
+    }
+
+    [Fact]
+    public void LexemeFormInAWritingSystemTheProjectDoesNotHaveIsRefused()
+    {
+        _ = Rich;
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "citation-form@zz is x"));
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("zz is not a vernacular writing system", outcome.Refusal!.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AWritingSystemTheProjectDoesNotHaveIsRefusedWithTheOnesItHas()
     {

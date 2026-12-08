@@ -30,6 +30,8 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         var forms = Forms(entry);
         values["id"] = id;
         if (needed.Contains("headword")) values["headword"] = entry.HeadWord?.Text;
+        if (needed.Contains("lexeme-form")) values["lexeme-form"] = entry.LexemeFormOA is { } lexemeForm ? LexiconReader.FormText(cache, lexemeForm) : null;
+        if (needed.Contains("citation-form")) values["citation-form"] = WritingSystemTextReader.First(cache, entry.CitationForm).Text is { Length: > 0 } citation ? citation : null;
         if (needed.Contains("bibliography")) values["bibliography"] = Best(entry.Bibliography);
         if (needed.Contains("morph-type")) values["morph-type"] = entry.LexemeFormOA?.MorphTypeRA is { } type ? Name(type) : null;
         if (needed.Contains("category"))
@@ -64,6 +66,16 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         foreach (var name in needed)
         {
             if (SubjectDescriptor.WritingSystemOf(name) is not { } ws) continue;
+            if (name.StartsWith("lexeme-form@", StringComparison.Ordinal))
+            {
+                values[name] = entry.LexemeFormOA is { } lexemeIn ? FormIn(lexemeIn, ws) : null;
+                continue;
+            }
+            if (name.StartsWith("citation-form@", StringComparison.Ordinal))
+            {
+                values[name] = FormTextIn(entry.CitationForm, ws);
+                continue;
+            }
             values[name] = name.StartsWith("forms@", StringComparison.Ordinal)
                 ? new JsonArray([.. forms.Select(form => (JsonNode)FormJson(entry, form, needed.Contains("guid"), ws))])
                 : new JsonArray([.. forms.Select(form => FormIn(form, ws)).OfType<string>().Select(text => (JsonNode)text)]);
@@ -237,6 +249,9 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
     // The form as stored in one named writing system, or null; never the best of several.
     private string? FormIn(IMoForm form, string ws) =>
         form.Form.get_String(cache.ServiceLocator.WritingSystemManager.GetWsFromStr(ws)).Text is { Length: > 0 } text && text != "***" ? text : null;
+
+    private string? FormTextIn(IMultiUnicode text, string ws) =>
+        text.get_String(cache.ServiceLocator.WritingSystemManager.GetWsFromStr(ws)).Text is { Length: > 0 } value && value != "***" ? value : null;
 
     private JsonObject FormJson(ILexEntry entry, IMoForm form, bool guid, string? ws = null)
     {
