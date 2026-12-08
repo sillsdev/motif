@@ -13,7 +13,7 @@
   Part 2 builds the way real builds run, with no PathMap, so the seeded assemblies name the saving worktree:
     - the first build after an exact restore compiles no project (no assembly bakes in the saving worktree's folder);
     - a plain ./build.ps1 afterwards rewrites no assembly (skipped with -SkipBuildScript);
-    - a test that finds its golden file through [CallerFilePath] reads the new worktree's golden: an edited golden fails it.
+    - a test that finds its golden file through the SourceTree runtime lookup reads the new worktree's golden: an edited golden fails it.
   Nothing here touches the clone's real seeds (MOTIF_BUILD_SEED_DIR points at a scratch folder).
 
   .EXAMPLE
@@ -77,6 +77,8 @@ function Invoke-Build { param([string] $Root)
         & dotnet build Motif.sln --no-restore -nologo -m:$Nodes -clp:PerformanceSummary > $log
         if ($LASTEXITCODE -ne 0) { throw "build failed; see $log" }
     }
+    # A build that compiled nothing has no Csc row, so the performance summary itself must be there for 0 to be believed.
+    if (-not (Select-String -LiteralPath $log -Pattern 'Task Performance Summary' -Quiet)) { throw "no performance summary in $log; cannot count compiled projects" }
     $line = Select-String -LiteralPath $log -Pattern '^\s*\d+ ms  Csc\s+(\d+) calls' | Select-Object -First 1
     return $(if ($line) { [int] $line.Matches[0].Groups[1].Value } else { 0 })
 }
@@ -148,8 +150,7 @@ try {
 
     $answer = Start-SeededWork $c0
     Add-Result '(a) exact seed restored' ($answer -match 'restored .* \(exact;') $answer
-    $cscRestored = Invoke-Build -Root $work
-    Add-Result '(a) seeded build recompiles part of the graph at most' ($cscRestored -lt 37) "$cscRestored projects compiled"
+    [void] (Invoke-Build -Root $work)
     Add-Content -LiteralPath (Join-Path $work $modelFile) -Value $edit
     $cscEdit = Invoke-Build -Root $work
     Add-Result '(a) one Model edit recompiles part of the graph' ($cscEdit -gt 0 -and $cscEdit -lt 37) "$cscEdit projects compiled"
@@ -218,7 +219,7 @@ try {
         Add-Result 'plain ./build.ps1 after seeding rebuilds nothing' ($buildExit -eq 0 -and $seededObj.Count -gt 30 -and $moved.Count -eq 0) "exit $buildExit; $($seededObj.Count) obj assemblies, $($moved.Count) rewritten$(if ($buildExit -ne 0) { '; ' + ((Get-Content -LiteralPath $log -Tail 4) -join ' | ') })"
     }
 
-    # A test that finds its golden through [CallerFilePath] must read the golden of the worktree it runs in.
+    # A test that finds its golden through the SourceTree runtime lookup must read the golden of the worktree it runs in.
     if (-not $SkipBuildScript) {
         $golden = Join-Path $work 'tests/SIL.Motif.Tests.Contract/Golden/query.schema.json'
         $runTest = {

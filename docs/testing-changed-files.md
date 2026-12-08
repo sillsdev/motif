@@ -153,6 +153,7 @@ runs `tools/Restore-BuildSeed.ps1` in the new worktree: it copies the seed for H
   any other runner on a filesystem without reflinks.
 - The seed tests need `MOTIF_BUILD_SEED_TEST_DIR` on a reflink filesystem to run in full; elsewhere only the loud-failure and
   opt-out tests run, with a warning that the file-handling tests were skipped.
+- No project may bake the worktree root into an assembly (a `[CallerFilePath]` default would); the restore does not look for one. `tools/Test-BuildSeed.ps1` Part 2 enforces it: the first build after an exact restore must compile 0 projects.
 - A deleted file marks its project, since nothing newer is left behind. A restore killed halfway leaves `bin/.seed-incomplete`;
   `build.ps1` and the next restore remove the partial copy and build cold.
 - `tools/MotifBuildSeed.Tests.ps1` tests the file handling (part of `./test.ps1`). `tools/Test-BuildSeed.ps1` (about 35 minutes,
