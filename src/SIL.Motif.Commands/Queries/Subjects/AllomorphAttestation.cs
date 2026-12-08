@@ -65,15 +65,17 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
         var state = string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at;
         var given = WordsSubject.Source(new SubjectQueryRequest(projectPath, subject.Name, At: state, In: source), subject);
         if (!given.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(given.Refusal!);
-        var (corpusPath, label, needsTexts) = given.Value!;
+        var (corpusPath, label, needsTexts, textIds) = given.Value!;
         string? textsFolder = null;
+        QueryTexts? textSet = null;
         try
         {
             if (needsTexts)
             {
-                var read = WordsSubject.ReadTexts(projectPath!, out textsFolder);
+                var read = WordsSubject.ReadTexts(projectPath!, textIds, out textsFolder);
                 if (!read.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(read.Refusal!);
-                corpusPath = read.Value!;
+                corpusPath = read.Value!.Path;
+                textSet = read.Value.Set;
             }
             var request = new CorpusFormsRequest(corpusPath, Limit: int.MaxValue, ProjectPath: projectPath, Sum: "tokens", At: state)
             { ReadParse = true, WithParses = true };
@@ -82,6 +84,7 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
             var response = outcome.Value!;
             var counts = Count(response.Rows.Where(row => row.Parses is not null).Select(row => (row.Tokens, row.Parses!)));
             var header = new JsonObject { ["in"] = label, ["at"] = state, ["words"] = response.Rows.Count, ["parsed"] = response.Rows.Count(row => row.Parses is not null) };
+            if (textSet is not null) header["texts"] = textSet.Header();
             var limitations = new JsonArray();
             if (response.ReadingsInfo is { Complete: false } info)
                 limitations.Add(info.Note ?? "The parse is incomplete: some words were capped, timed out or got no answer, so counts may be low.");

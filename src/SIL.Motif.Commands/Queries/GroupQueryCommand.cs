@@ -104,18 +104,21 @@ public static class GroupQueryCommand
         var foldSpec = string.IsNullOrWhiteSpace(request.Fold) ? QueryFold.Default : request.Fold;
         var resolved = QueryFold.ResolveProject(foldSpec, FormsQueryCommand.ProjectFold(project));
         var fold = QueryFold.Compile(resolved);
-        var corpus = ReadCorpus(cache, out var notes);
+        var texts = QueryTexts.Resolve(cache, project.FullFwDataPath, QueryTexts.ReadDefault(project.FullFwDataPath), null);
+        if (!texts.Succeeded) return CommandOutcome<GroupResponse>.Refused(texts.Refusal!);
+        var corpus = ReadCorpus(cache, out var notes, texts.Value!.Ids);
+        if (texts.Value.Ids is not null) notes.Add($"Read {texts.Value.Named.Count} Texts of the default Selection '{texts.Value.Selection}'.");
         var response = WordGrouping.Group(corpus, ReadLexiconStems(cache), spec, fold, foldSpec, readAt, notes);
         return CommandOutcome<GroupResponse>.Success(response);
     }
 
-    internal static List<CorpusWord> ReadCorpus(LcmCache cache, out List<string> notes)
+    internal static List<CorpusWord> ReadCorpus(LcmCache cache, out List<string> notes, IReadOnlySet<Guid>? onlyTexts = null)
     {
         var counts = new Dictionary<Guid, int>();
         var forms = new Dictionary<Guid, (string Form, string State)>();
         var staleParagraphs = 0;
         var misspelled = 0;
-        foreach (var text in cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances())
+        foreach (var text in cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Where(text => onlyTexts is null || onlyTexts.Contains(text.Guid)))
             foreach (var paragraph in text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? Enumerable.Empty<IStTxtPara>())
             {
                 if (!paragraph.ParseIsCurrent) staleParagraphs++;
