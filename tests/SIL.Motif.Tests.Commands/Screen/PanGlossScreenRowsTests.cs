@@ -31,6 +31,13 @@ public sealed class PanGlossScreenRowsTests
     }
 
     [Fact]
+    public void AQueryNameUsedByManyWordsIsOneString()
+    {
+        var rows = PanGlossScreenRows.Read([Row(0, "kaonan", "yes", ""","uses":["op-1/" """ + "]"), Row(1, "baha", "yes", ""","uses":["op-1/" """ + "]")], Words);
+        Assert.Same(rows[0].Uses[0], rows[1].Uses[0]);
+    }
+
+    [Fact]
     public void RowsMayArriveInAnyOrder()
     {
         var rows = PanGlossScreenRows.Read([Row(3, "zzz", "no"), Row(0, "kaonan", "yes"), Row(2, "lisan", "no"), Row(1, "baha", "no")], Words);

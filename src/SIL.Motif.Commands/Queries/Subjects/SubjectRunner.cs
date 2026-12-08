@@ -155,23 +155,31 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"--format is tsv, jsonl or words, not {output.Format}.", "format", ["tsv", "jsonl", "words"], plan.Subject.Example + " --out rows.tsv --format tsv");
         if (File.Exists(output.Path) && !output.Force)
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"{output.Path} exists; add --force to replace it.", "out", [], plan.Subject.Example + $" --out {output.Path} --force");
-        var text = new StringBuilder();
-        if (output.Format == "tsv") text.Append(string.Join('\t', plan.Select.Select(column => column.Key))).Append('\n');
         var kept = result.Rows.Skip(plan.Offset).Take(output.Limit ?? int.MaxValue).ToList();
-        foreach (var row in kept)
-        {
-            var json = SubjectEngine.RowJson(plan, row);
-            if (output.Format == "jsonl") text.Append(RawJson(json)).Append('\n');
-            else text.Append(string.Join('\t', plan.Select.Select(column => Cell(json[column.Key], output.Format == "words" ? ',' : ';')))).Append('\n');
-        }
-        var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
-        if (!SubjectFiles.TryWrite(output.Path, bytes, out var error))
+        if (!SubjectFiles.TryWriteStream(output.Path, writer =>
+            {
+                WriteRows(writer, plan, kept, output.Format);
+            }, out var sha256, out var error))
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, error, "out", [], plan.Subject.Example);
         header["subject"] = plan.Subject.Name;
         header["total"] = result.Total;
-        header["out"] = SubjectFiles.Receipt(output.Path, output.Format, kept.Count, bytes);
+        header["out"] = SubjectFiles.Receipt(output.Path, output.Format, kept.Count, sha256);
         if (plan.Offset + kept.Count < result.Rows.Count) header["nextCursor"] = ResultPaging.Cursor(plan.Offset + kept.Count);
         return CommandOutcome<JsonObject>.Success(header);
+    }
+
+    /// <summary>Writes the header (tsv) and each row to <paramref name="writer"/> one row at a time, never joining rows into one string.</summary>
+    internal static void WriteRows(TextWriter writer, SubjectPlan plan, IEnumerable<SubjectRow> rows, string format)
+    {
+        if (format == "tsv") { writer.Write(string.Join('\t', plan.Select.Select(column => column.Key))); writer.Write('\n'); }
+        foreach (var row in rows)
+        {
+            var json = SubjectEngine.RowJson(plan, row);
+            writer.Write(format == "jsonl"
+                ? RawJson(json)
+                : string.Join('\t', plan.Select.Select(column => Cell(json[column.Key], format == "words" ? ',' : ';'))));
+            writer.Write('\n');
+        }
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions RawOptions = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

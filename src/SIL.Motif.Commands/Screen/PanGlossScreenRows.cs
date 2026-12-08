@@ -37,6 +37,7 @@ public static class PanGlossScreenRows
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(words);
         var read = new PanGlossScreenRow?[words.Count];
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
         var number = 0;
         foreach (var line in lines)
         {
@@ -45,7 +46,7 @@ public static class PanGlossScreenRows
             try
             {
                 using var document = JsonDocument.Parse(line);
-                var row = ReadRow(document.RootElement, words);
+                var row = ReadRow(document.RootElement, words, names);
                 if (read[row.Index] is not null) throw new ScreenRowException($"index {row.Index} appears twice");
                 read[row.Index] = row;
             }
@@ -61,10 +62,14 @@ public static class PanGlossScreenRows
         return all;
     }
 
+    // One string per query name, not one per word that uses it.
+    private static string Intern(Dictionary<string, string> names, string name) =>
+        names.TryGetValue(name, out var known) ? known : names[name] = name;
+
     private static JsonElement Need(JsonElement row, string name) =>
         row.TryGetProperty(name, out var value) ? value : throw new ScreenRowException($"{name} is missing");
 
-    private static PanGlossScreenRow ReadRow(JsonElement row, IReadOnlyList<string> words)
+    private static PanGlossScreenRow ReadRow(JsonElement row, IReadOnlyList<string> words, Dictionary<string, string> names)
     {
         if (row.ValueKind != JsonValueKind.Object) throw new ScreenRowException("a row is not an object");
         if (Need(row, "type").GetString() != RowType) throw new ScreenRowException($"its type is not {RowType}");
@@ -82,7 +87,7 @@ public static class PanGlossScreenRows
         if (affected is not (MarkedAnswers.Maybe or MarkedAnswers.No or MarkedAnswers.Undecided))
             throw new ScreenRowException($"affected '{affected}' is not maybe, no or undecided");
         var uses = row.TryGetProperty("uses", out var used) && used.ValueKind == JsonValueKind.Array
-            ? used.EnumerateArray().Select(item => item.GetString() ?? throw new ScreenRowException("uses holds a null")).ToArray() : [];
+            ? used.EnumerateArray().Select(item => Intern(names, item.GetString() ?? throw new ScreenRowException("uses holds a null"))).ToArray() : [];
         var reasons = new Dictionary<string, string>(StringComparer.Ordinal);
         if (row.TryGetProperty("queryReasons", out var because) && because.ValueKind == JsonValueKind.Object)
             foreach (var property in because.EnumerateObject()) reasons[property.Name] = property.Value.GetString() ?? "";
