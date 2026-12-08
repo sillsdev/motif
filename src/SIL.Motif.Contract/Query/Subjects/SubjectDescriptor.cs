@@ -38,20 +38,24 @@ public sealed record SubjectColumn(string Name, SubjectColumnKind Kind, string D
 public sealed record SubjectDescriptor(string Name, string Row, string Doc, IReadOnlyList<SubjectColumn> Columns,
     IReadOnlyList<string> DefaultSelect, string DefaultSort, string Example)
 {
-    /// <summary>The column named <paramref name="name"/>, or null; on <c>entries</c>, <c>form@ws</c> and <c>forms@ws</c> are columns for any writing system id.</summary>
+    /// <summary>The column named <paramref name="name"/>, or null; on <c>entries</c>, <c>form@ws</c>, <c>forms@ws</c>, <c>lexeme-form@ws</c> and <c>citation-form@ws</c> are columns for any writing system id.</summary>
     public SubjectColumn? Find(string name) => Columns.FirstOrDefault(column => column.Name == name) ?? WritingSystemColumn(name);
 
-    /// <summary>The writing system id of a <c>form@ws</c> or <c>forms@ws</c> column name, or null.</summary>
+    /// <summary>The writing system id of a <c>form@ws</c>, <c>forms@ws</c>, <c>lexeme-form@ws</c> or <c>citation-form@ws</c> column name, or null.</summary>
     public static string? WritingSystemOf(string name)
     {
         var at = name.IndexOf('@');
-        return at > 0 && at < name.Length - 1 && name[..at] is "form" or "forms" ? name[(at + 1)..] : null;
+        return at > 0 && at < name.Length - 1 && name[..at] is "form" or "forms" or "lexeme-form" or "citation-form" ? name[(at + 1)..] : null;
     }
 
     private SubjectColumn? WritingSystemColumn(string name) => Name == "entries" && WritingSystemOf(name) is { } ws
         ? name.StartsWith("forms@", StringComparison.Ordinal)
             ? new SubjectColumn(name, SubjectColumnKind.Multi, $"Each lexeme, alternate and variant form with its form read in writing system {ws}.", Preset: true)
-            : new SubjectColumn(name, SubjectColumnKind.Multi, $"The lexeme form and every alternate form read in writing system {ws}; an allomorph with none is left out.")
+            : name.StartsWith("lexeme-form@", StringComparison.Ordinal)
+                ? new SubjectColumn(name, SubjectColumnKind.Text, $"IMoForm.Form of the lexeme form in writing system {ws}; empty when it has none.")
+                : name.StartsWith("citation-form@", StringComparison.Ordinal)
+                    ? new SubjectColumn(name, SubjectColumnKind.Text, $"ILexEntry.CitationForm in writing system {ws}; empty when it has none.")
+                    : new SubjectColumn(name, SubjectColumnKind.Multi, $"The lexeme form and every alternate form read in writing system {ws}; an allomorph with none is left out.")
         : null;
 
     /// <summary>The columns a filter, group or sort may read.</summary>

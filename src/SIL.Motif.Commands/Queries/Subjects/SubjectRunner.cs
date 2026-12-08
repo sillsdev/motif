@@ -112,7 +112,7 @@ public static class SubjectRunner
         if (plan.Value!.Needed.Select(SubjectDescriptor.WritingSystemOf).OfType<string>().FirstOrDefault(ws => !KnownWritingSystem(cache, ws)) is { } missing)
         {
             var ids = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).Order(StringComparer.Ordinal).ToList();
-            return SubjectEngine.Refuse<SubjectEvaluation>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws> and forms@<ws> name one of: {string.Join(", ", ids)}.",
+            return SubjectEngine.Refuse<SubjectEvaluation>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws>, forms@<ws>, lexeme-form@<ws> and citation-form@<ws> name one of: {string.Join(", ", ids)}.",
                 "select", ids, $"{subject.Example} --select form@{(ids.Count > 0 ? ids[0] : "<ws>")}");
         }
         var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested);
@@ -125,7 +125,7 @@ public static class SubjectRunner
         cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Any(known => known.Id == ws);
 
     // form@TA is the project's ta: ids outside quoted values take the project's spelling.
-    private static readonly System.Text.RegularExpressions.Regex WritingSystemColumn = new(@"\b(forms?)@([A-Za-z0-9\-_]+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex WritingSystemColumn = new(@"\b(forms?|lexeme-form|citation-form)@([A-Za-z0-9\-_]+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static SubjectQuery CanonicalWritingSystems(LcmCache cache, SubjectQuery query)
     {

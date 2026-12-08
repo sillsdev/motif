@@ -12,10 +12,12 @@ public static class ReadSubjects
     private static SubjectColumn Preset(string name, string doc, SubjectColumnKind kind = SubjectColumnKind.Multi) => new(name, kind, doc, Preset: true);
 
     /// <summary>Lexical entries: one row per ILexEntry.</summary>
-    public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss. Also reads form@<ws> (the forms in one vernacular writing system, such as form@ta) and, with --select, +forms@<ws>.",
+    public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss. Also reads form@<ws> (the forms in one vernacular writing system, such as form@ta), lexeme-form@<ws>, citation-form@<ws> and, with --select, +forms@<ws>.",
     [
         Text("id", "The entry's canonical id."),
-        Text("headword", "ILexEntry.HeadWord."),
+        Text("headword", "ILexEntry.HeadWord, which ends in the homograph number when the form is shared (ekát1, ekát2)."),
+        Text("lexeme-form", "IMoForm.Form of the lexeme form in the first writing system, in id order, that has one; it carries no homograph number, so every homograph of a form matches; lexeme-form@<ws> reads one writing system."),
+        Text("citation-form", "ILexEntry.CitationForm in the first writing system, in id order, that has one, with no homograph number; citation-form@<ws> reads one writing system."),
         Text("morph-type", "The morph type of the lexeme form."),
         Many("category", "The category of each analysis; a derivation names its source and target."),
         Many("class", "The inflection class of each analysis; a class also matches by its abbreviation, id and ancestors."),
