@@ -104,15 +104,23 @@ public sealed class FormsQueryArgvTests
     }
 
     [Theory]
-    [InlineData("query", "forms", "--project", "unused.fwdata", "--change", "d>r", "--affixes", "an,un", "--score", "reliability", "--test-result")]
     [InlineData("query", "evidence", "forms", "--project", "unused.fwdata")]
     [InlineData("query", "saved", "P-msa-no-category", "--project", "unused.fwdata")]
-    [InlineData("query", "forms", "--project", "unused.fwdata", "--score", "size", "--context", "final:2=ud", "--exception", "features=KEEP")]
     public async Task ScorerFlagsEvidenceAndSavedAreRefusedNamingTheHypothesisTestDocument(params string[] args)
     {
         var result = await CliProcess.RunAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), null, false, args);
         var text = result.Output + result.Error;
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("hypothesis test", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ScorerFlagsAreUnknownFlagsOfQueryForms()
+    {
+        var result = await CliProcess.RunAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), null, false,
+            "query", "forms", "--project", "unused.fwdata", "--score", "size", "--json");
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("cli.unknown-flag", result.Error, StringComparison.Ordinal);
     }
 }

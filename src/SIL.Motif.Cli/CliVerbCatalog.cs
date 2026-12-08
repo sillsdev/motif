@@ -90,23 +90,23 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Project", "source", "source add",
             new[]
             {
-                "source add --project <fwdata> <id> --name <text> --versification <name> --context <ranges> [--kind paratext] [--folder <path>] [--apply] [--json]",
-                "source add --project <fwdata> <id> --name <text> --kind corpus|word-list|non-word --path <folder|file> [--origin <text>] [--licence <text>] [--uri <url>] [--tokeniser <name> --tokeniser-version <v>] [--tokeniser-notes <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--apply] [--json]",
+                "source add --project <fwdata> <id> --name <text> --versification <name> --context <ranges> [--kind paratext] [--folder <path>] [--apply [--message <text>] [--note] [--effects]] [--json]",
+                "source add --project <fwdata> <id> --name <text> --kind corpus|word-list|non-word --path <folder|file> [--origin <text>] [--licence <text>] [--filter <text>] [--uri <url>] [--tokeniser <name> --tokeniser-version <v>] [--tokeniser-notes <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--apply [--message <text>] [--note] [--effects]] [--json]",
             }),
         new CliVerbDescriptor("Project", "source", "source set-name",
-            new[] { "source set-name --project <fwdata> <id> <name> [--apply] [--json]" }),
+            new[] { "source set-name --project <fwdata> <id> <name> [--apply [--message <text>] [--note] [--effects]] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source set-context",
-            new[] { "source set-context --project <fwdata> <id> <ranges> [--apply] [--json]" }),
+            new[] { "source set-context --project <fwdata> <id> <ranges> [--apply [--message <text>] [--note] [--effects]] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source set-versification",
-            new[] { "source set-versification --project <fwdata> <id> <name> [--apply] [--json]" }),
+            new[] { "source set-versification --project <fwdata> <id> <name> [--apply [--message <text>] [--note] [--effects]] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source remove",
-            new[] { "source remove --project <fwdata> <id> [--apply] [--json]" }),
+            new[] { "source remove --project <fwdata> <id> [--apply [--message <text>] [--note] [--effects]] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source restore",
-            new[] { "source restore --project <fwdata> <id> [--apply] [--json]" }),
+            new[] { "source restore --project <fwdata> <id> [--apply [--message <text>] [--note] [--effects]] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source approve",
-            new[] { "source approve --project <fwdata> <id> <anchor> (--analysis <id> | --wordform <id> --reading <json>) [--bulk] [--apply] [--json]" }),
+            new[] { "source approve --project <fwdata> <id> <anchor> (--analysis <id> | --wordform <id> --reading <json>) [--bulk] [--apply [--message <text>] [--note] [--effects]] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source clear",
-            new[] { "source clear --project <fwdata> <id> <anchor> [--apply] [--json]" }),
+            new[] { "source clear --project <fwdata> <id> <anchor> [--apply [--message <text>] [--note] [--effects]] [--json]" }),
         new CliVerbDescriptor("Project", "current", "current set",
             new[] { "current set --project <fwdata> <id> <ref> [--json]" }),
         new CliVerbDescriptor("Project", "current", "current set --clear",
@@ -168,7 +168,7 @@ public static class CliVerbCatalog
             new[] { "put-pending-change --project <fwdata> --expected-revision <revision> " +
                 "--change-id <id> --kind <kind> --word <word> [--wordform-id <id>] " +
                 "[--assessment <id> --reading-index <zero-based> --reading-json <json>] " +
-                "[--stored-analysis-id <id>] [--occurrence-text-id <guid> " +
+                "[--stored-analysis-id <id>] [--display-reading <text>] [--occurrence-text-id <guid> " +
                 "--occurrence-paragraph-id <guid> --occurrence-segment-id <guid> " +
                 "--occurrence-index <zero-based>] [--expected-context <json>] [--json]" }),
         new CliVerbDescriptor("Commands", "remove-analysis", "remove-analysis",
@@ -534,13 +534,13 @@ public static class CliVerbCatalog
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select report|rows|report,rows]] [--json]" }),
         new CliVerbDescriptor(
             "Project", "warnings", "warnings",
-            new[] { "warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--cursor <c>] [--json]" }),
+            new[] { "warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor(
             "Project", "difference", "difference produce",
             new[] { "difference produce --project <fwdata> --proposal <id> --text <guid> [--job <id>] [--reference human|source-validated] [--json]" }),
         new CliVerbDescriptor(
             "Project", "grammar", "grammar check",
-            new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--json]" }),
+            new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor(
             "Project", "query", "query timing",
             new[]
@@ -556,7 +556,7 @@ public static class CliVerbCatalog
             "Trace", "explain", "explain",
             new[]
             {
-                "explain --word <word> --project <fwdata> [--at <baseline|proposal-id>] [--max-paths <1-64>] [--show paths|steps|forms|work] [--out <file> [--force]] [--cursor <c>] [--json|--format md]",
+                "explain --word <word> --project <fwdata> [--at <baseline|proposal-id>] [--max-paths <1-64>] [--show paths|steps|forms|work] [--out <file> [--force]] [--cursor <c> [--limit <n>]] [--json|--format md]",
                 "explain --word <word> --expect <morphs> [--expect <morphs> ...] --project <fwdata> [--at <baseline|proposal-id>] [--json]",
                 "explain --word <word> --at <proposal-id> --vs baseline --project <fwdata> [--max-paths <1-64>] [--json]",
                 "explain --morpheme <root> [--with <morpheme> ...] --project <fwdata> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--json|--format md]",
@@ -587,7 +587,7 @@ public static class CliVerbCatalog
             new[]
             {
                 "add-document --project <fwdata> --corpus <id> --doc <id> --source <file-or-url> " +
-                "[--title <text>] [--licence <text>] [--may-derive true|false] [--licence-basis <text>] [--json]",
+                "[--title <text>] [--licence <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--json]",
             }),
         new CliVerbDescriptor(
             "Corpus", "add-corpus-bundle", "add-corpus-bundle",
@@ -596,7 +596,7 @@ public static class CliVerbCatalog
                 "add-corpus-bundle --project <fwdata> --bundle <path> [--json]   (the bundle a fetching tool writes)",
             }),
         new CliVerbDescriptor("Corpus", "corpus-paste", "corpus-paste",
-            new[] { "corpus-paste --project <fwdata> --corpus <id> --doc <id> --title <title> --text <text> [--licence <text>] [--json]" }),
+            new[] { "corpus-paste --project <fwdata> --corpus <id> --doc <id> --title <title> --text <text> [--licence <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--json]" }),
         new CliVerbDescriptor("Corpus", "corpus-reindex", "corpus-reindex",
             new[] { "corpus-reindex --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Corpus", "corpus-open", "corpus-open",
@@ -627,7 +627,7 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor(
             "Commands", "proposals", "proposals",
-            new[] { "proposals --project <fwdata> [--include-set-aside | --status <status> | --applied [--composer <verb>]] [--label <label>] [--json]" }),
+            new[] { "proposals --project <fwdata> [--include-set-aside | --status <status> | --applied [--composer <verb>]] [--label <label>] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Commands", "delete", "delete --proposal",
             new[] { "delete --proposal <id> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "reject", "reject --proposal",

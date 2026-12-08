@@ -397,12 +397,12 @@ public sealed class CorpusQueryCliTests(PristineProjectFixture pristine) : IDisp
     [InlineData("--baseline-grammar", "g.fwdata", "--vs")]
     [InlineData("--what-if-draft", "merge", "--at draft:")]
     [InlineData("--what-if-retire", "msa:00000000-0000-0000-0000-000000000001", "--at retire:")]
-    public void ARemovedStateFlagIsRefusedNamingWhatItBecame(string flag, string value, string now)
+    public void ARemovedStateFlagIsAnUnknownFlag(string flag, string value, string _)
     {
         var (code, output, error) = Run("query", "--corpus", Words(), "forms", flag, value, "--json");
         Assert.NotEqual(0, code);
-        Assert.Contains("query.state-invalid", output + error);
-        Assert.Contains(now, output + error);
+        Assert.Contains("cli.unknown-flag", output + error);
+        Assert.DoesNotContain("is now", output + error);
     }
 
     [Theory]

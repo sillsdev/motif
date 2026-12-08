@@ -211,13 +211,16 @@ public sealed class CommandsRefusalsTests : IDisposable
         Assert.Equal(0, RunCli($"proposal comment add {proposalId} {project} --text \"One.\"").ExitCode);
 
         var person = RunCli($"proposal rationale {proposalId} {project} --text x --person John");
-        var edit = RunCli($"proposal comment edit {proposalId} 1 {project} --text y --author Bot");
-        var delete = RunCli($"proposal comment delete {proposalId} 1 {project} --person John");
+        var edit = RunCli($"proposal comment edit {proposalId} 1 {project} --text y --author Bot --json");
+        var delete = RunCli($"proposal comment delete {proposalId} 1 {project} --person John --json");
 
-        foreach (var refused in new[] { person, edit, delete })
+        Assert.NotEqual(0, person.ExitCode);
+        Assert.Contains("--person", person.Error + person.Output, StringComparison.Ordinal);
+        foreach (var refused in new[] { edit, delete })
         {
             Assert.NotEqual(0, refused.ExitCode);
-            Assert.Contains("--person", refused.Error + refused.Output, StringComparison.Ordinal);
+            Assert.Contains("cli.unknown-flag", refused.Error + refused.Output, StringComparison.Ordinal);
+            Assert.Contains("takes --author or --person; an edit or delete is the person", refused.Error + refused.Output, StringComparison.Ordinal);
         }
         Assert.Contains("One.", RunCli($"show {proposalId} {project}").Output, StringComparison.Ordinal);
     }
@@ -228,10 +231,11 @@ public sealed class CommandsRefusalsTests : IDisposable
         New("d", null);
         var proposalId = ReadDraft("d").ProposalId;
 
-        var refused = RunCli($"proposal rationale {proposalId} --project \"{_fwDataPath}\" --clear");
+        var refused = RunCli($"proposal rationale {proposalId} --project \"{_fwDataPath}\" --clear --json");
 
         Assert.NotEqual(0, refused.ExitCode);
-        Assert.Contains("cannot be cleared", refused.Error, StringComparison.Ordinal);
+        Assert.Contains("cli.unknown-flag", refused.Error + refused.Output, StringComparison.Ordinal);
+        Assert.Contains("cannot be cleared", refused.Error + refused.Output, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -20,6 +20,8 @@ public static class HostRefusalCodes
     public const string CliUnexpected = "cli.unexpected";
     /// <summary>A <c>--pick</c> path names a field the command's JSON does not have, or <c>--pick</c> was given without <c>--json</c>.</summary>
     public const string CliPickPath = "cli.pick-path";
+    /// <summary>A CLI verb was given a flag its usage line does not declare, so it was not run.</summary>
+    public const string CliUnknownFlag = "cli.unknown-flag";
 
     /// <summary>An MCP tool was asked for a guide topic that does not exist.</summary>
     public const string GuideUnknownTopic = "guide.unknown-topic";

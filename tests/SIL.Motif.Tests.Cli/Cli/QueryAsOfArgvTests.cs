@@ -78,6 +78,7 @@ public sealed class QueryAsOfArgvTests(PristineProjectFixture pristine) : IDispo
     {
         var result = await Run(flag, value, "--json");
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("query.invalid", result.Output + result.Error, StringComparison.Ordinal);
+        Assert.Contains("cli.unknown-flag", result.Output + result.Error, StringComparison.Ordinal);
+        Assert.Contains(flag + " is ", result.Output + result.Error, StringComparison.Ordinal);
     }
 }

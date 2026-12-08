@@ -5,7 +5,7 @@
   "title": "Read grammar warnings",
   "description": "Reads stored grammar findings and allomorph refusals from parsing, with filters by code or warning level. Confirmed uses of Selection words stay separate from spelling and membership matches. It returns the first 10 findings with the full counts and names the next offset; --limit, --offset, --page and --all read the rest.",
   "usage": [
-    "Usage: motif warnings --project \u003Cfwdata\u003E [--proposal \u003Cid\u003E] [--kind \u003Ccode\u003E] [--left-out] [--limit \u003C1-200\u003E] [--cursor \u003Cc\u003E] [--json]"
+    "Usage: motif warnings --project \u003Cfwdata\u003E [--proposal \u003Cid\u003E] [--kind \u003Ccode\u003E] [--left-out] [--limit \u003C1-200\u003E] [--cursor \u003Cc\u003E] [--out \u003Cfile\u003E [--force]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/warnings/"

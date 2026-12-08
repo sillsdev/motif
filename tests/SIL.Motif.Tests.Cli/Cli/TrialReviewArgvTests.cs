@@ -1809,7 +1809,7 @@ public sealed class TrialReviewArgvTests
     [InlineData("--expect-added")]
     [InlineData("--max-doubled")]
     [InlineData("--max-doubled-frac")]
-    public void ApplyRefusesARemovedDeclaredSetFlagAndNamesTheTrialReplacement(string flag)
+    public void ApplyRefusesTheRemovedDeclaredSetFlagsAsUnknown(string flag)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -1819,10 +1819,8 @@ public sealed class TrialReviewArgvTests
 
         var text = error.ToString() + output.ToString();
         Assert.Equal(1, exitCode);
-        Assert.Contains($"apply takes no {flag}", text);
-        Assert.Contains("Declare on the Trial", text);
-        Assert.Contains("proposal trial", text);
-        Assert.Contains("--refresh-report --expect-loss", text);
+        Assert.Contains($"has no flag {flag}", text);
+        Assert.Contains("Usage: motif apply --proposal", text);
     }
 
     [Fact]
