@@ -43,6 +43,15 @@
   from the merge-base with origin/main plus untracked files, because the rest are byte-identical to commits that
   main's range and tip checks already vetted. CI, and a checkout with no origin/main, always scan everything.
 
+.PARAMETER STILE_SEED_PRODUCER
+  Environment variable, not a parameter. "1" turns seed-producer mode on (stile's follow-main sets it). Unset, empty
+  or "0" mean off, a normal build; any other value throws. Seed mode skips the checks CI already runs: the
+  grammar-data guard, comment, documentation, design-token and localization hygiene, the PanGloss interface gate and
+  the Help golden. Everything a worktree restores still compiles, and ICU and the pinned PanGloss are staged.
+  Each step then prints `seed-step <slug> <seconds>` (seconds with one invariant-culture decimal), a skipped step
+  prints `seed-step <slug> skipped`, and the last line is `seed-step total <seconds>`. -HygieneOnly cannot be combined.
+  tools/SampleProjects is in Motif.sln, so it still compiles and its obj dir is in the seed.
+
 .PARAMETER NoProcessSweep
 Keep the worktree lock and process policy but skip stale-process cleanup.
 
@@ -82,6 +91,12 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = $PSScriptRoot
+# Seed producer mode (follow-main); any other value fails.
+$seedProducerRaw = $env:STILE_SEED_PRODUCER
+if ($null -ne $seedProducerRaw -and $seedProducerRaw -ne '' -and $seedProducerRaw -notin @('0', '1')) {
+    throw "STILE_SEED_PRODUCER must be 1, 0 or unset, not '$seedProducerRaw'."
+}
+$seedProducer = $seedProducerRaw -eq '1'
 $runClock = [Diagnostics.Stopwatch]::StartNew()
 $script:runExit = $null
 $script:admission = $null
@@ -94,6 +109,9 @@ if (Test-Path -LiteralPath (Join-Path $repoRoot 'bin/.seed-incomplete')) {
     Write-Host (Clear-MotifIncompleteSeed -RepoRoot $repoRoot)
 }
 if ($HygieneOnly -and ($SkipHygiene -or $Project)) { throw '-HygieneOnly cannot be combined with -SkipHygiene or -Project.' }
+if ($seedProducer -and $HygieneOnly) { throw 'STILE_SEED_PRODUCER=1 builds a seed; it cannot be combined with -HygieneOnly.' }
+# Seed mode skips every pure check CI runs; see the .PARAMETER STILE_SEED_PRODUCER help.
+if ($seedProducer) { $SkipHygiene = $true }
 $solution = Join-Path $repoRoot 'Motif.sln'
 # pwsh -File hands -Project A,B over as one string, so a comma-separated list is split here.
 $Project = @($Project | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
@@ -141,9 +159,23 @@ try {
 $stepTimes = [System.Collections.Generic.List[object]]::new()
 $stepClock = $null
 $stepName = $null
+# Seed mode prints one parseable line per finished step: `seed-step <name with underscores> <seconds>`.
+function Complete-StepClock {
+    $seconds = $script:stepClock.Elapsed.TotalSeconds
+    $script:stepTimes.Add([pscustomobject]@{ Name = $script:stepName; Seconds = $seconds })
+    if ($seedProducer) {
+        $slug = ($script:stepName -replace '[^A-Za-z0-9.]+', '_').Trim('_')
+        Write-Host ('seed-step {0} {1}' -f $slug, $seconds.ToString('F1', [Globalization.CultureInfo]::InvariantCulture))
+    }
+}
+function Write-SeedSkipped {
+    param([string] $Slug)
+    if ($null -ne $script:stepClock) { Complete-StepClock; $script:stepClock = $null }
+    Write-Host "seed-step $Slug skipped"
+}
 function Write-Step {
     param([string] $Text)
-    if ($null -ne $script:stepClock) { $script:stepTimes.Add([pscustomobject]@{ Name = $script:stepName; Seconds = $script:stepClock.Elapsed.TotalSeconds }) }
+    if ($null -ne $script:stepClock) { Complete-StepClock }
     $script:stepName = $Text
     $script:stepClock = [Diagnostics.Stopwatch]::StartNew()
     Write-Host ''
@@ -151,7 +183,8 @@ function Write-Step {
 }
 
 function Write-StepTimes {
-    if ($null -ne $script:stepClock) { $script:stepTimes.Add([pscustomobject]@{ Name = $script:stepName; Seconds = $script:stepClock.Elapsed.TotalSeconds }); $script:stepClock = $null }
+    if ($null -ne $script:stepClock) { Complete-StepClock; $script:stepClock = $null }
+    if ($seedProducer) { Write-Host ('seed-step total {0}' -f $runClock.Elapsed.TotalSeconds.ToString('F1', [Globalization.CultureInfo]::InvariantCulture)) }
     Write-Host ''
     Write-Host 'Build gate step times:'
     foreach ($step in $script:stepTimes) { Write-Host ('  {0,7:N1} s  {1}' -f $step.Seconds, $step.Name) }
@@ -179,7 +212,8 @@ elseif ($env:LOCAL_NUGET_REPO) {
     Write-Host "==> LOCAL_NUGET_REPO is set but '$env:LOCAL_NUGET_REPO' does not exist -- ignoring" -ForegroundColor Yellow
 }
 
-if ($SkipHygiene) { Write-Step 'grammar-data worktree guard -- SKIPPED (-SkipHygiene)' }
+if ($seedProducer) { Write-SeedSkipped 'grammar_data_worktree_guard' }
+elseif ($SkipHygiene) { Write-Step 'grammar-data worktree guard -- SKIPPED (-SkipHygiene)' }
 else {
 $grammarGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot -Snapshot $treeSnapshot -FullScan:$FullGrammarScan -Force:$Force
 if ($grammarGate.Skip) { Write-GateSkipped 'grammar-data worktree guard' }
@@ -196,7 +230,8 @@ else {
 }
 }
 
-if ($SkipHygiene) {
+if ($seedProducer) { Write-SeedSkipped 'hygiene' }
+elseif ($SkipHygiene) {
     Write-Step 'comment, documentation, design-token and localization hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
@@ -258,6 +293,7 @@ if ($HygieneOnly) {
     Exit-Run 0
 }
 
+Write-Step 'restore inputs and build prep'
 $restoreModule = Join-Path $repoRoot 'tools/MotifRestore.psm1'
 Import-Module $restoreModule -Force
 
@@ -308,6 +344,7 @@ function Invoke-StampedBuild {
 
 # Lease the MSBuild nodes the restore and compile run, until the compile ends.
 $leaseNodes = if ($buildNodes -gt 0) { $buildNodes } else { [Environment]::ProcessorCount }
+Write-Step 'admission lease'
 $script:admission = Enter-MotifAdmission -Jobs $leaseNodes
 $script:admitWait = $script:admission.WaitSeconds
 $buildClock = [Diagnostics.Stopwatch]::StartNew()
@@ -362,7 +399,8 @@ $parserHashes = foreach ($parserFile in @($parserTarget, $env:MOTIF_PANGLOSS_EXE
 $interfaceStrict = $Configuration -eq 'Release' -or $env:CI -match '^(?i:true|1|yes)$'
 $interfaceGate = Start-MotifGate -RepoRoot $repoRoot -Name "interface-gate-$Configuration" `
     -Key (Get-GateKey 'interface-gate' @("strict=$interfaceStrict", "parsers=$($parserHashes -join ',')", "exe=$($env:MOTIF_PANGLOSS_EXE)")) -Force:$Force -TreeHash $treeHash
-if ($interfaceGate.Skip) { Write-GateSkipped 'PanGloss interface gate' }
+if ($seedProducer) { Write-SeedSkipped 'pangloss_interface_gate' }
+elseif ($interfaceGate.Skip) { Write-GateSkipped 'PanGloss interface gate' }
 else {
 Write-Step 'PanGloss interface gate'
 $interfaceGateArguments = @{
@@ -385,7 +423,8 @@ Complete-MotifGate $interfaceGate -State @(Get-MotifFileState -RepoRoot $repoRoo
 }
 
 $helpGate = Start-MotifGate -RepoRoot $repoRoot -Name "help-golden-$Configuration" -Key (Get-GateKey 'help-golden') -Force:$Force -TreeHash $treeHash
-if ($helpGate.Skip) { Write-GateSkipped 'Help golden' }
+if ($seedProducer) { Write-SeedSkipped 'help_golden' }
+elseif ($helpGate.Skip) { Write-GateSkipped 'Help golden' }
 else {
     Write-Step 'Help golden'
     Import-Module (Join-Path $repoRoot 'tools/MotifHelpGolden.psm1') -Force
@@ -413,8 +452,9 @@ if ($Configuration -eq 'Debug' -and -not $Project) {
 
 Write-StepTimes
 Write-Host ''
-$hygieneText = if ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation and design-token hygiene' }
-Write-Host "Build OK: $hygieneText, restore, $targetText compiles, PanGloss interface gate and Help golden all passed." -ForegroundColor Green
+$hygieneText = if ($seedProducer) { 'seed producer, hygiene, interface gate and Help golden skipped' } elseif ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation and design-token hygiene' }
+$gateText = if ($seedProducer) { '' } else { ', PanGloss interface gate and Help golden all passed' }
+Write-Host "Build OK: $hygieneText, restore, $targetText compiles$gateText." -ForegroundColor Green
 Exit-Run 0
 }
 finally {
