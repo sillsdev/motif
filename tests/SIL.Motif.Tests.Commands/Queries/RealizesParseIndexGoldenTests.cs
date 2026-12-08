@@ -1,7 +1,7 @@
 using System.IO.Compression;
-using System.Runtime.CompilerServices;
 using System.Text;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Queries;
@@ -73,6 +73,6 @@ public sealed class RealizesParseIndexGoldenTests : IDisposable
             + "(then rebuild). A refreshed golden with no bump, or a bump with no refreshed golden, fails here too.");
     }
 
-    private static string SourceGolden([CallerFilePath] string here = "") =>
-        Path.Combine(Path.GetDirectoryName(here)!, "..", "Fixtures", "ParseIndexGolden", Golden);
+    private static string SourceGolden() =>
+        SourceTree.TestProject("SIL.Motif.Tests.Commands", "Fixtures", "ParseIndexGolden", Golden);
 }
