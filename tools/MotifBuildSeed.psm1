@@ -21,9 +21,7 @@ Set-StrictMode -Version Latest
     3. a build that skips the compiler (-p:SkipCompilerExecution=true) rewrites each project's CoreCompileInputs.cache,
        a hash that covers absolute reference paths and so cannot be edited; the files it touched get their old mtimes back;
     4. for an ancestor seed, every file that differs between the seed's commit and HEAD is touched, so MSBuild
-       recompiles exactly the projects those files reach; the project of a deleted file is touched through its csproj;
-    5. every seeded assembly is scanned for the old root as a UTF-16 or UTF-8 string (a [CallerFilePath] default is one);
-       the csproj of each project holding it is touched, so it recompiles against the new root.
+       recompiles exactly the projects those files reach; the project of a deleted file is touched through its csproj.
   A marker, bin/.seed-incomplete, is written before the copy and removed last; build.ps1 and the next restore clean up
   after a restore that was killed halfway.
   The seed is copied under a shared lock; the eviction that keeps the count at the cap takes the exclusive lock and so
@@ -379,79 +377,6 @@ function Get-MotifOwningProject {
     }
 }
 
-if (-not ('MotifRootScan' -as [type])) {
-    Add-Type -TypeDefinition @'
-using System;
-using System.IO;
-using System.Linq;
-using System.Collections.Concurrent;
-using System.Threading.Tasks;
-public static class MotifRootScan
-{
-    // True when the bytes hold the UTF-16 root, or the UTF-8 root inside a NUL-terminated string that does not end in ".pdb".
-    public static bool Holds(byte[] data, byte[] utf16, byte[] utf8)
-    {
-        var span = new ReadOnlySpan<byte>(data);
-        if (span.IndexOf(utf16) >= 0) return true;
-        int from = 0;
-        while (from <= data.Length - utf8.Length)
-        {
-            int at = span.Slice(from).IndexOf(utf8);
-            if (at < 0) return false;
-            int start = from + at;
-            int end = start + utf8.Length;
-            while (end < data.Length && data[end] != 0) end++;
-            if (end < data.Length)
-            {
-                bool pdb = end - start >= 4 && data[end - 4] == (byte)'.' && data[end - 3] == (byte)'p' && data[end - 2] == (byte)'d' && data[end - 1] == (byte)'b';
-                if (!pdb) return true;
-            }
-            from = start + 1;
-        }
-        return false;
-    }
-
-    public static string[] Scan(string[] files, byte[] utf16, byte[] utf8)
-    {
-        var found = new ConcurrentBag<string>();
-        Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, file =>
-        {
-            if (Holds(File.ReadAllBytes(file), utf16, utf8)) found.Add(file);
-        });
-        return found.ToArray();
-    }
-}
-'@
-}
-
-<#
-  .SYNOPSIS
-  The csproj paths of the projects whose seeded assemblies still hold the old worktree root, as a path constant the compiler
-  baked in (a [CallerFilePath] default is such a constant). Those assemblies would act on the saving worktree's files.
-  The debug directory's pdb path always holds the root and is not counted.
-#>
-function Find-MotifProjectsHoldingRoot {
-    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $OldRoot, [Parameter(Mandatory)][string[]] $ObjDirectory)
-    $folders = @($ObjDirectory | ForEach-Object { Join-Path $RepoRoot $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
-    if ($folders.Count -eq 0) { return @() }
-    $dlls = [string[]] @($folders | ForEach-Object { [IO.Directory]::EnumerateFiles($_, '*.dll', [IO.SearchOption]::AllDirectories) })
-    $files = @([MotifRootScan]::Scan($dlls, [Text.Encoding]::Unicode.GetBytes($OldRoot), [Text.Encoding]::UTF8.GetBytes($OldRoot)))
-    $index = Get-MotifProjectIndex -RepoRoot $RepoRoot
-    $projects = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($file in $files) {
-        $relative = [IO.Path]::GetRelativePath($RepoRoot, $file).Replace('\', '/')
-        $name = $null
-        if ($relative -match '^textediting/obj/([^/]+)/') {
-            if ($index.ByName.ContainsKey($Matches[1])) { [void] $projects.Add($index.ByName[$Matches[1]]) }
-        }
-        elseif ($relative -match '^(.*?)/?obj/') {
-            $directory = $Matches[1]
-            if ($index.ByDirectory.ContainsKey($directory)) { [void] $projects.Add($index.ByDirectory[$directory]) }
-        }
-    }
-    return @($projects)
-}
-
 <#
   .SYNOPSIS
   Seeds a fresh worktree from the exact commit's seed, else the nearest ancestor's. Returns one line for a normal outcome (restored, or a miss with its reason).
@@ -552,14 +477,11 @@ function Restore-MotifBuildSeedCore {
             }
         }
         $deletedProjects = $recompile.Count
-        $stopwatch = [Diagnostics.Stopwatch]::StartNew()
-        $holding = @(Find-MotifProjectsHoldingRoot -RepoRoot $RepoRoot -OldRoot ([string] $seed.Manifest.root) -ObjDirectory $objDirectories)
-        foreach ($project in $holding) { [void] $recompile.Add($project) }
         foreach ($project in $recompile) { [IO.File]::SetLastWriteTimeUtc((Join-Path $RepoRoot $project), $now) }
         Remove-Item -LiteralPath (Get-MotifIncompleteMarker -RepoRoot $RepoRoot) -Force
-        $script:RestoreDetail = @{ result = $(if ($seed.Exact) { 'exact' } else { 'ancestor' }); seedSha = $seed.Sha; changedFiles = $changed.Count; holdingRoot = $holding.Count; deletedProjects = $deletedProjects }
+        $script:RestoreDetail = @{ result = $(if ($seed.Exact) { 'exact' } else { 'ancestor' }); seedSha = $seed.Sha; changedFiles = $changed.Count; deletedProjects = $deletedProjects }
         $kind = if ($seed.Exact) { 'exact' } else { "ancestor, $($changed.Count) changed files" }
-        return "build seed: restored $($seed.Sha.Substring(0, 9)) ($kind; $($holding.Count) projects hold the old root and $deletedProjects hold deleted files, marked for recompile; scan $([Math]::Round($stopwatch.Elapsed.TotalSeconds, 1)) s)"
+        return "build seed: restored $($seed.Sha.Substring(0, 9)) ($kind; $deletedProjects hold deleted files, marked for recompile)"
     }
     catch {
         if ($copied) { Remove-MotifRestoredFolders -RepoRoot $RepoRoot -ObjDirectory $objDirectories }
@@ -607,4 +529,4 @@ function Restore-MotifBuildSeed {
     return "$deletedText$message"
 }
 
-Export-ModuleMember -Function Clear-MotifIncompleteSeed, Find-MotifProjectsHoldingRoot, Save-MotifBuildSeed, Restore-MotifBuildSeed, Get-MotifBuildSeedKey, Get-MotifBuildSeedDirectory, Find-MotifBuildSeed, Remove-MotifSeedsOverCap, Get-MotifSeedList, Open-MotifSeedLock, Get-MotifObjDirectories
+Export-ModuleMember -Function Clear-MotifIncompleteSeed, Save-MotifBuildSeed, Restore-MotifBuildSeed, Get-MotifBuildSeedKey, Get-MotifBuildSeedDirectory, Find-MotifBuildSeed, Remove-MotifSeedsOverCap, Get-MotifSeedList, Open-MotifSeedLock, Get-MotifObjDirectories

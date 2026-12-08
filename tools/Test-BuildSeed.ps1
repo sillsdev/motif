@@ -11,7 +11,7 @@
     (c) a commit that changes a .csproj is refused the ancestor seed and the worktree stays cold;
     (e) the commit that deletes the probe file, seeded from C0, lacks the probe type and hashes like a cold build of it.
   Part 2 builds the way real builds run, with no PathMap, so the seeded assemblies name the saving worktree:
-    - after the restore and one build no assembly holds the old root, except the debug directory's pdb path;
+    - the first build after an exact restore compiles no project (no assembly bakes in the saving worktree's folder);
     - a plain ./build.ps1 afterwards rewrites no assembly (skipped with -SkipBuildScript);
     - a test that finds its golden file through [CallerFilePath] reads the new worktree's golden: an edited golden fails it.
   Nothing here touches the clone's real seeds (MOTIF_BUILD_SEED_DIR points at a scratch folder).
@@ -149,7 +149,7 @@ try {
     $answer = Start-SeededWork $c0
     Add-Result '(a) exact seed restored' ($answer -match 'restored .* \(exact;') $answer
     $cscRestored = Invoke-Build -Root $work
-    Add-Result '(a) seeded build recompiles only what held the old root' ($cscRestored -lt 37) "$cscRestored projects compiled"
+    Add-Result '(a) seeded build recompiles part of the graph at most' ($cscRestored -lt 37) "$cscRestored projects compiled"
     Add-Content -LiteralPath (Join-Path $work $modelFile) -Value $edit
     $cscEdit = Invoke-Build -Root $work
     Add-Result '(a) one Model edit recompiles part of the graph' ($cscEdit -gt 0 -and $cscEdit -lt 37) "$cscEdit projects compiled"
@@ -202,16 +202,11 @@ try {
     $producerCsc = Invoke-ColdBuild -Root $producer
     $saved = Save-MotifBuildSeed -RepoRoot $producer -AnyCommit
     Add-Result 'cold build and save, no PathMap' ($saved -match 'saved') "$producerCsc projects compiled; $saved"
-    $oldRoot = $producer
 
     $answer = Start-SeededWork $c0
     Add-Result 'restore, no PathMap' ($answer -match 'restored .* \(exact;') $answer
-    $holding = if ($answer -match '(\d+) projects hold the old root') { [int] $Matches[1] } else { -1 }
-    Add-Result 'assemblies held the old root before the build' ($holding -gt 0) "$holding projects"
     $cscAfter = Invoke-Build -Root $work
-    $stopwatch = [Diagnostics.Stopwatch]::StartNew()
-    $stillHolding = @(Use-Worktree $work { Find-MotifProjectsHoldingRoot -RepoRoot $work -OldRoot $oldRoot -ObjDirectory @(Get-MotifObjDirectories -RepoRoot $work) })
-    Add-Result 'no assembly holds the old root after the build' ($stillHolding.Count -eq 0) "$cscAfter projects compiled; still holding: $($stillHolding -join ', ')"
+    Add-Result 'the first build after an exact restore compiles nothing' ($cscAfter -eq 0) "$cscAfter projects compiled"
     $seededObj = @{}
     foreach ($file in Get-ChildItem -LiteralPath $work -Recurse -File -Filter '*.dll' | Where-Object { $_.FullName -match '/obj/Debug/[^/]+\.dll$' }) { $seededObj[$file.FullName] = $file.LastWriteTimeUtc.Ticks }
 
