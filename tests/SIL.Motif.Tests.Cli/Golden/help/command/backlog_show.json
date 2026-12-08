@@ -3,7 +3,7 @@
   "code": "backlog show",
   "slug": "backlog-show",
   "title": "Show one Backlog item",
-  "description": "Shows one item with its state, parent, labels, links and the roll-up of its parts.",
+  "description": "Shows one item with its state, parent, labels, links, the roll-up of its parts and each Proposal that resolves it, with its state, latest Trial and, once applied, who applied it and when.",
   "usage": [
     "Usage: motif backlog show \u003CBI-n\u003E --project \u003Cfwdata\u003E [--json]"
   ],

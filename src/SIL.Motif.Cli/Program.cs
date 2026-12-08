@@ -2996,7 +2996,12 @@ try
                     break;
                 case "backlog list":
                     if (positionals.Count != 1) return Usage(UsageLineFor(backlogName), asJson);
-                    if (!PagingFlags.TryLimit(flags, 50, out var backlogLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                    int? backlogLimit = null;
+                    if (flags.ContainsKey("limit"))
+                    {
+                        if (!PagingFlags.TryLimit(flags, 0, out var backlogLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                        backlogLimit = backlogLimitNumber;
+                    }
                     result = RenderCommand(BacklogCommands.List(new ListBacklogRequest(backlogProject, CliProductVersion(), Switch("open"),
                         Switch("closed"), flags.GetValueOrDefault("outcome"), Switch("question"), flags.GetValueOrDefault("needs-decision"),
                         flags.GetValueOrDefault("stage"), flags.GetValueOrDefault("label"), flags.GetValueOrDefault("parent"), Switch("blocked"),

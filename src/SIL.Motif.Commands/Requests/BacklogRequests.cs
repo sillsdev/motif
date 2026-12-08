@@ -36,11 +36,11 @@ public sealed record AddBacklogItemRequest(
 /// <param name="BlockedBy">Only items with an open blocked-by link to this reference.</param>
 /// <param name="FoundDuring">Only items with a found-during link to this item or Proposal.</param>
 /// <param name="Cursor">The next-page cursor a previous page returned.</param>
-/// <param name="Limit">The page size.</param>
+/// <param name="Limit">The page size; null fills the page with as many items as fit the 8 KB read budget.</param>
 public sealed record ListBacklogRequest(
     string FwDataPath, string ProductVersion, bool Open = false, bool Closed = false, string? Outcome = null, bool Question = false,
     string? NeedsDecision = null, string? Stage = null, string? Label = null, string? Parent = null, bool Blocked = false,
-    string? BlockedBy = null, string? FoundDuring = null, string? Cursor = null, int Limit = 50);
+    string? BlockedBy = null, string? FoundDuring = null, string? Cursor = null, int? Limit = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>

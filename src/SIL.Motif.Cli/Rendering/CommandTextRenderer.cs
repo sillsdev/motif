@@ -1002,7 +1002,7 @@ public static class CommandTextRenderer
         _ => throw new ArgumentOutOfRangeException(nameof(group), group, null),
     };
 
-    private static string TrialStandingText(TrialStanding standing) => standing.Kind switch
+    internal static string TrialStandingText(TrialStanding standing) => standing.Kind switch
     {
         TrialStandingKind.NotTried => "Not tried yet",
         TrialStandingKind.Trying => "In progress",

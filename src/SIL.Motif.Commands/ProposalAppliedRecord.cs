@@ -42,6 +42,32 @@ internal static class ProposalAppliedRecord
         return view with { Evidence = evidence };
     }
 
+    /// <summary>Who applied each named Proposal, when and in which mode, from its Receipt; one with no readable Receipt is absent.</summary>
+    internal static IReadOnlyDictionary<string, (string By, string Utc, string Mode)> ReadAppliedLog(MotifDatabase database,
+        Func<string, bool> wanted)
+    {
+        var found = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ProposalId, ReceiptJson FROM Receipts;";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (!wanted(reader.GetString(0))) continue;
+            try
+            {
+                using var document = JsonDocument.Parse(reader.GetString(1));
+                var entry = document.RootElement.GetProperty("AppliedLogEntry");
+                found[reader.GetString(0)] = (entry.GetProperty("User").GetString()!, entry.GetProperty("TimestampUtc").GetString()!,
+                    entry.TryGetProperty("Mode", out var mode) ? mode.GetString()! : SIL.Motif.Contract.Requests.ApplyModes.Person);
+            }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+            {
+            }
+        }
+        return found;
+    }
+
     /// <summary>The composers each applied Proposal's Receipt recorded; a Receipt from before composers were kept has none.</summary>
     internal static IReadOnlyDictionary<string, IReadOnlyList<AppliedComposerView>> ReadComposers(MotifDatabase database)
     {

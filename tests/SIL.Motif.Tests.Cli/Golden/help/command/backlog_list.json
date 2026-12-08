@@ -3,7 +3,7 @@
   "code": "backlog list",
   "slug": "backlog-list",
   "title": "List Backlog items",
-  "description": "Lists Backlog items, newest ids last, with each item\u0027s state: Open (and Draft or Proposed while a linked Proposal says so), Done, Answered or Dropped.",
+  "description": "Lists Backlog items, newest ids last, with each item\u0027s state: Open (and Draft or Proposed while a linked Proposal says so), Done, Answered or Dropped, with the Proposals that resolve each one and their state, Trial and Apply. A page holds the items that fit the 8 KB read budget; limit and cursor read on.",
   "usage": [
     "Usage: motif backlog list --project \u003Cfwdata\u003E [--open | --closed] [--outcome done|answered|dropped] [--question] [--needs-decision [\u003Crole\u003E]] [--stage draft|proposed] [--label \u003Cl\u003E] [--parent \u003CBI-n\u003E] [--blocked] [--blocked-by \u003CBI-n|ref\u003E] [--found-during \u003CBI-n|proposal\u003E] [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E] [--json]"
   ],

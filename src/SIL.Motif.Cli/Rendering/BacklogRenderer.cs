@@ -23,8 +23,9 @@ internal static class BacklogRenderer
         if (item.DropReason is not null)
             text.AppendLine($"  Dropped: {item.DropReason}" + (item.SupersededBy is not null ? $" (superseded by {item.SupersededBy})" :
                 item.MergedInto is not null ? $" (merged into {item.MergedInto})" : ""));
-        foreach (var link in item.Links)
+        foreach (var link in item.Links.Where(link => item.Proposals is null || link.Kind != "resolves"))
             text.AppendLine("  " + LinkText(link));
+        foreach (var proposal in item.Proposals ?? []) AppendProposal(text, "  ", proposal);
         if (item.Rollup is { } rollup) text.AppendLine($"  Children: {rollup.Text}");
         foreach (var child in item.Children) text.AppendLine($"    {child}");
         return text.ToString();
@@ -51,8 +52,11 @@ internal static class BacklogRenderer
         var text = new StringBuilder();
         text.AppendLine($"Backlog items {response.Items.Count} of {response.Total}:");
         foreach (var item in response.Items)
+        {
             text.AppendLine($"  {item.Id}  {StateWord(item)}{(item.Blocked ? ", blocked" : "")}  {item.Title}" +
                 (item.Rollup is { } rollup ? $"  [{rollup.Text}]" : ""));
+            foreach (var proposal in item.Proposals ?? []) AppendProposal(text, "    ", proposal);
+        }
         if (response.NextCursor is not null) text.AppendLine($"More: --cursor {response.NextCursor}");
         return text.ToString();
     }
@@ -70,6 +74,15 @@ internal static class BacklogRenderer
 
     public static string RenderImport(BacklogImportResponse response) =>
         $"Imported {response.Imported} items ({response.Unchanged} already held) and {response.Labels} labels.{Environment.NewLine}";
+
+    // One line a Proposal: its name, state, Trial and, once applied, who applied it and when.
+    private static void AppendProposal(StringBuilder text, string indent, BacklogProposalItem proposal)
+    {
+        var name = proposal.Name ?? proposal.Label ?? proposal.Id;
+        var state = proposal.State == "discarded" ? $"discarded ({proposal.Status})" : proposal.State;
+        var applied = proposal.AppliedBy is null ? "" : $", applied by {proposal.AppliedBy} at {proposal.AppliedUtc}";
+        text.AppendLine($"{indent}Proposal {name} ({proposal.Id}): {state}, Trial: {CommandTextRenderer.TrialStandingText(proposal.Trial)}{applied}");
+    }
 
     private static string StateWord(BacklogItemView item) => item.Status == "closed"
         ? item.Outcome switch { "done" => "Done", "answered" => "Answered", _ => "Dropped" }

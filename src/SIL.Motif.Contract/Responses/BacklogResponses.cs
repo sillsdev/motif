@@ -24,6 +24,22 @@ public sealed record BacklogLinkItem(string Kind, string Ref, bool External, str
 /// <param name="Text">The roll-up in words, such as <c>3 of 20 done, 1 blocked</c>.</param>
 public sealed record BacklogRollup(int Total, int Done, int Answered, int Dropped, int Open, int Blocked, string Text);
 
+/// <summary>A Draft or Proposal that resolves an item, as the item shows it.</summary>
+/// <param name="Id">The Proposal's canonical id.</param>
+/// <param name="Name">The Draft's name while it is a Draft, or null.</param>
+/// <param name="Label">What the Proposal is called, or null before it has one.</param>
+/// <param name="State"><c>draft</c>, <c>proposal</c>, <c>applied</c> or <c>discarded</c> (rejected, withdrawn or superseded).</param>
+/// <param name="Status">The stored status, such as <c>proposed</c>, <c>deferred</c> or <c>rejected</c>.</param>
+/// <param name="Trial">Where the latest Trial stands, as <c>proposals</c> shows it.</param>
+/// <param name="TrialJobId">The latest Trial's job id, or null when none was tried.</param>
+/// <param name="TrialCompletedUtc">When the latest Trial finished, or null.</param>
+/// <param name="AppliedBy">For an applied Proposal, who applied it, read from its Receipt; null when none was kept.</param>
+/// <param name="AppliedUtc">For an applied Proposal, when it was applied.</param>
+/// <param name="AppliedMode">For an applied Proposal, whether a <c>person</c> or an <c>agent</c> applied it.</param>
+public sealed record BacklogProposalItem(
+    string Id, string? Name, string? Label, string State, string Status, TrialStanding Trial, string? TrialJobId,
+    DateTimeOffset? TrialCompletedUtc, string? AppliedBy, string? AppliedUtc, string? AppliedMode);
+
 /// <summary>One Backlog item as a front end shows it, with its state read from its linked Proposals.</summary>
 /// <param name="Id">The permanent id, <c>BI-n</c>; never reused.</param>
 /// <param name="Title">The title.</param>
@@ -62,7 +78,15 @@ public sealed record BacklogItemView(
     IReadOnlyList<string> Labels, string Status, string? Stage, string? Outcome, bool Blocked, string? Answer, string? DropReason,
     string? ClosedGuide, string? SupersededBy, string? MergedInto, IReadOnlyList<BacklogLinkItem> Links,
     IReadOnlyList<string> Children, BacklogRollup? Rollup, string CreatedBy, string? CreatedSession, string CreatedUtc,
-    string UpdatedBy, string UpdatedUtc);
+    string UpdatedBy, string UpdatedUtc)
+{
+    /// <summary>
+    /// The Drafts and Proposals that resolve the item, each with its state, latest Trial and, once applied, who applied it and when.
+    /// <c>backlog show</c> and <c>backlog list</c> set it (empty when none links); the verbs that change an item leave it null.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BacklogProposalItem>? Proposals { get; init; }
+}
 
 /// <summary>The answer of every Backlog verb that returns one item.</summary>
 /// <param name="Item">The item as it stands now.</param>
