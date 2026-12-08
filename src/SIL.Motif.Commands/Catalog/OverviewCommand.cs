@@ -217,13 +217,15 @@ public static class OverviewCommand
                 : OverviewAmbiguityBuilder.Build(metrics.Words, selection?.OccurrencesByWord);
             var summaryIsMeasured = evidence.Set?.Baseline is not { } measuredBaseline ||
                 evidence.Baseline?.Token == measuredBaseline;
+            var chosenTextIds = selection?.ChosenTextIds is { Count: > 0 } resolvedTexts ? resolvedTexts
+                : evidence.DefaultSelection?.EffectiveTextIds(() => summary?.Texts.Select(text => text.TextId) ?? []);
             var leftOut = summaryIsMeasured
-                ? OverviewUnparsedBuilder.LeftOut(summary, evidence.DefaultSelection?.TextIds) : null;
+                ? OverviewUnparsedBuilder.LeftOut(summary, chosenTextIds) : null;
             var warningCounts = WarningsCommand.FromCheck(storedCheck);
             var largestKind = warningCounts.ByKind.FirstOrDefault();
             return CommandOutcome<OverviewResponse>.Success(new OverviewResponse(
                 evidence.ProjectName, evidence.MotifStoreCreatedUtc, evidence.LastFieldWorksSaveUtc,
-                words.Count, selection?.TextCount ?? evidence.DefaultSelection?.TextIds.Count ?? 0,
+                words.Count, selection?.TextCount ?? chosenTextIds?.Count ?? 0,
                 selection?.AddedWordCount ?? evidence.DefaultSelection?.AddedWords.Count ?? 0,
                 selection?.TotalOccurrences ?? 0, summary?.WordformCount ?? 0, summary?.RuleCount ?? 0,
                 summary?.LexemeCount ?? 0, assessment?.AssessmentId,

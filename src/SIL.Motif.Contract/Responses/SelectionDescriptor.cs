@@ -29,4 +29,7 @@ public sealed record SelectionDescriptor(
 {
     /// <summary>The RFC 8785 SHA-256 digest of this descriptor's canonical content.</summary>
     public string DescriptorSha256 { get; init; } = string.Empty;
+
+    /// <summary>The Texts the saved Selection keeps out, so a receipt names them; empty when none are excluded.</summary>
+    public IReadOnlyList<Guid> ExcludedTextIds { get; init; } = [];
 }

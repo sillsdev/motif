@@ -65,10 +65,10 @@ public static class SelectionComposer
         if (request.AllWordforms)
             Contribute(provenance, words, "all-wordforms", WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache));
 
-        var textIds = request.TextIds
-            .Distinct()
-            .OrderBy(textId => textId.ToString("D"), StringComparer.Ordinal)
-            .ToArray();
+        var excludedTextIds = (request.ExcludedTextIds ?? []).Distinct()
+            .OrderBy(textId => textId.ToString("D"), StringComparer.Ordinal).ToArray();
+        var textIds = SelectionTexts.Effective(request.TextIds, excludedTextIds,
+            () => cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Select(text => text.Guid)).ToArray();
         if (textIds.Length > 0)
         {
             var fromTexts = ReadChosenTextWordforms(cache, textIds, out var missingTextId);
@@ -171,6 +171,7 @@ public static class SelectionComposer
             textIds, pasted, request.AllWordforms, request.RetryFailed,
             retrySource?.AssessmentId, request.RetryWorkOver, selection.Words, selection.Sha256,
             projection.Provenance);
+        descriptor = descriptor with { ExcludedTextIds = excludedTextIds };
         descriptor = descriptor with { DescriptorSha256 = SelectionDescriptorDigest.Compute(descriptor) };
         return CommandOutcome<SelectionComposition>.Success(new SelectionComposition(selection, projection, descriptor));
     }

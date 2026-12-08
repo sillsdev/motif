@@ -25,7 +25,8 @@ public static class SelectionDescriptorDigest
             descriptor.PastedWords.ToArray(), descriptor.AllWordforms, descriptor.RetryFailed,
             descriptor.RetrySourceAssessmentId, descriptor.RetryWorkOver,
             descriptor.ResolvedWords.ToArray(), descriptor.ResolvedSha256,
-            descriptor.SourceCounts.Select(entry => new SourceCountProjection(entry.Source, entry.Count)).ToArray());
+            descriptor.SourceCounts.Select(entry => new SourceCountProjection(entry.Source, entry.Count)).ToArray(),
+            descriptor.ExcludedTextIds.Count == 0 ? null : descriptor.ExcludedTextIds.Select(id => id.ToString("D")).ToArray());
         var json = JsonSerializer.Serialize(projection, Options);
         return IntentDigest.Sha256Of(CanonicalJson.CanonicalizeToUtf8(json));
     }
@@ -39,7 +40,8 @@ public static class SelectionDescriptorDigest
         long? RetryWorkOver,
         IReadOnlyList<string> ResolvedWords,
         string ResolvedSha256,
-        IReadOnlyList<SourceCountProjection> SourceCounts);
+        IReadOnlyList<SourceCountProjection> SourceCounts,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ExcludedTextIds);
 
     private sealed record SourceCountProjection(string Source, int Count);
 }

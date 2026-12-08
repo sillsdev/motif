@@ -24,6 +24,10 @@ namespace SIL.Motif.Contract.Requests;
 /// and must be omitted otherwise.
 /// </param>
 /// <param name="PerWordParserWorkLimit">A per-run parser work limit; null keeps the project's configured cap.</param>
+/// <param name="ExcludedTextIds">
+/// Texts kept out of the words <paramref name="TextIds"/> gives. When <paramref name="TextIds"/> is empty and this is
+/// not, every other Text of the project is chosen. Null or empty excludes nothing.
+/// </param>
 public sealed record SelectionRequest(
     bool AllWordforms,
     IReadOnlyList<Guid> TextIds,
@@ -31,4 +35,5 @@ public sealed record SelectionRequest(
     bool RetryFailed,
     long? RetryWorkOver,
     string? RetrySourceAssessmentId = null,
-    ParserWorkLimit? PerWordParserWorkLimit = null);
+    ParserWorkLimit? PerWordParserWorkLimit = null,
+    IReadOnlyList<Guid>? ExcludedTextIds = null);

@@ -53,6 +53,43 @@ public sealed class SelectionSetupArgvTests : IDisposable
     }
 
     [Fact]
+    public void ExcludedTextsAreSavedShownAndClearedByASaveThatOmitsThem()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var set = Run($"selection set-default --project \"{Project}\" --name Default --exclude-texts {first:D},{second:D} --json");
+        Assert.Equal(0, set.ExitCode);
+
+        using (var document = JsonDocument.Parse(Run($"selection show --project \"{Project}\" --json").Output))
+        {
+            var selection = document.RootElement.GetProperty("selection");
+            Assert.Empty(selection.GetProperty("textIds").EnumerateArray());
+            var excluded = selection.GetProperty("excludedTextIds").EnumerateArray().Select(item => item.GetGuid()).ToArray();
+            Assert.Equal(new[] { first, second }.OrderBy(id => id.ToString("D"), StringComparer.Ordinal), excluded);
+        }
+        var text = Run($"selection show --project \"{Project}\"");
+        Assert.Contains("every Text but the excluded", text.Output, StringComparison.Ordinal);
+        Assert.Contains(first.ToString("D"), text.Output, StringComparison.Ordinal);
+
+        var revision = JsonDocument.Parse(Run($"selection show --project \"{Project}\" --json").Output)
+            .RootElement.GetProperty("selection").GetProperty("revision").GetString();
+        var cleared = Run($"selection set-default --project \"{Project}\" --name Default --add-words motifa " +
+                          $"--expected-revision {revision} --json");
+        Assert.Equal(0, cleared.ExitCode);
+        using var after = JsonDocument.Parse(Run($"selection show --project \"{Project}\" --json").Output);
+        Assert.Empty(after.RootElement.GetProperty("selection").GetProperty("excludedTextIds").EnumerateArray());
+    }
+
+    [Fact]
+    public void AnExcludedTextThatIsNotAGuidIsAUsageError()
+    {
+        var set = Run($"selection set-default --project \"{Project}\" --name Default --exclude-texts nonsense");
+
+        Assert.NotEqual(0, set.ExitCode);
+        Assert.Contains("--exclude-texts", set.Error + set.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AWordsFileRowWithABadCountIsRefusedWithItsLineNumber()
     {
         var file = Path.Combine(_root, "bad.txt");

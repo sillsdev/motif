@@ -121,6 +121,9 @@ public sealed record ResolvedSelectionSnapshot(
     int TextCount,
     int AddedWordCount)
 {
+    /// <summary>The Texts the Selection measures after its exclusions, in ordinal order of their GUID text.</summary>
+    public IReadOnlyList<Guid> ChosenTextIds { get; init; } = [];
+
     /// <summary>The total occurrences of selected words in the chosen Texts.</summary>
     public int TotalOccurrences => Selection.Words.Sum(word => OccurrencesByWord.GetValueOrDefault(word));
 
@@ -241,7 +244,8 @@ public static class CurrentEvidenceQuery
         var texts = summary.Texts.ToDictionary(text => text.TextId);
         var forms = new List<string>();
         var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var textId in saved.TextIds)
+        var chosenTextIds = saved.EffectiveTextIds(() => texts.Keys);
+        foreach (var textId in chosenTextIds)
         {
             if (!texts.TryGetValue(textId, out var text))
                 return CommandOutcome<ResolvedSelectionSnapshot>.Refused(new Refusal(
@@ -267,9 +271,10 @@ public static class CurrentEvidenceQuery
         var resolvedOccurrences = selection.Words.ToDictionary(word => word,
             word => occurrences.GetValueOrDefault(word), StringComparer.Ordinal);
         return CommandOutcome<ResolvedSelectionSnapshot>.Success(new ResolvedSelectionSnapshot(
-            selection, resolvedOccurrences, saved.TextIds.Count, saved.AddedWords.Count)
+            selection, resolvedOccurrences, chosenTextIds.Count, saved.AddedWords.Count)
         {
-            WordListCounts = saved.TextIds.Count == 0 && saved.WordList is { } list ? list.Counts
+            ChosenTextIds = chosenTextIds,
+            WordListCounts = chosenTextIds.Count == 0 && saved.WordList is { } list ? list.Counts
                 : new Dictionary<string, int>(),
         });
     }

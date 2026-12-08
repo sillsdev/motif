@@ -170,16 +170,26 @@ public static class SelectionCommands
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
                 "selection.invalid-limits", FailureReason.InvalidArgument,
                 invalidLimits ?? "A valid Selection limit policy is required."));
-        if (request.TextIds.Count == 0 && request.AddedWords.All(string.IsNullOrWhiteSpace))
+        var excluded = (request.ExcludedTextIds ?? []).Distinct().ToArray();
+        if (excluded.Any(id => id == Guid.Empty))
+            return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
+                RefusalCodes.SelectionExcludedNotText, FailureReason.InvalidArgument,
+                "An excluded Text id is empty. Use an id that `motif texts list` shows.",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["project"] = request.ProjectPath }));
+        // Exclusion wins, so naming Texts and excluding every one of them leaves none.
+        var textsLeft = request.TextIds.Count > 0 ? request.TextIds.Any(id => !excluded.Contains(id)) : excluded.Length > 0;
+        if (!textsLeft && request.AddedWords.All(string.IsNullOrWhiteSpace))
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
                 "selection.empty", FailureReason.InvalidArgument,
-                "Choose at least one Text or add one word before saving the default Selection."));
+                request.TextIds.Count > 0 && excluded.Length > 0
+                    ? "Every chosen Text is also excluded, and exclusion wins. Choose a Text that is not excluded or add one word before saving the default Selection."
+                    : "Choose at least one Text or add one word before saving the default Selection."));
 
         return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             var baseline = new BaselineRepository(database).GetCurrentPublished(workspaceKey);
-            if (baseline is not null && request.TextIds.Count > 0)
+            if (baseline is not null && (request.TextIds.Count > 0 || excluded.Length > 0))
             {
                 using var reader = BaselineReadCache.Open(baseline.FwDataPath);
                 var cache = reader.Cache;
@@ -189,11 +199,18 @@ public static class SelectionCommands
                     return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
                         "selection.text-not-found", FailureReason.InvalidArgument,
                         $"No Text with GUID '{missing:D}' exists in the current Baseline."));
+                var notText = excluded.FirstOrDefault(id => !repository.TryGetObject(id, out _));
+                if (notText != Guid.Empty)
+                    return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
+                        RefusalCodes.SelectionExcludedNotText, FailureReason.InvalidArgument,
+                        $"'{notText:D}' is not a Text in the current Baseline, so it cannot be excluded. Use an id that `motif texts list` shows.",
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                            { ["textId"] = notText.ToString("D"), ["project"] = request.ProjectPath }));
             }
             try
             {
                 var saved = new NamedSelectionRepository(database).SetDefault(request.Name, request.TextIds,
-                    request.AddedWords, request.Limits, request.ExpectedRevision, request.WordList);
+                    request.AddedWords, request.Limits, request.ExpectedRevision, request.WordList, excluded);
                 return CommandOutcome<DefaultSelectionResponse>.Success(new DefaultSelectionResponse(Project(saved)));
             }
             catch (SelectionRevisionConflictException exception)
@@ -237,5 +254,6 @@ public static class SelectionCommands
         saved.Limits, saved.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture))
     {
         WordList = saved.WordList,
+        ExcludedTextIds = saved.ExcludedTextIds,
     };
 }

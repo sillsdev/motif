@@ -43,7 +43,7 @@ public sealed record SelectionParsingLimits(
 /// <summary>Saves new chosen inputs and limits as the project's Default Selection.</summary>
 /// <param name="ProjectPath">The saved project path.</param>
 /// <param name="Name">The name the Default Selection is saved under.</param>
-/// <param name="TextIds">The texts chosen as inputs.</param>
+/// <param name="TextIds">The texts chosen as inputs; empty with <see cref="ExcludedTextIds"/> set means every Text but those.</param>
 /// <param name="AddedWords">Extra words added to the Selection.</param>
 /// <param name="Limits">The parsing limits saved with the Selection.</param>
 /// <param name="ExpectedRevision">The revision the caller last saw; the save is refused if the Selection has changed since.</param>
@@ -58,6 +58,9 @@ public sealed record SetDefaultSelectionRequest(
 {
     /// <summary>The word-list file the added words were read from, with the counts it gave; null for typed words.</summary>
     public SelectionWordList? WordList { get; init; }
+
+    /// <summary>Texts kept out of the Selection for good, so a Text added later is still measured; empty for none. Exclusion wins over <see cref="TextIds"/>.</summary>
+    public IReadOnlyList<Guid> ExcludedTextIds { get; init; } = [];
 
     [JsonIgnore]
     public int? PerWordLimitMs

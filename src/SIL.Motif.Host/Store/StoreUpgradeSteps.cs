@@ -193,6 +193,8 @@ internal static class StoreUpgradeSteps
             Authored: [], Derived: ["JobPayloads"], Changes: []),
         new(90, "Backlog items, their labels and links are authored workflow data and are carried; the tables are new and an older store holds none.",
             Authored: ["BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks"], Derived: [], Changes: []),
+        new(91, "A Named Selection gains the Texts it keeps out, in a new column; an older row reads as none excluded, and the table is carried as it is.",
+            Authored: [], Derived: [], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

@@ -217,7 +217,7 @@ public static class GrammarCheckQuery
     {
         var saved = new NamedSelectionRepository(database).GetDefault();
         if (saved is null) return string.Empty;
-        var request = new SelectionRequest(false, saved.TextIds, saved.AddedWords, false, null);
+        var request = new SelectionRequest(false, saved.TextIds, saved.AddedWords, false, null, ExcludedTextIds: saved.ExcludedTextIds);
         var composed = SelectionComposer.Compose(cache(), request, new AssessmentRepository(database), baselineToken);
         return composed.Succeeded ? composed.Value!.Selection.Sha256 : string.Empty;
     }

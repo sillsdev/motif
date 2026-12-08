@@ -1,6 +1,6 @@
 # Show the Default Selection
 
-`selection show` reads the saved Default Selection for a FieldWorks project, and the Parsimony Selection that Parsimony's Text group reads. It reports the chosen Texts, added words, parsing policy, and revision used by later writes.
+`selection show` reads the saved Default Selection for a FieldWorks project, and the Parsimony Selection that Parsimony's Text group reads. It reports the chosen Texts, any Texts kept out with `--exclude-texts`, added words, parsing policy, and revision used by later writes.
 
 ## When to use it
 

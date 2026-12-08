@@ -104,7 +104,7 @@ public static class ParsimonyReportSetQuery
                 var resolved = CurrentEvidenceQuery.ResolveSelection(current.Summary, saved);
                 if (!resolved.Succeeded) return CommandOutcome<ParsimonyCandidates>.Refused(resolved.Refusal!);
                 var value = resolved.Value!.Selection;
-                selection = new ParsimonySelectionSnapshot(value.Name, saved.TextIds, saved.AddedWords, value.Words, value.Sha256);
+                selection = new ParsimonySelectionSnapshot(value.Name, resolved.Value!.ChosenTextIds, saved.AddedWords, value.Words, value.Sha256);
             }
             var scope = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, selection);
             var jobs = new JobRepository(database).ListByProjectAndKind(key, ParsimonyJobHandler.JobKind)

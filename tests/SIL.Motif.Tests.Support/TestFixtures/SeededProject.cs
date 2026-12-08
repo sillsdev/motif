@@ -242,6 +242,31 @@ public sealed record SeededProject(
             ApprovedAnalysisId: analysis.Guid);
     }
 
+    /// <summary>
+    /// Writes a second Text holding the one unanalysed wordform <paramref name="form"/>, so a test can keep it out
+    /// of a Selection and see that its word is measured by nothing. Returns the Text's id.
+    /// </summary>
+    public static Guid SeedExtraText(LcmCache cache, string title, string form)
+    {
+        var services = cache.ServiceLocator;
+        var vernWs = cache.DefaultVernWs;
+        IText text = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            text = services.GetInstance<ITextFactory>().Create();
+            text.Name.set_String(cache.DefaultAnalWs, title);
+            var contents = services.GetInstance<IStTextFactory>().Create();
+            text.ContentsOA = contents;
+            var paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+            contents.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString(form, vernWs);
+            var segment = EnsureOneSegment(services, paragraph);
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(form, vernWs));
+            segment.AnalysesRS.Add(wordform);
+        });
+        return text.Guid;
+    }
+
     // Setting Contents auto-creates one spanning Segment; reuse it instead of adding a second.
     private static ISegment EnsureOneSegment(ILcmServiceLocator services, IStTxtPara paragraph)
     {

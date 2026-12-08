@@ -5,7 +5,7 @@
   "title": "Choose a Default Selection",
   "description": "Saves which project Texts and words Motif should measure by default. Use it to focus repeated Assessments on material a linguist has chosen.",
   "usage": [
-    "Usage: motif selection set-default --project \u003Cfwdata\u003E --name \u003Cname\u003E [--texts \u003Cguid,guid\u003E] [--add-words \u003Cword,word\u003E | --words-file \u003Cpath\u003E] [--time-mode estimated|explicit] [--time-limit-ms \u003Cms\u003E] [--parser-work-limit \u003Cwork|none\u003E] [--expected-revision \u003Crevision\u003E] [--json]"
+    "Usage: motif selection set-default --project \u003Cfwdata\u003E --name \u003Cname\u003E [--texts \u003Cguid,guid\u003E] [--exclude-texts \u003Cguid,guid\u003E] [--add-words \u003Cword,word\u003E | --words-file \u003Cpath\u003E] [--time-mode estimated|explicit] [--time-limit-ms \u003Cms\u003E] [--parser-work-limit \u003Cwork|none\u003E] [--expected-revision \u003Crevision\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/selection-set-default/"

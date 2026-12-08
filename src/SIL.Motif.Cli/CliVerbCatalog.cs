@@ -477,7 +477,7 @@ public static class CliVerbCatalog
             "Project", "selection", "selection set-default",
             new[]
             {
-                "selection set-default --project <fwdata> --name <name> [--texts <guid,guid>] " +
+                "selection set-default --project <fwdata> --name <name> [--texts <guid,guid>] [--exclude-texts <guid,guid>] " +
                 "[--add-words <word,word> | --words-file <path>] [--time-mode estimated|explicit] [--time-limit-ms <ms>] " +
                 "[--parser-work-limit <work|none>] [--expected-revision <revision>] [--json]",
             }),

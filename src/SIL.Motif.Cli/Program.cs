@@ -3498,7 +3498,8 @@ try
                     break;
                 case "set-default":
                     if (!flags.TryGetValue("name", out var selectionName) ||
-                        !TryParseGuidList(flags.GetValueOrDefault("texts"), out var selectionTexts))
+                        !TryParseGuidList(flags.GetValueOrDefault("texts"), out var selectionTexts) ||
+                        !TryParseGuidList(flags.GetValueOrDefault("exclude-texts"), out var selectionExcludedTexts))
                         return Usage(UsageLineFor("selection set-default"), asJson);
                     IReadOnlyList<string> addedWords = flags.TryGetValue("add-words", out var addedWordsRaw)
                         ? addedWordsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -3519,7 +3520,8 @@ try
                         limits = limits with { AssessBudgetSeconds = savedSelection.Limits.AssessBudgetSeconds };
                     result = RenderCommand(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
                         selectionProject, selectionName, selectionTexts, addedWords, limits,
-                        flags.GetValueOrDefault("expected-revision")) { WordList = wordFile.Value.List }));
+                        flags.GetValueOrDefault("expected-revision"))
+                        { WordList = wordFile.Value.List, ExcludedTextIds = selectionExcludedTexts }));
                     break;
                 case "set-parsimony":
                     if (!flags.TryGetValue("name", out var parsimonySelectionName) ||
