@@ -93,10 +93,10 @@ _Avoid_: PR, change set, change group, patch, branch
 A planned change or an open question about one project's grammar, kept in the project's Motif store beside its Proposals
 ([ADR 0043](docs/adr/0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md)). It is separate from a
 Proposal as an issue is from a pull request: it carries no operations and is never applied. An item is Open or Closed. A Closed
-item is Done (a Proposal that resolves it was applied, or it was closed by hand), Answered (a question, with its answer) or
-Dropped (with a reason). While Open it shows Draft or Proposed when a linked Proposal is. An item may be part of one parent, may carry
+item is Done, Answered (a question, with its answer) or Dropped (with a reason). Done is never set by hand: an item is Done when a
+Proposal that resolves it is applied. A Proposal may resolve several items, and an item may have several Proposals. While Open it shows Draft or Proposed when a linked Proposal is. An item may be part of one parent, may carry
 project labels, and may link to other items, Proposals, words and Guide sections; only a blocked-by link blocks. Its id is permanent and
-never reused, so an expect-file reason may cite it. A Draft or Proposal carries the same project labels and its own links (resolves, blocked-by, found-during, follow-up-of, guide, needs-decision), and `proposals --label` lists by label. A Request is a question put to Claude; a Backlog item is not.
+never reused, so an expect-file reason may cite it. A Backlog item is resolved by a Proposal, and a Proposal is measured by a Trial. A Draft or Proposal carries the same project labels and its own links (resolves, blocked-by, found-during, follow-up-of, guide, needs-decision), and `proposals --label` lists by label. A Request is a question put to Claude; a Backlog item is not.
 _Avoid_: ticket, task, issue, epic, Request, hypothesis, Disposition
 
 **Request**:
@@ -531,7 +531,8 @@ One attempt at a Proposal on a throwaway copy of the project, producing both a D
 Assessments — what it would do, and how well the result parses. Started whenever an author wants to
 know, at no cost to the Proposal's state: a Trial freezes nothing, edits continue afterwards, and a
 Proposal may have many at different points in its life. What a Trial measured is identified by the
-content it ran against, so two Trials either side of an edit are distinguishable and comparable.
+content it ran against, so two Trials either side of an edit are distinguishable and comparable. A Trial measures the Affected Set, or the whole corpus
+when a change cannot be bounded.
 _Avoid_: run, attempt, test, experiment, evaluation
 
 **Dropped grammar**:
@@ -754,7 +755,7 @@ Assess of one word agree.
 _Avoid_: query, sample, filter, scope, subset, test set, corpus descriptor
 
 **Affected Set**:
-The words a Proposal could change: every wordform in the project's Texts and Sources whose analyses could differ between the Baseline and the Proposal's grammar. Motif finds it by screening every wordform twice, once with the Baseline grammar and once with the Proposal's grammar, each marked with the objects the Proposal changes. A word is affected when either screen says a parse may use a marked object. A Trial measures exactly these words, plus a small seeded canary sample from outside them; any change in the canary is an Alert. Extra words are allowed and missed words are not; a change Motif cannot bound gives the whole corpus.
+The words whose analysis a change can alter, which a Trial measures with a canary sample rather than the whole corpus. Some kinds of change cannot be bounded this way, and their Trials measure the whole corpus. For a Proposal, it is the words it could change: every wordform in the project's Texts and Sources whose analyses could differ between the Baseline and the Proposal's grammar. Motif finds it by screening every wordform twice, once with the Baseline grammar and once with the Proposal's grammar, each marked with the objects the Proposal changes. A word is affected when either screen says a parse may use a marked object. A Trial measures exactly these words, plus a small seeded canary sample from outside them; any change in the canary is an Alert. Extra words are allowed and missed words are not; a change Motif cannot bound gives the whole corpus.
 _Avoid_: Regression Selection, working set, sample, touched words, siblings, coverage
 
 **Alert**:
@@ -839,7 +840,9 @@ The Selection a project measures when nobody names another: chosen Texts plus an
 the Motif store with the project and resolved to an exact word list and digest on every run. It also records
 the per-word parser work limit and its time-limit policy. Chosen in the setup dialog once the project's first Baseline
 exists, and changed from Configure. Each Assessment keeps the list and resolved limits it used, so changing
-the Default Selection never rewrites what an earlier run measured.
+the Default Selection never rewrites what an earlier run measured. "The texts" of a project means the Default Selection's Texts
+everywhere, in Assess, Trials and queries. A Default Selection with no lists means every Text; Texts excluded from it stay out, and Texts
+added later are in. An explicit subset of Texts is named, never called "the texts".
 _Avoid_: default corpus, word set, profile, preset
 To be retired (#830 Q18): a Trial will fall back to the Regression Selection, and a bare `assess` will refuse.
 
