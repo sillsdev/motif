@@ -12,6 +12,5 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.GuideSourceExists, FailureReason.Refused, Command("guide source list", Caller("project"))),
         Spec(RefusalCodes.GuideSourceNotFound, FailureReason.NotFound, Command("guide source list", Caller("project"))),
         Spec(RefusalCodes.GuideSourceAmbiguous, FailureReason.Refused, Command("guide source list", Caller("project"))),
-        Spec(RefusalCodes.GuideSourceListAmbiguous, FailureReason.Refused, NextStep.PersonStep()),
     ];
 }

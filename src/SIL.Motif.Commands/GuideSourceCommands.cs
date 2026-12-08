@@ -101,11 +101,7 @@ public static class GuideSourceCommands
         Refusal? problem = null;
         var read = ExpectCommands.ReadBaseline(request.ProjectPath, (cache, _) =>
         {
-            if (GdrSourceReader.Ambiguity(cache) is { } ambiguousLists)
-            {
-                problem = new Refusal(RefusalCodes.GuideSourceListAmbiguous, FailureReason.Refused, ambiguousLists);
-                return (GuideSourceListResponse?)null;
-            }
+            var listWarnings = GdrReader.ListWarnings(cache);
             var sources = GdrSourceReader.Scan(cache);
             var citations = GdrSourceReader.Citations(cache);
             Guid? sectionFilter = null;
@@ -150,7 +146,7 @@ public static class GuideSourceCommands
             GuideSourceListResponse Cut(int rows)
             {
                 var page = views.Skip(offset).Take(rows).ToArray();
-                return new GuideSourceListResponse(true, page, views.Count, rows, ResultPaging.NextCursor(offset, page.Length, views.Count));
+                return new GuideSourceListResponse(true, page, views.Count, rows, ResultPaging.NextCursor(offset, page.Length, views.Count)) { Warnings = listWarnings };
             }
             return request.Limit is null ? ReadBudget.Fit(limit, Cut) : Cut(limit);
         }, out var refused, absentWhenNoBaseline: true);

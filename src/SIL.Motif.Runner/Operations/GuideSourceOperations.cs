@@ -76,7 +76,7 @@ internal sealed class GuideSourceCreateHandler : IOperationHandler
         var list = GdrSectionSupport.FindSourcesList(cache);
         if (list is null)
         {
-            list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(GuideSourceBlock.ListGuid, GuideSourceBlock.ListName, analysis);
+            list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(GuideSourceBlock.ListName, analysis);
             GdrSectionSupport.ConfigureNewList(list);
         }
         var parent = list.PossibilitiesOS.FirstOrDefault(item => GdrSectionSupport.HasName(item.Name, kind.Label));

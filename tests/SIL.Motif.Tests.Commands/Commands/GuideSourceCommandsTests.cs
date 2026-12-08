@@ -68,7 +68,6 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         using var reader = BaselineReadCache.Open(BaselineFile(path));
         var list = Assert.Single(reader.Cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances(), GdrSectionSupport.IsSourcesList);
         Assert.Null(list.Owner);
-        Assert.Equal(GuideSourceBlock.ListGuid, list.Guid);
         var kind = Assert.Single(list.PossibilitiesOS);
         Assert.Equal("Published grammar", kind.Name.BestAnalysisAlternative.Text);
         Assert.Equal(CanonicalId.Parse(added.Id).ToGuid(), Assert.Single(kind.SubPossibilitiesOS).Guid);
@@ -326,14 +325,15 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Assert.Single(cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Single(GdrSectionSupport.IsSourcesList).PossibilitiesOS.Single().SubPossibilitiesOS);
     }
 
-    private static void SeedSourcesList(LcmCache cache, Guid? guid, string title)
+    private static void SeedSourcesList(LcmCache cache, DateTime created, string title, string listName = "Guide Sources")
     {
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var services = cache.ServiceLocator;
             var analysis = cache.DefaultAnalWs;
             var factory = services.GetInstance<ICmPossibilityListFactory>();
-            var list = guid is { } fixedGuid ? factory.CreateUnowned(fixedGuid, "Guide Sources", analysis) : factory.CreateUnowned("Guide Sources", analysis);
+            var list = factory.CreateUnowned(listName, analysis);
+            list.DateCreated = created;
             var kind = services.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), list);
             kind.Name.set_String(analysis, TsStringUtils.MakeString("Published grammar", analysis));
             var source = services.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), kind);
@@ -341,86 +341,92 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         });
     }
 
+    private static readonly DateTime Earlier = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Later = new(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+
     [Fact]
-    public void WithSeveralListsNamedGuideSourcesTheOneWithTheDerivedGuidIsUsedByListAddLinkAndTheDetector()
+    public void SeveralListsNamedGuideSourcesAreAllReadWarnedAboutAndNewSourcesGoToTheEarliest()
     {
         var path = ProjectWith(cache =>
         {
             SeededGdrs.Seed(cache);
-            SeedSourcesList(cache, null, "Stray");
-            SeedSourcesList(cache, GuideSourceBlock.ListGuid, "Kept");
+            SeedSourcesList(cache, Later, "Second");
+            SeedSourcesList(cache, Earlier, "First");
         });
-        Assert.Equal("Kept", Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single().Title);
-        var added = Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "dictionary", "A Dictionary", Citation: "c")));
-        Assert.False(added.ListCreated);
-        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Kept")));
-        Assert.Equal(RefusalCodes.GuideSourceNotFound, GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Stray")).Refusal!.Code);
+        var listed = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path)));
+        Assert.Equal(["First", "Second"], listed.Items.Select(i => i.Title).Order());
+        var warning = Assert.Single(listed.Warnings);
+        Assert.Contains("A second Guide Sources list", warning, StringComparison.Ordinal);
+        Assert.Contains("move the items", warning, StringComparison.Ordinal);
+
+        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "dictionary", "A Dictionary", Citation: "c")));
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Second")));
         Applied(path);
 
         using var reader = BaselineReadCache.Open(BaselineFile(path));
-        var section = GdrEvidenceReader.FindSection(reader.Cache, "GDR-2")!;
-        Assert.True(GdrEvidenceReader.HasTypedSource(reader.Cache, section));
-        Assert.Equal(["A Dictionary", "Kept"], Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Select(i => i.Title).Order());
+        var lists = GdrSectionSupport.SourceLists(reader.Cache);
+        Assert.Equal(2, lists.Length);
+        Assert.Equal(Earlier, lists[0].DateCreated.ToUniversalTime());
+        Assert.Contains(lists[0].PossibilitiesOS, kind => kind.SubPossibilitiesOS.Any(item => item.Name.BestAnalysisAlternative.Text == "A Dictionary"));
+        Assert.DoesNotContain(lists[1].PossibilitiesOS, kind => kind.SubPossibilitiesOS.Any(item => item.Name.BestAnalysisAlternative.Text == "A Dictionary"));
+        Assert.Single(GdrSourceReader.Citations(reader.Cache));
     }
 
     [Fact]
-    public void WithSeveralListsNamedGuideSourcesAndNoneTheDerivedOneEveryCommandRefusesWithAPersonStep()
+    public void ALinkByASectionNumberTwoGuideListsBothHoldIsRefusedAsAmbiguous()
     {
         var path = ProjectWith(cache =>
         {
             SeededGdrs.Seed(cache);
-            SeedSourcesList(cache, null, "One");
-            SeedSourcesList(cache, null, "Two");
+            SeededGdrs.SeedSecondGuideWithRows(cache);
+            SeedSourcesList(cache, Earlier, "Held");
         });
-        foreach (var refusal in new[]
-        {
-            GuideSourceCommands.List(new GuideSourceListRequest(path)).Refusal,
-            GuideSourceCommands.Add(Grammar(path)).Refusal,
-            GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "One")).Refusal,
-        })
-        {
-            Assert.Equal(RefusalCodes.GuideSourceListAmbiguous, refusal!.Code);
-            Assert.Contains("rename or delete all but one", refusal.Message);
-        }
-        Assert.Equal(NextStep.AskPerson, RefusalCatalog.Specs[RefusalCodes.GuideSourceListAmbiguous].Next!.Command);
+
+        var refusal = GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Held")).Refusal;
+        Assert.Equal(RefusalCodes.GdrAmbiguous, refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrAmbiguous, SIL.Motif.Commands.ExpectCommands.List(new ExpectListRequest(path, Guide: "GDR-2")).Refusal!.Code);
     }
 
     [Fact]
-    public void TheDerivedListGuidIsPinnedSoACloneCannotMakeAnotherList()
-    {
-        Assert.Equal(Guid.Parse("9daf34be-2090-8066-90a8-baa44ebf93c8"), GuideSourceBlock.ListGuid);
-    }
-
-    [Fact]
-    public void AHandMadeListUsedAloneLosesToADerivedOneThatArrivesLaterAndItsCitationsStopCounting()
+    public void ASourcesListNamedByTheSendReceiveRepairIsReadAndWarnedAboutButOtherNamesAreNot()
     {
         var path = ProjectWith(cache =>
         {
             SeededGdrs.Seed(cache);
-            SeedSourcesList(cache, null, "Hand-made");
+            SeedSourcesList(cache, Earlier, "First");
+            SeedSourcesList(cache, Later, "Second", "Guide Sources1");
+            SeedSourcesList(cache, Later, "Other", "Guide Sources 2");
+            SeedSourcesList(cache, Later, "Book", "Guide Sourcesbook");
         });
-        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Hand-made")));
-        Applied(path);
-        using var cache = OpenBaselineCopy(path);
-        Assert.Single(GdrSourceReader.Citations(cache));
-        Assert.Equal(["Hand-made"], GdrSourceReader.Scan(cache).Select(source => source.Title));
 
-        // The derived list arrives, as by Send/Receive from a clone that made it: it wins everywhere.
-        SeedSourcesList(cache, GuideSourceBlock.ListGuid, "Derived");
-        Assert.Empty(GdrSourceReader.Citations(cache));
-        Assert.Equal(["Derived"], GdrSourceReader.Scan(cache).Select(source => source.Title));
+        var listed = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path)));
+        Assert.Equal(["First", "Second"], listed.Items.Select(i => i.Title).Order());
+        Assert.Contains("'Guide Sources1'", Assert.Single(listed.Warnings), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AListThatTurnsAmbiguousAfterStagingGivesTheCodedRefusalWhenTheWriterLooksForIt()
+    public void TiesInCreationTimeBreakByGuidOrdinalSoEveryCloneChoosesTheSameList()
     {
         var path = Project();
         using var cache = OpenBaselineCopy(path);
-        SeedSourcesList(cache, null, "One");
-        SeedSourcesList(cache, null, "Two");
-        var refusal = Assert.Throws<GuideSourceListAmbiguousException>(() => GdrSectionSupport.FindSourcesList(cache));
-        Assert.Equal(RefusalCodes.GuideSourceListAmbiguous, refusal.Code);
-        Assert.Contains("rename or delete all but one", refusal.Message);
+        SeedSourcesList(cache, Earlier, "One");
+        SeedSourcesList(cache, Earlier, "Two");
+        var lists = GdrSectionSupport.SourceLists(cache);
+        Assert.True(string.CompareOrdinal(lists[0].Guid.ToString("D"), lists[1].Guid.ToString("D")) < 0);
+        Assert.Same(lists[0], GdrSectionSupport.FindSourcesList(cache));
+    }
+
+    [Fact]
+    public void TwoCloneProjectsThatCreateTheSourcesListGiveItDifferentGuids()
+    {
+        var guids = new[] { Project(), Project() }.Select(path =>
+        {
+            Staged(GuideSourceCommands.Add(Grammar(path)));
+            Applied(path);
+            using var reader = BaselineReadCache.Open(BaselineFile(path));
+            return Assert.Single(GdrSectionSupport.SourceLists(reader.Cache)).Guid;
+        }).ToArray();
+        Assert.NotEqual(guids[0], guids[1]);
     }
 
     private LcmCache OpenBaselineCopy(string path)

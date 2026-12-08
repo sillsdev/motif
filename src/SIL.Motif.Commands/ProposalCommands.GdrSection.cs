@@ -63,7 +63,7 @@ public static partial class ProposalCommands
                         string? Resolve(string? text, string role)
                         {
                             if (text is null) return null;
-                            if (list is null || GdrSectionSupport.Find(cache, list, text.Trim()) is not { } found)
+                            if (GdrSectionSupport.FindAny(cache, text.Trim()) is not { } found)
                                 throw new GdrSectionRefusal(RefusalCodes.GdrNotFound, $"No Grammar Guide section is named '{text}', so it cannot be the {role}.");
                             return CanonicalId.FromGuid(found.Guid).Value;
                         }
@@ -74,7 +74,7 @@ public static partial class ProposalCommands
                         if (parentGuid is not null) payload["parent"] = parentGuid;
                         if (afterGuid is not null) payload["after"] = afterGuid;
                         var languageProject = CanonicalId.FromGuid(cache.LangProject.Guid);
-                        entity = DerivedIdentity.Derive("gdr-section", number, title.Trim());
+                        entity = CanonicalId.Mint();
                         var input = JsonSerializer.SerializeToElement(new { target = entity.Value, number, title = title.Trim(), ws });
                         return (input, new[]
                         {
@@ -113,7 +113,7 @@ public static partial class ProposalCommands
             }
             catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
             {
-                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftInvalidFrom(exception, ("draftName", draftName)));
             }
         });
         if (!outcome.Succeeded) return CommandOutcome<GdrSectionStaged>.Refused(outcome.Refusal!);

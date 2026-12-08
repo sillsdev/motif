@@ -1998,6 +1998,7 @@ public static class CommandTextRenderer
         if (response.Records.Count == 0) return "This project has no Grammar Guide." + Environment.NewLine;
         var text = new StringBuilder();
         foreach (var record in response.Records) text.AppendLine($"{record.Abbreviation}  {record.Title}");
+        foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
         return text.ToString();
     }
 
@@ -2105,6 +2106,7 @@ public static class CommandTextRenderer
                     (c.Abbreviation.Length > 0 ? c.Abbreviation : c.Id) + (c.At is null ? "" : " at " + c.At))));
             if (source.Problem is not null) text.AppendLine("    unreadable block: " + source.Problem);
         }
+        foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
         if (response.NextCursor is not null) text.AppendLine($"More: --cursor {response.NextCursor}");
         return text.ToString();
     }
@@ -2131,6 +2133,7 @@ public static class CommandTextRenderer
             text.AppendLine($"  {row.Form}  {string.Join(", ", row.Guides.Select(guide => guide.Abbreviation.Length > 0 ? guide.Abbreviation : guide.Id))}  by {row.By} ({row.Class}) {row.At}" +
                 (row.Note is { Length: > 0 } ? $"  {row.Note}" : ""));
         foreach (var item in response.Unreadable) text.AppendLine("  unreadable: " + item);
+        foreach (var item in response.Warnings) text.AppendLine("  warning: " + item);
         if (response.NextCursor is not null) text.AppendLine($"More: --cursor {response.NextCursor}");
         return text.ToString();
     }

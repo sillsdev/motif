@@ -1,3 +1,4 @@
+using SIL.Motif.Runner.Operations;
 using System.Text;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -263,30 +264,19 @@ public static class GdrReader
 
     private readonly record struct Entry(ICmPossibility Record, ICmPossibility? Parent);
 
+    /// <summary>Every Guide list, canonical first, so a row in a second list never drops out (#1411).</summary>
     private static IEnumerable<Entry> Records(LcmCache cache) =>
-        FindList(cache, out _) is { } list ? Outline(list.PossibilitiesOS, null) : [];
+        GdrSectionSupport.AllGuideLists(cache).SelectMany(list => Outline(list.PossibilitiesOS, null));
 
-    /// <summary>True when the project's list still has <see cref="OldListName"/> and none has <see cref="ListName"/>.</summary>
+    /// <summary>True when the project's only Guide lists still have <see cref="OldListName"/> and none has <see cref="ListName"/>.</summary>
     public static bool UsesOldListName(LcmCache cache)
     {
-        FindList(cache, out var old);
-        return old;
+        var lists = GdrSectionSupport.AllGuideLists(cache);
+        return lists.Length > 0 && !lists.Any(candidate => Texts(candidate.Name).Any(name => GdrSectionSupport.NameMatches(name, ListName)));
     }
 
-    // Both names, or one name twice, is ambiguous: nothing may guess which list the person means.
-    internal static ICmPossibilityList? FindList(LcmCache cache, out bool oldName)
-    {
-        var all = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().ToArray();
-        var current = all.Where(candidate => Texts(candidate.Name).Any(name => name == ListName)).ToArray();
-        var old = all.Where(candidate => Texts(candidate.Name).Any(name => name == OldListName)).ToArray();
-        oldName = false;
-        if (current.Length + old.Length > 1)
-            throw new GdrRefusalException(new Refusal(RefusalCodes.GdrAmbiguous, FailureReason.Refused,
-                $"{current.Length + old.Length} possibility lists are named '{ListName}' or '{OldListName}'. " +
-                "Rename or remove all but one in FieldWorks."));
-        oldName = old.Length == 1;
-        return current.Length == 1 ? current[0] : old.Length == 1 ? old[0] : null;
-    }
+    /// <summary>Warnings about extra Guide and Guide Sources lists and duplicate section numbers across lists (#1411, #1412).</summary>
+    public static IReadOnlyList<string> ListWarnings(LcmCache cache) => GdrSectionSupport.ListWarnings(cache);
 
     private static IEnumerable<Entry> Outline(IEnumerable<ICmPossibility> items, ICmPossibility? parent)
     {

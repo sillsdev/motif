@@ -295,12 +295,10 @@ public sealed partial class GrammarGuidePageModel : PageModel
                 {
                     ShownRecord = null;
                     UsesOldListName = false;
-                    Notice = result.Refusal is { Code: RefusalCodes.GdrAmbiguous } ? MotifAppStrings.GuideListAmbiguous
-                        : result.Refusal is { } refusal
+                    Notice = result.Refusal is { } refusal
                         ? string.Format(System.Globalization.CultureInfo.CurrentCulture, MotifAppStrings.GuideReadFailedFormat, refusal.Message)
                         : "";
-                    // The ambiguity sentence says why there is no Guide; "no sections yet" would contradict it.
-                    EmptyText = result.Refusal is { Code: RefusalCodes.GdrAmbiguous } ? "" : MotifAppStrings.GuideNoRecords;
+                    EmptyText = MotifAppStrings.GuideNoRecords;
                     return;
                 }
                 Notice = "";

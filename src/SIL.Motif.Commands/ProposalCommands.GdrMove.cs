@@ -47,10 +47,10 @@ public static partial class ProposalCommands
                 {
                     new(null, "MoveGdrSection", (cache, _) =>
                     {
-                        var list = GdrSectionSupport.FindList(cache, GdrSectionOperationKinds.Move) ??
+                        if (GdrSectionSupport.AllGuideLists(cache).Length == 0)
                             throw new GdrSectionRefusal(RefusalCodes.GdrNotFound, "The project has no Grammar Guide list.", FailureReason.NotFound);
                         ICmPossibility Resolve(string text, string role) =>
-                            GdrSectionSupport.Find(cache, list, text.Trim()) ?? throw new GdrSectionRefusal(RefusalCodes.GdrNotFound,
+                            GdrSectionSupport.FindAny(cache, text.Trim()) ?? throw new GdrSectionRefusal(RefusalCodes.GdrNotFound,
                                 $"No Grammar Guide section is named '{text}', so it cannot be the {role}.", FailureReason.NotFound);
                         var section = Resolve(request.Id, "section to move");
                         var parent = request.Parent is null ? null : Resolve(request.Parent, "new parent");
@@ -60,6 +60,8 @@ public static partial class ProposalCommands
                             if (step.Guid == section.Guid)
                                 throw new GdrSectionRefusal(RefusalCodes.GdrMoveCycle,
                                     $"{request.Id} cannot move under {request.Parent}: that is the section itself or one of its own descendants.");
+                        // A section moves inside the list that holds it; a parent in another list is not under the same owner list.
+                        var list = GdrSectionSupport.ListHolding(section)!;
                         var sibling = request.After is { } after ? Resolve(after, "section to follow")
                             : request.Before is { } before ? Resolve(before, "section to precede") : null;
                         if (sibling is not null)
@@ -95,7 +97,7 @@ public static partial class ProposalCommands
             }
             catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
             {
-                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftInvalidFrom(exception, ("draftName", draftName)));
             }
         });
         if (!outcome.Succeeded) return CommandOutcome<GdrMoveResponse>.Refused(outcome.Refusal!);
@@ -107,6 +109,5 @@ public static partial class ProposalCommands
     // The canonical id of the Baseline section named by number or id, or null when the Baseline does not hold it.
     private static string? ReadGuideId(ProjectLocator project, string projectPath, string id) =>
         ProjectReadCache.ReadSaved(project, (_, cache) =>
-            GdrSectionSupport.FindList(cache, GdrSectionOperationKinds.Move) is { } list &&
-            GdrSectionSupport.Find(cache, list, id.Trim()) is { } found ? CanonicalId.FromGuid(found.Guid).Value : null);
+            GdrSectionSupport.FindAny(cache, id.Trim()) is { } found ? CanonicalId.FromGuid(found.Guid).Value : null);
 }

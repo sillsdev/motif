@@ -61,7 +61,11 @@ public sealed record ExpectedRowView(
 /// <param name="Unreadable">Evidence sub-items whose block could not be read, each as the item id and why; their rows are not listed.</param>
 /// <param name="NextCursor">The cursor for the next page, or null at the end.</param>
 public sealed record ExpectListResponse(
-    bool HasBaseline, IReadOnlyList<ExpectedRowView> Items, int Total, int Limit, IReadOnlyList<string> Unreadable, string? NextCursor = null);
+    bool HasBaseline, IReadOnlyList<ExpectedRowView> Items, int Total, int Limit, IReadOnlyList<string> Unreadable, string? NextCursor = null)
+{
+    /// <summary>What Send/Receive left in the project's Guide lists: each extra "Grammar Guide" or "Guide Sources" list (its guid and how to merge it in FieldWorks) and each section number two lists hold. Every list is read; none is dropped.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
 
 /// <summary>One word's evidence rows.</summary>
 /// <param name="Form">The form as it was asked for.</param>
