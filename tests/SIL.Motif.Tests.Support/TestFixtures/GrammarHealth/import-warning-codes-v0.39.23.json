@@ -1,6 +1,6 @@
 {
-  "tag": "v0.39.19",
-  "source": "PanGloss tag v0.39.19, commit 3360bc7a5c6510678f26ce7dc336d40e2e907f3c, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
+  "tag": "v0.39.23",
+  "source": "PanGloss tag v0.39.23, commit bc2fdaf26593f733789e9a1bdbce24d889de8975, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
   "codes": [
     "conversion.source-provenance-unknown",
     "conversion.unsegmentable-form",
@@ -34,6 +34,7 @@
     "grammar.circumfix.missing-half",
     "grammar.compile.failed",
     "grammar.compound-rule.build-failed",
+    "grammar.compound-rule.side-features-ignored",
     "grammar.compound-rule.side-exception-feature-unresolved",
     "grammar.compound-rule.side-pos-unresolved",
     "grammar.cooccurrence.target-unreachable",
