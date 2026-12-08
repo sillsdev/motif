@@ -140,7 +140,20 @@ try {
     foreach ($source in 'src/A/A.cs', 'src/A/A.csproj', 'Directory.Build.props') {
         Assert-True ((Get-Item -LiteralPath (Join-Path $two $source)).LastWriteTimeUtc -le $dll.LastWriteTimeUtc) "$source is not newer than the outputs."
     }
-    Assert-True ((Restore-MotifBuildSeed -RepoRoot $two -SkipPrime) -match 'cold \(bin/Debug exists\)') 'A built worktree is left alone.'
+    Assert-True ((Restore-MotifBuildSeed -RepoRoot $two -SkipPrime) -match 'cold \(bin/Debug exists; .*-CleanBuildOutput') 'A built worktree is left alone and the message names the fix.'
+    $markerPath = Join-Path $two 'obj/.build-seed.json'
+    Assert-True (Test-Path $markerPath) 'A restore leaves a marker in the worktree.'
+    $receiptLines = @(Get-Content -LiteralPath (Join-Path (Split-Path -Parent $seedRoot) 'motif-build-receipts/restore.jsonl'))
+    Assert-True ($receiptLines.Count -ge 2) 'Every restore attempt appends a receipt line.'
+    Assert-True (@($receiptLines | Where-Object { $_ -match '"result":"exact"' -and $_ -match '"seedSha"' }).Count -ge 1) 'The receipt names the outcome and the seed.'
+    Assert-True ($receiptLines[-1] -match '"miss"') 'A miss is a receipt too.'
+    # A non-bin/Debug blocker is named; -CleanBuildOutput deletes build output only, then restores.
+    Remove-Item -LiteralPath (Join-Path $two 'bin/Debug') -Recurse -Force
+    Assert-True ((Restore-MotifBuildSeed -RepoRoot $two -SkipPrime) -match 'an obj folder exists: src/A/obj;') 'The blocking obj folder is named.'
+    $cleaned = Restore-MotifBuildSeed -RepoRoot $two -SkipPrime -CleanBuildOutput
+    Assert-True ($cleaned -match 'deleted \d+ build output folders: .*src/A/obj' -and $cleaned -match 'restored') "Clean then restore: $cleaned"
+    Assert-True (Test-Path (Join-Path $two 'src/A/A.cs')) 'Source is never deleted.'
+    Assert-True (Test-Path (Join-Path $two 'bin/Debug')) 'The worktree is seeded again.'
     Assert-True (-not (Test-Path (Join-Path $two 'bin/.seed-incomplete'))) 'A finished restore removes its marker.'
 
     # A restore killed halfway leaves the marker; the next restore (or build.ps1) cleans up and goes cold.

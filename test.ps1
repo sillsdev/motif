@@ -218,6 +218,15 @@ $testTemporaryDirectory = Initialize-MotifTestTemporaryDirectory -RepoRoot $repo
 if ($testTemporaryDirectory) { Write-Host "Test temporary folder: $testTemporaryDirectory" }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Set-MotifBuildProcessPolicy
+Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
+$runClock = [Diagnostics.Stopwatch]::StartNew()
+$script:runExit = $null
+$script:admission = $null
+$script:admitWait = 0.0
+$script:buildSeconds = 0.0
+$script:testSeconds = 0.0
+# Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
+function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif tests'
 $testSlot = $null
 
@@ -343,7 +352,7 @@ if ($Changed) {
             Write-Host "  No coverage map for an ancestor of HEAD within $MaxMapAge commits, so the affected tests cannot be chosen, and test.ps1 will not run a partial set it cannot vouch for." -ForegroundColor Red
             Write-Host '  Get one: ./tools/Get-TestMap.ps1 (needs gh; run git fetch origin first), or ./test.ps1 -BuildMap (one instrumented full run).' -ForegroundColor Red
             Write-Host '  Or run the whole suite: ./test.ps1 -All' -ForegroundColor Red
-            exit 1
+            Exit-Run 1
         }
     }
     $changedSelection = Select-MotifChangedTests -RepoRoot $repoRoot -Base $Base -MaxMapAge $MaxMapAge `
@@ -355,7 +364,7 @@ if ($Changed) {
     # Without a usable map -Changed would run everything; stop instead.
     if ($changedSelection.MapProblem) {
         Write-Host "  coverage map unusable: $($changedSelection.MapProblem). Run ./tools/Get-TestMap.ps1 (newest daily map for an ancestor of HEAD), ./test.ps1 -BuildMap, or ./test.ps1 -All." -ForegroundColor Red
-        exit 1
+        Exit-Run 1
     }
     Write-Host "  coverage map used: $($changedSelection.MapCommit) ($($changedSelection.MapAge) commits behind HEAD)" -ForegroundColor Cyan
     if ($Explain) { return }
@@ -398,9 +407,10 @@ else {
     $buildExitCode = $LASTEXITCODE
 }
 Write-PhaseDuration 'build gate'
+$script:buildSeconds = [Math]::Round($phaseClocks['build gate'].Elapsed.TotalSeconds, 1)
 if ($buildExitCode -ne 0) {
     Write-PhaseDuration 'whole gate'
-    exit 1
+    Exit-Run 1
 }
 
 # A -Project run is an iteration; a full run, which CI and landing use, runs the regressions beside the tests.
@@ -592,6 +602,9 @@ if ($runShardLabels) {
 $phaseClocks['test slot wait'] = [Diagnostics.Stopwatch]::StartNew()
 $testSlot = Enter-MotifTestSlot -Directory $testSlotDirectory
 Write-PhaseDuration 'test slot wait'
+# Lease one job per concurrent test process until they end.
+$script:admission = Enter-MotifAdmission -Jobs $projectConcurrency
+$script:admitWait = $script:admission.WaitSeconds
 
 # build.ps1 stages the pinned parser beside the tests; use it unless the caller named one explicitly.
 if (-not $env:MOTIF_PANGLOSS_EXE) {
@@ -637,7 +650,7 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
     Write-PhaseDuration 'process hygiene regression'
     if ($hygieneExitCode -ne 0) {
         Write-PhaseDuration 'whole gate'
-        exit 1
+        Exit-Run 1
     }
 }
 $phaseClocks['test artifact preparation'] = [Diagnostics.Stopwatch]::StartNew()
@@ -984,17 +997,19 @@ if ($BuildMap) {
     if ($failed) { Write-Host '  the suite had failures, so the classes that failed have partial coverage' -ForegroundColor Yellow }
 }
 Write-PhaseDuration 'whole gate'
+$script:testSeconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+Exit-MotifAdmission $script:admission
 
 # A map build that only had failing tests is complete: those classes are flagged always-selected in the map.
 if ($failed -and $BuildMap -and $AllowFailedTests -and $incompleteCoverage.Count -eq 0 -and -not $regressionFailed) {
     Write-Host ''
     Write-Host "Coverage map kept despite $($totals.failed) failing test(s): every run finished, and the classes that failed are always selected." -ForegroundColor Yellow
-    exit 0
+    Exit-Run 0
 }
 if ($failed) {
     Write-Host ''
     Write-Host 'Tests failed.' -ForegroundColor Red
-    exit 1
+    Exit-Run 1
 }
 
 Write-Host ''
@@ -1005,10 +1020,15 @@ elseif ($Project -and $All) { Write-Host "Tests OK: $($Project -join ', '), all 
 elseif ($All) { Write-Host 'Tests OK: full suite.' -ForegroundColor Green }
 elseif ($System) { Write-Host 'Tests OK: System subset.' -ForegroundColor Green }
 else { Write-Host 'Tests OK: Unit+Integration subset; default run is not a merge gate.' -ForegroundColor Green }
-exit 0
+Exit-Run 0
 }
 finally {
+    Exit-MotifAdmission $script:admission
     if ($testSlot) { $testSlot.Dispose() }
+    Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
+        mode = 'test'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
+        admitWaitSeconds = $script:admitWait; buildSeconds = $script:buildSeconds; testSeconds = $script:testSeconds
+        totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
     try {
         if (-not $NoProcessSweep) {
             Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
