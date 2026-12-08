@@ -1,6 +1,6 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Mcp;
 
@@ -13,8 +13,8 @@ internal static class ToolsListGolden
 {
     private const string Index = "_index.json";
 
-    public static string Directory([CallerFilePath] string source = "") =>
-        Path.Combine(Path.GetDirectoryName(source)!, "Golden", "tools");
+    public static string Directory() =>
+        SourceTree.TestProject("SIL.Motif.Tests.Mcp", "Golden", "tools");
 
     public static string ProfileDirectory(string profile) => Path.Combine(Directory(), profile == "builtin" ? "default" : profile);
 

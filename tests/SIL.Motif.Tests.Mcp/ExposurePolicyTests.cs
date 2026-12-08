@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Mcp;
 using SIL.Motif.Mcp.Exposure;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
@@ -121,12 +122,10 @@ public sealed class ExposurePolicyTests
         finally { directory.Delete(true); }
     }
 
-    private static string ThisFile([System.Runtime.CompilerServices.CallerFilePath] string source = "") => source;
-
     [Fact]
     public void NoSourceFileMentionsAnOnByDefaultSwitch()
     {
-        var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(ThisFile())!, "..", "..", "src"));
+        var root = Path.Combine(SourceTree.Root, "src");
         var sep = Path.DirectorySeparatorChar;
         var hits = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Contains($"{sep}obj{sep}") && !path.Contains($"{sep}bin{sep}"))

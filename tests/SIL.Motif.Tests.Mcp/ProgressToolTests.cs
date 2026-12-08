@@ -1,11 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Runtime.CompilerServices;
 using Json.Schema;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Mcp;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Mcp;
 
@@ -60,6 +60,6 @@ public sealed class ProgressToolTests
         Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n"), actual.ReplaceLineEndings("\n"));
     }
 
-    private static string OutputGoldenPath([CallerFilePath] string source = "") =>
-        Path.Combine(Path.GetDirectoryName(source)!, "Golden", "progress-output.default.json");
+    private static string OutputGoldenPath() =>
+        SourceTree.TestProject("SIL.Motif.Tests.Mcp", "Golden", "progress-output.default.json");
 }
