@@ -68,14 +68,14 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         var summaryPath = Path.Combine(scratch, $"summary-{side}.json");
         File.WriteAllText(queriesPath, QueriesFile(input.Marks, after), Utf8);
         var outcome = invoker.RunAsync(new PanGlossRequest.Screen(grammar, wordsPath, queriesPath, rowsPath, summaryPath), "affected-" + side,
-            cancellationToken, PanGlossInvoker.DefaultWallClockCap + TimeSpan.FromMilliseconds(5.0 * input.Words.Count)).GetAwaiter().GetResult();
+            cancellationToken, WallClockCap(input.Words.Count, input.Marks.Queries.Count())).GetAwaiter().GetResult();
         if (outcome is not PanGlossOutcome.Completed)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
         }
         if (outcome is not PanGlossOutcome.Completed)
-            return new Side(null, [], $"{AffectedFallbacks.ScreenUnavailable}:{side}-run-failed");
+            return new Side(null, [], FailureReason(side, outcome));
         try
         {
             using var summary = JsonDocument.Parse(File.ReadAllText(summaryPath));
@@ -105,6 +105,34 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             return new Side(null, [], $"{AffectedFallbacks.ScreenUnavailable}:{side}-unreadable");
         }
     }
+
+    /// <summary>The parser's default time limit, which every side's cap starts from.</summary>
+    internal static readonly TimeSpan CapBase = PanGlossInvoker.DefaultWallClockCap;
+
+    /// <summary>Milliseconds each word adds to a side's cap.</summary>
+    internal const double CapMillisecondsPerWord = 5.0;
+
+    /// <summary>The queries one unit of the per-word time covers; more queries than this multiply it.</summary>
+    internal const int CapQueriesPerUnit = 50;
+
+    /// <summary>
+    /// The longest one side may run: <see cref="CapBase"/> plus <see cref="CapMillisecondsPerWord"/> per word, times max(1, queries / <see cref="CapQueriesPerUnit"/>).
+    /// PanGloss bounds space but not time, and it answers its queries one after another, so time grows with queries times words (a replay
+    /// took over 1,400 s on 154,004 words at 1,400 queries). A cap too long for a timer is none; the caller's cancellation still ends a run.
+    /// </summary>
+    internal static TimeSpan WallClockCap(int words, int queries)
+    {
+        var milliseconds = CapBase.TotalMilliseconds + CapMillisecondsPerWord * words * Math.Max(1.0, queries / (double)CapQueriesPerUnit);
+        return milliseconds >= int.MaxValue ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(milliseconds);
+    }
+
+    /// <summary>Why a side's run gave no answer, as a <c>screen-unavailable:&lt;side&gt;-&lt;kind&gt;</c> reason: <c>timed-out</c>, <c>memory-killed</c> or <c>run-failed</c> for any other end.</summary>
+    internal static string FailureReason(string side, PanGlossOutcome outcome) => $"{AffectedFallbacks.ScreenUnavailable}:{side}-" + outcome switch
+    {
+        PanGlossOutcome.TimedOut => "timed-out",
+        PanGlossOutcome.MemoryLimit => "memory-killed",
+        _ => "run-failed",
+    };
 
     private static string QueriesFile(AffectedMarks marks, bool after) =>
         "{\"schema\":\"pangloss.screen-queries\",\"schemaVersion\":1,\"queries\":" + marks.QueriesJson(after) + "}";
