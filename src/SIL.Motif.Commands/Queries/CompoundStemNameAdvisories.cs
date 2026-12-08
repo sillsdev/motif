@@ -50,7 +50,7 @@ internal static class CompoundStemNameAdvisories
     }
 
     /// <summary>The members no head stands for: the one the head is not, or both of an exocentric rule.</summary>
-    private static IEnumerable<(string Side, IMoStemMsa? Msa)> NonHeadMembers(IMoBinaryCompoundRule rule)
+    internal static IEnumerable<(string Side, IMoStemMsa? Msa)> NonHeadMembers(IMoBinaryCompoundRule rule)
     {
         if (rule is IMoEndoCompound endo)
             yield return endo.HeadLast ? ("left", rule.LeftMsaOA) : ("right", rule.RightMsaOA);
@@ -61,7 +61,7 @@ internal static class CompoundStemNameAdvisories
         }
     }
 
-    private static bool Covers(IPartOfSpeech member, IPartOfSpeech category)
+    internal static bool Covers(IPartOfSpeech member, IPartOfSpeech category)
     {
         for (ICmObject? current = category; current is IPartOfSpeech; current = current.Owner)
             if (current.Guid == member.Guid) return true;

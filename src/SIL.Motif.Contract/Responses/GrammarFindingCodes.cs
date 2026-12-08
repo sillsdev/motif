@@ -53,4 +53,7 @@ public static class GrammarFindingCodes
 
     /// <summary>A feature-defined natural class that matches phonemes only because they have no value for a feature only some phonemes carry.</summary>
     public const string NaturalClassMatchesUnspecifiedPhonemes = "grammar.natural-class-matches-unspecified-phonemes";
+
+    /// <summary>A compound rule whose non-head side no root entry can fill, which HermitCrab needs because it drops a non-head that is not a root.</summary>
+    public const string CompoundNonHeadNoRoot = "grammar.compound-nonhead-no-root";
 }
