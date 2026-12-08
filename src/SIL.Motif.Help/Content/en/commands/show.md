@@ -12,6 +12,8 @@ An Applied Proposal also carries `appliedRecord`, read from what Apply saved and
 
 Each operation that belongs to an Answer carries `answer: true` (text: an `answer:    true` line), and the member is absent from every other operation. That is the `analysis/answer/record` operation and every FieldWorks write the Answer makes: an evaluation by the default user or by the Motif assistant agent (and the assistant agent itself, on first use), a stored analysis created for a reading the word lacked, and a spelling status. None of them is in the intent digest or reaches the parser, so a reader that hashes the Proposal's grammar operations leaves the `answer` ones out. See [`compose-edit-analysis-decision`](cmd:compose-edit-analysis-decision).
 
+A Proposal that carries Backlog labels or links also shows `labels` and `links`: each link has its `kind`, `ref`, and for needs-decision its `text` and, once decided, its `answer`. Both are absent when there are none. See [`proposal link`](cmd:proposal%20link).
+
 ## Replaying a Proposal: `--select intents`
 
 `--select intents` (MCP `select: "intents"`) replaces the report with the Proposal's header and its intents, in the file format [`compose-batch`](cmd:compose-batch) reads: `{"intents": [{"verb", "as"?, "intent", "citation"?}, ...]}`, one entry per composing intent, in the order they ran. Each `intent` is the one its author wrote, with its `@label` references and `lookup:` forms unresolved, because those seed the ids a step creates. To replay a historic Proposal on a backup of the project, write the file from a store that holds the Proposal and compose it on the backup:

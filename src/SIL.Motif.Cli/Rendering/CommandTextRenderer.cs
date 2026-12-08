@@ -206,6 +206,7 @@ public static class CommandTextRenderer
             ProposalPicturesResponse r => ProposalCommandRenderer.RenderPictures(r),
             RequestListResponse r => RequestRenderer.RenderList(r),
             BacklogItemResponse r => BacklogRenderer.RenderItem(r),
+            ProposalMetaResponse r => BacklogRenderer.RenderProposalMeta(r),
             BacklogListResponse r => BacklogRenderer.RenderList(r),
             BacklogLabelsResponse r => BacklogRenderer.RenderLabels(r),
             BacklogExportResponse r => BacklogRenderer.RenderExport(r),
@@ -945,6 +946,8 @@ public static class CommandTextRenderer
                 text.AppendLine("    Trial: " + TrialStandingText(card.Standing));
                 if (card.ChangeKinds.Count > 0)
                     text.AppendLine("    Changes: " + string.Join(", ", card.ChangeKinds.Select(kind => kind.Text)));
+                if (card.Labels is { Count: > 0 } cardLabels) text.AppendLine("    Labels: " + string.Join(", ", cardLabels));
+                foreach (var link in card.Links ?? []) text.AppendLine("    " + BacklogRenderer.ProposalLinkText(link));
             }
         }
 

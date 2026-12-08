@@ -195,6 +195,14 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AnswersDigest { get; init; }
 
+    /// <summary>The labels on the Proposal (Backlog labels, ADR 0043); null when it has none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Labels { get; init; }
+
+    /// <summary>The Proposal's own links (resolves, blocked-by, found-during, follow-up-of, guide, needs-decision); null when it has none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BacklogLinkItem>? Links { get; init; }
+
     /// <summary>The words the Proposal adds to, sets aside in and removes from the Regression Selection, and its working set; null when it lists none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProposalRegressionView? RegressionWords { get; init; }

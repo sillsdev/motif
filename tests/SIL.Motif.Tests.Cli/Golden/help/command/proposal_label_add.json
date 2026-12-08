@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "proposal label add",
+  "slug": "proposal-label-add",
+  "title": "Label a Proposal",
+  "description": "Puts one or more labels on a Draft or Proposal.",
+  "usage": [
+    "Usage: motif proposal label add \u003CproposalId|draftName\u003E \u003Clabel\u003E[,\u003Clabel\u003E...] --project \u003Cfwdata\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/proposal-label-add/"
+}

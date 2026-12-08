@@ -1,6 +1,6 @@
 # 0043. The Backlog is kept in the Motif store, and an item is never applied
 
-**Status:** Accepted, 2026-12-07. Slice 1 of #1334. It departs from the default in [ADR 0037](0037-fieldworks-already-has-the-answer.md), which keeps project knowledge in FieldWorks, for the reason in D1.
+**Status:** Accepted, 2026-12-07. Slices 1 and 1b of #1334. It departs from the default in [ADR 0037](0037-fieldworks-already-has-the-answer.md), which keeps project knowledge in FieldWorks, for the reason in D1.
 
 A grammar lane needs a list of the changes it plans and the questions it has open, with the order, the blockers and the progress of each. Today that list is a file a lane edits by hand, and nothing checks that a reason in an expect file points at a real item.
 
@@ -30,8 +30,11 @@ An item has at most one parent. Children are ordered, and a parent shows `n of m
 
 The tables are authored workflow data, so the schema step that adds them lists them as carried ([ADR 0023](0023-one-store-beside-each-project-inside-a-byte-budget.md) D7). There is no migration: an older store simply holds no items. Export and import as JSON lines move a Backlog between stores.
 
+### D7. A Draft or Proposal carries labels and links in the same tables
+
+The label and link tables are keyed by an owner id, `BI-n` for an item and a Proposal's id for a Draft or Proposal, so labels and links on Proposals need no new table. A Proposal takes the link kinds that fit it: resolves (an item it closes as Done when applied), blocked-by, found-during, follow-up-of, a Guide section, and needs-decision. There is no part-of link on a Proposal: its place in a plan is the item it resolves. A Proposal's blocked-by is shown as a flag and refuses nothing, as for items. Changing a Proposal's labels or links follows the Proposal's own rule: an MCP caller changes only a Proposal it created (`proposal.not-yours`), a person at the CLI any. A resolves link also needs the item to be the caller's own, because it decides when the item reads Done. Labels and links go with the Proposal when it is discarded or deleted. They are not in the Backlog export, which holds items.
+
 ## Consequences
 
 - No FieldWorks data changes, no digest moves, and a lane's list is private to the project's Motif store.
-- Labels and links on Proposals themselves (the shared metadata) are the next slice; a resolves link is already stored against the Proposal's id.
 - The rig can ask `backlog list --found-during <ref> --open --json` to check that an expect-file reason cites an item that exists, is Open and is linked found-during; the gate itself comes later.

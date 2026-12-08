@@ -59,7 +59,7 @@ public static class ProposalStandingsCommand
                 new Dictionary<string, string> { ["status"] = request.Status }));
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<ProposalStandings>.Success(new([], 0)),
             (database, project) => Read(database, project, request.IncludeSetAside, parserPath,
-                attributed ? ManifestStatus.Applied : request.Status, attributed, request.Composer));
+                attributed ? ManifestStatus.Applied : request.Status, attributed, request.Composer, request.Label?.Trim()));
     }
 
     /// <summary>The statuses a <see cref="ProposalStandingsRequest.Status"/> filter accepts.</summary>
@@ -72,7 +72,7 @@ public static class ProposalStandingsCommand
     /// <summary>Reads the standings from an open store.</summary>
     public static CommandOutcome<ProposalStandings> Read(MotifDatabase database, ProjectLocator project,
         bool includeSetAside, string? parserPath = null, string? status = null, bool attributed = false,
-        string? composer = null)
+        string? composer = null, string? onlyLabel = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
@@ -113,6 +113,7 @@ public static class ProposalStandingsCommand
         var readProposals = ReadSeenProposals(database);
         var requestLinks = new RequestRepository(database).LinkedProposals();
         var appliedComposers = attributed ? ProposalAppliedRecord.ReadComposers(database) : null;
+        var meta = BacklogCommands.ProposalMetaReader(database);
         var cards = new List<ProposalCard>();
         foreach (var candidate in candidates)
         {
@@ -129,6 +130,8 @@ public static class ProposalStandingsCommand
                     : [.. recorded.Where(item => string.Equals(item.Composer, composer, StringComparison.Ordinal))];
                 if (made.Count == 0) continue;
             }
+            var tagged = meta(id);
+            if (onlyLabel is not null && !tagged.Labels.Contains(onlyLabel, StringComparer.Ordinal)) continue;
             var mine = changedWords[id];
             var alsoChangedBy = mine.Count == 0 ? [] : candidates
                 .Where(other => other.Record.ProposalId.Value != id &&
@@ -155,6 +158,8 @@ public static class ProposalStandingsCommand
                     FirstFinalizedUtc = firstFinalized.GetValueOrDefault(id),
                     RequestId = requestLinks.GetValueOrDefault(id),
                     AppliedComposers = made,
+                    Labels = tagged.Labels.Count == 0 ? null : tagged.Labels,
+                    Links = tagged.Links.Count == 0 ? null : tagged.Links,
                 });
         }
 

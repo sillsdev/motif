@@ -627,7 +627,7 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor(
             "Commands", "proposals", "proposals",
-            new[] { "proposals --project <fwdata> [--include-set-aside | --status <status> | --applied [--composer <verb>]] [--json]" }),
+            new[] { "proposals --project <fwdata> [--include-set-aside | --status <status> | --applied [--composer <verb>]] [--label <label>] [--json]" }),
         new CliVerbDescriptor("Commands", "delete", "delete --proposal",
             new[] { "delete --proposal <id> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "reject", "reject --proposal",
@@ -766,6 +766,14 @@ public static class CliVerbCatalog
             new[] { "request withdraw <requestId> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "request", "request ask-again",
             new[] { "request ask-again <proposalId> --project <fwdata> [--json]" }),
+        new CliVerbDescriptor("Commands", "proposal", "proposal label add",
+            new[] { "proposal label add <proposalId|draftName> <label>[,<label>...] --project <fwdata> [--json]" }),
+        new CliVerbDescriptor("Commands", "proposal", "proposal label remove",
+            new[] { "proposal label remove <proposalId|draftName> <label>[,<label>...] --project <fwdata> [--json]" }),
+        new CliVerbDescriptor("Commands", "proposal", "proposal link",
+            new[] { "proposal link <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --guide <GDR-n> | --needs-decision <role> --ask <question>) [--json]" }),
+        new CliVerbDescriptor("Commands", "proposal", "proposal unlink",
+            new[] { "proposal unlink <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --guide <GDR-n> | --needs-decision [<role>] [--answer <text>]) [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal regression",
             new[]
             {

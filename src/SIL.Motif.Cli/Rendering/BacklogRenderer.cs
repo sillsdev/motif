@@ -30,6 +30,21 @@ internal static class BacklogRenderer
         return text.ToString();
     }
 
+    public static string RenderProposalMeta(ProposalMetaResponse response)
+    {
+        var text = new StringBuilder();
+        if (response.Note is not null) text.AppendLine(response.Note);
+        var proposal = response.Proposal;
+        text.AppendLine($"{proposal.ProposalId}{(proposal.Blocked ? "  blocked" : "")}");
+        if (proposal.Labels.Count > 0) text.AppendLine("  Labels: " + string.Join(", ", proposal.Labels));
+        foreach (var link in proposal.Links) text.AppendLine("  " + ProposalLinkText(link));
+        return text.ToString();
+    }
+
+    /// <summary>A link on a Proposal in words; the Proposal is the subject, so a resolves link reads outward.</summary>
+    public static string ProposalLinkText(BacklogLinkItem link) =>
+        link.Kind == "resolves" ? $"Resolves {link.Ref}" : LinkText(link);
+
     public static string RenderList(BacklogListResponse response)
     {
         if (response.Items.Count == 0) return $"No Backlog items.{Environment.NewLine}";

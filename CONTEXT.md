@@ -96,7 +96,7 @@ Proposal as an issue is from a pull request: it carries no operations and is nev
 item is Done (a Proposal that resolves it was applied, or it was closed by hand), Answered (a question, with its answer) or
 Dropped (with a reason). While Open it shows Draft or Proposed when a linked Proposal is. An item may be part of one parent, may carry
 project labels, and may link to other items, Proposals, words and Guide sections; only a blocked-by link blocks. Its id is permanent and
-never reused, so an expect-file reason may cite it. A Request is a question put to Claude; a Backlog item is not.
+never reused, so an expect-file reason may cite it. A Draft or Proposal carries the same project labels and its own links (resolves, blocked-by, found-during, follow-up-of, guide, needs-decision), and `proposals --label` lists by label. A Request is a question put to Claude; a Backlog item is not.
 _Avoid_: ticket, task, issue, epic, Request, hypothesis, Disposition
 
 **Request**:

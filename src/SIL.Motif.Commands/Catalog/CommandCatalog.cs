@@ -363,6 +363,15 @@ public static class CommandCatalog
             CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("proposal looked-at", typeof(ReviewMarkRequest), typeof(ReviewMarkResponse),
             CommandSurface.Developer, AgentClass.Draft),
+        // Labels and links on Proposals themselves: the Backlog's shared tables (ADR 0043).
+        new CommandDescriptor("proposal label add", typeof(AddProposalLabelRequest), typeof(ProposalMetaResponse),
+            CommandSurface.Released, AgentClass.Draft),
+        new CommandDescriptor("proposal label remove", typeof(RemoveProposalLabelRequest), typeof(ProposalMetaResponse),
+            CommandSurface.Released, AgentClass.Draft),
+        new CommandDescriptor("proposal link", typeof(LinkProposalRequest), typeof(ProposalMetaResponse),
+            CommandSurface.Released, AgentClass.Draft),
+        new CommandDescriptor("proposal unlink", typeof(UnlinkProposalRequest), typeof(ProposalMetaResponse),
+            CommandSurface.Released, AgentClass.Draft),
         // RequestCommands
         new CommandDescriptor("list requests", typeof(ListRequestsRequest), typeof(RequestListResponse),
             CommandSurface.Released, AgentClass.Read),

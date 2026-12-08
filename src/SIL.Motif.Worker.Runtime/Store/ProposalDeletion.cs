@@ -70,6 +70,9 @@ internal static class ProposalDeletion
         ProposalDiscussionRepository.RemoveAll(connection, transaction, proposalId);
         foreach (var sql in new[] { "DELETE FROM ProposalRegressionWords WHERE ProposalId = $id;",
             "DELETE FROM GrammarChecks WHERE ProposalId = $id;",
+            // The labels and links a Proposal carries are Backlog rows keyed by its id (ADR 0043); they go with it.
+            "DELETE FROM BacklogOwnerLabels WHERE OwnerId = $id;",
+            "DELETE FROM BacklogLinks WHERE OwnerId = $id;",
             "DELETE FROM ProposalRevisions WHERE ProposalId = $id;" })
             Execute(connection, transaction, sql, proposalId);
     }

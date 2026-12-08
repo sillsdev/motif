@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "proposal link",
+  "slug": "proposal-link",
+  "title": "Link a Proposal",
+  "description": "Links a Draft or Proposal to the item it resolves, what blocks it, what it was found during, what it follows up, a Guide section, or a role that has to decide.",
+  "usage": [
+    "Usage: motif proposal link \u003CproposalId|draftName\u003E --project \u003Cfwdata\u003E (--resolves \u003CBI-n\u003E | --blocked-by \u003CBI-n|ref\u003E | --found-during \u003CBI-n|proposal|ref\u003E | --follow-up-of \u003CBI-n\u003E | --guide \u003CGDR-n\u003E | --needs-decision \u003Crole\u003E --ask \u003Cquestion\u003E) [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/proposal-link/"
+}

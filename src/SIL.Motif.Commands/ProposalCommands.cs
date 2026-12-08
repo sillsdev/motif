@@ -1536,6 +1536,12 @@ public static partial class ProposalCommands
             var detail = result.Value!;
             if (request.Select is not null && content is not null) return ShowIntents(request, detail, content);
             detail = detail with { RegressionWords = ProposalRegressionCommands.Read(database, detail.ProposalId) };
+            var meta = BacklogCommands.ProposalMetaReader(database)(detail.ProposalId);
+            detail = detail with
+            {
+                Labels = meta.Labels.Count == 0 ? null : meta.Labels,
+                Links = meta.Links.Count == 0 ? null : meta.Links,
+            };
             if (string.Equals(detail.Status, ProposalLifecycle.ToWire(ProposalStatus.Applied), StringComparison.Ordinal))
                 detail = detail with { AppliedRecord = ProposalAppliedRecord.Read(database, detail.ProposalId) };
             detail = detail with
