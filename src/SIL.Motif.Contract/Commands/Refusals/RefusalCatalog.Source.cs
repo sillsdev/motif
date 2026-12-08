@@ -10,7 +10,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.SourceIndexStale, FailureReason.Refused),
         Spec(RefusalCodes.SourceGenerationChanged, FailureReason.Refused),
         Spec(RefusalCodes.SourceIdInvalid, FailureReason.InvalidArgument),
-        Spec(RefusalCodes.SourceListAmbiguous, FailureReason.Refused),
         Spec(RefusalCodes.SourceNotFound, FailureReason.NotFound),
         Spec(RefusalCodes.SourceRefInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourceFolderMissing, FailureReason.NotFound),

@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Baselines;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Scripture;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
@@ -27,7 +28,7 @@ public static class SourceQuery
         {
             var rows = context.Entries.Where(entry => request.All || entry.Status == SourceStatus.Active)
                 .Select(entry => context.Summarize(entry, null)).ToArray();
-            return CommandOutcome<SourceListResponse>.Success(new(rows) { Baseline = baseline, IsStale = stale });
+            return CommandOutcome<SourceListResponse>.Success(new(rows) { Baseline = baseline, IsStale = stale, Warnings = context.Warnings });
         });
     }
 
@@ -112,16 +113,9 @@ public static class SourceQuery
                 return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.GdrBaselineUnavailable, FailureReason.StoreInconsistent,
                     "The exact Baseline file is unavailable. Capture a new Baseline to read its Sources."));
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
-            SourceReadContext context;
-            try
-            {
-                context = new SourceReadContext(
-                    SourceList.Read(reader.Cache), ScriptureLocalStore.ForInstallation(), ProjectWorkspaceKey.Compute(project));
-            }
-            catch (SourceListAmbiguousException ambiguous)
-            {
-                return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.SourceListAmbiguous, FailureReason.Refused, ambiguous.Message));
-            }
+            var context = new SourceReadContext(
+                SourceList.Read(reader.Cache), ScriptureLocalStore.ForInstallation(), ProjectWorkspaceKey.Compute(project),
+                ScriptureSourceLookup.ListWarnings(reader.Cache));
             var stale = File.Exists(project.FullFwDataPath) &&
                 new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero) > baseline.SourceLastWriteUtc;
             return body(context, baseline.Token, stale);
@@ -145,8 +139,11 @@ public static class SourceQuery
     internal static CommandOutcome<T> NotFound<T>(string id) where T : class => CommandOutcome<T>.Refused(new Refusal(
         RefusalCodes.SourceNotFound, FailureReason.NotFound, $"No Source is named '{id.Trim()}'."));
 
-    internal sealed class SourceReadContext(IReadOnlyList<SourceListEntry> entries, ScriptureLocalStore store, string projectId)
+    internal sealed class SourceReadContext(
+        IReadOnlyList<SourceListEntry> entries, ScriptureLocalStore store, string projectId, IReadOnlyList<string> warnings)
     {
+        /// <summary>One warning for each extra "Motif Sources" list Send/Receive left, by name and guid.</summary>
+        public IReadOnlyList<string> Warnings { get; } = warnings;
         public string ProjectId { get; } = projectId;
         public IReadOnlyList<SourceListEntry> Entries { get; } = entries;
         public ScriptureLocalState Local { get; } = store.Read(projectId);

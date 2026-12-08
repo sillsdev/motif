@@ -137,13 +137,7 @@ public static class GdrSectionSupport
     public static IReadOnlyList<string> ListWarnings(LcmCache cache)
     {
         var warnings = new List<string>();
-        void Extras(ICmPossibilityList[] lists, string what)
-        {
-            for (var index = 1; index < lists.Length; index++)
-                warnings.Add($"A second {what} list '{TextOf(lists[index])}' ({CanonicalId.FromGuid(lists[index].Guid).Value}, {lists[index].ReallyReallyAllPossibilities.Count()} items) exists beside " +
-                    $"'{TextOf(lists[0])}' ({CanonicalId.FromGuid(lists[0].Guid).Value}); Motif reads both and adds new items to the first. " +
-                    $"To merge them, open FieldWorks, move the items of '{TextOf(lists[index])}' into '{TextOf(lists[0])}' (cut and paste in the list editor, keeping each item's links), then delete the empty list.");
-        }
+        void Extras(ICmPossibilityList[] lists, string what) => warnings.AddRange(ExtraListWarnings(lists, what));
         var guides = AllGuideLists(cache);
         Extras(guides, "Grammar Guide");
         if (guides.Length > 1)
@@ -154,6 +148,18 @@ public static class GdrSectionSupport
                     "in different Guide lists. Motif reads both and a lookup by number finds the one in the first list; give one a new number in FieldWorks or merge the lists.");
         Extras(SourceLists(cache), "Guide Sources");
         return warnings;
+    }
+
+    /// <summary>
+    /// One warning for each list of <paramref name="lists"/> (canonical first) beyond the first: its name, guid and item count, the list new items go to,
+    /// and how to merge it in FieldWorks. Empty when there is one list or none.
+    /// </summary>
+    public static IEnumerable<string> ExtraListWarnings(ICmPossibilityList[] lists, string what)
+    {
+        for (var index = 1; index < lists.Length; index++)
+            yield return $"A second {what} list '{TextOf(lists[index])}' ({CanonicalId.FromGuid(lists[index].Guid).Value}, {lists[index].ReallyReallyAllPossibilities.Count()} items) exists beside " +
+                $"'{TextOf(lists[0])}' ({CanonicalId.FromGuid(lists[0].Guid).Value}); Motif reads both and adds new items to the first. " +
+                $"To merge them, open FieldWorks, move the items of '{TextOf(lists[index])}' into '{TextOf(lists[0])}' (cut and paste in the list editor, keeping each item's links), then delete the empty list.";
     }
 
     private static string TextOf(ICmPossibilityList list) =>

@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Scripture;
+using SIL.Motif.Tests.Scripture;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -66,6 +67,66 @@ public sealed class SourceOperationTests(PristineProjectFixture pristine)
         Assert.Equal(["WEB", "CEB"], SourceList.Read(cache).Select(entry => entry.Id));
         Assert.Single(cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances(),
             list => list.Name.AvailableWritingSystemIds.Any(ws => list.Name.get_String(ws).Text == SourceListFormat.ListName));
+    }
+
+    private static readonly DateTime Early = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private static ICmPossibilityList ListWith(LcmCache cache, string id) =>
+        ScriptureSourceLookup.FindLists(cache).Single(list => list.PossibilitiesOS.Any(item => ScriptureSourceLookup.IdOf(item) == id));
+
+    [Fact]
+    public void ANewSourceGoesToTheEarliestCreatedListAndAnEditStaysInTheListThatHoldsIt()
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddNamedList(cache, "Motif Sources1", Early.AddDays(1), new SeededSourceList.Item("BSB", "Berean", "MAT", "Paratext", "English"));
+        SeededSourceList.AddNamedList(cache, "Motif Sources", Early, new SeededSourceList.Item("KJV", "King James", "MAT", "Paratext", "English"));
+        var lists = ScriptureSourceLookup.FindLists(cache);
+        var later = ScriptureSourceLookup.FindItem(cache, "BSB")!;
+
+        Apply(cache, Create(cache, CanonicalId.Mint(), "WEB"),
+            Set(ScriptureSourceOperationKinds.SetName, CanonicalId.FromGuid(later.Guid), "name", "Berean Standard"));
+
+        Assert.Equal(["KJV", "WEB"], lists[0].PossibilitiesOS.Select(ScriptureSourceLookup.IdOf));
+        Assert.Equal(["BSB"], lists[1].PossibilitiesOS.Select(ScriptureSourceLookup.IdOf));
+        Assert.Equal("Berean Standard", Assert.Single(SourceList.Read(cache), entry => entry.Id == "BSB").Name);
+        Assert.Same(lists[1], ListWith(cache, "BSB"));
+    }
+
+    [Fact]
+    public void TiesInCreationTimeBreakByGuidOrdinalAndTheIdIsTakenInEitherList()
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddNamedList(cache, "Motif Sources", Early, new SeededSourceList.Item("KJV", "King James", "MAT", "Paratext", "English"));
+        SeededSourceList.AddNamedList(cache, "Motif Sources1", Early, new SeededSourceList.Item("BSB", "Berean", "MAT", "Paratext", "English"));
+        var lists = ScriptureSourceLookup.FindLists(cache);
+
+        Assert.True(string.CompareOrdinal(lists[0].Guid.ToString("D"), lists[1].Guid.ToString("D")) < 0);
+        Assert.Same(lists[0], ScriptureSourceLookup.FindList(cache));
+        var exception = Assert.Throws<InvalidOperationException>(() => Apply(cache, Create(cache, CanonicalId.Mint(), "bsb")));
+        Assert.Contains("already in use", exception.Message);
+    }
+
+    [Fact]
+    public void ListsWithOtherNamesAreNotSourceLists()
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddNamedList(cache, "Motif Sources 2", Early, new SeededSourceList.Item("KJV", "King James", "MAT", "Paratext", "English"));
+        SeededSourceList.AddNamedList(cache, "Motif Sourcesbook", Early, new SeededSourceList.Item("BSB", "Berean", "MAT", "Paratext", "English"));
+
+        Assert.Empty(ScriptureSourceLookup.FindLists(cache));
+        Assert.Empty(ScriptureSourceLookup.ListWarnings(cache));
+    }
+
+    [Fact]
+    public void TheListAMotifCreateMakesHasARandomGuidNotOneDerivedFromItsContent()
+    {
+        using var first = pristine.NewScratch();
+        using var second = pristine.NewScratch();
+
+        Apply(first, Create(first, CanonicalId.Mint(), "WEB"));
+        Apply(second, Create(second, CanonicalId.Mint(), "WEB"));
+
+        Assert.NotEqual(ScriptureSourceLookup.FindList(first)!.Guid, ScriptureSourceLookup.FindList(second)!.Guid);
     }
 
     [Theory]

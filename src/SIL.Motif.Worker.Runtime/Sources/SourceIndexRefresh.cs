@@ -227,9 +227,7 @@ public static class SourceIndexRefresh
             !projectIdentity.MatchesMetadata(project.FullFwDataPath))
             return Fail(database, SourceIndexFailureReason.Busy, "The project changed while its Source index was being prepared.",
                 cancellationToken, foreground: foreground);
-        IReadOnlyList<SourceListEntry> sources;
-        try { sources = SourceList.Read(reader.Cache); }
-        catch (SourceListAmbiguousException) { sources = []; }
+        var sources = SourceList.Read(reader.Cache);
         var ws = reader.Cache.WritingSystemFactory.GetStrFromWs(reader.Cache.DefaultVernWs);
         var tokeniser = SourceApprovals.Tokeniser(reader.Cache);
         var local = ScriptureLocalStore.ForInstallation().Read(key);
@@ -461,9 +459,7 @@ public static class SourceIndexRefresh
         var conflicts = new List<SIL.Motif.Contract.Responses.SourceApprovalConflict>();
         if (cache is not null)
         {
-            SourceApprovalSet set;
-            try { set = SourceApprovals.ReadReporting(cache, sourceId); }
-            catch (SourceListAmbiguousException ambiguous) { set = new(new Dictionary<string, ScriptureApprovalDocument>(), new Dictionary<string, IReadOnlyList<Guid>>(), [ambiguous.Message]); }
+            var set = SourceApprovals.ReadReporting(cache, sourceId);
             unreadable = [.. set.Unreadable];
             var byLocator = chapters.ToDictionary(chapter => chapter.Locator, StringComparer.Ordinal);
             foreach (var (locator, document) in set.Documents)

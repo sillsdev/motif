@@ -40,6 +40,8 @@ public sealed record SourceListResponse(IReadOnlyList<SourceSummary> Sources)
     public BaselineToken? Baseline { get; init; }
     /// <summary>Whether the live file has been saved since this Baseline.</summary>
     public bool IsStale { get; init; }
+    /// <summary>One warning for each extra "Motif Sources" list Send/Receive left (its name, guid and how to merge it in FieldWorks). Every list is read; none is dropped.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
 /// <summary>One Source with its chapter count.</summary>

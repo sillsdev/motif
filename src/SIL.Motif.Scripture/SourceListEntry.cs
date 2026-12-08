@@ -59,10 +59,3 @@ public sealed record SourceListEntry(
     /// <summary>Whether the item can be used as it is.</summary>
     public bool IsValid => Error is null;
 }
-
-/// <summary>More than one possibility list is named "Motif Sources", so no list can be chosen. Rename or remove the extras in FieldWorks.</summary>
-public sealed class SourceListAmbiguousException(string message) : Exception(message)
-{
-    /// <summary>The code a command reports with this refusal.</summary>
-    public const string Code = "source.list-ambiguous";
-}

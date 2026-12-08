@@ -1,6 +1,7 @@
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Scripture;
 
@@ -12,16 +13,12 @@ public static class SourceList
 {
     /// <summary>
     /// The Sources in list order; empty when the project has no such list. A malformed item comes back with its
-    /// <see cref="SourceListEntry.Error"/> set. A Removed Source is returned with <see cref="SourceListEntry.Status"/> Removed so callers can hide it. Throws <see cref="SourceListAmbiguousException"/> when two lists carry the name.
+    /// <see cref="SourceListEntry.Error"/> set. A Removed Source is returned with <see cref="SourceListEntry.Status"/> Removed so callers can hide it. Every list named "Motif Sources", or that name and digits, is read, the canonical list first.
     /// </summary>
     public static IReadOnlyList<SourceListEntry> Read(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        var lists = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances()
-            .Where(candidate => Texts(candidate.Name).Any(name => name == SourceListFormat.ListName)).ToArray();
-        if (lists.Length > 1)
-            throw new SourceListAmbiguousException(
-                $"{lists.Length} possibility lists are named '{SourceListFormat.ListName}'. Rename or remove all but one in FieldWorks.");
+        var lists = ScriptureSourceLookup.FindLists(cache);
         if (lists.Length == 0) return [];
 
         var kindField = FindField(cache, SourceListFormat.KindField);
@@ -29,7 +26,7 @@ public static class SourceList
         var statusField = FindField(cache, SourceListFormat.StatusField);
         var extras = new[] { SourceListFormat.OriginField, SourceListFormat.LicenceField, SourceListFormat.FilterField, SourceListFormat.PathField }
             .Select(name => FindField(cache, name)).ToArray();
-        var entries = lists[0].PossibilitiesOS.Select(item => ReadItem(cache, item, kindField, versificationField, statusField, extras)).ToArray();
+        var entries = lists.SelectMany(list => list.PossibilitiesOS).Select(item => ReadItem(cache, item, kindField, versificationField, statusField, extras)).ToArray();
 
         // A repeated id would make "which Source?" a guess, so every item that repeats one is unusable.
         var repeated = entries.Where(entry => entry.Id.Length > 0).GroupBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase)

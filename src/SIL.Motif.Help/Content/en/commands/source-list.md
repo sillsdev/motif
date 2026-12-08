@@ -8,7 +8,11 @@
 motif source list --project Koro.fwdata --json
 ```
 
-Removed Sources are hidden; `--all` shows them. The list does not open the live FieldWorks project, so `isStale` says whether FieldWorks has saved since the Baseline. A project with no such list has no Sources. Two lists with the same name are refused as ambiguous.
+Removed Sources are hidden; `--all` shows them. The list does not open the live FieldWorks project, so `isStale` says whether FieldWorks has saved since the Baseline. A project with no such list has no Sources. A list named "Motif Sources" or that name followed by digits counts as the Sources list.
+
+## Warnings
+
+FieldWorks Send/Receive renames a second list of the same name by adding digits ("Motif Sources1"). `source list` reads every such list and merges their Sources; when there is more than one, the result carries `warnings` (in text, `warning:` lines). Each warning names the extra list and its guid and says which list new Sources go to: the earliest-created one, ties broken by guid. To merge them, open FieldWorks, move the items of the extra list into the first (cut and paste in the list editor, keeping each item's links), then delete the empty list. An edit stays in the list that holds the Source. An id held by both lists marks both items unusable until one is renamed.
 
 ## Related commands
 

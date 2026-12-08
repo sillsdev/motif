@@ -181,15 +181,38 @@ public sealed class SourceListTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void TwoListsWithTheNameAreRefused()
+    public void TwoListsWithTheNameAreReadMergedCanonicalFirst()
     {
         using var cache = pristine.NewScratch();
-        SeededSourceList.AddList(cache, Web);
-        SeededSourceList.AddList(cache, Web);
+        var early = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        SeededSourceList.AddNamedList(cache, SourceListFormat.ListName + "1", early.AddDays(1), Web with { Id = "BSB" });
+        SeededSourceList.AddNamedList(cache, SourceListFormat.ListName, early, Web);
 
-        var refusal = Assert.Throws<SourceListAmbiguousException>(() => SourceList.Read(cache));
+        Assert.Equal(["WEB", "BSB"], SourceList.Read(cache).Select(entry => entry.Id));
+    }
 
-        Assert.Contains("2 possibility lists", refusal.Message);
+    [Fact]
+    public void OnlyTheBaseNameFollowedByDigitsIsTheSameList()
+    {
+        using var cache = pristine.NewScratch();
+        var early = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        SeededSourceList.AddNamedList(cache, SourceListFormat.ListName, early, Web);
+        SeededSourceList.AddNamedList(cache, SourceListFormat.ListName + " 2", early, Web with { Id = "A" });
+        SeededSourceList.AddNamedList(cache, SourceListFormat.ListName + "book", early, Web with { Id = "B" });
+        SeededSourceList.AddNamedList(cache, SourceListFormat.ListName + "12", early.AddDays(1), Web with { Id = "C" });
+
+        Assert.Equal(["WEB", "C"], SourceList.Read(cache).Select(entry => entry.Id));
+    }
+
+    [Fact]
+    public void AnIdHeldByBothListsMarksBothItemsUnusable()
+    {
+        using var cache = pristine.NewScratch();
+        var early = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        SeededSourceList.AddNamedList(cache, SourceListFormat.ListName, early, Web);
+        SeededSourceList.AddNamedList(cache, SourceListFormat.ListName + "1", early.AddDays(1), Web);
+
+        Assert.All(SourceList.Read(cache), entry => Assert.Contains("more than one", entry.Error));
     }
 
     [Fact]
@@ -253,6 +276,4 @@ public sealed class SourceListTests(PristineProjectFixture pristine)
         Assert.True(sources[1].IsValid, sources[1].Error);
     }
 
-    [Fact]
-    public void AmbiguityRefusalCodeIsDotted() => Assert.Equal("source.list-ambiguous", SourceListAmbiguousException.Code);
 }

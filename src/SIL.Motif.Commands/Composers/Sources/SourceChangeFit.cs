@@ -49,8 +49,7 @@ internal static class SourceChangeFit
         if (operation.Target is not { } target) return ChangeFitReasons.FingerprintIncomplete;
         if (proposal.Operations.Any(other => other.Kind == ScriptureSourceOperationKinds.Create && other.EntityId == target))
             return null;
-        var list = ScriptureSourceLookup.FindList(cache);
-        var present = list?.PossibilitiesOS.Any(item => item.Guid == target.ToGuid()) == true;
+        var present = ScriptureSourceLookup.HoldsItem(cache, target.ToGuid());
         return present ? null : $"The Source '{subject}' is no longer in the project's Source list.";
     }
 }

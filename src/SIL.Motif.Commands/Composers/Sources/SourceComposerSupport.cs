@@ -25,15 +25,8 @@ internal sealed class SourceRefusalException(string code, FailureReason reason, 
 /// </summary>
 internal static class SourceComposerSupport
 {
-    /// <summary>The list as it stands in the copy; a list named twice is a refusal.</summary>
-    public static IReadOnlyList<SourceListEntry> Read(LcmCache cache)
-    {
-        try { return SourceList.Read(cache); }
-        catch (SourceListAmbiguousException ambiguous)
-        {
-            throw SourceRefusalException.Of(RefusalCodes.SourceListAmbiguous, FailureReason.Refused, ambiguous.Message);
-        }
-    }
+    /// <summary>The list as it stands in the copy, every "Motif Sources" list merged.</summary>
+    public static IReadOnlyList<SourceListEntry> Read(LcmCache cache) => SourceList.Read(cache);
 
     /// <summary>The item and entry of the Source named <paramref name="id"/>, compared ignoring case; a missing Source throws a not-found refusal.</summary>
     public static (ICmPossibility Item, SourceListEntry Entry) Find(LcmCache cache, string id)

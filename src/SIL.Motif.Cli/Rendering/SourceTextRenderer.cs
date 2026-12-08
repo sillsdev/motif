@@ -8,9 +8,10 @@ internal static class SourceTextRenderer
 {
     internal static string RenderList(SourceListResponse response)
     {
-        if (response.Sources.Count == 0) return "This project has no Sources." + Environment.NewLine;
         var text = new StringBuilder();
+        if (response.Sources.Count == 0) text.AppendLine("This project has no Sources.");
         foreach (var source in response.Sources) text.AppendLine(Row(source));
+        foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
         return text.ToString();
     }
 

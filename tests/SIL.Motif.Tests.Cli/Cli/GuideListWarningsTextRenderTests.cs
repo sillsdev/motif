@@ -40,4 +40,25 @@ public sealed class GuideListWarningsTextRenderTests
 
         Assert.Contains("warning: " + Warning, text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void SourceListTextShowsTheWarnings()
+    {
+        var response = new SourceListResponse([]) { Warnings = [Warning] };
+
+        var text = CommandTextRenderer.Render(CommandOutcome<SourceListResponse>.Success(response), asJson: false).Output;
+
+        Assert.Contains("warning: " + Warning, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SourceListJsonCarriesTheWarnings()
+    {
+        var response = new SourceListResponse([]) { Warnings = [Warning] };
+
+        var json = CommandTextRenderer.Render(CommandOutcome<SourceListResponse>.Success(response), asJson: true).Output;
+
+        Assert.Contains("\"warnings\"", json, StringComparison.Ordinal);
+        Assert.Contains("guid 1234", json, StringComparison.Ordinal);
+    }
 }
