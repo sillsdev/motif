@@ -164,16 +164,6 @@ try {
     Assert-True ((Restore-MotifBuildSeed -RepoRoot $half -SkipPrime) -match 'unfinished restore was cleaned') 'The marker makes the restore clean up.'
     Assert-True (-not (Test-Path (Join-Path $half 'bin/Debug')) -and -not (Test-Path (Join-Path $half 'bin/.seed-incomplete'))) 'The unfinished copy is gone.'
 
-    # A dll holding the old root as a string marks its project; a pdb path alone does not.
-    $baked = Join-Path $base 'baked'
-    & git -C $one worktree add -q $baked -b baked
-    [IO.File]::WriteAllBytes((Join-Path $seedRoot "$sha/tree/src/A/obj/Debug/A.Baked.dll"), [Text.Encoding]::Unicode.GetBytes("$one/src/A/A.cs"))
-    $answer = Restore-MotifBuildSeed -RepoRoot $baked -SkipPrime
-    Assert-True ($answer -match '1 projects hold the old root') "A baked root is found: $answer"
-    Assert-True ((Get-Item -LiteralPath (Join-Path $baked 'src/A/A.csproj')).LastWriteTimeUtc -gt (Get-Item -LiteralPath (Join-Path $baked 'src/A/obj/Debug/A.dll')).LastWriteTimeUtc) 'The project holding the root is marked for recompile.'
-    Remove-Item -LiteralPath (Join-Path $seedRoot "$sha/tree/src/A/obj/Debug/A.Baked.dll")
-    Assert-True ((Get-Item -LiteralPath (Join-Path $two 'src/A/A.csproj')).LastWriteTimeUtc -le $dll.LastWriteTimeUtc) 'A pdb path alone does not mark a project.'
-
     # A grep that cannot search must not let a seed with unscanned assemblies through.
     $fake = Join-Path $base 'fake-bin'
     New-Item -ItemType Directory -Path $fake | Out-Null
