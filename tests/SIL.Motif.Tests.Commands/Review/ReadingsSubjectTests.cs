@@ -1,9 +1,11 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -293,5 +295,44 @@ public sealed class ReadingsSubjectTests
         public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-readings-" + Guid.NewGuid().ToString("N"));
         public TempDirectory() => Directory.CreateDirectory(Path);
         public void Dispose() { try { Directory.Delete(Path, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public void ATrialWhoseJobWasEvictedRefusesWithWhyAndHowToRunItAgain()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, @in: "trial:job/evicted", at: "trial:job/evicted"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.TrialExportUnavailable, outcome.Refusal!.Code);
+        Assert.Contains("has no job in this project's store", outcome.Refusal.Message);
+        Assert.Contains("evicted", outcome.Refusal.Message);
+        Assert.Contains("run the Trial again (motif trial --project", outcome.Refusal.Message);
+        Assert.Equal("absent", outcome.Refusal.Facts["jobStatus"]);
+    }
+
+    [Fact]
+    public void ACompletedTrialWhoseExportWasSweptSaysSoAndNamesTheRerun()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var removed = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM Reports WHERE Kind='trial-export-binding';";
+            Assert.True(command.ExecuteNonQuery() > 0);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(removed.Succeeded, removed.Refusal?.Message);
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project));
+
+        Assert.Equal(RefusalCodes.TrialExportUnavailable, outcome.Refusal!.Code);
+        Assert.Contains("completed at", outcome.Refusal.Message);
+        Assert.Contains("no longer retained", outcome.Refusal.Message);
+        Assert.Equal("Completed", outcome.Refusal.Facts["jobStatus"]);
     }
 }
