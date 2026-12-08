@@ -36,17 +36,39 @@ public static class EditNaturalClassComposer
             throw new InvalidOperationException(
                 $"'{ConstructName}': target '{intent.Target.Value}' members differ from the expected member list.");
 
-        foreach (var member in desired)
-            _ = SoundSystemAuthoring.RequirePhoneme(cache, member);
-
         var currentSet = current.ToHashSet(CanonicalId.ByGuid);
         var desiredSet = desired.ToHashSet(CanonicalId.ByGuid);
+        // A member the edit leaves alone is not re-validated: one phoneme without a code must not freeze its class.
+        foreach (var member in desired.Where(member => !currentSet.Contains(member)))
+            _ = SoundSystemAuthoring.RequirePhoneme(cache, member);
         // A member spelled two ways is one member: removals use the live spelling, additions the authored one.
         return currentSet.Except(desiredSet, CanonicalId.ByGuid).OrderBy(id => id.CanonicalSuffix, StringComparer.Ordinal)
             .Select(id => ReferenceOperation(PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments, intent.Target, id))
             .Concat(desiredSet.Except(currentSet, CanonicalId.ByGuid).OrderBy(id => id.CanonicalSuffix, StringComparer.Ordinal)
                 .Select(id => ReferenceOperation(PhNCSegmentsSegmentsOperationKinds.AddRefSegments, intent.Target, id)))
             .ToArray();
+    }
+
+    /// <summary>Kind of the related object that warns a class keeps a member the parser cannot load.</summary>
+    public const string CodelessMemberKind = "natural-class-member-without-code";
+
+    /// <summary>
+    /// Warns, naming the phoneme and the class, about each member the edited class keeps without a usable vernacular
+    /// code. The parser's loader skips it and drops the whole class silently; an allomorph environment that uses the class is dropped.
+    /// </summary>
+    public static IReadOnlyList<ComposedRelatedObject> ReadCodelessMemberWarnings(LcmCache cache, EditNaturalClassIntent intent)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(intent);
+        var naturalClass = ResolveSegmentClass(cache, intent.Target);
+        var wanted = intent.Members.ToHashSet(CanonicalId.ByGuid);
+        return naturalClass.SegmentsRC.Where(member => wanted.Contains(SoundSystemAuthoring.Id(member)))
+            .OfType<IPhPhoneme>().Where(member => !SoundSystemAuthoring.HasUsableCode(cache, member))
+            .OrderBy(member => member.Guid)
+            .Select(member => new ComposedRelatedObject(CodelessMemberKind, SoundSystemAuthoring.Id(member).Value,
+                $"Phoneme '{SoundSystemAuthoring.PhonemeLabel(member)}' in class {NaturalClassDisplayName(naturalClass)} has no usable vernacular code; " +
+                "the parser skips the phoneme and drops the whole class silently; an allomorph environment that uses the class is dropped. " +
+                "Next: give it a code with compose-edit-phoneme, or remove it from the class.")).ToArray();
     }
 
     /// <summary>Returns the environments, rules and insertions that use the target segment class.</summary>

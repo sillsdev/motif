@@ -274,13 +274,30 @@ internal static class SoundSystemAuthoring
             throw new InvalidOperationException("A natural class abbreviation needs letters, digits or hyphens only.");
     }
 
+    /// <summary>True when the phoneme has a nonempty code in the default vernacular writing system, which the parser's loader needs.</summary>
+    internal static bool HasUsableCode(LcmCache cache, IPhPhoneme phoneme) =>
+        phoneme.CodesOS.Any(c => !string.IsNullOrEmpty(c.Representation.get_String(cache.DefaultVernWs)?.Text));
+
+    /// <summary>The phoneme's name, or its identity when it has none.</summary>
+    internal static string PhonemeLabel(IPhPhoneme phoneme)
+    {
+        var name = phoneme.Name.BestAnalysisAlternative.Text;
+        return string.IsNullOrWhiteSpace(name) || name == "***" ? Id(phoneme).Value : name;
+    }
+
     internal static IPhPhoneme RequirePhoneme(LcmCache cache, CanonicalId id)
     {
         var phoneme = ReferenceFieldLowering.Resolve<IPhPhoneme>(cache, id, "sound-system composer");
         if (!FirstSet(cache).PhonemesOC.Contains(phoneme))
             throw new InvalidOperationException("A phoneme must belong to the parser's first phoneme set.");
-        if (!phoneme.CodesOS.Any(c => !string.IsNullOrEmpty(c.Representation.get_String(cache.DefaultVernWs)?.Text)))
-            throw new InvalidOperationException("A phoneme needs a usable vernacular code before it can be referenced.");
+        if (!HasUsableCode(cache, phoneme))
+        {
+            var phonemeId = Id(phoneme).Value;
+            throw new InvalidOperationException(
+                $"Phoneme '{PhonemeLabel(phoneme)}' ({phonemeId}) has no usable vernacular code, so it cannot be referenced. " +
+                $"Next: give it a code with compose-edit-phoneme, for example --intent '{{\"target\":\"{phonemeId}\",\"add\":[{{\"representation\":\"ny\"}}]}}' " +
+                "(use the spelling the language writes), then stage this edit again.");
+        }
         foreach (var code in phoneme.CodesOS)
         {
             var text = code.Representation.get_String(cache.DefaultVernWs)?.Text;

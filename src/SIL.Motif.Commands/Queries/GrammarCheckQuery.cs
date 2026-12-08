@@ -173,6 +173,7 @@ public static class GrammarCheckQuery
                 projected = EmptyTemplateWarnings.AddTo(projected, Cache());
                 projected = PhonemeSpellingWarnings.AddTo(projected, Cache());
                 projected = PhonemeCaseAliasWarnings.AddTo(projected, Cache());
+                projected = NaturalClassCodelessMemberWarnings.AddTo(projected, Cache());
                 projected = PhonemeNeverUsedWarnings.AddTo(projected, Cache());
                 projected = PartialPhonemeFeatureWarnings.AddTo(projected, Cache());
                 projected = IgnoredEnvironmentWarnings.AddTo(projected, Cache());
