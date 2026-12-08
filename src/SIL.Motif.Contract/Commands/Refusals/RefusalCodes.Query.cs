@@ -3,6 +3,8 @@ namespace SIL.Motif.Contract.Commands;
 public static partial class RefusalCodes
 {
     public const string QueryInvalid = "query.invalid";
+    /// <summary>A Text a query reads, named by <c>--in texts:&lt;guids&gt;</c> or by the default Selection, is not a Text of the project.</summary>
+    public const string QueryTextNotFound = "query.text-not-found";
     /// <summary>The requested grouping exceeds the bounded result size.</summary>
     public const string QueryTooManyGroups = "query.too-many-groups";
     /// <summary>The query asks about a value the Trial facts did not measure.</summary>

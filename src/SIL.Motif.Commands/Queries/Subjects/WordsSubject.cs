@@ -131,7 +131,7 @@ internal sealed record WordsStore(
 /// <summary>The <c>words</c> subject: one row per word type of a corpus, a word list or the project's Texts, read by the corpus forms engine.</summary>
 internal static class WordsSubject
 {
-    private static readonly string[] Sources = ["corpus", "corpus:<paths>", "file:<words>", "texts"];
+    private static readonly string[] Sources = ["corpus", "corpus:<paths>", "file:<words>", "texts", "texts:<guids>"];
 
     /// <summary>Reads the subject; <paramref name="engine"/> replaces the corpus forms engine in a test.</summary>
     internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectOut? output, CancellationToken cancellationToken,
@@ -204,7 +204,7 @@ internal static class WordsSubject
             return Refuse("--sample is n or n:seed, whole numbers; n is at least 1.", "sample", [], next + " --sample 20:7");
         var source = Source(request);
         if (!source.Succeeded) return CommandOutcome<JsonObject>.Refused(source.Refusal!);
-        var (corpusPath, label, needsTexts) = source.Value!;
+        var (corpusPath, label, needsTexts, textIds) = source.Value!;
         var estimate = request.At?.StartsWith("retire:", StringComparison.Ordinal) == true || request.At?.StartsWith("draft:", StringComparison.Ordinal) == true;
         var all = output is not null || estimate || request.Vs?.StartsWith("approved:", StringComparison.Ordinal) == true ||
             !string.IsNullOrWhiteSpace(request.Sort) && group.Count == 0;
@@ -212,13 +212,15 @@ internal static class WordsSubject
         var limit = request.Limit ?? ResultPaging.DefaultLimit;
         var wanted = limit + offset;
         string? textsFolder = null;
+        QueryTexts? textSet = null;
         try
         {
             if (needsTexts)
             {
-                var read = ReadTexts(request.ProjectPath!, out textsFolder);
+                var read = ReadTexts(request.ProjectPath!, textIds, out textsFolder);
                 if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
-                corpusPath = read.Value!;
+                corpusPath = read.Value!.Path;
+                textSet = read.Value.Set;
             }
             IReadOnlyDictionary<string, string>? dispositions = null;
             if (wantsDisposition)
@@ -254,6 +256,7 @@ internal static class WordsSubject
                 }
             if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = "texts";
             var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
+            if (textSet is not null) header["texts"] = textSet.Header();
             if (request.At is not null) header["at"] = request.At;
             if (request.Vs is not null) header["vs"] = request.Vs;
             if (request.Signature is not null) header["signature"] = request.Signature;
@@ -362,7 +365,9 @@ internal static class WordsSubject
         return true;
     }
 
-    internal sealed record WordSource(string? CorpusPath, string Label, bool Texts);
+    internal sealed record WordSource(string? CorpusPath, string Label, bool Texts, IReadOnlyList<Guid>? TextIds = null);
+
+    internal sealed record TextsRead(string Path, QueryTexts Set);
 
     internal static CommandOutcome<WordSource> Source(SubjectQueryRequest request, SubjectDescriptor? reader = null)
     {
@@ -376,10 +381,23 @@ internal static class WordsSubject
                 return Fail($"{reader.Name} reads a source: give --in corpus:<paths>, file:<words> or texts.", "in", next);
             given = ProjectSources.Declares(project) ? "corpus" : "texts";
         }
-        if (given == "texts")
-            return string.IsNullOrWhiteSpace(project)
-                ? Fail("--in texts reads the project's Texts: give --project <fwdata>.", "project", next)
-                : CommandOutcome<WordSource>.Success(new WordSource(null, given, true));
+        if (given == "texts" || given.StartsWith("texts:", StringComparison.Ordinal))
+        {
+            if (string.IsNullOrWhiteSpace(project))
+                return Fail("--in texts reads the project's Texts: give --project <fwdata>.", "project", next);
+            if (given == "texts") return CommandOutcome<WordSource>.Success(new WordSource(null, given, true));
+            var parts = given[6..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var ids = new List<Guid>();
+            foreach (var part in parts)
+            {
+                if (!Guid.TryParse(part, out var id) || id == Guid.Empty)
+                    return Fail($"--in texts:<guids> takes Text GUIDs, comma-separated; '{part}' is not one. `motif texts list` shows them.", "in", next);
+                ids.Add(id);
+            }
+            return ids.Count == 0
+                ? Fail("--in texts:<guids> names no Text; give at least one GUID, or --in texts for the default Selection's Texts.", "in", next)
+                : CommandOutcome<WordSource>.Success(new WordSource(null, given, true, ids));
+        }
         if (given == "corpus") return CommandOutcome<WordSource>.Success(new WordSource(null, given, false));
         if (given.StartsWith("corpus:", StringComparison.Ordinal) && given.Length > 7) return CommandOutcome<WordSource>.Success(new WordSource(given[7..], given, false));
         if (given.StartsWith("file:", StringComparison.Ordinal) && given.Length > 5) return CommandOutcome<WordSource>.Success(new WordSource(given[5..], given, false));
@@ -389,21 +407,24 @@ internal static class WordsSubject
             CommandOutcome<WordSource>.Refused(SubjectEngine.RefusalFor(reader, message, argument, Sources, next));
     }
 
-    // The word types of the project's Texts with their token counts, as a word list the engine reads.
-    internal static CommandOutcome<string> ReadTexts(string projectPath, out string folder)
+    // The word types of the chosen Texts with their token counts, as a word list the engine reads.
+    internal static CommandOutcome<TextsRead> ReadTexts(string projectPath, IReadOnlyList<Guid>? named, out string folder)
     {
         folder = Path.Combine(Path.GetTempPath(), "motif-words-" + Guid.NewGuid().ToString("N"));
         var located = ProjectStoreCommand.LocateProject(projectPath);
-        if (!located.Succeeded) return CommandOutcome<string>.Refused(located.Refusal!);
+        if (!located.Succeeded) return CommandOutcome<TextsRead>.Refused(located.Refusal!);
         var made = folder;
+        var saved = named is { Count: > 0 } ? null : QueryTexts.ReadDefault(projectPath);
         return ProjectStoreCommand.RunOperation(projectPath, () => ProjectReadCache.ReadSaved(located.Value!, (copy, cache) =>
         {
-            var words = GroupQueryCommand.ReadCorpus(cache, out _);
+            var set = QueryTexts.Resolve(cache, projectPath, saved, named);
+            if (!set.Succeeded) return CommandOutcome<TextsRead>.Refused(set.Refusal!);
+            var words = GroupQueryCommand.ReadCorpus(cache, out _, set.Value!.Ids);
             Directory.CreateDirectory(made);
             var path = Path.Combine(made, "texts.tsv");
             File.WriteAllText(path, string.Concat(words.GroupBy(word => word.Form, StringComparer.Ordinal).OrderBy(word => word.Key, StringComparer.Ordinal)
                 .Select(word => word.Key + "\t" + word.Sum(item => item.Tokens).ToString(CultureInfo.InvariantCulture) + "\n")), new UTF8Encoding(false));
-            return CommandOutcome<string>.Success(path);
+            return CommandOutcome<TextsRead>.Success(new TextsRead(path, set.Value));
         }));
     }
 

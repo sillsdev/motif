@@ -7,6 +7,8 @@ public static partial class RefusalCatalog
     private static IEnumerable<RefusalSpec> SpecsQuery() =>
     [
         Spec(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.QueryTextNotFound, FailureReason.InvalidArgument,
+            Command("texts list", Caller("project"))),
         Spec(RefusalCodes.QueryTooManyGroups, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryNotMeasured, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryOpTypeMismatch, FailureReason.InvalidArgument),
