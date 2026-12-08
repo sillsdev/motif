@@ -1,3 +1,4 @@
+using SIL.LCModel;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Baselines;
@@ -26,7 +27,17 @@ public sealed class ReadingIdentityResolver : IDisposable
 
     /// <summary>The identity of one reading made of these morphs, as the Trial's signature digest.</summary>
     /// <param name="morphs">The reading's form id, analysis id and inflection type id, in surface order.</param>
-    public string Identity(IEnumerable<(string Form, string Msa, string? InflType)> morphs) => Signature(morphs).Id;
+    /// <param name="withoutAllomorphs">Whether each morph is named by its entry and MSA, not by its allomorph id.</param>
+    public string Identity(IEnumerable<(string Form, string Msa, string? InflType)> morphs, bool withoutAllomorphs = false) =>
+        (withoutAllomorphs ? new ReadingSignature([.. Signature(morphs).Morphemes.Select(morpheme => morpheme with { AllomorphId = null })]) : Signature(morphs)).Id;
+
+    /// <summary>The canonical id of the entry that owns an allomorph of this project; null when the id is not an allomorph of it.</summary>
+    public string? EntryOf(string form)
+    {
+        lock (_gate)
+            return Guid.TryParse(form, out var guid) && _project.Cache.ServiceLocator.ObjectRepository.TryGetObject(guid, out var found) &&
+                found is IMoForm { Owner: ILexEntry entry } ? SIL.Motif.Contract.Ids.CanonicalId.FromGuid(entry.Guid).Value : null;
+    }
 
     /// <summary>The canonical signature of one reading made of these morphs, which names its entry, analyses, allomorphs and features.</summary>
     public ReadingSignature Signature(IEnumerable<(string Form, string Msa, string? InflType)> morphs)

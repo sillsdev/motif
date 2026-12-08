@@ -62,7 +62,35 @@ public sealed record ReadingMorph(string Form, string Msa, string Text, int Star
 /// <param name="Morphs">The ordered morphs.</param>
 /// <param name="Signature">PanGloss's own signature of the reading when its batch gives one; null today.</param>
 /// <param name="Identity">The reading's canonical identity digest read against its grammar's project, the one a Trial compares; it includes the MSA's feature values. Null when the reading was not read against a project.</param>
-public sealed record WordReading(IReadOnlyList<ReadingMorph> Morphs, string? Signature = null, string? Identity = null);
+/// <param name="Shape">With <c>--signature morphs</c>, the reading's morphs as entry, MSA, inflection type and surface text, so two allomorphs of one entry that spell alike read the same; null with <c>--signature allomorphs</c>.</param>
+public sealed record WordReading(IReadOnlyList<ReadingMorph> Morphs, string? Signature = null, string? Identity = null,
+    [property: JsonIgnore] string? Shape = null);
+
+/// <summary>What a reading's signature identifies each morph by when <c>--vs</c> compares two grammars (<c>--signature</c>).</summary>
+public enum SignatureForm
+{
+    /// <summary>The allomorph id, with the MSA and inflection type: a merge of two allomorphs changes the signature. The default.</summary>
+    Allomorphs,
+
+    /// <summary>The entry, MSA, inflection type and surface shape: the allomorph id is not counted, so a merge of same-shape allomorphs does not change the signature.</summary>
+    Morphs,
+}
+
+/// <summary>The names of <see cref="SignatureForm"/> on the command line.</summary>
+public static class SignatureForms
+{
+    /// <summary>The names, the default first.</summary>
+    public static IReadOnlyList<string> Names { get; } = ["allomorphs", "morphs"];
+
+    /// <summary>Reads a name; null is the default, and a name outside <see cref="Names"/> is false.</summary>
+    public static bool TryParse(string? text, out SignatureForm form)
+    {
+        form = SignatureForm.Allomorphs;
+        if (text is null) return true;
+        if (text == "morphs") form = SignatureForm.Morphs;
+        return text is "morphs" or "allomorphs";
+    }
+}
 
 /// <summary>Every reading of one word type with the state of its parse.</summary>
 /// <param name="State">One of <see cref="ReadingStates"/>.</param>

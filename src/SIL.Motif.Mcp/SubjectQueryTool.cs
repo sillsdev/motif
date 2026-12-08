@@ -37,6 +37,7 @@ internal static class SubjectQueryTool
         ("twin", Schema.Array("words: templates that rewrite each match of the where's form ~ regex from its groups, such as $1ில்; the twin columns describe the results.", new JsonObject { ["type"] = "string" }), false),
         ("no_wait", Schema.Boolean("words: refuse at once, naming the holder, when another query is building the parse index this one needs."), false),
         ("sample", Schema.String("words: n or n:seed; keep that many matching words, chosen by the seed and not by frequency."), false),
+        ("signature", Schema.String("words, with vs: what a reading's signature names each morph by. allomorphs (the default) names the allomorph id, so folding two allomorphs into one reads as a change; morphs names the entry, MSA, inflection type and surface text, so a neutral allomorph merge reads as no change.", "allomorphs", "morphs"), false),
         ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from, at and in only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];
@@ -84,7 +85,7 @@ internal static class SubjectQueryTool
                 JsonArray templates => [.. templates.Select(item => item!.GetValue<string>())],
                 JsonValue value when value.TryGetValue<string>(out var template) => [template],
                 _ => null,
-            }, args.Flag("no_wait"), args.Optional("sample"));
+            }, args.Flag("no_wait"), args.Optional("sample"), args.Optional("signature"));
         var outcome = SubjectQueryCommand.Run(request, cancellation);
         return ToolOutcome.From(outcome, outcome.Succeeded ? MoreRows(outcome.Value!) : null);
     }

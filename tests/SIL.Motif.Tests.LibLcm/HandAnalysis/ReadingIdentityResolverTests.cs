@@ -72,4 +72,58 @@ public sealed class ReadingIdentityResolverTests : IDisposable
         Assert.Equal(was.Identity(reading), again.Identity(reading));
         Assert.NotEqual(was.Identity(reading), now.Identity(reading));
     }
+
+    // The first entry gains a second allomorph; a second entry has a stem MSA of its own.
+    private (string Path, string First, string Alternate, string Msa, string Other, string OtherMsa, string Entry) AddAnAllomorphAndAnEntry()
+    {
+        string alternate = "", other = "", otherMsa = "";
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var entry = services.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
+            var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            entry.AlternateFormsOS.Add(form);
+            form.Form.set_String(_cache.DefaultVernWs, "alt");
+            alternate = form.Guid.ToString();
+            var second = services.GetInstance<ILexEntryFactory>().Create();
+            var secondForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            second.LexemeFormOA = secondForm;
+            secondForm.Form.set_String(_cache.DefaultVernWs, "other");
+            var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+            second.MorphoSyntaxAnalysesOC.Add(msa);
+            other = secondForm.Guid.ToString();
+            otherMsa = msa.Guid.ToString();
+        });
+        new FwDataProjectLoader().Save(_cache);
+        var reading = Reading()[0];
+        return (_cache.ProjectId.Path, reading.Form, alternate, reading.Msa, other, otherMsa,
+            _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId).Guid.ToString());
+    }
+
+    [Fact]
+    public void TwoAllomorphsOfOneEntryAndAnalysisShareAMorphsIdentityButNotAnAllomorphsOne()
+    {
+        var project = AddAnAllomorphAndAnEntry();
+        using var resolver = ReadingIdentityResolver.Open(project.Path);
+        (string, string, string?)[] Of(string form, string msa) => [(form, msa, null)];
+
+        Assert.Equal(resolver.Identity(Of(project.First, project.Msa), true), resolver.Identity(Of(project.Alternate, project.Msa), true));
+        Assert.NotEqual(resolver.Identity(Of(project.First, project.Msa)), resolver.Identity(Of(project.Alternate, project.Msa)));
+        Assert.Equal(resolver.Identity(Of(project.First, project.Msa)), resolver.Identity(Of(project.First, project.Msa), false));
+        Assert.Equal(resolver.EntryOf(project.First), resolver.EntryOf(project.Alternate));
+        Assert.NotNull(resolver.EntryOf(project.First));
+        Assert.Null(resolver.EntryOf(project.Msa));
+    }
+
+    [Fact]
+    public void ADifferentEntryChangesTheIdentityInBothForms()
+    {
+        var project = AddAnAllomorphAndAnEntry();
+        using var resolver = ReadingIdentityResolver.Open(project.Path);
+        (string, string, string?)[] Of(string form, string msa) => [(form, msa, null)];
+
+        Assert.NotEqual(resolver.Identity(Of(project.First, project.Msa), true), resolver.Identity(Of(project.Other, project.OtherMsa), true));
+        Assert.NotEqual(resolver.Identity(Of(project.First, project.Msa)), resolver.Identity(Of(project.Other, project.OtherMsa)));
+        Assert.NotEqual(resolver.EntryOf(project.First), resolver.EntryOf(project.Other));
+    }
 }

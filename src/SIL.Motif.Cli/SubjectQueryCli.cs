@@ -14,7 +14,7 @@ internal static class SubjectQueryCli
 {
     private static readonly string[] Names =
     [
-        "project", "at", "vs", "in", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "twin", "no-wait", "sample", "batch", "schema", "json",
+        "project", "at", "vs", "in", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "twin", "no-wait", "sample", "signature", "batch", "schema", "json",
     ];
 
     /// <summary>Whether <paramref name="positionals"/> name a subject this reader serves.</summary>
@@ -41,7 +41,7 @@ internal static class SubjectQueryCli
             flags.GetValueOrDefault("group"), flags.GetValueOrDefault("having"), examples, flags.GetValueOrDefault("sort"), flags.ContainsKey("limit") ? window.Limit : null,
             flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.GetValueOrDefault("format"), flags.ContainsKey("force"), flags.ContainsKey("fold-case"),
             flags.GetValueOrDefault("in"), flags.GetValueOrDefault("vs"),
-            flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null, flags.ContainsKey("no-wait"), flags.GetValueOrDefault("sample"));
+            flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null, flags.ContainsKey("no-wait"), flags.GetValueOrDefault("sample"), flags.GetValueOrDefault("signature"));
         var outcome = SubjectQueryCommand.Run(request);
         if (asJson || !outcome.Succeeded || outcome.Value!["manifests"] is not null) return CommandTextRenderer.Render(outcome, asJson);
         return new CommandResult(0, RenderText(outcome.Value!, flags, positionals));
