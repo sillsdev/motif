@@ -1237,6 +1237,7 @@ public static class CommandTextRenderer
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Copied '{r.SourcePath}' to '{r.FwDataPath}' and captured its Baseline.");
+        sb.AppendLine($"  Tag: {r.Tag}");
         sb.AppendLine($"  Files: {string.Join(", ", r.CopiedFiles)}");
         sb.AppendLine($"  Baseline: {r.Baseline.BundleDigest}");
         sb.AppendLine();

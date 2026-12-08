@@ -79,13 +79,22 @@ public static class ProjectTags
     /// <param name="fullFwDataPath">The full path of the project's FieldWorks data file.</param>
     /// <param name="isTaken">Checks whether a Known project already uses a candidate.</param>
     /// <exception cref="ProjectTagException">The language or fallback candidate cannot be assigned.</exception>
-    public static string Default(string fullFwDataPath, Func<string, bool> isTaken)
+    public static string Default(string fullFwDataPath, Func<string, bool> isTaken) =>
+        Default(fullFwDataPath, fullFwDataPath, isTaken);
+
+    /// <summary>Chooses a default tag from one file's language and another path's folder, for a project not yet written.</summary>
+    /// <param name="languagePath">The saved project file whose vernacular language gives the language code.</param>
+    /// <param name="folderPath">The project path whose folder name is the fallback candidate.</param>
+    /// <param name="isTaken">Checks whether a Known project already uses a candidate.</param>
+    /// <exception cref="ProjectTagException">The language or fallback candidate cannot be assigned.</exception>
+    public static string Default(string languagePath, string folderPath, Func<string, bool> isTaken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(fullFwDataPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(languagePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
         ArgumentNullException.ThrowIfNull(isTaken);
 
-        var fullPath = Path.GetFullPath(fullFwDataPath);
-        var languageCode = LanguageCodeFrom(ReadMainVernacular(fullPath));
+        var fullPath = Path.GetFullPath(folderPath);
+        var languageCode = LanguageCodeFrom(ReadMainVernacular(Path.GetFullPath(languagePath)));
         if (languageCode is null)
             throw new ProjectTagException(ProjectTagProblem.Unavailable, string.Empty, fullPath);
         if (!IsValid(languageCode))
@@ -111,6 +120,26 @@ public static class ProjectTags
             if (!isTaken(candidate)) return candidate;
         }
         throw new ProjectTagException(ProjectTagProblem.Taken, stem, fullPath);
+    }
+
+    /// <summary>
+    /// Chooses a free tag for a scratch copy: <see cref="Default(string, string, Func{string, bool})"/>, and when that finds
+    /// the language code and the folder name both taken, the language code numbered (<c>swh-2</c>, <c>swh-3</c>).
+    /// </summary>
+    /// <exception cref="ProjectTagException">The source has no usable language code, or no numbered tag is free.</exception>
+    public static string DefaultFree(string languagePath, string folderPath, Func<string, bool> isTaken)
+    {
+        try { return Default(languagePath, folderPath, isTaken); }
+        catch (ProjectTagException exception) when (exception.Problem == ProjectTagProblem.Taken)
+        {
+            var language = LanguageCodeFrom(ReadMainVernacular(Path.GetFullPath(languagePath)))!;
+            for (var number = 2; number < 1000; number++)
+            {
+                var candidate = language + "-" + number.ToString(CultureInfo.InvariantCulture);
+                if (!isTaken(candidate)) return candidate;
+            }
+            throw;
+        }
     }
 
     /// <summary>Lowercases a folder name into the tag alphabet and cuts it to the tag length.</summary>

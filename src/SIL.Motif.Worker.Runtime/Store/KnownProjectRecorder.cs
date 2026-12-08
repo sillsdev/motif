@@ -62,4 +62,13 @@ public static class KnownProjectRecorder
         return new KnownProjectRegistry(machine).RecordWithTag(
             ProjectWorkspaceKey.Compute(project), project.FullFwDataPath, DateTimeOffset.UtcNow, tag);
     }
+
+    /// <summary>Removes a project's registration, so a copy that failed leaves no tag behind.</summary>
+    public static void Forget(string managedRoot, ProjectLocator project)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(managedRoot);
+        ArgumentNullException.ThrowIfNull(project);
+        using var machine = MachineDatabase.Open(managedRoot);
+        new KnownProjectRegistry(machine).Forget(ProjectWorkspaceKey.Compute(project));
+    }
 }
