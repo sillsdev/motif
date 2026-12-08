@@ -64,9 +64,7 @@ internal sealed class GuideEvidenceCreateHandler : IOperationHandler
         if (ws == 0) throw new InvalidOperationException($"'{Kind}': the writing system is not known to this project.");
         var (id, _) = TargetResolution.Resolve<ILangProject>(cache, operation, Kind);
         CreateIdentity.RequireFresh(cache, entityId, Kind, "CmPossibility");
-        var list = GdrSectionSupport.FindList(cache, Kind) ??
-            throw new InvalidOperationException($"'{Kind}': the project has no Grammar Guide list.");
-        var section = GdrSectionSupport.Find(cache, list, parentId) ??
+        var section = GdrSectionSupport.FindAny(cache, parentId) ??
             throw new InvalidOperationException($"'{Kind}': the section '{parentId}' is not in the Grammar Guide.");
         var before = Read(cache, entityId);
         ICmPossibility item = section is ICmCustomItem custom

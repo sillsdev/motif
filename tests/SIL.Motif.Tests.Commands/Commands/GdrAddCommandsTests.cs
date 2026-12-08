@@ -8,10 +8,14 @@ using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
@@ -219,13 +223,85 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AListStillNamedGrammarDesignRecordsAndTwoCandidateListsAreRefused()
+    public void AListStillNamedGrammarDesignRecordsIsRefused()
     {
         var old = ProjectWithGdrs(SeededGdrs.SeedOldListName);
         Assert.Equal(RefusalCodes.GdrListNotWritable, GdrAddCommands.Add(new GdrAddRequest(old, "x")).Refusal!.Code);
-        var two = ProjectWithGdrs(SeededGdrs.SeedSecondList);
-        Assert.Equal(RefusalCodes.GdrAmbiguous, GdrAddCommands.Add(new GdrAddRequest(two, "x")).Refusal!.Code);
     }
+
+    [Fact]
+    public void WithTwoGuideListsANewSectionGoesToTheEarliestAndTakesTheNextNumberAcrossBoth()
+    {
+        var path = ProjectWithGdrs(SeededGdrs.SeedSecondGuideWithRows);
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "new"));
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        Assert.Equal("GDR-10", added.Value!.Abbreviation);
+
+        Applied(path);
+
+        using var reader = BaselineReadCache.Open(BaselineFile(path));
+        var lists = GdrSectionSupport.AllGuideLists(reader.Cache);
+        Assert.Equal(2, lists.Length);
+        Assert.Contains(lists[0].PossibilitiesOS, item => item.Guid == CanonicalId.Parse(added.Value.Id).ToGuid());
+        Assert.DoesNotContain(lists[1].PossibilitiesOS, item => item.Guid == CanonicalId.Parse(added.Value.Id).ToGuid());
+    }
+
+    [Fact]
+    public void AWriteByANumberTwoGuideListsBothHoldIsRefusedNamingBothSectionsAndAnIdStillWorks()
+    {
+        var path = ProjectWithGdrs(SeededGdrs.SeedSecondGuideWithRows);
+        var ids = GdrQuery.List(new GdrListRequest(path)).Value!.Records.Where(record => record.Abbreviation == "GDR-2").Select(record => record.Id).ToArray();
+        Assert.Equal(2, ids.Length);
+
+        foreach (var refusal in new[]
+        {
+            GdrAddCommands.Add(new GdrAddRequest(path, "child", Parent: "GDR-2")).Refusal,
+            GdrAddCommands.Add(new GdrAddRequest(path, "after", After: "GDR-2")).Refusal,
+            GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-2", Parent: "GDR-1")).Refusal,
+            GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1a", Parent: "GDR-2")).Refusal,
+        })
+        {
+            Assert.True(RefusalCodes.GdrAmbiguous == refusal!.Code, refusal.Code + ": " + refusal.Message);
+            Assert.All(ids, id => Assert.Contains(id, refusal.Message, StringComparison.Ordinal));
+        }
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "child", Parent: ids[0])).Succeeded);
+    }
+
+    [Fact]
+    public void AnOldNamedListBesideACurrentOneDoesNotBlockWritesToTheCurrentOne()
+    {
+        var path = ProjectWithGdrs(SeededGdrs.SeedOldNamedList);
+
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "x"));
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+    }
+
+    [Fact]
+    public void TheSameSectionAddedInTwoFreshProjectsGetsDifferentGuids()
+    {
+        var ids = new[] { ProjectWithoutList(), ProjectWithoutList() }
+            .Select(path => GdrAddCommands.Add(new GdrAddRequest(path, "Frame")).Value!.Id).ToArray();
+
+        Assert.NotEqual(ids[0], ids[1]);
+    }
+
+    [Fact]
+    public void TheGuideListOfTwoFreshProjectsGetsDifferentGuids()
+    {
+        var lists = new[] { ProjectWithoutList(), ProjectWithoutList() }.Select(path =>
+        {
+            GdrAddCommands.Add(new GdrAddRequest(path, "Frame"));
+            Applied(path);
+            using var reader = BaselineReadCache.Open(BaselineFile(path));
+            return Assert.Single(GdrSectionSupport.AllGuideLists(reader.Cache)).Guid;
+        }).ToArray();
+
+        Assert.NotEqual(lists[0], lists[1]);
+    }
+
+    private static string BaselineFile(string projectPath) => ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText,
+        (database, project) => CommandOutcome<string>.Success(
+            new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!.FwDataPath)).Value!;
 
     private static CommandOutcome<ApplyPendingResult> TryApply(string path)
     {

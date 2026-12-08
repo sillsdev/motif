@@ -23,6 +23,13 @@ Discussion the body; sub-items form the outline. A **Guide part** is not a chapt
 Passage. Motif's database holds none of the Guide text. It is project data under
 [ADR 0002](0002-grammar-data-never-belongs-in-motif.md).
 
+The list and every section get random guids, never ones derived from a name, number or title: two clones that each create a
+Guide would otherwise share section identities and Send/Receive would lose one side's rows. After Send/Receive a project can
+hold several lists named Grammar Guide; every reader reads all of them merged and warns about each extra list and each section
+number two lists hold. New sections go to the canonical list (earliest `DateCreated`, ties by guid ordinal) and edits to the
+list that holds the item. A write by a number that two lists hold is refused as `guide.ambiguous`; name the section by its
+canonical id.
+
 ### D2. A Guide section has a fixed template
 
 The body's parts, in order, are **How it works**, **Examples**, **Grouping commands**, **Exceptions**, **Decisions**,

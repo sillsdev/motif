@@ -15,6 +15,4 @@ public static partial class RefusalCodes
     /// <summary>Several sources share the title given; name one by id.</summary>
     public const string GuideSourceAmbiguous = "guide-source.ambiguous";
 
-    /// <summary>Several lists are named "Guide Sources" and none is the one Motif makes.</summary>
-    public const string GuideSourceListAmbiguous = "guide-source.list-ambiguous";
 }

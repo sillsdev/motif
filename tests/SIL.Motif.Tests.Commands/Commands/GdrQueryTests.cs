@@ -214,12 +214,60 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     }
 
     [Fact]
-    public void TwoListsWithTheRecordsNameRefuseTheListAndShow()
+    public void TwoListsWithTheRecordsNameAreBothReadAndTheListWarnsWithTheSecondListsGuide()
     {
-        var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedSecondList);
+        var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedSecondGuideWithRows);
 
-        Assert.Equal(RefusalCodes.GdrAmbiguous, GdrQuery.List(new GdrListRequest(path)).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrAmbiguous, GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Refusal!.Code);
+        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        Assert.Contains(list.Records, record => record.Title == "from-clone-b");
+        Assert.Contains(list.Records, record => record.Title == "title-1");
+        Assert.Contains(list.Warnings, warning => warning.Contains("A second Grammar Guide list", StringComparison.Ordinal) &&
+            warning.Contains("move the items", StringComparison.Ordinal));
+        Assert.Equal("title-1", GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!.Record.Title);
+        Assert.Equal("from-clone-b", GdrQuery.Show(new GdrShowRequest(path, "GDR-9")).Value!.Record.Title);
+    }
+
+    [Fact]
+    public void ASectionNumberHeldByTwoListsIsReadFromBothAndTheWarningNamesBothSections()
+    {
+        var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedSecondGuideWithRows);
+
+        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        var twos = list.Records.Where(record => record.Abbreviation == "GDR-2").ToArray();
+        Assert.Equal(2, twos.Length);
+        var warning = Assert.Single(list.Warnings, w => w.Contains("The section number GDR-2", StringComparison.Ordinal));
+        Assert.All(twos, record => Assert.Contains(record.Id, warning, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ASecondListNamedByTheSendReceiveRepairIsReadMergedAndNamedInTheWarning()
+    {
+        var path = ProjectWithGdrs(captureBaseline: true, cache => SeededGdrs.SeedSecondGuideNamed(cache, "Grammar Guide1"));
+
+        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        Assert.Contains(list.Records, record => record.Title == "from-clone-b");
+        Assert.Contains(list.Warnings, warning => warning.Contains("'Grammar Guide1'", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Grammar Guidebook")]
+    [InlineData("Grammar Guide 2")]
+    [InlineData("grammar guide1")]
+    public void AListWhoseNameTheRepairDoesNotProduceIsNotTheGuide(string name)
+    {
+        var path = ProjectWithGdrs(captureBaseline: true, cache => SeededGdrs.SeedSecondGuideNamed(cache, name));
+
+        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        Assert.DoesNotContain(list.Records, record => record.Title == "from-clone-b");
+        Assert.Empty(list.Warnings);
+    }
+
+    [Fact]
+    public void OneGuideListRaisesNoWarning()
+    {
+        var path = ProjectWithGdrs(captureBaseline: true);
+
+        Assert.Empty(GdrQuery.List(new GdrListRequest(path)).Value!.Warnings);
     }
 
     [Fact]
@@ -246,12 +294,14 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     }
 
     [Fact]
-    public void ListsNamedBothWaysRefuseAsAmbiguous()
+    public void ListsNamedBothWaysAreBothReadAndWarned()
     {
         var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedOldNamedList);
 
-        Assert.Equal(RefusalCodes.GdrAmbiguous, GdrQuery.List(new GdrListRequest(path)).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrAmbiguous, GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Refusal!.Code);
+        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        Assert.NotEmpty(list.Records);
+        Assert.Single(list.Warnings);
+        Assert.Equal("title-1", GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!.Record.Title);
     }
 
     [Fact]

@@ -178,6 +178,21 @@ public static class SeededGdrs
         list.Name.set_String(cache.DefaultAnalWs, GdrReader.ListName);
     });
 
+    /// <summary>
+    /// Adds the list Send/Receive leaves when two clones each made a Guide: a second "Grammar Guide" list, created after the first,
+    /// that holds GDR-9 and a second GDR-2.
+    /// </summary>
+    public static void SeedSecondGuideWithRows(LcmCache cache) => SeedSecondGuideNamed(cache, GdrReader.ListName);
+
+    /// <summary>The second list of <see cref="SeedSecondGuideWithRows"/> under <paramref name="name"/>, for example the "Grammar Guide1" Send/Receive repair gives it.</summary>
+    public static void SeedSecondGuideNamed(LcmCache cache, string name) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+    {
+        var list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(name, cache.DefaultAnalWs);
+        list.DateCreated = new DateTime(2100, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        AddRecord(cache, list.PossibilitiesOS, "GDR-9", "from-clone-b", "", discussion: null);
+        AddRecord(cache, list.PossibilitiesOS, "GDR-2", "also-two", "", discussion: null);
+    });
+
     /// <summary>Gives the seeded list the name Motif read before it was called the Grammar Guide.</summary>
     public static void SeedOldListName(LcmCache cache) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         Records(cache).Name.set_String(cache.DefaultAnalWs, GdrReader.OldListName));

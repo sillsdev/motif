@@ -54,9 +54,6 @@ public sealed record GuideSourceBlock(string By, string Class, DateTimeOffset At
     /// <summary>The name of the possibility list whose items are typed sources.</summary>
     public const string ListName = "Guide Sources";
 
-    /// <summary>The list's identity, derived from its name, so every clone that creates it makes the same object.</summary>
-    public static readonly Guid ListGuid = SIL.Motif.Contract.Ids.DerivedId.Derive("guide-source-list", "list", ListName).ToGuid();
-
     /// <summary>The most characters in one field.</summary>
     public const int MaxField = 500;
 

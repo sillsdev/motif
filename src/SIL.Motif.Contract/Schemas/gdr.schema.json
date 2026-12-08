@@ -263,7 +263,8 @@
         "records",
         "schemaVersion",
         "isStale",
-        "usesOldListName"
+        "usesOldListName",
+        "warnings"
       ],
       "properties": {
         "hasBaseline": {
@@ -286,6 +287,12 @@
         },
         "usesOldListName": {
           "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

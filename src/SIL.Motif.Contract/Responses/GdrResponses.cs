@@ -104,6 +104,8 @@ public sealed record GdrListResponse(bool HasBaseline, IReadOnlyList<GdrSummary>
     public bool IsStale { get; init; }
     /// <summary>Whether the list is still named "Grammar Design Records"; it is read, but should be renamed "Grammar Guide".</summary>
     public bool UsesOldListName { get; init; }
+    /// <summary>What Send/Receive left in the project's Guide lists: each extra "Grammar Guide" or "Guide Sources" list (its guid and how to merge it in FieldWorks) and each section number two lists hold. Every list is read; none is dropped.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
 /// <summary>One Grammar Guide section with its Discussion as paragraphs of runs, and what they need to be drawn.</summary>

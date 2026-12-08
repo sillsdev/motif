@@ -250,27 +250,6 @@ public sealed class GrammarGuidePageTests
     }
 
     [Fact]
-    public void TwoListsThatCouldBeTheGuideAreRefusedWithASentenceNamingBothNames()
-    {
-        AvaloniaHeadlessFixture.RunUntilComplete(async () =>
-        {
-            var fake = new FakeCommandClient();
-            fake.GrammarGuideListHandler = (_, _) => Task.FromResult(CommandOutcome<GdrListResponse>.Refused(
-                new Refusal("guide.ambiguous", FailureReason.Refused, "2 possibility lists are named 'Grammar Guide' or 'Grammar Design Records'.")));
-            var (model, _, window, context) = await OpenAsync(fake);
-            try
-            {
-                Assert.Equal(MotifAppStrings.GuideListAmbiguous, model.Notice);
-                Assert.Contains("Grammar Guide", model.Notice, StringComparison.Ordinal);
-                Assert.Contains("Grammar Design Records", model.Notice, StringComparison.Ordinal);
-                Assert.Empty(model.Parts);
-                Assert.Equal("", model.EmptyText);
-            }
-            finally { window.Close(); await context.StopProjectWorkAsync(); }
-        }, TimeSpan.FromSeconds(30));
-    }
-
-    [Fact]
     public void ANarrowWindowStacksTheOutlineAboveTheSection()
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>

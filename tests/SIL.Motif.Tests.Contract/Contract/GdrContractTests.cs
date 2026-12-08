@@ -37,7 +37,7 @@ public sealed class GdrContractTests
     }
 
     private static GdrListResponse ListSample() =>
-        new(true, [new GdrSummary("id-1", "GDR-1", "title-1", "abstract-1", "id-0")]) { Baseline = Token, IsStale = true };
+        new(true, [new GdrSummary("id-1", "GDR-1", "title-1", "abstract-1", "id-0")]) { Baseline = Token, IsStale = true, Warnings = ["warning-1"] };
 
     private static JsonDocument Schema()
     {

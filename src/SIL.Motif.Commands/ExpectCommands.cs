@@ -227,12 +227,13 @@ public static class ExpectCommands
                 var id = CanonicalId.FromGuid(wanted.Value).Value;
                 views = views.Where(v => v.Guides.Any(g => g.Id == id)).ToList();
             }
+            var listWarnings = GdrReader.ListWarnings(cache);
             var unreadable = scan.Where(b => b.Block is null).Select(b => $"{CanonicalId.FromGuid(b.Item).Value}: {b.Problem}").ToArray();
             ExpectListResponse Cut(int rows)
             {
                 var page = views.Skip(offset).Take(rows).ToArray();
                 return new ExpectListResponse(true, page, views.Count, rows, unreadable,
-                    ResultPaging.NextCursor(offset, page.Length, views.Count));
+                    ResultPaging.NextCursor(offset, page.Length, views.Count)) { Warnings = listWarnings };
             }
             // With no --limit the page holds as many rows as fit the 8 KB read budget; a limit given is exact.
             return (request.Limit is null ? ReadBudget.Fit(limit, Cut) : Cut(limit), (string?)null);
@@ -376,6 +377,7 @@ public static class ExpectCommands
                 using var reader = BaselineReadCache.Open(baseline.FwDataPath);
                 try { value = read(reader.Cache, Path.GetFileNameWithoutExtension(projectPath)); }
                 catch (GdrRefusalException exception) { problem = exception.Refusal; }
+                catch (GdrSectionAmbiguousException exception) { problem = new Refusal(exception.Code, exception.Reason, exception.Message); }
                 return CommandOutcome<string>.Success("");
             });
         refused = outcome.Succeeded ? problem : outcome.Refusal;

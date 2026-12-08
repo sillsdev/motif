@@ -38,8 +38,7 @@ public static class GdrSourceReader
     {
         ArgumentNullException.ThrowIfNull(cache);
         var found = new List<GdrSource>();
-        if (FindList(cache) is not { } list) return found;
-        foreach (var kind in list.PossibilitiesOS)
+        foreach (var kind in GdrSectionSupport.SourceLists(cache).SelectMany(list => list.PossibilitiesOS))
         {
             var label = GdrReader.Texts(kind.Name).FirstOrDefault(name => name.Length > 0) ?? "";
             foreach (var item in kind.SubPossibilitiesOS)
@@ -53,13 +52,6 @@ public static class GdrSourceReader
         }
         return found;
     }
-
-    /// <summary>The "Guide Sources" list the writers use (see <see cref="GdrSectionSupport.ResolveSourcesList"/>), or null.</summary>
-    public static ICmPossibilityList? FindList(LcmCache cache) => GdrSectionSupport.ResolveSourcesList(cache, out _);
-
-    /// <summary>The reason no list can be chosen when several carry the name and none is Motif's, else null.</summary>
-    public static string? Ambiguity(LcmCache cache) =>
-        GdrSectionSupport.ResolveSourcesList(cache, out var count) is null && count > 1 ? GdrSectionSupport.SourcesListAmbiguity(count) : null;
 
     /// <summary>The source whose id, or whose title (any case, when only one matches), is <paramref name="idOrTitle"/>; ambiguous when several share the title.</summary>
     public static GdrSource? Find(IReadOnlyList<GdrSource> sources, string idOrTitle, out bool ambiguous)
@@ -78,9 +70,9 @@ public static class GdrSourceReader
     {
         ArgumentNullException.ThrowIfNull(cache);
         var found = new List<GdrSourceCitation>();
-        if (GdrReader.FindList(cache, out _) is not { } guide || FindList(cache) is null) return found;
+        if (GdrSectionSupport.SourceLists(cache).Length == 0) return found;
         var repository = cache.ServiceLocator.ObjectRepository;
-        foreach (var section in guide.ReallyReallyAllPossibilities.Where(item => !GdrSectionSupport.IsEvidenceItem(item)))
+        foreach (var section in GdrSectionSupport.AllGuideLists(cache).SelectMany(guide => guide.ReallyReallyAllPossibilities).Where(item => !GdrSectionSupport.IsEvidenceItem(item)))
             foreach (var paragraph in section.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
             {
                 if (paragraph.Contents is not { } contents) continue;
@@ -102,6 +94,6 @@ public static class GdrSourceReader
         if (target is not ICmPossibility) return false;
         var owner = target;
         while (owner is ICmPossibility) owner = owner.Owner;
-        return owner is ICmPossibilityList list && list == GdrSectionSupport.ResolveSourcesList(cache, out _);
+        return owner is ICmPossibilityList list && GdrSectionSupport.SourceLists(cache).Contains(list);
     }
 }

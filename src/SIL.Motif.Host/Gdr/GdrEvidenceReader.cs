@@ -29,7 +29,7 @@ public static class GdrEvidenceReader
     {
         ArgumentNullException.ThrowIfNull(cache);
         var found = new List<GdrEvidenceBatch>();
-        if (GdrReader.FindList(cache, out _) is { } list) Walk(list.PossibilitiesOS, found);
+        foreach (var list in GdrSectionSupport.AllGuideLists(cache)) Walk(list.PossibilitiesOS, found);
         return found;
     }
 
@@ -52,7 +52,7 @@ public static class GdrEvidenceReader
     public static ICmPossibility? FindSection(LcmCache cache, string id)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        return GdrReader.FindList(cache, out _) is { } list ? GdrSectionSupport.Find(cache, list, id.Trim()) : null;
+        return GdrSectionSupport.FindAny(cache, id.Trim());
     }
 
     /// <summary>
@@ -75,7 +75,7 @@ public static class GdrEvidenceReader
                 {
                     ICmObject owner = possibility;
                     while (owner is ICmPossibility) owner = owner.Owner;
-                    if (owner is ICmPossibilityList sources && sources == GdrSectionSupport.ResolveSourcesList(cache, out _))
+                    if (owner is ICmPossibilityList sources && GdrSectionSupport.SourceLists(cache).Contains(sources))
                         return true;
                 }
             }

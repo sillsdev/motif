@@ -62,25 +62,102 @@ public static class GdrSectionSupport
 
     private static readonly Regex Number = new(@"^GDR-(\d+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static bool Named(ICmPossibilityList list, string name) =>
+        list.Name.AvailableWritingSystemIds.Any(ws => NameMatches(list.Name.get_String(ws).Text, name));
+
     /// <summary>
-    /// The Guide list, or null when the project has none. Throws when two lists carry either name, or when the only list
-    /// still has the old name: Motif reads that list but writes a Guide only after it is renamed in FieldWorks.
+    /// True when <paramref name="text"/> is <paramref name="baseName"/>, or the base name followed only by digits: the name the Send/Receive
+    /// repair (liblcm <c>CustomListNameFixer</c>) gives the second list of one name, "Grammar Guide1". It appends the number with no
+    /// separator, so "Grammar Guide 2" and "Grammar Guidebook" are other lists.
+    /// </summary>
+    public static bool NameMatches(string? text, string baseName) =>
+        text is not null && text.StartsWith(baseName, StringComparison.Ordinal) && text.Skip(baseName.Length).All(char.IsAsciiDigit);
+
+    /// <summary>
+    /// The canonical order of lists that carry one name (#1411): earliest <c>DateCreated</c>, ties by guid ordinal. The first is where new
+    /// items go; the order is the same in every clone, so two clones that read the same lists choose the same one.
+    /// </summary>
+    public static ICmPossibilityList[] CanonicalOrder(IEnumerable<ICmPossibilityList> lists) =>
+        lists.OrderBy(list => list.DateCreated).ThenBy(list => list.Guid.ToString("D"), StringComparer.Ordinal).ToArray();
+
+    /// <summary>
+    /// Every list named "Grammar Guide" or the old name, canonical first, lists with the current name before one with the old name so a
+    /// list a writer may use is never hidden behind one it may not. Send/Receive can leave several; every one is read.
+    /// </summary>
+    public static ICmPossibilityList[] AllGuideLists(LcmCache cache)
+    {
+        var all = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances()
+            .Where(list => Named(list, ListName) || Named(list, OldListName)).ToArray();
+        return CanonicalOrder(all.Where(list => Named(list, ListName))).Concat(CanonicalOrder(all.Where(list => !Named(list, ListName)))).ToArray();
+    }
+
+    /// <summary>The Guide list that holds <paramref name="item"/>, or null.</summary>
+    public static ICmPossibilityList? ListHolding(ICmPossibility item)
+    {
+        ICmObject? at = item;
+        while (at is not null and not ICmPossibilityList) at = at.Owner;
+        return at as ICmPossibilityList;
+    }
+
+    /// <summary>
+    /// The list new Guide items go to, or null when the project has none: the canonical one of all Guide lists. Throws when that list still has the
+    /// old name: Motif reads it but writes a Guide only after it is renamed in FieldWorks.
     /// </summary>
     public static ICmPossibilityList? FindList(LcmCache cache, string kind)
     {
-        var all = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().ToArray();
-        bool Named(ICmPossibilityList list, string name) =>
-            list.Name.AvailableWritingSystemIds.Any(ws => list.Name.get_String(ws).Text == name);
-        var current = all.Where(list => Named(list, ListName)).ToArray();
-        var old = all.Where(list => Named(list, OldListName)).ToArray();
-        if (current.Length + old.Length > 1)
-            throw new InvalidOperationException($"'{kind}': {current.Length + old.Length} possibility lists are named " +
-                $"'{ListName}' or '{OldListName}'. Rename or remove all but one in FieldWorks.");
-        if (old.Length == 1)
+        var canonical = AllGuideLists(cache).FirstOrDefault();
+        if (canonical is not null && !Named(canonical, ListName))
             throw new InvalidOperationException($"'{kind}': the Guide list is still named '{OldListName}'. " +
                 $"Rename it '{ListName}' in FieldWorks before adding a section.");
-        return current.Length == 1 ? current[0] : null;
+        return canonical;
     }
+
+    /// <summary>The Guide list an edit of <paramref name="id"/> belongs to: the list that holds the item, else the canonical list.</summary>
+    public static ICmPossibilityList? FindListFor(LcmCache cache, string kind, string id) =>
+        FindAny(cache, id) is { } found && ListHolding(found) is { } holder ? holder : FindList(cache, kind);
+
+    /// <summary>
+    /// The item whose number or canonical id is <paramref name="id"/> in any Guide list, or null. Throws <see cref="GdrSectionAmbiguousException"/>
+    /// when two lists each hold a different section with that number; a canonical id is never ambiguous.
+    /// </summary>
+    public static ICmPossibility? FindAny(LcmCache cache, string id)
+    {
+        var found = AllGuideLists(cache).Select(list => Find(cache, list, id)).Where(item => item is not null).Select(item => item!)
+            .GroupBy(item => item.Guid).Select(group => group.First()).ToArray();
+        if (found.Length > 1)
+            throw new GdrSectionAmbiguousException($"More than one Grammar Guide section is named '{id}': " +
+                string.Join(" and ", found.Select(item => CanonicalId.FromGuid(item.Guid).Value)) + ". Name one by its canonical id.");
+        return found.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Warnings for what Send/Receive can leave behind (#1411, #1412): each Guide list and each Guide Sources list beyond the canonical one, naming its
+    /// guid and how to merge it, and each section number that two lists both hold. Reads merge every list, so nothing here hides a row.
+    /// </summary>
+    public static IReadOnlyList<string> ListWarnings(LcmCache cache)
+    {
+        var warnings = new List<string>();
+        void Extras(ICmPossibilityList[] lists, string what)
+        {
+            for (var index = 1; index < lists.Length; index++)
+                warnings.Add($"A second {what} list '{TextOf(lists[index])}' ({CanonicalId.FromGuid(lists[index].Guid).Value}, {lists[index].ReallyReallyAllPossibilities.Count()} items) exists beside " +
+                    $"'{TextOf(lists[0])}' ({CanonicalId.FromGuid(lists[0].Guid).Value}); Motif reads both and adds new items to the first. " +
+                    $"To merge them, open FieldWorks, move the items of '{TextOf(lists[index])}' into '{TextOf(lists[0])}' (cut and paste in the list editor, keeping each item's links), then delete the empty list.");
+        }
+        var guides = AllGuideLists(cache);
+        Extras(guides, "Grammar Guide");
+        if (guides.Length > 1)
+            foreach (var group in guides.SelectMany(list => list.ReallyReallyAllPossibilities.Where(item => !IsEvidenceItem(item))
+                         .Select(item => (Number: NumberOf(cache, item).Normalize(NormalizationForm.FormD).ToUpperInvariant(), Item: item)))
+                         .Where(pair => pair.Number.Length > 0).GroupBy(pair => pair.Number).Where(group => group.Count() > 1))
+                warnings.Add($"The section number {group.Key} is held by {string.Join(" and ", group.Select(pair => CanonicalId.FromGuid(pair.Item.Guid).Value))}, " +
+                    "in different Guide lists. Motif reads both and a lookup by number finds the one in the first list; give one a new number in FieldWorks or merge the lists.");
+        Extras(SourceLists(cache), "Guide Sources");
+        return warnings;
+    }
+
+    private static string TextOf(ICmPossibilityList list) =>
+        list.Name.AvailableWritingSystemIds.Select(ws => list.Name.get_String(ws).Text).FirstOrDefault(text => !string.IsNullOrEmpty(text)) ?? "";
 
     /// <summary>The abbreviation text of <paramref name="item"/> in any writing system, or empty.</summary>
     public static string NumberOf(LcmCache cache, ICmPossibility item)
@@ -128,12 +205,12 @@ public static class GdrSectionSupport
     /// <summary>The next permanent <c>GDR-n</c>: one more than the largest of the list's own mark, <paramref name="storedFloor"/> (Motif's store mark and open Drafts) and the numbers it holds, <c>GDR-1</c> for a new list.</summary>
     public static string NextNumber(LcmCache cache, ICmPossibilityList? list, long storedFloor = 0)
     {
-        var largest = Math.Max(HighWater(cache, list), storedFloor);
-        if (list is not null)
-            foreach (var item in list.ReallyReallyAllPossibilities)
-                if (Number.Match(NumberOf(cache, item).Normalize(NormalizationForm.FormD)) is { Success: true } match &&
-                    long.TryParse(match.Groups[1].Value, out var value) && value > largest)
-                    largest = value;
+        var lists = AllGuideLists(cache).Concat(list is null ? [] : [list]).Distinct().ToArray();
+        var largest = Math.Max(lists.Select(l => HighWater(cache, l)).DefaultIfEmpty(0).Max(), storedFloor);
+        foreach (var item in lists.SelectMany(l => l.ReallyReallyAllPossibilities))
+            if (Number.Match(NumberOf(cache, item).Normalize(NormalizationForm.FormD)) is { Success: true } match &&
+                long.TryParse(match.Groups[1].Value, out var value) && value > largest)
+                largest = value;
         return "GDR-" + (largest + 1);
     }
 
@@ -187,7 +264,7 @@ public static class GdrSectionSupport
         {
             var found = new HashSet<Guid>();
             foreach (var list in cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances())
-                if (list.Name.AvailableWritingSystemIds.Any(ws => list.Name.get_String(ws).Text is ListName or OldListName))
+                if (list.Name.AvailableWritingSystemIds.Any(ws => NameMatches(list.Name.get_String(ws).Text, ListName) || NameMatches(list.Name.get_String(ws).Text, OldListName)))
                     foreach (var item in list.ReallyReallyAllPossibilities)
                         if (item.DiscussionOA is not null && IsEvidenceItem(item)) found.Add(item.Guid);
             return found;
@@ -201,30 +278,14 @@ public static class GdrSectionSupport
 
     /// <summary>True when <paramref name="list"/> is the "Guide Sources" list.</summary>
     public static bool IsSourcesList(ICmPossibilityList list) =>
-        list.Name.AvailableWritingSystemIds.Any(ws => list.Name.get_String(ws).Text == SIL.Motif.Contract.Gdr.GuideSourceBlock.ListName);
+        list.Name.AvailableWritingSystemIds.Any(ws => NameMatches(list.Name.get_String(ws).Text, SIL.Motif.Contract.Gdr.GuideSourceBlock.ListName));
 
-    /// <summary>
-    /// The "Guide Sources" list, or null when the project has none. Throws the coded <see cref="GuideSourceListAmbiguousException"/> when several lists carry the name and none is derived, so a source is never
-    /// written to a list Motif cannot tell from another.
-    /// </summary>
-    public static ICmPossibilityList? FindSourcesList(LcmCache cache) =>
-        ResolveSourcesList(cache, out var count) ?? (count > 1 ? throw new GuideSourceListAmbiguousException(SourcesListAmbiguity(count)) : null);
+    /// <summary>Every list named "Guide Sources", canonical first. Send/Receive can leave several; every one is read.</summary>
+    public static ICmPossibilityList[] SourceLists(LcmCache cache) =>
+        CanonicalOrder(cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Where(IsSourcesList));
 
-    /// <summary>
-    /// The one "Guide Sources" list every reader and writer uses: the only list of that name, or among several the one with the
-    /// name-derived guid. Null when there is none, or when several are named so and none has the derived guid; <paramref name="count"/> says how many are named so.
-    /// </summary>
-    public static ICmPossibilityList? ResolveSourcesList(LcmCache cache, out int count)
-    {
-        var named = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Where(IsSourcesList).ToArray();
-        count = named.Length;
-        return named.Length == 1 ? named[0] : named.FirstOrDefault(list => list.Guid == SIL.Motif.Contract.Gdr.GuideSourceBlock.ListGuid);
-    }
-
-    /// <summary>Why no Guide Sources list can be chosen when <paramref name="count"/> lists carry the name and none has the derived guid.</summary>
-    public static string SourcesListAmbiguity(int count) =>
-        $"{count} possibility lists are named '{SIL.Motif.Contract.Gdr.GuideSourceBlock.ListName}' and none is the one Motif makes " +
-        $"({SIL.Motif.Contract.Ids.CanonicalId.FromGuid(SIL.Motif.Contract.Gdr.GuideSourceBlock.ListGuid).Value}). Ask the person to rename or delete all but one in FieldWorks.";
+    /// <summary>The list new sources go to: the canonical "Guide Sources" list, or null when the project has none.</summary>
+    public static ICmPossibilityList? FindSourcesList(LcmCache cache) => SourceLists(cache).FirstOrDefault();
 
     /// <summary>The owner chain of <paramref name="target"/>, itself first.</summary>
     private static IEnumerable<ICmObject> SelfAndOwners(ICmObject target)
@@ -279,8 +340,10 @@ internal sealed class GdrSectionCreateHandler : IOperationHandler
             throw new InvalidOperationException($"'{Kind}': writing system tag '{wsTag}' is not known to this project.");
         var (id, _) = TargetResolution.Resolve<ILangProject>(cache, operation, Kind);
         CreateIdentity.RequireFresh(cache, entityId, Kind, "CmPossibility");
-        var list = GdrSectionSupport.FindList(cache, Kind);
-        if (list is not null && GdrSectionSupport.Find(cache, list, number) is { } holder && holder.Guid != entityId.ToGuid())
+        // A new section goes to the list that holds its parent, else to the canonical list (#1411).
+        var list = parentId is not null && GdrSectionSupport.FindAny(cache, parentId) is { } parentFound && GdrSectionSupport.ListHolding(parentFound) is { } parentList
+            ? parentList : GdrSectionSupport.FindList(cache, Kind);
+        if (GdrSectionSupport.FindAny(cache, number) is { } holder && holder.Guid != entityId.ToGuid())
             throw new InvalidOperationException($"'{Kind}': the number '{number}' is already in use; add the section again to take the next one.");
 
         var before = Read(cache, entityId, number);
@@ -335,14 +398,12 @@ internal sealed class GdrSectionCreateHandler : IOperationHandler
     private static Dictionary<string, string> Read(LcmCache cache, CanonicalId entityId, string number)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        ICmPossibilityList? list;
-        try { list = GdrSectionSupport.FindList(cache, Kind); }
-        catch (InvalidOperationException) { list = null; }
-        var inList = list?.ReallyReallyAllPossibilities.Any(item => item.Guid == entityId.ToGuid()) == true;
+        var lists = GdrSectionSupport.AllGuideLists(cache);
+        var inList = lists.Any(list => list.ReallyReallyAllPossibilities.Any(item => item.Guid == entityId.ToGuid()));
         if (inList) result["ref"] = entityId.Value;
         else if (cache.ServiceLocator.GetInstance<ICmObjectRepository>().IsValidObjectId(entityId.ToGuid()))
             result["collision"] = entityId.Value;
-        if (list is not null && number.Length > 0 && GdrSectionSupport.Find(cache, list, number) is { } holder && holder.Guid != entityId.ToGuid())
+        if (number.Length > 0 && GdrSectionSupport.FindAny(cache, number) is { } holder && holder.Guid != entityId.ToGuid())
             result["numberHeldBy"] = CanonicalId.FromGuid(holder.Guid).Value;
         return result;
     }
@@ -373,9 +434,8 @@ internal sealed class GdrSectionMoveHandler : IOperationHandler
         if (afterId is not null && beforeId is not null)
             throw new InvalidOperationException($"'{Kind}': give 'after' or 'before', not both.");
         var (id, section) = TargetResolution.Resolve<ICmPossibility>(cache, operation, Kind);
-        var list = GdrSectionSupport.FindList(cache, Kind) ??
-            throw new InvalidOperationException($"'{Kind}': the project has no Grammar Guide list.");
-        if (!list.ReallyReallyAllPossibilities.Contains(section))
+        var list = GdrSectionSupport.ListHolding(section);
+        if (list is null || !GdrSectionSupport.AllGuideLists(cache).Contains(list))
             throw new InvalidOperationException($"'{Kind}': '{id.Value}' is not in the Grammar Guide.");
         var current = section.Owner is ICmPossibility owner ? CanonicalId.FromGuid(owner.Guid).Value : "";
         if (current != from)

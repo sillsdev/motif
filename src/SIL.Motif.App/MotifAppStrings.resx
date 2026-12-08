@@ -7673,7 +7673,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.ProposalsDeferredEmpty" xml:space="preserve"><value>Nothing is deferred.</value><comment>Shown when the Deferred filter is chosen and no Proposal is deferred.</comment></data>
   <!-- round2-guide -->
   <data name="MotifApp.GuideListOldName" xml:space="preserve"><value>This project's list is still named Grammar Design Records, so the Grammar Guide is read-only until you rename the list to Grammar Guide in FieldWorks (Lists).</value><comment>Notice at the top of the Grammar Guide page when the project's possibility list still has its old name.</comment></data>
-  <data name="MotifApp.GuideListAmbiguous" xml:space="preserve"><value>This project has more than one list named Grammar Guide or Grammar Design Records, so Motif cannot tell which one to read. Rename or remove all but one in FieldWorks.</value><comment>Shown in place of the Grammar Guide when the project has two lists that could be the Guide.</comment></data>
   <!-- import-record -->
   <data name="MotifApp.MenuOpenRecordFile" xml:space="preserve"><value>Open Recor_d File...</value><comment>File menu command: preview and stage an edited record file. The ellipsis means it asks for more input.</comment></data>
   <data name="MotifApp.ImportRecordWindowTitle" xml:space="preserve"><value>Open Record File</value><comment>Title of the window that previews an edited record file.</comment></data>
