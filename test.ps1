@@ -57,6 +57,9 @@
   restore, tool environment, resource sizing, test artifact plan, process hygiene, release version, publication
   policy, capture screens); a run without -Project is the full run that CI and landing batches use, and runs them.
 
+  Order of waits: the test slot first, then `stile admit --lease` for the test processes (MOTIF_ADMIT=0 skips the admit). The
+  lease is never held while waiting for a slot; the slot is held while waiting for admission.
+
   A filtered run waits for a machine-wide test slot too. MOTIF_TEST_SLOTS=0 skips the wait when an outside
   scheduler already admits runs.
 

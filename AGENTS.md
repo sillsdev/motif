@@ -13,6 +13,8 @@ in seconds rather than surviving until someone remembers to look. A bare `dotnet
 gate entirely, which is how the rules below decay into suggestions. `./test.ps1` runs the build gate
 first, so one green run means clean comments, a clean compile, and a passing suite.
 
+In a seeded worktree, build only through `./build.ps1` or the stile build-env shell: a raw `dotnet build`/`dotnet restore` without `NUGET_PACKAGES` rewrites the `nuget.g.*` files and recompiles everything (docs/testing-changed-files.md, Build seeds).
+
 The default `./test.ps1` run is not a merge gate: it runs only the tests the diff can affect. Pass `-All` to run everything.
 CI and release validation use `-All`; the workflow runs on Windows, Ubuntu 22.04, and macOS.
 In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test runs among up to six `linux-test` shards (`test.ps1 -RunShard K/N`; `-PlanShards N` prints the deal), and the required check `build-and-test (ubuntu-22.04, linux-x64)` is the aggregate that fails unless every shard passed and together they ran every test run once. On a pull request the Ubuntu gate runs only the test projects the diff reaches through the project reference graph
