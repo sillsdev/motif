@@ -357,6 +357,67 @@ public sealed class GrammarCheckQueryTests : IDisposable
         Assert.DoesNotContain(off.Findings, item => item.Code == GrammarFindingCodes.StoredAnalysisBundleIncomplete);
     }
 
+    [Theory]
+    [InlineData("partial", true)]
+    [InlineData("all-specified", false)]
+    [InlineData("none-specified", false)]
+    public void AFeatureClassMatchingPhonemesThatLackItsFeatureIsAWarningOnlyWhenTheInventoryIsPartlySpecified(string mode, bool warns)
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        using (var cache = loader.LoadCache(fwDataPath))
+        {
+            var phonemes = AddPhonemes(cache, "a", "b", "c", "d");
+            var services = cache.ServiceLocator;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var feature = services.GetInstance<IFsClosedFeatureFactory>().Create();
+                cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(feature);
+                feature.Name.set_String(cache.DefaultAnalWs, "voice");
+                var plus = services.GetInstance<IFsSymFeatValFactory>().Create();
+                feature.ValuesOC.Add(plus);
+                var minus = services.GetInstance<IFsSymFeatValFactory>().Create();
+                feature.ValuesOC.Add(minus);
+                void Give(IFsFeatStruc? existing, Action<IFsFeatStruc> attach, IFsSymFeatVal value)
+                {
+                    var structure = services.GetInstance<IFsFeatStrucFactory>().Create();
+                    attach(structure);
+                    var spec = services.GetInstance<IFsClosedValueFactory>().Create();
+                    structure.FeatureSpecsOC.Add(spec);
+                    spec.FeatureRA = feature;
+                    spec.ValueRA = value;
+                }
+                var carrying = mode switch { "partial" => new[] { "a", "b" }, "all-specified" => new[] { "a", "b", "c", "d" }, _ => [] };
+                foreach (var spelling in carrying)
+                    Give(null, structure => phonemes[spelling].FeaturesOA = structure, spelling == "b" ? minus : plus);
+                var naturalClass = services.GetInstance<IPhNCFeaturesFactory>().Create();
+                cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+                naturalClass.Name.set_String(cache.DefaultAnalWs, "Voiced");
+                Give(null, structure => naturalClass.FeaturesOA = structure, plus);
+            });
+            loader.Save(cache);
+        }
+
+        Capture(fwDataPath);
+        var check = Check(fwDataPath);
+
+        var findings = check.Findings.Where(item => item.Code == GrammarFindingCodes.NaturalClassMatchesUnspecifiedPhonemes).ToArray();
+        if (!warns)
+        {
+            Assert.Empty(findings);
+            Assert.DoesNotContain(check.Summary, item => item.Code == GrammarFindingCodes.NaturalClassMatchesUnspecifiedPhonemes);
+            return;
+        }
+        var finding = Assert.Single(findings);
+        Assert.Equal(GrammarDiagnosticLevel.Warning, finding.Severity);
+        Assert.Contains("'Voiced'", finding.Description, StringComparison.Ordinal);
+        Assert.Contains("'voice'", finding.Description, StringComparison.Ordinal);
+        Assert.Contains("matches 2 of 4 phonemes", finding.Description, StringComparison.Ordinal);
+        Assert.Contains("'c', 'd'", finding.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("'b'", finding.Description, StringComparison.Ordinal);
+        Assert.Equal(1, Assert.Single(check.Summary, item => item.Code == GrammarFindingCodes.NaturalClassMatchesUnspecifiedPhonemes).Count);
+    }
+
     [Fact]
     public void AnAffixTemplateWithNoSlotIsAWarningNamingItAndTheComposerThatAddsASlot()
     {

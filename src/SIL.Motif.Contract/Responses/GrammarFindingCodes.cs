@@ -47,4 +47,7 @@ public static class GrammarFindingCodes
 
     /// <summary>An approved analysis with a morph bundle that has no morph or no MSA (or no bundle at all), which no parse can match.</summary>
     public const string StoredAnalysisBundleIncomplete = "grammar.stored-analysis.bundle-incomplete";
+
+    /// <summary>A feature-defined natural class that matches phonemes only because they have no value for a feature only some phonemes carry.</summary>
+    public const string NaturalClassMatchesUnspecifiedPhonemes = "grammar.natural-class-matches-unspecified-phonemes";
 }
