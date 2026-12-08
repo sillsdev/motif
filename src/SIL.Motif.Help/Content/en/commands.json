@@ -979,6 +979,25 @@
     ],
     "redirect": "Use only if the meaning is kept elsewhere and nothing refers to the sense; otherwise move it with compose-move-sense-to-entry or compose-set-sense-msa. An empty sense uses compose-delete-empty-sense."
   },
+  "compose-delete-stem-name": {
+    "title": "Delete a stem name",
+    "description": "Deletes a stem name and its regions after checking its expected name. It refuses with a list of the users while a stem allomorph, a derivational affix or another stem name still uses it. Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "target": "Id of the stem name to delete.",
+      "expectedName": "A name the stem name carries now, in any writing system."
+    },
+    "goals": [
+      "Delete a stem name nothing uses",
+      "Clean up stem names left behind after merging allomorphs",
+      "Remove a stem name added by mistake"
+    ],
+    "guides": [
+      "stem-names"
+    ],
+    "redirect": "Use only if no stem allomorph, derivational affix or stem name uses it; otherwise clear those first with compose-edit-stem-allomorph-stem-name. To change where it applies, use compose-edit-stem-name (guide stem-names)."
+  },
   "compose-delete-text-segment-note": {
     "title": "Delete a text segment Note",
     "description": "Deletes one Note of a Text Segment, the objects compose-edit-text-notes sets. Motif stages a Draft for a person to review and Apply.",
@@ -1583,6 +1602,29 @@
       "feature-conditioned-slots"
     ],
     "redirect": "Use only if the stem belongs to a declension or conjugation class its affix forms follow; otherwise use a feature for agreement. If you see a class with one stem, look for an exception feature or listed form (guide feature-conditioned-slots)."
+  },
+  "compose-edit-stem-name": {
+    "title": "Edit a stem name",
+    "description": "Renames a stem name and adds or removes its regions after checking its expected name, naming a region to remove by its exact feature and value choices. The response lists the stem allomorphs, affixes and stem names that use it. Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "target": "Id of the stem name to edit.",
+      "expectedName": "A name the stem name carries now, in any writing system.",
+      "name": "New name for the stem name; give with ws.",
+      "ws": "Writing system tag of the new name.",
+      "addRegions": "Regions to add; each has choices, a list of feature and value ids the word must have.",
+      "removeRegions": "Regions to remove; each has the exact choices, feature and value ids, of an existing region."
+    },
+    "goals": [
+      "Add a feature region to a stem name",
+      "Remove a region a stem name should not accept",
+      "Rename a stem name"
+    ],
+    "guides": [
+      "stem-names"
+    ],
+    "redirect": "Use only when a stem name that exists must change; otherwise author one with compose-author-stem-name, or move one allomorph with compose-edit-stem-allomorph-stem-name. Trial the forms afterwards (guide stem-names)."
   },
   "compose-edit-text-notes": {
     "title": "Edit text segment Notes",

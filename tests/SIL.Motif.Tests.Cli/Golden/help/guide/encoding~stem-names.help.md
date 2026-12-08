@@ -22,6 +22,8 @@ The steps are Black's figure 38 (lines 3703-3742), each mapped to the Motif verb
 5. **Tag it** (step 3): `compose-edit-stem-allomorph-stem-name`, with `expectedStemName` set to `null` for an allomorph that has none. This verb is CLI only; it is not exposed as an MCP tool. Leave the default allomorph untagged.
 6. **Check an inflectional template exists** for the category (step 4), then Trial a form that takes the special shape, one that takes the default shape, and a form that should not parse.
 
+To change a stem name later, `compose-edit-stem-name` (MCP `motif_edit_stem_name`) renames it and adds or removes regions. To drop one nothing uses, `compose-delete-stem-name` (MCP `motif_delete_stem_name`); it refuses while an allomorph, a derivational affix or another stem name still uses the name, and lists them.
+
 Issue 387 asks for one verb that does steps 2 to 5 together; it is open, so today the chain is six verbs for a stem whose project has no feature yet. A Trial of the chain may show every inflected word's Reading changing, because the affixes gained a feature: read the gains separately from real losses.
 
 ## When not to use one

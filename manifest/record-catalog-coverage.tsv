@@ -1631,6 +1631,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/moStemName/clearAbbreviation	MoStemName	Abbreviation	ClearAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/moStemName/clearName	MoStemName	Name	ClearAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/moStemName/createRegions	MoStemName	Regions	AddObject	Forbidden	-	FsFeatStruc	Unspecified	False
+# Handler	grammar/moStemName/deleteRegions	(no direct field edit)
 # Handler	grammar/moStemName/setAbbreviation	MoStemName	Abbreviation	SetAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/moStemName/setName	MoStemName	Name	SetAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/moStratum/clearAbbreviation	MoStratum	Abbreviation	ClearAlternative	Forbidden	-		Unspecified	False
@@ -1645,6 +1646,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/partOfSpeech/createStemNames	PartOfSpeech	StemNames	AddObject	Forbidden	-	MoStemName	Unspecified	False
 # Handler	grammar/partOfSpeech/deleteAffixSlots	PartOfSpeech	AffixSlots	RemoveObject	Forbidden	-	MoInflAffixSlot	Unspecified	False
 # Handler	grammar/partOfSpeech/deleteInflectionClasses	(no direct field edit)
+# Handler	grammar/partOfSpeech/deleteStemNames	(no direct field edit)
 # Handler	grammar/partOfSpeech/moveAffixTemplates	PartOfSpeech	AffixTemplates	MoveObject	Required	-		Unspecified	False
 # Handler	grammar/partOfSpeech/removeRefInflectableFeats	(no direct field edit)
 # Handler	grammar/partOfSpeech/setDefaultInflectionClass	PartOfSpeech	DefaultInflectionClass	Set	Forbidden	-		Unspecified	False

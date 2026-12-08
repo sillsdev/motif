@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "compose-edit-stem-name",
+  "slug": "compose-edit-stem-name",
+  "title": "Edit a stem name",
+  "description": "Renames a stem name and adds or removes its regions after checking its expected name, naming a region to remove by its exact feature and value choices. The response lists the stem allomorphs, affixes and stem names that use it. Motif stages a Draft for a person to review and Apply.",
+  "usage": [
+    "Usage: motif compose-edit-stem-name --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--guide \u003CGDR-n\u003E[,\u003CGDR-n\u003E...]] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/compose-edit-stem-name/"
+}

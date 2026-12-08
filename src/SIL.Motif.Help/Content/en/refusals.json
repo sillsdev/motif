@@ -434,6 +434,18 @@
     "why": "One affix lists the same feature more than once in its inflFeats. Give each feature one value.",
     "source": "Hand-written for the inflection authoring references."
   },
+  "inflection.stem-name-changed": {
+    "why": "The stem name no longer carries the name the intent expected, so it is not the one you read. Read it again, then compose with a name it carries now as expectedName.",
+    "source": "Hand-written for the stem name editors."
+  },
+  "inflection.stem-name-in-use": {
+    "why": "A stem allomorph, a derivational affix or another stem name still uses the stem name, so deleting it would clear those links. The detail lists up to ten users as kind, id and text. Point each stem allomorph at another stem name or clear it with compose-edit-stem-allomorph-stem-name, or clear a derivational affix with compose-edit-derivational-affix-restriction, then compose the delete again. FieldWorks deletes a used stem name and clears these references silently (liblcm CmObject.DeleteObject and ClearIncomingReferences); Motif refuses so nothing is cleared unseen.",
+    "source": "Hand-written for the stem name editors, from liblcm CmObject.cs lines 1695-1734 and FieldWorks FdoUiCore.cs lines 1024-1183."
+  },
+  "inflection.stem-name-region-invalid": {
+    "why": "A region this edit removes is not one of the stem name's regions, or an added region repeats one it keeps, or the edit would leave the stem name with no region, which is checked again when the Proposal is applied. Read the stem name's regions, name a region to remove by its exact feature and value choices, and keep or add at least one.",
+    "source": "Hand-written for the stem name editors."
+  },
   "inflection.stem-name-conflict": {
     "why": "The stem allomorph already carries a different stem name. Clear or change it with compose-edit-stem-allomorph-stem-name first.",
     "source": "Hand-written for the inflection authoring references."
