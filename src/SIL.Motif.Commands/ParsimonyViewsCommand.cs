@@ -26,8 +26,10 @@ public static class ParsimonyViewsCommand
         if (string.IsNullOrWhiteSpace(request.FwDataPath) || string.IsNullOrWhiteSpace(request.ProductVersion))
             return Refused<ParsimonyMeasureCatalogResponse>(ParsimonyRefusalCodes.InvalidCatalogRequest,
                 FailureReason.InvalidArgument, "A project path and product version are required.");
-        return CommandOutcome<ParsimonyMeasureCatalogResponse>.Success(new ParsimonyMeasureCatalogResponse(
-            MeasureCatalog.MeasureSetVersion, MeasureCatalog.All, ParsimonyViewCatalog.All));
+        var whole = new ParsimonyMeasureCatalogResponse(MeasureCatalog.MeasureSetVersion, MeasureCatalog.All, ParsimonyViewCatalog.All);
+        return ReadPaging.Page(whole, whole.RowTotal, request.Limit, request.Cursor, request.Out, request.Force,
+            (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
+            (page, receipt) => page with { Out = receipt }, request.NextStep);
     }
 
     /// <summary>Reads one fixed view from the exact bundle resolved in the current project store.</summary>

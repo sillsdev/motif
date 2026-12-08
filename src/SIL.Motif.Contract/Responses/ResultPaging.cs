@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -51,6 +52,17 @@ public static class ResultPaging
 
     /// <summary>The offset <paramref name="cursor"/> names, or -1 when it is not a cursor this API issued.</summary>
     public static int OffsetOrInvalid(string? cursor) => TryOffset(cursor, out var offset) ? offset : -1;
+
+    /// <summary>
+    /// Where a page of <paramref name="limit"/> rows starting at <paramref name="offset"/> falls in one of several lists read as one run of rows:
+    /// the list holds <paramref name="count"/> rows and follows <paramref name="before"/> rows of the lists before it.
+    /// </summary>
+    public static (int Start, int Take) Slice(int offset, int limit, int before, int count)
+    {
+        var start = Math.Max(offset, before) - before;
+        var end = Math.Min((long)offset + limit, (long)before + count) - before;
+        return (Math.Min(start, count), (int)Math.Max(0, end - start));
+    }
 
     /// <summary>The rows from <paramref name="offset"/> on, at most <paramref name="limit"/> of them.</summary>
     public static IReadOnlyList<T> Window<T>(IReadOnlyList<T> all, int offset, int limit) =>

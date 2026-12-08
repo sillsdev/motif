@@ -104,7 +104,16 @@ public sealed record RetractParsimonyDispositionRequest(
 
 public sealed record ListNotebookRecordTypesRequest(string FwDataPath, string ProductVersion);
 
-public sealed record ReadParsimonyExpectationsRequest(string FwDataPath, string ProductVersion);
+/// <summary>Reads the saved positive and negative expectation input: the reviewed negatives, the approved and disapproved readings and the issues, one page at a time.</summary>
+/// <param name="FwDataPath">The recorded project path.</param>
+/// <param name="ProductVersion">The Motif product version reading the project.</param>
+/// <param name="Limit">The most rows one page holds, 1 to 200, counting the reviewed negatives, then the approved and disapproved readings, then the issues; with none, as many as fit the read budget.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every row to, or the page when limit or cursor is given; the answer carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
+public sealed record ReadParsimonyExpectationsRequest(string FwDataPath, string ProductVersion, int? Limit = null, string? Cursor = null,
+    string? Out = null, bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 /// <summary>Selects one staged rule-based allomorph retirement Draft for review.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>
@@ -126,7 +135,16 @@ public sealed record RetractReviewedNegativeRequest(
     string IntentJson,
     string? Confirmation);
 
-public sealed record ListParsimonyMeasuresRequest(string FwDataPath, string ProductVersion);
+/// <summary>Lists the registered Parsimony measures and fixed named views, one page at a time.</summary>
+/// <param name="FwDataPath">The recorded project path.</param>
+/// <param name="ProductVersion">The Motif product version reading the project.</param>
+/// <param name="Limit">The most rows one page holds, 1 to 200, counting the measures and then the views; with none, as many as fit the read budget.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every row to, or the page when limit or cursor is given; the answer carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
+public sealed record ListParsimonyMeasuresRequest(string FwDataPath, string ProductVersion, int? Limit = null, string? Cursor = null,
+    string? Out = null, bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 /// <summary>Selects a declared Parsimony evidence view.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>

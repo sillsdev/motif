@@ -496,9 +496,9 @@ public static class CommandTextRenderer
     private static string RenderParsimonyMeasureCatalog(ParsimonyMeasureCatalogResponse response)
     {
         var text = new StringBuilder();
-        text.AppendLine($"Parsimony measure set {response.MeasureSetVersion}: {response.Measures.Count:N0} measure(s), " +
-            $"{response.Views.Count:N0} view(s).");
-        foreach (var measure in response.Measures.Take(TextListLimit))
+        text.AppendLine($"Parsimony measure set {response.MeasureSetVersion}: {response.MeasuresTotal ?? response.Measures.Count:N0} measure(s), " +
+            $"{response.ViewsTotal ?? response.Views.Count:N0} view(s).");
+        foreach (var measure in response.Measures)
         {
             text.AppendLine($"  {measure.Id}: {measure.Axis}; {measure.Tier} tier; counts {measure.Unit}; " +
                 $"recipe {measure.RecipeLink}." +
@@ -514,14 +514,23 @@ public static class CommandTextRenderer
             RenderLimitedValues(text, "    citations", measure.CitationKeys, citation => citation);
             RenderLimitedValues(text, "    evidence views", measure.EvidenceViews, view => view);
         }
-        AppendTextListOverflow(text, response.Measures.Count, TextListLimit);
-        foreach (var view in response.Views.Take(TextListLimit))
+        foreach (var view in response.Views)
         {
             text.AppendLine($"  View {view.Code} v{view.Version}: {view.Description}; filter {view.FilterShape}.");
             RenderLimitedValues(text, "    required capabilities", view.RequiredCapabilities, capability => capability);
         }
-        AppendTextListOverflow(text, response.Views.Count, TextListLimit);
+        AppendPageFooter(text, response.Out, response.NextCursor, response.NextStep,
+            response.Measures.Count + response.Views.Count, response.RowTotal);
         return text.ToString();
+    }
+
+    private static void AppendPageFooter(StringBuilder text, SIL.Motif.Contract.Responses.OutReceipt? written, string? nextCursor,
+        string? nextStep, int shown, int total)
+    {
+        if (written is not null)
+            text.AppendLine($"Wrote {written.Rows:N0} rows to {written.Path} ({written.Sha256}).");
+        if (nextCursor is not null)
+            text.AppendLine($"Showing {shown:N0} of {total:N0} rows. Next: {nextStep ?? "read with cursor " + nextCursor}");
     }
 
     private static string RenderParsimonyNamedView(ParsimonyNamedViewResponse response)
@@ -1353,7 +1362,7 @@ public static class CommandTextRenderer
         text.AppendLine($"Parsimony expectations {projection.Contract}");
         text.AppendLine($"Project: {projection.ProjectId}");
         text.AppendLine($"Digest:  {projection.Digest}");
-        text.AppendLine($"Reviewed negatives: {projection.ReviewedNegatives.Count}");
+        text.AppendLine($"Reviewed negatives: {projection.Totals?.ReviewedNegatives ?? projection.ReviewedNegatives.Count}");
         foreach (var item in projection.ReviewedNegatives)
         {
             var target = item.Target is SurfaceNegativeTarget ? "surface" : "reading";
@@ -1365,16 +1374,19 @@ public static class CommandTextRenderer
                         $"msa={morph.Identity.Msa ?? "(unavailable)"} inflType={morph.Identity.InflType ?? "(none)"}");
             if (item.Issue is not null) text.AppendLine($"    issue: {item.Issue}");
         }
-        RenderNative("Approved readings", projection.ApprovedReadings);
-        RenderNative("Disapproved readings", projection.DisapprovedReadings);
-        text.AppendLine($"Issues: {projection.Issues.Count}");
+        RenderNative("Approved readings", projection.Totals?.ApprovedReadings, projection.ApprovedReadings);
+        RenderNative("Disapproved readings", projection.Totals?.DisapprovedReadings, projection.DisapprovedReadings);
+        text.AppendLine($"Issues: {projection.Totals?.Issues ?? projection.Issues.Count}");
         foreach (var issue in projection.Issues)
             text.AppendLine($"  {issue.SourceKind} {issue.SourceId} [{issue.Code}]: {issue.Detail}");
+        AppendPageFooter(text, projection.Out, projection.NextCursor, projection.NextStep,
+            projection.ReviewedNegatives.Count + projection.ApprovedReadings.Count + projection.DisapprovedReadings.Count + projection.Issues.Count,
+            projection.RowTotal);
         return text.ToString();
 
-        void RenderNative(string title, IReadOnlyList<NativeReadingExpectation> readings)
+        void RenderNative(string title, int? total, IReadOnlyList<NativeReadingExpectation> readings)
         {
-            text.AppendLine($"{title}: {readings.Count}");
+            text.AppendLine($"{title}: {total ?? readings.Count}");
             foreach (var reading in readings)
             {
                 text.AppendLine($"  {reading.WritingSystem}:{reading.Form}  morphs={reading.Morphs.Count} " +

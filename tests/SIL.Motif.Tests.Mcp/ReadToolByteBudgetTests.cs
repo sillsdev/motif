@@ -24,8 +24,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     // Tool to reason and measured bytes; a line must go when its tool comes under budget.
     private static readonly Dictionary<string, (string Reason, int Bytes)> OverBudget = new(StringComparer.Ordinal)
     {
-        ["motif_parsimony_expectations"] = ("the default call returns more than the budget", 469455),
-        ["motif_parsimony_measures"] = ("the default call returns more than the budget", 18358),
     };
 
     // Tool to reason; a line must go when default arguments run the tool.

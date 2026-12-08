@@ -3,9 +3,9 @@
   "code": "parsimony expectations",
   "slug": "parsimony-expectations",
   "title": "Read Parsimony expectations",
-  "description": "Reads human-confirmed negatives and native Approved and Disapproved readings from the saved FieldWorks project. The versioned projection keeps surface negatives, exact reading negatives, and native Opinions separate for later Parsimony measures and paired verification.",
+  "description": "Reads human-confirmed negatives and native Approved and Disapproved readings from the saved FieldWorks project. The versioned projection keeps surface negatives, exact reading negatives, and native Opinions separate for later Parsimony measures and paired verification. It returns the rows that fit the 8 KB read budget with the totals and names the next cursor; limit and cursor read the rest and out writes every row.",
   "usage": [
-    "Usage: motif parsimony expectations --project \u003Cfwdata\u003E [--json]"
+    "Usage: motif parsimony expectations --project \u003Cfwdata\u003E [--limit \u003Cn\u003E] [--cursor \u003Ccursor\u003E] [--out \u003Cfile\u003E [--force]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-expectations/"
