@@ -138,6 +138,57 @@ public sealed class MarkedScreenSourceRealParserTests
         }
     }
 
+    [RealParserFact]
+    public void TheRealScreenPutsTheWordOfAnExceptionFeatureEditInTheSet()
+    {
+        const string feature = "aaaaaaaa-0000-4000-8000-000000000011", msaId = "d71a9c35-5dd1-4659-997a-b3ad043e06f2";
+        using var project = new ConformanceProject();
+        var copy = Path.Combine(Path.GetTempPath(), "SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        var afterCopy = copy + "-after";
+        try
+        {
+            CopyDirectory(Path.GetDirectoryName(project.FwDataPath)!, copy);
+            var baseline = Path.Combine(copy, Path.GetFileName(project.FwDataPath));
+            var original = File.ReadAllText(baseline).Replace("&lt;AcceptUnspecifiedGraphemes&gt;false&lt;/AcceptUnspecifiedGraphemes&gt;",
+                "&lt;GuessRoots&gt;false&lt;/GuessRoots&gt;");
+            string WithFeature(bool held)
+            {
+                var list = ReplaceFirst(original, "<ListVersion val=\"00000000-0000-0000-0000-000000000000\" />\n<PreventChoiceAboveLevel",
+                    $"<ListVersion val=\"00000000-0000-0000-0000-000000000000\" />\n<Possibilities>\n<objsur guid=\"{feature}\" t=\"o\" />\n</Possibilities>\n<PreventChoiceAboveLevel");
+                var withItem = ReplaceFirst(list, "<rt class=\"LexEntryType\"",
+                    $"<rt class=\"CmPossibility\" guid=\"{feature}\" ownerguid=\"0c7bdc31-6b40-40c0-ae02-aadda35ad949\">\n<Name>\n<AUni ws=\"en\">Exc</AUni>\n</Name>\n</rt>\n<rt class=\"LexEntryType\"");
+                return held ? ReplaceFirst(withItem, "<objsur guid=\"04c35e90-4538-4f94-921a-ee3e458910ac\" t=\"r\" />\n</PartOfSpeech>\n</rt>\n<rt class=\"MoMorphType\"",
+                    $"<objsur guid=\"04c35e90-4538-4f94-921a-ee3e458910ac\" t=\"r\" />\n</PartOfSpeech>\n<ProdRestrict>\n<objsur guid=\"{feature}\" t=\"r\" />\n</ProdRestrict>\n</rt>\n<rt class=\"MoMorphType\"") : withItem;
+            }
+            CopyDirectory(copy, afterCopy);
+            var after = Path.Combine(afterCopy, Path.GetFileName(project.FwDataPath));
+            File.WriteAllText(baseline, WithFeature(held: true));
+            File.WriteAllText(after, WithFeature(held: false));
+            using var before = new FwDataProjectLoader().LoadScratchCache(baseline);
+            using var afterCache = new FwDataProjectLoader().LoadScratchCache(after);
+            var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moStemMsa/removeRefProdRestrict",
+                target: CanonicalId.FromGuid(Guid.Parse(msaId)), after: JsonSerializer.SerializeToElement(new { member = CanonicalId.FromGuid(Guid.Parse(feature)).Value }))],
+                before, afterCache);
+
+            Assert.Contains(marks.Queries.Single().Before, item => item.Kind == "feature" && item.Id == feature);
+            using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+            var answered = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(baseline, after, marks, ["k", "xk", "zzz"], null), _ => { }, default);
+
+            Assert.Null(answered.WholeCorpusReason);
+            Assert.Empty(answered.Fallbacks);
+            Assert.Equal("maybe", answered.Words.Single(word => word.Form == "k").Verdict);
+            Assert.Equal("no", answered.Words.Single(word => word.Form == "zzz").Verdict);
+            var set = AffectedSet.Compute(AffectedSet.Universe(["k", "xk", "zzz"], []), marks, answered);
+            Assert.Contains("k", set.Rows.Select(row => row.Form));
+            Assert.DoesNotContain("zzz", set.Rows.Select(row => row.Form));
+        }
+        finally
+        {
+            Directory.Delete(copy, recursive: true);
+            if (Directory.Exists(afterCopy)) Directory.Delete(afterCopy, recursive: true);
+        }
+    }
+
     // Environments under the phonological data; the allomorph k lists those in phoneEnv.
     private static string WithEnvironments(string fwdata, string used, string unused) => WithEnvironments(fwdata, [used, unused], [used]);
 

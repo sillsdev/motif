@@ -223,7 +223,9 @@ public static class MarkRules
         var rule = For(operation.Kind);
         OperationMarks Done(OperationDisposition disposition, string? reason, MarkQuery? query = null, IEnumerable<string>? words = null) =>
             new(operation.OperationId.Value, operation.Kind, disposition, reason, query,
-                [.. (words ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
+                [.. (words ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
+                disposition == OperationDisposition.Unmarkable && reason?.StartsWith(ObjectMarks.RequiredPos + ":", StringComparison.Ordinal) == true
+                    ? ObjectMarks.RequiredPos : null);
         if (rule is null) return Done(OperationDisposition.Unmarkable, "no mark rule for operation kind " + operation.Kind);
         switch (rule.Family)
         {

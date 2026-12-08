@@ -693,7 +693,9 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
 
         // The first entry names the class; the second has none, so the part of speech's default reaches it.
         Assert.Equal(Sorted(("root", pristine.Seed.FirstEntryId.ToString("D"), false), ("root", pristine.Seed.SecondEntryId.ToString("D"), false)),
-            Flat(marks.Query!.Before));
+            Flat(marks.Query!.Before).Where(item => item.Kind != "feature"));
+        Assert.Equal(Sorted(("feature", child.Guid.ToString("D"), true), ("feature", parent.Guid.ToString("D"), true)),
+            Flat(marks.Query.Before).Where(item => item.Kind == "feature").OrderBy(item => item.Id, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -722,8 +724,9 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
 
         var (first, second) = (pristine.Seed.FirstEntryId.ToString("D"), pristine.Seed.SecondEntryId.ToString("D"));
         Assert.Equal(OperationDisposition.Marked, marks.Disposition);
-        Assert.Equal(Sorted(("root", first, false), ("root", second, false)), Flat(marks.Query!.Before));
-        Assert.Equal(Sorted(("root", first, true), ("root", second, true)), Flat(marks.Query!.After));
+        Assert.Equal(Sorted(("root", first, false), ("root", second, false)), Flat(marks.Query!.Before).Where(item => item.Kind != "feature"));
+        Assert.Equal(Sorted(("root", first, true), ("root", second, true)), Flat(marks.Query!.After).Where(item => item.Kind != "feature"));
+        Assert.Equal(2, marks.Query.After.Count(item => item.Kind == "feature" && item.MayBeAbsent));
     }
 
     [Fact]
@@ -745,7 +748,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ASlotMarksItsTemplatesAndItsAffixes()
+    public void ASlotEditFallsBackAsRequiredPosBecausePanGlossFollowsNoSlotMark()
     {
         using var cache = pristine.NewScratch();
         IMoInflAffixSlot slot = null!;
@@ -764,10 +767,9 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
             affix.SlotsRC.Add(slot);
         });
 
-        var marks = Single(AffectedMarks.Compute([Op("grammar/moInflAffixSlot/setOptional", slot.Guid, after: new { value = true })], cache, cache));
+        var marks = AffectedMarks.Compute([Op("grammar/moInflAffixSlot/setOptional", slot.Guid, after: new { value = true })], cache, cache);
 
-        Assert.Equal(Sorted(("affix", affix.Guid.ToString("D"), false), ("slot", slot.Guid.ToString("D"), false), ("template", template.Guid.ToString("D"), false)),
-            Flat(marks.Query!.Before));
+        Assert.Equal("required-pos", Assert.Single(marks.Operations).WholeCorpusKind);
     }
 
     [Fact]
