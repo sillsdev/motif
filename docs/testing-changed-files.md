@@ -159,6 +159,17 @@ runs `tools/Restore-BuildSeed.ps1` in the new worktree: it copies the seed for H
 - `tools/MotifBuildSeed.Tests.ps1` tests the file handling (part of `./test.ps1`). `tools/Test-BuildSeed.ps1` (about 35 minutes,
   run by hand) proves a seeded tree builds byte-identical assemblies to a cold one and that a seeded test reads its own worktree's files.
 
+### Seed mode compiles with a warm compiler server
+
+`STILE_SEED_PRODUCER=1 ./build.ps1` (stile's follow-main) builds with a shared Roslyn compiler server, `UseSharedCompilation=true`,
+on a pipe private to the worktree: `SharedCompilationId` is `motif-seed-` plus a hash of the worktree path, so a seed build never
+joins another agent's server. That joining is what failed with MSB3101/MSB3491 when sandboxes shared one. MSBuild node reuse stays off
+(`MSBUILDDISABLENODEREUSE=1`), so no MSBuild node is left behind. A build that bumps Contract and Commands used about 600 CPU-s and a
+130 s build step with the server, against about 1060 CPU-s and 256 s without it. The server alone gave the whole saving; node reuse
+added nothing measurable. `build.ps1` ends the server on that pipe in a `finally`, so none stays resident after a success or a failure
+(`Stop-MotifSeedCompiler` kills only the `VBCSCompiler` whose command line names that pipe). Every other build keeps the sandbox policy:
+`Set-MotifBuildProcessPolicy` sets no compiler server and no node reuse. A caller-set `UseSharedCompilation` or `SharedCompilationId` wins in both; a caller-set `SharedCompilationId` names a server the caller owns, so `build.ps1` does not shut it down.
+
 ## Waits, leases and receipts
 
 `build.ps1` leases its MSBuild node count with `stile admit --lease --hold-pid` around restore and compile; `test.ps1` waits for a

@@ -19,6 +19,62 @@ function Get-MotifNormalizedRoot {
     [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($RepoRoot))
 }
 
+# Seed-producer mode only (STILE_SEED_PRODUCER=1): a warm Roslyn compiler server (VBCSCompiler) shared by the
+# projects of one build. Its pipe is private to the worktree, so a seed build never joins another agent's
+# server, which is what made a shared compiler fail with MSB3101/MSB3491 in sandboxes. MSBuild node reuse
+# stays off, so no MSBuild node outlives the build. A value the caller already set wins, as in
+# Set-MotifBuildProcessPolicy; a caller-set SharedCompilationId names a server the caller owns, and build.ps1
+# does not shut it down.
+function Get-MotifSeedCompilerPipeName {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $root = Get-MotifNormalizedRoot -RepoRoot $RepoRoot
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($root)) }
+    finally { $sha.Dispose() }
+    'motif-seed-' + [Convert]::ToHexString($hash, 0, 8).ToLowerInvariant()
+}
+
+function Set-MotifSeedCompilerPolicy {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    foreach ($setting in @{
+            UseSharedCompilation = 'true'
+            SharedCompilationId = (Get-MotifSeedCompilerPipeName -RepoRoot $RepoRoot)
+        }.GetEnumerator()) {
+        if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($setting.Key))) {
+            [Environment]::SetEnvironmentVariable($setting.Key, $setting.Value)
+        }
+    }
+}
+
+# True when a command line is a VBCSCompiler started with -pipename:<Pipe>; Windows may quote the argument.
+function Test-MotifSeedCompilerCommandLine {
+    param([Parameter(Mandatory)][string] $CommandLine, [Parameter(Mandatory)][string] $Pipe)
+    $CommandLine -match 'VBCSCompiler' -and $CommandLine -match ('(^|[\s"])-pipename:' + [regex]::Escape($Pipe) + '("|\s|$)')
+}
+
+# Ends the compiler server on this worktree's seed pipe, and only that one. Returns the pids it ended.
+function Stop-MotifSeedCompiler {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $pipe = Get-MotifSeedCompilerPipeName -RepoRoot $RepoRoot
+    $ended = [System.Collections.Generic.List[int]]::new()
+    $candidates = if ($IsWindows) {
+        foreach ($entry in Get-CimInstance Win32_Process -Filter "Name = 'dotnet.exe' OR Name = 'VBCSCompiler.exe'") {
+            [pscustomobject]@{ Id = [int] $entry.ProcessId; Line = [string] $entry.CommandLine }
+        }
+    }
+    else {
+        foreach ($line in @(& ps -axo 'pid=,args=' 2>$null)) {
+            if ($line -match '^\s*(\d+)\s+(.*)$') { [pscustomobject]@{ Id = [int] $Matches[1]; Line = $Matches[2] } }
+        }
+    }
+    foreach ($candidate in $candidates) {
+        if (-not (Test-MotifSeedCompilerCommandLine -CommandLine $candidate.Line -Pipe $pipe)) { continue }
+        try { Stop-Process -Id $candidate.Id -Force -ErrorAction Stop; $ended.Add($candidate.Id) }
+        catch { if (Get-Process -Id $candidate.Id -ErrorAction SilentlyContinue) { throw } }
+    }
+    , $ended.ToArray()
+}
+
 function Get-MotifStartTimeUtc {
     param([Parameter(Mandatory)][int] $ProcessId)
     $process = [Diagnostics.Process]::GetProcessById($ProcessId)
@@ -487,4 +543,4 @@ function Stop-MotifStaleProcesses {
     if ($stopped -gt 0) { Write-Host "Stopped $stopped stale process(es) owned by $root." -ForegroundColor Yellow }
 }
 
-Export-ModuleMember -Function Set-MotifBuildProcessPolicy, Enter-MotifWorktreeLock, Exit-MotifWorktreeLock, Stop-MotifStaleProcesses
+Export-ModuleMember -Function Set-MotifBuildProcessPolicy, Set-MotifSeedCompilerPolicy, Stop-MotifSeedCompiler, Get-MotifSeedCompilerPipeName, Test-MotifSeedCompilerCommandLine, Enter-MotifWorktreeLock, Exit-MotifWorktreeLock, Stop-MotifStaleProcesses

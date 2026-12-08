@@ -29,6 +29,16 @@ function Assert-True {
     if (-not $Condition) { throw $Message }
 }
 
+# The seed compiler server is found by its pipe name, quoted or not, and never by a longer or other name.
+$seedPipe = 'motif-seed-0123456789abcdef'
+$seedPlain = "/dotnet/sdk/Roslyn/bincore/VBCSCompiler -pipename:$seedPipe"
+$seedQuoted = "C:\dotnet\sdk\Roslyn\bincore\VBCSCompiler.exe `"-pipename:$seedPipe`""
+Assert-True (Test-MotifSeedCompilerCommandLine -CommandLine $seedPlain -Pipe $seedPipe) 'Plain -pipename argument was not matched.'
+Assert-True (Test-MotifSeedCompilerCommandLine -CommandLine $seedQuoted -Pipe $seedPipe) 'Quoted "-pipename:" argument was not matched.'
+Assert-True (-not (Test-MotifSeedCompilerCommandLine -CommandLine "$seedPlain-x" -Pipe $seedPipe)) 'A longer pipe name was matched.'
+Assert-True (-not (Test-MotifSeedCompilerCommandLine -CommandLine '/x/VBCSCompiler -pipename:other' -Pipe $seedPipe)) 'Another pipe was matched.'
+Assert-True (-not (Test-MotifSeedCompilerCommandLine -CommandLine "/x/dotnet -pipename:$seedPipe" -Pipe $seedPipe)) 'A non-compiler process was matched.'
+
 function Test-ProcessAlive {
     param([int] $ProcessId)
     try {
