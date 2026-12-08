@@ -14,7 +14,7 @@ The cluster and the negatives are never dropped. The siblings and the sanity sam
 - `--max N` is the most words in the set, 1 to 5000; the default is 500.
 - `--sanity N` is the sanity sample size, 0 to 1000; the default is 100.
 - `--seed N` picks the sanity sample. The default is a stable hash of the hypothesis id, so one hypothesis gives one set.
-- `--out <words.tsv>` writes the words, one per line in UTF-8, which `trial --words` and `assess --words` read.
+- `--out <words.tsv>` writes the words, one per line in UTF-8, which `assess --words` reads.
 - `--json` returns `{hypothesis_id, parts: [{name, count, source, trimmed}], total, capped, shortfall, seed, notes, words}`; the text output is one line per part.
 
 An unknown hypothesis refuses with `hypothesis.not-found`; a cap or sample size out of range refuses with `workset.request-invalid`.
@@ -25,7 +25,7 @@ This command does not yet add the words a Proposal's change touches (#385); thos
 
 ```text
 motif workset build --project <fwdata> --hypothesis H-3 --out words.tsv
-motif trial --project <fwdata> <id> --words words.tsv
+motif assess --project <fwdata> --words words.tsv
 ```
 
 ## Related commands

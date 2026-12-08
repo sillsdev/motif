@@ -56,7 +56,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         File.WriteAllText(words, "signal-word\n");
 
         var result = await RunWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
-            "--words", words, "--wait", "--json");
+            "--wait", "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
         using var json = JsonDocument.Parse(result.Output);
@@ -98,7 +98,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         File.WriteAllText(words, "probe-word\n");
 
         var result = await RunWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
-            "--words", words, "--wait", "--json");
+            "--wait", "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
         using var json = JsonDocument.Parse(result.Output);
@@ -141,7 +141,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         File.WriteAllText(words, "grammar-word\n");
 
         var result = await RunWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
-            "--words", words, "--wait", "--json");
+            "--wait", "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
         using var json = JsonDocument.Parse(result.Output);
@@ -198,7 +198,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
             Assert.Equal(1, command.ExecuteNonQuery());
         }
 
-        var result = await RunAsync(root, "trial", "--project", path, pending.Value!.DraftId!, "--words", wordsPath,
+        var result = await RunAsync(root, "trial", "--project", path, pending.Value!.DraftId!,
             "--wait", "--wait-timeout-ms", ((int)(JobProgress.Cap + TimeSpan.FromMinutes(1)).TotalMilliseconds)
                 .ToString(System.Globalization.CultureInfo.InvariantCulture), "--json");
 

@@ -68,6 +68,8 @@ internal static class CliFlagCheck
             flag => $"Apply uses the sets declared on its gate Trial. Declare --{flag} on the Trial: 'motif trial ... --wait --expect-loss <file> " +
                 "--expect-gold-doubled <file> --expect-capped <file> --expect-gain <file>', or afterwards 'motif proposal trial --project <fwdata> " +
                 "<proposalId> --refresh-report --expect-loss <file>', then run apply again."),
+        ("trial", flag => flag is "all-words" or "review-set" or "no-base-sample" or "touched" or "siblings",
+            flag => "A Trial measures the Affected Set and a canary. Use --scope all to parse every word of the Texts and the corpus."),
         ("proposal comment edit", flag => flag is "author" or "person", _ => OnlyAddTakesAuthor),
         ("proposal comment delete", flag => flag is "author" or "person", _ => OnlyAddTakesAuthor),
         ("proposal rationale", flag => flag == "clear", _ => "A Rationale cannot be cleared, only rewritten: give --text or --file."),

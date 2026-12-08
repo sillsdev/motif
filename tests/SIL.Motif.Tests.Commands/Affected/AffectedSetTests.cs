@@ -9,6 +9,7 @@ using SIL.Motif.Commands.Affected;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
@@ -43,7 +44,7 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     private static IReadOnlyList<UniverseWord> Words(params string[] forms) => AffectedSet.Universe(forms, []);
 
     [Fact]
-    public void TheUniverseJoinsTextsAndCorpusAndMergesFormsEqualAfterNfd()
+    public void TheUniverseJoinsTextsAndCorpusAndMergesFormsEqualAfterNfc()
     {
         var universe = AffectedSet.Universe(["café", "ka", " "], ["café", "zi"]);
         Assert.Equal(["café", "ka", "zi"], universe.Select(word => word.Form));
@@ -69,6 +70,20 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
         Assert.Equal(["non-word"], universe[2].Sources);
         Assert.Equal(["corpus"], universe[3].Sources);
         Assert.Equal(["W1", "W2"], universe[3].SourceIds);
+    }
+
+    [Fact]
+    public void ARowAndTheDigestAreNfcAndJoinTheKeysQueryWordsUses()
+    {
+        var composed = "k\u00e1ta";
+        var decomposed = "ka\u0301ta";
+        var universe = AffectedSet.Universe([decomposed], []);
+        var listed = CorpusWordList.FromCounts([new CorpusEntry(decomposed, 3)]);
+
+        Assert.Equal([composed], universe.Select(word => word.Form));
+        Assert.Equal([composed], listed.Words.Select(word => word.Form));
+        Assert.True(listed.TryGet(universe[0].Form, out _));
+        Assert.Equal(AffectedSet.Digest([composed]), AffectedSet.Digest([decomposed]));
     }
 
     [Fact]
@@ -329,7 +344,7 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
                 System.Text.Json.JsonSerializer.Serialize(token, SIL.Motif.Contract.MotifJson.CreateOptions()), "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
                 new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words(words, null, null, [])));
 
-            var budgets = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.BaselineBudgetOf(database, project, token);
+            var budgets = SIL.Motif.Commands.Affected.AffectedRunner.BaselineBudgetOf(database, token, null);
 
             Assert.Equal("budget:baseline-cap", budgets["stopped"].Reason);
             Assert.Null(budgets["fine"].Reason);
@@ -378,6 +393,34 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
         Assert.Equal("query-refused", set.WholeCorpusReason);
         Assert.Equal(["a", "b"], set.Rows.Select(row => row.Form));
         Assert.Equal(name, Assert.Single(set.Fallbacks).Query);
+    }
+
+    [Theory]
+    [InlineData("mark.unfollowable.category")]
+    [InlineData("mark.unfollowable.template-structure")]
+    [InlineData("mark.unfollowable.stratum")]
+    [InlineData("mark.unfollowable.alphabet")]
+    public void AnObjectKindTheScreenCannotFollowMakesTheWholeCorpusTheSet(string code)
+    {
+        var marks = Marked(out var name);
+        var screen = Run(fallbacks: [new MarkedFallback(name, "before", code)], words: [new MarkedWord("a", "no", [], null)]);
+
+        var set = AffectedSet.Compute(Words("a", "b"), marks, screen);
+
+        Assert.Equal("query-refused", set.WholeCorpusReason);
+        Assert.Equal(["a", "b"], set.Rows.Select(row => row.Form));
+    }
+
+    [Fact]
+    public void AGrammarTheScreenAnswersUndecidedForEveryWordPutsEveryWordInTheSet()
+    {
+        var marks = Marked(out _);
+        var screen = Run(words: [new MarkedWord("a", "undecided", [], "construct.ad-hoc-rule"), new MarkedWord("b", "undecided", [], "construct.ad-hoc-rule")]);
+
+        var set = AffectedSet.Compute(Words("a", "b"), marks, screen);
+
+        Assert.Equal(["a", "b"], set.Rows.Select(row => row.Form));
+        Assert.All(set.Rows, row => Assert.Equal("undecided:construct.ad-hoc-rule", row.Fallback));
     }
 
     [Fact]

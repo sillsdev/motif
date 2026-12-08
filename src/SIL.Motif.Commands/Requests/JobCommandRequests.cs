@@ -12,20 +12,19 @@ public sealed record EnqueueDryRunRequest(string FwDataPath, string ProductVersi
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="ProposalId">The exact canonical Proposal identity.</param>
-/// <param name="Scope">The named Assessment scope, or the project default when omitted.</param>
-/// <param name="Words">The explicit words to measure, or the configured Selection when omitted.</param>
+/// <param name="Scope">What to parse: <c>affected</c> (the default) for the Proposal's Affected Set plus the canary, or <c>all</c> for every word of the Texts and the corpus.</param>
+/// <param name="Words">The words an internal caller measures in place of the Affected Set; a Trial from the CLI or MCP never names any.</param>
 /// <param name="AllWords">Whether to measure all project wordforms.</param>
 /// <param name="ExpectedDraftRevision">The required Draft revision for this Trial.</param>
 /// <param name="Limits">Optional per-word limits copied from the earlier Assessment being compared.</param>
 /// <param name="BaselineAssessmentIds">The project Assessments used as the before side of a Trial Difference.</param>
 /// <param name="NegativeWords">Attested counterexamples that should not parse.</param>
 /// <param name="NoBackground">True runs any Baseline recapture this Trial needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.</param>
-/// <param name="NoBaseSample">True measures exactly <paramref name="Words"/> and leaves out every configured review word set, so the Trial is a working-set Trial that cannot stand in for a gate; it needs Words.</param>
 public sealed record EnqueueTrialRequest(
     string FwDataPath, string ProductVersion, string ProposalId, string? Scope = null,
     IReadOnlyList<string>? Words = null, bool AllWords = false, string? ExpectedDraftRevision = null,
     TrialLimits? Limits = null, IReadOnlyList<string>? BaselineAssessmentIds = null,
-    IReadOnlyList<string>? NegativeWords = null, bool NoBackground = false, bool NoBaseSample = false)
+    IReadOnlyList<string>? NegativeWords = null, bool NoBackground = false)
 {
     /// <summary>The default Selection the Trial froze when it was queued; null when it names its own words.</summary>
     internal SIL.Motif.Worker.Jobs.FrozenDefaultSelection? FrozenSelection { get; init; }
@@ -42,26 +41,14 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Words the author expects the Trial to gain; each is always measured and reported as gained, not gained or already parsed.</summary>
     public IReadOnlyList<string>? ExpectedGain { get; init; }
 
-    /// <summary>
-    /// Adds to <see cref="Words"/> every attested word whose Baseline analysis uses an object the Proposal edits;
-    /// needs <see cref="Words"/>.
-    /// </summary>
-    public bool Touched { get; init; }
+    /// <summary>The Affected Set this Trial froze, set by the workflow; null for a Trial that measures a list of its own.</summary>
+    internal SIL.Motif.Contract.Responses.TrialAffected? Affected { get; init; }
 
-    /// <summary>Adds no touched words.</summary>
-    public bool NoTouched { get; init; }
+    /// <summary>The canary this Trial froze beside its set; null when it drew none.</summary>
+    internal SIL.Motif.Contract.Responses.TrialCanary? Canary { get; init; }
 
-    /// <summary>
-    /// Adds to <see cref="Words"/> corpus words that share a form the Proposal touches; needs <see cref="Words"/> and a
-    /// corpus-types file. Null when no siblings were asked for.
-    /// </summary>
-    public SIL.Motif.Commands.Review.TrialSiblingsRequest? Siblings { get; init; }
-
-    /// <summary>The siblings chosen for this Trial, frozen into its input.</summary>
-    internal SIL.Motif.Commands.Review.TrialSiblingSample? SiblingSample { get; init; }
-
-    /// <summary>The named review sets to include, or null to include every configured set.</summary>
-    public IReadOnlyList<string>? ReviewSetIds { get; init; }
+    /// <summary>The canary's words, which the Trial measures beside the set.</summary>
+    internal IReadOnlyList<string>? CanaryWords { get; init; }
 
     /// <summary>When the CLI began work toward queueing this Trial, as a <see cref="System.Diagnostics.Stopwatch"/> timestamp; 0 before it began.</summary>
     internal long PrequeueStartedTimestamp { get; init; }

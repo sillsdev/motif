@@ -277,4 +277,17 @@ public sealed class AffectedMarksUnderMarkingTests(PristineProjectFixture pristi
         Assert.Equal(OperationDisposition.Unmarkable, marks.Disposition);
         Assert.NotEmpty(marks.Reason!);
     }
+
+    [Fact]
+    public void AnExceptionFeatureAnAnalysisCarriesMarksTheEntryThatOwnsIt()
+    {
+        using var cache = pristine.NewScratch();
+        var msa = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId)
+            .MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().First();
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moStemMsa/addRefProdRestrict", msa.Guid, after: new { member = Id(Guid.NewGuid()) })], cache, cache));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Contains(("root", pristine.Seed.FirstEntryId.ToString("D"), false), Flat(marks.Query!.Before));
+    }
 }

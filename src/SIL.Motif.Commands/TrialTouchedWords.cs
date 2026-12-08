@@ -15,75 +15,9 @@ using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>One kind of object a Proposal edits that <c>--touched</c> cannot trace to words.</summary>
-/// <param name="Kind">The LibLCM class of the object, or "not in Baseline" when the Baseline holds no such object.</param>
-/// <param name="Count">How many of the Proposal's targets are of this kind.</param>
-public sealed record UnexpandedTarget(string Kind, int Count);
-
-/// <summary>
-/// The attested words a Proposal's edits could affect: those whose stored Baseline analyses use an allomorph or
-/// grammatical info the Proposal edits, retires or places an alternate beside. Every match is by exact id.
-/// </summary>
-/// <param name="Words">The matched words, in Baseline order, at most <see cref="TrialTouchedWords.Cap"/>.</param>
-/// <param name="Matched">Every word that matched, before the cap.</param>
-/// <param name="ObjectCount">How many of the Proposal's edited objects the match followed to words.</param>
-public sealed record TouchedWords(IReadOnlyList<string> Words, int Matched, int ObjectCount)
-{
-    /// <summary>Targets the match could not follow to words, by kind; each is a way the touched set may be incomplete.</summary>
-    public IReadOnlyList<UnexpandedTarget> Unexpanded { get; init; } = [];
-
-    /// <summary>How many words the Baseline Assessment holds, which is every word the match could find.</summary>
-    public int BaselineWords { get; init; }
-
-    /// <summary>How many words the project's default Selection holds, or null when it is not known.</summary>
-    public int? AttestedWords { get; init; }
-
-    /// <summary>Each edited object and the words that use it, in the Proposal's order.</summary>
-    public IReadOnlyList<TouchedObjectReport> Objects { get; init; } = [];
-
-    /// <summary>The touched words as their own section, for the CLI's and the MCP tool's JSON.</summary>
-    public TouchedReport Report() => new(Words.Count, Matched, AppliedCap, BaselineWords, AttestedWords, Objects)
-        { NotTraced = TrialTouchedWords.NotTraced };
-
-    /// <summary>The most words this Trial added: <see cref="TrialTouchedWords.Cap"/> when asked for, less when added by default.</summary>
-    public int AppliedCap { get; init; } = TrialTouchedWords.Cap;
-
-    /// <summary>Matched words left out because the cap was reached.</summary>
-    public int NotAdded => Matched - Words.Count;
-
-    /// <summary>The one-line account the CLI prints on stderr and the MCP tool returns as its next step.</summary>
-    public string Describe()
-    {
-        var text = new System.Text.StringBuilder("touched: added " + Words.Count + " word(s) that use " + ObjectCount + " edited object(s)");
-        if (NotAdded > 0) text.Append("; " + NotAdded + " more matched and were not added (cap " + AppliedCap + (AppliedCap < TrialTouchedWords.Cap ? "; --touched adds up to " + TrialTouchedWords.Cap : "") + ")");
-        text.Append("; matched against " + BaselineWords + " Baseline word(s)");
-        if (AttestedWords is { } attested && BaselineWords < attested) text.Append(" of " + attested + " attested");
-        text.Append("; " + TrialTouchedWords.NotTraced);
-        if (Unexpanded.Count > 0)
-            text.Append("; not traced to words: " + string.Join(", ", Unexpanded.Select(target => target.Kind + " x" + target.Count)) +
-                ". The touched set may be incomplete; add --words for words these affect");
-        return text.ToString();
-    }
-}
-
-/// <summary>Finds a Proposal's touched words from the stored Baseline Assessment and the Baseline's copy of the project.</summary>
+/// <summary>Follows the objects a Proposal edits to the allomorphs, grammatical infos and segments they reach.</summary>
 public static class TrialTouchedWords
 {
-    /// <summary>The most touched words one Trial adds to its word list.</summary>
-    public const int Cap = 500;
-
-    /// <summary>The most touched words a Trial adds when it was not asked to: it is split across the edited objects.</summary>
-    public const int DefaultCap = 100;
-
-    /// <summary>What the match does not follow, stated wherever the touched words are reported.</summary>
-    public const string NotTraced = "not followed: affix templates, a part of speech's own edits, exception (MPR) features, " +
-        "and words a rule newly parses that no stored analysis covers";
-
-    private static CommandOutcome<TouchedWords> NoBaseline() => CommandOutcome<TouchedWords>.Refused(new Refusal(
-        RefusalCodes.TrialTouchedNoBaseline, FailureReason.NotFound,
-        "--touched reads the stored Baseline Assessment, and none matches the current Baseline. " +
-        "Next: run `motif baseline capture --project <fwdata>` and `motif assess <fwdata>`, or leave --touched out."));
-
     /// <summary>Reads the stored Proposal by id, finalized when it is a draft.</summary>
     internal static Proposal LoadProposal(MotifDatabase database, string proposalId)
     {
@@ -93,27 +27,6 @@ public static class TrialTouchedWords
         if (record.DraftName is null) (record, _) = repository.GetFinalized(id);
         return ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record));
     }
-
-    /// <summary>Resolves the touched words of <paramref name="proposalId"/>.</summary>
-    public static CommandOutcome<TouchedWords> Resolve(string projectPath, string productVersion, string proposalId, int cap = Cap) =>
-        ProjectStoreCommand.Run(projectPath, productVersion, (database, project) =>
-        {
-            Proposal proposal;
-            try
-            {
-                proposal = LoadProposal(database, proposalId);
-            }
-            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
-            {
-                return CommandOutcome<TouchedWords>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
-            }
-            var current = CurrentEvidenceQuery.ReadCurrentEvidence(database, project);
-            if (!current.Succeeded) return CommandOutcome<TouchedWords>.Refused(current.Refusal!);
-            var snapshot = current.Value!;
-            if (snapshot.Assessment is not { } assessment || snapshot.Baseline is not { } baseline) return NoBaseline();
-            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
-            return Find(proposal, assessment.Words, snapshot.Selection?.Selection.Words.Count, reader.Cache, cap);
-        });
 
     /// <summary>The ids and segments one edited object reaches.</summary>
     internal sealed class Reach
@@ -129,75 +42,6 @@ public static class TrialTouchedWords
 
         public bool IsEmpty => Morphs.Count + Infos.Count + Segments.Count == 0;
     }
-
-    /// <summary>
-    /// Follows each of the Proposal's targets through <paramref name="cache"/> to the allomorph, grammatical-info and
-    /// segment sets it reaches, then matches <paramref name="words"/> (null when no Baseline Assessment matches)
-    /// against them.
-    /// </summary>
-    internal static CommandOutcome<TouchedWords> Find(Proposal proposal, IReadOnlyList<AssessmentWordResult>? words,
-        int? attestedWords, LcmCache? cache, int cap = Cap)
-    {
-        if (words is null) return NoBaseline();
-        var targets = new List<(Guid Id, string? Kind, string? Name, Reach Reach)>();
-        var unexpanded = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var id in TouchedIds(proposal))
-        {
-            var reach = new Reach();
-            var kind = Expand(cache!, id, reach);
-            if (kind is not null) unexpanded[kind] = unexpanded.GetValueOrDefault(kind) + 1;
-            var name = kind == "not in Baseline" ? null : cache!.ServiceLocator.ObjectRepository.GetObject(id).ShortName;
-            targets.Add((id, kind, name, reach));
-        }
-        var kinds = unexpanded.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new UnexpandedTarget(pair.Key, pair.Value)).ToArray();
-        if (targets.All(target => target.Reach.IsEmpty))
-            return CommandOutcome<TouchedWords>.Refused(new Refusal(RefusalCodes.TrialTouchedNoObjects,
-                FailureReason.NotFound,
-                "The Proposal edits no object that the Baseline's readings use, so no attested word is touched" +
-                (kinds.Length == 0 ? "" : " (not traced to words: " + string.Join(", ", kinds.Select(target => target.Kind + " x" + target.Count)) + ")") +
-                ". Next: name the words to measure with --words and leave --touched out."));
-        var owned = new List<(Guid Id, string? Kind, string? Name, string[] Words)>();
-        foreach (var (id, kind, name, reach) in targets)
-            owned.Add((id, kind, name, reach.IsEmpty ? [] : Match(words, reach)));
-        var all = owned.SelectMany(own => own.Words).ToHashSet(StringComparer.Ordinal);
-        // Past the cap, the objects take turns, so the first edited object cannot fill the list alone.
-        var chosen = new HashSet<string>(StringComparer.Ordinal);
-        for (var round = 0; chosen.Count < Math.Min(cap, all.Count) && owned.Any(own => own.Words.Length > round); round++)
-            foreach (var own in owned)
-                if (round < own.Words.Length && chosen.Count < cap) chosen.Add(own.Words[round]);
-        var objects = owned.Select(own => new TouchedObjectReport(CanonicalId.FromGuid(own.Id).Value,
-            own.Kind ?? cache!.ServiceLocator.ObjectRepository.GetObject(own.Id).ClassName, own.Name, own.Kind is null,
-            own.Words.Length, own.Words.Take(ExampleCap).ToArray(), own.Words.Count(word => !chosen.Contains(word)))).ToArray();
-        var union = words.Select(word => word.Word).Distinct(StringComparer.Ordinal).Where(chosen.Contains).ToArray();
-        return CommandOutcome<TouchedWords>.Success(new TouchedWords(union, all.Count, targets.Count(target => target.Kind is null))
-        { Unexpanded = kinds, BaselineWords = words.Count, AttestedWords = attestedWords, Objects = objects, AppliedCap = cap });
-    }
-
-    /// <summary>The most example words one edited object lists.</summary>
-    public const int ExampleCap = 10;
-
-    /// <summary>The words with a non-Disapproved stored analysis that uses what <paramref name="reach"/> names, in order, once each.</summary>
-    internal static string[] Match(IEnumerable<AssessmentWordResult> words, Reach reach) =>
-        [.. words.Where(word => word.StoredAnalyses
-            .Where(analysis => analysis.StoredAnalysisOpinion != ReadingGrade.Disapproved)
-            .SelectMany(analysis => analysis.Morphs).Any(morph =>
-                Has(reach.Morphs, morph.AllomorphId) || Has(reach.Infos, morph.GrammaticalInfoId) || ReadsSegment(reach.Segments, morph.Form)))
-            .Select(word => word.Word).Distinct(StringComparer.Ordinal)];
-
-    private static bool ReadsSegment(HashSet<string> segments, string? form) =>
-        segments.Count > 0 && form is { Length: > 0 } &&
-        segments.Any(segment => form.Normalize(System.Text.NormalizationForm.FormC).Contains(segment, StringComparison.Ordinal));
-
-    /// <summary>The caller's words first and in their order, then the touched words not already among them.</summary>
-    internal static string[] Merge(IEnumerable<string> callerWords, IEnumerable<string> touched) =>
-        [.. callerWords.Concat(touched).Distinct(StringComparer.Ordinal)];
-
-    /// <summary>
-    /// The existing objects the operations name: each target, the owner a create adds to, and the neighbours an
-    /// ordering is placed against. A newly proposed object is not in the Baseline, so it names nothing here.
-    /// </summary>
-    internal static IReadOnlyList<Guid> TouchedIds(Proposal proposal) =>
-        [.. proposal.Operations.SelectMany(OperationIds).Distinct()];
 
     /// <summary>The existing objects one operation names: its target, placement neighbours and the owner a create adds to.</summary>
     internal static IReadOnlyList<Guid> OperationIds(OperationEnvelope operation)

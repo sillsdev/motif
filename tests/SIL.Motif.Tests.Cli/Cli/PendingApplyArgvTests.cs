@@ -283,8 +283,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
             CanonicalId.FromGuid(senseId).Value, "en", "a later gloss")).Succeeded);
         var laterId = later.Value!.ProposalId;
-        var wordsPath = Path.Combine(root, "words.txt");
-        File.WriteAllText(wordsPath, "review-word" + Environment.NewLine);
 
         async Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments)
         {
@@ -312,7 +310,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             Assert.True(projection.GetProperty("operations").GetArrayLength() > 0);
             Assert.True(projection.GetProperty("effects").GetArrayLength() > 0);
         }
-        var trial = await Cli("trial", "--project", path, laterId, "--words", wordsPath, "--wait", "--json");
+        var trial = await Cli("trial", "--project", path, laterId, "--wait", "--json");
         Assert.True(trial.ExitCode == 0, trial.Error + trial.Output);
         // A waited Trial prints its review summary with the gate, not the job's status.
         using (var summary = System.Text.Json.JsonDocument.Parse(trial.Output))
@@ -320,6 +318,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             Assert.Equal("report", summary.RootElement.GetProperty("state").GetString());
             Assert.Equal("green", summary.RootElement.GetProperty("gate").GetProperty("state").GetString());
         }
+        await AssertTheFourOutputsCarryTheAffectedAndCanaryRecords(Cli, path, laterId, trial.Output);
         // Two jobs from the first Trial, then the Dry Run and Trial queued after Motif's own Apply.
         Assert.Equal(4, CompletedMeasureJobs(path).Length);
         Assert.All(CompletedMeasureJobs(path), status => Assert.StartsWith("completed", status));
@@ -336,7 +335,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 
         // `trial` measures the Baseline before it queues, so it recaptures a saved project by itself.
         new FieldWorksSimulator(path).AddWordform("another-outside-word");
-        var recaptured = await Cli("trial", "--project", path, laterId, "--words", wordsPath, "--wait", "--json");
+        var recaptured = await Cli("trial", "--project", path, laterId, "--wait", "--json");
         Assert.True(recaptured.ExitCode == 0, recaptured.Error + recaptured.Output);
     }
 
@@ -361,11 +360,9 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(later.Succeeded, later.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
             CanonicalId.FromGuid(senseId).Value, "en", "a later gloss")).Succeeded);
-        var wordsPath = Path.Combine(root, "words.txt");
-        File.WriteAllText(wordsPath, "lost-word" + Environment.NewLine);
 
-        var start = CliProcess.Start(runner.Options, ["trial", "--project", path, later.Value!.ProposalId, "--words", wordsPath,
-            "--review-set", "none", "--wait", "--json"]);
+        var start = CliProcess.Start(runner.Options, ["trial", "--project", path, later.Value!.ProposalId,
+            "--wait", "--json"]);
         var trial = await CliProcess.RunAsync(start);
 
         Assert.True(trial.ExitCode == SIL.Motif.Contract.Responses.FailureEnvelope.TrialLossExitCode, trial.Error + trial.Output);
@@ -773,4 +770,40 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         new FwDataProjectLoader().Save(cache);
         return (cache.ProjectId.Path, wordformId);
     }
+
+    // One record shape in the waited Trial, the summary, --latest, and the --out report row.
+    private static async Task AssertTheFourOutputsCarryTheAffectedAndCanaryRecords(
+        Func<string[], Task<(int ExitCode, string Output, string Error)>> cli, string path, string proposal, string waitedOutput)
+    {
+        var waited = System.Text.Json.Nodes.JsonNode.Parse(waitedOutput)!.AsObject();
+        var jobId = waited["report"]!["pins"]!["trialJobId"]!.GetValue<string>();
+        var rows = Path.Combine(Path.GetDirectoryName(path)!, "records.jsonl");
+        var summary = await cli(["proposal", "trial", "--project", path, proposal, "--job", jobId, "--json"]);
+        var latest = await cli(["proposal", "trial", "--project", path, proposal, "--latest", "--json"]);
+        var written = await cli(["proposal", "trial", "--project", path, proposal, "--job", jobId, "--out", rows, "--select", "report", "--json"]);
+        Assert.True(summary.ExitCode == 0 && latest.ExitCode == 0 && written.ExitCode == 0,
+            summary.Error + latest.Error + written.Error + written.Output);
+        var reportRow = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllLines(rows)[0])!["row"]!;
+        var latestWhole = System.Text.Json.Nodes.JsonNode.Parse(latest.Output)!;
+        var latestNode = latestWhole;
+        var waitedReport = waited["report"]!;
+        var expected = waitedReport["affected"]!.ToJsonString();
+        var canary = waitedReport["canary"]!.ToJsonString();
+        // Whole results hold them in their report; the summary and --latest hold them at top level.
+        var carriers = new (string Name, System.Text.Json.Nodes.JsonNode Node)[] { ("waited", waitedReport),
+            ("summary", System.Text.Json.Nodes.JsonNode.Parse(summary.Output)!), ("out", reportRow["report"] ?? reportRow), ("latest", latestNode) };
+        foreach (var (name, carrier) in carriers)
+        {
+            Assert.True(carrier["affected"] is not null && carrier["canary"] is not null, name + ": " + carrier.ToJsonString()[..Math.Min(1500, carrier.ToJsonString().Length)]);
+            Assert.Equal(expected, carrier["affected"]!.ToJsonString());
+            Assert.Equal(canary, carrier["canary"]!.ToJsonString());
+        }
+        var affected = waitedReport["affected"]!.AsObject();
+        foreach (var field in new[] { "universe", "count", "universeWords", "digest", "fallbacks", "gateWords", "scope", "marks", "screen" })
+            Assert.True(affected.ContainsKey(field), field);
+        var drawn = waitedReport["canary"]!.AsObject();
+        foreach (var field in new[] { "size", "seed", "digest", "method", "requested" })
+            Assert.True(drawn.ContainsKey(field), field);
+    }
+
 }

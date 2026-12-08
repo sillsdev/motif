@@ -83,7 +83,7 @@ public static class ProposalParsimonyStatusCommand
         if (TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(trial.InputJson).Sample))
             return Make(ProposalParsimonyState.NotYetRun, new ProposalParsimonyReason("status-working-set-trial",
                 "The latest Trial measured only a chosen word list, so Parsimony is not built from it. " +
-                "Run a Trial without --no-base-sample."));
+                "Run a Trial (`motif trial <id>`)."));
         if (trial.Status != JobStatus.Completed)
             return job is null
                 ? Make(ProposalParsimonyState.NotYetRun, new ProposalParsimonyReason("status-no-completed-trial",

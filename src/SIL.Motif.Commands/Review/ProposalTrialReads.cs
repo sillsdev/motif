@@ -219,12 +219,6 @@ public static class ProposalTrialReads
                          "doubledUndeclared", "doubledParsedBefore", "maxDoubled", "maxDoubledFrac", "doubledOverCap", "trialWordCount" })
                 if (expectations[key] is { } value) summary[key] = value.DeepClone();
         if (body["counts"] is { } counts) summary["counts"] = counts.DeepClone();
-        if (body["siblings"] is JsonObject siblings)
-            summary["siblings"] = new JsonObject
-            {
-                ["sampled"] = siblings["sampled"]?.DeepClone(), ["measured"] = siblings["measured"]?.DeepClone(),
-                ["lost"] = siblings["lost"]?.DeepClone(), ["doubled"] = siblings["doubled"]?.DeepClone(),
-            };
         if (body["receipt"] is { } receipt) summary["receipt"] = receipt.DeepClone();
         return summary;
     }
@@ -292,6 +286,8 @@ public static class ProposalTrialReads
         summary["next"] = new JsonArray(
             JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --select report"),
             JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --max-doubled 0"));
+        if (report["affected"] is { } affected) summary["affected"] = affected.DeepClone();
+        if (report["canary"] is { } canary) summary["canary"] = canary.DeepClone();
         if (report["declaredGate"] is { } declaredGate) summary["declaredGate"] = declaredGate.DeepClone();
         if (report["losses"]?["retirementAttestation"] is JsonObject attestation)
             summary["retirementAttestation"] = new JsonObject

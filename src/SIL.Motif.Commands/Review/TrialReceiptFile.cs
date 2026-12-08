@@ -47,11 +47,13 @@ internal static class TrialReceiptFile
     internal static TrialReceipt Build(string proposalId, string intentDigest, string baselineDigest, string jobId,
         TrialExpectations expectations, ReadingDeltaCounts counts, string gateSetsDigest, IReadOnlyList<TrialReceiptSet> sets,
         IReadOnlyList<string> waivedLosses, IReadOnlyList<string> waivedGoldDoubled, IReadOnlyList<string> expectedCapped,
-        DeclaredWordSets? declaredSets, long entryMerged, string entryMergedDigest)
+        DeclaredWordSets? declaredSets, long entryMerged, string entryMergedDigest,
+        TrialAffected? affected = null, TrialCanary? canary = null)
     {
         var receipt = new TrialReceipt(TrialReceipt.Version, proposalId, intentDigest, baselineDigest, jobId, GateCodeDigest,
             ExpectationsDigest(expectations), ReadingExpectationStates.Green, counts.Measured, counts.Doubled, gateSetsDigest,
-            sets, waivedLosses, waivedGoldDoubled, expectedCapped, declaredSets, entryMerged, entryMergedDigest, "");
+            sets, waivedLosses, waivedGoldDoubled, expectedCapped, declaredSets, entryMerged, entryMergedDigest, "")
+        { Affected = affected, Canary = canary };
         return Seal(receipt);
     }
 
@@ -109,9 +111,9 @@ internal static class TrialReceiptFile
                 return Stale($"its Trial {receipt.TrialJobId} is gone or belongs to another Proposal.");
             var (sets, problem) = TrialCoverage.Resolve(database, project);
             if (problem is not null) return Stale("the declared gate cannot be read now: " + problem);
-            var gateNow = TrialCoverage.GateDigest(sets, TrialCoverage.SampledSiblings(database, job));
+            var gateNow = TrialCoverage.GateDigest(sets);
             if (!string.Equals(receipt.GateSetsDigest, gateNow, StringComparison.Ordinal))
-                return Stale("the declared gate word sets or the sampled siblings differ from those it was written for; " +
+                return Stale("the declared gate word sets differ from those it was written for; " +
                     "a manifest, Selection or [gate] setting changed after it.");
             return null;
         }

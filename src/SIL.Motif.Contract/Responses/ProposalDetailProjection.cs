@@ -207,10 +207,6 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<BacklogLinkItem>? Links { get; init; }
 
-    /// <summary>The words the Proposal adds to, sets aside in and removes from the Regression Selection, and its working set; null when it lists none.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ProposalRegressionView? RegressionWords { get; init; }
-
     /// <summary>
     /// How many changes a record-file import left out of this Proposal because they were refused; null when the Proposal
     /// holds no record import. Zero means every change in the file was staged.

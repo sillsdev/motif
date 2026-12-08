@@ -49,7 +49,7 @@ public static partial class ProposalCommands
         var header = detail with
         {
             Rationale = null, Comments = null, Operations = [], ExtensionsJson = null, AppliedRecord = null,
-            RegressionWords = null, CommentsChanged = false,
+            CommentsChanged = false,
             Replay = inexact is null ? "exact" : "ids-may-differ", ReplayReason = inexact,
         };
         var bytes = new UTF8Encoding(false).GetBytes(text);

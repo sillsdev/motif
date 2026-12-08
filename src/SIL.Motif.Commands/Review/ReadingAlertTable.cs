@@ -27,9 +27,10 @@ internal static class ReadingAlertTable
     /// <param name="slop">The doubled share at or under which newly doubled words raise no Alert.</param>
     /// <param name="answerTargets">The change ids and group ids Answers name; null when there are none to check.</param>
     /// <param name="answeredWords">The words, in NFD, that an Answer in the open Proposal already speaks for; null when none.</param>
+    /// <param name="canaryWords">The words, in NFD, the Trial measured only as its canary; any change to one raises <see cref="ReadingAlertKinds.CanaryChanged"/>.</param>
     internal static Result Evaluate(IReadOnlyList<ReadingDeltaForm> forms, long parsedBefore, Func<string, WordOpinions> opinions,
         Func<string, bool> misspelled, double slop = DefaultSlop, IReadOnlyCollection<string>? answerTargets = null,
-        IReadOnlySet<string>? answeredWords = null)
+        IReadOnlySet<string>? answeredWords = null, IReadOnlySet<string>? canaryWords = null)
     {
         ArgumentNullException.ThrowIfNull(forms);
         ArgumentNullException.ThrowIfNull(opinions);
@@ -54,9 +55,15 @@ internal static class ReadingAlertTable
             // A word that already has an Answer is not slop: someone has looked at it.
             if (!answered && form.Classes.Contains(ReadingDeltaClasses.Doubled)) doubledWords.Add(form.Word);
             var mechanisms = Mechanisms(form);
+            var canary = canaryWords?.Contains(nfd) == true;
             foreach (var change in changes)
+            {
                 if (Kind(form, change, word, gone) is { } kind)
                     raised.Add(new ReadingAlert(form.Word, change.Id, change.Group, kind, mechanisms.GetValueOrDefault(change.Id)));
+                // A canary change is also told, so a lost approved Reading still counts as a Regression.
+                if (canary)
+                    raised.Add(new ReadingAlert(form.Word, change.Id, change.Group, ReadingAlertKinds.CanaryChanged, mechanisms.GetValueOrDefault(change.Id)));
+            }
         }
         var share = parsedBefore == 0 ? 0 : (double)doubledWords.Count / parsedBefore;
         if (share <= slop) raised.RemoveAll(alert => alert.Kind == ReadingAlertKinds.NewlyDoubled);

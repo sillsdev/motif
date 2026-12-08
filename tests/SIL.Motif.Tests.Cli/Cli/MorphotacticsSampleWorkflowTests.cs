@@ -106,7 +106,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
             var trial = await RunAsync(runner, "trial", "--project", projectPath, proposalId,
-                "--words", wordsPath, "--wait", "--wait-timeout-ms", "55000", "--json");
+                "--wait", "--wait-timeout-ms", "55000", "--json");
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
             var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
@@ -245,7 +245,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
             var trial = await RunAsync(runner, "trial", "--project", projectPath,
-                proposalId, "--words", wordsPath, "--wait", "--wait-timeout-ms", "180000", "--json");
+                proposalId, "--wait", "--wait-timeout-ms", "180000", "--json");
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
             var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
@@ -395,7 +395,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 proposalId, "--wait", "--json");
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
             var trial = await RunAsync(runner, "trial", "--project", projectPath,
-                proposalId, "--words", wordsPath, "--wait", "--wait-timeout-ms", "180000", "--json");
+                proposalId, "--wait", "--wait-timeout-ms", "180000", "--json");
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
             var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,

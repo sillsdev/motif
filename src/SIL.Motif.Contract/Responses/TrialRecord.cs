@@ -35,6 +35,9 @@ public static class TrialSampleKind
     /// <summary>Exactly the caller's word list, with no review word set added; never a gate or a baseline.</summary>
     public const string WorkingSet = "working-set";
 
+    /// <summary>The Affected Set Motif computed, plus the canary: the Trial that can gate and be compared.</summary>
+    public const string Affected = "affected";
+
     /// <summary>Whether a recorded sample is the working-set kind; a Trial recorded before the field reads as stratified.</summary>
     public static bool IsWorkingSet(string? sample) => string.Equals(sample, WorkingSet, StringComparison.Ordinal);
 
@@ -46,7 +49,7 @@ public static class TrialSampleKind
 /// <summary>Which words a Trial was asked to measure.</summary>
 public enum TrialWordScope
 {
-    /// <summary>The caller named the words, or the Proposal's own touched words were chosen for it.</summary>
+    /// <summary>A chosen word list.</summary>
     ChosenWords,
     /// <summary>The words of the project's Default Selection, as the Trial resolved them.</summary>
     DefaultSelection,
@@ -103,6 +106,14 @@ public sealed record TrialRecord(
 
     /// <summary>The sample kind the Trial recorded: <see cref="TrialSampleKind.Stratified"/> or <see cref="TrialSampleKind.WorkingSet"/>.</summary>
     public string Sample { get; init; } = TrialSampleKind.Stratified;
+
+    /// <summary>The Affected Set the Trial froze and the universe it parsed; null for a Trial that measured a list of its own.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialAffected? Affected { get; init; }
+
+    /// <summary>The canary the Trial measured from outside its Affected Set; null when it drew none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialCanary? Canary { get; init; }
 
     /// <summary>The distinct words of a working-set Trial's list; null for any other Trial.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

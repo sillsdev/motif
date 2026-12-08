@@ -23,7 +23,6 @@ public sealed class AssessWordsFileToolTests
 {
     [Theory]
     [InlineData("motif_assess")]
-    [InlineData("motif_trial")]
     public void TheToolTakesAWordsFileInCamelCase(string tool)
     {
         var exposed = MotifMcpServer.Expose(ToolProfile.Load("full")).Single(entry => entry.Name == tool);
@@ -65,9 +64,7 @@ public sealed class AssessWordsFileToolTests
 
     [Theory]
     [InlineData("motif_assess", "words", "assess.words-ambiguous")]
-    [InlineData("motif_trial", "words", "assess.words-ambiguous")]
     [InlineData("motif_assess", null, "assess.words-file-unreadable")]
-    [InlineData("motif_trial", null, "assess.words-file-unreadable")]
     public async Task AWordsFileThatCannotBeUsedIsRefusedWithARegisteredCode(string tool, string? inline, string code)
     {
         var directory = Path.Combine(Path.GetTempPath(), "motif-words-file-" + Guid.NewGuid().ToString("N"));
@@ -91,7 +88,6 @@ public sealed class AssessWordsFileToolTests
                 ["words_file"] = JsonSerializer.SerializeToElement(wordsFile),
             };
             if (inline is not null) arguments["words"] = JsonSerializer.SerializeToElement(new[] { "baga" });
-            if (tool == "motif_trial") arguments["proposal"] = JsonSerializer.SerializeToElement("proposal/x");
 
             var result = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")),
                 tool, arguments, CancellationToken.None);
@@ -157,42 +153,6 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
         Assert.Equal(words, PageWords(inlinePage));
         Assert.True(JsonElement.DeepEquals(filePage.GetProperty("counts"), inlinePage.GetProperty("counts")));
         Assert.Equal(parserCallsBeforeStoredPage, FakeParser.Invocations(parser));
-    }
-
-    [Fact]
-    public async Task MotifTrialQueuesTheWordsFileAndEquivalentInlineSelection()
-    {
-        using var project = new WalkthroughProject(pristine);
-        PrepareProject(project.FwDataPath);
-        var capture = BaselineCaptureCommand.Capture(
-            new BaselineCaptureRequest(project.FwDataPath), RunnerOptions.ResolveRoot());
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
-
-        var words = new[] { "motifa", "motifb" };
-        var wordsFile = Path.Combine(project.ManagedRoot, "words.txt");
-        File.WriteAllLines(wordsFile, words);
-        var parser = RecordingParser(project, "trial-parser", words);
-        var context = Context(project.FwDataPath, parser);
-
-        var fileProposal = await StartDraftAsync(context, project.FwDataPath, "words-file-trial");
-        var fileResponse = await CallAsync(context, "motif_trial", Arguments(project.FwDataPath,
-            ("proposal", JsonSerializer.SerializeToElement(fileProposal)),
-            ("words_file", JsonSerializer.SerializeToElement(wordsFile)),
-            ("wait_seconds", JsonSerializer.SerializeToElement(1))));
-        var fileJob = TrialJob(fileResponse);
-        var fileInput = TrialJobInput.Parse(ReadJobInput(project.FwDataPath, fileJob));
-
-        var inlineProposal = await StartDraftAsync(context, project.FwDataPath, "inline-words-trial");
-        var inlineResponse = await CallAsync(context, "motif_trial", Arguments(project.FwDataPath,
-            ("proposal", JsonSerializer.SerializeToElement(inlineProposal)),
-            ("words", JsonSerializer.SerializeToElement(words)),
-            ("wait_seconds", JsonSerializer.SerializeToElement(1))));
-        var inlineJob = TrialJob(inlineResponse);
-        var inlineInput = TrialJobInput.Parse(ReadJobInput(project.FwDataPath, inlineJob));
-
-        Assert.Equal(words, fileInput.Words);
-        Assert.Equal(words, inlineInput.Words);
-        Assert.Equal(fileInput.Words, inlineInput.Words);
     }
 
     private static string TrialJob(JsonElement envelope)

@@ -242,7 +242,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void TheAlertTableNamesEveryKindOnceWithItsRegressionFlag()
     {
-        Assert.Equal(11, ReadingAlertKinds.All.Count);
+        Assert.Equal(12, ReadingAlertKinds.All.Count);
         Assert.Equal(ReadingAlertKinds.All.Count, ReadingAlertKinds.All.Select(kind => kind.Name).Distinct().Count());
         Assert.Equal(["approved-lost", "disapproved-gained", "misspelled-gained"],
             ReadingAlertKinds.All.Where(kind => kind.Regression).Select(kind => kind.Name).Order());
@@ -455,13 +455,39 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void TheAffectedSetsNfdFormJoinsTheAlertOfTheSameWordSpeltPrecomposed()
+    public void TheAffectedSetsNfcFormJoinsTheAlertOfTheSameWordWhateverItsSpelling()
     {
-        var universe = SIL.Motif.Commands.Affected.AffectedSet.Universe(["k\u00e1ta"], []);
+        var universe = SIL.Motif.Commands.Affected.AffectedSet.Universe(["ka\u0301ta"], []);
         var result = Alerts([Input("k\u00e1ta", [1], [])], 1);
 
         var alert = Assert.Single(result.Alerts.Rows);
-        Assert.Equal(universe.Single().Form.Normalize(System.Text.NormalizationForm.FormD), universe.Single().Form);
+        Assert.Equal("k\u00e1ta", universe.Single().Form);
         Assert.Equal(ReadingChangeIds.Of(universe.Single().Form, "retired", Sig(1)), alert.ChangeId);
+    }
+
+    [Fact]
+    public void AnyChangeToACanaryWordRaisesCanaryChangedAndOtherWordsKeepTheirOwnKind()
+    {
+        var canary = new HashSet<string>(StringComparer.Ordinal) { "ka\u0301ta\u0301" };
+        var result = ReadingAlertTable.Evaluate(
+            ReadingDeltaBuilder.Compute([Input("k\u00e1t\u00e1", [1], [2]), Input("other", [1], [])]), 2, _ => WordOpinions.None,
+            _ => false, ReadingAlertTable.DefaultSlop, null, null, canary);
+
+        Assert.Contains(result.Alerts.Rows, alert => alert.Word == "k\u00e1t\u00e1" && alert.Kind == ReadingAlertKinds.CanaryChanged);
+        Assert.DoesNotContain(result.Alerts.Rows, alert => alert.Word == "other" && alert.Kind == ReadingAlertKinds.CanaryChanged);
+        Assert.True(ReadingAlertKinds.Find(ReadingAlertKinds.CanaryChanged)!.BlocksAutonomousApply);
+    }
+
+    [Fact]
+    public void ACanaryWordThatLosesAnApprovedReadingKeepsItsRegressionAlertBesideCanaryChanged()
+    {
+        var canary = new HashSet<string>(StringComparer.Ordinal) { "canary" };
+        var result = ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute([Input("canary", [1, 2], [2])]), 1,
+            _ => Opinions(humanApproved: [1]), _ => false, ReadingAlertTable.DefaultSlop, null, null, canary);
+
+        var kinds = result.Alerts.Rows.Where(alert => alert.Word == "canary").Select(alert => alert.Kind).ToArray();
+        Assert.Contains(ReadingAlertKinds.ApprovedLost, kinds);
+        Assert.Contains(ReadingAlertKinds.CanaryChanged, kinds);
+        Assert.True(result.Alerts.Summary.Regressions >= 1);
     }
 }

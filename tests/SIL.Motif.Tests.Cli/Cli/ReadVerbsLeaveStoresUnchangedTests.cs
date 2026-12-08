@@ -37,7 +37,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         "evidence list", "grammar progress", "inventory", "lexicon find", "list hypotheses", "list requests", "log",
         "overview", "parsimony expectations", "parsimony measures", "parsimony record-types", "pending-changes",
         "phonology-examples list", "progress", "project tag", "proposal review", "proposals", "report",
-        "selection regression show", "selection show", "source list", "texts list", "writing-systems",
+        "selection show", "source list", "texts list", "writing-systems",
         "lexical-entry", "grammar read", "guide list", "disposition show", "query forms",
     ];
 

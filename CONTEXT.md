@@ -539,8 +539,10 @@ One attempt at a Proposal on a throwaway copy of the project, producing both a D
 Assessments — what it would do, and how well the result parses. Started whenever an author wants to
 know, at no cost to the Proposal's state: a Trial freezes nothing, edits continue afterwards, and a
 Proposal may have many at different points in its life. What a Trial measured is identified by the
-content it ran against, so two Trials either side of an edit are distinguishable and comparable. A Trial measures the Affected Set, or the whole corpus
-when a change cannot be bounded.
+content it ran against, so two Trials either side of an edit are distinguishable and comparable.
+A Trial parses the Proposal's Affected Set and a seeded canary from outside it, or with `--scope all` every word of the
+Texts and the corpus. It freezes which universe it parsed, how many words and why, and never silently parses fewer; a set
+Motif cannot compute soundly falls back to the whole corpus and says so.
 _Avoid_: run, attempt, test, experiment, evaluation
 
 **Dropped grammar**:
@@ -602,7 +604,7 @@ never shows the word.
 _Avoid_: dry run, assessment, validation pass
 
 **Readiness**:
-Whether a Proposal has enough evidence to apply. Normally a Correctness Assessment covers its current
+Whether a Proposal has enough evidence to apply. Normally a Trial of its Affected Set covers its current
 content and project state and shows no regression; a judgment-only Proposal needs no Correctness when its
 current bound Dry Run confirms that its effects are limited to the bounded Notebook judgment writes. Every
 Apply, from the App or the CLI, passes this evaluation: it needs a bound Dry Run anchor and no Readiness
@@ -694,7 +696,6 @@ The saved Selection of Texts a person chose by hand for the Text group, reused b
 changed. It is separate from the Default Selection, though both use the same stored Selections. When it is not
 configured, running both groups runs the Grammar group and says once how to configure it.
 _Avoid_: Parsimony corpus, test set, Default Selection (a different saved choice)
-To be retired (#830 Q18): `assess` and parsimony will always name their words, with no migration.
 
 **Recipe**:
 The guidance attached to one Measure: what a finding means, which evidence supports it, what a
@@ -770,7 +771,7 @@ A named set of word forms to be parsed, listed out in full, with a note of where
 and not a sample — a person may pick fourteen words with nothing in common, and why they matter is theirs.
 A word may be typed rather than found: it need not occur anywhere in the language project, and it is parsed
 and measured like any other. A list can be exported from an Assessment, but what is kept is the words, so
-nothing has to be re-derived. The Regression Selection and a Proposal's working set are each a Selection of their own kind. Its words are stored in NFD, as FieldWorks stores them, so a Trial and an
+nothing has to be re-derived. A Trial does not use one: it measures the Affected Set. Its words are stored in NFD, as FieldWorks stores them, so a Trial and an
 Assess of one word agree.
 _Avoid_: query, sample, filter, scope, subset, test set, corpus descriptor
 
@@ -790,46 +791,10 @@ _Avoid_: verdict, waiver, manifest row, expectation, disposition (a word type's 
 An Answer that overturns a person's decision: disapproving a human-approved analysis, approving a reading a person disapproved, overturning a person's misspelling mark (in FieldWorks or the Motif store), or accepting any other regression. Only a person records one. A Correction the Motif assistant asks for is pending until a person records it, and a pending Correction blocks Apply.
 _Avoid_: fix, override, revision
 
-**Regression Selection**:
-The one Selection per project, of its own kind, that every Trial measures whole; a Trial cannot skip it. It changes
-only explicitly, through a Proposal ("add these words", "take these away") or directly, never automatically. It has a
-word limit the project sets (default 5000); a change over the limit is refused unless it raises the limit or names
-the words to set aside. Its words are Active or Dormant. A Trial lists every lost word and suggestions only; nothing
-joins unless a Proposal or a person adds it ([#830](https://github.com/sillsdev/motif/issues/830)).
-_Avoid_: sibling sample, base sample
-Superseded by Affected Set (#1033); removed at the switch.
-
-**Active word**:
-A Regression Selection word every Trial measures.
-_Avoid_: live word, Tier 1
-Superseded by Affected Set (#1033); removed at the switch.
-
-**Dormant word**:
-A Regression Selection word that is set aside: it keeps why it was added, when it was set aside and the grammar
-objects its last analyses used, is measured when a Proposal touches one of those objects, and can be restored to
-Active. Removing a word deletes it for good, with a reason.
-_Avoid_: archived word, removed word, Tier 2
-Superseded by Affected Set (#1033); removed at the switch.
-
-**Working set**:
-The words a Proposal measures in addition to the Regression Selection: the ones it lists or touches, and any words
-a Corpus Screen switched to cannot parse. They belong to the Proposal and leave the Baseline when it closes, unless
-it added them to the Regression Selection.
-_Avoid_: sample, Trial sample
-Superseded by Affected Set (#1033); removed at the switch.
-
-**Loss cover**:
-The smallest set of a Trial's lost words that together carry every grammar object the Proposal lost, chosen by
-taking, at each step, the word that carries the most objects not yet carried (then the more frequent word). A Trial
-lists every lost word, highest value first, and states its loss cover as a suggestion for the Regression Selection.
-_Avoid_: coverage, full coverage (coverage means words that parse)
-Superseded by Affected Set (#1033); removed at the switch.
-
 **Corpus Screen**:
 A check of every wordform in the project's Texts for which may parse. The FST screen answers *may parse*, *cannot
 parse* or *undecided*, and never rejects a word that parses; the interim full parse is exact and answers *parses*,
-*does not parse* or *undecided*. Words that switch from may parse to cannot parse join the Proposal's working set;
-the reverse are listed as parsing now. It is never part of coverage and never "covered"
+*does not parse* or *undecided*. The marked screen of an Affected Set is this check with the objects a Proposal changes marked. It is never part of coverage and never "covered"
 ([ADR 0019](docs/adr/0019-every-parser-run-is-one-contained-pangloss-invocation.md) D8). Its denominator, every
 wordform in the project's Texts, is the one grammar progress coverage uses.
 _Avoid_: coverage, covered, safe, screen result
@@ -864,7 +829,7 @@ the Default Selection never rewrites what an earlier run measured. "The texts" o
 everywhere, in Assess, Trials and queries. A Default Selection with no lists means every Text; Texts excluded from it stay out, and Texts
 added later are in. An explicit subset of Texts is named, never called "the texts".
 _Avoid_: default corpus, word set, profile, preset
-To be retired (#830 Q18): a Trial will fall back to the Regression Selection, and a bare `assess` will refuse.
+A Trial does not measure it: a Trial measures the Affected Set, and takes its per-word limits from the default Assessment scope.
 
 **Selection time-limit policy**:
 Whether a Selection's per-word time limit follows Motif's estimate for its parser work limit or uses an explicit value

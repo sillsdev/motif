@@ -36,17 +36,6 @@ public sealed partial class TrialReadingDeltaTests
         return id;
     }
 
-    private static string PublishWithSiblings(string project, string[] siblings, string[] losses, params ProposalCompareExports.FormSpec[] forms)
-    {
-        var id = "";
-        Change(project, (database, located) =>
-        {
-            id = ProposalCompareExports.AddTrial(database, located, forms, siblings: siblings, expectedLosses: losses);
-            ProposalCompareExports.RecordCurrentBaseline(database, located);
-        });
-        return id;
-    }
-
     // A hand-built delta: Readings are the numbered signatures; the class matches the builder's choice.
     private static ReadingDeltaForm Delta(string word, int[] before, int[] after)
     {
@@ -212,19 +201,6 @@ public sealed partial class TrialReadingDeltaTests
 
         Assert.Equal(0, delta.Counts.NewCompetingParse);
         Assert.DoesNotContain(delta.Expectations!.Sets.SelectMany(set => set.Findings), item => item.Kind == "new-competing-parse");
-    }
-
-    [Fact]
-    public void ASampledSiblingThatGainsAReadingDoesNotBlockTheGate()
-    {
-        using var fixture = new ReviewAcceptanceFixture();
-        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
-        var proposal = PublishWithSiblings(fixture.Project, ["sib"], [], Form("same", [8], [8]), Form("sib", [3], [3, 4]));
-
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
-
-        Assert.Equal(0, delta.Counts.NewCompetingParse);
-        Assert.Equal(ReadingExpectationStates.Green, delta.Expectations!.State);
     }
 
     [Fact]
@@ -463,47 +439,6 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void ALostSiblingFailsTheGateIsNeverDraftedAndOnlyADeclaredLossWaivesIt()
-    {
-        using var fixture = new ReviewAcceptanceFixture();
-        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
-        var directory = Path.Combine(fixture.Root, "drafts");
-        var proposal = PublishWithSiblings(fixture.Project, ["sib", "swap"], [], Form("same", [8], [8]), Form("sib", [1], []),
-            Form("swap", [3], [4]));
-
-        var held = CheckCaps(fixture.Project, proposal, drafts: directory);
-
-        Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
-        var siblings = held.Sets.Single(set => set.Id == "siblings");
-        Assert.Equal(["sib"], siblings.Findings.Single(item => item is { Kind: "lost", Blocks: true }).Words);
-        Assert.Null(held.Drafts);
-        Assert.False(File.Exists(Path.Combine(directory, "draft-expect-retired.jsonl")));
-
-        using var waived = new ReviewAcceptanceFixture();
-        DeclareGate(waived.Project, ("gold", "regression", ["same"]));
-        var receipt = Path.Combine(waived.Root, "receipt.json");
-        var accepted = PublishWithSiblings(waived.Project, ["sib"], ["sib"], Form("same", [8], [8]), Form("sib", [1], []));
-
-        var green = CheckCaps(waived.Project, accepted, receipt: receipt);
-
-        Assert.Equal(ReadingExpectationStates.Green, green.State);
-        Assert.Equal(["sib"], green.IntendedLosses!.Waived);
-        Assert.True(File.Exists(receipt));
-    }
-
-    [Fact]
-    public void ASiblingOnlyLossFailsACapsOnlyTrialWithNoDeclaredGate()
-    {
-        using var fixture = new ReviewAcceptanceFixture();
-        var proposal = PublishWithSiblings(fixture.Project, ["sib", "ok"], [], Form("sib", [1], []), Form("ok", [2], [2]));
-
-        var held = CheckCaps(fixture.Project, proposal);
-
-        Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
-        Assert.Contains("sib", held.Reason);
-    }
-
-    [Fact]
     public void APartialLossOnAWordOutsideEverySetFailsUntilExpectRetiredNamesIt()
     {
         using var fixture = new ReviewAcceptanceFixture();
@@ -534,11 +469,11 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void AGoldWordOrSiblingThatIsAlsoANegativeAndStopsParsingIsALossNotARejection()
+    public void AGoldWordOrReferenceWordThatIsAlsoANegativeAndStopsParsingIsALossNotARejection()
     {
         var rejected = new HashSet<string>(StringComparer.Ordinal) { ReadingDeltaClasses.Rejected };
         var forms = new[] { Delta("gold", [1], []) with { Classes = rejected }, Delta("sib", [2], []) with { Classes = rejected } };
-        var sets = new[] { new ResolvedGateSet("gold", "regression", ["gold"]), new ResolvedGateSet("siblings", "reference", ["sib"]) };
+        var sets = new[] { new ResolvedGateSet("gold", "regression", ["gold"]), new ResolvedGateSet("ref", "reference", ["sib"]) };
 
         var failed = TrialGateVerdict.Judge(forms, sets, [], false, false);
 

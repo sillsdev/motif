@@ -132,7 +132,7 @@ public static class TrialBaselines
             new NamedSelectionRepository(database).GetDefault() is null
                 ? CommandOutcome<SelectionPresent>.Refused(new Refusal("selection.default-missing", FailureReason.Refused,
                     WordPopulation.NoDefaultSelectionMessage(
-                        "`--all-words` for the wordform inventory, or `--words <file>`")))
+                        "`--scope all` for the whole corpus, or `assess --words <file>`")))
                 : CommandOutcome<SelectionPresent>.Success(new SelectionPresent()));
         return selection.Refusal;
     }
@@ -224,13 +224,6 @@ public static class TrialBaselines
             TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain) is { Count: > 0 } declared)
         {
             words = [.. TrialDeclaredWords.Merge(words, declared.Select(word => word.Normalize(System.Text.NormalizationForm.FormD)))];
-            request = request with { Words = words };
-        }
-        // The Proposal's added words are measured, never added to the Selection.
-        if (!request.AllWords && words is not null &&
-            ProposalRegressionCommands.WorkingSet(request.FwDataPath, request.ProductVersion, request.ProposalId) is { Count: > 0 } workingSet)
-        {
-            words = [.. TrialDeclaredWords.Merge(words, workingSet)];
             request = request with { Words = words };
         }
         var frozen = JobCommands.FreezeTrialLimitsForReuse(request, expectedParserPath);

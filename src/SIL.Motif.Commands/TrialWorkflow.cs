@@ -1,5 +1,6 @@
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
@@ -22,12 +23,14 @@ public enum BaselineMode
 /// <summary>A queued Trial and, when it has no Baseline Assessments, why.</summary>
 /// <param name="Job">The queued Trial job.</param>
 /// <param name="BaselineWarning">Null when the Trial carries its Baseline; otherwise why it will have no Difference.</param>
-/// <param name="Touched">The touched words a <c>--touched</c> Trial added; null when it did not ask.</param>
-/// <param name="Siblings">The line saying which siblings a <c>--siblings</c> Trial added; null when it did not ask.</param>
-public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarning, TouchedWords? Touched = null, string? Siblings = null)
+/// <param name="Affected">The Affected Set and the universe the Trial froze; null for a Trial that measures a list of its own.</param>
+public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarning, SIL.Motif.Contract.Responses.TrialAffected? Affected = null)
 {
-    /// <summary>Why the touched words that a word-list Trial adds by default were not added; null when they were, or were not asked for.</summary>
-    public string? TouchedSkipped { get; init; }
+    /// <summary>The line that tells the caller which universe the Trial parses and why; null when the Trial froze no set.</summary>
+    public string? AffectedNote => Affected is null ? null
+        : Affected.Universe == SIL.Motif.Contract.Responses.TrialUniverse.WholeCorpus
+            ? $"affected: the whole corpus, {Affected.Count:N0} words ({Affected.WholeCorpusReason})"
+            : $"affected: {Affected.Count:N0} of {Affected.UniverseWords:N0} words ({Affected.Digest})";
 }
 
 /// <summary>
@@ -55,33 +58,10 @@ public static class TrialWorkflow
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request, string managedRoot,
         string? parserPath, BaselineMode mode, CancellationToken cancellationToken, bool requireExplicitRefresh,
         Action? onAdmitted = null, Action<string>? onProgress = null) =>
-        (TouchedNeedsWords(request) ?? SIL.Motif.Commands.Review.TrialSiblingResolver.Check(request)) is { } noWords
-            ? CommandOutcome<TrialEnqueued>.Refused(noWords) :
+        TrialAffectedFreeze.ScopeOf(request) is { Succeeded: false } badScope
+            ? CommandOutcome<TrialEnqueued>.Refused(badScope.Refusal!) :
         EnqueueWithUpdateGate(() => TrialBaselines.WithAdmission(request = request.WithPrequeueClock(), (admission, waitedMs) =>
         {
-            TouchedWords? touched = null;
-            string? touchedSkipped = null;
-            if (request.Touched || TouchedByDefault(request))
-            {
-                var expanded = ExpandTouched(request);
-                if (expanded.Succeeded) (request, touched) = (expanded.Value!.Request, expanded.Value.Touched);
-                // A Trial that did not ask for touched words is not refused because they cannot be found.
-                else if (request.Touched) return CommandOutcome<TrialEnqueued>.Refused(expanded.Refusal!);
-                else if (expanded.Refusal!.Code != RefusalCodes.TrialTouchedNoObjects)
-                    touchedSkipped = "touched: not added (" + expanded.Refusal.Message + ")";
-            }
-            string? siblings = null;
-            if (request.Siblings is not null)
-            {
-                var sampled = ExpandSiblings(request);
-                if (!sampled.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(sampled.Refusal!);
-                (request, siblings) = (sampled.Value!.Request, sampled.Value.Note);
-            }
-            var resolved = JobCommands.ResolveTrialWords(request);
-            if (!resolved.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(resolved.Refusal!);
-            if (resolved.Value is null && !request.AllWords && mode == BaselineMode.Required &&
-                request.BaselineAssessmentIds is null && TrialBaselines.RequireDefault(request) is { } missing)
-                return CommandOutcome<TrialEnqueued>.Refused(missing);
             if (request.BaselineAssessmentIds is null)
             {
                 var baseline = TrialBaselines.EnsureCurrentBaseline(request, managedRoot, requireExplicitRefresh);
@@ -89,6 +69,15 @@ public static class TrialWorkflow
                     (mode == BaselineMode.Required || baseline.Refusal!.Code == RefusalCodes.ChangeRefreshRequired))
                     return CommandOutcome<TrialEnqueued>.Refused(baseline.Refusal!);
             }
+            // The words are the Affected Set, computed once the Baseline is current.
+            var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken);
+            if (!frozen.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(frozen.Refusal!);
+            request = frozen.Value!;
+            var resolved = JobCommands.ResolveTrialWords(request);
+            if (!resolved.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(resolved.Refusal!);
+            if (resolved.Value is null && !request.AllWords && mode == BaselineMode.Required &&
+                request.BaselineAssessmentIds is null && TrialBaselines.RequireDefault(request) is { } missing)
+                return CommandOutcome<TrialEnqueued>.Refused(missing);
             var enqueued = EnqueueCore(request,
                 (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
                     TrialBaselines.Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken,
@@ -97,53 +86,9 @@ public static class TrialWorkflow
                 mode, parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), admission, cancellationToken);
             if (waitedMs is { } waited && enqueued.Succeeded)
                 enqueued = CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Job = enqueued.Value.Job with { WaitedMs = waited } });
-            return (touched is null && siblings is null && touchedSkipped is null) || !enqueued.Succeeded ? enqueued
-                : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with
-                {
-                    Job = enqueued.Value!.Job with { Touched = touched?.Report(), TouchedNotAddedReason = touchedSkipped },
-                    Touched = touched, Siblings = siblings, TouchedSkipped = touchedSkipped,
-                });
+            return request.Affected is null || !enqueued.Succeeded ? enqueued
+                : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Affected = request.Affected });
         }, onAdmitted, onProgress, cancellationToken));
-
-    private sealed record ExpandedTrial(EnqueueTrialRequest Request, TouchedWords Touched);
-
-    private sealed record SampledTrial(EnqueueTrialRequest Request, string Note);
-
-    // The siblings join the caller's list after the touched words, so the caller's order stays first.
-    private static CommandOutcome<SampledTrial> ExpandSiblings(EnqueueTrialRequest request)
-    {
-        var already = request.Words is null ? new HashSet<string>(StringComparer.Ordinal)
-            : request.Words.Select(SIL.Motif.Commands.Review.TrialSiblingSampler.Key).ToHashSet(StringComparer.Ordinal);
-        var sample = SIL.Motif.Commands.Review.TrialSiblingResolver.Resolve(request, already);
-        if (!sample.Succeeded) return CommandOutcome<SampledTrial>.Refused(sample.Refusal!);
-        var words = TrialTouchedWords.Merge(request.Words!, sample.Value!.Words);
-        return CommandOutcome<SampledTrial>.Success(new SampledTrial(
-            request with { Words = words, SiblingSample = sample.Value }, sample.Value.Describe()));
-    }
-
-    // A Trial that names its words checks the words its edits touch too, unless it says --no-touched.
-    private static bool TouchedByDefault(EnqueueTrialRequest request) =>
-        !request.NoTouched && request.Words is { Count: > 0 } && !request.AllWords &&
-        !request.NoBaseSample && request.BaselineAssessmentIds is null;
-
-    private static Refusal? TouchedNeedsWords(EnqueueTrialRequest request) =>
-        request.Touched && request.NoTouched
-            ? new Refusal(RefusalCodes.TrialTouchedContradiction, FailureReason.InvalidArgument,
-                "--touched and --no-touched contradict each other. Next: leave one of them out.")
-            : request.Touched && (request.Words is not { Count: > 0 } || request.AllWords)
-            ? new Refusal(RefusalCodes.TrialTouchedNeedsWords, FailureReason.InvalidArgument,
-                "--touched adds to a word list, and none was given. Next: pass --words <file>, or leave --touched out.")
-            : null;
-
-    // The touched words join the caller's own list, which keeps its order and comes first.
-    private static CommandOutcome<ExpandedTrial> ExpandTouched(EnqueueTrialRequest request)
-    {
-        var touched = TrialTouchedWords.Resolve(request.FwDataPath, request.ProductVersion, request.ProposalId,
-            request.Touched ? TrialTouchedWords.Cap : TrialTouchedWords.DefaultCap);
-        if (!touched.Succeeded) return CommandOutcome<ExpandedTrial>.Refused(touched.Refusal!);
-        var words = TrialTouchedWords.Merge(request.Words!, touched.Value!.Words);
-        return CommandOutcome<ExpandedTrial>.Success(new ExpandedTrial(request with { Words = words }, touched.Value!));
-    }
 
     /// <summary>As the public overload, with the Baseline measurement supplied by the caller.</summary>
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request,
