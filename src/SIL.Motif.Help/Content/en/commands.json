@@ -86,12 +86,12 @@
   },
   "backlog list": {
     "title": "List Backlog items",
-    "description": "Lists Backlog items, newest ids last, with each item's state: Open (and Draft or Proposed while a linked Proposal says so), Done, Answered or Dropped.",
+    "description": "Lists Backlog items, newest ids last, with each item's state: Open (and Draft or Proposed while a linked Proposal says so), Done, Answered or Dropped, with the Proposals that resolve each one and their state, Trial and Apply. A page holds the items that fit the 8 KB read budget; limit and cursor read on.",
     "source": "Hand-written from the Backlog design."
   },
   "backlog show": {
     "title": "Show one Backlog item",
-    "description": "Shows one item with its state, parent, labels, links and the roll-up of its parts.",
+    "description": "Shows one item with its state, parent, labels, links, the roll-up of its parts and each Proposal that resolves it, with its state, latest Trial and, once applied, who applied it and when.",
     "source": "Hand-written from the Backlog design."
   },
   "backlog unlink": {

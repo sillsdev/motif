@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
@@ -307,20 +308,24 @@ public static partial class BacklogCommands
 
     // ---- Reads --------------------------------------------------------------------------------------------------
 
-    /// <summary>One item with its state, links and roll-up.</summary>
+    /// <summary>One item with its state, links, roll-up and the Proposals that resolve it.</summary>
     public static CommandOutcome<BacklogItemResponse> Show(ShowBacklogItemRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return ProjectStoreCommand.ReadExisting(request.FwDataPath, NotFound<BacklogItemResponse>(request.ItemId), (database, _) =>
+        return ProjectStoreCommand.ReadExisting(request.FwDataPath, NotFound<BacklogItemResponse>(request.ItemId), (database, project) =>
         {
             var repository = new BacklogRepository(database);
             return Find(repository, request.ItemId) is { } item
-                ? CommandOutcome<BacklogItemResponse>.Success(new BacklogItemResponse(World.Read(repository).View(item)))
+                ? CommandOutcome<BacklogItemResponse>.Success(new BacklogItemResponse(
+                    WithProposals(database, project, [World.Read(repository).View(item)])[0]))
                 : NotFound<BacklogItemResponse>(request.ItemId);
         });
     }
 
-    /// <summary>A page of items, filtered.</summary>
+    /// <summary>
+    /// A page of items, filtered, each with the Proposals that resolve it. With no limit the page holds as many items as fit the read
+    /// budget; a limit given is exact.
+    /// </summary>
     public static CommandOutcome<BacklogListResponse> List(ListBacklogRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -329,10 +334,10 @@ public static partial class BacklogCommands
         if (outcome is not null && !Outcomes.Contains(outcome)) return Invalid<BacklogListResponse>("The outcome is done, answered or dropped.");
         var stage = request.Stage?.Trim().ToLowerInvariant();
         if (stage is not null && stage != "draft" && stage != Proposed) return Invalid<BacklogListResponse>("The stage is draft or proposed.");
-        if (!ResultPaging.TryOffset(request.Cursor, out var offset) || !ResultPaging.IsValid(offset, request.Limit))
+        if (!ResultPaging.TryOffset(request.Cursor, out var offset) || (request.Limit is { } asked && !ResultPaging.IsValid(offset, asked)))
             return Refused<BacklogListResponse>(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 "The cursor must be the nextCursor a previous page returned and the limit from 1 to 200.");
-        return ProjectStoreCommand.ReadExisting(request.FwDataPath, CommandOutcome<BacklogListResponse>.Success(new([], 0, null)), (database, _) =>
+        return ProjectStoreCommand.ReadExisting(request.FwDataPath, CommandOutcome<BacklogListResponse>.Success(new([], 0, null)), (database, project) =>
         {
             var repository = new BacklogRepository(database);
             var world = World.Read(repository);
@@ -363,9 +368,13 @@ public static partial class BacklogCommands
                         string.Equals(link.Ref, during, StringComparison.OrdinalIgnoreCase))) return false;
                 return true;
             }).ToList();
-            var page = matches.Skip(offset).Take(request.Limit).Select(world.View).ToList();
-            return CommandOutcome<BacklogListResponse>.Success(
-                new BacklogListResponse(page, matches.Count, ResultPaging.NextCursor(offset, page.Count, matches.Count)));
+            var window = WithProposals(database, project, [.. matches.Skip(offset).Take(request.Limit ?? ResultPaging.MaxLimit).Select(world.View)]);
+            BacklogListResponse Cut(int rows)
+            {
+                var page = window.Take(rows).ToList();
+                return new BacklogListResponse(page, matches.Count, ResultPaging.NextCursor(offset, page.Count, matches.Count));
+            }
+            return CommandOutcome<BacklogListResponse>.Success(request.Limit is { } limit ? Cut(limit) : ReadBudget.Fit(ResultPaging.MaxLimit, Cut));
         });
     }
 

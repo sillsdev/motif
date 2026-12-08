@@ -73,7 +73,7 @@
         },
         {
           "name": "backlog show",
-          "summary": "Shows one item with its state, parent, labels, links and the roll-up of its parts.",
+          "summary": "Shows one item with its state, parent, labels, links, the roll-up of its parts and each Proposal...",
           "gate": "Released",
           "helpTopic": "motif help backlog show"
         },
