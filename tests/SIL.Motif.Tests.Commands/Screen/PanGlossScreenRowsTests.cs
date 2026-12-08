@@ -25,7 +25,8 @@ public sealed class PanGlossScreenRowsTests
         Assert.Equal(["maybe", "no", "undecided", "undecided"], rows.Select(row => row.Affected));
         Assert.Equal(["q"], rows[0].Uses);
         Assert.Equal("shape.invalid", rows[1].Reason);
-        Assert.Equal("budget.query-build", rows[2].QueryReasons["q"]);
+        Assert.Equal("budget.query-build", rows[2].QueryReason);
+        Assert.Null(rows[0].QueryReason);
         Assert.Equal("budget.states", rows[2].Reason);
         Assert.Empty(rows[3].Uses);
     }
@@ -91,5 +92,42 @@ public sealed class PanGlossScreenRowsTests
         var failure = Assert.Throws<ScreenRowException>(() => PanGlossScreenRows.Read([Row(0, "kaonan", "yes"), Row(0, "kaonan", "no")], Words));
         Assert.Contains("line 2", failure.Message);
         Assert.Contains("twice", failure.Message);
+    }
+
+    [Fact]
+    public void ARowKeepsOnlyTheFirstQueryReasonInOrdinalOrderAndSharesTheStrings()
+    {
+        var rows = PanGlossScreenRows.Read(
+        [
+            Row(0, "kaonan", "undecided", ""","reason":"budget.states","queryReasons":{"b":"z.late","a":"budget.query-build","c":"m.mid"} """),
+            Row(1, "baha", "undecided", ""","reason":"budget.states","queryReasons":{"a":"budget.query-build"} """),
+        ], Words);
+
+        Assert.Equal("budget.query-build", rows[0].QueryReason);
+        Assert.Same(rows[0].QueryReason, rows[1].QueryReason);
+        Assert.Same(rows[0].Reason, rows[1].Reason);
+    }
+
+    [Fact]
+    public void ManyWordsEachNamingManyQueriesHoldOnlyTheirAnswers()
+    {
+        const int words = 3_000, queries = 1_000;
+        var names = Enumerable.Range(0, queries).Select(at => $"op-{at:D4}/00000000-0000-0000-0000-{at:D12}").ToArray();
+        var list = Enumerable.Range(0, words).Select(at => $"w{at:D5}").ToArray();
+        var queryMap = "{" + string.Join(",", names.Select(name => "\"" + name + "\":\"undecided\"")) + "}";
+        var reasonMap = "{" + string.Join(",", names.Select(name => "\"" + name + "\":\"budget.query-answers\"")) + "}";
+        IEnumerable<string> Lines() => list.Select((word, at) =>
+            "{\"type\":\"screen-row\",\"index\":" + at + ",\"wordform\":\"" + word + "\",\"outcome\":\"yes\",\"affected\":\"undecided\"," +
+            "\"reason\":\"budget.query-answers\",\"queries\":" + queryMap + ",\"queryReasons\":" + reasonMap + "}");
+
+        var before = GC.GetTotalMemory(true);
+        var rows = PanGlossScreenRows.Read(Lines(), list);
+        var retained = GC.GetTotalMemory(true) - before;
+        GC.KeepAlive(rows);
+
+        Assert.Equal(words, rows.Count);
+        Assert.All(rows, row => Assert.Equal("budget.query-answers", row.QueryReason));
+        // The old per-word query map held 2,000 strings a word, near 700 MB here.
+        Assert.True(retained < 100_000_000, $"retained {retained:N0} bytes");
     }
 }

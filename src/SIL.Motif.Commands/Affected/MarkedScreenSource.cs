@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using SIL.Motif.Commands.Screen;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 
@@ -10,7 +11,7 @@ namespace SIL.Motif.Commands.Affected;
 /// The marked screen backend: one <c>pangloss screen --query</c> run on the Baseline and one on the after-grammar, each answering the
 /// Proposal's queries for every word, merged by word. A word is in the set unless both runs answer no.
 /// </summary>
-internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvoker = false) : IMarkedScreenSource, IDisposable
+internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvoker = false, string? scratchRoot = null) : IMarkedScreenSource, IDisposable
 {
     /// <summary>The pinned parser's screen, or a backend that says the parser is missing.</summary>
     public static IMarkedScreenSource Default() => PanGlossExecutable.TryLocate() is { } path
@@ -27,10 +28,39 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
 
     private static readonly UTF8Encoding Utf8 = new(false);
 
+    /// <summary>
+    /// Where a screen's scratch folder is made: <c>scratch/affected-screen</c> under the worker root
+    /// (<c>MOTIF_WORKER_ROOT</c>, or the per-user data folder), where Motif keeps its other large files,
+    /// not the system temporary folder.
+    /// </summary>
+    internal static string DefaultScratchRoot()
+    {
+        var root = Environment.GetEnvironmentVariable(SIL.Motif.Worker.RunnerOptions.RootVariable) is { Length: > 0 } worker
+            ? worker : Path.Combine(SIL.Motif.Host.UserDataHome.Path, "SIL", "Motif");
+        return Path.Combine(Path.GetFullPath(root), "scratch", "affected-screen");
+    }
+
+    private string MakeScratch()
+    {
+        var root = scratchRoot ?? DefaultScratchRoot();
+        try
+        {
+            Directory.CreateDirectory(root);
+            return Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new AffectedScratchException(
+                $"The affected screen cannot write its scratch files to '{root}': {exception.Message} " +
+                "Make that folder writable, with room for the screen's rows (tens of gigabytes on a large corpus), " +
+                "or point MOTIF_WORKER_ROOT at a disk that has it.", exception);
+        }
+    }
+
     public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
     {
         var started = DateTime.UtcNow;
-        var scratch = Directory.CreateTempSubdirectory("motif-affected-screen").FullName;
+        var scratch = MakeScratch();
         try
         {
             var wordsPath = Path.Combine(scratch, "words.tsv");
@@ -42,9 +72,12 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             {
                 notice($"Screening the {side} grammar for {input.Words.Count} words.");
                 var run = RunSide(side, grammar, after, input, wordsPath, scratch, cancellationToken);
-                if (run.Whole is not null) return Whole(run.Whole, started);
+                if (run.Whole is not null) return Whole(run.Whole, started, run.Detail);
                 fallbacks.AddRange(run.Fallbacks);
                 gates.AddRange(run.EnvGates);
+                // A refusal makes the whole set; the other side cannot change it.
+                if (run.Fallbacks.Count > 0)
+                    return new MarkedScreenRun([], fallbacks, null, Name, (DateTime.UtcNow - started).TotalSeconds) { EnvGates = gates };
                 sides.Add(run.Rows!);
             }
             return new MarkedScreenRun(Merge(input.Words, sides[0], sides[1]), fallbacks, null, Name, (DateTime.UtcNow - started).TotalSeconds)
@@ -58,6 +91,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
 
     private sealed record Side(IReadOnlyList<PanGlossScreenRow>? Rows, IReadOnlyList<MarkedFallback> Fallbacks, string? Whole)
     {
+        public string? Detail { get; init; }
         public IReadOnlyList<MarkedEnvGate> EnvGates { get; init; } = [];
     }
 
@@ -75,7 +109,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
         }
         if (outcome is not PanGlossOutcome.Completed)
-            return new Side(null, [], FailureReason(side, outcome));
+            return new Side(null, [], FailureReason(side, outcome)) { Detail = outcome.Message };
         try
         {
             using var summary = JsonDocument.Parse(File.ReadAllText(summaryPath));
@@ -97,12 +131,20 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
                             gate.TryGetProperty("status", out var gateStatus) ? gateStatus.GetString() ?? "unknown" : "unknown",
                             gate.TryGetProperty("reason", out var gateReason) ? gateReason.GetString() : null));
                 }
+            // Refused rows are deleted unread.
+            if (refused.Count > 0) return new Side(null, refused, null) { EnvGates = gates };
             var rows = PanGlossScreenRows.Read(File.ReadLines(rowsPath), input.Words);
             return new Side(rows, refused, null) { EnvGates = gates };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ScreenRowException)
         {
             return new Side(null, [], $"{AffectedFallbacks.ScreenUnavailable}:{side}-unreadable");
+        }
+        finally
+        {
+            // A side's rows can be tens of gigabytes; they go once read, before the other side runs.
+            foreach (var path in new[] { rowsPath, summaryPath, queriesPath })
+                try { File.Delete(path); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
     }
 
@@ -126,11 +168,22 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         return milliseconds >= int.MaxValue ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(milliseconds);
     }
 
-    /// <summary>Why a side's run gave no answer, as a <c>screen-unavailable:&lt;side&gt;-&lt;kind&gt;</c> reason: <c>timed-out</c>, <c>memory-killed</c> or <c>run-failed</c> for any other end.</summary>
+    /// <summary>
+    /// Why a side's run gave no answer, as a <c>screen-unavailable:&lt;side&gt;-&lt;kind&gt;</c> reason:
+    /// <c>timed-out</c>, <c>memory-killed</c> (Motif's ceiling), <c>parser-killed</c> (the parser was terminated
+    /// or crashed), <c>parser-oom</c> (it ran out of memory), <c>refused</c> (it exited nonzero),
+    /// <c>incomplete</c> (it exited zero without writing what it promised), <c>unavailable</c> (it did not
+    /// start) or <c>run-failed</c> for any other end.
+    /// </summary>
     internal static string FailureReason(string side, PanGlossOutcome outcome) => $"{AffectedFallbacks.ScreenUnavailable}:{side}-" + outcome switch
     {
         PanGlossOutcome.TimedOut => "timed-out",
         PanGlossOutcome.MemoryLimit => "memory-killed",
+        PanGlossOutcome.Refused { FailureCategory: JobFailureCategory.ParserKilled } => "parser-killed",
+        PanGlossOutcome.Refused { FailureCategory: JobFailureCategory.OutOfMemory } => "parser-oom",
+        PanGlossOutcome.Refused => "refused",
+        PanGlossOutcome.Incomplete => "incomplete",
+        PanGlossOutcome.Unavailable => "unavailable",
         _ => "run-failed",
     };
 
@@ -150,13 +203,16 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             else if (pair.Any(row => row.Affected == MarkedAnswers.Undecided))
                 merged[at] = new MarkedWord(words[at], MarkedAnswers.Undecided, [],
                     pair.Where(row => row.Affected == MarkedAnswers.Undecided)
-                        .Select(row => row.QueryReasons.Values.OrderBy(value => value, StringComparer.Ordinal).FirstOrDefault() ?? row.Reason).FirstOrDefault()
+                        .Select(row => row.QueryReason ?? row.Reason).FirstOrDefault()
                     ?? PanGlossScreenRows.NoRowReason);
             else merged[at] = new MarkedWord(words[at], MarkedAnswers.No, [], null);
         }
         return merged;
     }
 
-    private static MarkedScreenRun Whole(string reason, DateTime started) =>
-        new([], [], reason, Name, (DateTime.UtcNow - started).TotalSeconds);
+    private static MarkedScreenRun Whole(string reason, DateTime started, string? detail) =>
+        new([], [], reason, Name, (DateTime.UtcNow - started).TotalSeconds) { FailureDetail = detail };
 }
+
+/// <summary>The screen's scratch folder cannot be made; the message names the folder and the fix.</summary>
+internal sealed class AffectedScratchException(string message, Exception inner) : IOException(message, inner);

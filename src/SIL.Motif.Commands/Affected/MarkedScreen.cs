@@ -39,6 +39,9 @@ internal sealed record MarkedScreenRun(IReadOnlyList<MarkedWord> Words, IReadOnl
 {
     /// <summary>The environment gate's answer for each environment query, by side.</summary>
     public IReadOnlyList<MarkedEnvGate> EnvGates { get; init; } = [];
+
+    /// <summary>What the parser said when a side's run ended without an answer; null otherwise.</summary>
+    public string? FailureDetail { get; init; }
 }
 
 /// <summary>The one seam of an Affected Set: marks and two grammars in, an answer per word out.</summary>
