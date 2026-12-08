@@ -117,9 +117,7 @@ internal static class ObjectMarks
                 if (!shallow) StemName(stemName, found);
                 return;
             case IPartOfSpeech pos:
-                if (shallow) return;
-                if (pos.ReferringObjects.OfType<IMoMorphSynAnalysis>().Any()) found.Add(MarkKind.Category, pos.Guid);
-                else found.Inert.Add("a part of speech no grammatical info uses is read by no parse");
+                if (!shallow) PartOfSpeech(pos, found);
                 return;
             case IPhEnvironment environment:
                 Environment(environment, found, shallow, followOwners: false);
@@ -143,7 +141,7 @@ internal static class ObjectMarks
                 if (mode == WalkMode.Target) found.Unmarkable.Add("stratum: a stratum's order and rules bound no referrer");
                 return;
             case ICmPossibility possibility:
-                Possibility(possibility, found, mode);
+                Possibility(cache, possibility, found, mode);
                 return;
             case IWfiWordform wordform:
                 Words(cache, wordform, found);
@@ -261,6 +259,19 @@ internal static class ObjectMarks
         }
     }
 
+    /// <summary>The reason prefix an operation carries when a required part of speech cannot be bounded by any mark.</summary>
+    internal const string RequiredPos = "required-pos";
+
+    // No mark names a part of speech or a template's, so a part of speech a parse reads falls back.
+    private static void PartOfSpeech(IPartOfSpeech pos, Collector found)
+    {
+        bool Read(IPartOfSpeech node) => node.ReferringObjects.OfType<IMoMorphSynAnalysis>().Any() || node.AffixTemplatesOS.Count > 0 ||
+            node.SubPossibilitiesOS.OfType<IPartOfSpeech>().Any(Read);
+        if (Read(pos))
+            found.Unmarkable.Add(RequiredPos + ": a part of speech an analysis or an affix template requires has no mark the screen follows");
+        else found.Inert.Add("a part of speech no grammatical info or affix template uses is read by no parse");
+    }
+
     // A stem name is read by the stem allomorphs that carry it and the derivational affixes that require it.
     private static void StemName(IMoStemName stemName, Collector found)
     {
@@ -300,25 +311,23 @@ internal static class ObjectMarks
             if (pos?.DefaultInflectionClassRA is { } fallback && classes.Contains(fallback)) Msa(stem, found);
         }
         if (found.Marks.Count == before) found.Inert.Add("an inflection class nothing refers to is read by no parse");
+        else
+            // A class is an MPR bit: itself, its subclasses and its ancestors are the feature ids a stem or an affix tests.
+            foreach (var inflClass in classes) found.Add(MarkKind.Feature, inflClass.Guid, mayBeAbsent: true);
     }
 
+    // PanGloss follows no slot or template mark, so the affixes in the slot stand for it.
     private static void Slot(IMoInflAffixSlot slot, Collector found, bool shallow)
     {
-        found.Add(MarkKind.Slot, slot.Guid);
         if (shallow) return;
         foreach (var affix in slot.ReferringObjects.OfType<IMoInflAffMsa>()) Msa(affix, found);
-        foreach (var template in slot.ReferringObjects.OfType<IMoInflAffixTemplate>()) found.Add(MarkKind.Template, template.Guid);
+        foreach (var template in slot.ReferringObjects.OfType<IMoInflAffixTemplate>()) Template(template, found, shallow);
     }
 
     private static void Template(IMoInflAffixTemplate template, Collector found, bool shallow)
     {
-        found.Add(MarkKind.Template, template.Guid);
         if (shallow) return;
-        foreach (var slot in template.PrefixSlotsRS.Concat(template.SuffixSlotsRS).Concat(template.SlotsRS))
-        {
-            found.Add(MarkKind.Slot, slot.Guid);
-            foreach (var affix in slot.ReferringObjects.OfType<IMoInflAffMsa>()) Msa(affix, found);
-        }
+        found.Unmarkable.Add(RequiredPos + ": an affix template's required part of speech has no mark the screen follows");
     }
 
     // An unreferenced environment is dropped from the grammar; a class keeps the owners marked.
@@ -411,10 +420,18 @@ internal static class ObjectMarks
         else found.Add(MarkKind.Feature, feature.Guid);
     }
 
-    // An exception (MPR) feature reaches the analyses and the rules that require or exclude it.
-    private static void Possibility(ICmPossibility possibility, Collector found, WalkMode mode)
+    private static bool IsExceptionFeature(LcmCache cache, ICmPossibility possibility) =>
+        cache.LangProject.MorphologicalDataOA?.ProdRestrictOA is { } list && possibility.OwnerOfClass<ICmPossibilityList>()?.Guid == list.Guid;
+
+    // An exception feature reaches its holders and testers, and its own id is marked too.
+    private static void Possibility(LcmCache cache, ICmPossibility possibility, Collector found, WalkMode mode)
     {
-        if (mode == WalkMode.Reference) return;
+        var exception = IsExceptionFeature(cache, possibility);
+        if (mode == WalkMode.Reference)
+        {
+            if (exception) found.Add(MarkKind.Feature, possibility.Guid, mayBeAbsent: true);
+            return;
+        }
         var before = found.Marks.Count;
         foreach (var referrer in possibility.ReferringObjects)
         {
@@ -422,10 +439,12 @@ internal static class ObjectMarks
             else if (referrer is IMoForm { Owner: ILexEntry entry }) Entry(entry, found, []);
             else if (referrer.OwnerOfClass<IPhSegmentRule>() is { } rule) found.Add(MarkKind.PhonRule, rule.Guid);
             else if (referrer is IMoCompoundRule compound) found.Add(MarkKind.CompoundRule, compound.Guid);
-            else if (referrer is IPhPhonRuleFeat || referrer.OwnerOfClass<IPhPhonRuleFeat>() is not null)
+            else if (referrer.OwnerOfClass<IMoCompoundRule>() is { } owningCompound) found.Add(MarkKind.CompoundRule, owningCompound.Guid);
+            else if (referrer is IPhPhonRuleFeat || referrer.OwnerOfClass<IPhPhonRuleFeat>() is not null || exception)
                 found.Unmarkable.Add(referrer.ClassName + ": a rule feature referrer that is not followed to a parse");
         }
         if (found.Marks.Count == before && found.Unmarkable.Count == 0) found.Inert.Add("a list item no analysis or rule refers to is read by no parse");
+        else if (exception) found.Add(MarkKind.Feature, possibility.Guid, mayBeAbsent: true);
     }
 
     private static void Words(LcmCache cache, IWfiWordform wordform, Collector found)

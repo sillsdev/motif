@@ -89,7 +89,7 @@ internal static class AffectedSet
 
         var fallbacks = screen?.Fallbacks ?? [];
         var whole = marks.Unmarkable.FirstOrDefault() is { } unmarkable
-            ? $"{AffectedFallbacks.Unmarkable}:{unmarkable.Kind}"
+            ? $"{AffectedFallbacks.Unmarkable}:{unmarkable.WholeCorpusKind ?? unmarkable.Kind}"
             : screen?.WholeCorpusReason ?? (fallbacks.Count > 0 ? AffectedFallbacks.QueryRefused : null);
 
         var rows = new SortedDictionary<string, AffectedRow>(StringComparer.Ordinal);

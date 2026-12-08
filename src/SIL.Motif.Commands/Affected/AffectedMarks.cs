@@ -75,8 +75,9 @@ public enum OperationDisposition
 /// <param name="Reason">Why it is inert or unmarkable; null for the other dispositions.</param>
 /// <param name="Query">The query it sends; null unless <see cref="OperationDisposition.Marked"/>.</param>
 /// <param name="Words">The words it names, NFD; empty unless <see cref="OperationDisposition.DirectWords"/>.</param>
+/// <param name="WholeCorpusKind">The name after <c>unmarkable:</c> in the whole-corpus reason when the operation is unmarkable; null means its kind.</param>
 public sealed record OperationMarks(string OperationId, string Kind, OperationDisposition Disposition, string? Reason,
-    MarkQuery? Query, IReadOnlyList<string> Words);
+    MarkQuery? Query, IReadOnlyList<string> Words, string? WholeCorpusKind = null);
 
 /// <summary>
 /// The objects a Proposal's operations change, as a marked screen names them. Marks are read from each side's own
