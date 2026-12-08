@@ -5,9 +5,14 @@ its test. Every hypothesis and decide record names the rung used and the rungs t
 each. Guidance and its sources: [black-guidance.md](black-guidance.md).
 
 1. Categories and co-occurrence (what attaches to what).
-2. Allomorph environments: slash and underscore notation, ORed per allomorph; allomorph order is disjunctive;
-   unique natural-class abbreviations. Put the context on the allomorph, because narrowing a rule's left context
-   alone can leave over-generation untouched (10-N1).
+2. Phonological variation: a phonological rule over natural classes, or allomorph environments. Black offers
+   two ways to encode a sound-conditioned shape: give the underlying form plus a rule, or list the surface
+   allomorphs and condition each by environment (3.1, lines 2892-2907). Both sit here; try the rule first when
+   one natural-class statement covers the alternation (consonant gradation, vowel harmony, sandhi), the
+   environments when the alternation is a few listed forms. Rules apply in order from underlying to surface
+   form (6.1, lines 4296-4299). Environments use slash and underscore notation, ORed per allomorph; allomorph
+   order is disjunctive; unique natural-class abbreviations. Put the context on the allomorph or rule, because
+   narrowing a rule's left context alone can leave over-generation untouched (10-N1).
 3. Inflection classes and features, when the variation is lexical rather than phonological; stem names when
    conditioned by inflection features.
 4. Exception features (productivity restrictions, stem ProdRestrict): "not true features", used where a
@@ -23,6 +28,6 @@ each. Guidance and its sources: [black-guidance.md](black-guidance.md).
 **Cost check.** Weigh the knock-on cost of a template or derivation-versus-inflection call before making it: name the
 later entries, slots and templates it forces.
 
-Black sets no numeric cap and no decision rule between rule and list, and says nothing on nonword testing;
+Black sets no numeric cap and no decision rule between rule and list (the rule-first advice above is Motif's), and says nothing on nonword testing;
 the loop's controls and size delta fill that gap. Avoid null allomorphs without need (parser speed).
 Constructs a real FieldWorks project cannot create are out of scope.

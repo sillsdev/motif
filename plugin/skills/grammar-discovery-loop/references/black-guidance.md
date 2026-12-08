@@ -7,6 +7,8 @@ grammar modelling; cite them, not this page.
 - **Fix an incorrect parse with the tightest principled mechanism that works** (P:2734-2740, 3971). Black gives
   no decision rule between rule and list, no numeric cap on ad hoc rules or exception-feature holders, and
   says nothing on nonword testing; `rule-hypothesis-test` and the size delta fill that gap.
+- **Phonological rules or allomorph environments** are Black's two ways to encode sound-conditioned shapes
+  (P:2892-2907); rules apply underlying to surface (P:4296-4299), and the default parser lacks them (P:4370-4371).
 - **Allomorph environments** use slash and underscore notation, are ORed per allomorph, and allomorph order is
   disjunctive (P:3108-3205). Unique natural-class abbreviations (P:3097). Narrowing a rule's left context alone
   did not stop over-generation in CEB 10-N1; put the context on the allomorph.
