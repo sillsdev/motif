@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
+using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -24,8 +25,12 @@ public static class GuideEvidenceOperationKinds
     /// </summary>
     public const string Create = "guide/evidence/create";
 
-    /// <summary>Removes one evidence sub-item; the target is the item. Refused for anything that is not an evidence item.</summary>
-    public const string Delete = "guide/evidence/delete";
+    /// <summary>
+    /// Takes one word out of one evidence sub-item in place: {key}, the word type key whose <c>word:</c> line goes. The target is
+    /// the item, and the slot is per word, so clears of different words of one batch accumulate in a Draft; its GUID stays, so Send/Receive merges the edit instead of losing to a concurrent change. An item left with no
+    /// words stays; Motif never deletes an evidence item. Refused for anything that is not an evidence item.
+    /// </summary>
+    public const string RemoveWords = "guide/evidence/removeWords";
 
 #pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
     [ModuleInitializer]
@@ -34,9 +39,10 @@ public static class GuideEvidenceOperationKinds
         OperationKindRegistry.Register(Create);
         OperationHandlerRegistry.Register(Create, GuideEvidenceCreateHandler.Instance);
         OperationSlotRegistry.RegisterOwningCreate(Create, SnapshotFields.GuideSections, false);
-        OperationKindRegistry.Register(Delete);
-        OperationHandlerRegistry.Register(Delete, GuideEvidenceDeleteHandler.Instance);
-        OperationSlotRegistry.RegisterEntityDeletion(Delete);
+        OperationKindRegistry.Register(RemoveWords);
+        OperationHandlerRegistry.Register(RemoveWords, GuideEvidenceRemoveWordsHandler.Instance);
+        OperationSlotRegistry.Register(RemoveWords, operation => new OperationSlot(OperationSlotRegistry.Target(operation), SnapshotFields.GuideSections,
+            "word:" + ClosedPayloadParsing.GetRequiredString(OperationSlotRegistry.After(operation), "key", RemoveWords)));
     }
 #pragma warning restore CA2255
 }
@@ -99,33 +105,57 @@ internal sealed class GuideEvidenceCreateHandler : IOperationHandler
             : new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
-internal sealed class GuideEvidenceDeleteHandler : IOperationHandler
+internal sealed class GuideEvidenceRemoveWordsHandler : IOperationHandler
 {
-    internal static readonly GuideEvidenceDeleteHandler Instance = new();
-    private GuideEvidenceDeleteHandler() { }
+    internal static readonly GuideEvidenceRemoveWordsHandler Instance = new();
+    private GuideEvidenceRemoveWordsHandler() { }
 
-    private const string Kind = GuideEvidenceOperationKinds.Delete;
+    private const string Kind = GuideEvidenceOperationKinds.RemoveWords;
+    private const string Field = "CmPossibility.Discussion";
 
     public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
     {
-        if (operation.After is { } payload)
-        {
-            ClosedPayloadParsing.RequireObject(payload, Kind);
-            ClosedPayloadParsing.RejectUnknownProperties(payload, [], Kind);
-        }
+        var key = Key(operation);
         var (id, item) = Resolve(cache, operation);
-        var before = new Dictionary<string, string>(StringComparer.Ordinal) { ["evidence"] = id.Value };
+        var before = Read(item);
+        var drop = item.DiscussionOA!.ParagraphsOS.OfType<IStTxtPara>()
+            .Where(paragraph => WordKey(paragraph) == key).ToArray();
+        if (drop.Length == 0)
+            throw new InvalidOperationException($"'{Kind}': '{id.Value}' holds no line for the named word.");
         touchedTargets.Add(id);
-        item.Delete();
-        return new ExpectedEffect(id, SnapshotFields.GuideSections, before, new Dictionary<string, string>(StringComparer.Ordinal));
+        foreach (var paragraph in drop) item.DiscussionOA.ParagraphsOS.Remove(paragraph);
+        return new ExpectedEffect(id, SnapshotFields.GuideSections, before, Read(item));
     }
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
     {
-        var (id, _) = Resolve(cache, operation);
-        var current = new Dictionary<string, string>(StringComparer.Ordinal) { ["evidence"] = id.Value };
+        var (id, item) = Resolve(cache, operation);
+        var current = Read(item);
         return new ExpectedEffect(id, SnapshotFields.GuideSections, current, current);
     }
+
+    private static string Key(OperationEnvelope operation)
+    {
+        var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
+        ClosedPayloadParsing.RequireObject(after, Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["key"], Kind);
+        return ClosedPayloadParsing.GetRequiredString(after, "key", Kind);
+    }
+
+    // The word type key of a paragraph that is a "word: form | id | readings" line, or null.
+    private static string? WordKey(IStTxtPara paragraph)
+    {
+        var line = (paragraph.Contents?.Text ?? "").Trim();
+        if (!line.StartsWith("word: ", StringComparison.Ordinal)) return null;
+        var form = line["word: ".Length..].Split(" | ")[0];
+        return form.Length == 0 ? null : WordTypeKey.Of(form);
+    }
+
+    // The item's paragraph texts in order, so the effect shows exactly which lines went.
+    private static Dictionary<string, string> Read(ICmPossibility item) => new(StringComparer.Ordinal)
+    {
+        [Field] = string.Join("\n", item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph => paragraph.Contents?.Text ?? "") ?? []),
+    };
 
     private static (CanonicalId Id, ICmPossibility Item) Resolve(LcmCache cache, OperationEnvelope operation)
     {

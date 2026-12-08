@@ -17,10 +17,11 @@ using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>One evidence write: the sub-item to remove, the batch to create under a section, or both (a clear that keeps other words).</summary>
-/// <param name="Remove">The evidence sub-item to delete, or null.</param>
+/// <summary>One evidence write: a batch to create under a section, or the words to take out of an existing batch in place.</summary>
 /// <param name="Create">The new evidence sub-item to write, or null.</param>
-internal sealed record EvidenceWrite(Guid? Remove, EvidenceBatchToCreate? Create);
+/// <param name="Edit">The existing evidence sub-item to take words out of, or null.</param>
+/// <param name="Key">The word type key to take out of <paramref name="Edit"/>.</param>
+internal sealed record EvidenceWrite(EvidenceBatchToCreate? Create, Guid? Edit = null, string? Key = null);
 
 /// <summary>The Draft the evidence operations went into and how many there are.</summary>
 internal sealed record StagedEvidence(string DraftName, int Operations);
@@ -33,8 +34,9 @@ public static partial class ProposalCommands
     private const string EvidenceDiscussionField = "CmPossibility.Discussion";
 
     /// <summary>
-    /// Stages the evidence writes in one Draft save: for each, the old item removed and the new one created, then its block
-    /// written as paragraphs with <c>silfw://</c> links to its words and sections. Returns the Draft name and operation count.
+    /// Stages the evidence writes in one Draft save: a new item created with its block written as paragraphs with
+    /// <c>silfw://</c> links to its words and sections, or an existing item edited in place to drop words (its GUID never
+    /// changes, so Send/Receive merges it). Returns the Draft name and operation count.
     /// </summary>
     internal static CommandOutcome<StagedEvidence> StageEvidence(string projectPath, IReadOnlyList<EvidenceWrite> writes, string? namedDraft)
     {
@@ -47,19 +49,19 @@ public static partial class ProposalCommands
                 var steps = new List<ComposeStep>();
                 foreach (var write in writes)
                 {
-                    if (write.Remove is { } removed)
-                        steps.Add(new ComposeStep(null, "DeleteEvidence", (_, _) =>
-                            (JsonSerializer.SerializeToElement(new { target = CanonicalId.FromGuid(removed).Value }), new[]
+                    if (write.Edit is { } edited)
+                        steps.Add(new ComposeStep(null, "RemoveEvidenceWords", (_, _) =>
+                            (JsonSerializer.SerializeToElement(new { target = CanonicalId.FromGuid(edited).Value }), new[]
                             {
-                                new OperationEnvelope(CanonicalId.Mint(), GuideEvidenceOperationKinds.Delete, target: CanonicalId.FromGuid(removed),
-                                    after: JsonSerializer.SerializeToElement(new { })),
+                                new OperationEnvelope(CanonicalId.Mint(), GuideEvidenceOperationKinds.RemoveWords, target: CanonicalId.FromGuid(edited),
+                                    after: JsonSerializer.SerializeToElement(new { key = write.Key })),
                             })));
                     if (write.Create is not { } create) continue;
                     steps.Add(new ComposeStep(null, "CreateEvidence", (cache, _) =>
                     {
                         var languageProject = CanonicalId.FromGuid(cache.LangProject.Guid);
                         var payload = new { parent = CanonicalId.FromGuid(create.Section).Value,
-                            name = $"{GuideEvidenceBlock.NamePrefix}{create.Block.Role}, {create.Block.Rows.Count} word(s)",
+                            name = $"{GuideEvidenceBlock.NamePrefix}{create.Block.Role}",
                             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs),
                             paragraphs = EvidenceParagraphs(cache, projectName, create.Block).ToJson() };
                         return (JsonSerializer.SerializeToElement(new { target = create.Item.Value, section = payload.parent }), new[]

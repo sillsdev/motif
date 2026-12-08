@@ -156,6 +156,101 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ClearingAWordEditsTheBatchItemInPlaceAndKeepsItsGuidAndName()
+    {
+        var path = Project();
+        Assert.True(ExpectCommands.Stage(Stage(path, ["kitabu", "vitabu"], "GDR-2")).Succeeded);
+        Applied(path);
+        var before = Assert.Single(Batches(path));
+        var nameBefore = EvidenceName(path, before.Item);
+        Assert.DoesNotContain("word(s)", nameBefore);
+
+        var cleared = ExpectCommands.Clear(new ExpectClearRequest(path, ["kitabu"]));
+        Assert.True(cleared.Succeeded, cleared.Refusal?.Message);
+        Assert.Equal(1, cleared.Value!.Cleared);
+        Applied(path);
+
+        var after = Assert.Single(Batches(path));
+        Assert.Equal(before.Item, after.Item);
+        Assert.Equal(["vitabu"], after.Block!.Rows.Select(r => r.Key));
+        Assert.Equal(before.Block!.At, after.Block.At);
+        Assert.Equal(before.Block.By, after.Block.By);
+        Assert.Equal(nameBefore, EvidenceName(path, after.Item));
+    }
+
+    [Fact]
+    public void ClearingTheLastWordLeavesAnEmptyItemThatReadsAsNoExpectation()
+    {
+        var path = Project();
+        Assert.True(ExpectCommands.Stage(Stage(path, ["kitabu"], "GDR-2")).Succeeded);
+        Applied(path);
+        var item = Assert.Single(Batches(path)).Item;
+
+        Assert.True(ExpectCommands.Clear(new ExpectClearRequest(path, ["kitabu"])).Succeeded);
+        Applied(path);
+
+        var left = Assert.Single(Batches(path));
+        Assert.Equal(item, left.Item);
+        Assert.NotNull(left.Block);
+        Assert.Empty(left.Block!.Rows);
+        var listed = ExpectCommands.List(new ExpectListRequest(path));
+        Assert.Equal(0, listed.Value!.Total);
+        Assert.Empty(listed.Value.Unreadable);
+        Assert.Null(ExpectCommands.Show(new ExpectShowRequest(path, "kitabu")).Value!.Current);
+        Assert.Equal("not-found", ExpectCommands.Clear(new ExpectClearRequest(path, ["kitabu"])).Value!.Results.Single().Result);
+    }
+
+    [Fact]
+    public void ShowNamesTheWinningBatchOfASupersededRowAndClearRemovesTheWordFromBothBatches()
+    {
+        var path = Project();
+        Assert.True(ExpectCommands.Stage(Stage(path, ["kitabu", "vitabu"], "GDR-2")).Succeeded);
+        Applied(path);
+        Assert.True(ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"], Note: "newer")).Succeeded);
+        Applied(path);
+        Assert.Equal(2, Batches(path).Count);
+
+        var shown = ExpectCommands.Show(new ExpectShowRequest(path, "kitabu")).Value!;
+        Assert.Equal("newer", shown.Current!.Note);
+        Assert.Null(shown.Current.SupersededBy);
+        var older = Assert.Single(shown.Superseded);
+        Assert.Equal(shown.Current.Item, older.SupersededBy);
+
+        var cleared = ExpectCommands.Clear(new ExpectClearRequest(path, ["kitabu"]));
+        Assert.True(cleared.Succeeded, cleared.Refusal?.Message);
+        Assert.Equal(2, cleared.Value!.OperationCount);
+        Applied(path);
+        Assert.DoesNotContain(Batches(path).SelectMany(b => b.Block!.Rows), r => r.Key == "kitabu");
+        Assert.Equal(["vitabu"], ExpectCommands.List(new ExpectListRequest(path)).Value!.Items.Select(r => r.Key));
+    }
+
+    [Fact]
+    public void TwoClearsOfDifferentWordsOfOneBatchAccumulateInOneDraft()
+    {
+        var path = Project();
+        Assert.True(ExpectCommands.Stage(Stage(path, ["kitabu", "vitabu", "mtoto"], "GDR-2")).Succeeded);
+        Applied(path);
+        var item = Assert.Single(Batches(path)).Item;
+
+        var first = ExpectCommands.Clear(new ExpectClearRequest(path, ["kitabu"]));
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var second = ExpectCommands.Clear(new ExpectClearRequest(path, ["vitabu"]));
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Applied(path);
+
+        var left = Assert.Single(Batches(path));
+        Assert.Equal(item, left.Item);
+        Assert.Equal(["mtoto"], left.Block!.Rows.Select(r => r.Key));
+    }
+
+    private static string EvidenceName(string path, Guid item)
+    {
+        using var reader = BaselineReadCache.Open(BaselineQuery(path));
+        var found = (ICmPossibility)reader.Cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(item);
+        return found.Name.BestAnalysisAlternative.Text;
+    }
+
+    [Fact]
     public void GuideListingsAndTheSyncCheckIgnoreEvidenceSubItems()
     {
         var path = Project();
@@ -271,7 +366,7 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
         foreach (var route in new Route[]
         {
             new(SIL.Motif.Runner.Operations.GdrSectionOperationKinds.Move, new { from = evidenceId, parent = "GDR-1" }),
-            new(SIL.Motif.Runner.Operations.GuideEvidenceOperationKinds.Create, new { parent = evidenceId, name = "Evidence: expected, 1 word(s)", ws = "en", paragraphs = new { } }),
+            new(SIL.Motif.Runner.Operations.GuideEvidenceOperationKinds.Create, new { parent = evidenceId, name = "Evidence: expected", ws = "en", paragraphs = new { } }),
         })
         {
             var operation = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(), route.Kind,

@@ -116,7 +116,7 @@ public static class ExpectCommands
         if (!dryRun && plan.Batches.Count > 0)
         {
             var named = string.IsNullOrWhiteSpace(draft) ? null : draft.Trim();
-            var written = ProposalCommands.StageEvidence(projectPath, plan.Batches.Select(b => new EvidenceWrite(null, b)).ToArray(), named);
+            var written = ProposalCommands.StageEvidence(projectPath, plan.Batches.Select(b => new EvidenceWrite(b)).ToArray(), named);
             if (!written.Succeeded) return CommandOutcome<ExpectResponse>.Refused(written.Refusal!);
             (draftName, operations) = (written.Value!.DraftName, written.Value.Operations);
         }
@@ -268,7 +268,7 @@ public static class ExpectCommands
                 .SelectMany(b => b.Block!.Rows.Where(r => r.Key == key).Select(r => (b, r)))
                 .OrderByDescending(pair => pair.b.Block!.At).ThenByDescending(pair => pair.b.Item)
                 .Select(pair => View(cache, pair.b.Block!, pair.r, pair.b.Item)).ToArray();
-            var older = rows.Skip(1).ToArray();
+            var older = rows.Skip(1).Select(row => row with { SupersededBy = rows[0].Item }).ToArray();
             ExpectShowResponse Cut(int count)
             {
                 var page = older.Skip(offset).Take(count).ToArray();
@@ -282,7 +282,9 @@ public static class ExpectCommands
 
     /// <summary>
     /// Stages the removal of every row of the forms. An agent may remove only rows it staged itself; a person may remove any.
-    /// The batch that holds a row is rewritten without it, so the other words of the batch keep their evidence.
+    /// The batch that holds a row is edited in place to drop that word's line, keeping its GUID, so Send/Receive cannot bring
+    /// the word back and the other words of the batch keep their evidence. A batch left with no words stays as an item every
+    /// read ignores; Motif never deletes one.
     /// </summary>
     public static CommandOutcome<ExpectClearResponse> Clear(ExpectClearRequest request)
     {
@@ -314,9 +316,7 @@ public static class ExpectCommands
                     return writes;
                 }
                 foreach (var row in hit) cleared.Add(row.Key);
-                var kept = block.Rows.Except(hit).ToArray();
-                writes.Add(new EvidenceWrite(batch.Item, kept.Length == 0 ? null
-                    : new EvidenceBatchToCreate(CanonicalId.Mint(), batch.Section, block with { Rows = kept })));
+                writes.AddRange(hit.Select(row => new EvidenceWrite(null, batch.Item, row.Key)));
             }
             return writes;
         }, out var refused);
