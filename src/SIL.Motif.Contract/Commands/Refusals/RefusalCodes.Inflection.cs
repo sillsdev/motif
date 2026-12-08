@@ -34,4 +34,10 @@ public static partial class RefusalCodes
     public const string InflectionAllomorphWithoutEntry = "inflection.allomorph-without-entry";
     /// <summary>A stem-name paradigm reuses a stem name for an entry that has no stem analysis with a part of speech.</summary>
     public const string InflectionEntryWithoutStemCategory = "inflection.entry-without-stem-category";
+    /// <summary>A stem name cannot be deleted while a stem allomorph, a derivational affix or another stem name still uses it.</summary>
+    public const string InflectionStemNameInUse = "inflection.stem-name-in-use";
+    /// <summary>A stem name no longer carries the name the intent expected, so it changed since the intent was written.</summary>
+    public const string InflectionStemNameChanged = "inflection.stem-name-changed";
+    /// <summary>A stem-name edit removes a region the stem name does not have, or leaves the stem name without a region.</summary>
+    public const string InflectionStemNameRegionInvalid = "inflection.stem-name-region-invalid";
 }

@@ -63,6 +63,8 @@ internal static class ComposerDefinitions
         new EditInflectionClassParentDefinition(),
         new EditStemAllomorphStemNameDefinition(),
         new AuthorStemNameParadigmDefinition(),
+        new DeleteStemNameDefinition(),
+        new EditStemNameDefinition(),
         new EditStemInflectionClassDefinition(),
         new SetNoDefaultCompoundingDefinition(),
         new SetAffixMaxAppsDefinition(),

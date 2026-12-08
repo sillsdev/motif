@@ -54,25 +54,39 @@ public static class AuthorStemNameComposer
         var name = InflectionAuthoring.Text(intent.Name, "name");
         var abbreviation = intent.Abbreviation is null ? null : InflectionAuthoring.Text(intent.Abbreviation, "abbreviation");
         if (intent.Regions is not { Count: > 0 }) throw new InvalidOperationException("A stem name needs at least one nonempty region.");
-        foreach (var region in intent.Regions)
-        {
-            if (region is not { Count: > 0 }) throw new InvalidOperationException("A stem-name region must not be empty.");
-            var features = new HashSet<Guid>();
-            foreach (var choice in region)
-            {
-                var feature = ReferenceFieldLowering.Resolve<IFsClosedFeature>(cache, choice.Feature, "AuthorStemName");
-                var value = ReferenceFieldLowering.Resolve<IFsSymFeatVal>(cache, choice.Value, "AuthorStemName");
-                if (!cache.LangProject.MsFeatureSystemOA.FeaturesOC.Contains(feature) || !feature.ValuesOC.Contains(value))
-                    throw new InvalidOperationException("Each region choice must name a value of its closed morphosyntactic feature.");
-                if (!features.Add(feature.Guid)) throw new InvalidOperationException("A feature may occur only once in one region.");
-            }
-        }
+        ValidateRegions(cache, intent.Regions, "AuthorStemName");
         InflectionAuthoring.UniqueName(category.StemNamesOC, item => item.Name.get_String(ws)?.Text, name);
         var builder = new SoundSystemAuthoring.Builder(mintId, "Authored by the AuthorStemName composer.");
         var stemName = builder.Create(PartOfSpeechStemNamesOperationKinds.Create, intent.Category);
         builder.Text(MoStemNameNameOperationKinds.SetName, stemName, cache, ws, name);
         if (abbreviation is not null) builder.Text(MoStemNameAbbreviationOperationKinds.SetAbbreviation, stemName, cache, ws, abbreviation);
-        foreach (var region in intent.Regions)
+        AddRegions(builder, stemName, intent.Regions);
+        return builder.Operations;
+    }
+
+    /// <summary>Checks that each region is nonempty and names each closed feature once with one of its own values.</summary>
+    internal static void ValidateRegions(LcmCache cache, IEnumerable<IReadOnlyList<InflectionFeatureChoice>> regions, string construct)
+    {
+        foreach (var region in regions)
+        {
+            if (region is not { Count: > 0 }) throw new InvalidOperationException("A stem-name region must not be empty.");
+            var features = new HashSet<Guid>();
+            foreach (var choice in region)
+            {
+                var feature = InflectionReferences.Feature(cache, choice.Feature, construct);
+                InflectionReferences.Value(cache, feature, choice.Value, construct);
+                if (!cache.LangProject.MsFeatureSystemOA.FeaturesOC.Contains(feature))
+                    throw new InvalidOperationException("Each region choice must name a value of its closed morphosyntactic feature.");
+                if (!features.Add(feature.Guid)) throw new InvalidOperationException("A feature may occur only once in one region.");
+            }
+        }
+    }
+
+    /// <summary>Stages one region, with a closed value for each choice, under the stem name.</summary>
+    internal static void AddRegions(SoundSystemAuthoring.Builder builder, CanonicalId stemName,
+        IEnumerable<IReadOnlyList<InflectionFeatureChoice>> regions)
+    {
+        foreach (var region in regions)
         {
             var structure = builder.Create(MoStemNameRegionsOperationKinds.Create, stemName);
             foreach (var choice in region.OrderBy(item => item.Feature.Value, StringComparer.Ordinal))
@@ -82,6 +96,5 @@ public static class AuthorStemNameComposer
                 builder.Add(FsClosedValueValueOperationKinds.SetValue, spec, new { @ref = choice.Value.Value });
             }
         }
-        return builder.Operations;
     }
 }

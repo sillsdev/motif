@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Runner.Execution;
 using System.Text.Json;
 using SIL.LCModel;
@@ -120,8 +121,10 @@ public sealed class InflectionAuthoringTests : IDisposable
             new(_category, "Wrong value", Ws, [[new(feature, _category)]])));
         var otherFeature = Apply(AuthorInflectionFeatureComposer.Build(_cache, new("Gender", Ws, [new("Other")])));
         var foreign = Created(otherFeature.Operations, FsClosedFeatureValuesOperationKinds.Create);
-        Assert.Throws<InvalidOperationException>(() => AuthorStemNameComposer.Build(_cache,
+        var foreignRefusal = Assert.ThrowsAny<ProposalRefusalException>(() => AuthorStemNameComposer.Build(_cache,
             new(_category, "Foreign value", Ws, [[new(feature, foreign)]])));
+        Assert.Equal(RefusalCodes.InflectionUnknownFeatureValue, foreignRefusal.Code);
+        Assert.DoesNotContain(((IPartOfSpeech)Objects.GetObject(_category.ToGuid())).StemNamesOC, item => item.Name.get_String(_cache.DefaultAnalWs).Text == "Foreign value");
         Assert.ThrowsAny<Exception>(() => AuthorInflectionClassComposer.Build(_cache,
             new(_category, "Wrong parent", Ws, Parent: feature)));
     }

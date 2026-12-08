@@ -15,6 +15,7 @@ Black's account and the verb chain are in the guide [stem names](guide:encoding/
 1. `compose-author-alternate-form` adds the stem variant under an existing entry.
 2. `compose-author-stem-name` creates the stem name and says where it is allowed.
 3. `compose-edit-stem-allomorph-stem-name` sets or clears the name on a variant.
+4. `compose-edit-stem-name` renames a stem name or adds and removes its regions; `compose-delete-stem-name` deletes one that nothing uses and refuses, naming the users, while anything does.
 
 ## Recipe: a full form only before certain suffixes
 

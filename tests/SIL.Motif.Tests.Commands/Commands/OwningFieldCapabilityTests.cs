@@ -206,8 +206,16 @@ public sealed class OwningFieldCapabilityTests(PristineProjectFixture pristine)
                 entry = Id(owner is ILexEntry ? owner : owner.OwnerOfClass<ILexEntry>()!).Value,
                 msas = Array.Empty<string>(),
             }),
+            StemNameDeleteOperationKinds.DeleteStemNames => (child, new { expectedName = NameStemName((IMoStemName)child) }),
+            StemNameDeleteOperationKinds.DeleteRegions => (child, new { expectedName = NameStemName((IMoStemName)owner) }),
             _ => (child, new { }),
         };
+
+        private string NameStemName(IMoStemName stemName)
+        {
+            stemName.Name.set_String(cache.DefaultAnalWs, "probe stem name");
+            return "probe stem name";
+        }
 
         private string ReadGraphDigest(ICmObject child)
         {
