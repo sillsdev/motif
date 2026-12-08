@@ -36,6 +36,12 @@ public static class SubjectQueryCommand
             return Refuse(request.Subject, $"--in is read by readings, words and entries (a source whose parse counts each allomorph) only, not by {request.Subject}.", "in");
         if (!isWords && (request.Twin is { Count: > 0 } || request.NoWait || request.Sample is not null))
             return Refuse(request.Subject, $"--twin, --no-wait and --sample are read by words only, not by {request.Subject}.", request.Twin is { Count: > 0 } ? "twin" : request.NoWait ? "no-wait" : "sample");
+        if (request.Signature is not null && !isWords)
+            return Refuse(request.Subject, $"--signature is read by words only, not by {request.Subject}.", "signature");
+        if (!SIL.Motif.Contract.Query.Readings.SignatureForms.TryParse(request.Signature, out _))
+            return Refuse(request.Subject, $"--signature is {string.Join(" or ", SIL.Motif.Contract.Query.Readings.SignatureForms.Names)}, not {request.Signature}.", "signature");
+        if (request.Signature is not null && request.Vs is null)
+            return Refuse(request.Subject, "--signature names what --vs compares readings by, so it needs --vs.", "signature");
         if (isWords) return WordsSubject.Run(request, output, cancellationToken);
         if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output);
         if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, cancellationToken);

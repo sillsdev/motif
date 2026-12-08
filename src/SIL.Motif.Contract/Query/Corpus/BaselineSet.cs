@@ -135,7 +135,7 @@ public static class BaselineSet
     }
 
     // A reading's morphology is its morphs' forms, MSAs and inflection types, as SameMorphology compares them.
-    private static string Morphology(WordReading reading, bool withMsa) => reading.Morphs.Count == 0
+    private static string Morphology(WordReading reading, bool withMsa) => reading.Shape is not null ? reading.Shape : reading.Morphs.Count == 0
         ? reading.Signature ?? ""
         : string.Join("+", reading.Morphs.Select(morph => morph.Form + (withMsa ? "/" + morph.Msa : "") + "/" + morph.InflType));
 
@@ -146,7 +146,7 @@ public static class BaselineSet
 
     // A reading shows its shape, then its identity digest start.
     private static IEnumerable<string> Signatures(WordReadings word) => word.Readings
-        .Select(reading => (reading.Signature ?? string.Join("+", reading.Morphs.Select(morph => morph.Form + "/" + morph.Msa))) +
+        .Select(reading => (reading.Signature ?? reading.Shape ?? string.Join("+", reading.Morphs.Select(morph => morph.Form + "/" + morph.Msa))) +
             (reading.Identity is { Length: > 0 } identity ? "#" + Short(identity) : ""))
         .Order(StringComparer.Ordinal);
 

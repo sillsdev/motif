@@ -36,6 +36,14 @@ public sealed class BaselineCompareQueryTests : IDisposable
 
     private static string[] R(params string[] morphs) => morphs;
 
+    private static string MergeLine(string form, string msa) => new JsonObject
+    {
+        ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = "merged", ["elapsedMs"] = 0,
+        ["capped"] = false, ["timedOut"] = false, ["invalidShape"] = false, ["unavailable"] = new JsonArray(),
+        ["analyses"] = new JsonArray(new JsonObject { ["morphs"] = new JsonArray(new JsonObject
+            { ["form"] = Guid(form), ["msa"] = Guid(msa), ["inflType"] = null, ["guessedString"] = null }) }),
+    }.ToJsonString();
+
     private static readonly string[] Words = ["gain", "lose", "more", "fewer", "swap", "same", "none", "capnow", "capbase", "failnow", "slow", "mixed", "retarget", "featdbl"];
 
     private static readonly long[] Counts = [100, 50, 20, 10, 8, 6, 4, 3, 2, 1, 1, 5, 9, 7];
@@ -57,6 +65,11 @@ public sealed class BaselineCompareQueryTests : IDisposable
             Line("none", false, false), Line("capnow", true, false), Line("capbase", false, false, R("a")),
             Line("slow", false, false, R("a")), Line("mixed", false, false, R("b"), R("c")), Line("retarget", false, false, R("a@2")), Line("featdbl", false, false),
         ],
+        // One word, one morph: allomorph fa before the merge, fb (the keeper) after; the last two change more.
+        ["merge-before"] = [MergeLine("fa", "m1")],
+        ["merge-after"] = [MergeLine("fb", "m1")],
+        ["merge-msa"] = [MergeLine("fb", "m2")],
+        ["merge-entry"] = [MergeLine("fb", "m1")],
         ["feat-a"] = FeatureReadings(false),
         ["feat-b"] = FeatureReadings(true),
         ["feat-missing"] = FeatureReadings(false),
@@ -102,6 +115,35 @@ public sealed class BaselineCompareQueryTests : IDisposable
     private CommandOutcome<CorpusFormsResponse> Run(string? where, string? groupBy = null, string? sum = null, string? baseline = "base", string? grammar = "now", int? limit = null) =>
         CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, null, grammar is null ? null : Grammar("g-" + grammar, grammar), GroupBy: groupBy, Sum: sum, Limit: limit,
             BaselineGrammarPath: baseline is null ? null : Grammar("b-" + baseline, baseline)), null, default, _builder, Path.Combine(_folder, "cache"));
+
+    private CorpusFormRow MergedRow(string after, string? signature)
+    {
+        var corpus = Path.Combine(_folder, "merged.tsv");
+        File.WriteAllText(corpus, "merged\t5\n");
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, null, null, Grammar("g-" + after, after), Sum: "tokens",
+            BaselineGrammarPath: Grammar("b-merge-before", "merge-before")) { Signature = signature }, null, default, _builder, Path.Combine(_folder, "cache"));
+        return Assert.Single(Ok(outcome).Rows);
+    }
+
+    [Fact]
+    public void AMergeOfSameShapeAllomorphsIsSameByMorphsAndReadingsChangedByAllomorphs()
+    {
+        var byMorphs = MergedRow("merge-after", "morphs");
+        Assert.Equal("same", byMorphs.Vs!.ChangeKind);
+        Assert.Equal(byMorphs.Signature, byMorphs.Vs.Signature);
+        var byAllomorphs = MergedRow("merge-after", null);
+        Assert.Equal("readings-changed", byAllomorphs.Vs!.ChangeKind);
+        Assert.Equal("readings-changed", MergedRow("merge-after", "allomorphs").Vs!.ChangeKind);
+    }
+
+    [Theory]
+    [InlineData("merge-msa", "msa-retarget")]
+    [InlineData("merge-entry", "readings-changed")]
+    public void ADifferentAnalysisOrEntryIsAChangeByMorphsToo(string after, string kind)
+    {
+        Assert.Equal(kind, MergedRow(after, "morphs").Vs!.ChangeKind);
+        Assert.NotEqual("same", MergedRow(after, null).Vs!.ChangeKind);
+    }
 
     private static CorpusFormsResponse Ok(CommandOutcome<CorpusFormsResponse> outcome) => outcome.Refusal is null
         ? outcome.Value!

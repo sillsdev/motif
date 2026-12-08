@@ -58,6 +58,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool ApprovedVs { get; init; }
 
+    /// <summary>What <c>--vs</c> identifies each morph by, <c>allomorphs</c> (the default) or <c>morphs</c>; only the words subject sets it, and it is not in a request's JSON.</summary>
+    [JsonIgnore]
+    public string? Signature { get; init; }
+
     /// <summary>
     /// Whether the rows must carry the parse at <see cref="At"/> even when the expression and the groups do not touch it, so a selected
     /// <c>parse.state</c>, <c>readings</c> or <c>signatures</c> column is read from the parse index and never left blank. Only the words subject sets it.

@@ -350,6 +350,7 @@ public static class CorpusQueryCommand
         StructureMap? draftStructure = null;
         MorphCatalog? draftCatalog = null;
         IReadingIdentity? targetIdentity = null;
+        SignatureForms.TryParse(request.Signature, out var signatureForm);
         if (usesReadings)
         {
             try
@@ -407,7 +408,7 @@ public static class CorpusQueryCommand
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
                 targetIdentity = comparing ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
-                readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity) { IndexKey = pairing is null ? null : pairing.AtForm };
+                readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity, signatureForm) { IndexKey = pairing is null ? null : pairing.AtForm };
                 var reported = words;
                 if (twins is not null)
                     reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait)];
@@ -426,7 +427,7 @@ public static class CorpusQueryCommand
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
                     using var baselineIdentity = ReadingIdentities.OpenOrRefuse(request.BaselineGrammarPath!);
-                    var beforeReadings = new ParsedReadings(before.Index, null, baselineIdentity) { IndexKey = pairing is null ? null : pairing.VsForm };
+                    var beforeReadings = new ParsedReadings(before.Index, null, baselineIdentity, signatureForm) { IndexKey = pairing is null ? null : pairing.VsForm };
                     baselineReport = beforeReadings.Report(words, false);
                     baseline = pairing is null ? BaselineCells.Bind(words, beforeReadings, readings)
                         : BaselineCells.Bind(words, beforeReadings, readings, word => (pairing.IsPaired(word), pairing.AtForm(word), pairing.VsForm(word)));

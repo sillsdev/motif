@@ -199,7 +199,7 @@ internal sealed class CatalogRead
 }
 
 /// <summary>The cached corpus parse as <see cref="IReadingSource"/>: PanGloss's morphs, each given its entry and class from the catalog when there is one.</summary>
-internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? catalog, IReadingIdentity? identity = null) : IReadingSource
+internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? catalog, IReadingIdentity? identity = null, SignatureForm form = SignatureForm.Allomorphs) : IReadingSource
 {
     private readonly ConcurrentDictionary<string, WordReadings?> _cache = new(StringComparer.Ordinal);
 
@@ -244,9 +244,18 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             IndexedStatus.Failed => ReadingStates.Failed,
             _ => indexed.Analyses.Count > 0 ? ReadingStates.Parsed : ReadingStates.None,
         };
-        return new WordReadings(state, [.. indexed.Analyses.Select(analysis => new WordReading(
-            [.. analysis.Morphs.Select(morph => ToMorph(morph, analysis.Problem is not null))], analysis.Signature,
-            identity?.Identity(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)).ToList())))]);
+        return new WordReadings(state, [.. indexed.Analyses.Select(analysis => Reading(analysis))]);
+    }
+
+    private WordReading Reading(IndexedAnalysis analysis)
+    {
+        var morphs = analysis.Morphs.Select(morph => ToMorph(morph, analysis.Problem is not null)).ToList();
+        var byMorphs = form == SignatureForm.Morphs && identity is not null;
+        if (byMorphs)
+            morphs = [.. morphs.Select(morph => morph with { Entry = identity!.EntryOf(morph.Form) ?? morph.Entry })];
+        return new WordReading(morphs, analysis.Signature,
+            identity?.Identity(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)).ToList(), form),
+            byMorphs ? string.Join("+", morphs.Select(morph => (morph.Entry ?? morph.Form) + "/" + morph.Msa + "/" + morph.InflType + "/" + morph.Text)) : null);
     }
 
     private ReadingMorph ToMorph(IndexedMorph morph, bool untrusted)

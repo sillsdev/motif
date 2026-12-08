@@ -20,6 +20,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Vs">The grammar state read as the before side: <c>baseline</c> for <c>readings</c>; <c>approved:&lt;file.jsonl&gt;</c> for <c>words</c>.</param>
 /// <param name="Twin">For <c>words</c>: templates that rewrite each match of the where's <c>form ~</c> regex; the twin columns describe the results.</param>
 /// <param name="NoWait">For <c>words</c>: refuse at once, naming the holder, when another query is building the parse index this one needs.</param>
+/// <param name="Signature">For <c>words</c> with <c>--vs</c>: what a reading's signature names each morph by. <c>allomorphs</c> (the default) names the allomorph id, so folding two allomorphs into one reads as a change; <c>morphs</c> names the entry, MSA, inflection type and surface text, so a neutral allomorph merge reads as no change.</param>
 /// <param name="Sample">For <c>words</c>: <c>n</c> or <c>n:seed</c>, keep that many of the matching words, chosen by the seed and not by frequency.</param>
 public sealed record SubjectQueryRequest(
     string? ProjectPath,
@@ -41,4 +42,5 @@ public sealed record SubjectQueryRequest(
     string? Vs = null,
     IReadOnlyList<string>? Twin = null,
     bool NoWait = false,
-    string? Sample = null);
+    string? Sample = null,
+    string? Signature = null);

@@ -232,7 +232,7 @@ internal static class WordsSubject
                 GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
                 Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
             {
-                ApprovedVs = true, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions,
+                ApprovedVs = true, Signature = request.Signature, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions,
                 WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                 WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
             };
@@ -256,6 +256,7 @@ internal static class WordsSubject
             var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
             if (request.At is not null) header["at"] = request.At;
             if (request.Vs is not null) header["vs"] = request.Vs;
+            if (request.Signature is not null) header["signature"] = request.Signature;
             if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
             var selected = (presets || withParses) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
             var arranged = WordsAnswer.Arrange(WordsAnswer.Reshape(response, group, header), group, selected, request.Sort, request.Having, withParses);
