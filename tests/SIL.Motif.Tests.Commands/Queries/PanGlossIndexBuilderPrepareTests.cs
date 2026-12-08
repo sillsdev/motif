@@ -249,7 +249,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     }
 
     [Fact]
-    public void ATimeoutUnderTheSameNetIsServedAndNeverParsedAgain()
+    public void ATimeoutUnderTheSameNetIsServedAndParsedAgainOnTheNextHit()
     {
         if (OperatingSystem.IsWindows()) return;
         var exe = LimitAwareParser();
@@ -258,7 +258,8 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Equal(IndexedStatus.TimedOut, StatusUnder(exe, limits));
         Assert.Equal(IndexedStatus.TimedOut, StatusUnder(exe, limits with { TimeoutMs = 400 }));
 
-        Assert.Single(File.ReadAllLines(Path.Combine(_folder, "batch-args.txt")));
+        // The second hit parsed the timed-out word again, so the parser ran twice.
+        Assert.Equal(2, File.ReadAllLines(Path.Combine(_folder, "batch-args.txt")).Length);
     }
 
     [Fact]

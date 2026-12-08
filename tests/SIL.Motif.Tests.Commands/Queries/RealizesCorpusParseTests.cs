@@ -455,7 +455,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
                 using (var stream = File.Create(file))
                 using (var zip = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionLevel.Fastest))
                 using (var writer = new StreamWriter(zip))
-                    writer.Write("motif-realizes-parse-index/v3\n{not json\n");
+                    writer.Write("motif-realizes-parse-index/v4\n{not json\n");
                 break;
         }
         var outcome = Run(where, ["tikas", "itkas"], index, notices);
@@ -611,19 +611,45 @@ public sealed class RealizesCorpusParseTests : IDisposable
         string.Join("\n", RecordedParse.BatchAnalyses.Split('\n').Where(line => line.Length > 0 && JsonNode.Parse(line)!["word"]!.GetValue<string>() != word));
 
     [Fact]
-    public void AnIndexWithTimedOutOrCappedWordsIsKeptMarkedAndNeverParsedAgain()
+    public void ATimedOutWordIsKeptMarkedAndParsedAgainOnTheNextHitBecauseItsVerdictIsTheLoadOfWhoeverWroteIt()
     {
         var where = $"realizes({Suffix}, attested)";
-        var timedOut = new RecordedIndex(RecordedParse.BatchAnalyses.Replace("\"timedOut\":false", "\"timedOut\":true"));
+        var timedOut = RecordedParse.BatchAnalyses.Replace("\"timedOut\":false", "\"timedOut\":true");
+        var scripted = new ScriptedIndex(timedOut, RecordedParse.BatchAnalyses);
         var notices = new List<string>();
-        var first = Run(where, ["tikas", "itkas"], timedOut, notices).Value!.Realizes!.Single();
+        var first = Run(where, ["tikas", "itkas"], builder: scripted, notices: notices).Value!.Realizes!.Single();
         Assert.Equal(2, first.Parse!.TimedOut);
         Assert.Contains(first.Reasons, reason => reason.Code == RealizesReasons.ParseStopped);
         Assert.Single(Directory.EnumerateFiles(ScratchCache, "*.gz"));
-        Run(where, ["tikas", "itkas"], timedOut, notices);
-        Assert.Equal(1, timedOut.Builds);
-        Assert.DoesNotContain(notices, notice => notice.Contains("parsing again"));
+        Assert.Equal(1, scripted.Builds);
+        Assert.Contains(StoredWords(), word => word.Status == IndexedStatus.TimedOut);
 
+        Run(where, ["tikas", "itkas"], builder: scripted, notices: notices);
+        Assert.Equal(2, scripted.Builds);
+        Assert.Contains(notices, notice => notice.Contains("parsing again the 2 word types"));
+        Assert.DoesNotContain(StoredWords(), word => word.Status == IndexedStatus.TimedOut);
+        Run(where, ["tikas", "itkas"], builder: scripted);
+        Assert.Equal(2, scripted.Builds);
+    }
+
+    [Fact]
+    public void AWordThatTimesOutAgainIsParsedAgainOnEveryHitAtAnEqualNetAndTheFileIsNotRewritten()
+    {
+        var where = $"realizes({Suffix}, attested)";
+        var scripted = new ScriptedIndex(RecordedParse.BatchAnalyses.Replace("\"timedOut\":false", "\"timedOut\":true"));
+        Run(where, ["tikas", "itkas"], builder: scripted);
+        var file = TheOnlyCacheFile();
+        var stored = File.ReadAllBytes(file);
+        Run(where, ["tikas", "itkas"], builder: scripted);
+        Run(where, ["tikas", "itkas"], builder: scripted);
+        Assert.Equal(3, scripted.Builds);
+        Assert.Equal(stored, File.ReadAllBytes(file));
+    }
+
+    [Fact]
+    public void ACappedWordIsKeptMarkedAndNeverParsedAgain()
+    {
+        var where = $"realizes({Suffix}, attested)";
         var capped = new RecordedIndex(RecordedParse.BatchAnalyses.Replace("\"capped\":false", "\"capped\":true"), "capped-build-0001");
         Run(where, ["tikas", "itkas"], capped);
         Run(where, ["tikas", "itkas"], capped);

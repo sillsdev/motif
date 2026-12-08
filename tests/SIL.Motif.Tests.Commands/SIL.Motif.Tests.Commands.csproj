@@ -16,6 +16,7 @@
     <EmbeddedResource Include="Fixtures/RigManifests/*.jsonl" LogicalName="RigManifests.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Fixtures/ReadingsParity/*" LogicalName="ReadingsParity.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Fixtures/CorpusParity/*" LogicalName="CorpusParity.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Fixtures/ParseIndexGolden/*" LogicalName="ParseIndexGolden.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Fixtures/WhyLost/*" LogicalName="WhyLost.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\manifest\record-catalog-coverage.tsv" LogicalName="record-catalog-coverage.tsv" />
     <EmbeddedResource Include="Fixtures/RecordExport/*" LogicalName="RecordExport.%(Filename)%(Extension)" />
