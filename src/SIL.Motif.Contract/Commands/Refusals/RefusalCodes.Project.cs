@@ -6,7 +6,7 @@ public static partial class RefusalCodes
     public const string ProjectCopyDestinationExists = "project.copy-destination-exists";
     /// <summary>The copy's destination is the source project; nothing was written.</summary>
     public const string ProjectCopySameProject = "project.copy-same-project";
-    /// <summary>The copy was made and has a Baseline but the machine cannot register it, so its jobs would not run.</summary>
+    /// <summary>No project tag could be chosen or recorded for the copy, so no copy was kept.</summary>
     public const string ProjectCopyNotRegistered = "project.copy-not-registered";
     /// <summary>A file of the copy could not be written, and what the command had written was removed.</summary>
     public const string ProjectCopyFailed = "project.copy-failed";

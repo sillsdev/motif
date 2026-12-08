@@ -7,8 +7,10 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="FwDataPath">The full path of the copy's <c>.fwdata</c>.</param>
 /// <param name="Baseline">The Baseline captured from the copy.</param>
 /// <param name="CopiedFiles">The files written beside the copy, as paths relative to its folder.</param>
+/// <param name="Tag">The copy's own project tag on this machine, chosen before anything was copied.</param>
 public sealed record ProjectCopiedResponse(
     string SourcePath,
     string FwDataPath,
     BaselineToken Baseline,
-    IReadOnlyList<string> CopiedFiles);
+    IReadOnlyList<string> CopiedFiles,
+    string Tag);

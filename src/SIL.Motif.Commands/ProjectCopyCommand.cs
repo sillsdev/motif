@@ -7,6 +7,7 @@ using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Projection;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Scripture;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
@@ -28,6 +29,8 @@ namespace SIL.Motif.Commands;
 /// The source is read by <see cref="SavedProjectFileCopier"/>, with delete sharing, so a project FieldWorks holds can
 /// be copied. The project lock, the <c>.bak</c>, the store and its files are never copied. Nothing is overwritten:
 /// the destination file, its store or a populated <c>WritingSystemStore</c> beside it refuses the copy first, pinned by `ADestinationThatExistsIsRefusedAndNothingIsWritten`.
+/// The copy's tag is chosen before anything is written (<see cref="ProjectTags.DefaultFree"/>), recorded before the
+/// capture, and forgotten with the files on any later failure, so a copy is made whole or not at all.
 /// The capture runs in the foreground and queues nothing, so no job commits after the command returns.
 /// </para>
 /// </remarks>
@@ -37,7 +40,11 @@ public static class ProjectCopyCommand
     public static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request) => Copy(request, null);
 
     /// <summary>Copies the project and captures the copy's Baseline under an explicit managed root.</summary>
-    public static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request, string? managedRoot)
+    public static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request, string? managedRoot) =>
+        Copy(request, managedRoot, File.Delete);
+
+    // The file remover is a seam, so a test can make one rollback delete fail.
+    internal static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request, string? managedRoot, Action<string> deleteFile)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.To))
@@ -73,34 +80,72 @@ public static class ProjectCopyCommand
         var config = Path.ChangeExtension(destination, ".motif.toml");
         var corpora = Path.Combine(destinationFolder, "corpora");
         var inTheWay = File.Exists(destination) ? destination
-            : File.Exists(storePath) ? storePath
+            : StoreNames(storePath).FirstOrDefault(File.Exists) is { } strayStore ? strayStore
             : File.Exists(config) ? config
             : Directory.Exists(writingSystems) && Directory.EnumerateFileSystemEntries(writingSystems).Any() ? writingSystems
             : Directory.Exists(settings) && Directory.EnumerateFileSystemEntries(settings).Any() ? settings
             : Directory.Exists(corpora) && Directory.EnumerateFileSystemEntries(corpora).Any() ? corpora
             : null;
+        var root = managedRoot ?? SIL.Motif.Worker.RunnerOptions.ResolveRoot();
+        var copyLocator = new SIL.Motif.Contract.Projects.ProjectLocator(destination, stem);
         if (inTheWay is not null)
             return Refused(RefusalCodes.ProjectCopyDestinationExists, FailureReason.Refused,
-                $"'{inTheWay}' already exists. Motif never overwrites a project; name a new folder with --to. Nothing was written.",
-                ("to", destination), ("inTheWay", inTheWay));
+                $"'{inTheWay}' already exists. Motif never overwrites a project; name a new folder with --to. Nothing was written." +
+                LeftoverHint(root, copyLocator, destination, out var suggestedTag),
+                ("to", destination), ("inTheWay", inTheWay), ("projectPath", suggestedTag is null ? null : destination),
+                ("suggestedTag", suggestedTag));
+
+        // The tag is chosen before any copying.
+        string? tag = null;
+        try
+        {
+            var taken = TakenTags(root);
+            tag = ProjectTags.DefaultFree(source, destination, taken.Contains);
+        }
+        catch (ProjectTagException exception) when (exception.Problem == ProjectTagProblem.Unavailable)
+        {
+            // An unreadable source is reported by the copier; the copy's own language is read later.
+        }
+        catch (ProjectTagException exception)
+        {
+            return Refused(RefusalCodes.ProjectCopyNotRegistered, FailureReason.Refused,
+                "Motif could not choose a project tag for the copy, so nothing was written. " + exception.Message,
+                ("projectPath", source), ("to", destination));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or
+                                          NotSupportedException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            return Refused(RefusalCodes.ProjectCopyNotRegistered, FailureReason.Refused,
+                "Motif could not read its machine store to choose a project tag, so nothing was written: " + exception.Message,
+                ("projectPath", source), ("to", destination));
+        }
 
         var staging = Path.Combine(destinationFolder, ".motif-copy-" + Guid.NewGuid().ToString("N"));
         var written = new List<string>();
+        var rollback = new Rollback(storePath, root, copyLocator, deleteFile);
+        IReadOnlyList<string> leftovers = [];
+        void Undo() => leftovers = rollback.Run();
+        CommandOutcome<ProjectCopiedResponse> Fail(CommandOutcome<ProjectCopiedResponse> refusal) => WithRollbackNote(refusal, leftovers);
         try
         {
+            rollback.NoteNewFolders(destinationFolder);
             Directory.CreateDirectory(destinationFolder);
             var copy = new SavedProjectFileCopier().CopyAsync(source, staging, CancellationToken.None).GetAwaiter().GetResult();
             File.Move(copy.FwDataPath, destination);
+            rollback.Files.Add(destination);
             written.Add(Path.GetFileName(destination));
             foreach (var folder in new[] { "WritingSystemStore", "SharedSettings" })
             {
                 var staged = Path.Combine(staging, folder);
                 if (!Directory.Exists(staged)) continue;
                 var target = Path.Combine(destinationFolder, folder);
+                rollback.NoteNewFolders(target);
                 Directory.CreateDirectory(target);
                 foreach (var file in Directory.EnumerateFiles(staged))
                 {
-                    File.Move(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+                    var moved = Path.Combine(target, Path.GetFileName(file));
+                    File.Move(file, moved, overwrite: false);
+                    rollback.Files.Add(moved);
                     written.Add(folder + "/" + Path.GetFileName(file));
                 }
             }
@@ -108,29 +153,40 @@ public static class ProjectCopyCommand
             if (File.Exists(sourceConfig))
             {
                 File.Copy(sourceConfig, config, overwrite: false);
+                rollback.Files.Add(config);
                 written.Add(stem + ".motif.toml");
             }
+            tag = RegisterTag(root, copyLocator, tag, destination);
+            rollback.Tag = tag;
+            rollback.Registered = true;
+        }
+        catch (ProjectTagException failure)
+        {
+            Undo();
+            return Fail(Refused(RefusalCodes.ProjectCopyNotRegistered, FailureReason.Refused,
+                "The copy was stopped because its project tag could not be recorded. " + failure.Message,
+                ("projectPath", source), ("to", destination), ("tag", tag)));
         }
         catch (ProjectWritingSystemsUnavailableException failure)
         {
-            Cleanup(destination, destinationFolder, written);
-            return CommandOutcome<ProjectCopiedResponse>.Refused(ProjectStoreCommand.WritingSystemRefusal(failure, source));
+            Undo();
+            return Fail(CommandOutcome<ProjectCopiedResponse>.Refused(ProjectStoreCommand.WritingSystemRefusal(failure, source)));
         }
         catch (InvalidDataException exception)
         {
-            Cleanup(destination, destinationFolder, written);
-            return Refused("baseline.source-incomplete", FailureReason.InvalidArgument, exception.Message, ("projectPath", source));
+            Undo();
+            return Fail(Refused("baseline.source-incomplete", FailureReason.InvalidArgument, exception.Message, ("projectPath", source)));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Cleanup(destination, destinationFolder, written);
-            return Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
-                "Motif could not copy the project's files, and removed what it had written.",
-                ("projectPath", source), ("to", destination), ("exceptionDetail", exception.Message));
+            Undo();
+            return Fail(Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
+                "Motif could not copy the project's files.",
+                ("projectPath", source), ("to", destination), ("exceptionDetail", exception.Message)));
         }
         catch
         {
-            Cleanup(destination, destinationFolder, written);
+            Undo();
             throw;
         }
         finally
@@ -139,16 +195,25 @@ public static class ProjectCopyCommand
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
 
+        rollback.StoreStarted = true;
         var capture = new BaselineCaptureRequest(destination, NoBackground: true);
         var captured = managedRoot is null
             ? BaselineCaptureCommand.Capture(capture)
             : BaselineCaptureCommand.Capture(capture, managedRoot);
         if (!captured.Succeeded)
         {
-            Cleanup(destination, destinationFolder, written, stem);
-            return CommandOutcome<ProjectCopiedResponse>.Refused(captured.Refusal!);
+            Undo();
+            return Fail(CommandOutcome<ProjectCopiedResponse>.Refused(captured.Refusal!));
         }
-        var corporaExisted = Directory.Exists(corpora);
+        if (captured.Value!.RegistrationFailure is { } registration)
+        {
+            Undo();
+            return Fail(Refused(RefusalCodes.ProjectCopyNotRegistered, FailureReason.Refused,
+                "The copy was stopped because its registration failed: " + registration.Message,
+                ("projectPath", source), ("to", destination)));
+        }
+        rollback.CorporaFolder = corpora;
+        rollback.CorporaExisted = Directory.Exists(corpora);
         var corporaDone = false;
         CommandOutcome<ProjectCopiedResponse>? corporaRefusal;
         try
@@ -160,23 +225,66 @@ public static class ProjectCopyCommand
         {
             if (!corporaDone)
             {
-                RemoveCopiedCorpora(corpora, corporaExisted);
-                Cleanup(destination, destinationFolder, written, stem);
+                Undo();
             }
         }
-        if (corporaRefusal is not null) return corporaRefusal;
-        var copyLocator = new SIL.Motif.Contract.Projects.ProjectLocator(destination, stem);
-        var tag = captured.Value!.RegistrationFailure is null
-            ? KnownProjectRecorder.ReadTag(managedRoot ?? SIL.Motif.Worker.RunnerOptions.ResolveRoot(), copyLocator)
-            : null;
-        if (tag is null)
-            return Refused(RefusalCodes.ProjectCopyNotRegistered, FailureReason.Refused,
-                "The copy was made and has a Baseline, but it has no project tag on this machine" +
-                (captured.Value.RegistrationFailure is { } registration ? ": " + registration.Message : ", because the language code and the folder name are both taken or unusable") +
-                ". Set one with 'project tag --set <tag> --project <copy>'.",
-                ("projectPath", destination), ("baselineBundleDigest", captured.Value.Token.BundleDigest));
+        if (corporaRefusal is not null) return Fail(corporaRefusal);
         return CommandOutcome<ProjectCopiedResponse>.Success(
-            new ProjectCopiedResponse(source, destination, captured.Value.Token, written));
+            new ProjectCopiedResponse(source, destination, captured.Value.Token, written, tag!));
+    }
+
+    // The tags of the Known projects whose files still exist; a moved or deleted project's tag is free.
+    private static HashSet<string> TakenTags(string managedRoot) =>
+        KnownProjectRegistry.ListExisting(managedRoot)
+            .Where(known => known.ProjectTag is not null && File.Exists(known.FullFwDataPath))
+            .Select(known => known.ProjectTag!)
+            .ToHashSet(StringComparer.Ordinal);
+
+    private static IEnumerable<string> StoreNames(string storePath) =>
+        new[] { "", "-wal", "-shm", "-journal", ".owner.lock", ".use.lock" }.Select(suffix => storePath + suffix);
+
+    // Records the tag, choosing again when another copy took it first.
+    private static string RegisterTag(string root, SIL.Motif.Contract.Projects.ProjectLocator copy, string? chosen, string destination)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var tag = chosen ?? ProjectTags.DefaultFree(destination, destination, TakenTags(root).Contains);
+            try { KnownProjectRecorder.SetTag(root, copy, tag); return tag; }
+            catch (ProjectTagException exception) when (exception.Problem == ProjectTagProblem.Taken && attempt < 8)
+            {
+                chosen = ProjectTags.DefaultFree(destination, destination, TakenTags(root).Contains);
+                if (chosen == tag) chosen = null;
+            }
+        }
+    }
+
+    // A copy left by an older build was made but never registered: its files and store are there with no tag.
+    private static string LeftoverHint(string managedRoot, SIL.Motif.Contract.Projects.ProjectLocator copy, string destination, out string? suggestedTag)
+    {
+        suggestedTag = null;
+        try
+        {
+            if (!File.Exists(destination) || KnownProjectRecorder.ReadTag(managedRoot, copy) is not null) return "";
+            suggestedTag = ProjectTags.DefaultFree(destination, destination, TakenTags(managedRoot).Contains);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or
+                                          Microsoft.Data.Sqlite.SqliteException or ProjectTagException) { return ""; }
+        return $" This looks like a copy an older build left unregistered (it has no project tag). Next: keep it with " +
+               $"`motif project tag --set {suggestedTag} --project \"{destination}\"`, or delete its folder and copy again.";
+    }
+
+    // Says what the rollback left behind; a refusal that follows a rollback never claims more than was removed.
+    private static CommandOutcome<ProjectCopiedResponse> WithRollbackNote(
+        CommandOutcome<ProjectCopiedResponse> outcome, IReadOnlyList<string> leftovers)
+    {
+        var refusal = outcome.Refusal!;
+        if (leftovers.Count == 0)
+            return CommandOutcome<ProjectCopiedResponse>.Refused(new Refusal(refusal.Code, refusal.Reason,
+                refusal.Message + " Everything the copy had written was removed.", refusal.Facts.ToDictionary(pair => pair.Key, pair => pair.Value)));
+        var facts = refusal.Facts.ToDictionary(pair => pair.Key, pair => pair.Value);
+        facts["leftover"] = string.Join("; ", leftovers);
+        return CommandOutcome<ProjectCopiedResponse>.Refused(new Refusal(refusal.Code, refusal.Reason,
+            refusal.Message + " Motif could not remove everything the copy had written. Left behind: " + string.Join("; ", leftovers) + ".", facts));
     }
 
     // Copies the corpora folder, after checking each Source has its file.
@@ -225,45 +333,65 @@ public static class ProjectCopyCommand
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
-                "Motif could not copy the project's corpora folder, and removed what it had written.",
+                "Motif could not copy the project's corpora folder.",
                 ("projectPath", source), ("to", destination), ("exceptionDetail", exception.Message));
         }
     }
 
-    // Removes what this command put in the corpora folder, and the folder itself only when the command created it.
-    private static void RemoveCopiedCorpora(string corpora, bool existedBefore)
+    // Undoes one copy. It deletes only the paths this run recorded, and names whatever it cannot delete.
+    private sealed class Rollback(string storePath, string managedRoot,
+        SIL.Motif.Contract.Projects.ProjectLocator locator, Action<string> deleteFile)
     {
-        try
-        {
-            if (!Directory.Exists(corpora)) return;
-            if (!existedBefore) { Directory.Delete(corpora, recursive: true); return; }
-            foreach (var directory in Directory.EnumerateDirectories(corpora)) Directory.Delete(directory, recursive: true);
-            foreach (var file in Directory.EnumerateFiles(corpora)) File.Delete(file);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-    }
+        private readonly List<string> _newFolders = [];
 
-    // Removes the files this command wrote and its capture store, and the folder when it is then empty.
-    private static void Cleanup(string destination, string folder, IReadOnlyList<string> written, string? storeStem = null)
-    {
-        try
+        public List<string> Files { get; } = [];
+        public bool StoreStarted { get; set; }
+        public bool Registered { get; set; }
+        public string? Tag { get; set; }
+        public string? CorporaFolder { get; set; }
+        public bool CorporaExisted { get; set; }
+
+        // Records the folders a later CreateDirectory will make: the path and its missing parents.
+        public void NoteNewFolders(string folder)
         {
-            if (storeStem is not null && Directory.Exists(folder))
-                foreach (var store in Directory.EnumerateFiles(folder, storeStem + ".motif.db*")) File.Delete(store);
-            foreach (var name in written)
-            {
-                var path = Path.Combine(folder, name.Replace('/', Path.DirectorySeparatorChar));
-                if (File.Exists(path)) File.Delete(path);
-            }
-            if (File.Exists(destination)) File.Delete(destination);
-            foreach (var sub in new[] { "WritingSystemStore", "SharedSettings" })
-            {
-                var path = Path.Combine(folder, sub);
-                if (Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any()) Directory.Delete(path);
-            }
-            if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            var missing = new List<string>();
+            for (var at = Path.GetFullPath(folder); !string.IsNullOrEmpty(at) && !Directory.Exists(at); at = Path.GetDirectoryName(at)!)
+                missing.Add(at);
+            _newFolders.AddRange(missing.AsEnumerable().Reverse());
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+
+        public IReadOnlyList<string> Run()
+        {
+            var left = new List<string>();
+            void Try(string path, Action<string> remove)
+            {
+                try { remove(path); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { left.Add(path); }
+            }
+            foreach (var file in Enumerable.Reverse(Files)) if (File.Exists(file)) Try(file, deleteFile);
+            if (StoreStarted)
+                foreach (var store in StoreNames(storePath)) if (File.Exists(store)) Try(store, deleteFile);
+            if (CorporaFolder is { } corpora && Directory.Exists(corpora))
+            {
+                if (!CorporaExisted) Try(corpora, path => Directory.Delete(path, recursive: true));
+                else
+                {
+                    foreach (var directory in Directory.EnumerateDirectories(corpora)) Try(directory, path => Directory.Delete(path, recursive: true));
+                    foreach (var file in Directory.EnumerateFiles(corpora)) Try(file, deleteFile);
+                }
+            }
+            foreach (var folder in Enumerable.Reverse(_newFolders))
+                if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+                    Try(folder, path => Directory.Delete(path));
+            if (Registered)
+            {
+                try { KnownProjectRecorder.Forget(managedRoot, locator); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or
+                                                  NotSupportedException or Microsoft.Data.Sqlite.SqliteException)
+                { left.Add("project tag '" + Tag + "' is still registered for " + locator.FullFwDataPath); }
+            }
+            return left;
+        }
     }
 
     private static CommandOutcome<ProjectCopiedResponse> Refused(

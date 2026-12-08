@@ -78,7 +78,8 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         Assert.False(File.Exists(Destination));
         Assert.False(Directory.Exists(Path.Combine(DestinationFolder, "corpora")));
-        Assert.Empty(Directory.Exists(DestinationFolder) ? Directory.EnumerateFileSystemEntries(DestinationFolder) : []);
+        var left = Directory.Exists(DestinationFolder) ? Directory.EnumerateFileSystemEntries(DestinationFolder).ToList() : [];
+        Assert.True(left.Count == 0, string.Join(", ", left));
     }
 
     [Fact]
@@ -303,20 +304,167 @@ public sealed class ProjectCopyCommandTests : IDisposable
     }
 
     [Fact]
-    public void ACopyThatGetsNoTagIsKeptAndTheRefusalNamesItsBaseline()
+    public void ATagTheSourceHoldsAndAFolderNameAnotherHoldsGiveTheCopyANumberedTag()
     {
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
+        var sourceTag = KnownProjectRecorder.ReadTag(_managedRoot, Locator(_source));
         var other = Path.Combine(_root, "other.fwdata");
         File.WriteAllText(other, "held");
         Assert.NotNull(KnownProjectRecorder.SetTag(_managedRoot, Locator(other), "taken"));
         var destination = Path.Combine(_root, "scratch", "taken", "copy.fwdata");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, destination), _managedRoot);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        Assert.Equal(sourceTag + "-2", copied.Value!.Tag);
+        Assert.Equal(copied.Value.Tag, KnownProjectRecorder.ReadTag(_managedRoot, Locator(destination)));
+        Assert.Equal(sourceTag, KnownProjectRecorder.ReadTag(_managedRoot, Locator(_source)));
+    }
+
+    [Fact]
+    public void ASecondCopyOfTheSameSourceGetsTheNextFreeTag()
+    {
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
+        var sourceTag = KnownProjectRecorder.ReadTag(_managedRoot, Locator(_source));
+        var first = Path.Combine(_root, "scratch", sourceTag!, "a.fwdata");
+
+        var one = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, first), _managedRoot);
+        var two = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(_root, "scratch", "two", "b.fwdata")), _managedRoot);
+
+        Assert.True(one.Succeeded, one.Refusal?.Message);
+        Assert.True(two.Succeeded, two.Refusal?.Message);
+        Assert.NotEqual(one.Value!.Tag, two.Value!.Tag);
+    }
+
+    [Fact]
+    public void AMachineStoreThatCannotBeReadRefusesBeforeAnythingIsCopied()
+    {
+        File.WriteAllText(Path.Combine(_managedRoot, "motif.db"), "not a database");
+
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyNotRegistered, refused.Refusal!.Code);
-        Assert.StartsWith("sha256:", refused.Refusal.Facts["baselineBundleDigest"], StringComparison.Ordinal);
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void ACopyThatFailsAfterItWasRegisteredLeavesNoFilesAndNoTag()
+    {
+        var project = ProjectWithWordList("missing.tsv", writeFile: false);
+
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopySourceMissing, refused.Refusal!.Code);
+        AssertNothingLeft();
+        Assert.Null(KnownProjectRecorder.ReadTag(_managedRoot, Locator(Destination)));
+        Assert.DoesNotContain(KnownProjectRegistry.ListExisting(_managedRoot),
+            known => known.FullFwDataPath == Path.GetFullPath(Destination));
+    }
+
+    [Fact]
+    public void ARollbackThatCannotDeleteAFileNamesItInsteadOfClaimingItRemovedEverything()
+    {
+        var project = ProjectWithWordList("missing.tsv", writeFile: false);
+        var destination = Path.GetFullPath(Destination);
+
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot, path =>
+        {
+            if (path == destination) throw new IOException("locked");
+            File.Delete(path);
+        });
+
+        Assert.Equal(RefusalCodes.ProjectCopySourceMissing, refused.Refusal!.Code);
+        Assert.Contains(destination, refused.Refusal.Facts["leftover"], StringComparison.Ordinal);
+        Assert.Contains("Left behind", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("was removed", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.True(File.Exists(destination));
-        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(destination)!, "copy.motif.db")));
+        Assert.Null(KnownProjectRecorder.ReadTag(_managedRoot, Locator(Destination)));
+    }
+
+    [Fact]
+    public void ACleanRollbackSaysEverythingWasRemoved()
+    {
+        var project = ProjectWithWordList("missing.tsv", writeFile: false);
+
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Contains("Everything the copy had written was removed", refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.False(refused.Refusal.Facts.ContainsKey("leftover"));
+    }
+
+    [Fact]
+    public void ADestinationFolderThatExistedEmptyIsLeftAloneWhenTheCopyRollsBack()
+    {
+        var project = ProjectWithWordList("missing.tsv", writeFile: false);
+        Directory.CreateDirectory(DestinationFolder);
+
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.False(refused.Succeeded);
+        Assert.True(Directory.Exists(DestinationFolder));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(DestinationFolder));
+    }
+
+    [Fact]
+    public void FoldersTheCopyCreatedAreRemovedButItsParentsThatExistedAreKept()
+    {
+        var project = ProjectWithWordList("missing.tsv", writeFile: false);
+        var parent = Path.GetDirectoryName(DestinationFolder)!;
+        Directory.CreateDirectory(parent);
+
+        ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.True(Directory.Exists(parent));
+        Assert.False(Directory.Exists(DestinationFolder));
+    }
+
+    [Fact]
+    public void AStrayStoreFileAtTheDestinationRefusesTheCopyAndIsNeverDeleted()
+    {
+        Directory.CreateDirectory(DestinationFolder);
+        var stray = Path.Combine(DestinationFolder, "copy.motif.db-wal");
+        File.WriteAllText(stray, "mine");
+
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
+        Assert.Equal("mine", File.ReadAllText(stray));
+    }
+
+    [Fact]
+    public async Task TwoCopiesOfTheSameSourceAtOnceBothSucceedWithDifferentTags()
+    {
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
+        var one = Path.Combine(_root, "scratch", "same", "one.fwdata");
+        var two = Path.Combine(_root, "scratch", "same2", "two.fwdata");
+
+        var results = await Task.WhenAll(
+            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, one), _managedRoot)),
+            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, two), _managedRoot)));
+
+        Assert.All(results, result => Assert.True(result.Succeeded, result.Refusal?.Message));
+        Assert.NotEqual(results[0].Value!.Tag, results[1].Value!.Tag);
+        Assert.Equal(results[0].Value!.Tag, KnownProjectRecorder.ReadTag(_managedRoot, Locator(one)));
+        Assert.Equal(results[1].Value!.Tag, KnownProjectRecorder.ReadTag(_managedRoot, Locator(two)));
+    }
+
+    [Fact]
+    public void ACopyAnOlderBuildLeftUnregisteredIsNamedAndCanBeKeptWithProjectTagSet()
+    {
+        Directory.CreateDirectory(DestinationFolder);
+        File.Copy(_source, Destination);
+
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
+        Assert.Contains("unregistered", refused.Refusal.Message, StringComparison.Ordinal);
+        var suggested = refused.Refusal.Facts["suggestedTag"];
+        Assert.Contains($"motif project tag --set {suggested} --project \"{Path.GetFullPath(Destination)}\"", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("<tag>", refused.Refusal.Message, StringComparison.Ordinal);
+        var kept = ProjectTagCommands.Set(new SetProjectTagRequest(Destination, "kept"), _managedRoot);
+        Assert.True(kept.Succeeded, kept.Refusal?.Message);
+        var again = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        Assert.DoesNotContain("unregistered", again.Refusal!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -329,6 +477,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
 
         Assert.Equal("baseline.source-incomplete", refused.Refusal!.Code);
         Assert.Empty(Entries(Path.GetDirectoryName(Destination)!));
+        Assert.Null(KnownProjectRecorder.ReadTag(_managedRoot, Locator(Destination)));
     }
 
     [Fact]
@@ -340,7 +489,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
 
         Assert.False(refused.Succeeded);
-        Assert.StartsWith("baseline.", refused.Refusal!.Code, StringComparison.Ordinal);
+        Assert.Equal(RefusalCodes.ProjectCopyNotRegistered, refused.Refusal!.Code);
         Assert.Empty(Entries(Path.GetDirectoryName(Destination)!));
         File.WriteAllBytes(_source, good);
         Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot).Succeeded);

@@ -30,6 +30,12 @@ public sealed class ProjectCopyArgvTests : IDisposable
         using var response = JsonDocument.Parse(copied.Output);
         Assert.Equal(Path.GetFullPath(to), response.RootElement.GetProperty("fwDataPath").GetString());
         Assert.True(File.Exists(Path.Combine(_root, "scratch", "copy.motif.db")));
+        var jsonTag = response.RootElement.GetProperty("tag").GetString();
+        Assert.False(string.IsNullOrEmpty(jsonTag));
+        var text = await Run("project", "copy", "--project", Project, "--to", Path.Combine(_root, "scratch2", "copy.fwdata"));
+        Assert.True(text.ExitCode == 0, text.Error);
+        Assert.Contains("Tag: ", text.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tag: " + jsonTag + Environment.NewLine, text.Output, StringComparison.Ordinal);
         var again = await Run("project", "copy", "--project", Project, "--to", to, "--json");
         Assert.NotEqual(0, again.ExitCode);
         Assert.Contains("project.copy-destination-exists", again.Error, StringComparison.Ordinal);
