@@ -472,6 +472,56 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
         Assert.Equal(before, cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances().Select(item => item.Guid).Order());
     }
 
+    [Fact]
+    public void AStemMsaInflectionClassRoundTripsAndAWrongPartOfSpeechClassIsRefusedNamingTheValidOnes()
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        Guid noun = default, nounClass = default, verb = default, verbClass = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            IPartOfSpeech Pos(string name)
+            {
+                var pos = services.GetInstance<IPartOfSpeechFactory>().Create();
+                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
+                pos.Name.set_String(cache.DefaultAnalWs, name);
+                return pos;
+            }
+            IMoInflClass Class(IPartOfSpeech pos, string name)
+            {
+                var made = services.GetInstance<IMoInflClassFactory>().Create();
+                pos.InflectionClassesOC.Add(made);
+                made.Name.set_String(cache.DefaultAnalWs, name);
+                return made;
+            }
+            var n = Pos("zzNoun"); var v = Pos("zzVerb");
+            noun = n.Guid; verb = v.Guid;
+            nounClass = Class(n, "zzClass1").Guid; verbClass = Class(v, "zzVerbClass").Guid;
+        });
+        HandAnalysisEntryCreation Entry(Guid category, Guid? cls, string kind = "stem") =>
+            new("entry", "form", "sense", "msa", new Dictionary<string, string> { ["fr"] = "typed" },
+                kind == "stem" ? MoMorphTypeTags.kguidMorphStem : MoMorphTypeTags.kguidMorphSuffix,
+                new Dictionary<string, string>(), new(kind, category, cls));
+        var input = HandAnalysisTestInput.Create(cache.LangProject.Guid);
+
+        var spec = new HandAnalysisMsaSpec("stem", noun, nounClass);
+        var parsed = HandAnalysisJson.Parse(HandAnalysisJson.Serialize(input with { Creations = [Entry(noun, nounClass)] }));
+        Assert.Empty(parsed.Errors);
+        Assert.Equal(spec, parsed.Input!.Creations.Cast<HandAnalysisEntryCreation>().Single().Msa);
+        Assert.True(HandAnalysisCommands.Check(cache, input with { Creations = [Entry(noun, nounClass)] }).Succeeded);
+
+        var wrong = HandAnalysisCommands.Check(cache, input with { Creations = [Entry(noun, verbClass)] });
+        Assert.Equal(RefusalCodes.HandAnalysisInvalidLink, wrong.Refusal!.Code);
+        Assert.Equal("/creations/0/msa/inflectionClassId", wrong.Refusal.Facts["pointer"]);
+        Assert.Contains(nounClass.ToString(), wrong.Refusal.Facts["nextStep"]);
+        Assert.DoesNotContain(verbClass.ToString(), wrong.Refusal.Facts["nextStep"]);
+
+        var noCategory = HandAnalysisCommands.Check(cache, input with { Creations = [Entry(Guid.Empty, nounClass) with { Msa = new("stem", null, nounClass) }] });
+        Assert.Equal(RefusalCodes.HandAnalysisInvalidLink, noCategory.Refusal!.Code);
+        var affix = HandAnalysisCommands.Check(cache, input with { Creations = [Entry(noun, nounClass, "unclassified-affix")] });
+        Assert.Equal(RefusalCodes.HandAnalysisTypeMismatch, affix.Refusal!.Code);
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]

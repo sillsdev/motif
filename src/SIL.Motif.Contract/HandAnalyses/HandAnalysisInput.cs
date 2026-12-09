@@ -60,8 +60,13 @@ public sealed record HandAnalysisPiece(string PieceKey, HandAnalysisForm Form,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] HandAnalysisLink? Link,
     IReadOnlyDictionary<string, string>? BundleForm = null, string? VariantRef = null);
 
+/// <summary>
+/// <paramref name="InflectionClassId"/> is the stem's inflection class as PanGloss names it (the class guid of an
+/// <c>msa_inflection_class</c> row with role <c>class</c>); it applies to a <c>stem</c> and needs <paramref name="CategoryId"/>.
+/// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record HandAnalysisMsaSpec(string Kind, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] Guid? CategoryId);
+public sealed record HandAnalysisMsaSpec(string Kind, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] Guid? CategoryId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] Guid? InflectionClassId = null);
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(HandAnalysisEntryCreation), "entry")]
