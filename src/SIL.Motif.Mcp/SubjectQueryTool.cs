@@ -44,6 +44,7 @@ internal static class SubjectQueryTool
         ("max_x", Schema.Integer("words, with pair: the longest differing part in segments. Default 4.", 1, 12), false),
         ("segments", Schema.String("words, with pair: a file of multi-character graphemes such as ng ny ch; the longest match wins."), false),
         ("split_hyphens", Schema.Boolean("words, with pair: split running text at hyphens between letters."), false),
+        ("affected", Schema.Boolean("guide, with at a Proposal id: list only the sections the Proposal affects, with edited and via; vs is baseline or absent."), false),
         ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from, at and in only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];
@@ -93,7 +94,7 @@ internal static class SubjectQueryTool
                 _ => null,
             }, args.Flag("no_wait"), args.Optional("sample"), args.Optional("signature"),
             args.Optional("pair"), args.Optional("x"), args.Optional("with"), args.Copy()["max_x"] is { } maxXNode ? maxXNode.GetValue<int>() : null,
-            args.Optional("segments"), args.Flag("split_hyphens"));
+            args.Optional("segments"), args.Flag("split_hyphens"), args.Flag("affected"));
         var outcome = SubjectQueryCommand.Run(request, cancellation);
         return ToolOutcome.From(outcome, outcome.Succeeded ? MoreRows(outcome.Value!) : null);
     }
