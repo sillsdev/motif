@@ -471,6 +471,25 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public void TheTrialReportCarriesTheGuideSectionsAffectedAndTheGuideStateEvenWhenTheGuideCannotBeRead()
+    {
+        var seed = SeedTrial(_ => ([], []), []);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var sections = Assert.IsType<AvailableTrialResult>(read.Value).Report.GuideSections;
+            Assert.NotNull(sections);
+            Assert.Equal(SIL.Motif.Contract.Responses.GuideSectionsAffected.BaselineState, sections.GuideState);
+            Assert.True(sections.Unavailable is null || sections.Unavailable.Length < 250);
+            var saved = TrialReviewReads.ReadStored(seed.Project, new ReviewReadRequest("project", seed.Proposal));
+            Assert.True(saved.Succeeded, saved.Refusal?.Message);
+            Assert.Equal(sections.GuideState, Assert.IsType<AvailableTrialResult>(saved.Value).Report.GuideSections?.GuideState);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
     public void MalformedInventoryRejectionCannotProveAnExpectedLoss()
     {
         var gate = Gate(["sol"], [Analysed("sol")], [NoAnalysis("wrong-word") with { InvalidShape = true }], ["sol"]);

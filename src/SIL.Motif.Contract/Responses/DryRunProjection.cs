@@ -23,6 +23,10 @@ public sealed record DryRunProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AnswersDigest { get; init; }
 
+    /// <summary>The Guide sections this Proposal affects (#1282); null when not asked or not read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuideSectionsAffected? GuideSections { get; init; }
+
     public SIL.Motif.Contract.Baselines.BaselineToken? Baseline { get; init; }
 
     public bool EvidenceCurrent { get; init; }

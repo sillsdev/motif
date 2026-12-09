@@ -19,7 +19,7 @@ public static class TrialReviewReads
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             TrialRetirementPaging.Apply(
-                new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
+                WithGuideSections(new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), database, project),
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
     }
@@ -32,6 +32,16 @@ public static class TrialReviewReads
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }));
     }
+
+    // Only the summary names the Guide sections the Proposal affects (#1282).
+    private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,
+        SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project) =>
+        read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
+            ? CommandOutcome<TrialReviewResult>.Success(available with
+            {
+                Report = available.Report with { GuideSections = ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId) },
+            })
+            : read;
 
     /// <summary>The outcome of a read when the project has no Motif store yet.</summary>
     public static CommandOutcome<TrialReviewResult> Absent(ReviewReadRequest request)
@@ -69,10 +79,10 @@ public static class TrialReviewReads
             if (read.Value is TrialJobResult { ReportId: null })
                 read = commands.ProduceAsync(new ReviewProduceRequest(key, proposal, job, null)).GetAwaiter().GetResult();
             if (!read.Succeeded || read.Value is not AvailableTrialResult available) return read;
-            return TrialRetirementPaging.Apply(CommandOutcome<TrialReviewResult>.Success(available with
+            return TrialRetirementPaging.Apply(WithGuideSections(CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }));
+            }), database, project));
         });
 
     /// <summary>

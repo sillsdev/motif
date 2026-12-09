@@ -1,0 +1,282 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SIL.LCModel;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands.Queries;
+
+/// <summary>The Guide sections a Proposal affects (#1282): the join, the summary in <c>proposal show</c>, and <c>query guide --affected</c>.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
+{
+    private static OperationEnvelope Operation(Guid? target = null, Guid? created = null, Guid? owner = null, string kind = "lexicon/set-form", string? after = null) => new(CanonicalId.Mint(), kind,
+        created is { } entity ? CanonicalId.FromGuid(entity) : null, target is { } id ? CanonicalId.FromGuid(id) : null,
+        after is not null ? JsonDocument.Parse(after).RootElement
+            : owner is { } parent ? JsonDocument.Parse($"{{\"owner\":\"{CanonicalId.FromGuid(parent).Value}\"}}").RootElement : null);
+
+    private static string Id(Guid id) => CanonicalId.FromGuid(id).Value;
+
+    private (string Project, LcmCache Cache) Seeded(bool withBaseline = false)
+    {
+        var cache = pristine.NewScratch();
+        SeededGdrs.Seed(cache);
+        SeededGdrs.SeedLinks(cache);
+        new FwDataProjectLoader().Save(cache);
+        if (withBaseline)
+        {
+            var root = Path.Combine(Path.GetDirectoryName(cache.ProjectId.Path)!, "guide-affected-root");
+            Directory.CreateDirectory(root);
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(cache.ProjectId.Path), root).Succeeded);
+        }
+        return (cache.ProjectId.Path, cache);
+    }
+
+    private static (ILexEntry Entry, GuideSection Section) Linked(LcmCache cache, GuideLinkIndex index)
+    {
+        var section = Assert.Single(index.Sections, candidate => candidate.Number == SeededGdrs.LinksRecord);
+        var entry = section.Links.Select(link => cache.ServiceLocator.ObjectRepository.TryGetObject(link, out var found) ? found : null).OfType<ILexEntry>().First();
+        return (entry, section);
+    }
+
+    [Fact]
+    public void ARuleEditListsTheSectionsLinkingTheObjectOrAnOwnerOfItAndACreatedObjectCountsAsItsOwner()
+    {
+        var (_, cache) = Seeded();
+        using var owned = cache;
+        var index = GuideLinkIndex.Build(cache);
+        var (entry, section) = Linked(cache, index);
+        var allomorph = entry.LexemeFormOA.Guid;
+
+        var edit = Assert.Single(ProposalGuideSections.Compute(index, cache, [Operation(target: allomorph)]));
+        Assert.Equal(section.CanonicalIdText, edit.Id);
+        Assert.Equal("links-changed-object", edit.Reason);
+        Assert.Equal([CanonicalId.FromGuid(allomorph).Value], edit.Via);
+
+        var createdId = Guid.NewGuid();
+        var created = Assert.Single(ProposalGuideSections.Compute(index, cache, [Operation(created: createdId, owner: entry.Guid)]));
+        Assert.Equal(section.CanonicalIdText, created.Id);
+        Assert.Equal([CanonicalId.FromGuid(createdId).Value], created.Via);
+
+        var chained = Guid.NewGuid();
+        var viaCreatedOwner = Assert.Single(ProposalGuideSections.Compute(index, cache,
+            [Operation(created: createdId, owner: entry.Guid), Operation(created: chained, owner: createdId)]));
+        Assert.Equal(section.CanonicalIdText, viaCreatedOwner.Id);
+        Assert.Equal(2, viaCreatedOwner.Via.Count);
+    }
+
+    [Fact]
+    public void ASectionTheProposalEditsIsMarkedChangedAndAProposalTouchingNothingCitedIsAnEmptyListNotAnError()
+    {
+        var (_, cache) = Seeded();
+        using var owned = cache;
+        var index = GuideLinkIndex.Build(cache);
+        var section = Assert.Single(index.Sections, candidate => candidate.Number == "GDR-1");
+
+        var edited = Assert.Single(ProposalGuideSections.Compute(index, cache, [Operation(target: section.Id)]));
+        Assert.Equal("changed", edited.Reason);
+
+        var none = ProposalGuideSections.Compute(index, cache, [Operation(target: cache.LangProject.LexDbOA.Guid), Operation(target: Guid.NewGuid())]);
+        Assert.Empty(none);
+        var summary = ProposalGuideSections.Summarize(none, "p");
+        Assert.Equal(0, summary.Total);
+        Assert.Empty(summary.Sections);
+        Assert.Null(summary.Unavailable);
+        Assert.Equal("Guide sections affected: none\nguideState: " + GuideSectionsAffected.BaselineState, summary.ToText());
+    }
+
+    [Fact]
+    public void TheEmbeddedListIsCappedWithTheTotalAndTheCommandThatListsThemAll()
+    {
+        var sections = Enumerable.Range(0, GuideSectionsAffected.Shown + 3)
+            .Select(number => new GuideSectionHit(Id(Guid.NewGuid()), "GDR-" + number, "t", "changed", ["x"])).ToArray();
+
+        var summary = ProposalGuideSections.Summarize(sections, "P1");
+
+        Assert.Equal(sections.Length, summary.Total);
+        Assert.Equal(GuideSectionsAffected.Shown, summary.Sections.Count);
+        Assert.Contains("--at P1 --affected", summary.Next, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProposalShowAndTheQueryListTheSameSectionsForAStagedGuideEdit()
+    {
+        var (project, cache) = Seeded(withBaseline: true);
+        cache.Dispose();
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "replaced body"));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+
+        var shown = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName));
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        var embedded = Assert.Single(shown.Value!.GuideSections!.Sections);
+        Assert.Equal("changed", embedded.Reason);
+        Assert.Equal(GuideSectionsAffected.BaselineState, shown.Value.GuideSections!.GuideState);
+        Assert.Equal(SeededGdrs.LinksRecord, embedded.Number);
+
+        var query = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: shown.Value.ProposalId, Affected: true, Vs: "baseline"));
+        Assert.True(query.Succeeded, query.Refusal?.Code + ": " + query.Refusal?.Message);
+        var row = Assert.Single(query.Value!["rows"]!.AsArray())!;
+        Assert.Equal(embedded.Id, row["id"]!.GetValue<string>());
+        Assert.Equal("changed", row["reason"]!.GetValue<string>());
+        Assert.Equal(GuideSectionsAffected.BaselineState, query.Value!["guideState"]!.GetValue<string>());
+        Assert.NotEmpty(row["via"]!.AsArray());
+    }
+
+    [Fact]
+    public void ASectionTheProposalCreatesIsListedInItsOwnRightAndEvidenceUnderItOrUnderABaselineSectionCounts()
+    {
+        var (_, cache) = Seeded();
+        using var owned = cache;
+        var index = GuideLinkIndex.Build(cache);
+        var existing = Assert.Single(index.Sections, candidate => candidate.Number == "GDR-1");
+        var fresh = Guid.NewGuid();
+        var evidenceUnderFresh = Guid.NewGuid();
+        var evidenceUnderExisting = Guid.NewGuid();
+
+        var hits = ProposalGuideSections.Compute(index, cache,
+        [
+            Operation(target: cache.LangProject.Guid, created: fresh, kind: "guide/section/create",
+                after: $"{{\"id\":\"GDR-99\",\"title\":\"New part\",\"parent\":\"{existing.CanonicalIdText}\"}}"),
+            Operation(created: evidenceUnderFresh, kind: "guide/evidence/create", after: $"{{\"parent\":\"{Id(fresh)}\"}}"),
+            Operation(created: evidenceUnderExisting, kind: "guide/evidence/create", after: $"{{\"parent\":\"{existing.CanonicalIdText}\"}}"),
+        ]);
+
+        var baseline = Assert.Single(hits, hit => hit.Id == existing.CanonicalIdText);
+        Assert.Equal("changed", baseline.Reason);
+        Assert.Equal([Id(evidenceUnderExisting)], baseline.Via);
+        var made = Assert.Single(hits, hit => hit.Created);
+        Assert.Equal(Id(fresh), made.Id);
+        Assert.Equal(("GDR-99", "New part", "created"), (made.Number, made.Title, made.Reason));
+        Assert.Contains(Id(evidenceUnderFresh), made.Via);
+        Assert.Equal(2, hits.Count);
+        Assert.Equal(made, hits[^1]);
+    }
+
+    [Fact]
+    public void AddingALinkInsideASectionListsTheSectionAsChangedAndEveryAnswerSaysTheGuideIsReadAtTheBaseline()
+    {
+        var (_, cache) = Seeded();
+        using var owned = cache;
+        var index = GuideLinkIndex.Build(cache);
+        var section = Assert.Single(index.Sections, candidate => candidate.Number == "GDR-1");
+        var entry = cache.LangProject.LexDbOA.Entries.First();
+
+        var hits = ProposalGuideSections.Compute(index, cache,
+            [Operation(target: section.Id, kind: "text/setParagraphs", after: $"{{\"paragraphs\":[{{\"text\":\"see silfw://{entry.Guid}\"}}]}}")]);
+
+        var hit = Assert.Single(hits);
+        Assert.Equal("changed", hit.Reason);
+        var summary = ProposalGuideSections.Summarize(hits, "P1");
+        Assert.Equal(GuideSectionsAffected.BaselineState, summary.GuideState);
+        Assert.Contains("(changed)", summary.ToText(), StringComparison.Ordinal);
+        Assert.EndsWith("guideState: " + GuideSectionsAffected.BaselineState, summary.ToText(), StringComparison.Ordinal);
+        Assert.Equal(GuideSectionsAffected.BaselineState, ProposalGuideSections.Summarize([], "P1").GuideState);
+        Assert.Equal(GuideSectionsAffected.BaselineState, new GuideSectionsAffected(0, [], Unavailable: "x").GuideState);
+    }
+
+    [Fact]
+    public void AMessageOfAnUnreadableGuideIsBoundedAndAnOversizedRowIsRefused()
+    {
+        var long_ = new string('x', 5000);
+        var bounded = ProposalGuideSections.Bound(long_);
+        Assert.True(bounded.Length < 250, bounded.Length.ToString());
+        Assert.Equal("short", ProposalGuideSections.Bound("short"));
+
+        var via = new JsonArray([.. Enumerable.Range(0, 600).Select(n => (JsonNode)("id" + n.ToString("D20")))]);
+        var page = new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["id"] = "S1", ["via"] = via }) };
+        var refusal = Assert.IsType<Refusal>(GuideSubject.OverBudget(ReadSubjects.Guide, page, "motif query guide --at P --affected --select id,number,reason"));
+        Assert.Equal(RefusalCodes.GuideRowOverBudget, refusal.Code);
+        Assert.Contains("--affected", refusal.Facts["next"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheAffectedQueryPagesAndAnUnknownSectionIdIsRefused()
+    {
+        var (project, cache) = Seeded(withBaseline: true);
+        cache.Dispose();
+        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(project, "GDR-1", "first body")).Succeeded);
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "second body"));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var proposal = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName)).Value!.ProposalId;
+
+        var first = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Limit: 1));
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        Assert.Single(first.Value!["rows"]!.AsArray());
+        var cursor = first.Value["nextCursor"]?.GetValue<string>();
+        Assert.False(string.IsNullOrEmpty(cursor));
+        var second = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Limit: 1, Cursor: cursor));
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.NotEqual(first.Value["rows"]![0]!["id"]!.GetValue<string>(), second.Value!["rows"]![0]!["id"]!.GetValue<string>());
+
+        var unknown = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Where: "id is GDR-nope"));
+        Assert.False(unknown.Succeeded);
+        Assert.Equal(RefusalCodes.GdrNotFound, unknown.Refusal!.Code);
+    }
+
+    [Fact]
+    public async Task DryRunListsTheSameSectionsAsProposalShow()
+    {
+        var (project, cache) = Seeded(withBaseline: true);
+        cache.Dispose();
+        var root = Path.Combine(Path.GetDirectoryName(project)!, "guide-affected-root");
+        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "dry run body")).Succeeded);
+        var version = MotifProductVersion.CurrentText;
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(project, version, PendingChanges.DraftName));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var proposal = finalized.Value!.ProposalId;
+        var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(project, version, proposal));
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
+        try
+        {
+            runner.Start(project);
+            await runner.WhenIdleAsync();
+            var dryRun = JobCommands.WaitForDryRun(new WaitForDryRunRequest(project, version, proposal, queued.Value!.JobId, TimeSpan.FromMinutes(2)));
+            Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+            var shown = ProposalCommands.Show(new ShowProposalRequest(project, version, proposal));
+            Assert.True(shown.Succeeded, shown.Refusal?.Message);
+            var listed = Assert.Single(dryRun.Value!.GuideSections!.Sections);
+            Assert.Equal(SeededGdrs.LinksRecord, listed.Number);
+            Assert.Equal("changed", listed.Reason);
+            Assert.Equal(shown.Value!.GuideSections!.Sections, dryRun.Value.GuideSections.Sections);
+            Assert.Equal(GuideSectionsAffected.BaselineState, dryRun.Value.GuideSections.GuideState);
+        }
+        finally { await runner.DisposeAsync(); }
+    }
+
+    [Fact]
+    public void ALockedOrBusyProjectIsAReadFailureForBothTheEmbeddedListAndTheAffectedQuery()
+    {
+        Assert.True(ProposalGuideSections.IsReadFailure(new LcmFileLockedException("held")));
+        Assert.True(ProposalGuideSections.IsReadFailure(new ProjectBaselineBusyException()));
+        Assert.True(ProposalGuideSections.IsReadFailure(new IOException("x")));
+        Assert.False(ProposalGuideSections.IsReadFailure(new ArgumentException("x")));
+    }
+
+    [Fact]
+    public void AffectedNeedsTheGuideSubjectAProposalAndTheBaselineSide()
+    {
+        var (project, cache) = Seeded(withBaseline: true);
+        cache.Dispose();
+
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "entries", At: "p", Affected: true)).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", Affected: true)).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: "baseline", Affected: true)).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: "p", Vs: "approved:x.jsonl", Affected: true)).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", Vs: "baseline")).Succeeded);
+    }
+}

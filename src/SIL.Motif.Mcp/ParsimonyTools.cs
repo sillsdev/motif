@@ -99,7 +99,7 @@ internal static class ParsimonyTools
                 {
                     throw new ToolArgumentException("tool.invalid-argument", error.Message);
                 }
-            }) { Requests = [typeof(FormsQueryRequest), typeof(SubjectQueryRequest)], FieldNames = new Dictionary<string, string?> { ["Query"] = null, ["Subject"] = "from", ["At"] = "at", ["Where"] = "where", ["Select"] = "select", ["Group"] = "group", ["Having"] = "having", ["Examples"] = "examples", ["Sort"] = "sort", ["Limit"] = "limit", ["Cursor"] = "cursor", ["Out"] = "out", ["Format"] = "format", ["Force"] = "force", ["FoldCase"] = "fold_case", ["In"] = "in", ["Vs"] = "vs", ["Twin"] = "twin", ["NoWait"] = "no_wait", ["Sample"] = "sample", ["Signature"] = "signature", ["Pair"] = "pair", ["X"] = "x", ["With"] = "with", ["MaxX"] = "max_x", ["Segments"] = "segments", ["SplitHyphens"] = "split_hyphens" } },
+            }) { Requests = [typeof(FormsQueryRequest), typeof(SubjectQueryRequest)], FieldNames = new Dictionary<string, string?> { ["Query"] = null, ["Subject"] = "from", ["At"] = "at", ["Where"] = "where", ["Select"] = "select", ["Group"] = "group", ["Having"] = "having", ["Examples"] = "examples", ["Sort"] = "sort", ["Limit"] = "limit", ["Cursor"] = "cursor", ["Out"] = "out", ["Format"] = "format", ["Force"] = "force", ["FoldCase"] = "fold_case", ["In"] = "in", ["Vs"] = "vs", ["Twin"] = "twin", ["NoWait"] = "no_wait", ["Sample"] = "sample", ["Signature"] = "signature", ["Pair"] = "pair", ["X"] = "x", ["With"] = "with", ["MaxX"] = "max_x", ["Segments"] = "segments", ["SplitHyphens"] = "split_hyphens", ["Affected"] = "affected" } },
         new("motif_parsimony_measures",
             string.Empty,
             AgentClass.Read,

@@ -87,6 +87,8 @@ public static class CommandTextRenderer
         foreach (var link in projection.Links ?? [])
             sb.AppendLine($"  link:                {link.Kind} {link.Ref}" + (link.Text is null ? "" : $" ({link.Text})") +
                 (link.Cleared ? " (cleared)" : "") + (link.Answer is null ? "" : $" -> {link.Answer}"));
+        if (projection.GuideSections is { } guideSections)
+            sb.AppendLine($"  {guideSections.ToText()}");
         if (projection.DraftName is not null)
             sb.AppendLine($"  draftName:           {projection.DraftName}");
         if (projection.DraftRevision is not null)
@@ -262,6 +264,8 @@ public static class CommandTextRenderer
             foreach (var warning in summary.Warnings) sb.AppendLine($"    {warning}");
         }
         AppendKeptApart(sb, summary.KeptApart);
+        if (projection.GuideSections is { } guideSections)
+            sb.AppendLine($"  {guideSections.ToText()}");
         if (summary.ProjectHashBefore is { } before)
             sb.AppendLine($"  project hash before: {before}");
         if (summary.ProjectHashAfter is { } after)

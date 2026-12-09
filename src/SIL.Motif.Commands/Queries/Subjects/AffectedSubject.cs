@@ -221,7 +221,7 @@ internal static class AffectedSubject
     }
 
     // Unapplied prerequisites first, then the Proposal, in run order.
-    private static CommandOutcome<IReadOnlyList<OperationEnvelope>> OperationsOf(MotifDatabase database, string proposalId, LcmCache baseline)
+    internal static CommandOutcome<IReadOnlyList<OperationEnvelope>> OperationsOf(MotifDatabase database, string proposalId, LcmCache baseline)
     {
         try
         {

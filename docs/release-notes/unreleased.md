@@ -71,6 +71,7 @@ There is no Advanced AI mode and no AI Handoff. They are removed with no aliases
 
 ## Grammar Guide
 
+- A Proposal now shows which Grammar Guide sections it affects, so a change cannot contradict the Guide unseen: the sections whose Discussion links an object its operations change, or an owner of it, and the sections it creates or changes (edits, moves or deletes; each with a `reason`: `created`, `changed` or `links-changed-object`). A created object counts as its owner. The Guide is read at the Baseline, so links a Proposal itself adds are not followed, and every answer says so (`guideState`). The list is `guideSections` in `proposal show`, Dry Run and the Trial report (20 sections with the total), and `motif query guide --at <proposalId> --affected` (MCP `motif_query` with `from: guide`, `at`, `affected`) lists them all with the objects each is affected through; a Proposal touching nothing the Guide cites shows an empty list.
 - A Guide section can hold a `motif-query` block. Its run line is a `motif query words --in corpus:<paths>` line (see the Breaking line on `query corpus forms`).
 - A `motif-query` block's `expect:` takes `none`, `exactly N`, `at least N` and `at most N` beside the symbol bounds, may end in `where <query predicate>` to count only the rows it keeps, and may repeat; each line is its own assertion, and a failing `where` lists up to five of the words it counted. An upper bound (`none`, `at most N`, `0`, `0..N`, `<N`, `<=N`) over an incomplete parse is now reported as unverifiable (exit 7), where the older forms used to pass.
 

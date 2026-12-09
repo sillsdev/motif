@@ -30,8 +30,11 @@ public static class SubjectQueryCommand
                 }));
         var isWords = request.Subject == ReadSubjects.Words.Name;
         var isEntries = request.Subject == ReadSubjects.Entries.Name;
-        if (!isReadings && !isWords && request.Vs is not null)
-            return Refuse(request.Subject, $"--vs is read by readings and words only, not by {request.Subject}.", "vs");
+        var isGuide = request.Subject == ReadSubjects.Guide.Name;
+        if (request.Affected && !isGuide)
+            return Refuse(request.Subject, $"--affected is read by guide only, not by {request.Subject}.", "affected");
+        if (!isReadings && !isWords && !(isGuide && request.Affected) && request.Vs is not null)
+            return Refuse(request.Subject, $"--vs is read by readings and words (and guide with --affected) only, not by {request.Subject}.", "vs");
         if (!isReadings && !isWords && !isEntries && request.In is not null)
             return Refuse(request.Subject, $"--in is read by readings, words and entries (a source whose parse counts each allomorph) only, not by {request.Subject}.", "in");
         if (!isWords && (request.Twin is { Count: > 0 } || request.NoWait || request.Sample is not null))
@@ -51,6 +54,7 @@ public static class SubjectQueryCommand
         if (isWords && request.Pair is not null) return WordsSubject.RunPairs(request, output);
         if (isWords) return WordsSubject.Run(request, output, cancellationToken);
         if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output);
+        if (isGuide && request.Affected) return GuideSubject.RunAffected(request, ToQuery(request), output);
         if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, cancellationToken);
         AllomorphAttestation? attested = null;
         if (isEntries && !string.IsNullOrWhiteSpace(request.In))

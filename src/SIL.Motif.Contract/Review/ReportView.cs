@@ -213,6 +213,10 @@ public sealed record ReportView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] TracePage? Trace,
     [property: JsonRequired] IReadOnlyList<ReadTarget> Links) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>The Guide sections the Proposal this report judges affects (#1282); null when not asked or not read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuideSectionsAffected? GuideSections { get; init; }
+
     /// <summary>The verdict over this Trial's captured facts and expected losses.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialGate? Gate { get; init; }
