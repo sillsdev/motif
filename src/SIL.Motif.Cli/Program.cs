@@ -2545,7 +2545,9 @@ try
                 flags.ContainsKey("as-of") && positionals[0] != "show")
                 return Usage(UsageLineFor("guide list") + " OR " + UsageLineFor("guide show") + " OR " + UsageLineFor("guide check") +
                     " OR " + UsageLineFor("guide edit") + " OR " + UsageLineFor("guide add") + " OR " + UsageLineFor("guide move") + " OR " + UsageLineFor("guide decide") + " OR " + UsageLineFor("guide refresh-tables"), asJson);
-            if (positionals[0] == "check" && (flags.Keys.Any(key => key is not ("project" or "json" or "autonomous" or "no-run" or "timeout" or "format" or "build" or "claims" or "approved" or "at")) ||
+            if (positionals[0] == "check" && (flags.Keys.Any(key => key is not ("project" or "json" or "autonomous" or "no-run" or "timeout" or "format" or "build" or "claims" or "approved" or "at" or "limit" or "cursor" or "out" or "force")) ||
+                    !flags.ContainsKey("claims") && flags.Keys.Any(key => key is "limit" or "cursor" or "out" or "force") || flags.ContainsKey("force") && !flags.ContainsKey("out") ||
+                    flags.GetValueOrDefault("cursor", "x") == "true" || flags.GetValueOrDefault("out", "x") == "true" ||
                     flags.GetValueOrDefault("no-run", "true") != "true" || flags.ContainsKey("approved") && !flags.ContainsKey("claims") ||
                     flags.ContainsKey("at") && !flags.ContainsKey("claims") || flags.GetValueOrDefault("approved", "x") == "true" || flags.GetValueOrDefault("at", "x") == "true" || flags.ContainsKey("no-run") && flags.ContainsKey("build") || flags.TryGetValue("timeout", out var gdrTimeoutText) &&
                     (!int.TryParse(gdrTimeoutText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var gdrTimeout) || gdrTimeout < 1)))
@@ -2572,6 +2574,13 @@ try
                 result = shown.Succeeded ? new CommandResult(0, shown.Value!) : RenderCommand(shown);
                 break;
             }
+            int? gdrCheckLimit = null;
+            if (positionals[0] == "check" && flags.ContainsKey("limit"))
+            {
+                if (!PagingFlags.TryLimit(flags, 0, out var gdrCheckLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                gdrCheckLimit = gdrCheckLimitNumber;
+            }
+            var gdrCheckNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
             result = positionals[0] switch
             {
                 "list" => RenderCommand(GdrQuery.List(new GdrListRequest(gdrProject, null, gdrLimit, flags.GetValueOrDefault("cursor"),
@@ -2579,7 +2588,9 @@ try
                     next => PagingFlags.NextCommand("guide list", [], gdrNextFlags, next, gdrLimit)))),
                 "check" => GuideCheckResult(GdrQuery.Check(new GdrCheckRequest(gdrProject, RunBlocks: !flags.ContainsKey("no-run"),
                     BlockTimeoutSeconds: flags.TryGetValue("timeout", out var gdrBlockTimeout) ? int.Parse(gdrBlockTimeout, CultureInfo.InvariantCulture) : 60,
-                    BuildIndex: flags.ContainsKey("build"), Claims: flags.ContainsKey("claims"), Approved: flags.GetValueOrDefault("approved"), At: flags.GetValueOrDefault("at")),
+                    BuildIndex: flags.ContainsKey("build"), Claims: flags.ContainsKey("claims"), Approved: flags.GetValueOrDefault("approved"), At: flags.GetValueOrDefault("at"),
+                    Limit: gdrCheckLimit, Cursor: flags.GetValueOrDefault("cursor"), Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force"),
+                    NextStep: next => PagingFlags.NextCommand("guide check", [], gdrCheckNextFlags, next, gdrCheckLimit)),
                     JobRunnerLaunchOptions.ResolveParserPath())),
                 _ => RenderCommand(GdrQuery.Show(new GdrShowRequest(gdrProject, positionals[1], AsOf: gdrAsOf, Limit: gdrLimit,
                     Cursor: flags.GetValueOrDefault("cursor"), Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force"),

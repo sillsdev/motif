@@ -24,7 +24,7 @@ namespace SIL.Motif.Commands.Queries;
 /// The record's Examples and Exceptions words and the claim's <c>never</c> forms are run as one small corpus against the same predicate. Nothing
 /// here blocks or stores a result, and a parse index is built only when <c>buildIndex</c> is set.
 /// </summary>
-public static class GuideClaimCheck
+public static partial class GuideClaimCheck
 {
     private const int WordLimit = 200_000;
     private const int FormLimit = 500;
@@ -60,13 +60,13 @@ public static class GuideClaimCheck
             var claim = source.Claim;
             var place = Place(source.Gdr, source.Section);
             GdrClaimRun Made(string status, string? code, string message, long? words = null, bool? complete = null, long[]? classes = null,
-                int neverChecked = 0, IReadOnlyList<string>? neverAccepted = null, string? approvals = null, Outside? outside = null)
+                int neverChecked = 0, IReadOnlyList<string>? neverAccepted = null, string? approvals = null, Outside? outside = null, long? tokens = null)
             {
                 classes ??= [0, 0, 0, 0, 0];
                 var supported = words is null ? (bool?)null : classes[0] >= claim.Support;
                 return new GdrClaimRun(claim.Id, source.Gdr, source.Section, status, code, message, words, complete, classes[0], classes[1], classes[2], classes[3],
                     classes[4], claim.Support, supported, neverChecked, neverAccepted ?? [], Math.Round(clock.Elapsed.TotalMilliseconds, 1), approvals,
-                    outside?.NotChecked is null ? outside?.Count : null, outside?.Examples, outside?.NotChecked is null ? outside?.Complete : null, outside?.NotChecked);
+                    outside?.NotChecked is null ? outside?.Count : null, outside?.Examples, outside?.NotChecked is null ? outside?.Complete : null, outside?.NotChecked, tokens);
             }
             GdrSyncFinding Finding(string code, string message, IReadOnlyList<string>? subjects = null, int? count = null) =>
                 new(code, $"{place}, claim {(claim.Id.Length == 0 ? "(no id)" : claim.Id)}: {message}", source.Gdr, source.Section, null,
@@ -103,7 +103,7 @@ public static class GuideClaimCheck
                     (found.Examples.Count > 0 ? $" ({string.Join(", ", found.Examples)})" : "") : "") +
                 (counts.Complete ? "" : "; the parse is incomplete, so the counts are lower bounds");
             runs.Add(Made(GdrQueryBlockStatus.Ok, null, headline, counts.Words, counts.Complete,
-                [counts.Fits, counts.FitsUnverified, counts.DoesNotFit, counts.UnknownPredicted, counts.Unknown], outcome.NeverChecked, outcome.NeverAccepted, outcome.Approvals, outcome.Outside));
+                [counts.Fits, counts.FitsUnverified, counts.DoesNotFit, counts.UnknownPredicted, counts.Unknown], outcome.NeverChecked, outcome.NeverAccepted, outcome.Approvals, outcome.Outside, counts.Tokens));
             if (outcome.Unverifiable is { } unverifiable)
                 findings.Add(Finding(GdrSyncCodes.ClaimNotRun, unverifiable + " Nothing was counted against the claim."));
             if (outcome.UnlistedDoesNotFit.Count > 0)
@@ -124,9 +124,9 @@ public static class GuideClaimCheck
         return (runs, findings);
     }
 
-    private sealed record Failure(string Status, string? Code, string Message);
+    internal sealed record Failure(string Status, string? Code, string Message);
 
-    private sealed record Counts(long Words, long Fits, long FitsUnverified, long DoesNotFit, long UnknownPredicted, long Unknown, bool Complete);
+    private sealed record Counts(long Words, long Fits, long FitsUnverified, long DoesNotFit, long UnknownPredicted, long Unknown, bool Complete, long Tokens = 0);
 
     private sealed record Outside(long Count, IReadOnlyList<string> Examples, bool Complete, string? NotChecked = null);
 
@@ -225,7 +225,7 @@ public static class GuideClaimCheck
             finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
         }
         var outsideFound = OutsideCheck(request, claim, all, approved, held, timeout, parserPath, buildIndex, seams, complete);
-        return new Evaluated(null, new Counts(all.Rows.Count, fit, unverified, doesNot, predicted, unknown, complete), unlisted, examplesNot.Distinct().ToArray(), exceptionsFit.Distinct().ToArray(),
+        return new Evaluated(null, new Counts(all.Rows.Count, fit, unverified, doesNot, predicted, unknown, complete, all.Totals?.Tokens ?? all.Rows.Sum(row => row.Tokens)), unlisted, examplesNot.Distinct().ToArray(), exceptionsFit.Distinct().ToArray(),
             unverifiable is null ? neverForms.Length : 0, neverAccepted, unverifiable, approvals, outsideFound);
     }
 
@@ -263,7 +263,7 @@ public static class GuideClaimCheck
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
 
-    private static CorpusFormsResponse? Run(CorpusFormsRequest request, TimeSpan timeout, string? parserPath, bool buildIndex, Seams? seams, string what, out Failure? failure)
+    internal static CorpusFormsResponse? Run(CorpusFormsRequest request, TimeSpan timeout, string? parserPath, bool buildIndex, Seams? seams, string what, out Failure? failure)
     {
         failure = null;
         using var cancellation = new CancellationTokenSource();

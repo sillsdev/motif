@@ -22,6 +22,8 @@ public static partial class RefusalCodes
     public const string GdrLinkPathInvalid = "guide.link-path-invalid";
     /// <summary>A guide show request named no section.</summary>
     public const string GdrEmptyId = "guide.empty-id";
+    /// <summary>One page of the Grammar Guide claims check is larger than a reply may be; a smaller <c>--limit</c> or <c>--out</c> reads it.</summary>
+    public const string GdrCheckOverBudget = "guide.check-over-budget";
     /// <summary>A section's FieldWorks Markdown is larger than a reply may be; it goes to a file with <c>--out</c>.</summary>
     public const string GdrShowOverBudget = "guide.show-over-budget";
     /// <summary>The file for a section's FieldWorks Markdown exists already or cannot be written.</summary>

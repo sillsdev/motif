@@ -2179,7 +2179,7 @@ public static class CommandTextRenderer
         if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline to check the Grammar Guide: motif baseline capture --project <fwdata>." + Environment.NewLine;
         var text = new StringBuilder();
         var counts = response.Counts;
-        text.AppendLine(response.InSync ? "The Grammar Guide is in sync with the grammar." : $"{response.Findings.Count} Guide warning(s). The Grammar Guide is not in sync with the grammar.");
+        text.AppendLine(response.InSync ? "The Grammar Guide is in sync with the grammar." : $"{response.Findings.Count + response.FindingsOmitted} Guide warning(s). The Grammar Guide is not in sync with the grammar.");
         text.AppendLine($"Read {counts.Records} record(s), {counts.Sections} section(s), {counts.Links} link(s); " +
             $"{counts.ExamplesChecked} of {counts.Examples} example word(s) settled by stored Trial or Assessment rows.");
         foreach (var kind in response.Coverage) text.AppendLine($"  {kind.Kind}: {kind.Covered} of {kind.Objects} have a section");
@@ -2216,6 +2216,30 @@ public static class CommandTextRenderer
                 text.AppendLine($"  {claim.Id}  {place}  {claim.Status}  {(claim.Status == GdrQueryBlockStatus.Ok ? claim.Message : claim.Code ?? claim.Message)}");
             }
         }
+        if (response.Sections is { Count: > 0 } sections)
+        {
+            text.AppendLine();
+            text.AppendLine($"{(response.SectionsTotal ?? sections.Count).ToString("N0", CultureInfo.InvariantCulture)} Guide section(s):");
+            foreach (var section in sections)
+            {
+                var title = section.Title.Length > 0 && section.Title != section.Gdr ? $" {section.Title}" : "";
+                text.AppendLine(section.Claims == 0
+                    ? $"  {section.Gdr}{title}  {section.Status}"
+                    : $"  {section.Gdr}{title}  {section.Status}  claims {section.ClaimsRun} of {section.Claims} ran; types {section.Words:N0}, tokens {section.Tokens:N0}: fit {section.Fits:N0}, " +
+                      $"fit unverified {section.FitsUnverified:N0}, does not fit {section.DoesNotFit:N0}, unknown {(section.UnknownPredicted + section.Unknown):N0} " +
+                      $"(predicted {section.UnknownPredicted:N0})" + (section.Findings > 0 ? $"; {section.Findings} finding(s)" : ""));
+            }
+        }
+        if (response.Remainder is { } remainder)
+        {
+            text.AppendLine();
+            text.AppendLine(remainder.NotChecked is { } why
+                ? $"Words no section covers: not checked ({why})."
+                : $"Words no section covers: {(remainder.Complete == false ? "at least " : "")}{remainder.Types:N0} of {remainder.CorpusTypes:N0} type(s), {remainder.Tokens:N0} of {remainder.CorpusTokens:N0} token(s); " +
+                  $"{remainder.ClaimsCounted} claim(s) counted{(remainder.ClaimsNotCounted > 0 ? $", {remainder.ClaimsNotCounted} not run, so their words stay in the remainder" : "")}.");
+        }
+        if (response.Out is not null || response.NextCursor is not null)
+            AppendPageFooter(text, response.Out, response.NextCursor, response.NextStep, response.Sections?.Count ?? 0, response.SectionsTotal ?? 0);
         foreach (var finding in response.Findings)
         {
             text.AppendLine();
@@ -2223,6 +2247,8 @@ public static class CommandTextRenderer
             if (finding.Subjects.Count > 0)
                 text.AppendLine("  " + string.Join(", ", finding.Subjects) + (finding.Count > finding.Subjects.Count ? $", and {finding.Count - finding.Subjects.Count} more" : ""));
         }
+        if (response.FindingsOmitted > 0)
+            text.AppendLine().AppendLine($"{response.FindingsOmitted} more warning(s) are not shown on this page to keep it within the read budget; write them all with --out <file> (MCP: out).");
         if (response.IsStale) text.AppendLine().AppendLine("The project was saved since this Baseline, so capture a new one for a current check.");
         if (response.Timing is { } timing) text.AppendLine().AppendLine($"Opened the Baseline in {timing.LoadMilliseconds} ms; checked in {timing.CheckMilliseconds} ms.");
         return text.ToString();

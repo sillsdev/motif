@@ -2514,7 +2514,7 @@
   },
   "guide check": {
     "title": "Check the Grammar Guide",
-    "description": "Checks the Grammar Guide in the current Baseline against the grammar: rules without a section, links to deleted objects, example words that no longer parse as the section says, and the Guide's query and claim blocks. Each query block runs read-only and reports ok with a row count, refused with its code, not built, or failed; claims sorts each claim's words into fits, does not fit and unknown. Every finding is advisory, and build creates any missing corpus parse index first, which can take many minutes.",
+    "description": "Checks the Grammar Guide in the current Baseline against the grammar: rules without a section, links to deleted objects, example words that no longer parse as the section says, and the Guide's query and claim blocks. Each query block runs read-only and reports ok with a row count, refused with its code, not built, or failed; claims sorts each claim's words into fits, does not fit and unknown, rolls them up by Guide section with types, tokens and status, and counts the words no section covers, one page of sections at a time (limit, cursor, out). Every finding is advisory, and build creates any missing corpus parse index first, which can take many minutes.",
     "source": "Hand-written from the Guide check (ADR 0005) and the shared Guide query evaluator."
   },
   "guide decide": {

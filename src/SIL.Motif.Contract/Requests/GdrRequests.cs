@@ -101,8 +101,14 @@ public sealed record GdrLinkToPathRequest(string ProjectPath, string Path, Basel
 /// <param name="Claims">Whether to check the Guide's <c>motif-claim</c> blocks and sort each claim's words into fits, fits unverified, does not fit, unknown predicted and unknown.</param>
 /// <param name="Approved">A JSONL file of approved readings (the <c>--approved</c> file of <c>query words</c>) that settles which words fit; without it the approved analyses the project already holds settle it.</param>
 /// <param name="At"><c>baseline</c> or a Proposal id: with <paramref name="Claims"/>, check the claims against the stored Baseline copy, or the Guide and grammar of that Proposal's latest Trial copy; null reads the current Baseline and each block's own grammar.</param>
+/// <param name="Limit">With <c>claims</c>: the most Guide sections one page holds, 1 to 200; with none, as many as fit the read budget. A page carries the sections' claims and query blocks.</param>
+/// <param name="Cursor">With <c>claims</c>: the nextCursor of the page before.</param>
+/// <param name="Out">With <c>claims</c>: a file to write every section to, or the page when limit or cursor is given; the answer carries its receipt.</param>
+/// <param name="Force">Whether <c>out</c> may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
 public sealed record GdrCheckRequest(string ProjectPath, BaselineToken? ExpectedBaseline = null, bool RunBlocks = true, int BlockTimeoutSeconds = 60,
-    bool BuildIndex = false, bool Claims = false, string? Approved = null, string? At = null);
+    bool BuildIndex = false, bool Claims = false, string? Approved = null, string? At = null, int? Limit = null, string? Cursor = null, string? Out = null,
+    bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 
 /// <summary>Stages the saved tables of a Grammar Guide section's query blocks, or of every section's, in a Draft (ADR 0005).</summary>
