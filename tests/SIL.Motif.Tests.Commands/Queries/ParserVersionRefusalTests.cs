@@ -34,7 +34,7 @@ public sealed class ParserVersionRefusalTests : IDisposable
 
         var outcome = PhonMatchers.ForGrammar(grammar, parser);
 
-        var refusal = Assert.IsType<SIL.Motif.Contract.Responses.Refusal>(outcome.Refusal);
+        var refusal = Assert.IsType<Refusal>(outcome.Refusal);
         Assert.Equal(RefusalCodes.WordTraceParserUnavailable, refusal.Code);
         Assert.Contains(Path.GetFileName(parser), refusal.Message);
         Assert.Contains("0.3 s", refusal.Message);
