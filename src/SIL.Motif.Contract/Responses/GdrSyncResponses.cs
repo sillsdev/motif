@@ -180,7 +180,10 @@ public static class GdrSectionDecision
 {
     /// <summary>The section records no judgement call in the Baseline, and no open Draft stages one.</summary>
     public const string None = "none";
-    /// <summary>The Baseline's section records judgement calls under its Decisions heading and no open Draft stages another.</summary>
+    /// <summary>
+    /// The decision is in the Baseline: the section's Decisions heading holds entries and no open Draft stages another. It does not mean the section links an
+    /// object it governs; #1275 plans that link-based meaning, which would repoint this value.
+    /// </summary>
     public const string Applied = "applied";
     /// <summary>An open Draft (or the pending changes) stages at least one judgement call the Baseline does not hold yet.</summary>
     public const string NotApplied = "not-applied";
