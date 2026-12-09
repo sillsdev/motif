@@ -336,7 +336,7 @@ internal static class GuideSubject
                         var index = IndexOf(cache);
                         var hits = ProposalGuideSections.Compute(index, cache, operations.Value!).ToDictionary(hit => hit.Id, StringComparer.Ordinal);
                         if (Unknown(index, query.Where, "id", hits.Keys) is { } unknown) return CommandOutcome<JsonObject>.Refused(unknown);
-                        var result = SubjectEngine.Run(plan.Value, Rows(cache, index, plan.Value.Needed, Named(query.Where, "cites"), hits));
+                        var result = SubjectEngine.Run(plan.Value, Rows(cache, index, plan.Value.Needed, Named(query.Where, "cites"), Named(query.Where, "pattern"), hits));
                         if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
                         var header = new JsonObject { ["at"] = proposal, ["vs"] = QueryState.BaselineText, ["affected"] = hits.Count, ["guideState"] = GuideSectionsAffected.BaselineState };
                         if (output is not null) return SubjectRunner.WriteOut(plan.Value, result.Value!, output, header);
