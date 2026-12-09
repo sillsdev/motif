@@ -150,7 +150,6 @@ public sealed class EvidenceCommandsTests : IDisposable
             Assert.True(page.Succeeded, page.Refusal?.Message);
             Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(page.Value!) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
             Assert.Equal(60, page.Value!.Total);
-            Assert.Equal(page.Value.Rows.Count, page.Value.Limit);
             seen.AddRange(page.Value.Rows.Select(row => row.Subject));
             cursor = page.Value.NextCursor;
             pages++;

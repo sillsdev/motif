@@ -51,7 +51,7 @@ public static partial class ProposalCommands
                 RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 "The cursor must be the nextCursor a previous page returned and the limit between 1 and 500."));
         return ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            CommandOutcome<DecisionEvidenceListResponse>.Success(new(0, 0, new Dictionary<string, int>(), request.Limit ?? 0, [])),
+            CommandOutcome<DecisionEvidenceListResponse>.Success(new(0, 0, new Dictionary<string, int>(), [])),
             (database, locator) =>
         {
             try
@@ -64,7 +64,7 @@ public static partial class ProposalCommands
                 DecisionEvidenceListResponse Cut(int rows)
                 {
                     var page = matching.Skip(offset).Take(rows).ToArray();
-                    return new DecisionEvidenceListResponse(applied, matching.Length, counts, page.Length, page,
+                    return new DecisionEvidenceListResponse(applied, matching.Length, counts, page,
                         ResultPaging.NextCursor(offset, page.Length, matching.Length));
                 }
                 // With no limit the page holds as many rows as fit the 8 KB read budget; a limit given is exact.

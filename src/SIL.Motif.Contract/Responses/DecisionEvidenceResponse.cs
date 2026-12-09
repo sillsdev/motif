@@ -49,14 +49,12 @@ public sealed record DecisionEvidenceShowResponse(string Subject, IReadOnlyList<
 /// <param name="AppliedProposals">How many Applied Proposals were read.</param>
 /// <param name="Total">How many records match the filter.</param>
 /// <param name="TierCounts">Matching records per tier.</param>
-/// <param name="Limit">The page size asked for.</param>
 /// <param name="Rows">The page.</param>
 /// <param name="NextCursor">The cursor for the next page, or null at the end.</param>
 public sealed record DecisionEvidenceListResponse(
     int AppliedProposals,
     int Total,
     IReadOnlyDictionary<string, int> TierCounts,
-    int Limit,
     IReadOnlyList<DecisionEvidenceRow> Rows,
     string? NextCursor = null);
 

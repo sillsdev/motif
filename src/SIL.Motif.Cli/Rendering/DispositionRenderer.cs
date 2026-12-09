@@ -95,7 +95,7 @@ internal static class DispositionRenderer
         text.AppendLine("By category: " + string.Join(", ", response.ByCategory.Select(count => $"{count.Category} {count.Types:N0}")));
         foreach (var item in response.Items)
             text.AppendLine($"  {item.Form}  {Describe(item)}");
-        if (response.NextCursor is { } next) text.AppendLine($"Next page: --cursor {next} --limit {response.Limit}.");
+        if (response.NextCursor is { } next) text.AppendLine($"Next page: --cursor {next}.");
         return text.ToString();
     }
 

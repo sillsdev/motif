@@ -99,7 +99,6 @@ public sealed class ListReadsFillTheReadBudgetTests : IDisposable
             Assert.True(page.Succeeded, page.Refusal?.Message);
             Assert.True(ReadBudget.EmittedBytes(page.Value!) <= ReadBudget.Bytes);
             Assert.Equal(Rows, page.Value!.Total);
-            Assert.Equal(page.Value.Items.Count, page.Value.Limit);
             seen.AddRange(page.Value.Items.Select(item => item.Form));
             cursor = page.Value.NextCursor;
             pages++;

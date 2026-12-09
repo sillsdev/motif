@@ -226,7 +226,7 @@ public static class WordTypeDispositionCommands
             return CommandOutcome<ListDispositionsResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 "The cursor must be the nextCursor a previous page returned."));
         var none = DispositionCategories.Names.Select(name => new DispositionCategoryCount(name, 0)).ToArray();
-        var absent = CommandOutcome<ListDispositionsResponse>.Success(new([], 0, request.Limit ?? 0,
+        var absent = CommandOutcome<ListDispositionsResponse>.Success(new([], 0,
             category is { } c ? DispositionCategories.Wire(c) : null, none));
         return ProjectStoreCommand.ReadExisting(request.FwDataPath, absent, (database, _) =>
         {
@@ -236,7 +236,7 @@ public static class WordTypeDispositionCommands
             ListDispositionsResponse Cut(int rows)
             {
                 var page = window.Take(rows).ToArray();
-                return new ListDispositionsResponse(page, total, page.Length,
+                return new ListDispositionsResponse(page, total,
                     category is { } chosen ? DispositionCategories.Wire(chosen) : null, byCategory,
                     ResultPaging.NextCursor(offset, page.Length, total));
             }
