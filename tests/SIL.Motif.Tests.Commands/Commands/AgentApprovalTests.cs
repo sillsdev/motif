@@ -242,7 +242,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     [Fact]
     public void AnAgentsAssistantAnswerMisspelledStaysAllowed()
     {
-        // An Answer records the assistant's opinion in the Motif store; it writes no spelling status.
+        // An Answer records the assistant's Attestation in the Motif store; it writes no spelling status.
         var answer = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(),
             SIL.Motif.Contract.Model.AnswerOperations.RecordKind, target: SIL.Motif.Contract.Ids.CanonicalId.Mint(),
             after: JsonSerializer.SerializeToElement(new { word = "lamp", decision = "misspelled", by = "assistant" }));

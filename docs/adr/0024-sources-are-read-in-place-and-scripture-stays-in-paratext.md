@@ -55,7 +55,7 @@ The Sources list holds one item per Source of any kind: `paratext`, `corpus`, `w
   - words and tokens;
   - how many parse at the Baseline;
   - how many a person has decided;
-  - how many have an assistant-approved parse that nobody has Endorsed;
+  - how many have an assistant-approved parse that nobody has Promoted;
   - its Motif Texts (D17) and their size.
 - People edit the description, origin, licence and filter. Motif owns only the stats. Stats can always be recomputed, so when two installations each write them, the later Apply's are kept, and that is harmless.
 - The project configuration's corpus line is gone. The Affected Set's universe is every wordform of the project's Texts and its Sources ([ADR 0040](0040-a-trial-measures-the-affected-set.md) D7).
@@ -394,7 +394,7 @@ counted elsewhere retains its separate same-Wordform, same-guessed-reading predi
 
 Corpora stay files that Motif reads. FieldWorks stops working well at about a million words, and more when training an n-gram model. Texts are for a person to analyse language deeply; corpora are for AI.
 - The Motif store holds the Baseline readings of every Source word, and the Motif assistant's opinions and marks on words FieldWorks does not hold.
-- A word enters FieldWorks only when a person decides about it or Endorses an Assistant Opinion. It then goes into its Source's Decisions Text (D17) in the same Apply, in its sentence, with a note pointing back to its place in the Source, and the decision is that analysis's human evaluation.
+- A word enters FieldWorks only when a person decides about it or Promotes an Attestation. It then goes into its Source's Decisions Text (D17) in the same Apply, in its sentence, with a note pointing back to its place in the Source, and the decision is that analysis's human evaluation.
 - Corpora and their stats are visible in FieldWorks through the Sources list (D3). Their words are not.
 - Decisions Texts hold only approve and disapprove decisions, in their sentence, or as the bare word when the Source has none (a word list). A misspelled mark never makes a paragraph: it is the wordform's SpellingStatus in FieldWorks, or a Motif-store non-word mark for a corpus-only word, so D4's "never invent a text of misspellings" holds.
 - A person's decision on a corpus-only word goes to FieldWorks. The assistant's stays in the Motif store.

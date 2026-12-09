@@ -20,12 +20,12 @@ internal static class AnswerTsv
             if (cells.Length is < 3 or > 4 || cells[0] is not ("change" or "group") || cells[1].Length == 0)
                 throw new ContractParseException(
                     $"Line {number}: expected 'change' or 'group', an id, a decision and an optional rationale, separated by tabs.");
-            var endorse = cells[2] == AnswerRecord.Endorse;
-            if (!endorse && !AnswerDecisions.All.Contains(cells[2]))
-                throw new ContractParseException($"Line {number}: the decision must be {string.Join(", ", AnswerDecisions.All)} or endorse.");
+            var promote = cells[2] == AnswerRecord.Promote;
+            if (!promote && !AnswerDecisions.All.Contains(cells[2]))
+                throw new ContractParseException($"Line {number}: the decision must be {string.Join(", ", AnswerDecisions.All)} or promote.");
             var rationale = cells.Length == 4 && cells[3].Length > 0 ? cells[3] : null;
-            intents.Add(new(endorse ? null : cells[2], cells[0] == "change" ? cells[1] : null, cells[0] == "group" ? cells[1] : null,
-                rationale, endorse));
+            intents.Add(new(promote ? null : cells[2], cells[0] == "change" ? cells[1] : null, cells[0] == "group" ? cells[1] : null,
+                rationale, promote));
         }
         return intents.Count > 0 ? intents : throw new ContractParseException("The file holds no Answers.");
     }

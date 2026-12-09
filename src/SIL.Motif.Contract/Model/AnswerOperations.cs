@@ -122,11 +122,11 @@ public static class AnswerAuthors
     public const string Assistant = "assistant";
 }
 
-/// <summary>One Answer: a decision on one change or one signature group, or an Endorse of the assistant's opinions.</summary>
+/// <summary>One Answer: a decision on one change or one signature group, or a Promote of the assistant's Attestations.</summary>
 /// <param name="Word">The word the change belongs to, in NFC.</param>
 /// <param name="Change">The change id, or null for a group Answer expanded to this word without one.</param>
 /// <param name="Group">The signature group id, when the Answer named a group.</param>
-/// <param name="Decision">One of <see cref="AnswerDecisions"/>, or <c>endorse</c>.</param>
+/// <param name="Decision">One of <see cref="AnswerDecisions"/>, or <c>promote</c>.</param>
 /// <param name="By">One of <see cref="AnswerAuthors"/>.</param>
 /// <param name="Held">Whether the FieldWorks project holds the wordform, so its operations carry the Answer.</param>
 /// <param name="Signature">The id of the Reading signature the Answer is about, when it has one.</param>
@@ -139,8 +139,8 @@ public sealed record AnswerRecord(string Word, string? Change, string? Group, st
     string? Signature = null, string? Rationale = null, bool Correction = false, string? IntendedForm = null,
     string? ResolvedDecision = null, string? ResolvedRationale = null)
 {
-    /// <summary>The decision of an Endorse.</summary>
-    public const string Endorse = "endorse";
+    /// <summary>The decision of a Promote.</summary>
+    public const string Promote = "promote";
 
     private static readonly string[] Members =
         ["word", "change", "group", "decision", "by", "held", "signature", "rationale", "correction", "intendedForm", "resolvedDecision", "resolvedRationale"];
@@ -177,8 +177,8 @@ public sealed record AnswerRecord(string Word, string? Change, string? Group, st
             value.GetString() is { Length: > 0 } text ? text
             : throw new Parsing.ContractParseException($"'{kind}' operation requires 'after.{name}' as a non-empty string.");
         var decision = Required("decision");
-        if (decision != Endorse && !AnswerDecisions.All.Contains(decision))
-            throw new Parsing.ContractParseException($"'{kind}' operation 'after.decision' must be one of {string.Join(", ", AnswerDecisions.All)} or {Endorse}.");
+        if (decision != Promote && !AnswerDecisions.All.Contains(decision))
+            throw new Parsing.ContractParseException($"'{kind}' operation 'after.decision' must be one of {string.Join(", ", AnswerDecisions.All)} or {Promote}.");
         var by = Required("by");
         if (by is not (AnswerAuthors.Person or AnswerAuthors.Assistant))
             throw new Parsing.ContractParseException($"'{kind}' operation 'after.by' must be 'person' or 'assistant'.");

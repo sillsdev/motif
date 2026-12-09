@@ -1357,7 +1357,7 @@ public sealed class TrialReviewArgvTests
     public void TheHeldGateReasonNamesEveryHeldWordUpToTheCapThenCountsTheRest()
     {
         var three = TrialGateEvaluation.HeldReason(["vyakula", "chakula", "kwakuwa"]);
-        Assert.Contains("3 attested word(s)", three);
+        Assert.Contains("3 approved word(s)", three);
         Assert.Contains("held for review: chakula, kwakuwa, vyakula.", three);
         var many = Enumerable.Range(0, 25).Select(index => "w" + index.ToString("D2")).ToArray();
         var capped = TrialGateEvaluation.HeldReason(many);

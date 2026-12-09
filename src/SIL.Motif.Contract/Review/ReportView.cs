@@ -245,11 +245,11 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialRegressions? Regressions { get; init; }
 
-    /// <summary>Attested words held for review of a new second reading, outside the optional detail index.</summary>
+    /// <summary>Approved words held for review of a new second reading, outside the optional detail index.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? HeldWords { get; init; }
 
-    /// <summary>Attested words that gained a competing reading and were declared with <c>--expect-gold-doubled</c>, as word, TAB, reason; they do not hold the report.</summary>
+    /// <summary>Approved words that gained a competing reading and were declared with <c>--expect-gold-doubled</c>, as word, TAB, reason; they do not hold the report.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? HeldWaivedWords { get; init; }
 

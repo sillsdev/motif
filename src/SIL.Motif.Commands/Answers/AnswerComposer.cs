@@ -64,7 +64,7 @@ internal static class AnswerComposer
         var wordform = FindWordform(cache, change.Word);
         var reading = ToReading(change.Signature);
         var signature = JsonSerializer.Serialize(change.Signature);
-        if (intent.Endorse) return Endorse(cache, change, intent, assistant, wordform, reading, signature, storedAssistant, isTaken, pendingCorrection);
+        if (intent.Promote) return Promote(cache, change, intent, assistant, wordform, reading, signature, storedAssistant, isTaken, pendingCorrection);
 
         var decision = intent.Decision!;
         var held = wordform is not null;
@@ -117,17 +117,17 @@ internal static class AnswerComposer
             new Dictionary<string, string> { ["change"] = change.Id, ["word"] = change.Word });
     }
 
-    private static ComposedAnswer Endorse(LcmCache cache, TrialChange change, AnswerIntent intent, bool assistant, IWfiWordform? wordform,
+    private static ComposedAnswer Promote(LcmCache cache, TrialChange change, AnswerIntent intent, bool assistant, IWfiWordform? wordform,
         ParseAnalysis reading, string signature, Func<TrialChange, string?> storedAssistant, Func<CanonicalId, bool>? isTaken,
         Func<TrialChange, AnswerRecord?>? pendingCorrection)
     {
         if (assistant)
-            throw new AnswerRefusal(RefusalCodes.AnalysisDecisionEndorsePersonOnly, FailureReason.Refused,
-                "Only a person endorses: run the verb as a person, without --autonomous.");
+            throw new AnswerRefusal(RefusalCodes.AnalysisDecisionPromotePersonOnly, FailureReason.Refused,
+                "Only a person promotes: run the verb as a person, without --autonomous.");
         if (wordform is null)
         {
-            // The assistant's opinion on a word the project lacks is in the store; endorsing makes it a person's.
-            var stored = storedAssistant(change) ?? throw NothingToEndorse(change);
+            // The assistant's Attestation on a word the project lacks is in the store; promoting makes it a person's.
+            var stored = storedAssistant(change) ?? throw NothingToPromote(change);
             return Finish(cache, change, Settled(new AnswerRecord(change.Word.Normalize(NormalizationForm.FormC), change.Id, intent.Group, stored,
                 AnswerAuthors.Person, false, signature, intent.Rationale), change, pendingCorrection), null, []);
         }
@@ -143,8 +143,8 @@ internal static class AnswerComposer
                 CanonicalId.FromGuid(wordform.Guid), reading, CanonicalId.FromGuid(analysis.Guid), null, null, isTaken)));
         }
         if (operations.Count == 0)
-            throw NothingToEndorse(change);
-        var record = new AnswerRecord(change.Word.Normalize(NormalizationForm.FormC), change.Id, intent.Group, AnswerRecord.Endorse,
+            throw NothingToPromote(change);
+        var record = new AnswerRecord(change.Word.Normalize(NormalizationForm.FormC), change.Id, intent.Group, AnswerRecord.Promote,
             AnswerAuthors.Person, true, signature, intent.Rationale);
         return Finish(cache, change, Settled(record, change, pendingCorrection), wordform, operations);
     }
@@ -154,9 +154,9 @@ internal static class AnswerComposer
         pendingCorrection?.Invoke(change) is { } settled
             ? record with { ResolvedDecision = settled.Decision, ResolvedRationale = settled.Rationale } : record;
 
-    private static AnswerRefusal NothingToEndorse(TrialChange change) =>
-        new(RefusalCodes.AnalysisDecisionNothingToEndorse, FailureReason.Refused,
-            $"The assistant has no opinion of '{change.Word}' for this change, so there is nothing to endorse.",
+    private static AnswerRefusal NothingToPromote(TrialChange change) =>
+        new(RefusalCodes.AnalysisDecisionNothingToPromote, FailureReason.Refused,
+            $"The assistant has no Attestation of '{change.Word}' for this change, so there is nothing to promote.",
             new Dictionary<string, string> { ["change"] = change.Id, ["word"] = change.Word });
 
     private static ComposedAnswer Finish(LcmCache cache, TrialChange change, AnswerRecord record, IWfiWordform? wordform,

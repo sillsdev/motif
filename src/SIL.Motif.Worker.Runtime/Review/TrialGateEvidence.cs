@@ -148,10 +148,10 @@ internal sealed class TrialGateEvidence
     internal IReadOnlyList<string> HeldWords => _held.Order(StringComparer.Ordinal).ToArray();
     internal bool HoldIdentityUnavailable => _undecided.Count > 0;
 
-    /// <summary>Attested words that keep no Baseline Reading and gain more; every Reading has an exact identity.</summary>
+    /// <summary>Approved words that keep no Baseline Reading and gain more; every Reading has an exact identity.</summary>
     internal IReadOnlyList<string> BaselineReplacedWords => _replaced.Order(StringComparer.Ordinal).ToArray();
 
-    /// <summary>Attested words whose possible new second reading cannot be decided because a Reading lacks an exact identity.</summary>
+    /// <summary>Approved words whose possible new second reading cannot be decided because a Reading lacks an exact identity.</summary>
     internal IReadOnlyList<string> HoldUndecidedWords => _undecided.Order(StringComparer.Ordinal).ToArray();
 
     internal TrialLosses Losses => new(_noParse.Order(StringComparer.Ordinal).ToArray(),
