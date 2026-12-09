@@ -113,6 +113,12 @@ public static partial class SnapshotFields
     /// <summary>Which parser engine FieldWorks runs for the project, XAmple or HC, as ParserParameters holds it; never the rest of that XML.</summary>
     public const string MoMorphDataActiveParser = "grammar/moMorphData/activeParser";
 
+    /// <summary>Whether one compound rule lets its non-head carry inflection before compounding (FieldWorks LT-22721), keyed by the rule, as ParserParameters holds it under CompoundRules; never the rest of that XML.</summary>
+    public const string MoMorphDataCompoundRuleInflectBeforeCompounding = "grammar/moMorphData/compoundRuleInflectBeforeCompounding";
+
+    /// <summary>Whether one compound rule lets its non-head carry derivation before compounding (sillsdev/machine#676), keyed by the rule, as ParserParameters holds it under CompoundRules; never the rest of that XML.</summary>
+    public const string MoMorphDataCompoundRuleDeriveBeforeCompounding = "grammar/moMorphData/compoundRuleDeriveBeforeCompounding";
+
     /// <summary>Whether the parser's phonological rules stay off the clitic stratum, as ParserParameters holds it; never the rest of that XML.</summary>
     public const string MoMorphDataNotOnClitics = "grammar/moMorphData/notOnClitics";
 

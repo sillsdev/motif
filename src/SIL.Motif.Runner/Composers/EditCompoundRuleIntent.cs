@@ -18,10 +18,13 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="ClearResultInflectionClass">When true, removes the compound's inflection class.</param>
 /// <param name="LeftPartOfSpeech">The part of speech the left member takes.</param>
 /// <param name="RightPartOfSpeech">The part of speech the right member takes.</param>
+/// <param name="InflectBeforeCompounding">Whether the non-head may take a non-final inflectional template before compounding (FieldWorks LT-22721).</param>
+/// <param name="DeriveBeforeCompounding">Whether the non-head may take derivational affixes before compounding (sillsdev/machine#676).</param>
 public sealed record EditCompoundRuleIntent(CanonicalId Target, bool? ExpectedDisabled, bool? Disabled,
     IReadOnlyList<CanonicalId>? LeftExceptionFeatures = null, IReadOnlyList<CanonicalId>? RightExceptionFeatures = null,
     CanonicalId? ResultInflectionClass = null, bool ClearResultInflectionClass = false,
-    CanonicalId? LeftPartOfSpeech = null, CanonicalId? RightPartOfSpeech = null);
+    CanonicalId? LeftPartOfSpeech = null, CanonicalId? RightPartOfSpeech = null,
+    bool? InflectBeforeCompounding = null, bool? DeriveBeforeCompounding = null);
 
 /// <summary>Parses the closed JSON intent for editing one compound rule.</summary>
 public static class EditCompoundRuleIntentParser
@@ -30,14 +33,14 @@ public static class EditCompoundRuleIntentParser
 
     internal const string NothingToChange = "give 'disabled' with 'expectedDisabled', 'leftExceptionFeatures', " +
         "'rightExceptionFeatures', 'resultInflectionClass', 'clearResultInflectionClass', " +
-        "'leftPartOfSpeech' or 'rightPartOfSpeech'.";
+        "'leftPartOfSpeech', 'rightPartOfSpeech', 'inflectBeforeCompounding' or 'deriveBeforeCompounding'.";
 
     /// <summary>Reads the target and the changes; any other property is refused, and so is an intent that changes nothing.</summary>
     public static EditCompoundRuleIntent Parse(JsonElement authored)
     {
         SoundSystemIntentParsing.Object(authored, ConstructName, "target", "expectedDisabled", "disabled",
             "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass", "clearResultInflectionClass",
-            "leftPartOfSpeech", "rightPartOfSpeech");
+            "leftPartOfSpeech", "rightPartOfSpeech", "inflectBeforeCompounding", "deriveBeforeCompounding");
         var hasExpected = authored.TryGetProperty("expectedDisabled", out _);
         var hasDisabled = authored.TryGetProperty("disabled", out _);
         if (hasExpected != hasDisabled)
@@ -63,7 +66,9 @@ public static class EditCompoundRuleIntentParser
                 ? SoundSystemIntentParsing.Ids(authored, "rightExceptionFeatures", ordered: false) : null,
             resultClass, clear,
             authored.TryGetProperty("leftPartOfSpeech", out _) ? SoundSystemIntentParsing.Id(authored, "leftPartOfSpeech") : null,
-            authored.TryGetProperty("rightPartOfSpeech", out _) ? SoundSystemIntentParsing.Id(authored, "rightPartOfSpeech") : null);
+            authored.TryGetProperty("rightPartOfSpeech", out _) ? SoundSystemIntentParsing.Id(authored, "rightPartOfSpeech") : null,
+            authored.TryGetProperty("inflectBeforeCompounding", out _) ? RequiredBoolean(authored, "inflectBeforeCompounding") : null,
+            authored.TryGetProperty("deriveBeforeCompounding", out _) ? RequiredBoolean(authored, "deriveBeforeCompounding") : null);
         if (!HasChange(intent))
             throw new ContractParseException($"'{ConstructName}': {NothingToChange}");
         return intent;
@@ -72,7 +77,8 @@ public static class EditCompoundRuleIntentParser
     internal static bool HasChange(EditCompoundRuleIntent intent) =>
         intent.Disabled is not null || intent.LeftExceptionFeatures is not null || intent.RightExceptionFeatures is not null
         || intent.ResultInflectionClass is not null || intent.ClearResultInflectionClass
-        || intent.LeftPartOfSpeech is not null || intent.RightPartOfSpeech is not null;
+        || intent.LeftPartOfSpeech is not null || intent.RightPartOfSpeech is not null
+        || intent.InflectBeforeCompounding is not null || intent.DeriveBeforeCompounding is not null;
 
     private static bool RequiredBoolean(JsonElement authored, string propertyName)
     {

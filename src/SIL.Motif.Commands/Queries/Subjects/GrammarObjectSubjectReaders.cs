@@ -74,6 +74,10 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
                 values["headedness"] = compound is IMoEndoCompound endo ? endo.HeadLast ? "right" : "left" : null;
             if (needed.Contains("disabled"))
                 values["disabled"] = compound is not null ? compound.Disabled : prohibition?.Disabled;
+            if (needed.Contains("inflect-before-compounding"))
+                values["inflect-before-compounding"] = BeforeCompounding(compound, BeforeCompoundingOption.InflectBeforeCompounding);
+            if (needed.Contains("derive-before-compounding"))
+                values["derive-before-compounding"] = BeforeCompounding(compound, BeforeCompoundingOption.DeriveBeforeCompounding);
             if (needed.Contains("stratum")) values["stratum"] = compound?.StratumRA is { } stratum ? Label(stratum.Name) : null;
             if (needed.Contains("link"))
                 values["link"] = projectName is null ? null : FieldWorksLinks.For(cache, projectName, found.Object);
@@ -100,6 +104,14 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             })
             .Order(StringComparer.Ordinal).ToList();
         return new JsonArray([.. entries.Select(entry => (JsonNode?)entry)]);
+    }
+
+    // Unreadable parser settings read as off, as the parser does for a flag it cannot parse.
+    private bool? BeforeCompounding(IMoCompoundRule? rule, BeforeCompoundingOption option)
+    {
+        if (rule is null) return null;
+        try { return CompoundRuleBeforeCompoundingParserParameters.Read(cache.LangProject.MorphologicalDataOA?.ParserParameters, rule.Guid, option); }
+        catch (Exception exception) when (exception is FormatException or System.Xml.XmlException) { return false; }
     }
 
     // A prohibition lists its first member, then the rest.

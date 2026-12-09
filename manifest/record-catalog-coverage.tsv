@@ -1610,6 +1610,8 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/moMorphData/deleteCompoundRules	(no direct field edit)
 # Handler	grammar/moMorphData/setActiveParser	MoMorphData	ActiveParser	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moMorphData/setAffixMaxApps	MoMorphData	AffixMaxApps	Set	Forbidden	-		Unspecified	False
+# Handler	grammar/moMorphData/setCompoundRuleDeriveBeforeCompounding	MoMorphData	CompoundRuleDeriveBeforeCompounding	Set	Forbidden	-		Unspecified	False
+# Handler	grammar/moMorphData/setCompoundRuleInflectBeforeCompounding	MoMorphData	CompoundRuleInflectBeforeCompounding	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moMorphData/setNoDefaultCompounding	MoMorphData	NoDefaultCompounding	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moMorphData/setNotOnClitics	MoMorphData	NotOnClitics	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moStemAllomorph/addRefPhoneEnv	MoStemAllomorph	PhoneEnv	AddReference	Forbidden	-		Unspecified	False

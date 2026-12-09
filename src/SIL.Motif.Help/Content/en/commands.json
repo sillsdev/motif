@@ -1236,9 +1236,12 @@
       "resultInflectionClass": "Id of the inflection class the compound takes; it must belong to the category the compound has or an ancestor.",
       "clearResultInflectionClass": "true to remove the compound's inflection class; not with resultInflectionClass.",
       "leftPartOfSpeech": "Id of the part of speech the left member takes.",
-      "rightPartOfSpeech": "Id of the part of speech the right member takes."
+      "rightPartOfSpeech": "Id of the part of speech the right member takes.",
+      "inflectBeforeCompounding": "true to let the rule's non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false to stop; stored in the parser settings, which FieldWorks ignores. PanGloss refuses a grammar that sets it until its engine honours it.",
+      "deriveBeforeCompounding": "true to let the rule's non-head take derivational affixes before compounding (sillsdev/machine#676), false to stop; stored and carried as inflectBeforeCompounding is."
     },
     "goals": [
+      "Let a compound rule's non-head carry affixes",
       "Change the category of a compound rule's left or right member",
       "Limit an existing compound rule's members to tagged stems",
       "Stop compounding from making non-words",
