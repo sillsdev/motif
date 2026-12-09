@@ -58,7 +58,7 @@
       },
       "out": {
         "type": "string",
-        "description": "A file for the whole answer: with select the intents, otherwise the Proposal with every operation and its full extensions (rows = operationTotal). The answer is the header and a receipt (path, format, rows, sha256). Under the project\u0027s folder or the working directory."
+        "description": "A file for the whole answer: with select the intents, otherwise the Proposal with every operation and its full extensions (rows = operationTotal). The answer is the header and a receipt (path, format, rows, sha256). Written under the worker root, the \u0060motif-out\u0060 folder of the system temp folder or the project\u0027s trial-exports folder; force replaces only a file Motif wrote."
       },
       "force": {
         "type": "boolean",

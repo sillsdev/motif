@@ -1,6 +1,6 @@
 # Export a record file
 
-`motif record export --project <fwdata> --out <path> (--record <guid> | --all) [--kind <kind>] [--json]` writes the saved project's records as the files `motif import` reads. The MCP tool `motif_record_export` takes `out`, `recordId`, `kind` and `all`, and writes only under the project's folder or the working directory.
+`motif record export --project <fwdata> --out <path> (--record <guid> | --all) [--kind <kind>] [--json]` writes the saved project's records as the files `motif import` reads. The MCP tool `motif_record_export` takes `out`, `recordId`, `kind` and `all`, and writes only under the project's folder, the worker root, the `motif-out` folder of the system temp folder or the project's trial-exports folder; it never replaces a file.
 
 `--record <guid>` writes one record to the file `--out`. `--all` writes every root record of the kind into the folder `--out`, one file each, named by the record's GUID. The kind is `lexicon/entry` (the default), `notebook/record` or `lists/item`. Nothing is replaced: an existing file at a target refuses the whole call with `record-export.output-unwritable` before anything is written.
 
