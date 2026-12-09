@@ -1,0 +1,26 @@
+schema = 1
+
+# The commands a build runs, by name. Only the [seed] producer runs automatically.
+[build.modes]
+debug = ["pwsh", "-NoProfile", "-File", "./build.ps1"]
+
+[seed]
+producer = "debug"
+worktree = "seed-main"
+jobs = 4
+priority = true
+# NOT **/*.md: src/SIL.Motif.Help/Content/**/*.md feeds the build. See docs/build-seeds.md in stile.
+ignore_paths = ["docs/**", "*.md", ".github/**", ".claude/**/*.md"]
+quiet_seconds = 300
+max_stale_seconds = 1200
+
+[[tools]]
+name = "pwsh"
+why = "the seed and build commands run through PowerShell"
+fix = "install PowerShell 7 (pwsh)"
+placements = ["wsl"]
+
+[[tools]]
+name = "dotnet"
+why = "build and tests"
+fix = "install the .NET SDK under ~/.dotnet"
