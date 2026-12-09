@@ -53,6 +53,25 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void EveryWordNamesTheSourcesItIsReadFromAndANonWordSourceJoinsTheUniverse()
+    {
+        var universe = AffectedSet.UniverseOf(["ka", "bo"],
+        [
+            new SourceWords("W1", AffectedSet.Corpus, ["ka", "zi"]),
+            new SourceWords("W2", AffectedSet.Corpus, ["zi"]),
+            new SourceWords("NW", AffectedSet.NonWord, ["xx", "bo"]),
+        ]);
+        Assert.Equal(["bo", "ka", "xx", "zi"], universe.Select(word => word.Form));
+        Assert.Equal(["texts", "non-word"], universe[0].Sources);
+        Assert.Equal(["NW"], universe[0].SourceIds);
+        Assert.Equal(["texts", "corpus"], universe[1].Sources);
+        Assert.Equal(["W1"], universe[1].SourceIds);
+        Assert.Equal(["non-word"], universe[2].Sources);
+        Assert.Equal(["corpus"], universe[3].Sources);
+        Assert.Equal(["W1", "W2"], universe[3].SourceIds);
+    }
+
+    [Fact]
     public void AllWordformsIncludeAWordformNoTextHolds()
     {
         using var cache = pristine.NewScratch();

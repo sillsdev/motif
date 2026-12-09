@@ -119,7 +119,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
     }
 
     /// <summary>
-    /// The break the ADR 0023 amendment records: <c>add-corpus-bundle</c> writing a corpus keyed by the
+    /// The break the ADR 0023 amendment records: <c>source add --bundle</c> writing a corpus keyed by the
     /// working directory while <c>promote-gloss</c> reads the corpus keyed by the project would make a
     /// corpus invisible the moment the two commands run from different directories. Both are keyed by
     /// <c>--project</c> alone, so the corpus is visible from anywhere.
@@ -134,7 +134,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
             "{\"corpusId\":\"wiki-testlang\",\"origin\":{\"description\":\"Testlang dump\",\"retrievedUtc\":\"2026-10-01T00:00:00Z\",\"licence\":\"CC0\"}," +
             "\"tokenisation\":{\"method\":\"whitespace-and-punctuation\",\"version\":\"1\"}," +
             "\"documents\":[{\"documentId\":\"d1\",\"title\":\"One\",\"source\":\"doc.txt\",\"licence\":\"CC0\"}]}");
-        var addCorpus = RunCli(_cwdA, $"add-corpus-bundle --project \"{_fwDataPath}\" --bundle bundle.json");
+        var addCorpus = RunCli(_cwdA, $"source add --project \"{_fwDataPath}\" wiki-testlang --name Wiki --kind corpus --path doc.txt --bundle bundle.json");
         Assert.True(addCorpus.ExitCode == 0, addCorpus.Error + addCorpus.Output);
 
         Assert.Equal(0, RunCli(_cwdB, $"new --project \"{_fwDataPath}\" --draft d").ExitCode);

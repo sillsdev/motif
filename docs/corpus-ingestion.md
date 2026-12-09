@@ -70,7 +70,7 @@ The fetching tool writes one small JSON file beside the text it produced. Motif 
 Then:
 
 ```
-motif add-corpus-bundle --bundle ./handoff/bundle.json
+motif source add --project <fwdata> <corpusId> --name "<name>" --kind corpus --path <folder|file> --bundle ./handoff/bundle.json
 ```
 
 ### What each part is for

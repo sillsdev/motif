@@ -4,11 +4,6 @@
     "description": "Reads the call log Motif writes by itself and reports calls by tool, errors, refusals by code, and how often the agent followed the advice it was given. Nothing is sent anywhere.",
     "source": "Authored from the agent activity log contract."
   },
-  "add-corpus-bundle": {
-    "title": "Load a Corpus bundle",
-    "description": "Reads a bundle from a fetching tool and loads each listed source as a Document in its Corpus. The Motif store keeps the fetched text with its provenance and licence details.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
   "add-document": {
     "title": "Add a Corpus Document",
     "description": "Reads one source file or URL into a named Corpus Document and records its origin and licence details. Use it to preserve where an individual Document came from.",

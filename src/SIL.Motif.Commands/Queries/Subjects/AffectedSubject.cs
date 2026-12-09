@@ -21,6 +21,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Projection;
 using SIL.Motif.Runner.AppliedLog;
+using SIL.Motif.Scripture;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
@@ -29,7 +30,7 @@ using SIL.Motif.Worker.Store;
 namespace SIL.Motif.Commands.Queries.Subjects;
 
 /// <summary>
-/// The <c>affected</c> subject: the words of every Text and the declared corpus that a Proposal could change the parse of, read from the
+/// The <c>affected</c> subject: the words of every Text and every Active corpus, word-list and non-word Source that a Proposal could change the parse of, read from the
 /// marked screens of the Baseline and of the grammar after the Proposal. Attribution is one query per operation, so a word names the
 /// operation and object its query reached, not the single change inside it.
 /// </summary>
@@ -56,15 +57,24 @@ internal static class AffectedSubject
         if (plan.Value!.Group.Count > 0 && output is not null)
             return SubjectEngine.Refuse<JsonObject>(subject, "--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], next + " --out rows.tsv");
 
-        IReadOnlyList<string> corpus = [];
-        if (ProjectSources.Declares(request.ProjectPath))
+        // Every Active corpus, word-list and non-word Source joins the universe; a row names its Sources.
+        var sourceWords = new List<SourceWords>();
+        if (ProjectSources.Declares(request.ProjectPath, null, universe: true))
         {
-            var declared = ProjectSources.Resolve(null, request.ProjectPath);
+            var declared = ProjectSources.ResolveUniverse(request.ProjectPath);
             if (!declared.Succeeded) return CommandOutcome<JsonObject>.Refused(declared.Refusal!);
-            try { corpus = [.. CorpusWordList.LoadMany(CorpusWordList.SplitSources(declared.Value!.Path), new CorpusOptions(), out _).Words.Select(word => word.Form)]; }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
+            foreach (var part in declared.Value!.Parts!)
             {
-                return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument, exception.Message));
+                try
+                {
+                    var forms = CorpusWordList.LoadMany(CorpusWordList.SplitSources(part.Path), new CorpusOptions(), out _).Words.Select(word => word.Form).ToArray();
+                    sourceWords.Add(new SourceWords(part.Id, part.Kind == SourceKind.NonWord ? AffectedSet.NonWord : AffectedSet.Corpus, forms));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
+                {
+                    return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument,
+                        $"Source '{part.Id}': {exception.Message}"));
+                }
             }
         }
 
@@ -85,7 +95,7 @@ internal static class AffectedSubject
                 var operations = OperationsOf(database, state.Value, before.Cache);
                 if (!operations.Succeeded) return CommandOutcome<JsonObject>.Refused(operations.Refusal!);
                 var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache.Cache);
-                var universe = AffectedSet.Universe(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
+                var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), sourceWords);
                 MarkedScreenRun? screen = null;
                 if (marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
                 {
@@ -140,6 +150,7 @@ internal static class AffectedSubject
     {
         ["form"] = row.Form,
         ["source"] = new JsonArray([.. row.Sources.Select(item => (JsonNode)item)]),
+        ["sources"] = new JsonArray([.. (row.SourceIds ?? []).Select(item => (JsonNode)item)]),
         ["objects"] = new JsonArray([.. row.Objects.Select(item => (JsonNode)item)]),
         ["fallback"] = row.Fallback,
     });
@@ -162,6 +173,9 @@ internal static class AffectedSubject
                 ["words"] = universe.Count,
                 ["texts"] = universe.Count(word => word.Sources.Contains(AffectedSet.Texts)),
                 ["corpus"] = universe.Count(word => word.Sources.Contains(AffectedSet.Corpus)),
+                ["nonWord"] = universe.Count(word => word.Sources.Contains(AffectedSet.NonWord)),
+                ["bySource"] = new JsonObject(universe.SelectMany(word => word.SourceIds ?? []).GroupBy(id => id, StringComparer.Ordinal)
+                    .OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => KeyValuePair.Create(group.Key, (JsonNode?)group.Count()))),
             },
             ["affected"] = new JsonObject
             {

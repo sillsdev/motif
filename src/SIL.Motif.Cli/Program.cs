@@ -1612,14 +1612,6 @@ try
                 documentCapabilities)));
             break;
 
-        case "add-corpus-bundle":
-            if (!flags.TryGetValue("project", out var addBundleProject) ||
-                !flags.TryGetValue("bundle", out var bundlePath))
-                return Usage("Usage: motif add-corpus-bundle --project <fwdata> --bundle <path-to-bundle.json>", asJson);
-            result = RenderCommand(
-                CorpusCommands.AddBundle(new AddCorpusBundleRequest(addBundleProject, CliProductVersion(), bundlePath)));
-            break;
-
         case "corpus-paste":
             if (!flags.TryGetValue("project", out var pasteProject) || !flags.TryGetValue("corpus", out var pasteCorpus) ||
                 !flags.TryGetValue("doc", out var pasteDocument) || !flags.TryGetValue("title", out var pasteTitle) ||
@@ -2626,7 +2618,7 @@ try
                         sourceProject, positionals[1], flags["name"], flags.GetValueOrDefault("versification", ""), flags.GetValueOrDefault("context", ""),
                         flags.GetValueOrDefault("kind", "paratext"), flags.GetValueOrDefault("folder"), flags.GetValueOrDefault("path"),
                         flags.GetValueOrDefault("origin"), flags.GetValueOrDefault("licence"), flags.GetValueOrDefault("filter"),
-                        CorpusProvenanceFromFlags(flags))));
+                        CorpusProvenanceFromFlags(flags), flags.GetValueOrDefault("bundle"))));
                     break;
                 case "set-name" when positionals.Count == 3:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetName(

@@ -387,9 +387,9 @@ Progress at scale does not come one word at a time. It comes from asking a body 
 
 ### How a corpus gets in
 
-An outside tool fetches and cleans the text (for example eBible or OPUS); Motif ingests and records it. A small JSON bundle carries the origin, the tokenisation, and what each document's licence allows. `motif add-corpus-bundle` reads it. Tokenisation follows the project's writing system, as FieldWorks does, so Motif does not invent gaps.
+An outside tool fetches and cleans the text (for example eBible or OPUS); Motif ingests and records it. A small JSON bundle carries the origin, the tokenisation, and what each document's licence allows. `motif source add --kind corpus --bundle` reads it. Tokenisation follows the project's writing system, as FieldWorks does, so Motif does not invent gaps.
 
-Licences are recorded per document: reading text to measure coverage is allowed where building a model from it may not be. Ingestion is a command-line step (`add-corpus-bundle`, `add-corpus`, `add-document`); the window does not offer it yet, and Motif never watches a source for changes.
+Licences are recorded per document: reading text to measure coverage is allowed where building a model from it may not be. Ingestion is a command-line step (`source add --kind corpus`, `add-document`); the window does not offer it yet, and Motif never watches a source for changes.
 
 ---
 
@@ -496,7 +496,7 @@ The command line has grown well past the demonstration it began as:
 - **Query**: `query`, `query words`, `lexicon find` with filters and batches, `explain`
 - **Guide**: `guide show` and `guide edit`; `guide check` in Autonomous mode
 - **Proposals**: Draft, Dry Run, `proposal trial` and `query readings`, review, Apply
-- **Corpora and words**: `add-corpus-bundle`, `add-corpus`, `add-document`, `corpora`, `wordform dispose`
+- **Corpora and words**: `source add --kind corpus`, `add-document`, `source list`, `wordform dispose`
 - **Project safety**: `store backup`, `store restore`, a verified backup before any store upgrade, `record export` and `import` with a dry-run review
 
 The next release renames the Guide's verbs and MCP tools (`gdr` becomes `guide`), which will break existing scripts.

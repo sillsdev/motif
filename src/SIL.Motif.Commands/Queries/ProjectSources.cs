@@ -8,7 +8,8 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>The corpus a verb reads and which Sources it came from.</summary>
 /// <param name="Path">The corpus path; several files or folders are joined with commas.</param>
 /// <param name="Sources">The ids of the Sources the path came from; empty when the verb was given a path.</param>
-public sealed record ResolvedCorpus(string Path, IReadOnlyList<string> Sources)
+/// <param name="Parts">Each Source read with its kind and absolute path, in Source order; empty when the verb was given a path.</param>
+public sealed record ResolvedCorpus(string Path, IReadOnlyList<string> Sources, IReadOnlyList<ResolvedSource>? Parts = null)
 {
     /// <summary>The prefix of a <c>--corpus</c> value that names a registered Source instead of a path.</summary>
     public const string SourcePrefix = "source:";
@@ -19,6 +20,12 @@ public sealed record ResolvedCorpus(string Path, IReadOnlyList<string> Sources)
     /// <summary>The line the output carries when the corpus came from registered Sources.</summary>
     public string Statement => $"corpus: {Path} (from {Origin})";
 }
+
+/// <summary>One Source a verb read.</summary>
+/// <param name="Id">The Source id.</param>
+/// <param name="Kind">The Source kind.</param>
+/// <param name="Path">The absolute path of its file or folder.</param>
+public sealed record ResolvedSource(string Id, SourceKind Kind, string Path);
 
 /// <summary>
 /// The corpora a verb reads by default: the project's Sources of kind corpus or word-list, read from the current Baseline.
@@ -33,8 +40,16 @@ public static class ProjectSources
     public static CommandOutcome<ResolvedCorpus> Resolve(string? given, string? projectPath, string flag = "--corpus") =>
         Resolve(given, projectPath, flag, null);
 
+    /// <summary>
+    /// Every Active Source whose words belong in the Affected Set's universe: corpus, word-list and non-word Sources. A non-word list
+    /// is read here because its words are still words the grammar will be asked about.
+    /// </summary>
+    internal static CommandOutcome<ResolvedCorpus> ResolveUniverse(string projectPath,
+        Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? read = null) =>
+        Resolve(null, projectPath, "--corpus", read, universe: true);
+
     internal static CommandOutcome<ResolvedCorpus> Resolve(string? given, string? projectPath, string flag,
-        Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? read)
+        Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? read, bool universe = false)
     {
         var path = given?.Trim();
         if (!string.IsNullOrEmpty(path) && !path.StartsWith(ResolvedCorpus.SourcePrefix, StringComparison.OrdinalIgnoreCase))
@@ -45,12 +60,12 @@ public static class ProjectSources
         if (!entries.Succeeded) return CommandOutcome<ResolvedCorpus>.Refused(entries.Refusal!);
         var located = ProjectStoreCommand.LocateProject(projectPath);
         if (!located.Succeeded) return CommandOutcome<ResolvedCorpus>.Refused(located.Refusal!);
-        var readable = entries.Value!.Where(Reads).ToArray();
+        var readable = entries.Value!.Where(entry => Reads(entry, universe)).ToArray();
         if (!string.IsNullOrEmpty(path))
         {
             var id = path[ResolvedCorpus.SourcePrefix.Length..].Trim();
             var named = entries.Value!.FirstOrDefault(entry => string.Equals(entry.Id, id, StringComparison.OrdinalIgnoreCase));
-            if (named is null || !Reads(named))
+            if (named is null || !Reads(named, universe))
                 return Refuse(RefusalCodes.SourceNotFound, FailureReason.NotFound,
                     $"The project has no Active corpus or word-list Source '{id}'. List the Sources with: motif source list --project <fwdata>");
             readable = [named];
@@ -72,21 +87,23 @@ public static class ProjectSources
                     ["sourceId"] = entry.Id, ["path"] = paths[index], ["machineLocal"] = machineLocal ? "true" : "false",
                 }));
         }
-        return CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(string.Join(",", paths), [.. readable.Select(entry => entry.Id)]));
+        return CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(string.Join(",", paths), [.. readable.Select(entry => entry.Id)],
+            [.. readable.Select((entry, index) => new ResolvedSource(entry.Id, entry.Kind, paths[index]))]));
     }
 
     /// <summary>True when the project has an Active corpus or word-list Source. A project whose Sources cannot be read has none here.</summary>
     public static bool Declares(string projectPath) => Declares(projectPath, null);
 
-    internal static bool Declares(string projectPath, Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? read) =>
-        (read ?? Entries)(projectPath) is { Succeeded: true } entries && entries.Value!.Any(Reads);
+    internal static bool Declares(string projectPath, Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? read, bool universe = false) =>
+        (read ?? Entries)(projectPath) is { Succeeded: true } entries && entries.Value!.Any(entry => Reads(entry, universe));
 
     /// <summary>A Source path as an absolute path: relative to the project's corpora folder, where corpora are kept.</summary>
     public static string Absolute(ProjectLocator project, string path) =>
         System.IO.Path.GetFullPath(path, System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project.FullFwDataPath)!, "corpora"));
 
-    private static bool Reads(SourceListEntry entry) =>
-        entry is { Status: SourceStatus.Active, Kind: SourceKind.Corpus or SourceKind.WordList, Error: null };
+    private static bool Reads(SourceListEntry entry, bool universe) =>
+        entry is { Status: SourceStatus.Active, Error: null } &&
+        (entry.Kind is SourceKind.Corpus or SourceKind.WordList || (universe && entry.Kind == SourceKind.NonWord));
 
     private static CommandOutcome<IReadOnlyList<SourceListEntry>> Entries(string projectPath) =>
         SourceQuery.Read<IReadOnlyList<SourceListEntry>>(projectPath, null,

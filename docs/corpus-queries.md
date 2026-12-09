@@ -15,7 +15,7 @@ A corpus can be:
 - a folder of `.txt` files;
 - several of these together. Separate the paths with commas in `--in corpus:<a>,<b>`, and Motif sums the counts of each form.
 
-To keep a corpus with its licence and provenance in the project's record store, use `add-corpus`, `add-document` or `add-corpus-bundle`, and list them with `corpora` and `show-corpus`. [Getting text into Motif](corpus-ingestion.md) explains where text comes from, the bundle a fetching tool writes and the licence rules.
+To keep a corpus with its licence and provenance in the project's record store, use `source add --kind corpus` (with `--bundle` for a fetching tool's bundle) or `add-document`, and list them with `source list` and `source show`. [Getting text into Motif](corpus-ingestion.md) explains where text comes from, the bundle a fetching tool writes and the licence rules.
 
 ## Build the parse index
 

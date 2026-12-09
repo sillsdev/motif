@@ -11,8 +11,7 @@ using SIL.Motif.Projection;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// The CLI verbs that get text into Motif: <c>source add</c>, <c>add-document</c>,
-/// <c>add-corpus-bundle</c>, and the two read-only verbs for seeing what is there.
+/// The CLI verbs that get text into Motif: <c>source add</c> (with its bundle option) and <c>add-document</c>.
 /// </summary>
 /// <remarks>
 /// <para>

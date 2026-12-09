@@ -32,6 +32,8 @@ public static partial class RefusalCodes
     public const string CorpusNoSource = "corpus.no-source";
     /// <summary>The Source kind is not one of paratext, corpus, word-list or non-word.</summary>
     public const string SourceKindUnsupported = "source.kind-unsupported";
+    /// <summary>A bundle was given for a corpus id the project's store already holds; the bundle would be ignored.</summary>
+    public const string SourceBundleOnExisting = "source.bundle-on-existing";
     /// <summary>The Source's text has no word at this location, so there is no Occurrence to approve or clear.</summary>
     public const string SourceOccurrenceNotFound = "source.occurrence-not-found";
     /// <summary>The word at this location has no letter, so it is not an Occurrence that can be approved.</summary>
