@@ -581,7 +581,7 @@ public static class JobCommands
     }
 
     private static CommandOutcome<DryRunProjection> ReadDryRunResult(WaitForDryRunRequest request) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             var job = new JobRepository(database).Get(request.JobId);
             if (job is null) return CommandOutcome<DryRunProjection>.Refused(JobNotFound(request.JobId));
@@ -623,6 +623,7 @@ public static class JobCommands
                 {
                     Baseline = completion.BaselineToken,
                     EvidenceCurrent = current,
+                    GuideSections = ProposalGuideSections.Read(database, project, id),
                 });
             }
             catch (Exception exception) when (exception is ArgumentException or KeyNotFoundException or InvalidDataException)

@@ -1551,6 +1551,8 @@ public static partial class ProposalCommands
                     Findings = ProposalTexts.Check(database, project, comment.Markdown).Findings,
                 }).ToArray(),
             };
+            if (detail.Operations.Count > 0)
+                detail = detail with { GuideSections = ProposalGuideSections.Read(database, project, detail.ProposalId) };
             // A record grouping lists files, not operations, so no operation row is left to carry entries.
             if (request.Records is { } grouping) return GroupByRecord(detail, grouping);
             var attached = ProposalCurrentValues.Attach(database, project, detail, request.WithCurrent ? content : null);

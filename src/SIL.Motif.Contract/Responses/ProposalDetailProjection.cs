@@ -195,6 +195,10 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AnswersDigest { get; init; }
 
+    /// <summary>The Guide sections this Proposal affects (#1282); null when not asked or not read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuideSectionsAffected? GuideSections { get; init; }
+
     /// <summary>The labels on the Proposal (Backlog labels, ADR 0043); null when it has none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Labels { get; init; }

@@ -38,6 +38,9 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="SplitHyphens">
 /// For <c>words</c> with <c>--pair</c>: split running text at hyphens between letters.
 /// </param>
+/// <param name="Affected">
+/// For <c>guide</c> with <c>--at &lt;proposalId&gt;</c>: list only the sections the Proposal affects (#1282), with <c>edited</c> and <c>via</c>; <c>--vs baseline</c> is the only side it joins.
+/// </param>
 public sealed record SubjectQueryRequest(
     string? ProjectPath,
     string Subject,
@@ -65,4 +68,5 @@ public sealed record SubjectQueryRequest(
     string? With = null,
     int? MaxX = null,
     string? Segments = null,
-    bool SplitHyphens = false);
+    bool SplitHyphens = false,
+    bool Affected = false);

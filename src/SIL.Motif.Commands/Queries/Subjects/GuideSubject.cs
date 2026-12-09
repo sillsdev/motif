@@ -5,7 +5,12 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands.Queries.Subjects;
 
@@ -45,7 +50,8 @@ internal static class GuideSubject
     }
 
     /// <summary>One row per Guide section; <paramref name="queried"/> are the ids a <c>cites</c> filter names, matched through their owners.</summary>
-    internal static IEnumerable<SubjectRow> Rows(LcmCache cache, GuideLinkIndex index, IReadOnlySet<string> needed, IReadOnlyList<string> queried)
+    internal static IEnumerable<SubjectRow> Rows(LcmCache cache, GuideLinkIndex index, IReadOnlySet<string> needed, IReadOnlyList<string> queried,
+        IReadOnlyDictionary<string, GuideSectionHit>? affected = null)
     {
         var repository = cache.ServiceLocator.ObjectRepository;
         var chains = new List<(string Id, HashSet<Guid> Chain)>();
@@ -63,7 +69,11 @@ internal static class GuideSubject
         }
         foreach (var section in index.Sections)
         {
+            GuideSectionHit? hit = null;
+            if (affected is not null && !affected.TryGetValue(section.CanonicalIdText, out hit)) continue;
             var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal) { ["id"] = section.CanonicalIdText };
+            if (hit is not null && needed.Contains("edited")) values["edited"] = hit.Edited;
+            if (hit is not null && needed.Contains("via")) values["via"] = new JsonArray([.. hit.Via.Select(item => (JsonNode)item)]);
             var flats = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
             if (needed.Contains("number")) values["number"] = section.Number;
             if (needed.Contains("title")) values["title"] = section.Title;
@@ -150,6 +160,64 @@ internal static class GuideSubject
             {
                 ["section"] = id, ["bytes"] = bytes.ToString(invariant), ["budgetBytes"] = ReadBudget.Bytes.ToString(invariant),
                 ["next"] = $"motif query guide --project <fwdata> --where 'id is {id}' --select id,number,links,words",
+            });
+    }
+
+    /// <summary>The columns <c>--affected</c> reads when <c>--select</c> names none.</summary>
+    private const string AffectedSelect = "id,number,title,edited,via";
+
+    /// <summary>
+    /// <c>query guide --at &lt;proposalId&gt; --affected</c>: the sections the Proposal affects (#1282), from the Guide of the current
+    /// Baseline, each with whether the Proposal edits it and the objects it is affected through. A Proposal touching nothing the Guide
+    /// cites answers with no rows.
+    /// </summary>
+    internal static CommandOutcome<JsonObject> RunAffected(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output)
+    {
+        var subject = ReadSubjects.Guide;
+        var next = "motif query guide --project <fwdata> --at <proposalId> --affected";
+        if (string.IsNullOrWhiteSpace(request.ProjectPath))
+            return SubjectEngine.Refuse<JsonObject>(subject, "--affected reads the Proposal of a known project: give --project.", "project", [], next);
+        if (string.IsNullOrWhiteSpace(request.At))
+            return SubjectEngine.Refuse<JsonObject>(subject, "--affected is the sections of one Proposal: give --at <proposalId>.", "at", [], next);
+        if (!QueryState.TryParse("at", request.At, [QueryStateKind.Proposal], next, out var state, out var refusal))
+            return CommandOutcome<JsonObject>.Refused(refusal!);
+        if (request.Vs is { } vs && !string.Equals(vs.Trim(), QueryState.BaselineText, StringComparison.OrdinalIgnoreCase))
+            return SubjectEngine.Refuse<JsonObject>(subject, "--affected joins the Proposal to the Guide of the Baseline: --vs is baseline or omitted.", "vs", [QueryState.BaselineText], next + " --vs baseline");
+        query = query with { Select = string.IsNullOrWhiteSpace(query.Select) ? AffectedSelect : query.Select };
+        var plan = SubjectEngine.Plan(subject, query);
+        if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
+        if (plan.Value!.Group.Count > 0 && output is not null)
+            return SubjectEngine.Refuse<JsonObject>(subject, "--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], next + " --out rows.tsv");
+        var proposal = state.Value;
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath,
+            CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                BaselineAdvice.Missing("There is no Baseline to read.", request.ProjectPath))),
+            (database, project) =>
+            {
+                var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
+                try
+                {
+                    return ProjectReadCache.ReadCurrent(project, baseline, File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks, (cache, _) =>
+                    {
+                        var operations = AffectedSubject.OperationsOf(database, proposal, cache);
+                        if (!operations.Succeeded) return CommandOutcome<JsonObject>.Refused(operations.Refusal!);
+                        var index = IndexOf(cache);
+                        if (Unknown(index, query.Where, "id") is { } unknown) return CommandOutcome<JsonObject>.Refused(unknown);
+                        var hits = ProposalGuideSections.Compute(index, cache, operations.Value!).ToDictionary(hit => hit.Section.CanonicalIdText, StringComparer.Ordinal);
+                        var result = SubjectEngine.Run(plan.Value, Rows(cache, index, plan.Value.Needed, Named(query.Where, "cites"), hits));
+                        if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
+                        var header = new JsonObject { ["at"] = proposal, ["vs"] = QueryState.BaselineText, ["affected"] = hits.Count };
+                        return output is null
+                            ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header))
+                            : SubjectRunner.WriteOut(plan.Value, result.Value!, output, header);
+                    });
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException
+                    or UnauthorizedAccessException or ProjectSavingException)
+                {
+                    return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                        "The saved project could not be read: " + ex.Message));
+                }
             });
     }
 }
