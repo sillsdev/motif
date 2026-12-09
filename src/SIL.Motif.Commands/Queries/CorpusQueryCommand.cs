@@ -193,6 +193,8 @@ public static class CorpusQueryCommand
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(needsParse).Refusal);
             if (request.Dispositions is null && QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains("disposition"))
                 return Invalid("disposition joins the project's standing word type dispositions, which only the words subject reads: motif query words --project <fwdata> --where 'disposition exists'.");
+            if (request.Guides is null && QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains("guide"))
+                return Invalid("guide joins the project's Grammar Guide, which only the words subject reads: motif query words --project <fwdata> --where 'guide exists'.");
             if (QueryExprTools.Leaves(where).Select(leaf => leaf.Field).FirstOrDefault(RemovedChange) is { } removed) return RenamedChange(removed);
             if (WhereColumnRefusal(where, request.BaselineGrammarPath is not null || request.BaselineExportPath is not null) is { } badWhere) return CommandOutcome<CorpusFormsResponse>.Refused(badWhere);
             var baselineColumns = QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Where(BaselineSet.IsColumn).ToList();
@@ -258,6 +260,7 @@ public static class CorpusQueryCommand
         {
             corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), new CorpusOptions(request.FoldCase), out sources);
             if (request.Dispositions is not null) corpus = corpus.WithDispositions(request.Dispositions);
+            if (request.Guides is not null) corpus = corpus.WithGuides(request.Guides);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
         {

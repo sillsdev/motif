@@ -115,7 +115,14 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<SubjectEvaluation>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws>, forms@<ws>, lexeme-form@<ws> and citation-form@<ws> name one of: {string.Join(", ", ids)}.",
                 "select", ids, $"{subject.Example} --select form@{(ids.Count > 0 ? ids[0] : "<ws>")}");
         }
-        var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested);
+        var isGuide = subject.Name == ReadSubjects.Guide.Name;
+        var guides = isGuide || plan.Value!.Needed.Contains(GuideSubject.Column) ? GuideSubject.IndexOf(cache) : null;
+        if (guides is not null && GuideSubject.Unknown(guides, query.Where, isGuide ? "id" : GuideSubject.Column) is { } unknown)
+            return CommandOutcome<SubjectEvaluation>.Refused(unknown);
+        var rows = isGuide
+            ? GuideSubject.Rows(cache, guides!, plan.Value!.Needed, GuideSubject.Named(query.Where, "cites"))
+            : SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested);
+        if (!isGuide && guides is not null) rows = GuideSubject.WithColumn(cache, rows, guides);
         var result = SubjectEngine.Run(plan.Value, rows);
         if (!result.Succeeded) return CommandOutcome<SubjectEvaluation>.Refused(result.Refusal!);
         return CommandOutcome<SubjectEvaluation>.Success(new SubjectEvaluation(plan.Value!, result.Value!));

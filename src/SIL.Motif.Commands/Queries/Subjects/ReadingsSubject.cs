@@ -38,9 +38,16 @@ internal static class ReadingsSubject
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         var needed = plan.Value!.Needed;
-        return TrialReadingDelta.ReadMeasured(request.ProjectPath, source.Value, new ManifestOptions(AliasCreated: false), needed.Contains("slot"),
+        return TrialReadingDelta.ReadMeasured(request.ProjectPath, source.Value, new ManifestOptions(AliasCreated: false), needed.Contains("slot") || needed.Contains(GuideSubject.Column),
             request.Vs is not null, measure =>
             {
+                if (needed.Contains(GuideSubject.Column) && measure.Causes?.Guides([]) is null)
+                    return SubjectEngine.Refuse<JsonObject>(subject, "The Guide is read from the current Baseline's project copy, which could not be opened. Take a new Baseline.", "guide", [], next);
+                if (needed.Contains(GuideSubject.Column))
+                    foreach (var name in GuideSubject.Named(query.Where, GuideSubject.Column))
+                        if (measure.Causes!.FindGuide(name) is { Count: 0 })
+                            return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.GdrNotFound, FailureReason.NotFound,
+                                $"No Grammar Guide section is named '{name}'. List the sections with: motif query guide --project <fwdata>."));
                 if (needed.Contains("slot") && measure.Causes is { CanNameSlots: false })
                     return SubjectEngine.Refuse<JsonObject>(subject, "Slots are read from the current Baseline's project copy, which could not be opened. Group by entry, or take a new Baseline.", "group", [], next);
                 IReadOnlyDictionary<string, string>? alerts = null;
@@ -51,7 +58,7 @@ internal static class ReadingsSubject
                         return SubjectEngine.Refuse<JsonObject>(subject, read.Unavailable!, "alert", [], next);
                     alerts = read.Result.ByChange;
                 }
-                var result = SubjectEngine.Run(plan.Value, Rows(measure, alerts));
+                var result = SubjectEngine.Run(plan.Value, Rows(measure, alerts, needed.Contains(GuideSubject.Column)));
                 if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
                 var header = new JsonObject
                 {
@@ -110,7 +117,7 @@ internal static class ReadingsSubject
     };
 
     /// <summary>Every row of the Trial's delta: a row per retired Reading, per added Reading and per sense change.</summary>
-    internal static IEnumerable<SubjectRow> Rows(TrialReadingDelta.TrialMeasure measure, IReadOnlyDictionary<string, string>? alerts = null)
+    internal static IEnumerable<SubjectRow> Rows(TrialReadingDelta.TrialMeasure measure, IReadOnlyDictionary<string, string>? alerts = null, bool withGuide = false)
     {
         foreach (var form in measure.Measured.Forms)
         {
@@ -122,16 +129,16 @@ internal static class ReadingsSubject
                 var ordered = readings.OrderBy(item => ReadingManifestFormat.Key(item.Signature), StringComparer.Ordinal).ToArray();
                 var mechanisms = ReadingMechanisms.ClassifyWithChange([.. ordered.Select(item => item.Signature)], other, retired, form.EntryMerges);
                 for (var i = 0; i < ordered.Length; i++)
-                    yield return Row(form, changes, ordered[i].Signature, ordered[i].Count, retired ? "retired" : "added", mechanisms[i].Mechanism, null, null, ++index, measure, alerts);
+                    yield return Row(form, changes, ordered[i].Signature, ordered[i].Count, retired ? "retired" : "added", mechanisms[i].Mechanism, null, null, ++index, measure, alerts, withGuide);
             }
             foreach (var (before, after, count) in form.SenseChanges ?? [])
-                yield return Row(form, changes, after, count, null, null, before, after, ++index, measure, alerts);
+                yield return Row(form, changes, after, count, null, null, before, after, ++index, measure, alerts, withGuide);
         }
     }
 
     private static SubjectRow Row(ReadingDeltaForm form, JsonArray changes, SIL.Motif.Contract.HandAnalysis.ReadingSignature signature, long count,
         string? side, string? mechanism, SIL.Motif.Contract.HandAnalysis.ReadingSignature? before, SIL.Motif.Contract.HandAnalysis.ReadingSignature? after,
-        int index, TrialReadingDelta.TrialMeasure measure, IReadOnlyDictionary<string, string>? alerts)
+        int index, TrialReadingDelta.TrialMeasure measure, IReadOnlyDictionary<string, string>? alerts, bool withGuide)
     {
         var changeId = before is null ? ReadingChangeIds.Of(form.Word, side!, signature) : ReadingChangeIds.OfSense(form.Word, before, after!);
         static JsonNode? Node(SIL.Motif.Contract.HandAnalysis.ReadingSignature? item) =>
@@ -154,6 +161,11 @@ internal static class ReadingsSubject
             ["sense-after"] = after is null ? [] : [ReadingManifestFormat.Key(after)],
             ["slot"] = measure.Causes is null ? [] : Slots(signature, measure.Causes),
         };
+        if (withGuide && measure.Causes?.Guides(signature.Morphemes.SelectMany(morph => new[] { morph.EntryId, morph.MsaId, morph.AllomorphId, morph.SenseId }).OfType<string>().Distinct(StringComparer.Ordinal)) is { } sections)
+        {
+            values["guide"] = new JsonArray([.. sections.Select(section => (JsonNode)GuideSubject.Cell(section))]);
+            flats["guide"] = [.. sections.SelectMany(section => section.Number.Length > 0 ? new[] { section.CanonicalIdText, section.Number } : [section.CanonicalIdText])];
+        }
         return new SubjectRow($"{form.Word}\0{form.CaseKey}\0{side}\0{index:D6}", values, flats);
     }
 
