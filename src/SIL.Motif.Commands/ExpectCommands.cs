@@ -338,7 +338,7 @@ public static class ExpectCommands
 
     internal static CommandOutcome<T>? Guard<T>(string projectPath, string what) where T : class
     {
-        var list = Queries.GdrQuery.List(new GdrListRequest(projectPath));
+        var list = Queries.GdrQuery.ListWhole(new GdrListRequest(projectPath));
         if (!list.Succeeded) return CommandOutcome<T>.Refused(list.Refusal!);
         if (!list.Value!.HasBaseline)
             return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.GdrNoBaseline, FailureReason.NotFound,

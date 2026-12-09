@@ -3,9 +3,9 @@
   "code": "guide list",
   "slug": "guide-list",
   "title": "List Grammar Guide sections",
-  "description": "Lists the sections of the project\u0027s Grammar Guide from the current Baseline, each with its GDR-n number. Reads nothing until a Baseline is captured. Over MCP, motif_guide_show with no id lists the sections.",
+  "description": "Lists the sections of the project\u0027s Grammar Guide from the current Baseline, each with its GDR-n number. Reads nothing until a Baseline is captured, and pages within the 8 KB read budget (limit, cursor, out). Over MCP, motif_guide_show with no id lists the sections.",
   "usage": [
-    "Usage: motif guide list --project \u003Cfwdata\u003E [--json]"
+    "Usage: motif guide list --project \u003Cfwdata\u003E [--limit \u003Cn\u003E] [--cursor \u003Ccursor\u003E] [--out \u003Cfile\u003E [--force]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/guide-list/"

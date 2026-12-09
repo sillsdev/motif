@@ -2534,7 +2534,7 @@
   },
   "guide list": {
     "title": "List Grammar Guide sections",
-    "description": "Lists the sections of the project's Grammar Guide from the current Baseline, each with its GDR-n number. Reads nothing until a Baseline is captured. Over MCP, motif_guide_show with no id lists the sections.",
+    "description": "Lists the sections of the project's Grammar Guide from the current Baseline, each with its GDR-n number. Reads nothing until a Baseline is captured, and pages within the 8 KB read budget (limit, cursor, out). Over MCP, motif_guide_show with no id lists the sections.",
     "source": "Hand-written from the Grammar Guide read command."
   },
   "guide move": {
@@ -2561,7 +2561,7 @@
   },
   "guide show": {
     "title": "Read a Grammar Guide section",
-    "description": "Reads one Grammar Guide section from the current Baseline. Use format fw-md for the whole record as FieldWorks Markdown, or json for its rich text runs. asOf names a Draft or Proposal whose edits of the section are shown as if applied.",
+    "description": "Reads one Grammar Guide section from the current Baseline. Use format fw-md for the whole record as FieldWorks Markdown (out writes it to a file when it is over the budget), or json for its rich text runs, paged within the 8 KB read budget (limit, cursor, out). asOf names a Draft or Proposal whose edits of the section are shown as if applied.",
     "source": "Hand-written from the Grammar Guide read command and shared Markdown view."
   },
   "guide source add": {

@@ -377,7 +377,7 @@ public static class GdrEditCommands
         var current = GdrQuery.ShowWithOperations(new GdrShowRequest(projectPath, id, AsOf: named ?? PendingChanges.DraftName));
         if (current.Succeeded && current.Value!.StagedBase is { } added)
             return CommandOutcome<ResolvedSection>.Success(new ResolvedSection(added, current.Value.Section, current.Value.Operations));
-        var shown = GdrQuery.Show(new GdrShowRequest(projectPath, id));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(projectPath, id));
         if (!shown.Succeeded) return CommandOutcome<ResolvedSection>.Refused(WithAddSectionHint(shown.Refusal!));
         if (!current.Succeeded && (named is not null || current.Refusal!.Code != "draft.not-found"))
             return CommandOutcome<ResolvedSection>.Refused(current.Refusal!);

@@ -5,14 +5,27 @@ namespace SIL.Motif.Contract.Requests;
 /// <summary>Lists the Grammar Guide in the current Baseline.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="ExpectedBaseline">The required Baseline identity; null accepts the current Baseline.</param>
-public sealed record GdrListRequest(string ProjectPath, BaselineToken? ExpectedBaseline = null);
+/// <param name="Limit">The most sections one page holds, 1 to 200; with none, as many as fit the read budget.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every section to, or the page when limit or cursor is given; the answer carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
+public sealed record GdrListRequest(string ProjectPath, BaselineToken? ExpectedBaseline = null, int? Limit = null, string? Cursor = null,
+    string? Out = null, bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 /// <summary>Reads one Grammar Guide section's Discussion from the current Baseline.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Id">The record's <c>GDR-n</c> abbreviation or its canonical id.</param>
 /// <param name="ExpectedBaseline">The required Baseline identity; null accepts the current Baseline.</param>
 /// <param name="AsOf">A Draft name or Proposal id whose edits of this section are shown as if applied; null shows the Baseline.</param>
-public sealed record GdrShowRequest(string ProjectPath, string Id, BaselineToken? ExpectedBaseline = null, string? AsOf = null);
+/// <param name="Limit">The most Discussion paragraphs one page holds, 1 to 200; with none, as many as fit the read budget.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every paragraph to, or the page when limit or cursor is given; the answer carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
+public sealed record GdrShowRequest(string ProjectPath, string Id, BaselineToken? ExpectedBaseline = null, string? AsOf = null,
+    int? Limit = null, string? Cursor = null, string? Out = null, bool Force = false,
+    [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 /// <summary>Stages an edit of one Grammar Guide section, given as FieldWorks Markdown, in a Draft.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>

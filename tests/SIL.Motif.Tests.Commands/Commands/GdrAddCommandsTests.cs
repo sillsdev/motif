@@ -36,7 +36,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     public void AddOnAProjectWithNoListCreatesTheListAndGdr1AndAppliesWithATamilTitleAndBodyByteExact()
     {
         var path = ProjectWithoutList();
-        Assert.Empty(GdrQuery.List(new GdrListRequest(path)).Value!.Records);
+        Assert.Empty(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records);
 
         var added = GdrAddCommands.Add(new GdrAddRequest(path, TamilTitle, Markdown: TamilBody, WritingSystem: "en"));
 
@@ -44,15 +44,15 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         Assert.Equal("GDR-1", added.Value!.Abbreviation);
         Assert.True(added.Value.ListCreated);
         Assert.Equal(["discussion"], added.Value.Fields);
-        Assert.Empty(GdrQuery.List(new GdrListRequest(path)).Value!.Records);
+        Assert.Empty(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records);
 
         Applied(path);
 
-        var record = Assert.Single(GdrQuery.List(new GdrListRequest(path)).Value!.Records);
+        var record = Assert.Single(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records);
         Assert.Equal("GDR-1", record.Abbreviation);
         // LCModel stores NFD (FieldWorks convention); the text is canonically equal and byte-exact in NFD.
         Assert.Equal(TamilTitle.Normalize(System.Text.NormalizationForm.FormD), record.Title);
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         Assert.Equal(TamilBody.Normalize(System.Text.NormalizationForm.FormD), new GdrMarkdownView(shown, "p").Fields.Single(field => field.Name == "discussion").Body);
         Assert.Equal(System.Text.Encoding.UTF8.GetBytes(TamilTitle.Normalize(System.Text.NormalizationForm.FormD)), System.Text.Encoding.UTF8.GetBytes(shown.Record.Title));
         Assert.Equal(TamilTitle, shown.Record.Title.Normalize(System.Text.NormalizationForm.FormC));
@@ -71,7 +71,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         Applied(path);
 
         Assert.Equal([("GDR-1", "one"), ("GDR-2", "two"), ("GDR-3", "three")],
-            GdrQuery.List(new GdrListRequest(path)).Value!.Records.Select(record => (record.Abbreviation, record.Title)));
+            GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Select(record => (record.Abbreviation, record.Title)));
     }
 
     [Fact]
@@ -88,17 +88,17 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         Assert.True(between.Succeeded, between.Refusal?.Message);
         Applied(path);
 
-        var records = GdrQuery.List(new GdrListRequest(path)).Value!.Records;
+        var records = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records;
         Assert.Equal(["title-1", "title-1a", "Child", "Between", "title-2", "title-3", "A new part"], records.Select(record => record.Title));
         Assert.Equal(records.Single(record => record.Title == "title-1").Id, records.Single(record => record.Title == "Child").ParentId);
         Assert.Null(records.Single(record => record.Title == "Between").ParentId);
-        var shown = GdrQuery.Show(new GdrShowRequest(path, child.Value!.Abbreviation)).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, child.Value!.Abbreviation)).Value!;
         Assert.Equal("### How it works\n\nbody", new GdrMarkdownView(shown, "p").Fields.Single(field => field.Name == "discussion").Body);
 
         var edited = GdrEditCommands.Edit(new GdrEditRequest(path, child.Value.Abbreviation, "### How it works\n\nedited"));
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Applied(path);
-        Assert.Contains("edited", new GdrMarkdownView(GdrQuery.Show(new GdrShowRequest(path, child.Value.Abbreviation)).Value!, "p").Text);
+        Assert.Contains("edited", new GdrMarkdownView(GdrQuery.ShowWhole(new GdrShowRequest(path, child.Value.Abbreviation)).Value!, "p").Text);
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
             new FwDataProjectLoader().Save(cache);
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
-        Assert.DoesNotContain(GdrQuery.List(new GdrListRequest(path)).Value!.Records, record => record.Abbreviation == "GDR-3");
+        Assert.DoesNotContain(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records, record => record.Abbreviation == "GDR-3");
         beforeSecondAdd(path);
 
         var second = GdrAddCommands.Add(new GdrAddRequest(path, "after the delete"));
@@ -250,7 +250,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     public void AWriteByANumberTwoGuideListsBothHoldIsRefusedNamingBothSectionsAndAnIdStillWorks()
     {
         var path = ProjectWithGdrs(SeededGdrs.SeedSecondGuideWithRows);
-        var ids = GdrQuery.List(new GdrListRequest(path)).Value!.Records.Where(record => record.Abbreviation == "GDR-2").Select(record => record.Id).ToArray();
+        var ids = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Where(record => record.Abbreviation == "GDR-2").Select(record => record.Id).ToArray();
         Assert.Equal(2, ids.Length);
 
         foreach (var refusal in new[]

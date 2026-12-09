@@ -166,6 +166,27 @@ public static class SeededGdrs
     public static void SeedDuplicateAbbreviation(LcmCache cache) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         AddRecord(cache, Records(cache).PossibilitiesOS, "gdr-2", "title-4", "abstract-4", discussion: null));
 
+    /// <summary>
+    /// Adds <paramref name="sections"/> records GDR-100 on, each with a long abstract, and the record GDR-LONG with
+    /// <paramref name="paragraphs"/> paragraphs of <paramref name="paragraphLength"/> characters, so a read of either is longer than a page.
+    /// </summary>
+    public static void SeedBulk(LcmCache cache, int sections, int paragraphs, int paragraphLength) => NonUndoableUnitOfWorkHelper.Do(
+        cache.ActionHandlerAccessor, () =>
+        {
+            var list = Records(cache).PossibilitiesOS;
+            for (var section = 0; section < sections; section++)
+            {
+                var number = "GDR-" + (100 + section);
+                AddRecord(cache, list, number, "title-" + number, new string('a', 120), discussion: null);
+            }
+            AddRecord(cache, list, "GDR-LONG", "title-long", "abstract-long", stText =>
+            {
+                for (var paragraph = 0; paragraph < paragraphs; paragraph++)
+                    AddParagraph(cache, stText, TsStringUtils.MakeString(new string((char)('a' + paragraph % 26), paragraphLength), cache.DefaultAnalWs),
+                        "Normal", rightToLeft: false);
+            });
+        });
+
     /// <summary>Adds a record without a Discussion to the seeded list.</summary>
     public static void SeedRecord(LcmCache cache, string number, string title) => NonUndoableUnitOfWorkHelper.Do(
         cache.ActionHandlerAccessor, () => AddRecord(cache, Records(cache).PossibilitiesOS, number, title, "", discussion: null));

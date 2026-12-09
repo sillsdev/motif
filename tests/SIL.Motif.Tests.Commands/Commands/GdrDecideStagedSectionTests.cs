@@ -50,7 +50,7 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
         Assert.Contains("Edited paragraph.", final, StringComparison.Ordinal);
         Assert.Contains("I am choosing a", final, StringComparison.Ordinal);
         Assert.DoesNotContain("First paragraph.", final, StringComparison.Ordinal);
-        Assert.Empty(GdrQuery.List(new GdrListRequest(path)).Value!.Records);
+        Assert.Empty(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records);
     }
 
     [Fact]
@@ -76,8 +76,8 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
 
         // The record's guid differs between the two projects; its fields do not.
         Assert.Equal(DiscussionOf(twoStep, "GDR-1"), DiscussionOf(oneShot, "GDR-1"));
-        Assert.Equal(GdrQuery.Show(new GdrShowRequest(twoStep, "GDR-1")).Value!.Record with { Id = "" },
-            GdrQuery.Show(new GdrShowRequest(oneShot, "GDR-1")).Value!.Record with { Id = "" });
+        Assert.Equal(GdrQuery.ShowWhole(new GdrShowRequest(twoStep, "GDR-1")).Value!.Record with { Id = "" },
+            GdrQuery.ShowWhole(new GdrShowRequest(oneShot, "GDR-1")).Value!.Record with { Id = "" });
         Assert.Contains("I am choosing a", Markdown(oneShot, "GDR-1"), StringComparison.Ordinal);
         Assert.Contains("Last paragraph.", Markdown(oneShot, "GDR-1"), StringComparison.Ordinal);
     }
@@ -177,7 +177,7 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
         var decide = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "c"));
         Assert.Equal(RefusalCodes.GdrNotFound, decide.Refusal!.Code);
         Assert.Equal(RefusalCodes.GdrNotFound, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.Show(new GdrShowRequest(path, "GDR-1", AsOf: PendingChanges.DraftName)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: PendingChanges.DraftName)).Refusal!.Code);
     }
 
     [Fact]
@@ -201,18 +201,18 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
 
     private static string Markdown(string path, string id)
     {
-        var shown = GdrQuery.Show(new GdrShowRequest(path, id));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, id));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         return new GdrMarkdownView(shown.Value!, Path.GetFileNameWithoutExtension(path)).Text;
     }
 
     private static string DiscussionOf(string path, string id) =>
-        new GdrMarkdownView(GdrQuery.Show(new GdrShowRequest(path, id)).Value!, Path.GetFileNameWithoutExtension(path))
+        new GdrMarkdownView(GdrQuery.ShowWhole(new GdrShowRequest(path, id)).Value!, Path.GetFileNameWithoutExtension(path))
             .Fields.Single(field => field.Name == "discussion").Body;
 
     private static string AsOf(string path, string id, string draft)
     {
-        var shown = GdrQuery.Show(new GdrShowRequest(path, id, AsOf: draft));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, id, AsOf: draft));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         return new GdrMarkdownView(shown.Value!, Path.GetFileNameWithoutExtension(path)).Fields.Single(field => field.Name == "discussion").Body;
     }

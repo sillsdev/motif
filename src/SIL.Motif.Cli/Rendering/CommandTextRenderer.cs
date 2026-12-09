@@ -1999,6 +1999,7 @@ public static class CommandTextRenderer
         var text = new StringBuilder();
         foreach (var record in response.Records) text.AppendLine($"{record.Abbreviation}  {record.Title}");
         foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
+        AppendPageFooter(text, response.Out, response.NextCursor, response.NextStep, response.Records.Count, response.Total ?? response.Records.Count);
         return text.ToString();
     }
 
@@ -2242,6 +2243,8 @@ public static class CommandTextRenderer
                 _ => $"Link '{run.Text}' is broken: its target is not in this project.",
             });
         }
+        AppendPageFooter(text, response.Out, response.NextCursor, response.NextStep, response.Discussion.Count,
+            response.Total ?? response.Discussion.Count);
         return text.ToString();
     }
 

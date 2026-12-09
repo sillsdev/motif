@@ -31,8 +31,77 @@ public static class GdrQuery
         return null;
     }
 
-    /// <summary>Lists the records; with no Baseline the list is empty and says so.</summary>
+    /// <summary>
+    /// Lists the records one page at a time: as many as fit the read budget, or <c>limit</c> of them from <c>cursor</c>, with the total and
+    /// the next step; <c>out</c> writes them all. With no Baseline the list is empty and says so.
+    /// </summary>
     public static CommandOutcome<GdrListResponse> List(GdrListRequest request)
+    {
+        var whole = ListWhole(request);
+        if (!whole.Succeeded) return whole;
+        var all = whole.Value!;
+        return ReadPaging.Page(all, all.Records.Count, request.Limit, request.Cursor, request.Out, request.Force,
+            (page, offset, rows) => page.Window(offset, rows), (page, step) => page.WithNextStep(step),
+            (page, receipt) => page with { Out = receipt }, request.NextStep);
+    }
+
+    /// <summary>Reads one record's Discussion a page of paragraphs at a time, with the section's title, abstract, styles and writing systems on every page.</summary>
+    public static CommandOutcome<GdrShowResponse> Show(GdrShowRequest request)
+    {
+        var whole = ShowWhole(request);
+        if (!whole.Succeeded) return whole;
+        var all = whole.Value!;
+        return ReadPaging.Page(all, all.Discussion.Count, request.Limit, request.Cursor, request.Out, request.Force,
+            (page, offset, rows) => page.Window(offset, rows), (page, step) => page.WithNextStep(step),
+            (page, receipt) => page with { Out = receipt }, request.NextStep);
+    }
+
+    /// <summary>
+    /// The whole section as FieldWorks Markdown, which <c>guide edit</c> takes back. It prints only when it fits the read budget; over it, or
+    /// with <c>out</c>, the whole document goes to the file and the answer is a receipt that names the round trip.
+    /// </summary>
+    public static CommandOutcome<string> ShowMarkdown(GdrShowRequest request, string projectName)
+    {
+        var shown = ShowWhole(request with { Limit = null, Cursor = null });
+        if (!shown.Succeeded) return CommandOutcome<string>.Refused(shown.Refusal!);
+        var text = new SIL.Motif.Host.Gdr.GdrMarkdownView(shown.Value!, projectName).Text;
+        var abbreviation = shown.Value!.Record.Abbreviation;
+        var bytes = new System.Text.UTF8Encoding(false).GetBytes(text);
+        var budget = SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes;
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        if (request.Out is null)
+            return bytes.Length <= budget
+                ? CommandOutcome<string>.Success(text)
+                : CommandOutcome<string>.Refused(new Refusal(RefusalCodes.GdrShowOverBudget, FailureReason.Refused,
+                    $"{abbreviation} as Markdown is {bytes.Length:N0} bytes, over the {budget:N0}-byte read budget. " +
+                    $"Write it to a file with --out <file> (MCP: out), edit the file, then stage it with guide edit {abbreviation} --from-file <file> (MCP: motif_guide_edit with its text as markdown).",
+                    new Dictionary<string, string>
+                    {
+                        ["section"] = abbreviation, ["bytes"] = bytes.Length.ToString(invariant), ["budgetBytes"] = budget.ToString(invariant),
+                    }));
+        string full;
+        try
+        {
+            if (request.Out is "true" or "") throw new ArgumentException("--out needs a file path.");
+            full = Path.GetFullPath(request.Out);
+            if (File.Exists(full) && !request.Force)
+                return CommandOutcome<string>.Refused(OutUnwritable($"--out '{full}' exists. Pass --force to replace it.", full));
+            if (Path.GetDirectoryName(full) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
+            File.WriteAllBytes(full, bytes);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return CommandOutcome<string>.Refused(OutUnwritable($"--out '{request.Out}' could not be written: {exception.Message}", request.Out));
+        }
+        return CommandOutcome<string>.Success($"Wrote {abbreviation} to {full} (sha256:{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))}). " +
+            $"Edit it, then stage it with: guide edit {abbreviation} --from-file {full}" + Environment.NewLine);
+
+        static Refusal OutUnwritable(string message, string path) =>
+            new(RefusalCodes.GdrShowOutUnwritable, FailureReason.InvalidArgument, message, new Dictionary<string, string> { ["out"] = path });
+    }
+
+    /// <summary>Lists every record, for the callers that edit the Guide or draw it whole; with no Baseline the list is empty and says so.</summary>
+    public static CommandOutcome<GdrListResponse> ListWhole(GdrListRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
@@ -176,15 +245,15 @@ public static class GdrQuery
 
     private sealed record GdrStagedLookup(GdrShownWithOperations? Found);
 
-    /// <summary>Reads one record's Discussion with the project's styles and writing systems and any others it uses.</summary>
-    public static CommandOutcome<GdrShowResponse> Show(GdrShowRequest request)
+    /// <summary>Reads one record's whole Discussion with the project's styles and writing systems and any others it uses.</summary>
+    public static CommandOutcome<GdrShowResponse> ShowWhole(GdrShowRequest request)
     {
         var shown = ShowWithOperations(request);
         return shown.Succeeded ? CommandOutcome<GdrShowResponse>.Success(shown.Value!.Section) : CommandOutcome<GdrShowResponse>.Refused(shown.Refusal!);
     }
 
     /// <summary>
-    /// A section as <see cref="Show(GdrShowRequest)"/> reads it, with the operations of the as-of Draft it was laid over (none without one).
+    /// A section as <see cref="ShowWhole(GdrShowRequest)"/> reads it, with the operations of the as-of Draft it was laid over (none without one).
     /// A section the as-of Draft adds is found there first, then the Baseline.
     /// </summary>
     internal static CommandOutcome<GdrShownWithOperations> ShowWithOperations(GdrShowRequest request)

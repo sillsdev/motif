@@ -80,7 +80,7 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
         Applied(path);
 
         var batch = Assert.Single(Batches(path));
-        var records = GdrQuery.List(new GdrListRequest(path)).Value!.Records;
+        var records = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records;
         Assert.Equal(records.Single(r => r.Abbreviation == "GDR-2").Id, CanonicalIdOf(batch.Section));
         Assert.Equal(["kitabu", "vitabu"], batch.Block!.Rows.Select(r => r.Key).Order());
         Assert.Equal(CallerIdentity.Creator, batch.Block.By);
@@ -254,18 +254,18 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
     public void GuideListingsAndTheSyncCheckIgnoreEvidenceSubItems()
     {
         var path = Project();
-        var before = GdrQuery.List(new GdrListRequest(path)).Value!.Records.Select(r => r.Id).ToArray();
+        var before = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Select(r => r.Id).ToArray();
         Assert.True(ExpectCommands.Stage(Stage(path, ["kitabu"], "GDR-2")).Succeeded);
         Applied(path);
 
         Assert.Single(Batches(path));
-        Assert.Equal(before, GdrQuery.List(new GdrListRequest(path)).Value!.Records.Select(r => r.Id));
-        var section = GdrQuery.Show(new GdrShowRequest(path, "GDR-2"));
+        Assert.Equal(before, GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Select(r => r.Id));
+        var section = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2"));
         Assert.True(section.Succeeded);
         var check = GdrQuery.Check(new GdrCheckRequest(path));
         Assert.True(check.Succeeded, check.Refusal?.Message);
         var evidenceId = CanonicalIdOf(Batches(path)[0].Item);
-        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.Show(new GdrShowRequest(path, evidenceId)).Refusal?.Code);
+        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.ShowWhole(new GdrShowRequest(path, evidenceId)).Refusal?.Code);
         Assert.Equal(RefusalCodes.GdrNotFound,
             SIL.Motif.Commands.GdrMoveCommands.Move(new GdrMoveRequest(path, evidenceId, Parent: "GDR-1")).Refusal?.Code);
     }
@@ -602,7 +602,7 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
                 paragraph.Contents = TsStringUtils.MakeString(GuideEvidenceBlock.OpeningFence, cache.DefaultAnalWs);
             });
         });
-        var records = GdrQuery.List(new GdrListRequest(path)).Value!.Records;
+        var records = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records;
         Assert.Contains(records, record => record.Abbreviation == "GDR-1");
         Assert.Empty(Batches(path));
     }

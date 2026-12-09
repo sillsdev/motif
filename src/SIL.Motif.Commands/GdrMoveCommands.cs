@@ -18,7 +18,7 @@ public static class GdrMoveCommands
         if (string.IsNullOrWhiteSpace(request.Id))
             return CommandOutcome<GdrMoveResponse>.Refused(new Refusal(RefusalCodes.GdrEmptyId, FailureReason.InvalidArgument,
                 "Name the section to move, by GDR number or id."));
-        var list = Queries.GdrQuery.List(new GdrListRequest(request.ProjectPath));
+        var list = Queries.GdrQuery.ListWhole(new GdrListRequest(request.ProjectPath));
         if (!list.Succeeded) return CommandOutcome<GdrMoveResponse>.Refused(list.Refusal!);
         if (!list.Value!.HasBaseline)
             return CommandOutcome<GdrMoveResponse>.Refused(new Refusal(RefusalCodes.GdrNoBaseline, FailureReason.NotFound,

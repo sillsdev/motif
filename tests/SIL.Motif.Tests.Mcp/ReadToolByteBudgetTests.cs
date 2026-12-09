@@ -57,6 +57,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     // Tool to reason; a line must go when limit 1 returns less than limit 100.
     private static readonly Dictionary<string, string> LimitNotProvable = new(StringComparer.Ordinal)
     {
+        ["motif_guide_show"] = "the fixture projects hold no Baseline with a Guide, so both calls return the same refusal; GuideShowPagesTheSectionListAndADiscussionWithinTheReadBudget proves the limit",
         ["motif_backlog_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_evidence_export"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_list_hypotheses"] = "limit 1 and limit 100 return the same bytes on the fixtures",

@@ -106,6 +106,33 @@ public sealed record GdrListResponse(bool HasBaseline, IReadOnlyList<GdrSummary>
     public bool UsesOldListName { get; init; }
     /// <summary>What Send/Receive left in the project's Guide lists: each extra "Grammar Guide" or "Guide Sources" list (its guid and how to merge it in FieldWorks) and each section number two lists hold. Every list is read; none is dropped.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>How many sections the Guide holds when <see cref="Records"/> is one page of it; null when the answer is whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Total { get; init; }
+
+    /// <summary>The cursor that starts the next page; null at the end or when this is not a page.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The file holding every section, when <c>out</c> asked for one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
+    public GdrListResponse WithNextStep(Func<string, string> step) => NextCursor is { } next ? this with { NextStep = step(next) } : this;
+
+    /// <summary>One page of the sections from <paramref name="offset"/>; the total still says how many the Guide holds.</summary>
+    public GdrListResponse Window(int offset, int limit) => this with
+    {
+        Records = ResultPaging.Window(Records, offset, limit),
+        Total = Total ?? Records.Count,
+        NextCursor = ResultPaging.NextCursor(offset, Math.Min(limit, Math.Max(0, Records.Count - offset)), Records.Count),
+    };
 }
 
 /// <summary>One Grammar Guide section with its Discussion as paragraphs of runs, and what they need to be drawn.</summary>
@@ -125,6 +152,33 @@ public sealed record GdrShowResponse(GdrSummary Record, IReadOnlyList<GdrParagra
     public IReadOnlyList<RichStringAlternative> DescriptionAlternatives { get; init; } = [];
     /// <summary>The record's position in the list's depth-first order.</summary>
     public int Position { get; init; }
+
+    /// <summary>How many paragraphs the Discussion holds when <see cref="Discussion"/> is one page of it; null when the answer is whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Total { get; init; }
+
+    /// <summary>The cursor that starts the next page of paragraphs; null at the end or when this is not a page.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The file holding every paragraph, when <c>out</c> asked for one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
+    public GdrShowResponse WithNextStep(Func<string, string> step) => NextCursor is { } next ? this with { NextStep = step(next) } : this;
+
+    /// <summary>One page of the Discussion's paragraphs from <paramref name="offset"/>; the total still says how many it holds.</summary>
+    public GdrShowResponse Window(int offset, int limit) => this with
+    {
+        Discussion = ResultPaging.Window(Discussion, offset, limit),
+        Total = Total ?? Discussion.Count,
+        NextCursor = ResultPaging.NextCursor(offset, Math.Min(limit, Math.Max(0, Discussion.Count - offset)), Discussion.Count),
+    };
 }
 
 /// <summary>An object the Draft changes that a Grammar Guide section does not link.</summary>

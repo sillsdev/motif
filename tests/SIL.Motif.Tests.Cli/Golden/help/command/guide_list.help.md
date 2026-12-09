@@ -1,6 +1,10 @@
 # List the Grammar Guide sections
 
-`guide list --project <fwdata> [--json]` lists the sections of the Grammar Guide in the current Baseline, each with its `GDR-n` number, title and parent. It reads the Baseline only, so a project with no captured Baseline says "No Baseline yet" and lists nothing. Capture one with `motif baseline capture --project <fwdata>` after the first Guide is applied.
+`guide list --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]` lists the sections of the Grammar Guide in the current Baseline, each with its `GDR-n` number, title and parent. It reads the Baseline only, so a project with no captured Baseline says "No Baseline yet" and lists nothing. Capture one with `motif baseline capture --project <fwdata>` after the first Guide is applied.
+
+## Paging
+
+The answer holds as many sections as fit the 8 KB read budget, at least one. `total` says how many the Guide holds and, when more remain, `nextCursor` and `nextStep` say how to read them; follow `nextCursor` until it is absent. `--limit <1-200>` sets the page size exactly and `--cursor <nextCursor>` picks the page (MCP `limit` and `cursor`). `--out <file>` writes every section to that file as JSON (`--force` replaces one) and adds an `out` receipt with `path`, `format`, `rows` and `sha256`. A cursor this command did not return, or a limit outside that range, is refused with `paging.invalid`.
 
 ```text
 motif guide list --project Koro.fwdata

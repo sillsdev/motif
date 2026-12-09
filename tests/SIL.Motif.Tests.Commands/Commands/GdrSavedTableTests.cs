@@ -52,7 +52,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         Assert.Equal(5, Show(path, "GDR-2").Discussion.Count);
 
         var caption = $"Saved 2026-11-26 from Baseline {GdrSavedTables.ShortBaselineId(digest)}; 14 rows in all; Motif recomputes this when shown.";
-        var staged = Texts(GdrQuery.Show(new GdrShowRequest(path, "GDR-2", AsOf: refreshed.Value.DraftName)).Value!);
+        var staged = Texts(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: refreshed.Value.DraftName)).Value!);
         Assert.Equal(Block.Concat([caption, "form\ttokens"]).Concat(Enumerable.Range(5, 10).Reverse().Select(i => $"w{i:00}\t{i}")).ToArray(), staged);
 
         Apply(path);
@@ -95,7 +95,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         var again = GdrTableCommands.Refresh(new GdrRefreshTablesRequest(path, "GDR-2"), today: Day.AddDays(1));
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Equal("saved", Assert.Single(Assert.Single(again.Value!.Sections).Tables).Outcome);
-        Assert.Contains("2 rows in all", Texts(GdrQuery.Show(new GdrShowRequest(path, "GDR-2", AsOf: again.Value.DraftName)).Value!).Single(text => text.StartsWith("Saved ", StringComparison.Ordinal)));
+        Assert.Contains("2 rows in all", Texts(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: again.Value.DraftName)).Value!).Single(text => text.StartsWith("Saved ", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "Only prose now.\n"));
 
         Assert.True(edit.Succeeded, edit.Refusal?.Message + "\n---\n" + markdown);
-        Assert.Equal(["Only prose now."], Texts(GdrQuery.Show(new GdrShowRequest(path, "GDR-2", AsOf: edit.Value!.DraftName)).Value!));
+        Assert.Equal(["Only prose now."], Texts(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: edit.Value!.DraftName)).Value!));
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
 
         Assert.True(edit.Succeeded, edit.Refusal?.Message + "\n---\n" + typed);
         Assert.Contains("must follow its block directly", Assert.Single(edit.Value!.Warnings), StringComparison.Ordinal);
-        var staged = Texts(GdrQuery.Show(new GdrShowRequest(path, "GDR-2", AsOf: edit.Value.DraftName)).Value!);
+        var staged = Texts(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: edit.Value.DraftName)).Value!);
         Assert.Single(staged, text => text.StartsWith("Saved ", StringComparison.Ordinal));
         Assert.Single(staged, text => text == "form\ttokens");
         Assert.Equal("A sentence typed after the block.", staged[^1]);
@@ -309,7 +309,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
 
     private static GdrShowResponse Show(string path, string id)
     {
-        var shown = GdrQuery.Show(new GdrShowRequest(path, id));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, id));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         return shown.Value!;
     }

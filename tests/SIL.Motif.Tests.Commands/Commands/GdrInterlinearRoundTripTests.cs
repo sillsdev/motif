@@ -36,7 +36,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
 
         var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", body));
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        var preview = DiscussionBody(GdrQuery.Show(new GdrShowRequest(path, "GDR-9", AsOf: staged.Value!.DraftName)).Value!, path);
+        var preview = DiscussionBody(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-9", AsOf: staged.Value!.DraftName)).Value!, path);
         var parsed = Assert.Single(GuideInterlinear.Parse(preview).Blocks);
         Assert.Equal(GuideInterlinear.Parse(block).Blocks[0].Columns.Select(column => (column.Word, column.Morphemes, column.Gloss)),
             parsed.Columns.Select(column => (column.Word, column.Morphemes, column.Gloss)));
@@ -78,7 +78,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
 
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Assert.Equal(["discussion"], edited.Value!.Fields);
-        var preview = GdrQuery.Show(new GdrShowRequest(path, "GDR-9", AsOf: edited.Value.DraftName)).Value!;
+        var preview = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-9", AsOf: edited.Value.DraftName)).Value!;
         Assert.Contains("I was reading a book.", string.Concat(preview.Discussion[^1].Runs.Select(run => run.Text)), StringComparison.Ordinal);
         Assert.Equal(Show(path, "GDR-9").Discussion.Take(3).Select(paragraph => paragraph.Key), preview.Discussion.Take(3).Select(paragraph => paragraph.Key));
     }
@@ -141,7 +141,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
 
     private static GdrShowResponse Show(string path, string id)
     {
-        var shown = GdrQuery.Show(new GdrShowRequest(path, id));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, id));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         return shown.Value!;
     }

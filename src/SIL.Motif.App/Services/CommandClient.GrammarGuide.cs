@@ -11,11 +11,11 @@ public sealed partial class CommandClient
 {
     public Task<CommandOutcome<GdrListResponse>> ListGrammarGuideAsync(
         GdrListRequest request, CancellationToken cancellationToken) =>
-        OneAtATime(() => GdrQuery.List(request), cancellationToken);
+        OneAtATime(() => GdrQuery.ListWhole(request), cancellationToken);
 
     public Task<CommandOutcome<GdrShowResponse>> ShowGrammarGuideAsync(
         GdrShowRequest request, CancellationToken cancellationToken) =>
-        OneAtATime(() => GdrQuery.Show(request), cancellationToken);
+        OneAtATime(() => GdrQuery.ShowWhole(request), cancellationToken);
 
     public Task<CommandOutcome<GdrPathLink>> LinkGrammarGuidePathAsync(
         GdrLinkToPathRequest request, CancellationToken cancellationToken) =>

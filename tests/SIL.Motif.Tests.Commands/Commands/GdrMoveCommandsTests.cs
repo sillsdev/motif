@@ -35,24 +35,24 @@ public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
         return path;
     }
 
-    private static string[] Titles(string path) => GdrQuery.List(new GdrListRequest(path)).Value!.Records.Select(record => record.Title).ToArray();
+    private static string[] Titles(string path) => GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Select(record => record.Title).ToArray();
 
     [Fact]
     public void MovingASectionWithItsSubtreeUnderANewParentKeepsNumbersAndIdsAndAppliesInPlace()
     {
         var path = Project();
-        var before = GdrQuery.List(new GdrListRequest(path)).Value!.Records;
+        var before = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records;
         var moved = GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1", Parent: "GDR-4"));
 
         Assert.True(moved.Succeeded, moved.Refusal?.Message);
         Assert.Equal("GDR-1", moved.Value!.Abbreviation);
         Assert.Equal(before.Single(r => r.Abbreviation == "GDR-4").Id, moved.Value.ParentId);
         Assert.Null(moved.Value.PreviousParentId);
-        Assert.Equal(before.Select(r => r.ParentId), GdrQuery.List(new GdrListRequest(path)).Value!.Records.Select(r => r.ParentId));
+        Assert.Equal(before.Select(r => r.ParentId), GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Select(r => r.ParentId));
 
         Applied(path);
 
-        var after = GdrQuery.List(new GdrListRequest(path)).Value!.Records;
+        var after = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records;
         Assert.Equal(["title-2", "title-3", "A", "B", "title-1", "title-1a"], after.Select(r => r.Title));
         Assert.Equal(before.Single(r => r.Abbreviation == "GDR-1").Id, after.Single(r => r.Abbreviation == "GDR-1").Id);
         Assert.Equal(after.Single(r => r.Abbreviation == "GDR-4").Id, after.Single(r => r.Abbreviation == "GDR-1").ParentId);
@@ -77,7 +77,7 @@ public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
         Assert.True(GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1a")).Succeeded);
         Applied(path);
         Assert.Equal(["A", "title-1", "title-2", "title-3", "B", "title-1a"], Titles(path));
-        Assert.Null(GdrQuery.List(new GdrListRequest(path)).Value!.Records.Single(r => r.Abbreviation == "GDR-1a").ParentId);
+        Assert.Null(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Single(r => r.Abbreviation == "GDR-1a").ParentId);
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
             Assert.NotNull(RefusalCatalog.Specs[RefusalCodes.GdrMoveCycle].Next);
         }
         Assert.Equal(["title-1", "title-1a", "title-2", "title-3", "A", "B"], Titles(path));
-        var pending = GdrQuery.Show(new GdrShowRequest(path, "GDR-1", AsOf: SIL.Motif.Commands.PendingChanges.DraftName));
+        var pending = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: SIL.Motif.Commands.PendingChanges.DraftName));
         Assert.True(pending.Succeeded is false || pending.Value!.Record.ParentId is null);
     }
 
@@ -130,9 +130,9 @@ public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
         Assert.True(GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "### How it works\n\nedited")).Succeeded);
         Assert.True(GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-2", Parent: "GDR-3")).Succeeded);
         Applied(path);
-        var records = GdrQuery.List(new GdrListRequest(path)).Value!.Records;
+        var records = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records;
         Assert.Equal(records.Single(r => r.Abbreviation == "GDR-3").Id, records.Single(r => r.Abbreviation == "GDR-2").ParentId);
-        Assert.Contains("edited", new GdrMarkdownView(GdrQuery.Show(new GdrShowRequest(path, "GDR-2")).Value!, "p").Text);
+        Assert.Contains("edited", new GdrMarkdownView(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2")).Value!, "p").Text);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(RefusalCodes.GdrMoveCycle, GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-2", Parent: "GDR-1a")).Refusal!.Code);
         Assert.True(GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-2", Parent: "GDR-4")).Succeeded);
         Applied(path);
-        var records = GdrQuery.List(new GdrListRequest(path)).Value!.Records;
+        var records = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records;
         Assert.Equal(records.Single(r => r.Abbreviation == "GDR-2").Id, records.Single(r => r.Abbreviation == "GDR-1a").ParentId);
         Assert.Equal(records.Single(r => r.Abbreviation == "GDR-4").Id, records.Single(r => r.Abbreviation == "GDR-2").ParentId);
     }
@@ -170,10 +170,10 @@ public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
     public void TheDraftPreviewShowsTheStagedParentWhileTheBaselineKeepsTheOldOne()
     {
         var path = Project();
-        var parent = GdrQuery.List(new GdrListRequest(path)).Value!.Records.Single(r => r.Abbreviation == "GDR-4").Id;
+        var parent = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Single(r => r.Abbreviation == "GDR-4").Id;
         Assert.True(GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1", Parent: "GDR-4")).Succeeded);
-        Assert.Equal(parent, GdrQuery.Show(new GdrShowRequest(path, "GDR-1", AsOf: SIL.Motif.Commands.PendingChanges.DraftName)).Value!.Record.ParentId);
-        Assert.Null(GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!.Record.ParentId);
+        Assert.Equal(parent, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: SIL.Motif.Commands.PendingChanges.DraftName)).Value!.Record.ParentId);
+        Assert.Null(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!.Record.ParentId);
     }
 
     [Fact]

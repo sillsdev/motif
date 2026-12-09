@@ -41,7 +41,7 @@ public sealed class CompareDiscussionRealProjectTests(PristineProjectFixture pri
             await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
             var store = new GdrEditStore(path, root, runner);
             var compared = new List<CompareWindow>();
-            var window = new GuideEditorWindow([record.Record], shown => GdrQuery.Show(new GdrShowRequest(path, shown)).Value, store,
+            var window = new GuideEditorWindow([record.Record], shown => GdrQuery.ShowWhole(new GdrShowRequest(path, shown)).Value, store,
                 () => Task.FromResult(true), compare: compare =>
                 {
                     compared.Add(compare);
@@ -111,7 +111,7 @@ public sealed class CompareDiscussionRealProjectTests(PristineProjectFixture pri
 
     private static GdrShowResponse Show(string path, string id)
     {
-        var shown = GdrQuery.Show(new GdrShowRequest(path, id));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, id));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         return shown.Value!;
     }
