@@ -38,6 +38,12 @@ internal static class SubjectQueryTool
         ("no_wait", Schema.Boolean("words: refuse at once, naming the holder, when another query is building the parse index this one needs."), false),
         ("sample", Schema.String("words: n or n:seed; keep that many matching words, chosen by the seed and not by frequency."), false),
         ("signature", Schema.String("words, with vs: what a reading's signature names each morph by. allomorphs (the default) names the allomorph id, so folding two allomorphs into one reads as a change; morphs names the entry, MSA, inflection type and surface text, so a neutral allomorph merge reads as no change.", "allomorphs", "morphs"), false),
+        ("pair", Schema.String("words: suffix or prefix reads the pairs of source words that differ only by an affix (a base, and base+X or X+base) instead of the words, with no grammar; group x (the default) answers per differing part with its bases, tokens and examples, group base per base with the Xs it takes; examples lists n example pairs per X."), false),
+        ("x", Schema.String("words, with pair: a regular expression the whole differing part must match (non-backtracking)."), false),
+        ("with", Schema.String("words, with pair: comma-separated literal Xs a base must all take."), false),
+        ("max_x", Schema.Integer("words, with pair: the longest differing part in segments. Default 4.", 1, 12), false),
+        ("segments", Schema.String("words, with pair: a file of multi-character graphemes such as ng ny ch; the longest match wins."), false),
+        ("split_hyphens", Schema.Boolean("words, with pair: split running text at hyphens between letters."), false),
         ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from, at and in only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];
@@ -85,7 +91,9 @@ internal static class SubjectQueryTool
                 JsonArray templates => [.. templates.Select(item => item!.GetValue<string>())],
                 JsonValue value when value.TryGetValue<string>(out var template) => [template],
                 _ => null,
-            }, args.Flag("no_wait"), args.Optional("sample"), args.Optional("signature"));
+            }, args.Flag("no_wait"), args.Optional("sample"), args.Optional("signature"),
+            args.Optional("pair"), args.Optional("x"), args.Optional("with"), args.Copy()["max_x"] is { } maxXNode ? maxXNode.GetValue<int>() : null,
+            args.Optional("segments"), args.Flag("split_hyphens"));
         var outcome = SubjectQueryCommand.Run(request, cancellation);
         return ToolOutcome.From(outcome, outcome.Succeeded ? MoreRows(outcome.Value!) : null);
     }

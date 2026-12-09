@@ -77,6 +77,10 @@ motif query words --in corpus:words.tsv --at file:variant/Testlang.fwdata --vs f
   lost          3        41
 ```
 
+## Find affix pairs: `--pair`
+
+`query words --in file:words.tsv --pair suffix` reads no grammar. It lists the pairs of source words where one is the other plus an affix X (`--pair prefix` for X before the base), per X with the bases that take it, or per base with `--group base`. `--x '<regex>'` keeps the Xs the whole X matches, `--with an,in` keeps the bases that take every listed X, and `--examples 5` lists example pairs. The old `query pairs --differ suffix` is this read; `--max-x`, `--segments` and `--split-hyphens` keep their meaning.
+
 ## Find gaps in a paradigm: `--twin`
 
 `--twin <template>` rewrites each word that a `form ~ "regex"` predicate matches, from the regex's capture groups, and describes the rewritten form, its twin. The columns are `twin.form`, `twin.tokens`, `twin.in-corpus`, `twin.parse.state` and `twin.readings`. Use it to ask which words have a counterpart in the corpus and which counterparts parse.
