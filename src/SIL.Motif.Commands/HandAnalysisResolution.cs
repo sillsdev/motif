@@ -265,9 +265,29 @@ internal sealed class HandAnalysisResolution(LcmCache cache, HandAnalysisInput i
 
     private void Msa(HandAnalysisMsaSpec spec, string at, bool? affix = null)
     {
-        if (spec.CategoryId is { } category) Resolve<IPartOfSpeech>(category, at + "/categoryId");
+        IPartOfSpeech? partOfSpeech = null;
+        if (spec.CategoryId is { } category) partOfSpeech = Resolve<IPartOfSpeech>(category, at + "/categoryId");
+        if (spec.InflectionClassId is { } classId) InflectionClass(spec, classId, partOfSpeech, at + "/inflectionClassId");
         if (affix is not null && affix != (spec.Kind == "unclassified-affix"))
             Fail(RefusalCodes.HandAnalysisTypeMismatch, at, "The default MSA and allomorph type have different families.");
+    }
+
+    private void InflectionClass(HandAnalysisMsaSpec spec, Guid classId, IPartOfSpeech? partOfSpeech, string at)
+    {
+        if (spec.Kind != "stem")
+            Fail(RefusalCodes.HandAnalysisTypeMismatch, at, "Only a stem MSA carries an inflection class.");
+        if (partOfSpeech is null)
+            Fail(RefusalCodes.HandAnalysisInvalidLink, at, "An inflection class needs the MSA's categoryId; name the part of speech first.");
+        var inflectionClass = Resolve<IMoInflClass>(classId, at)!;
+        var valid = partOfSpeech!.AllInflectionClasses.ToArray();
+        if (valid.Contains(inflectionClass)) return;
+        const int shown = 20;
+        var names = string.Join("; ", valid.Take(shown).Select(item => $"{item.Name.BestAnalysisAlternative.Text} = {item.Guid}"));
+        var nextStep = valid.Length == 0
+            ? "The part of speech has no inflection classes; leave inflectionClassId out."
+            : $"Use one of this part of speech's {valid.Length} classes{(valid.Length > shown ? $" (first {shown})" : "")}: {names}.";
+        Fail(RefusalCodes.HandAnalysisInvalidLink, at, "The inflection class does not belong to the MSA's part of speech.",
+            consequence: "choose-a-class-of-the-category", nextStep: nextStep);
     }
 
     private void Variant(HandAnalysisVariantComponent component, IReadOnlyList<Guid> types, string at, ILexEntry? source = null)
@@ -360,11 +380,12 @@ internal sealed class HandAnalysisResolution(LcmCache cache, HandAnalysisInput i
         _diagnostics.Add(new(code, at, message, matches, consequence));
 
     [System.Diagnostics.CodeAnalysis.DoesNotReturn]
-    private static void Fail(string code, string at, string message, string? matches = null, string? consequence = null)
+    private static void Fail(string code, string at, string message, string? matches = null, string? consequence = null, string? nextStep = null)
     {
         var facts = new Dictionary<string, string> { ["pointer"] = at };
         if (matches is not null) facts["matches"] = matches;
         if (consequence is not null) facts["consequence"] = consequence;
+        if (nextStep is not null) facts["nextStep"] = nextStep;
         throw new Refused(new Refusal(code, FailureReason.Refused, message, facts));
     }
 

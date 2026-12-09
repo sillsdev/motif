@@ -401,6 +401,16 @@
               "type": "null"
             }
           ]
+        },
+        "inflectionClassId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
