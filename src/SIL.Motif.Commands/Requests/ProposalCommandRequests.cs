@@ -571,12 +571,25 @@ public sealed record ApplyRequest(
 public sealed record PreflightRequest(string FwDataPath, string ProductVersion, string ProposalId);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-public sealed record LogRequest(string FwDataPath);
+/// <param name="Limit">The most entries one page holds, 1 to 200; with none, as many as fit the read budget.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every entry to, or the page when limit or cursor is given; the answer carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor.</param>
+public sealed record LogRequest(string FwDataPath, int? Limit = null, string? Cursor = null, string? Out = null, bool Force = false,
+    [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="UncitedOnly">List only the Applied operations that cite no source.</param>
-public sealed record CitationsRequest(string FwDataPath, string ProductVersion, bool UncitedOnly = false);
+/// <param name="Limit">The most rows one page holds, 1 to 200; with none, as many as fit the read budget.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every row to, or the page when limit or cursor is given; the answer carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor.</param>
+public sealed record CitationsRequest(string FwDataPath, string ProductVersion, bool UncitedOnly = false, int? Limit = null,
+    string? Cursor = null, string? Out = null, bool Force = false,
+    [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 /// <summary>Authors a new inflection feature in a Draft through its closed intent.</summary>
 /// <param name="FwDataPath">The saved project this Draft belongs to.</param>

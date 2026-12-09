@@ -14,7 +14,8 @@ public static partial class ProposalCommands
 {
     /// <summary>
     /// Lists every operation of every Applied Proposal with the source it cites, read from Motif's store; the
-    /// FieldWorks project is not opened.
+    /// FieldWorks project is not opened. One page at a time: as many rows as fit the read budget, or <c>limit</c> from <c>cursor</c>;
+    /// <c>out</c> writes them all.
     /// </summary>
     public static CommandOutcome<CitationTraceResponse> Citations(CitationsRequest request) =>
         ProjectStoreCommand.ReadExisting(request.FwDataPath,
@@ -36,8 +37,10 @@ public static partial class ProposalCommands
                 }
                 var cited = rows.Count(row => row.Citation is not null);
                 var shown = request.UncitedOnly ? rows.Where(row => row.Citation is null).ToArray() : rows.ToArray();
-                return CommandOutcome<CitationTraceResponse>.Success(
-                    new CitationTraceResponse(applied.Length, rows.Count, cited, shown));
+                var whole = new CitationTraceResponse(applied.Length, rows.Count, cited, shown);
+                return ReadPaging.Page(whole, shown.Length, request.Limit, request.Cursor, request.Out, request.Force,
+                    (page, offset, count) => page.Window(offset, count), (page, step) => page.WithNextStep(step),
+                    (page, receipt) => page with { Out = receipt }, request.NextStep);
             }
             catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
             {

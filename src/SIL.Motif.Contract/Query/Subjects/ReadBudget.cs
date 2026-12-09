@@ -53,6 +53,7 @@ public static class ReadBudget
         return best;
     }
 
-    private static int EmittedBytes<T>(T answer) =>
+    /// <summary>The bytes the answer takes on stdout, as measured against the read budget.</summary>
+    public static int EmittedBytes<T>(T answer) =>
         Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(answer)) + Encoding.UTF8.GetByteCount(Environment.NewLine);
 }

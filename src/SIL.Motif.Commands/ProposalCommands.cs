@@ -2714,8 +2714,16 @@ public static partial class ProposalCommands
         return string.Equals(Path.GetFullPath(requestedPath), Path.GetFullPath(fwDataPath), comparison);
     }
 
-    public static CommandOutcome<AppliedLogProjection> Log(LogRequest request) =>
-        BuildAppliedLog(request.FwDataPath);
+    /// <summary>The applied-change log one page at a time: as many entries as fit the read budget, or <c>limit</c> from <c>cursor</c>; <c>out</c> writes them all.</summary>
+    public static CommandOutcome<AppliedLogProjection> Log(LogRequest request)
+    {
+        var whole = BuildAppliedLog(request.FwDataPath);
+        if (!whole.Succeeded) return whole;
+        var all = whole.Value!;
+        return ReadPaging.Page(all, all.Entries.Count, request.Limit, request.Cursor, request.Out, request.Force,
+            (page, offset, count) => page.Window(offset, count), (page, step) => page.WithNextStep(step),
+            (page, receipt) => page with { Out = receipt }, request.NextStep);
+    }
 
     private static CommandOutcome<AppliedLogProjection> BuildAppliedLog(string fwDataPath)
     {

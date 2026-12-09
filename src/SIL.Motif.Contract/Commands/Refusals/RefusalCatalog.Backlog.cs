@@ -7,6 +7,7 @@ public static partial class RefusalCatalog
     private static IEnumerable<RefusalSpec> SpecsBacklog() =>
     [
         Spec(RefusalCodes.BacklogInvalid, FailureReason.InvalidArgument, NextStep.Repeat()),
+        Spec(RefusalCodes.BacklogExportOverBudget, FailureReason.Refused),
         Spec(RefusalCodes.BacklogNotFound, FailureReason.NotFound, Command("backlog list", Caller("project"))),
         Spec(RefusalCodes.BacklogCycle, FailureReason.Refused, Command("backlog list", Caller("project"))),
         Spec(RefusalCodes.BacklogCloseOutcomeRequired, FailureReason.InvalidArgument, NextStep.Repeat()),

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace SIL.Motif.Contract.Responses;
 
@@ -14,7 +16,35 @@ public sealed record CitationTraceResponse(
     int AppliedProposals,
     int Operations,
     int Cited,
-    IReadOnlyList<CitedOperationRow> Rows);
+    IReadOnlyList<CitedOperationRow> Rows)
+{
+    /// <summary>How many rows the report holds when <see cref="Rows"/> is one page of it; null when the answer is whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Total { get; init; }
+
+    /// <summary>The cursor that starts the next page of rows; null at the end or when this is not a page.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The file holding the rows, when <c>out</c> asked for one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
+    public CitationTraceResponse WithNextStep(Func<string, string> step) => NextCursor is { } next ? this with { NextStep = step(next) } : this;
+
+    /// <summary>One page of the rows from <paramref name="offset"/>; the total still says how many the report holds.</summary>
+    public CitationTraceResponse Window(int offset, int limit) => this with
+    {
+        Rows = ResultPaging.Window(Rows, offset, limit),
+        Total = Total ?? Rows.Count,
+        NextCursor = ResultPaging.NextCursor(offset, Math.Min(limit, Math.Max(0, Rows.Count - offset)), Rows.Count),
+    };
+}
 
 /// <summary>One Applied operation and the source it cites.</summary>
 /// <param name="ProposalId">The Applied Proposal holding the operation.</param>

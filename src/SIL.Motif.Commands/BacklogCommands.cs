@@ -388,12 +388,10 @@ public static partial class BacklogCommands
 
     // ---- Export and import --------------------------------------------------------------------------------------
 
-    /// <summary>Writes the labels and items as JSONL: a header, labels, then items parent first, in order.</summary>
+    /// <summary>Writes the labels and items as JSONL: a header, labels, then items parent first. With no file it prints them if they fit the read budget.</summary>
     public static CommandOutcome<BacklogExportResponse> Export(ExportBacklogRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Out is not null && File.Exists(request.Out) && !request.Force)
-            return Invalid<BacklogExportResponse>($"The file '{request.Out}' exists; repeat with force to replace it.");
         return ProjectStoreCommand.ReadExisting(request.FwDataPath,
             CommandOutcome<BacklogExportResponse>.Success(new(request.Out, 0, 0, null)), (database, project) =>
         {
@@ -407,15 +405,21 @@ public static partial class BacklogCommands
             var ordered = Ordered(world);
             foreach (var item in ordered) text.Append(JsonSerializer.Serialize(ExportLine(world, item), Lines)).Append('\n');
             if (request.Out is null)
-                return CommandOutcome<BacklogExportResponse>.Success(new(null, labels.Count, ordered.Count, text.ToString()));
-            try
             {
-                File.WriteAllText(request.Out, text.ToString(), new UTF8Encoding(false));
+                var shown = new BacklogExportResponse(null, labels.Count, ordered.Count, text.ToString());
+                var bytes = ReadBudget.EmittedBytes(shown);
+                // Over the read budget it is a file, not a screenful: refuse with the flag that writes it.
+                return bytes <= ReadBudget.Bytes
+                    ? CommandOutcome<BacklogExportResponse>.Success(shown)
+                    : CommandOutcome<BacklogExportResponse>.Refused(new Refusal(RefusalCodes.BacklogExportOverBudget, FailureReason.Refused,
+                        $"The export holds {ordered.Count} item(s) and {labels.Count} label(s), {bytes} bytes, over the " +
+                        $"{ReadBudget.Bytes}-byte read budget. Write it to a file with --out <file>.",
+                        Fact(("bytes", bytes.ToString(CultureInfo.InvariantCulture)),
+                            ("budgetBytes", ReadBudget.Bytes.ToString(CultureInfo.InvariantCulture)),
+                            ("items", ordered.Count.ToString(CultureInfo.InvariantCulture)))));
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                return Invalid<BacklogExportResponse>($"The file '{request.Out}' cannot be written: {exception.Message}");
-            }
+            var written = ReadFile.WriteText(request.Out, request.Force, "jsonl", text.ToString(), ordered.Count);
+            if (written.Refusal is not null) return CommandOutcome<BacklogExportResponse>.Refused(written.Refusal);
             return CommandOutcome<BacklogExportResponse>.Success(new(request.Out, labels.Count, ordered.Count, null));
         });
     }

@@ -94,6 +94,9 @@ public static class ProposalCommandRenderer
             if (row.EntityId is not null) text.AppendLine($"    entityId: {row.EntityId}");
             text.AppendLine($"    cites:    {row.Citation?.ToString() ?? "(none)"}");
         }
+        if (response.Out is { } written) text.AppendLine($"Wrote {written.Rows:N0} rows to {written.Path} ({written.Sha256}).");
+        if (response.NextCursor is { } next)
+            text.AppendLine($"Showing {response.Rows.Count:N0} of {response.Total:N0} rows. Next: {response.NextStep ?? "read with cursor " + next}");
         return text.ToString();
     }
 
