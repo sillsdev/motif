@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Commands;
@@ -117,7 +118,7 @@ public sealed class GuideLinksQueryTests(PristineProjectFixture pristine)
         var rows = Run(new SubjectQueryRequest(project, "words", Where: "guide is GDR-W", Select: "form,guide", In: "file:" + words));
         var row = Assert.Single(rows["rows"]!.AsArray())!;
         Assert.Equal("zorbul", row["form"]!.GetValue<string>());
-        Assert.Equal("GDR-W", row["guide"]![0]!["number"]!.GetValue<string>());
+        Assert.Equal("GDR-W", row["guide"]![0]!["name"]!.GetValue<string>());
         Assert.Equal(RefusalCodes.GdrNotFound,
             Refused(new SubjectQueryRequest(project, "words", Where: "guide is GDR-404", In: "file:" + words)).Code);
     }

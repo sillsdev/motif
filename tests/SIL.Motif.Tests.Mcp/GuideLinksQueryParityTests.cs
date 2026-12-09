@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Mcp;
@@ -37,7 +38,7 @@ public sealed class GuideLinksQueryParityTests(PristineProjectFixture pristine)
             var args = new JsonObject { ["project"] = path, ["from"] = from, ["at"] = "file:" + path, ["where"] = where, ["select"] = select };
             var mcp = await tool.Run(context, new ToolArgs(args, tool.ArgumentNames), CancellationToken.None);
             Assert.Null(mcp.Refusal);
-            Assert.Equal(cli.Value!["rows"]!.ToJsonString(), mcp.Value!["result"]!["rows"]!.ToJsonString());
+            Assert.Equal(cli.Value!["rows"]!.ToJsonString(), (mcp.Value!["result"] ?? mcp.Value!)["rows"]!.ToJsonString());
         }
         var missing = new JsonObject { ["project"] = path, ["from"] = "entries", ["at"] = "file:" + path, ["where"] = "guide is GDR-404" };
         var refused = await tool.Run(context, new ToolArgs(missing, tool.ArgumentNames), CancellationToken.None);
