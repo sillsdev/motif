@@ -167,8 +167,16 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         var held = ProjectParseLease.TryAcquire(database)!;
         var lines = new List<string>();
-        var run = Task.Run(() => TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.Required,
-            CancellationToken.None, onProgress: line => { lock (lines) lines.Add(line); }));
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // A dedicated thread, so a saturated thread pool cannot delay the Trial past the moment the hold is released.
+        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.Required,
+            CancellationToken.None, onProgress: line =>
+            {
+                lock (lines) lines.Add(line);
+                if (line.Contains("waiting for it to finish")) waiting.TrySetResult();
+            }), TaskCreationOptions.LongRunning);
+        // Release once it has said it is waiting, after a hold long enough to measure.
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(120));
         await Task.Delay(400);
         Assert.False(run.IsCompleted);
         held.Dispose();

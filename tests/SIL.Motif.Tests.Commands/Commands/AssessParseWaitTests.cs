@@ -34,8 +34,16 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
         using var database = ProjectMotifDatabase.Open(project.FwDataPath);
         var held = ProjectParseLease.TryAcquire(database)!;
         var messages = new List<string>();
-        var run = Task.Run(() => AssessCommand.Assess(OneWord(project), project.ManagedRoot, parser,
-            progress => { lock (messages) messages.Add(progress.Message); }, CancellationToken.None));
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // A dedicated thread, so a saturated thread pool cannot delay the Assess past the moment the hold is released.
+        var run = Task.Factory.StartNew(() => AssessCommand.Assess(OneWord(project), project.ManagedRoot, parser,
+            progress =>
+            {
+                lock (messages) messages.Add(progress.Message);
+                if (progress.Message.Contains("waiting for it to finish")) waiting.TrySetResult();
+            }, CancellationToken.None), TaskCreationOptions.LongRunning);
+        // Release once it has said it is waiting, after a hold long enough to measure.
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(120));
         await Task.Delay(400);
         Assert.False(run.IsCompleted);
         held.Dispose();

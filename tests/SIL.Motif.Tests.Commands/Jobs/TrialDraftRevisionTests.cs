@@ -201,7 +201,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
         var id = NewDraftWithOneGloss("pinned-trial");
         var parser = FakeParser.CopyReportingVersion(
             Path.Combine(_root, "pin"), "0.8.8");
-        ParserExecutableIdentity.ReadVersion(parser);
+        FakeParser.ReadVersion(parser);
 
         var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_fwDataPath, ProductVersion, id,
             Words: ["word"]), parser);
@@ -254,7 +254,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
         var id = NewDraftWithOneGloss("stranded-trial");
         var parser = FakeParser.CopyReportingVersion(
             Path.Combine(_root, "stranded"), "0.8.8");
-        ParserExecutableIdentity.ReadVersion(parser);
+        FakeParser.ReadVersion(parser);
         var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_fwDataPath, ProductVersion, id,
             Words: ["word"]), parser);
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))

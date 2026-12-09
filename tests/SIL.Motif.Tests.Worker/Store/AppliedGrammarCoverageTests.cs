@@ -292,7 +292,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
                 PerWordParserWorkLimit: ParserWorkLimit.Default, Collect: ["ParseTime"]);
             var workerRoot = Path.Combine(root, "worker");
             var parserPath = PanGlossExecutable.TryLocate()!;
-            var parserId = ParserExecutableIdentity.ReadVersion(parserPath) + "/" + BatchInvocationEvidence.DigestFile(parserPath);
+            var parserId = FakeParser.ReadVersion(parserPath) + "/" + BatchInvocationEvidence.DigestFile(parserPath);
             var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
             var capturedBefore = BaselineCaptureCommand.Capture(new(path), workerRoot);
             Assert.True(capturedBefore.Succeeded, capturedBefore.Refusal?.Message);
