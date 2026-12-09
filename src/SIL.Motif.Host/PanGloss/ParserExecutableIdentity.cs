@@ -27,17 +27,25 @@ public static partial class ParserExecutableIdentity
     /// <summary>The version the executable at <paramref name="path"/> reports for <c>--version</c>, or "unavailable".</summary>
     /// <remarks>Cached by path, modified time and length, so a rebuilt executable at the same path is read again.</remarks>
     /// <exception cref="AssessorUnavailableException">The probe was killed or exhausted memory.</exception>
-    public static string ReadVersion(string path) => ReadReportedVersion(path, fresh: false, ProbeCap);
+    public static string ReadVersion(string path) => ReadReportedVersion(path, fresh: false, ProbeCap).Version;
 
-    /// <summary>How long the <c>--version</c> probe may run before the version reads as "unavailable".</summary>
-    internal static readonly TimeSpan ProbeCap = TimeSpan.FromSeconds(3);
+    /// <summary>
+    /// How long the <c>--version</c> probe may run before the version reads as "unavailable". It is generous because the
+    /// answer is cached per binary, so a slow first start (cold disk, antivirus scan, a loaded machine) is paid once.
+    /// </summary>
+    internal static readonly TimeSpan ProbeCap = TimeSpan.FromSeconds(30);
 
     /// <summary>Reads and caches the version with a caller-chosen probe cap, for a caller whose parser may start slowly.</summary>
-    internal static string ReadVersion(string path, TimeSpan probeCap) => ReadReportedVersion(path, fresh: false, probeCap);
+    internal static string ReadVersion(string path, TimeSpan probeCap) => ReadReportedVersion(path, fresh: false, probeCap).Version;
 
     /// <summary>Reads the executable's reported version without using the cached observation.</summary>
     /// <exception cref="AssessorUnavailableException">The probe was killed or exhausted memory.</exception>
-    public static string ReadFreshVersion(string path) => ReadReportedVersion(path, fresh: true, ProbeCap);
+    public static string ReadFreshVersion(string path) => ReadReportedVersion(path, fresh: true, ProbeCap).Version;
+
+    /// <summary>Like <see cref="ReadFreshVersion"/>, and also says why the version is "unavailable" (for example a probe timeout).</summary>
+    /// <exception cref="AssessorUnavailableException">The probe was killed or exhausted memory.</exception>
+    internal static ParserVersionCheck CheckFreshVersion(string path, TimeSpan? probeCap = null) =>
+        ReadReportedVersion(path, fresh: true, probeCap ?? ProbeCap);
 
     /// <summary>The version already read for the executable at <paramref name="path"/>, or null; it runs nothing.</summary>
     public static string? CachedVersion(string path)
@@ -66,6 +74,8 @@ public static partial class ParserExecutableIdentity
             var outcome = await PanGlossProbe.RunAsync(file.FullName, "--version", containment,
                 probeCap ?? ProbeCap, cancellationToken).ConfigureAwait(false);
             if (PanGlossProbe.FatalFailure(outcome) is { } failure) return new("unavailable", failure);
+            if (outcome is PanGlossOutcome.TimedOut timedOut)
+                return new("unavailable", null, ProbeTimeoutReason(file.Name, timedOut.Cap));
             if (outcome is not PanGlossOutcome.Completed completed) return new("unavailable");
             var match = VersionText().Match(completed.Output + " " + completed.StandardError);
             if (!match.Success) return new("unavailable");
@@ -78,12 +88,17 @@ public static partial class ParserExecutableIdentity
         }
     }
 
-    private static string ReadReportedVersion(string path, bool fresh, TimeSpan probeCap)
+    /// <summary>The structured reason a timed-out probe leaves the version unavailable; it is never cached as a version.</summary>
+    internal static string ProbeTimeoutReason(string fileName, TimeSpan cap) =>
+        $"the --version probe of {fileName} did not finish within {cap.TotalSeconds:0.###} s, so its version is unknown " +
+        "and Assessment reuse is off for this run; start the parser once by hand to warm the machine, then retry";
+
+    private static ParserVersionCheck ReadReportedVersion(string path, bool fresh, TimeSpan probeCap)
     {
         try
         {
-            if (!File.Exists(path)) return "unavailable";
-            if (!fresh && CachedVersion(path) is { } cached) return cached;
+            if (!File.Exists(path)) return new("unavailable");
+            if (!fresh && CachedVersion(path) is { } cached) return new(cached);
             using var containment = PanGlossContainment.CreateJob();
             var check = ReadVersionAsync(path, containment, CancellationToken.None, fresh, probeCap).GetAwaiter().GetResult();
             return check.Failure switch
@@ -92,13 +107,13 @@ public static partial class ParserExecutableIdentity
                     refused.Message) { ParserRefusal = refused },
                 PanGlossOutcome.MemoryLimit memory => throw new AssessorUnavailableException(PanGlossAssessor.AssessorName,
                     memory.Message) { MemoryKill = memory.Kill },
-                _ => check.Version,
+                _ => check,
             };
         }
         catch (Exception exception) when (exception is IOException or Win32Exception or InvalidOperationException or
             UnauthorizedAccessException or ArgumentException or PanGlossMemoryLimitSettingException)
         {
-            return "unavailable";
+            return new("unavailable");
         }
     }
 
@@ -106,4 +121,4 @@ public static partial class ParserExecutableIdentity
     private static partial Regex VersionText();
 }
 
-internal sealed record ParserVersionCheck(string Version, PanGlossOutcome? Failure = null);
+internal sealed record ParserVersionCheck(string Version, PanGlossOutcome? Failure = null, string? Reason = null);

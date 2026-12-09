@@ -112,6 +112,7 @@ internal static class Program
         {
             var behaviour = Behaviour.Read(AppContext.BaseDirectory, "version", probe: true);
             if (behaviour.StandardError is { } error) Console.Error.Write(error);
+            if (behaviour.DelayMilliseconds > 0) Thread.Sleep(behaviour.DelayMilliseconds);
             if (behaviour.Mode == "fail") return behaviour.ExitCode;
             var versionFile = Path.Combine(AppContext.BaseDirectory, VersionFileName);
             Console.WriteLine(File.Exists(versionFile) ? File.ReadAllText(versionFile).Trim() : "pangloss " + PinnedVersion());

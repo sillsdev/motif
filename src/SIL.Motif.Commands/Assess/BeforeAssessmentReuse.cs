@@ -112,8 +112,9 @@ internal static class BeforeAssessmentReuse
         try
         {
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
-            var version = ParserExecutableIdentity.ReadFreshVersion(parserPath);
-            if (version == "unavailable") return new(null, "the parser version is unavailable");
+            var check = ParserExecutableIdentity.CheckFreshVersion(parserPath);
+            var version = check.Version;
+            if (version == "unavailable") return new(null, check.Reason ?? "the parser version is unavailable");
             var expected = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
                 ApprovedMorphologyReader.FormsOf(scope.ParsedWords)));
             var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,

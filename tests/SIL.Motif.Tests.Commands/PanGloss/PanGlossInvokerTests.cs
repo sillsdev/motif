@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -1834,6 +1835,42 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal(memory ? "assess.out-of-memory" : "assess.parser-killed", refusal.Code);
         if (probe == "version") Assert.Contains("batch", FakeParser.Invocations(parser));
         Assert.False(Directory.Exists(artifacts));
+    }
+
+    [Fact]
+    public void ASlowVersionProbeTimesOutVisibly_AndIsNeverCachedAsAVersion()
+    {
+        var parser = FakeParser.Copy(Path.Combine(_root, "slow-version"));
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 5000 });
+
+        var check = ParserExecutableIdentity.CheckFreshVersion(parser, TimeSpan.FromMilliseconds(300));
+
+        Assert.Equal("unavailable", check.Version);
+        Assert.Contains(Path.GetFileName(parser), check.Reason);
+        Assert.Contains("0.3 s", check.Reason);
+        Assert.Contains("Assessment reuse is off", check.Reason);
+        Assert.Null(ParserExecutableIdentity.CachedVersion(parser));
+        Assert.Equal("unavailable", ParserExecutableIdentity.ReadVersion(parser, TimeSpan.FromMilliseconds(300)));
+        Assert.Null(ParserExecutableIdentity.CachedVersion(parser));
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 0 });
+        Assert.NotEqual("unavailable", ParserExecutableIdentity.ReadVersion(parser, TimeSpan.FromMinutes(2)));
+    }
+
+    [Fact]
+    public void ACachedVersionSurvivesALaterSlowProbe_AndAChangedBinaryIsProbedAgain()
+    {
+        var parser = FakeParser.Copy(Path.Combine(_root, "cached-version"));
+        var versionFile = Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-version");
+        File.WriteAllText(versionFile, "pangloss 1.2.3");
+        Assert.Equal("1.2.3", Regex.Match(ParserExecutableIdentity.ReadVersion(parser, TimeSpan.FromMinutes(2)), @"\d+\.\d+\.\d+").Value);
+
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 5000 });
+        Assert.Equal("1.2.3", ParserExecutableIdentity.ReadVersion(parser, TimeSpan.FromMilliseconds(300)));
+
+        File.WriteAllText(versionFile, "pangloss 4.5.6");
+        File.SetLastWriteTimeUtc(parser, File.GetLastWriteTimeUtc(parser).AddMinutes(1));
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 0 });
+        Assert.Equal("4.5.6", Regex.Match(ParserExecutableIdentity.ReadVersion(parser, TimeSpan.FromMinutes(2)), @"\d+\.\d+\.\d+").Value);
     }
 
     [Theory]
