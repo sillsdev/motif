@@ -713,7 +713,7 @@ public static class PendingChanges
                 return Refuse("change.not-found", "The change is not in the pending Draft.",
                     ("changeId", request.ChangeId));
             var draft = ParseDraft(current.ProposalJson!);
-            string[]? removedUnattributed = null;
+            string[]? removedUnknownAuthor = null;
             if (SIL.Motif.Host.CallerIdentity.IsAgent)
             {
                 var (person, unknown) = NotAgentStaged(draft, request.ChangeId);
@@ -721,7 +721,7 @@ public static class PendingChanges
                 var mayRemoveUnknown = false;
                 if (unknown.Length > 0)
                 {
-                    try { mayRemoveUnknown = new ProjectConfigurationReader().Read(project).MayRemoveUnattributed; }
+                    try { mayRemoveUnknown = new ProjectConfigurationReader().Read(project).MayRemoveUnknownAuthor; }
                     catch (ProjectConfigurationException exception)
                     {
                         return Refuse("config.invalid", exception.Message,
@@ -735,25 +735,77 @@ public static class PendingChanges
                         (unknown.Length > 0 ? $"No known author: {string.Join(", ", unknown)}. " : "") +
                         "Ask the person to remove it" +
                         (unknown.Length > 0 && !mayRemoveUnknown
-                            ? $", or to set {RefusalFactNames.MayRemoveUnattributedSetting} = true in the project's .motif.toml so an agent may remove changes with no known author."
+                            ? $", or to set {RefusalFactNames.MayRemoveUnknownAuthorSetting} = true in the project's .motif.toml so an agent may remove changes with no known author."
                             : "."),
                         ("changeId", request.ChangeId),
                         (RefusalFactNames.PersonChangeIds, person.Length > 0 ? string.Join(",", person) : null),
                         (RefusalFactNames.UnknownAuthorChangeIds, unknown.Length > 0 ? string.Join(",", unknown) : null),
-                        (RefusalFactNames.UnattributedSetting, unknown.Length > 0 && !mayRemoveUnknown ? RefusalFactNames.MayRemoveUnattributedSetting : null));
-                if (unknown.Length > 0) removedUnattributed = unknown;
+                        (RefusalFactNames.UnknownAuthorSetting, unknown.Length > 0 && !mayRemoveUnknown ? RefusalFactNames.MayRemoveUnknownAuthorSetting : null));
+                if (unknown.Length > 0) removedUnknownAuthor = unknown;
             }
             var removed = RemoveChange(draft, request.ChangeId);
             if (removed == 0)
                 return Refuse("change.not-found", "The change is not in the pending Draft.",
                     ("changeId", request.ChangeId));
-            if (!TrySave(database, repository, target, JsonSerializer.Serialize(draft, JsonOptions)))
+            // The record comes first: with no record of the grant's use, the removal does not happen.
+            var discussion = new ProposalDiscussionRepository(database);
+            CommentWrite? note = null;
+            if (removedUnknownAuthor is not null)
+            {
+                CommentWriteOutcome? outcome;
+                try
+                {
+                    note = NoteWriteForTests?.Invoke() ?? discussion.AddSystemNote(current.ProposalId,
+                        $"An agent used {RefusalFactNames.MayRemoveUnknownAuthorSetting} = true, removing " +
+                        $"{removedUnknownAuthor.Length} unknown-author change(s): {string.Join(", ", removedUnknownAuthor)}.");
+                    outcome = note.Value.Outcome;
+                }
+                catch (Microsoft.Data.Sqlite.SqliteException) { outcome = null; }
+                if (outcome != CommentWriteOutcome.Written)
+                    return Refuse(RefusalCodes.ChangeHistoryUnwritable,
+                        "The removal was not made: Motif could not record the agent's use of " +
+                        $"{RefusalFactNames.MayRemoveUnknownAuthorSetting} in the Proposal's history ({(outcome?.ToString() ?? "store write failed")}).",
+                        ("changeId", request.ChangeId));
+            }
+            bool saved;
+            try { saved = (note is not null ? SaveResultForTests : null) ?? TrySave(database, repository, target, JsonSerializer.Serialize(draft, JsonOptions)); }
+            catch (Exception saveFailure)
+            {
+                // A retract failure must not hide the save failure: keep both.
+                if (note is { } written && TryRetract(discussion, written.CommentId) is { } retractFailure)
+                    throw new AggregateException("The removal failed and its history note could not be taken back.",
+                        saveFailure, retractFailure);
+                throw;
+            }
+            if (!saved)
+            {
+                if (note is { } written && TryRetract(discussion, written.CommentId) is { } retractFailure)
+                    return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again. " +
+                        $"Its history note {written.CommentId} could not be taken back ({retractFailure.Message}); " +
+                        "it records a removal that did not happen.",
+                        ("changeId", request.ChangeId), ("expectedRevision", request.ExpectedRevision));
                 return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again.",
                     ("changeId", request.ChangeId), ("expectedRevision", request.ExpectedRevision));
+            }
             var snapshot = Snapshot(database, project, repository, proposalId: request.ProposalId);
-            return CommandOutcome<PendingChangesSnapshot>.Success(removedUnattributed is null
-                ? snapshot : snapshot with { RemovedUnattributedChangeIds = removedUnattributed });
+            return CommandOutcome<PendingChangesSnapshot>.Success(removedUnknownAuthor is null
+                ? snapshot : snapshot with { RemovedUnknownAuthorChangeIds = removedUnknownAuthor });
         });
+
+    private static Exception? TryRetract(ProposalDiscussionRepository discussion, long commentId)
+    {
+        try { RetractHook?.Invoke(); discussion.RetractSystemNote(commentId); return null; }
+        catch (Exception failure) { return failure; }
+    }
+
+    /// <summary>Tests set this to stand in for the history-note write, to fail it.</summary>
+    internal static Func<CommentWrite?>? NoteWriteForTests { get; set; }
+
+    /// <summary>Tests set this to run before a retract, to make it fail.</summary>
+    internal static Action? RetractHook { get; set; }
+
+    /// <summary>Tests set this to make the draft save report a conflict after the note was written.</summary>
+    internal static bool? SaveResultForTests { get; set; }
 
     /// <summary>The pending-changes Draft as it stood at one moment: its stored JSON, or null when there was none.</summary>
     internal sealed record PendingStagingMark(string? Json);

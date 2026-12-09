@@ -22,6 +22,8 @@ public static partial class RefusalCodes
     public const string ChangeReconfirmUnneeded = "change.reconfirm-unneeded";
     public const string ChangeReadingMissing = "change.reading-missing";
     public const string ChangeRefreshRequired = "change.refresh-required";
+    /// <summary>The record of an agent's use of a grant could not be written, so the removal was not made.</summary>
+    public const string ChangeHistoryUnwritable = "change.history-unwritable";
     public const string ChangeRevisionConflict = "change.revision-conflict";
     public const string ChangeScopeInvalid = "change.scope-invalid";
     public const string ChangeSlotOccupied = "change.slot-occupied";

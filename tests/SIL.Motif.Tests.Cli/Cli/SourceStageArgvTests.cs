@@ -218,8 +218,8 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     }
 
     // Stages one word-list Source per id (as an agent or a person) and blanks the author of the ids named.
-    private (string Path, Dictionary<string, string> Ids) StageForUnattributed(
-        (string Id, bool Agent, bool Unattributed)[] changes)
+    private (string Path, Dictionary<string, string> Ids) StageForUnknownAuthor(
+        (string Id, bool Agent, bool UnknownAuthor)[] changes)
     {
         var path = ProjectWithBaseline();
         var ids = new Dictionary<string, string>();
@@ -237,8 +237,8 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var repository = new ProposalRepository(database);
         var stored = JsonNode.Parse(repository.GetDraft(PendingChanges.DraftName).ProposalJson!)!;
         foreach (var entry in stored["composerProvenance"]!.AsArray())
-            foreach (var (id, _, unattributed) in changes)
-                if (unattributed && entry!["changeId"]?.GetValue<string>() == ids[id])
+            foreach (var (id, _, unknownAuthor) in changes)
+                if (unknownAuthor && entry!["changeId"]?.GetValue<string>() == ids[id])
                 {
                     entry.AsObject().Remove("stagedBy");
                     entry.AsObject().Remove("stagedByAgent");
@@ -254,83 +254,182 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changeId));
     }
 
-    private static void SetMayRemoveUnattributed(string path, string text) =>
+    private static void SetMayRemoveUnknownAuthor(string path, string text) =>
         File.WriteAllText(Path.ChangeExtension(path, ".motif.toml"), text);
 
     [Fact]
-    public void WithTheSettingOffAnAgentIsRefusedAnUnattributedChangeAndTheRefusalNamesTheSetting()
+    public void WithTheSettingOffAnAgentIsRefusedAnUnknownAuthorChangeAndTheRefusalNamesTheSetting()
     {
-        var (path, ids) = StageForUnattributed([("UNKNOWN", true, true)]);
+        var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true)]);
 
         var refused = RemoveAs(path, ids["UNKNOWN"], agent: true);
 
         Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
         Assert.Equal(ids["UNKNOWN"], refused.Refusal!.Facts[RefusalFactNames.UnknownAuthorChangeIds]);
-        Assert.Equal(RefusalFactNames.MayRemoveUnattributedSetting, refused.Refusal.Facts[RefusalFactNames.UnattributedSetting]);
-        Assert.Contains("may-remove-unattributed", refused.Refusal.Message);
+        Assert.Equal(RefusalFactNames.MayRemoveUnknownAuthorSetting, refused.Refusal.Facts[RefusalFactNames.UnknownAuthorSetting]);
+        Assert.Contains("may-remove-unknown-author", refused.Refusal.Message);
         Assert.Single(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
     }
 
     [Fact]
-    public void WithTheSettingOnAnAgentRemovesAnUnattributedChangeAndTheSuccessNamesIt()
+    public void WithTheSettingOnAnAgentRemovesAnUnknownAuthorChangeAndTheSuccessNamesIt()
     {
-        var (path, ids) = StageForUnattributed([("UNKNOWN", true, true)]);
-        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = true\n");
+        var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true)]);
+        SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
 
         var removed = RemoveAs(path, ids["UNKNOWN"], agent: true);
 
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Empty(removed.Value!.Changes);
-        Assert.Equal([ids["UNKNOWN"]], removed.Value.RemovedUnattributedChangeIds);
-        Assert.Contains("\"removedUnattributedChangeIds\"", ProjectionJson.Serialize(removed.Value));
+        Assert.Equal([ids["UNKNOWN"]], removed.Value.RemovedUnknownAuthorChangeIds);
+        Assert.Contains("\"removedUnknownAuthorChangeIds\"", ProjectionJson.Serialize(removed.Value));
+    }
+
+    private static (string ProposalId, IReadOnlyList<ProposalCommentRecord> Comments) HistoryOf(string path)
+    {
+        using var database = ProjectMotifDatabase.Open(path);
+        var id = new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalId;
+        return (id.Value, new ProposalDiscussionRepository(database).ListComments(id));
     }
 
     [Fact]
-    public async Task TheCliTextOfAnAgentsUnattributedRemovalNamesTheChangeAndConfigShowTextShowsTheSetting()
+    public async Task AnAgentsUseOfTheGrantIsRecordedAsAnUneditableNoteAndAnOrdinaryRemovalIsNot()
     {
-        var (path, ids) = StageForUnattributed([("UNKNOWN", true, true)]);
-        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = true\n");
+        var (path, ids) = StageForUnknownAuthor([("OWN", true, false), ("UNKNOWN", true, true), ("KEEP", true, false)]);
+        SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
+
+        Assert.True(RemoveAs(path, ids["OWN"], agent: true).Succeeded);
+        Assert.Empty(HistoryOf(path).Comments);
+
+        Assert.True(RemoveAs(path, ids["UNKNOWN"], agent: true).Succeeded);
+        var (proposalId, comments) = HistoryOf(path);
+        var note = Assert.Single(comments);
+        Assert.Equal("system", note.Kind);
+        Assert.Equal("Motif", note.Author.Label);
+        Assert.Equal(
+            $"An agent used [agents] may-remove-unknown-author = true, removing 1 unknown-author change(s): {ids["UNKNOWN"]}.",
+            note.Text);
+
+        // The history read shows it.
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, "1.0", proposalId));
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        var viewed = Assert.Single(shown.Value!.Comments!);
+        Assert.Equal(note.Text, viewed.Markdown);
+        Assert.Equal("Motif", viewed.AuthorLabel);
+        var text = await CliProcess.RunAsync(_root, null, true, "show", proposalId, "--project", path);
+        Assert.Contains(ids["UNKNOWN"], text.Output);
+
+        // Nobody edits or deletes it: not at the command layer, not from the CLI, not as an agent.
+        var edit = ProposalComments.Edit(new EditCommentRequest(path, "1.0", proposalId, note.CommentId, "x"));
+        Assert.Equal(RefusalCodes.ProposalCommentSystem, edit.Refusal?.Code);
+        var delete = ProposalComments.Delete(new DeleteCommentRequest(path, "1.0", proposalId, note.CommentId));
+        Assert.Equal(RefusalCodes.ProposalCommentSystem, delete.Refusal?.Code);
+        foreach (var autonomous in new[] { false, true })
+        {
+            var extra = autonomous ? new[] { "--autonomous" } : [];
+            var cliEdit = await CliProcess.RunAsync(_root, null, true, ["proposal", "comment", "edit", proposalId,
+                note.CommentId.ToString(), "--project", path, "--text", "x", "--json", .. extra]);
+            Assert.NotEqual(0, cliEdit.ExitCode);
+            Assert.Contains(RefusalCodes.ProposalCommentSystem, cliEdit.Output + cliEdit.Error);
+            var cliDelete = await CliProcess.RunAsync(_root, null, true, ["proposal", "comment", "delete", proposalId,
+                note.CommentId.ToString(), "--project", path, "--json", .. extra]);
+            Assert.NotEqual(0, cliDelete.ExitCode);
+            Assert.Contains(RefusalCodes.ProposalCommentSystem, cliDelete.Output + cliDelete.Error);
+        }
+        Assert.Equal(note.Text, Assert.Single(HistoryOf(path).Comments).Text);
+    }
+
+    [Fact]
+    public void WhenTheRecordCannotBeWrittenTheGrantedRemovalDoesNotHappen()
+    {
+        var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true)]);
+        SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
+        var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
+        PendingChanges.NoteWriteForTests = () => new CommentWrite(CommentWriteOutcome.Closed);
+        try
+        {
+            using var caller = CallerIdentity.EnterAutonomousCli();
+            var refused = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]));
+
+            Assert.Equal(RefusalCodes.ChangeHistoryUnwritable, refused.Refusal?.Code);
+        }
+        finally { PendingChanges.NoteWriteForTests = null; }
+        Assert.Single(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
+    }
+
+    [Fact]
+    public void WhenTheSaveFailsAfterTheNoteTheNoteIsTakenBackAndAFailedRetractIsReported()
+    {
+        var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true), ("KEEP", true, false)]);
+        SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
+        var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
+        PendingChanges.SaveResultForTests = false;
+        try
+        {
+            using var caller = CallerIdentity.EnterAutonomousCli();
+            var request = new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]);
+
+            var conflict = PendingChanges.Remove(request);
+            Assert.Equal(RefusalCodes.ChangeRevisionConflict, conflict.Refusal?.Code);
+            Assert.Empty(HistoryOf(path).Comments);
+
+            PendingChanges.RetractHook = () => throw new InvalidOperationException("retract broke");
+            var unretracted = PendingChanges.Remove(request);
+            Assert.Equal(RefusalCodes.ChangeRevisionConflict, unretracted.Refusal?.Code);
+            Assert.Contains("could not be taken back", unretracted.Refusal!.Message);
+            Assert.Contains("retract broke", unretracted.Refusal.Message);
+            Assert.Single(HistoryOf(path).Comments);
+        }
+        finally { PendingChanges.SaveResultForTests = null; PendingChanges.RetractHook = null; }
+        Assert.Equal(2, PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes.Count);
+    }
+
+    [Fact]
+    public async Task TheCliTextOfAnAgentsUnknownAuthorRemovalNamesTheChangeAndConfigShowTextShowsTheSetting()
+    {
+        var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true)]);
+        SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
 
         var run = await CliProcess.RunAsync(_root, null, true, "remove-pending-change", "--project", path,
             "--expected-revision", revision, "--change-id", ids["UNKNOWN"], "--autonomous");
         Assert.Equal(0, run.ExitCode);
-        Assert.Contains("may-remove-unattributed", run.Output);
+        Assert.Contains("may-remove-unknown-author", run.Output);
         Assert.Contains(ids["UNKNOWN"], run.Output);
 
         var show = await CliProcess.RunAsync(_root, null, true, "config", "show", "--project", path);
-        Assert.Contains("may-remove-unattributed", show.Output);
-        Assert.Contains("on", show.Output.Split('\n').Single(line => line.Contains("may-remove-unattributed")));
+        Assert.Contains("may-remove-unknown-author", show.Output);
+        Assert.Contains("on", show.Output.Split('\n').Single(line => line.Contains("may-remove-unknown-author")));
     }
 
     [Fact]
     public void WithTheSettingOnAnAgentIsStillRefusedAPersonsChangeAndTheRefusalDoesNotOfferTheSetting()
     {
-        var (path, ids) = StageForUnattributed([("PERSON", false, false)]);
-        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = true\n");
+        var (path, ids) = StageForUnknownAuthor([("PERSON", false, false)]);
+        SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
 
         var refused = RemoveAs(path, ids["PERSON"], agent: true);
 
         Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
         Assert.Equal(ids["PERSON"], refused.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);
-        Assert.False(refused.Refusal.Facts.ContainsKey(RefusalFactNames.UnattributedSetting));
-        Assert.DoesNotContain("may-remove-unattributed", refused.Refusal.Message);
+        Assert.False(refused.Refusal.Facts.ContainsKey(RefusalFactNames.UnknownAuthorSetting));
+        Assert.DoesNotContain("may-remove-unknown-author", refused.Refusal.Message);
         Assert.Single(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
     }
 
     [Fact]
-    public void WithTheSettingOnAnAgentRemovesAnAgentsChangeAndOnlyAnUnattributedOneIsNamed()
+    public void WithTheSettingOnAnAgentRemovesAnAgentsChangeAndOnlyAnUnknownAuthorOneIsNamed()
     {
-        var (path, ids) = StageForUnattributed([("OWN", true, false), ("UNKNOWN", true, true), ("PERSON", false, false)]);
-        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = true\n");
+        var (path, ids) = StageForUnknownAuthor([("OWN", true, false), ("UNKNOWN", true, true), ("PERSON", false, false)]);
+        SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
 
         var own = RemoveAs(path, ids["OWN"], agent: true);
         Assert.True(own.Succeeded, own.Refusal?.Message);
-        Assert.Null(own.Value!.RemovedUnattributedChangeIds);
+        Assert.Null(own.Value!.RemovedUnknownAuthorChangeIds);
 
         var unknown = RemoveAs(path, ids["UNKNOWN"], agent: true);
         Assert.True(unknown.Succeeded, unknown.Refusal?.Message);
-        Assert.Equal([ids["UNKNOWN"]], unknown.Value!.RemovedUnattributedChangeIds);
+        Assert.Equal([ids["UNKNOWN"]], unknown.Value!.RemovedUnknownAuthorChangeIds);
 
         var person = RemoveAs(path, ids["PERSON"], agent: true);
         Assert.Equal(RefusalCodes.AgentHumanOnly, person.Refusal?.Code);
@@ -338,10 +437,10 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
-    public void AnAgentWithAMalformedConfigIsRefusedAnUnattributedChangeAsConfigInvalidAndAPersonIsNot()
+    public void AnAgentWithAMalformedConfigIsRefusedAnUnknownAuthorChangeAsConfigInvalidAndAPersonIsNot()
     {
-        var (path, ids) = StageForUnattributed([("UNKNOWN", true, true)]);
-        SetMayRemoveUnattributed(path, "[agents]\nmay-remove-unattributed = maybe\n");
+        var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true)]);
+        SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = maybe\n");
 
         Assert.Equal("config.invalid", RemoveAs(path, ids["UNKNOWN"], agent: true).Refusal?.Code);
         Assert.True(RemoveAs(path, ids["UNKNOWN"], agent: false).Succeeded);

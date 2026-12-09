@@ -99,6 +99,10 @@ public static class ProposalComments
             $"Proposal '{id.Value}' is decided, so its Comments can no longer change.", id.Value)),
         CommentWriteOutcome.CommentNotFound => Refusal(ProposalTexts.Refuse("proposal.not-found",
             FailureReason.NotFound, $"Proposal '{id.Value}' has no Comment {write.CommentId}.", id.Value)),
+        CommentWriteOutcome.SystemComment => Refusal(ProposalTexts.Refuse(RefusalCodes.ProposalCommentSystem,
+            FailureReason.Refused,
+            $"Comment {write.CommentId} on Proposal '{id.Value}' is a note Motif wrote into its history, so it cannot be " +
+            "edited or deleted by anyone. Add a new Comment to correct or answer it.", id.Value)),
         CommentWriteOutcome.ProposalNotFound => Refusal(ProposalTexts.Refuse("proposal.not-found",
             FailureReason.NotFound, $"Proposal '{id.Value}' was not found.", id.Value)),
         _ => throw new InvalidOperationException($"Unhandled Comment outcome {write.Outcome}."),

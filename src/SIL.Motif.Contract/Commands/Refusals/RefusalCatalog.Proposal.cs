@@ -18,6 +18,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProposalNotClosed, FailureReason.Refused),
         Spec(RefusalCodes.ProposalNotEditable, FailureReason.Refused),
         Spec(RefusalCodes.ProposalCommentInvalid, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.ProposalCommentSystem, FailureReason.Refused,
+            Command("proposal comment add", Caller("project"), ("proposalId", NextArg.Fact("proposalId")))),
         Spec(RefusalCodes.ProposalPictureInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProposalNotFound, FailureReason.NotFound,
             Command("proposals", Caller("project"))),
