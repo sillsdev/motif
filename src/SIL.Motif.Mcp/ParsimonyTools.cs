@@ -151,7 +151,7 @@ internal static class ParsimonyTools
             string.Empty,
             AgentClass.Read,
             Schema.Object(("report_id", Schema.String("Stored Parsimony Report id."), true),
-                ("out", Schema.String("A file to write the whole report to; a report over the 8 KB read budget is refused without one."), false),
+                ("out", Schema.String("A file to write the whole report to. Without it a report over the 8 KB read budget is cut to its header, counts and the first findings that fit, with a nextStep."), false),
                 ("force", Schema.Boolean("Whether out may replace an existing file."), false)),
             true,
             true,
@@ -305,12 +305,12 @@ internal static class ParsimonyTools
             var all = await ParsimonyCommands.WaitAllAsync(new WaitForParsimonyReportSetRequest(
                 context.ProjectPath, context.ProductVersion, jobId, timeout), cancellation, context.StartRunner)
                 .ConfigureAwait(false);
-            return all.Succeeded ? ToolOutcome.From(all) : StillRunningOrRefused(context, all.Refusal!, jobId, measureId);
+            return all.Succeeded ? ToolOutcome.From(ParsimonyReportBudget.Bound(all)) : StillRunningOrRefused(context, all.Refusal!, jobId, measureId);
         }
         var waited = await ParsimonyCommands.WaitAsync(new WaitForParsimonyReportRequest(
             context.ProjectPath, context.ProductVersion, jobId, timeout), cancellation, context.StartRunner)
                 .ConfigureAwait(false);
-        return waited.Succeeded ? ToolOutcome.From(waited) : StillRunningOrRefused(context, waited.Refusal!, jobId, measureId);
+        return waited.Succeeded ? ToolOutcome.From(ParsimonyReportBudget.Bound(waited)) : StillRunningOrRefused(context, waited.Refusal!, jobId, measureId);
     }
 
     private static ToolOutcome StillRunningOrRefused(ServerContext context, Refusal refusal, string jobId,

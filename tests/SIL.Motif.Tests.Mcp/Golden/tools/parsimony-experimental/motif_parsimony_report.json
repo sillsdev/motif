@@ -1,6 +1,6 @@
 {
   "name": "motif_parsimony_report",
-  "description": "Read a Parsimony Report. Reads a stored Parsimony Report by id. It uses the saved Report and does not run PanGloss.\nCommand: parsimony show. Agent class: Read.\nReportId: The exact stored Parsimony report identity.\nOut: A file to write the whole report to; the answer is then its header and receipt. A report over the read budget is refused without one.\nForce: Whether out may replace an existing file.",
+  "description": "Read a Parsimony Report. Reads a stored Parsimony Report by id. It uses the saved Report and does not run PanGloss.\nCommand: parsimony show. Agent class: Read.\nReportId: The exact stored Parsimony report identity.\nOut: A file to write the whole report to; the answer is then its header and receipt. Without it a report over the read budget is cut to its header, counts and the first findings that fit, with a next step.\nForce: Whether out may replace an existing file.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -10,7 +10,7 @@
       },
       "out": {
         "type": "string",
-        "description": "A file to write the whole report to; a report over the 8 KB read budget is refused without one."
+        "description": "A file to write the whole report to. Without it a report over the 8 KB read budget is cut to its header, counts and the first findings that fit, with a nextStep."
       },
       "force": {
         "type": "boolean",

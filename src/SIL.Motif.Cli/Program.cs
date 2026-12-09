@@ -1953,9 +1953,9 @@ try
                     startRunner(groupProject, error.WriteLine);
                     var groupJobId = enqueuedGroup.Value!.JobId;
                     var groupWarnings = RunnerWarnings.Once(error.WriteLine);
-                    result = RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyCommands.WaitAll(
+                    result = RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyReportBudget.Bound(ParsimonyCommands.WaitAll(
                         new WaitForParsimonyReportSetRequest(groupProject, CliProductVersion(), groupJobId,
-                            groupTimeout), cancellationToken, () => startRunner(groupProject, groupWarnings))));
+                            groupTimeout), cancellationToken, () => startRunner(groupProject, groupWarnings)))));
                 }
                 break;
             }
@@ -1998,12 +1998,12 @@ try
                             if (waitedAll.Succeeded && flags.TryGetValue("trend", out var trendPath))
                                 SweepTrend.Append(trendPath, SweepTrend.Rows(DateOnly.FromDateTime(DateTime.UtcNow),
                                     waitedAll.Value!.Reports.SelectMany(report => report.MeasureRuns)));
-                            return RenderCommand(waitedAll);
+                            return RenderCommand(ParsimonyReportBudget.Bound(waitedAll));
                         })
-                        : RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyCommands.Wait(
+                        : RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyReportBudget.Bound(ParsimonyCommands.Wait(
                             new WaitForParsimonyReportRequest(parsimonyProject, CliProductVersion(),
                                 parsimonyJobId, parsimonyWaitTimeout), cancellationToken,
-                            () => startRunner(parsimonyProject, parsimonyWakeWarnings))));
+                            () => startRunner(parsimonyProject, parsimonyWakeWarnings)))));
                 }
             }
             break;

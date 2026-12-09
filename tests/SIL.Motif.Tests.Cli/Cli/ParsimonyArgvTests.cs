@@ -138,6 +138,35 @@ public sealed class ParsimonyArgvTests : IDisposable
     }
 
     [Fact]
+    public async Task WaitCutsABaselineReportOverTheReadBudgetAndNamesTheRest()
+    {
+        var project = _pristine.CopyProjectFile();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _workerRoot).Succeeded);
+        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-for-big-wait"));
+        var primary = _pristine.Seed.FirstLexemeFormId.ToString("D").ToLowerInvariant();
+        var other = _pristine.Seed.SecondLexemeFormId.ToString("D").ToLowerInvariant();
+        FakeParser.WriteFactsFixture(parserPath, new
+        {
+            prohibitions = Enumerable.Range(1, 250).Select(number => Prohibition(
+                $"00000000-0000-0000-0000-{number:D12}", primary, other, "somewhereToLeft")).ToArray(),
+        });
+
+        var result = await CliProcess.RunAsync(StartWithParser(parserPath,
+            "parsimony", "--project", project, "--measure", "P-adhoc-duplicate", "--evidence-scope",
+            "project-approved", "--wait", "--json"));
+
+        Assert.True(result.ExitCode == 0, result.Error + result.Output);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(result.Output) <= 8192, result.Output.Length.ToString());
+        var response = JsonSerializer.Deserialize<ParsimonyReportResponse>(result.Output,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.True(response.FindingsTotal > 100, response.FindingsTotal?.ToString());
+        Assert.NotEmpty(response.Findings);
+        Assert.Equal(response.FindingsTotal - response.Findings.Count, response.FindingsOmitted);
+        Assert.NotNull(response.NotesOmitted);
+        Assert.Contains($"parsimony show {response.ReportId} --out <file>", response.NextStep);
+    }
+
+    [Fact]
     public async Task WaitStoresAndReturnsTheBaselineReportAsJson()
     {
         var project = _pristine.CopyProjectFile();

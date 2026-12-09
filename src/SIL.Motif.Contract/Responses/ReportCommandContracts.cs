@@ -58,6 +58,22 @@ public sealed record ParsimonyReportResponse(
     /// <summary>The file holding the whole report when <c>out</c> asked for one; the findings, text, runs and notes are then left out of this answer.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public OutReceipt? Out { get; init; }
+
+    /// <summary>How many findings the whole Report holds; set only when this answer is cut to the read budget.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? FindingsTotal { get; init; }
+
+    /// <summary>How many findings this answer leaves out; set only when it is cut to the read budget.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? FindingsOmitted { get; init; }
+
+    /// <summary>How many information notes this answer leaves out; set only when it is cut to the read budget.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? NotesOmitted { get; init; }
+
+    /// <summary>The commands that read the whole Report or page its findings; set only when this answer is cut to the read budget.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
 }
 
 /// <summary>
