@@ -67,6 +67,10 @@ public sealed record ParsimonyReportResponse(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? FindingsOmitted { get; init; }
 
+    /// <summary>How many information notes this answer leaves out; set only when it is cut to the read budget.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? NotesOmitted { get; init; }
+
     /// <summary>The commands that read the whole Report or page its findings; set only when this answer is cut to the read budget.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NextStep { get; init; }

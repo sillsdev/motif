@@ -41,6 +41,7 @@ public static class ParsimonyReportBudget
         Text = "",
         DispositionProjection = null,
         Notes = [],
+        NotesOmitted = whole.Notes.Count,
         FindingsTotal = whole.Findings.Count,
         FindingsOmitted = Math.Max(0, whole.Findings.Count - count),
         NextStep = $"Run 'parsimony show {whole.ReportId} --out <file>' for the whole Report, or 'parsimony view parsimony-active-findings --bundle {whole.Inputs.BundleId} --report {whole.ReportId} --limit 50' to page its findings.",

@@ -98,6 +98,7 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
         Assert.NotEmpty(report.Findings);
         Assert.Equal(Findings - report.Findings.Count, report.FindingsOmitted);
         Assert.True(report.FindingsOmitted > 0);
+        Assert.Equal(0, report.NotesOmitted);
         Assert.Contains($"parsimony show {reportId} --out <file>", report.NextStep);
         Assert.Contains("parsimony view parsimony-active-findings", report.NextStep);
     }
