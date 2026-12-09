@@ -128,7 +128,7 @@ public sealed class GuideLinkIndex
                 var links = new List<Guid>();
                 foreach (var paragraph in item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
                     if (paragraph.Contents is { } contents)
-                        foreach (var guid in LinkGuids(contents))
+                        foreach (var guid in GuidePatternReading.LinkGuids(contents))
                             if (!links.Contains(guid)) links.Add(guid);
                 sections.Add(new GuideSection(item.Guid, GdrSectionSupport.NumberOf(cache, item),
                     GdrReader.Texts(item.Name).FirstOrDefault(text => text.Length > 0) ?? "", (item.Owner as ICmPossibility)?.Guid, links,
@@ -172,17 +172,5 @@ public sealed class GuideLinkIndex
             result.Add(section with { Words = words });
         }
         return result;
-    }
-
-    /// <summary>The guid each non-picture hyperlink run of <paramref name="contents"/> names, in run order.</summary>
-    internal static IEnumerable<Guid> LinkGuids(ITsString contents)
-    {
-        for (var run = 0; run < contents.RunCount; run++)
-        {
-            var data = contents.get_Properties(run).GetStrPropValue((int)FwTextPropType.ktptObjData);
-            if (!string.IsNullOrEmpty(data) && DefaultObjectMapper.Instance.Describe(data) is { Guid: { } guid } link &&
-                link.Kind != MarkdownObjectKind.Picture)
-                yield return guid;
-        }
     }
 }

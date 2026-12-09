@@ -107,6 +107,9 @@ internal sealed class GuidePatternCreateHandler : IOperationHandler
         WriteDiscussion(cache, operation.OperationId, entityId, paragraphs);
         if (!GdrSectionSupport.IsPatternItem(item))
             throw new InvalidOperationException($"'{Kind}': the paragraphs do not open a motif-pattern block.");
+        // A pattern that does not read back ok (an analysis deleted since staging) is refused.
+        if (GuidePatternReading.Problems(cache, item) is { Count: > 0 } problems)
+            throw new InvalidOperationException($"'{Kind}': the ambiguity pattern does not read back ok: {string.Join("; ", problems)}.");
         touchedTargets.Add(id);
         return new ExpectedEffect(id, SnapshotFields.GuideSections, before, Read(cache, entityId, formIds));
     }

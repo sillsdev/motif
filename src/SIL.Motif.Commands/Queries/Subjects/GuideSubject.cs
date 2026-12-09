@@ -150,7 +150,7 @@ internal static class GuideSubject
             page.Add(new JsonObject
             {
                 ["omitted"] = rest.Count,
-                ["next"] = $"motif query guide --project <fwdata> --where 'id is {section.CanonicalIdText} and pattern has {string.Join(",", rest.Take(12))}' --select id,+patterns",
+                ["next"] = $"motif query guide --project <fwdata> --where 'id is {section.CanonicalIdText} and pattern has {string.Join(",", rest)}' --select id,+patterns",
             });
         }
         return page;

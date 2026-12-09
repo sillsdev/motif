@@ -123,23 +123,5 @@ public static class GdrPatternReader
         return target is T ? null : $"{Id(guid)} (a {target.ClassName}, not {what})";
     }
 
-    private static IReadOnlyList<GuidePatternLine> Lines(ICmPossibility item)
-    {
-        var lines = new List<GuidePatternLine>();
-        foreach (var paragraph in item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
-        {
-            var contents = paragraph.Contents;
-            if (contents is null) { lines.Add(new GuidePatternLine("", [], "")); continue; }
-            var residue = new System.Text.StringBuilder();
-            var links = new List<Guid>();
-            for (var run = 0; run < contents.RunCount; run++)
-            {
-                var linked = GuideLinkIndex.LinkGuids(contents.GetSubstring(contents.get_MinOfRun(run), contents.get_LimOfRun(run))).ToArray();
-                if (linked.Length > 0) links.AddRange(linked);
-                else residue.Append(contents.get_RunText(run));
-            }
-            lines.Add(new GuidePatternLine(contents.Text ?? "", links, residue.ToString()));
-        }
-        return lines;
-    }
+    private static IReadOnlyList<GuidePatternLine> Lines(ICmPossibility item) => GuidePatternReading.Lines(item);
 }

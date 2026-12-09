@@ -86,6 +86,22 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
     }
 
+    // Applies the pending changes and says whether they applied, with the refusal or summary text.
+    private static string ApplyOutcome(string path, out bool applied)
+    {
+        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
+        try
+        {
+            var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            applied = outcome.Succeeded && outcome.Value!.Applied;
+            return outcome.Refusal?.Message + " " + outcome.Value?.Summary;
+        }
+        finally
+        {
+            runner.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
     private static JsonObject Guide(string path, string where = "number is GDR-2", string select = "id,number,pattern-count,pattern-state,+patterns")
     {
         var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide", At: "file:" + path, Where: where, Select: select));
@@ -326,23 +342,55 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ASectionWithManyPatternsPagesThemInsideTheRowWithANextStepAndNeverRefuses()
+    public void ASectionWithManyPatternsPagesByFollowingNextToTheEndAndShowsEveryPatternOnce()
     {
         var project = Project();
-        var pairs = from a in Enumerable.Range(0, 6) from b in Enumerable.Range(a + 1, 6 - a - 1) select (a, b);
-        foreach (var (a, b) in pairs) Assert.True(Add(project, "GDR-2", project.Msas[a], project.Msas[b]).Succeeded);
+        const int Count = 33;
+        for (var i = 0; i < Count; i++) Assert.True(Add(project, "GDR-2", project.Msas[0], project.Msas[1 + i % 5]).Succeeded);
         Applied(project.Path);
 
-        var first = PatternsOf(project.Path);
-        var tail = first[^1]!.AsObject();
-        Assert.True(tail.ContainsKey("omitted"), "15 patterns fit one row's share");
-        var shown = first.Count - 1;
-        Assert.Equal(15, shown + tail["omitted"]!.GetValue<int>());
-        var next = tail["next"]!.GetValue<string>();
-        var named = next[(next.IndexOf("pattern has ", StringComparison.Ordinal) + "pattern has ".Length)..next.IndexOf('\'', next.IndexOf("pattern has ", StringComparison.Ordinal))];
-        var second = Guide(project.Path, "number is GDR-2 and pattern has " + named)["rows"]!.AsArray().Single()!["patterns"]!.AsArray();
-        Assert.Equal(named.Split(',').Length, second.Count(item => item!.AsObject().ContainsKey("forms")));
-        Assert.DoesNotContain(first.Take(shown), item => second.Any(other => other!["id"]?.GetValue<string>() == item!["id"]!.GetValue<string>()));
+        var seen = new List<string>();
+        var where = "number is GDR-2";
+        var pages = 0;
+        while (true)
+        {
+            var page = Guide(project.Path, where)["rows"]!.AsArray().Single()!["patterns"]!.AsArray();
+            pages++;
+            seen.AddRange(page.Where(item => item!.AsObject().ContainsKey("forms")).Select(item => item!["id"]!.GetValue<string>()));
+            if (page.Count == 0 || !page[^1]!.AsObject().ContainsKey("next")) break;
+            var next = page[^1]!["next"]!.GetValue<string>();
+            const string Marker = "pattern has ";
+            var start = next.IndexOf(Marker, StringComparison.Ordinal) + Marker.Length;
+            var named = next[start..next.IndexOf('\'', start)];
+            Assert.Equal(Count - seen.Count, page[^1]!["omitted"]!.GetValue<int>());
+            Assert.Equal(Count - seen.Count, named.Split(',').Length);
+            where = "number is GDR-2 and pattern has " + named;
+            Assert.True(pages < Count, "paging does not end");
+        }
+        Assert.True(pages > 2, "33 patterns need several pages");
+        Assert.Equal(Count, seen.Count);
+        Assert.Equal(Count, seen.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public void AStagedPatternWhoseAnalysisIsGoneBeforeApplyIsRefusedAndWritesNothing()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var msa = cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(CanonicalId.Parse(project.Msas[0]).ToGuid());
+                msa.Cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(msa.Owner.Guid).Delete();
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.Path), RootFor(project.Path)).Succeeded);
+        var said = ApplyOutcome(project.Path, out var applied);
+        Assert.False(applied, said);
+        Assert.Contains("does not read back", said, StringComparison.Ordinal);
+        Assert.Empty(PatternsOf(project.Path));
     }
 
     private sealed record Route(string Kind, object After);
@@ -401,11 +449,17 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         // The Guide's own kinds, each aimed at a pattern or a form as target or as parent.
         Refuses(cache, GuideEvidenceOperationKinds.RemoveWords, patternId, new { key = "kitabu" }, "is not an evidence sub-item");
         Refuses(cache, GdrSectionOperationKinds.Move, patternId, new { from = "", parent = "GDR-1" }, Message);
-        Refuses(cache, GdrSectionOperationKinds.Move, CanonicalId.FromGuid(section.Guid), new { from = "", parent = patternId.Value }, "");
-        Refuses(cache, GdrSectionOperationKinds.Create, langProject, new { id = "GDR-77", title = "x", ws = "en", parent = patternId.Value }, "", CanonicalId.Mint());
-        Refuses(cache, GuideEvidenceOperationKinds.Create, langProject, new { parent = patternId.Value, name = "Evidence: expected", ws = "en", paragraphs = new { } }, "", CanonicalId.Mint());
+        const string NotInGuide = "is not in the Grammar Guide";
+        Refuses(cache, GdrSectionOperationKinds.Move, CanonicalId.FromGuid(section.Guid), new { from = "", parent = patternId.Value }, NotInGuide);
+        Refuses(cache, GdrSectionOperationKinds.Create, langProject, new { id = "GDR-77", title = "x", ws = "en", parent = patternId.Value }, NotInGuide, CanonicalId.Mint());
+        Refuses(cache, GuideEvidenceOperationKinds.Create, langProject, new { parent = patternId.Value, name = "Evidence: expected", ws = "en", paragraphs = new { } }, NotInGuide, CanonicalId.Mint());
+        var twoForms = new[]
+        {
+            new { entity = CanonicalId.Mint().Value, name = "a", paragraphs = new { } },
+            new { entity = CanonicalId.Mint().Value, name = "b", paragraphs = new { } },
+        };
         foreach (var parent in new[] { patternId, formId, evidenceId })
-            Refuses(cache, GuidePatternOperationKinds.Create, langProject, new { parent = parent.Value, name = "Ambiguity: x", ws = "en", paragraphs = new { }, forms = Array.Empty<object>() }, "", CanonicalId.Mint());
+            Refuses(cache, GuidePatternOperationKinds.Create, langProject, new { parent = parent.Value, name = "Ambiguity: x", ws = "en", paragraphs = new { }, forms = twoForms }, NotInGuide, CanonicalId.Mint());
         Refuses(cache, GuidePatternOperationKinds.Retire, CanonicalId.FromGuid(section.Guid), new { by = "x", at = "2026-12-09T10:00:00Z" }, "is not a Guide ambiguity pattern");
         Refuses(cache, GuidePatternOperationKinds.Retire, evidenceId, new { by = "x", at = "2026-12-09T10:00:00Z" }, "is not a Guide ambiguity pattern");
 
