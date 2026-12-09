@@ -146,6 +146,10 @@ internal static class FakeParser
         return executable;
     }
 
+    /// <summary>Reads and caches the fake's version with a probe cap no loaded machine reaches, so a slow start never reads "unavailable".</summary>
+    internal static string ReadVersion(string executable) =>
+        SIL.Motif.Host.PanGloss.ParserExecutableIdentity.ReadVersion(executable, TimeSpan.FromMinutes(2));
+
     internal static string CopyWithWrongDescription(string candidateDirectory)
     {
         return CopyWithSentinel(candidateDirectory, WrongDescriptionFileName);

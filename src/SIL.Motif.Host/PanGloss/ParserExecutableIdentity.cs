@@ -27,11 +27,17 @@ public static partial class ParserExecutableIdentity
     /// <summary>The version the executable at <paramref name="path"/> reports for <c>--version</c>, or "unavailable".</summary>
     /// <remarks>Cached by path, modified time and length, so a rebuilt executable at the same path is read again.</remarks>
     /// <exception cref="AssessorUnavailableException">The probe was killed or exhausted memory.</exception>
-    public static string ReadVersion(string path) => ReadReportedVersion(path, fresh: false);
+    public static string ReadVersion(string path) => ReadReportedVersion(path, fresh: false, ProbeCap);
+
+    /// <summary>How long the <c>--version</c> probe may run before the version reads as "unavailable".</summary>
+    internal static readonly TimeSpan ProbeCap = TimeSpan.FromSeconds(3);
+
+    /// <summary>Reads and caches the version with a caller-chosen probe cap, for a caller whose parser may start slowly.</summary>
+    internal static string ReadVersion(string path, TimeSpan probeCap) => ReadReportedVersion(path, fresh: false, probeCap);
 
     /// <summary>Reads the executable's reported version without using the cached observation.</summary>
     /// <exception cref="AssessorUnavailableException">The probe was killed or exhausted memory.</exception>
-    public static string ReadFreshVersion(string path) => ReadReportedVersion(path, fresh: true);
+    public static string ReadFreshVersion(string path) => ReadReportedVersion(path, fresh: true, ProbeCap);
 
     /// <summary>The version already read for the executable at <paramref name="path"/>, or null; it runs nothing.</summary>
     public static string? CachedVersion(string path)
@@ -49,7 +55,7 @@ public static partial class ParserExecutableIdentity
     }
 
     internal static async Task<ParserVersionCheck> ReadVersionAsync(string path,
-        PanGlossContainmentJob containment, CancellationToken cancellationToken, bool fresh = false)
+        PanGlossContainmentJob containment, CancellationToken cancellationToken, bool fresh = false, TimeSpan? probeCap = null)
     {
         try
         {
@@ -58,7 +64,7 @@ public static partial class ParserExecutableIdentity
             var key = (file.FullName, file.LastWriteTimeUtc.Ticks, file.Length);
             if (!fresh && Versions.TryGetValue(key, out var known)) return new(known);
             var outcome = await PanGlossProbe.RunAsync(file.FullName, "--version", containment,
-                TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+                probeCap ?? ProbeCap, cancellationToken).ConfigureAwait(false);
             if (PanGlossProbe.FatalFailure(outcome) is { } failure) return new("unavailable", failure);
             if (outcome is not PanGlossOutcome.Completed completed) return new("unavailable");
             var match = VersionText().Match(completed.Output + " " + completed.StandardError);
@@ -72,14 +78,14 @@ public static partial class ParserExecutableIdentity
         }
     }
 
-    private static string ReadReportedVersion(string path, bool fresh)
+    private static string ReadReportedVersion(string path, bool fresh, TimeSpan probeCap)
     {
         try
         {
             if (!File.Exists(path)) return "unavailable";
             if (!fresh && CachedVersion(path) is { } cached) return cached;
             using var containment = PanGlossContainment.CreateJob();
-            var check = ReadVersionAsync(path, containment, CancellationToken.None, fresh).GetAwaiter().GetResult();
+            var check = ReadVersionAsync(path, containment, CancellationToken.None, fresh, probeCap).GetAwaiter().GetResult();
             return check.Failure switch
             {
                 PanGlossOutcome.Refused refused => throw new AssessorUnavailableException(PanGlossAssessor.AssessorName,

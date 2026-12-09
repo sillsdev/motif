@@ -507,7 +507,7 @@ public sealed class RunnerSweepTests : IDisposable
     {
         var oldParser = FakeParser.CopyReportingVersion(Path.Combine(_root, "old-parser"), "0.8.6");
         var pinned = FakeParser.CopyReportingVersion(Path.Combine(_root, "pinned-parser"), "0.8.8");
-        SIL.Motif.Host.PanGloss.ParserExecutableIdentity.ReadVersion(pinned);
+        FakeParser.ReadVersion(pinned);
         using var machine = MachineDatabase.Open(_options.Root);
         var known = new KnownProjectRegistry(machine);
         var runtime = SeedProject(known, "stranded");

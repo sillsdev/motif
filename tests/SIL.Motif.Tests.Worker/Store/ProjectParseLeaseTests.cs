@@ -64,8 +64,9 @@ public sealed class ProjectParseLeaseTests : IDisposable
         using var database = Open();
         var enqueuer = ProjectParseLease.TryAcquire(database)!;
         Assert.Null(ProjectParseLease.TryAcquire(database));
-        var release = Task.Run(() => { Thread.Sleep(300); enqueuer.Release(); });
-        using var worker = ProjectParseLease.TryAcquireWithin(database, TimeSpan.FromSeconds(5));
+        // A dedicated thread, so a saturated thread pool cannot delay the hand-off past the worker's patience.
+        var release = Task.Factory.StartNew(() => { Thread.Sleep(300); enqueuer.Release(); }, TaskCreationOptions.LongRunning);
+        using var worker = ProjectParseLease.TryAcquireWithin(database, TimeSpan.FromSeconds(60));
         await release;
         Assert.NotNull(worker);
     }

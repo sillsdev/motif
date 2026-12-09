@@ -322,10 +322,12 @@ public static class JobWait
 
     /// <summary>Runs one store access of a wait, retrying while the store is busy until <paramref name="timeout"/>, then refusing with a wait timeout; cancellation ends the retry.</summary>
     internal static async Task<CommandOutcome<T>> RunStoreWithinAsync<T>(
-        Func<CommandOutcome<T>> operation, string jobId, TimeSpan timeout, CancellationToken cancellationToken)
+        Func<CommandOutcome<T>> operation, string jobId, TimeSpan timeout, CancellationToken cancellationToken,
+        TimeProvider? clock = null)
         where T : class?
     {
-        var elapsed = Stopwatch.StartNew();
+        clock ??= TimeProvider.System;
+        var started = clock.GetTimestamp();
         while (true)
         {
             var outcome = await RunStoreAsync(operation, CancellationToken.None).ConfigureAwait(false);
@@ -335,7 +337,7 @@ public static class JobWait
                 return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.JobWaitCancelled, FailureReason.Cancelled,
                     "Waiting for job '" + jobId + "' was cancelled while the project store was busy.",
                     new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = jobId, ["storeBusy"] = "true" }));
-            if (elapsed.Elapsed >= timeout)
+            if (clock.GetElapsedTime(started) >= timeout)
                 return CommandOutcome<T>.Refused(StoreBusyTimeout(jobId, timeout).Refusal!);
             try { await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { }

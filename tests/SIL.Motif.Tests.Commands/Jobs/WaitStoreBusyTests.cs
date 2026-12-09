@@ -67,13 +67,14 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
     public async Task AStoreStillBusyAtTheWaitTimeoutIsTheWaitTimeout()
     {
         var calls = 0;
+        // A clock that advances only when read, so the timeout does not depend on how fast a loaded machine runs.
         var outcome = await JobWait.RunStoreWithinAsync<string>(() =>
         {
             calls++;
             throw new SqliteException("database is locked", 5);
-        }, "job-1", TimeSpan.FromMilliseconds(700), CancellationToken.None);
+        }, "job-1", TimeSpan.FromMilliseconds(700), CancellationToken.None, new SteppingClock(TimeSpan.FromMilliseconds(300)));
 
-        Assert.True(calls > 1);
+        Assert.Equal(3, calls);
         Assert.Equal(RefusalCodes.JobWaitTimeout, outcome.Refusal!.Code);
     }
 
@@ -99,5 +100,19 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
         var text = new QueueBlocker(0, null, 4242, RunnerStarted: now.AddSeconds(-95)).Describe(now);
 
         Assert.Contains("pid 4242, started 95 seconds ago", text);
+    }
+
+    private sealed class SteppingClock(TimeSpan step) : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp()
+        {
+            var now = _ticks;
+            _ticks += step.Ticks;
+            return now;
+        }
     }
 }

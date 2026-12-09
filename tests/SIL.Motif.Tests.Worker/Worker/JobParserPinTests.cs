@@ -30,8 +30,8 @@ public sealed class JobParserPinTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         _oldParser = FakeParser.CopyReportingVersion(Path.Combine(_root, "old"), "0.8.6");
         _newParser = FakeParser.CopyReportingVersion(Path.Combine(_root, "new"), "0.8.8");
-        ParserExecutableIdentity.ReadVersion(_oldParser);
-        ParserExecutableIdentity.ReadVersion(_newParser);
+        FakeParser.ReadVersion(_oldParser);
+        FakeParser.ReadVersion(_newParser);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class JobParserPinTests : IDisposable
     {
         var rebuilt = FakeParser.CopyReportingVersion(Path.Combine(_root, "rebuilt"), "0.8.8");
         File.AppendAllText(rebuilt, " ");
-        ParserExecutableIdentity.ReadVersion(rebuilt);
+        FakeParser.ReadVersion(rebuilt);
 
         var original = ParserIdentity.Read(_newParser)!;
         var changed = ParserIdentity.Read(rebuilt)!;
