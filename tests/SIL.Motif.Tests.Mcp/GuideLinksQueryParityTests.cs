@@ -80,7 +80,7 @@ public sealed class GuideLinksQueryParityTests(PristineProjectFixture pristine)
         var answer = mcp.Value!["result"] ?? mcp.Value!;
         Assert.Equal(cli.Value!["rows"]!.ToJsonString(), answer["rows"]!.ToJsonString());
         Assert.Equal(SeededGdrs.LinksRecord, answer["rows"]![0]!["number"]!.GetValue<string>());
-        Assert.Equal("edited", answer["rows"]![0]!["reason"]!.GetValue<string>());
+        Assert.Equal("changed", answer["rows"]![0]!["reason"]!.GetValue<string>());
         Assert.Equal(GuideSectionsAffected.BaselineState, answer["guideState"]!.GetValue<string>());
     }
 }
