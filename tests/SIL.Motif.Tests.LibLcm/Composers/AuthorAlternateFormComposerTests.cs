@@ -482,6 +482,9 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         {
             process = _cache.ServiceLocator.GetInstance<IMoAffixProcessFactory>().Create();
             owner.AlternateFormsOS.Add(process);
+            // HCLoader drops a process with fewer than two input and output parts.
+            process.InputOS.Add(_cache.ServiceLocator.GetInstance<IPhVariableFactory>().Create());
+            process.InputOS.Add(_cache.ServiceLocator.GetInstance<IPhVariableFactory>().Create());
         });
         var placement = new Placement(Id(process), null);
         var unclassed = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
