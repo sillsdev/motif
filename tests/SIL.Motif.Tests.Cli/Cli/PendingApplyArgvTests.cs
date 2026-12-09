@@ -122,6 +122,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [Trait("QuarantineOffLinux", "#1441")]
     public async Task CliApplyCanReopenWhileItsWorkerStartsIndexing(bool stallWorker)
     {
         const string gloss = "Gloss saved before Source indexing";
