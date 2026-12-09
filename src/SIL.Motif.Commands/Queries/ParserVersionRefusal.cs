@@ -3,7 +3,7 @@ using SIL.Motif.Host.PanGloss;
 
 namespace SIL.Motif.Commands.Queries;
 
-/// <summary>Reads the parser version for a query; a timeout refuses with its reason.</summary>
+/// <summary>A query on a parser whose version probe timed out is refused, because its cached evidence would carry no version.</summary>
 internal static class ParserVersionRefusal
 {
     /// <summary>The version, or the refusal naming the binary, the wait and the fix; a parser that cannot start is refused by the query itself.</summary>
