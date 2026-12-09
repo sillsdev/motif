@@ -61,6 +61,20 @@ public sealed record BatchInvocationEvidence(
     /// </summary>
     public StoppedWordRetry? StoppedWordRetry { get; init; }
 
+    /// <summary>
+    /// Set when a Trial's second pass sent the words the first pass left unfinished to <c>pangloss screen</c> before it parsed
+    /// them again, on exactly the grammar this invocation measured; null when no second pass screened any word.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SecondPassScreen? SecondPassScreen { get; init; }
+
+    /// <summary>
+    /// The parser work limit a Trial's second pass ran under on this invocation: the one its re-parse recorded, else the one its
+    /// screen recorded; null when the invocation had no second pass.
+    /// </summary>
+    [JsonIgnore]
+    public ParserWorkLimit? SecondPassWorkLimit => StoppedWordRetry?.SecondPassWorkLimit ?? SecondPassScreen?.WorkLimit;
+
     /// <summary>First-pass PanGloss warnings, newline-joined or null when none were retained.</summary>
     /// <remarks>
     /// Joined rather than listed because a record's value equality is what lets one invocation be recorded once per
@@ -336,6 +350,37 @@ public sealed record StoppedWordRetry(
     }
 }
 
+
+/// <summary>
+/// What a Trial's second pass asked <c>pangloss screen</c> about the words its first pass left unfinished. A sound "no" settles a
+/// word as no parse; "yes" and "undecided" never settle one, and a screen that failed settles none (every word is parsed again).
+/// </summary>
+/// <param name="Words">Unfinished words sent to the screen.</param>
+/// <param name="Settled">Words the screen answered "no" (the parser has 0 readings); their rows now read as no parse.</param>
+/// <param name="Yes">Words the screen answered "yes"; they are parsed again.</param>
+/// <param name="Undecided">Words the screen could not decide (including a "no" that only means the word cannot be segmented); they are parsed again.</param>
+/// <param name="Seconds">The time the screen took.</param>
+/// <param name="WorkLimit">The second pass's parser work limit, which the words still unfinished are parsed again under.</param>
+/// <param name="SettledWords">One tab-separated line per settled word: index and word.</param>
+public sealed record SecondPassScreen(int Words, int Settled, int Yes, int Undecided, double Seconds, ParserWorkLimit? WorkLimit,
+    string SettledWords)
+{
+    /// <summary>Why the screen gave no answer (refused, killed, timed out, unreadable); every word was then parsed again.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Failure { get; init; }
+
+    /// <summary>Names the indices of the words the screen settled.</summary>
+    public IEnumerable<int> SettledIndices()
+    {
+        foreach (var line in SettledWords.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            if (int.TryParse(line.Split('\t')[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var index))
+                yield return index;
+    }
+
+    /// <summary>Names the words the screen settled.</summary>
+    public IEnumerable<string> SettledForms() => SettledWords.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+        .Select(line => line.Split('\t')).Where(fields => fields.Length == 2).Select(fields => fields[1]);
+}
 
 /// <summary>Identifies the writing system and casing policy used to expand an Assessment's Selection.</summary>
 public sealed record BatchInputProfile(string WritingSystemId, string LdmlDigest, string CasePolicy)

@@ -121,7 +121,7 @@ public sealed class FakePanGlossSurfaceTests
         Assert.Equal("pangloss", description.RootElement.GetProperty("binary").GetString());
         AssertFactsIdentity(description.RootElement.GetProperty("facts"));
         var commands = Commands(description);
-        Assert.Equal(new[] { "batch", "facts", "generate", "grammar-health", "import", "parse", "serve", "stats" },
+        Assert.Equal(new[] { "batch", "facts", "generate", "grammar-health", "import", "parse", "screen", "serve", "stats" },
             commands.Keys.OrderBy(name => name));
         AssertRequestsMatch(commands);
         AssertTraceCommandIsDeclared(commands);
@@ -138,6 +138,28 @@ public sealed class FakePanGlossSurfaceTests
 
         Assert.Equal(new[] { "screen", "project.fwdata", "words.tsv", "--query", "queries.json", "--out", "rows.jsonl",
             "--summary-out", "summary.json", "--guess=false" }, start.ArgumentList);
+    }
+
+    [Fact]
+    public void APlainScreenRequestSendsNoQueriesFile()
+    {
+        var start = new ProcessStartInfo();
+
+        new PanGlossRequest.Screen("project.fwdata", "words.tsv", null, "rows.jsonl", "summary.json").AddArguments(start, "scratch");
+
+        Assert.Equal(new[] { "screen", "project.fwdata", "words.tsv", "--out", "rows.jsonl", "--summary-out", "summary.json", "--guess=false" },
+            start.ArgumentList);
+    }
+
+    [Fact]
+    public void AScreenThatFollowsTheGrammarSendsNoGuessFlag()
+    {
+        var start = new ProcessStartInfo();
+
+        new PanGlossRequest.Screen("project.fwdata", "words.tsv", null, "rows.jsonl", "summary.json") { FollowGrammarGuessRoots = true }
+            .AddArguments(start, "scratch");
+
+        Assert.DoesNotContain(start.ArgumentList, argument => argument.StartsWith("--guess", StringComparison.Ordinal));
     }
 
     [Fact]

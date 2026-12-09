@@ -24,7 +24,7 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
         {
             var screen = (PanGlossRequest.Screen)request;
-            Queries.Add(File.ReadAllText(screen.QueriesPath));
+            Queries.Add(File.ReadAllText(screen.QueriesPath!));
             var (rows, summary) = write(label, screen);
             File.WriteAllLines(screen.RowsPath, rows);
             File.WriteAllText(screen.SummaryPath, summary);

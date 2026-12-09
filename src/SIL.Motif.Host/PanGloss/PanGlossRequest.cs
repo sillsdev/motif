@@ -652,16 +652,23 @@ public abstract record PanGlossRequest
         }
     }
 
-    /// <summary><c>pangloss screen --query</c>: the FST's answer for every word and every marked query, written where the caller says.</summary>
-    public sealed record Screen(string GrammarPath, string WordsPath, string QueriesPath, string RowsPath, string SummaryPath) : PanGlossRequest
+    /// <summary>
+    /// <c>pangloss screen</c>: the FST's answer for every word, and with <paramref name="QueriesPath"/> for every marked query, written where
+    /// the caller says. Without queries it is the plain screen: one yes, no or undecided row per word, where a no is sound.
+    /// </summary>
+    public sealed record Screen(string GrammarPath, string WordsPath, string? QueriesPath, string RowsPath, string SummaryPath) : PanGlossRequest
     {
         public override string Subcommand => "screen";
 
+        /// <summary>True sends no --guess flag, so the screen follows the grammar's GuessRoots as a batch does; false forces guessing off.</summary>
+        public bool FollowGrammarGuessRoots { get; init; }
+
         internal override void Validate()
         {
-            foreach (var (name, value) in new[] { (nameof(WordsPath), WordsPath), (nameof(QueriesPath), QueriesPath), (nameof(RowsPath), RowsPath),
+            foreach (var (name, value) in new[] { (nameof(WordsPath), WordsPath), (nameof(RowsPath), RowsPath),
                 (nameof(SummaryPath), SummaryPath), (nameof(GrammarPath), GrammarPath) })
                 if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException("Required.", name);
+            if (QueriesPath is not null && string.IsNullOrWhiteSpace(QueriesPath)) throw new ArgumentException("Required.", nameof(QueriesPath));
             if (!File.Exists(GrammarPath))
                 throw new FileNotFoundException("The project file the parser must read does not exist.", GrammarPath);
         }
@@ -671,14 +678,17 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add("screen");
             startInfo.ArgumentList.Add(GrammarPath);
             startInfo.ArgumentList.Add(WordsPath);
-            startInfo.ArgumentList.Add("--query");
-            startInfo.ArgumentList.Add(QueriesPath);
+            if (QueriesPath is not null)
+            {
+                startInfo.ArgumentList.Add("--query");
+                startInfo.ArgumentList.Add(QueriesPath);
+            }
             startInfo.ArgumentList.Add("--out");
             startInfo.ArgumentList.Add(RowsPath);
             startInfo.ArgumentList.Add("--summary-out");
             startInfo.ArgumentList.Add(SummaryPath);
             // Guess off: HC guesses only after the lexicon misses and the gate ignores guessed readings.
-            startInfo.ArgumentList.Add("--guess=false");
+            if (!FollowGrammarGuessRoots) startInfo.ArgumentList.Add("--guess=false");
         }
 
         internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,

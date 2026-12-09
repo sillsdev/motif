@@ -51,10 +51,12 @@ internal static class BaselineBudget
         Read(baselineAssessments.Where(item => item.Subject is AssessmentSubject.Words && item.Words is not null).Select(item =>
         {
             var retry = item.Invocation?.StoppedWordRetry;
-            var stopped = retry is null ? null : retry.ReplacedWords().Concat(retry.FailedWords())
-                .Select(AffectedSet.Normalize).Distinct(StringComparer.Ordinal).ToDictionary(form => form,
-                    _ => retry.SecondPassWorkLimit is not null ? AffectedFallbacks.BaselineCap : AffectedFallbacks.BaselineTimeout,
-                    StringComparer.Ordinal);
+            var screen = item.Invocation?.SecondPassScreen;
+            var stopped = retry is null && screen is null ? null
+                : (retry?.ReplacedWords().Concat(retry.FailedWords()) ?? []).Concat(screen?.SettledForms() ?? [])
+                    .Select(AffectedSet.Normalize).Distinct(StringComparer.Ordinal).ToDictionary(form => form,
+                        _ => item.Invocation!.SecondPassWorkLimit is not null ? AffectedFallbacks.BaselineCap : AffectedFallbacks.BaselineTimeout,
+                        StringComparer.Ordinal);
             return new Saved(item.SavedUtc, item.Words!, item.Invocation?.PerWordParserWorkLimit.Work, item.Invocation?.PerWordTimeoutMs,
                 currentToken is null || item.BaselineToken == currentToken, stopped);
         }), trial);

@@ -335,6 +335,115 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal(["batch", "batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
     }
 
+    private static readonly string[] SecondPassWords = ["compound", "slow", "runaway", "quick"];
+
+    private async Task<(IReadOnlyList<ProducedAssessment> Produced, string Parser)> SecondPassWithScreen(string name, object screenBehaviour)
+    {
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, name));
+        var words = new object[]
+        {
+            new { word = "compound", outcome = "capped", recoversAtWorkCap = 50_000_000 },
+            new { word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 99_999_999 },
+            new { word = "runaway", outcome = "capped" },
+            new { word = "quick", outcome = "complete" },
+        };
+        var merged = System.Text.Json.JsonSerializer.SerializeToNode(screenBehaviour)!.AsObject();
+        merged["words"] = System.Text.Json.JsonSerializer.SerializeToNode(words);
+        FakeParser.BehaveBesideExecutable(parser, merged);
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(_paths, invoker);
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(SecondPassWords, [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 20_000_000)
+                { SecondPass = RaisedLimits },
+            _candidate, CancellationToken.None);
+        return (produced, parser);
+    }
+
+    [Fact]
+    public async Task ASecondPassSettlesAWordTheScreenAnswersNoAsNoParseAndParsesOnlyTheRest()
+    {
+        var (produced, parser) = await SecondPassWithScreen("second-pass-screen-parser", new
+        {
+            screenProjectGuessRoots = false,
+            screenAnswers = new Dictionary<string, string> { ["compound"] = "no", ["slow"] = "yes", ["runaway"] = "undecided" },
+        });
+
+        var evidence = Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation);
+        var analysis = Assert.IsType<AssessmentRaw.Batch>(produced.Single().Raw).Analysis;
+        // compound would recover if parsed again; the screen's no settled it as no parse instead.
+        var compound = analysis.Words.Single(word => word.Word == "compound");
+        Assert.Equal(WordOutcome.NoAnalysis, compound.Outcome);
+        Assert.True(compound.WasRetried);
+        Assert.Equal(WordOutcome.TimedOut, analysis.Words.Single(word => word.Word == "slow").Outcome);
+        Assert.Equal(WordOutcome.Capped, analysis.Words.Single(word => word.Word == "runaway").Outcome);
+        var screen = Assert.IsType<SecondPassScreen>(evidence.SecondPassScreen);
+        Assert.Equal((3, 1, 1, 1), (screen.Words, screen.Settled, screen.Yes, screen.Undecided));
+        Assert.Null(screen.Failure);
+        Assert.True(screen.WorkLimit!.IsUnbounded);
+        Assert.Equal(["compound"], screen.SettledForms());
+        var retry = Assert.IsType<StoppedWordRetry>(evidence.StoppedWordRetry);
+        Assert.Equal((3, 2, 0, 2), (retry.Stopped, retry.Retried, retry.Recovered, retry.StillStopped));
+        Assert.DoesNotContain("compound", retry.ReplacedWords());
+        Assert.Equal(evidence.TsvSha256, BatchInvocationEvidence.DigestFile(evidence.TsvPath));
+        Assert.Equal(evidence.AnalysesSha256, BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!));
+        Assert.Equal(retry.FirstPassTsvSha256, BatchInvocationEvidence.DigestFile(Path.Combine(Path.GetDirectoryName(evidence.TsvPath)!, "first-pass.tsv")));
+        Assert.Equal(["batch", "screen", "batch"], FakeParser.Invocations(parser).Where(command => command is "screen" or "batch"));
+    }
+
+    [Fact]
+    public async Task ASecondPassWhoseWordsTheScreenSettledRunsNoRetryBatch()
+    {
+        var (produced, parser) = await SecondPassWithScreen("second-pass-all-no-parser", new
+        {
+            screenAnswers = new Dictionary<string, string> { ["compound"] = "no", ["slow"] = "no", ["runaway"] = "no" },
+        });
+
+        var evidence = Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation);
+        var analysis = Assert.IsType<AssessmentRaw.Batch>(produced.Single().Raw).Analysis;
+        Assert.All(analysis.Words.Where(word => word.Word != "quick"), word => Assert.Equal(WordOutcome.NoAnalysis, word.Outcome));
+        Assert.False(analysis.IsIncomplete);
+        Assert.Null(evidence.StoppedWordRetry);
+        Assert.Equal(3, evidence.SecondPassScreen!.Settled);
+        Assert.True(evidence.SecondPassWorkLimit!.IsUnbounded);
+        Assert.Equal(["batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
+        Assert.Equal(evidence.TsvSha256, BatchInvocationEvidence.DigestFile(evidence.TsvPath));
+    }
+
+    [Fact]
+    public async Task ANoThatOnlyMeansTheWordCannotBeSegmentedSettlesNothing()
+    {
+        var (produced, _) = await SecondPassWithScreen("second-pass-shape-parser", new
+        {
+            screenAnswers = new Dictionary<string, string> { ["compound"] = "no:shape.invalid" },
+        });
+
+        var evidence = Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation);
+        Assert.Equal((3, 0, 0, 3), (evidence.SecondPassScreen!.Words, evidence.SecondPassScreen.Settled,
+            evidence.SecondPassScreen.Yes, evidence.SecondPassScreen.Undecided));
+        Assert.Equal(WordOutcome.Analysed, Assert.IsType<AssessmentRaw.Batch>(produced.Single().Raw).Analysis.Words
+            .Single(word => word.Word == "compound").Outcome);
+    }
+
+    [Theory]
+    [InlineData("screenBuild", "refused", "screen-build-refused:fake")]
+    [InlineData("screenProjectGuessRoots", true, "guess-roots-on")]
+    public async Task AScreenThatRefusesTheGrammarSettlesNothingAndSaysWhyAndEveryWordIsParsedAgain(string property, object value, string failure)
+    {
+        var (produced, parser) = await SecondPassWithScreen("second-pass-refused-" + property, new Dictionary<string, object>
+        {
+            [property] = value,
+            ["screenAnswers"] = new Dictionary<string, string> { ["compound"] = "no" },
+        });
+
+        var evidence = Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation);
+        Assert.Equal(failure, evidence.SecondPassScreen!.Failure);
+        Assert.Equal((3, 0), (evidence.SecondPassScreen.Words, evidence.SecondPassScreen.Settled));
+        Assert.Equal(WordOutcome.Analysed, Assert.IsType<AssessmentRaw.Batch>(produced.Single().Raw).Analysis.Words
+            .Single(word => word.Word == "compound").Outcome);
+        Assert.Equal((3, 3), (evidence.StoppedWordRetry!.Stopped, evidence.StoppedWordRetry.Retried));
+        Assert.Equal(["batch", "batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
+    }
+
     [Fact]
     public async Task ASecondPassDoesNotRunWhenNoWordIsUnfinished()
     {
@@ -369,6 +478,8 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         Assert.Null(Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation).StoppedWordRetry);
         Assert.True(Assert.IsType<AssessmentRaw.Batch>(produced.Single().Raw).Analysis.IsIncomplete);
+        Assert.Null(Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation).SecondPassScreen);
+        Assert.DoesNotContain("screen", FakeParser.Invocations(parser));
     }
 
     [Fact]

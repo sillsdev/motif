@@ -73,5 +73,5 @@ internal static class ProposalDifferenceSummaries
         return [.. warnings];
     }
 
-    private static bool Retried(AssessmentRecord record) => record.Invocation?.StoppedWordRetry is { Failure: null };
+    private static bool Retried(AssessmentRecord record) => record.Invocation is { StoppedWordRetry: { Failure: null } } or { SecondPassScreen.Settled: > 0 };
 }

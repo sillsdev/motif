@@ -783,7 +783,7 @@ public static class ArtifactRetentionCommands
                     ["InvocationId", "SourcePath", "SourceBytesSha256", "ExecutableBytesSha256", "WordsPath",
                         "WordsSha256", "TsvPath", "TsvSha256", "StandardErrorPath", "StandardErrorSha256",
                         "PerWordTimeoutMs", "PerWordParserWorkLimit", "Threads", "CollectStatistics", "ExecutableVersion",
-                        "ExecutablePath", "AnalysesPath", "AnalysesSha256", "StoppedWordRetry", "GrammarWarnings",
+                        "ExecutablePath", "AnalysesPath", "AnalysesSha256", "StoppedWordRetry", "SecondPassScreen", "GrammarWarnings",
                         "GrammarExportFormat", "ApprovedExpectationsSha256", "ImportedSnapshotPath", "ImportedSnapshotSha256"],
                     ["InvocationId", "SourcePath", "SourceBytesSha256", "ExecutableBytesSha256", "WordsPath",
                         "WordsSha256", "TsvPath", "TsvSha256", "StandardErrorPath", "StandardErrorSha256",

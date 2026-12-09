@@ -188,7 +188,9 @@ public sealed class TrialExportCapture
             {
                 var beforePass = _before.WasSecondPass(item.WritingSystemId, form);
                 var afterPass = _after.WasSecondPass(item.WritingSystemId, form);
-                if (!beforePass && !afterPass && !_before.PassFailed(item.WritingSystemId, form) &&
+                var beforeScreened = _before.WasScreened(item.WritingSystemId, form);
+                var afterScreened = _after.WasScreened(item.WritingSystemId, form);
+                if (!beforePass && !afterPass && !beforeScreened && !afterScreened && !_before.PassFailed(item.WritingSystemId, form) &&
                     !_after.PassFailed(item.WritingSystemId, form)) continue;
                 var beforeRow = _before.Read(item.WritingSystemId, form);
                 var afterRow = _after.Read(item.WritingSystemId, form);
@@ -199,17 +201,32 @@ public sealed class TrialExportCapture
                         Complete(afterRow) ? null : "after: " + ProjectSide(_after, item.WritingSystemId, form).ReasonCode,
                     }.OfType<string>());
                 passForms.Add(new(form, beforePass, beforePass ? beforeRow?.ParserWork : null,
-                    afterPass, afterPass ? afterRow?.ParserWork : null, unfinished is null, unfinished));
+                    afterPass, afterPass ? afterRow?.ParserWork : null, unfinished is null, unfinished)
+                    { BeforeScreened = beforeScreened, AfterScreened = afterScreened });
             }
         var passSettled = passForms.Count(form => form.Settled);
         var passFailures = string.Join("; ", _before.PassFailures.Select(reason => "before: " + reason)
             .Concat(_after.PassFailures.Select(reason => "after: " + reason)));
         var passLimit = _after.SecondPassLimit ?? _before.SecondPassLimit;
+        var screens = new[] { _before, _after }.Where(side => side.ScreenWords > 0 || side.ScreenFailures.Count > 0).ToArray();
+        var screenFailures = string.Join("; ", _before.ScreenFailures.Select(reason => "before: " + reason)
+            .Concat(_after.ScreenFailures.Select(reason => "after: " + reason)));
+        var reparsed = _before.ReparsedForms + _after.ReparsedForms;
+        var reparseSettled = CountSettledReparses(cases);
         var secondPass = passForms.Count == 0 || passLimit is null
             ? _input.Limits is { SecondPass: null } ? TrialExportSecondPass.NotRun("explicit-limits") : null
             : new TrialExportSecondPass(passForms.Count, passSettled, passForms.Count - passSettled, passLimit,
                 Math.Round(_before.SecondPassSeconds + _after.SecondPassSeconds, 3), passForms)
-                { Failed = passFailures.Length == 0 ? null : passFailures };
+                {
+                    Failed = passFailures.Length == 0 ? null : passFailures,
+                    Reparsed = reparsed,
+                    ReparseSettled = reparseSettled,
+                    Screen = screens.Length == 0 ? null : new TrialExportSecondPassScreen(
+                        screens.Sum(side => side.ScreenWords), screens.Sum(side => side.ScreenSettled),
+                        screens.Sum(side => side.ScreenYes), screens.Sum(side => side.ScreenUndecided),
+                        Math.Round(screens.Sum(side => side.ScreenSeconds), 3))
+                        { Failed = screenFailures.Length == 0 ? null : screenFailures },
+                };
         var provenance = new TrialExportProvenance(MotifProductVersion.BuildSourceSha, _input.Inputs.ProposalId,
             _revision, new(IntentDigest.Algorithm, _intentDigest), baseline, _input.BaselineFileDigest,
             CanonicalSidecarDigest(_input.BaselineSidecarDigest), new(_before.Version, _after.Version),
@@ -221,6 +238,18 @@ public sealed class TrialExportCapture
             new(cases.Count, expanded, afterFinished, new(beforeDispatched, beforeFinished), new(afterDispatched, afterFinished)),
             provenance, interruption, cases.Select(Project), token, secondPass);
         _published = true;
+    }
+
+    private int CountSettledReparses(IReadOnlyList<ReviewPlannedCase> cases)
+    {
+        var settled = 0;
+        foreach (var item in cases)
+            foreach (var form in Forms(item))
+            {
+                if (_before.WasSecondPass(item.WritingSystemId, form) && Complete(_before.Read(item.WritingSystemId, form))) settled++;
+                if (_after.WasSecondPass(item.WritingSystemId, form) && Complete(_after.Read(item.WritingSystemId, form))) settled++;
+            }
+        return settled;
     }
 
     private static string? CanonicalSidecarDigest(string? digest)
@@ -356,6 +385,11 @@ public sealed class TrialExportCapture
         private readonly HashSet<string> _secondPassInvocations = new(StringComparer.Ordinal);
         private readonly HashSet<(string? WritingSystem, string Form)> _secondPassFailedForms = new();
         private readonly List<string> _secondPassFailures = [];
+        private readonly HashSet<(string? WritingSystem, string Form)> _screenedForms = new();
+        private readonly HashSet<string> _screenInvocations = new(StringComparer.Ordinal);
+        private readonly List<string> _screenFailures = [];
+        private int _screenWords, _screenSettled, _screenYes, _screenUndecided;
+        private double _screenSeconds;
         private ParserWorkLimit? _secondPassLimit;
         private double _secondPassSeconds;
         private readonly List<TrialExportCause> _causes = [];
@@ -365,6 +399,14 @@ public sealed class TrialExportCapture
         internal IReadOnlyList<TrialExportCause> Causes => _causes;
         internal ParserWorkLimit? SecondPassLimit => _secondPassLimit;
         internal double SecondPassSeconds => _secondPassSeconds;
+        internal int ScreenWords => _screenWords;
+        internal int ScreenSettled => _screenSettled;
+        internal int ScreenYes => _screenYes;
+        internal int ScreenUndecided => _screenUndecided;
+        internal double ScreenSeconds => _screenSeconds;
+        internal IReadOnlyList<string> ScreenFailures => _screenFailures;
+        internal int ReparsedForms => _secondPassForms.Count;
+        internal bool WasScreened(string? writingSystem, string form) => _screenedForms.Contains((writingSystem, form));
         internal IReadOnlyList<string> PassFailures => _secondPassFailures;
         internal bool PassFailed(string? writingSystem, string form) => _secondPassFailedForms.Contains((writingSystem, form));
         internal bool WasSecondPass(string? writingSystem, string form) => _secondPassForms.Contains((writingSystem, form));
@@ -417,6 +459,17 @@ public sealed class TrialExportCapture
                         if (!_secondPassFailures.Contains(retry.Failure)) _secondPassFailures.Add(retry.Failure);
                     }
                     if (fresh && _secondPassInvocations.Add(invocation.InvocationId)) _secondPassSeconds += retry.SecondPassSeconds ?? 0;
+                }
+                if (invocation?.SecondPassScreen is { } screen && _screenInvocations.Add(invocation.InvocationId))
+                {
+                    _secondPassLimit ??= screen.WorkLimit;
+                    foreach (var form in screen.SettledForms()) _screenedForms.Add((writingSystem, form));
+                    _screenWords += screen.Words;
+                    _screenSettled += screen.Settled;
+                    _screenYes += screen.Yes;
+                    _screenUndecided += screen.Undecided;
+                    if (screen.Failure is { } failure && !_screenFailures.Contains(failure)) _screenFailures.Add(failure);
+                    if (fresh) _screenSeconds += screen.Seconds;
                 }
                 if (!string.IsNullOrWhiteSpace(invocation?.ExecutableVersion)) _versions.Add(invocation.ExecutableVersion);
                 if (Sha256Value.IsCanonical(invocation?.ExecutableBytesSha256)) _executableDigests.Add(invocation!.ExecutableBytesSha256);

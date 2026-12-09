@@ -50,6 +50,37 @@ internal static class StoppedWordRetryRunner
             .OrderBy(row => row.Index).ToArray();
         if (stopped.Length == 0) return null;
         var chosen = secondPass is null ? stopped.Take(StoppedWordRetry.MaxWords).ToArray() : stopped;
+        var firstPassTsvSha256 = evidence.TsvSha256;
+        var firstPassAnalysesSha256 = evidence.AnalysesSha256;
+        var screenedIndices = new HashSet<int>();
+        var firstPassKept = false;
+        if (secondPass is not null)
+        {
+            // The screen's sound no settles a word as no parse; the rest are parsed again.
+            var screen = await SecondPassScreener.RunAsync(invoker, paths, evidence.SourcePath,
+                evidence.SourceBytesSha256, chosen.Select(row => (row.Index, row.Word)).ToArray(), secondPass, cancellationToken).ConfigureAwait(false);
+            evidence = evidence with { SecondPassScreen = screen.Record };
+            if (screen.Settled.Count > 0)
+            {
+                var noParse = SettledRows(screen.Settled);
+                var screened = Merge(tsv, analyses, screen.Settled.Select(item => item.Index).ToArray(), noParse.Tsv, noParse.Analyses);
+                if (screened is null)
+                    throw new InvalidDataException("The screen's no-parse rows could not be merged into the first-pass files.");
+                KeepFirstPass(evidence);
+                firstPassKept = true;
+                tsv = screened.Value.Tsv;
+                analyses = screened.Value.Analyses;
+                WriteFiles(evidence, tsv, analyses);
+                evidence = evidence with
+                {
+                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath),
+                    AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath),
+                };
+                screenedIndices = screen.Settled.Select(item => item.Index).ToHashSet();
+                chosen = chosen.Where(row => !screenedIndices.Contains(row.Index)).ToArray();
+            }
+            if (chosen.Length == 0) return new Outcome(tsv, analyses, evidence, screenedIndices, null);
+        }
         var retryLimitMs = retryTime is { } time ? (int)Math.Min(time.TotalMilliseconds, int.MaxValue - 1) : 0;
         var retryWords = chosen.Select(row => row.Word).ToArray();
         var retryDirectory = paths.DirectoryFor(Guid.NewGuid().ToString("N"));
@@ -102,18 +133,18 @@ internal static class StoppedWordRetryRunner
             File.Copy(retry.StandardErrorPath, stderr, overwrite: true);
             if (BatchInvocationEvidence.DigestFile(stderr) != retry.StandardErrorSha256)
                 return Failed("the retained retry diagnostics did not match the completed retry");
-            File.Copy(evidence.TsvPath, Path.Combine(directory, "first-pass.tsv"), overwrite: true);
-            File.Copy(evidence.AnalysesPath, Path.Combine(directory, "first-pass-analyses.jsonl"), overwrite: true);
+            if (!firstPassKept) KeepFirstPass(evidence);
             File.Copy(retry.TsvPath, Path.Combine(directory, "retry.tsv"), overwrite: true);
             File.Copy(retry.AnalysesPath, Path.Combine(directory, "retry-analyses.jsonl"), overwrite: true);
-            var utf8 = new UTF8Encoding(false);
-            File.WriteAllText(evidence.TsvPath, merged.Value.Tsv, utf8);
-            File.WriteAllText(evidence.AnalysesPath, merged.Value.Analyses, utf8);
+            WriteFiles(evidence, merged.Value.Tsv, merged.Value.Analyses);
 
             var recovered = retryRows.Count(row => row.Outcome is not (WordOutcome.TimedOut or WordOutcome.Capped or WordOutcome.MemoryCapped));
             var lines = stopped.Select(row =>
             {
                 var position = Array.IndexOf(chosen, row);
+                if (position < 0 && screenedIndices.Contains(row.Index))
+                    return string.Join('\t', row.Index.ToString(CultureInfo.InvariantCulture), row.Word,
+                        row.ElapsedMs.ToString(CultureInfo.InvariantCulture), "-", "screened");
                 if (position < 0)
                     return string.Join('\t', row.Index.ToString(CultureInfo.InvariantCulture), row.Word,
                         row.ElapsedMs.ToString(CultureInfo.InvariantCulture), "-", "not-retried");
@@ -124,8 +155,8 @@ internal static class StoppedWordRetryRunner
                     again.Outcome is WordOutcome.TimedOut or WordOutcome.Capped or WordOutcome.MemoryCapped ? "still-stopped" : "recovered");
             });
             var record = new StoppedWordRetry(retryLimitMs, stopped.Length, chosen.Length,
-                recovered, chosen.Length - recovered, retry.InvocationId, evidence.TsvSha256,
-                evidence.AnalysesSha256, retry.TsvSha256, retry.AnalysesSha256, string.Join('\n', lines))
+                recovered, chosen.Length - recovered, retry.InvocationId, firstPassTsvSha256,
+                firstPassAnalysesSha256, retry.TsvSha256, retry.AnalysesSha256, string.Join('\n', lines))
             {
                 RetryStandardErrorSha256 = retry.StandardErrorSha256,
                 GrammarWarnings = BatchInvocationEvidence.ExtractWarnings(done.StandardError),
@@ -137,7 +168,7 @@ internal static class StoppedWordRetryRunner
                 TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath),
                 AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath),
                 StoppedWordRetry = record,
-            }, chosen.Select(row => row.Index).ToHashSet(), retryStatistics);
+            }, chosen.Select(row => row.Index).Concat(screenedIndices).ToHashSet(), retryStatistics);
         }
         finally
         {
@@ -147,8 +178,9 @@ internal static class StoppedWordRetryRunner
         // The stopped rows stay stopped; the record says a retry was tried and why it gave nothing.
         Outcome Failed(string reason)
         {
-            var rows = stopped.Select(row => string.Join('\t', row.Index.ToString(CultureInfo.InvariantCulture),
-                row.Word, row.ElapsedMs.ToString(CultureInfo.InvariantCulture), "-", "retry-failed"));
+            var rows = stopped.Where(row => !screenedIndices.Contains(row.Index)).Select(row => string.Join('\t',
+                row.Index.ToString(CultureInfo.InvariantCulture), row.Word, row.ElapsedMs.ToString(CultureInfo.InvariantCulture),
+                "-", "retry-failed"));
             return new Outcome(tsv, analyses, evidence with
             {
                 StoppedWordRetry = new StoppedWordRetry(retryLimitMs, stopped.Length,
@@ -156,9 +188,34 @@ internal static class StoppedWordRetryRunner
                     string.Empty, string.Join('\n', rows)) { Failure = reason,
                         SecondPassWorkLimit = secondPass?.PerWordParserWorkLimit,
                         SecondPassSeconds = secondPass is null ? null : System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds },
-            }, new HashSet<int>(), null);
+            }, screenedIndices, null);
         }
     }
+
+    /// <summary>Keeps the first pass's TSV and morphology beside the files a later step rewrites.</summary>
+    private static void KeepFirstPass(BatchInvocationEvidence evidence)
+    {
+        var directory = Path.GetDirectoryName(evidence.TsvPath)!;
+        File.Copy(evidence.TsvPath, Path.Combine(directory, "first-pass.tsv"), overwrite: true);
+        File.Copy(evidence.AnalysesPath!, Path.Combine(directory, "first-pass-analyses.jsonl"), overwrite: true);
+    }
+
+    private static void WriteFiles(BatchInvocationEvidence evidence, string tsv, string analyses)
+    {
+        var utf8 = new UTF8Encoding(false);
+        File.WriteAllText(evidence.TsvPath, tsv, utf8);
+        File.WriteAllText(evidence.AnalysesPath!, analyses, utf8);
+    }
+
+    /// <summary>The rows of words a sound screen "no" settled: finished, no reading, in the position order <see cref="Merge"/> reads.</summary>
+    internal static (string Tsv, string Analyses) SettledRows(IReadOnlyList<(int Index, string Word)> settled) =>
+        (string.Concat(settled.Select((item, at) => $"{at}\t{item.Word}\t0\tok\t-\n")),
+         string.Concat(settled.Select((item, at) => JsonSerializer.Serialize(new
+         {
+             schema = ParseMorphEvidence.Schema, schemaVersion = ParseMorphEvidence.SchemaVersion, index = at, word = item.Word,
+             elapsedMs = 0, capped = false, timedOut = false, invalidShape = false,
+             analyses = Array.Empty<object>(), unavailable = Array.Empty<string>(),
+         }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n")));
 
     private static IReadOnlyDictionary<string, PanGlossWordStatistics>? ReadRetryStatistics(
         string? cachePath, IReadOnlyCollection<string> words)
