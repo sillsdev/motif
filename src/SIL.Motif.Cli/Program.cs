@@ -1690,7 +1690,8 @@ try
             }
             result = RenderCommand(ReportCommands.Produce(new ProduceReportRequest(
                 reportProject, CliProductVersion(), reportAssessment, reportKind,
-                flags.GetValueOrDefault("word"), flags.GetValueOrDefault("text"))));
+                flags.GetValueOrDefault("word"), flags.GetValueOrDefault("text"), flags.GetValueOrDefault("out"),
+                flags.ContainsKey("force"))));
             break;
 
         case "parsimony":
@@ -1925,9 +1926,9 @@ try
             if (positionals.FirstOrDefault() == "show")
             {
                 if (!flags.TryGetValue("project", out var showParsimonyProject) || positionals.Count != 2)
-                    return Usage("Usage: motif parsimony show --project <fwdata> <reportId> [--json]", asJson);
+                    return Usage(UsageLineFor("parsimony show"), asJson);
                 result = RenderCommand(ParsimonyCommands.Show(new ShowParsimonyReportRequest(
-                    showParsimonyProject, CliProductVersion(), positionals[1])));
+                    showParsimonyProject, CliProductVersion(), positionals[1], flags.GetValueOrDefault("out"), flags.ContainsKey("force"))));
                 break;
             }
             if (flags.TryGetValue("group", out var parsimonyGroup) && !flags.ContainsKey("dry-run"))
@@ -2720,7 +2721,7 @@ try
                         ? timingKey with { IdentityQuality = flags.ContainsKey("local") ? "grammar-local"
                             : flags.ContainsKey("structural") ? "structural" : "authored",
                             Scope = flags.GetValueOrDefault("scope") } : null, timingTop, explicitTimingWords,
-                    ProposalId: flags.GetValueOrDefault("proposal"))));
+                    ProposalId: flags.GetValueOrDefault("proposal"), Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force"))));
                 break;
             }
             if (CorpusQueryCli.IsRetired(flags, positionals))
@@ -3169,15 +3170,24 @@ try
                 case "neighbours":
                     if (!flags.TryGetValue("change", out var neighbourChange))
                         return Usage(UsageLineFor("hypothesis neighbours"), asJson);
+                    int? neighbourLimit = null;
+                    if (flags.ContainsKey("limit"))
+                    {
+                        if (!PagingFlags.TryLimit(flags, 0, out var neighbourLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                        neighbourLimit = neighbourLimitNumber;
+                    }
+                    var neighbourNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
                     result = RenderCommand(HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(hypothesisProject,
                         CliProductVersion(), neighbourChange, flags.GetValueOrDefault("environment"),
-                        flags.GetValueOrDefault("host-class"), flags.GetValueOrDefault("slot"))));
+                        flags.GetValueOrDefault("host-class"), flags.GetValueOrDefault("slot"), neighbourLimit,
+                        flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
+                        next => PagingFlags.NextCommand("hypothesis neighbours", [], neighbourNextFlags, next, neighbourLimit))));
                     break;
                 case "report":
                     if (!flags.TryGetValue("kind", out var hypKind))
                         return Usage(UsageLineFor("hypothesis report"), asJson);
                     result = RenderCommand(HypothesisCommands.Report(new HypothesisReportRequest(
-                        hypothesisProject, CliProductVersion(), hypKind)));
+                        hypothesisProject, CliProductVersion(), hypKind, flags.GetValueOrDefault("out"), flags.ContainsKey("force"))));
                     break;
                 default:
                     return Usage("Usage: motif hypothesis (add | test | decide | link | grade | answer | neighbours | report) ... --project <fwdata>", asJson);
@@ -3323,7 +3333,7 @@ try
                 !flags.TryGetValue("ledger", out var coverageLedger) || !flags.TryGetValue("sidecar", out var coverageSidecar) ||
                 !flags.TryGetValue("frequency", out var coverageFrequency) ||
                 flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "ledger" or "sidecar" or "frequency" or
-                    "frequency-format" or "audit-dir" or "protected" or "limit" or "tokens")))
+                    "frequency-format" or "audit-dir" or "protected" or "limit" or "tokens" or "out" or "force")))
                 return Usage(coverageUsage, asJson);
             var coverageLimit = CoverageCommands.DefaultLimit;
             if (flags.TryGetValue("limit", out var coverageLimitText) &&
@@ -3331,7 +3341,8 @@ try
                 return Usage("--limit must be a positive integer.", asJson);
             result = RenderCommand(CoverageCommands.Coverage(new CoverageRequest(coverageProject, CliProductVersion(), coverageLedger,
                 coverageSidecar, coverageFrequency, flags.GetValueOrDefault("frequency-format"), flags.GetValueOrDefault("audit-dir"),
-                flags.GetValueOrDefault("protected"), coverageLimit, flags.ContainsKey("tokens")),
+                flags.GetValueOrDefault("protected"), coverageLimit, flags.ContainsKey("tokens"), flags.GetValueOrDefault("out"),
+                flags.ContainsKey("force")),
                 JobRunnerLaunchOptions.ResolveParserPath(), error.WriteLine));
             break;
         }

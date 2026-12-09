@@ -52,7 +52,9 @@ public sealed record WaitForParsimonyReportRequest(
 /// <param name="FwDataPath">The recorded project path.</param>
 /// <param name="ProductVersion">The Motif product version writing the store.</param>
 /// <param name="ReportId">The exact stored Parsimony report identity.</param>
-public sealed record ShowParsimonyReportRequest(string FwDataPath, string ProductVersion, string ReportId);
+/// <param name="Out">A file to write the whole report to; the answer is then its header and receipt. A report over the read budget is refused without one.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+public sealed record ShowParsimonyReportRequest(string FwDataPath, string ProductVersion, string ReportId, string? Out = null, bool Force = false);
 
 /// <summary>Selects the newest retained Parsimony report.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>

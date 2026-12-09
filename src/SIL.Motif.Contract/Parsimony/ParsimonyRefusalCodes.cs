@@ -43,6 +43,8 @@ public static class ParsimonyRefusalCodes
     public const string ReportDamaged = "parsimony.report-damaged";
     public const string ReportIdRequired = "parsimony.report-id-required";
     public const string ReportNotFound = "parsimony.report-not-found";
+    /// <summary>The stored Report is larger than a reply may be; it goes to a file with <c>--out</c> or is read by view.</summary>
+    public const string ShowReportOverBudget = "parsimony.show-report-over-budget";
     public const string ResultInvalid = "parsimony.result-invalid";
     public const string ResultMissing = "parsimony.result-missing";
     public const string RetirementExpectationsUnavailable = "parsimony.retirement-expectations-unavailable";

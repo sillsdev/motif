@@ -5,7 +5,7 @@
   "title": "Check a change\u0027s neighbours",
   "description": "Asks the ledger whether a hypothesis already exists for a change, environment, host class and slot, and whether a passed rule stands or a rule try failed. Run it before authoring any object.",
   "usage": [
-    "Usage: motif hypothesis neighbours --project \u003Cfwdata\u003E --change \u003Cx\u003E:\u003Cy\u003E [--environment \u003Ctext\u003E] [--host-class \u003Ctext\u003E] [--slot \u003Ctext\u003E] [--json]"
+    "Usage: motif hypothesis neighbours --project \u003Cfwdata\u003E --change \u003Cx\u003E:\u003Cy\u003E [--environment \u003Ctext\u003E] [--host-class \u003Ctext\u003E] [--slot \u003Ctext\u003E] [--limit \u003Cn\u003E] [--cursor \u003Ccursor\u003E] [--out \u003Cfile\u003E [--force]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/hypothesis-neighbours/"

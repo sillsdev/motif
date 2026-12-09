@@ -105,7 +105,7 @@ public sealed partial class CommandClient
 
     public Task<CommandOutcome<TimingResponse>> TimingAsync(
         TimingRequest request, CancellationToken cancellationToken) =>
-        Task.Run(() => TimingCommand.Timing(request));
+        Task.Run(() => TimingCommand.TimingWhole(request));
 
     public Task<CommandOutcome<ProjectHistoryResponse>> GetProjectHistoryAsync(
         ProjectHistoryRequest request, CancellationToken cancellationToken) =>
@@ -142,7 +142,7 @@ public sealed partial class CommandClient
 
     public Task<CommandOutcome<ParsimonyReportResponse>> ReadParsimonyReportAsync(
         ShowParsimonyReportRequest request, CancellationToken cancellationToken) =>
-        Task.Run(() => ParsimonyCommands.Show(request));
+        Task.Run(() => ParsimonyCommands.ShowWhole(request));
 
     public Task<CommandOutcome<ParsimonyNamedViewResponse>> ReadParsimonyViewAsync(
         ReadParsimonyViewRequest request, CancellationToken cancellationToken) =>

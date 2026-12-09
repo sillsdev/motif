@@ -5,7 +5,7 @@
   "title": "Read an Assessment report",
   "description": "Calculates a named report from an Assessment and project data. Use it to answer a focused question about words, Texts, or grammar without rerunning PanGloss.",
   "usage": [
-    "Usage: motif report --project \u003Cfwdata\u003E --assessment \u003CassessmentId\u003E --kind \u003Ckind\u003E [--word \u003Cw\u003E] [--text \u003Ct\u003E] [--json]",
+    "Usage: motif report --project \u003Cfwdata\u003E --assessment \u003CassessmentId\u003E --kind \u003Ckind\u003E [--word \u003Cw\u003E] [--text \u003Ct\u003E] [--out \u003Cfile\u003E [--force]] [--json]",
     "Usage: motif report --list-kinds [--json]"
   ],
   "surface": "Released",

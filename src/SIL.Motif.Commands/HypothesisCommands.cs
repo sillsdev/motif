@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Store;
@@ -324,8 +325,10 @@ public static class HypothesisCommands
             CommandOutcome<HypothesisNeighboursResponse>.Success(new(query, [], false, false)),
             (database, _) =>
         {
-            return CommandOutcome<HypothesisNeighboursResponse>.Success(
-                NeighboursOf(new HypothesisRepository(database), query, change, environment, hostClass, slot));
+            var whole = NeighboursOf(new HypothesisRepository(database), query, change, environment, hostClass, slot);
+            return ReadPaging.Page(whole, whole.Neighbours.Count, request.Limit, request.Cursor, request.Out, request.Force,
+                (page, offset, count) => page.Window(offset, count), (page, step) => page.WithNextStep(step),
+                (page, receipt) => page with { Out = receipt }, request.NextStep);
         });
     }
 
@@ -383,9 +386,30 @@ public static class HypothesisCommands
         {
             var ledger = new HypothesisRepository(database);
             var all = ledger.List(null, 0, int.MaxValue).Page;
-            return CommandOutcome<HypothesisReportResponse>.Success(kind == "decisions"
-                ? DecisionRecord(ledger, all) : QuestionLog(all));
+            return ReportWithinBudget(request, kind == "decisions" ? DecisionRecord(ledger, all) : QuestionLog(all));
         });
+    }
+
+    // The record fits the reply, or goes to the file --out names, or is refused naming --out.
+    private static CommandOutcome<HypothesisReportResponse> ReportWithinBudget(HypothesisReportRequest request, HypothesisReportResponse record)
+    {
+        if (request.Out is not null)
+        {
+            var written = ReadFile.WriteText(request.Out, request.Force, "md", record.Text, record.Count);
+            return written.Refusal is not null ? CommandOutcome<HypothesisReportResponse>.Refused(written.Refusal)
+                : CommandOutcome<HypothesisReportResponse>.Success(record with { Text = "", Out = written.Receipt });
+        }
+        var bytes = ReadBudget.EmittedBytes(record);
+        if (bytes <= ReadBudget.Bytes) return CommandOutcome<HypothesisReportResponse>.Success(record);
+        return CommandOutcome<HypothesisReportResponse>.Refused(new Refusal(RefusalCodes.HypothesisReportOverBudget, FailureReason.Refused,
+            $"The {record.Kind} record lists {record.Count} entries and takes {bytes} bytes, over the {ReadBudget.Bytes}-byte read budget. " +
+            "Write it to a file with --out <file>.",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["kind"] = record.Kind, ["bytes"] = bytes.ToString(CultureInfo.InvariantCulture),
+                ["budgetBytes"] = ReadBudget.Bytes.ToString(CultureInfo.InvariantCulture),
+                ["count"] = record.Count.ToString(CultureInfo.InvariantCulture),
+            }));
     }
 
     /// <summary>The <c>rule-hypothesis-test</c> thresholds: 20 hits, 2x best control, losses recorded.</summary>

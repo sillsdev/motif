@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SIL.Motif.Contract.Responses;
 
 /// <summary>One question for a speaker. The predicted answer is the author's private guess, never shown to a speaker.</summary>
@@ -127,7 +129,35 @@ public sealed record HypothesisNonWords(string Kind, int Requested, int Forms, i
 /// <param name="HasPassed">Whether a passed hypothesis stands on the shape: widen or merge it before authoring anything.</param>
 /// <param name="HasFailedAttempt">Whether a rule attempt is on record as failed for the shape, which permits a list.</param>
 public sealed record HypothesisNeighboursResponse(
-    string Query, IReadOnlyList<HypothesisNeighbour> Neighbours, bool HasPassed, bool HasFailedAttempt);
+    string Query, IReadOnlyList<HypothesisNeighbour> Neighbours, bool HasPassed, bool HasFailedAttempt)
+{
+    /// <summary>How many hypotheses sit on the shape when <see cref="Neighbours"/> is one page of them; null when the answer is whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Total { get; init; }
+
+    /// <summary>The cursor that starts the next page; null at the end or when this is not a page.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The file holding every neighbour, when <c>out</c> asked for one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
+    public HypothesisNeighboursResponse WithNextStep(Func<string, string> step) => NextCursor is { } next ? this with { NextStep = step(next) } : this;
+
+    /// <summary>One page of the neighbours from <paramref name="offset"/>; the total still says how many sit on the shape.</summary>
+    public HypothesisNeighboursResponse Window(int offset, int limit) => this with
+    {
+        Neighbours = ResultPaging.Window(Neighbours, offset, limit),
+        Total = Total ?? Neighbours.Count,
+        NextCursor = ResultPaging.NextCursor(offset, Math.Min(limit, Math.Max(0, Neighbours.Count - offset)), Neighbours.Count),
+    };
+}
 
 /// <summary>One page of hypotheses in id order.</summary>
 /// <param name="Hypotheses">The hypotheses on this page.</param>
@@ -139,4 +169,9 @@ public sealed record HypothesisListResponse(IReadOnlyList<HypothesisItem> Hypoth
 /// <param name="Kind"><c>decisions</c> or <c>questions</c>.</param>
 /// <param name="Text">The record as Markdown.</param>
 /// <param name="Count">How many hypotheses (decisions) or questions the record lists.</param>
-public sealed record HypothesisReportResponse(string Kind, string Text, int Count);
+public sealed record HypothesisReportResponse(string Kind, string Text, int Count)
+{
+    /// <summary>The file holding the record, when <c>out</c> asked for one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+}

@@ -5,7 +5,7 @@
   "title": "Read a Parsimony Report",
   "description": "Reads a stored Parsimony Report by id. It uses the saved Report and does not run PanGloss.",
   "usage": [
-    "Usage: motif parsimony show --project \u003Cfwdata\u003E \u003CreportId\u003E [--json]"
+    "Usage: motif parsimony show --project \u003Cfwdata\u003E \u003CreportId\u003E [--out \u003Cfile\u003E [--force]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-show/"

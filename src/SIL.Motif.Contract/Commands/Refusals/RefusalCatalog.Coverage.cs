@@ -6,6 +6,7 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsCoverage() =>
     [
+        Spec(RefusalCodes.CoverageOverBudget, FailureReason.Refused),
         Spec(RefusalCodes.CoverageInvalidRequest, FailureReason.InvalidArgument),
         Spec(RefusalCodes.CoverageFileUnreadable, FailureReason.NotFound),
         Spec(RefusalCodes.CoverageNotUtf8, FailureReason.Refused),

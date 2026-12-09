@@ -115,9 +115,15 @@ public sealed record AnswerHypothesisQuestionRequest(
 /// <param name="Environment">The environment; leave out to match any.</param>
 /// <param name="HostClass">The host class; leave out to match any.</param>
 /// <param name="Slot">The slot; leave out to match any.</param>
+/// <param name="Limit">The most neighbours one page holds, 1 to 200; with none, as many as fit the read budget.</param>
+/// <param name="Cursor">The nextCursor of the page before.</param>
+/// <param name="Out">A file to write every neighbour to, or the page when limit or cursor is given; the answer carries its receipt.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+/// <param name="NextStep">Builds the command that reads the page after this one from its cursor.</param>
 public sealed record HypothesisNeighboursRequest(
     string FwDataPath, string ProductVersion, string? Change = null, string? Environment = null, string? HostClass = null,
-    string? Slot = null);
+    string? Slot = null, int? Limit = null, string? Cursor = null, string? Out = null, bool Force = false,
+    [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
@@ -135,4 +141,6 @@ public sealed record ListHypothesesRequest(
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="Kind"><c>decisions</c> for the decision record, <c>questions</c> for the speaker-question log.</param>
-public sealed record HypothesisReportRequest(string FwDataPath, string ProductVersion, string Kind);
+/// <param name="Out">A file to write the record to; a record over the read budget is refused without one.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
+public sealed record HypothesisReportRequest(string FwDataPath, string ProductVersion, string Kind, string? Out = null, bool Force = false);

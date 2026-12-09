@@ -150,13 +150,16 @@ internal static class ParsimonyTools
         new("motif_parsimony_report",
             string.Empty,
             AgentClass.Read,
-            Schema.Object(("report_id", Schema.String("Stored Parsimony Report id."), true)),
+            Schema.Object(("report_id", Schema.String("Stored Parsimony Report id."), true),
+                ("out", Schema.String("A file to write the whole report to; a report over the 8 KB read budget is refused without one."), false),
+                ("force", Schema.Boolean("Whether out may replace an existing file."), false)),
             true,
             true,
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ParsimonyCommands.Show(
-                new ShowParsimonyReportRequest(c.ProjectPath, c.ProductVersion, a.Required("report_id")))))) { Requests = [typeof(ShowParsimonyReportRequest)] },
+                new ShowParsimonyReportRequest(c.ProjectPath, c.ProductVersion, a.Required("report_id"), a.Optional("out"),
+                    a.Flag("force")))))) { Requests = [typeof(ShowParsimonyReportRequest)] },
 
         new("motif_retirement_review",
             "Reads the review state for one staged rule-based allomorph retirement Draft. It returns its latest " +

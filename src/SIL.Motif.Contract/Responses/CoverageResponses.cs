@@ -156,4 +156,9 @@ public sealed record CoverageGold(string GrammarRevision, string SetDenominator,
 /// <param name="TokenShare">The share of eligible tokens carried by Open singletons, from 0 to 1; null unless <c>--tokens</c> was given.</param>
 public sealed record CoverageResponse(
     int SchemaVersion, CoverageStamp Stamp, CoverageMeasured Measured, CoverageDone Done, CoverageByState ByState, CoverageOpen Open,
-    CoverageAmbiguity Ambiguity, CoverageGold Gold, double? TokenShare);
+    CoverageAmbiguity Ambiguity, CoverageGold Gold, double? TokenShare)
+{
+    /// <summary>The file holding the whole answer when <c>out</c> asked for one; the rows are then left out of this reply.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+}

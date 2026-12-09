@@ -12,6 +12,8 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="ExplicitWords">The exact word forms to select, when supplied.</param>
 /// <param name="OverrideAssessmentIds">The retained Assessments to use instead of the default, when supplied.</param>
 /// <param name="ProposalId">The Proposal whose Trial supplies stored evidence, or null for the project.</param>
+/// <param name="Out">A file to write the whole answer to; the reply is then its header and receipt. An answer over the read budget is refused without one.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
 public sealed record TimingRequest(
     string ProjectPath,
     string? AssessmentId = null,
@@ -21,4 +23,6 @@ public sealed record TimingRequest(
     int Top = 10,
     IReadOnlyList<string>? ExplicitWords = null,
     IReadOnlyList<string>? OverrideAssessmentIds = null,
-    string? ProposalId = null);
+    string? ProposalId = null,
+    string? Out = null,
+    bool Force = false);

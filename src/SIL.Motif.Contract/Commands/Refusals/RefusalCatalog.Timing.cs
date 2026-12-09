@@ -6,6 +6,7 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsTiming() =>
     [
+        Spec(RefusalCodes.TimingOverBudget, FailureReason.Refused),
         Spec(RefusalCodes.TimingInvalidOverride, FailureReason.NotFound),
         Spec(RefusalCodes.TimingNoAssessment, FailureReason.NotFound),
         Spec(RefusalCodes.TimingNoBaseline, FailureReason.NotFound),
