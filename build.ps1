@@ -51,6 +51,13 @@
   Each step then prints `seed-step <slug> <seconds>` (seconds with one invariant-culture decimal), a skipped step
   prints `seed-step <slug> skipped`, and the last line is `seed-step total <seconds>`. -HygieneOnly cannot be combined.
   tools/SampleProjects is in Motif.sln, so it still compiles and its obj dir is in the seed.
+  Seed mode also builds with a shared Roslyn compiler server (UseSharedCompilation=true) on a pipe private to this
+  worktree (SharedCompilationId motif-seed-<hash of the worktree path>), so it never joins another agent's server. A
+  Contract plus Commands bump measured about 43% less CPU (about 600 s against 1060 s) and 49% less build-step
+  time. MSBuild node reuse stays off, so no MSBuild node outlives the build. The server is ended at the end of
+  build.ps1, in a finally block so a failed build ends it too; only the process on that pipe is killed. A normal build
+  keeps the sandbox policy (no compiler server, no node reuse). A caller-set UseSharedCompilation or SharedCompilationId wins; a caller-set
+  SharedCompilationId names a server the caller owns, so build.ps1 does not shut it down.
 
 .PARAMETER NoProcessSweep
 Keep the worktree lock and process policy but skip stale-process cleanup.
@@ -147,6 +154,8 @@ Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 if (-not $IsWindows -and -not $HygieneOnly) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
+# Seed mode first, so its compiler server is set before the sandbox policy fills the unset values.
+if ($seedProducer) { Set-MotifSeedCompilerPolicy -RepoRoot $repoRoot }
 Set-MotifBuildProcessPolicy
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif build'
 
@@ -464,8 +473,14 @@ finally {
         admitWaitSeconds = $script:admitWait; buildSeconds = $script:buildSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
     try {
-        if (-not $NoProcessSweep) {
-            Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
+        try {
+            if (-not $NoProcessSweep) {
+                Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
+            }
+        }
+        finally {
+            # Seed mode's warm compiler server uses this worktree's own pipe; none stays, even on failure.
+            if ($seedProducer) { $null = Stop-MotifSeedCompiler -RepoRoot $repoRoot }
         }
     }
     finally { Exit-MotifWorktreeLock -LockHandle $processLock }
