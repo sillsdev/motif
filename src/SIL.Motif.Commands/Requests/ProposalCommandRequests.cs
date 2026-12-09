@@ -223,12 +223,12 @@ public sealed record ComposeAuthorTextRequest(
 /// <c>writingSystem</c>) and a <c>note</c>, and <c>{decision:"clear-misspelled", wordform}</c> returns the spelling to
 /// undecided. <c>{decision:"add-reading", wordform, morphs}</c> stores the
 /// listed morphs, each by exact form, MSA and InflType identities, as a new analysis in the unknown state.
-/// Or <c>{decision, change|group, rationale?}</c> or <c>{endorse:true, change|group}</c>: an Answer about a change or a signature
+/// Or <c>{decision, change|group, rationale?}</c> or <c>{promote:true, change|group}</c>: an Answer about a change or a signature
 /// group of the Proposal's newest Trial. A Correction of a person's decision needs a <c>rationale</c>.
 /// </param>
 /// <param name="Autonomous">True when the Motif assistant, not a person, is answering.</param>
 /// <param name="ChangesTsv">
-/// Rows of <c>change|group</c>, an id, a decision (or <c>endorse</c>) and an optional rationale, tab separated, one Answer each;
+/// Rows of <c>change|group</c>, an id, a decision (or <c>promote</c>) and an optional rationale, tab separated, one Answer each;
 /// replaces <paramref name="IntentJson"/>.
 /// </param>
 public sealed record ComposeEditAnalysisDecisionRequest(

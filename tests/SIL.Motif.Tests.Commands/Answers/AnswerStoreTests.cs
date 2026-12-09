@@ -78,26 +78,26 @@ public sealed class AnswerStoreTests : IDisposable
     }
 
     [Fact]
-    public void AnAnswerIntentNamesOneChangeOrGroupAndOneDecisionOrEndorse()
+    public void AnAnswerIntentNamesOneChangeOrGroupAndOneDecisionOrPromote()
     {
         static AnswerIntent Parse(string json) => AnswerIntentParser.Parse(JsonDocument.Parse(json).RootElement);
         Assert.Equal("approve", Parse("""{"decision":"approve","change":"c"}""").Decision);
         Assert.Equal("g", Parse("""{"decision":"misspelled","group":"g","rationale":"r"}""").Group);
-        Assert.True(Parse("""{"endorse":true,"change":"c"}""").Endorse);
+        Assert.True(Parse("""{"promote":true,"change":"c"}""").Promote);
         Assert.Throws<ContractParseException>(() => Parse("""{"decision":"approve","change":"c","group":"g"}"""));
         Assert.Throws<ContractParseException>(() => Parse("""{"decision":"approve"}"""));
         Assert.Throws<ContractParseException>(() => Parse("""{"decision":"maybe","change":"c"}"""));
-        Assert.Throws<ContractParseException>(() => Parse("""{"decision":"approve","endorse":true,"change":"c"}"""));
+        Assert.Throws<ContractParseException>(() => Parse("""{"decision":"approve","promote":true,"change":"c"}"""));
         Assert.False(AnswerIntentParser.IsAnswer(JsonDocument.Parse("""{"decision":"approve","analysis":"a"}""").RootElement));
     }
 
     [Fact]
     public void AChangesTsvHoldsOneAnswerPerLine()
     {
-        var intents = AnswerTsv.Parse("# note\nchange\tc1\tapprove\ngroup\tg1\tdisapprove\tbad gloss\nchange\tc2\tendorse\n");
+        var intents = AnswerTsv.Parse("# note\nchange\tc1\tapprove\ngroup\tg1\tdisapprove\tbad gloss\nchange\tc2\tpromote\n");
         Assert.Equal(3, intents.Count);
         Assert.Equal("bad gloss", intents[1].Rationale);
-        Assert.True(intents[2].Endorse);
+        Assert.True(intents[2].Promote);
         Assert.Throws<ContractParseException>(() => AnswerTsv.Parse("change\tc1\tshrug\n"));
         Assert.Throws<ContractParseException>(() => AnswerTsv.Parse("\n"));
     }

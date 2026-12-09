@@ -186,17 +186,17 @@ public sealed class AnswerComposerTests : IDisposable
     }
 
     [Fact]
-    public void APersonEndorsesTheAssistantsOpinionAsTheirOwn()
+    public void APersonPromotesTheAssistantsAttestationAsTheirOwn()
     {
         Apply(Build(Change("sita"), Intent("approve"), assistant: true).Operations);
         var analysis = _sita.AnalysesOC.Single();
         Assert.Equal(Opinions.noopinion, analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
 
-        var endorsed = Build(Change("sita"), new AnswerIntent(null, Change("sita").Id, null, null, true), assistant: false);
-        Apply(endorsed.Operations);
+        var promoted = Build(Change("sita"), new AnswerIntent(null, Change("sita").Id, null, null, true), assistant: false);
+        Apply(promoted.Operations);
 
         Assert.Equal(Opinions.approves, analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
-        Assert.Equal("analysis-decision.endorse-person-only", Assert.IsType<AnswerRefusal>(Assert.ThrowsAny<InvalidOperationException>(() =>
+        Assert.Equal("analysis-decision.promote-person-only", Assert.IsType<AnswerRefusal>(Assert.ThrowsAny<InvalidOperationException>(() =>
             Build(Change("sita"), new AnswerIntent(null, Change("sita").Id, null, null, true), assistant: true))).Code);
     }
 

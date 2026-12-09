@@ -136,13 +136,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var undecided = named.HoldUndecidedWords;
         if (undecided.Count > 0)
             limitations.Add(new Limitation(TrialGateEvaluation.HoldIdentityUnavailable, ["wordforms"],
-                "Reading identity is unavailable for a possible new second reading on " + undecided.Count + " attested word(s): " +
+                "Reading identity is unavailable for a possible new second reading on " + undecided.Count + " approved word(s): " +
                 string.Join(", ", undecided) + ". Approve the added reading, then run a fresh Trial.", undecided));
         // Replaced Baseline Readings are not waivable; the limitation names the words.
         var replaced = named.BaselineReplacedWords;
         if (replaced.Count > 0)
             limitations.Add(new Limitation(TrialGateEvaluation.BaselineReplaced, ["wordforms"],
-                "Attested word(s) keep no Baseline reading and gain more: " + replaced.Count + " (" + string.Join(", ", replaced) +
+                "Approved word(s) keep no Baseline reading and gain more: " + replaced.Count + " (" + string.Join(", ", replaced) +
                 "). Keep a Baseline reading, drop the word from its gold set, or approve the replacing reading and run a fresh Trial.", replaced));
         foreach (var code in facts.Findings?.Limitations.Where(code => code is not ("warnings-unavailable" or "parsimony-unavailable")) ?? [])
             limitations.Add(new Limitation(code, ["warnings", "parsimony"], code, []));

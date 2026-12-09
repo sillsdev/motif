@@ -113,7 +113,7 @@ public static partial class ProposalCommands
         after.TryGetProperty("field", out var field) && field.ValueKind == JsonValueKind.String &&
         field.GetString()!.EndsWith(SIL.Motif.Runner.Operations.ScriptureApprovalFields.ApprovalsField, StringComparison.OrdinalIgnoreCase);
 
-    // A person's Answer (approve, disapprove or endorse) is a person's opinion; Apply stores it as one.
+    // A person's Answer (approve, disapprove or promote) is a person's opinion; Apply stores it as one.
     private static bool IsPersonAnswer(OperationEnvelope operation) =>
         operation.Kind == SIL.Motif.Contract.Model.AnswerOperations.RecordKind && operation.After is { ValueKind: JsonValueKind.Object } after &&
         after.TryGetProperty("by", out var by) && by.ValueKind == JsonValueKind.String &&
@@ -154,7 +154,7 @@ public static partial class ProposalCommands
             var selected = new Lazy<IReadOnlyList<TrialChange>>(() => AnswerComposer.Select(_trial.Value, intent));
             var authored = JsonSerializer.SerializeToElement(new
             {
-                by = _by, change = intent.Change, group = intent.Group, answer = intent.Decision ?? AnswerRecord.Endorse,
+                by = _by, change = intent.Change, group = intent.Group, answer = intent.Decision ?? AnswerRecord.Promote,
             });
             return new ComposeStep(EditAnalysisDecisionVerb, "AnswerChange",
                 (cache, _) => (authored, [.. selected.Value.SelectMany(change => AnswerComposer.Build(cache, change, intent, assistant,

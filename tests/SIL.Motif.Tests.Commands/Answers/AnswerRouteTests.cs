@@ -131,27 +131,27 @@ public sealed class AnswerRouteTests : IDisposable
     }
 
     [Fact]
-    public void AnAssistantsEndorseIsRefusedWithAStableCode()
+    public void AnAssistantsPromoteIsRefusedWithAStableCode()
     {
         var (_, draft) = Setup();
 
-        var result = Route("compose", draft, JsonSerializer.Serialize(new { endorse = true, change = ChangeId }), autonomous: true);
+        var result = Route("compose", draft, JsonSerializer.Serialize(new { promote = true, change = ChangeId }), autonomous: true);
 
-        Assert.Equal(RefusalCodes.AnalysisDecisionEndorsePersonOnly, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.AnalysisDecisionPromotePersonOnly, result.Refusal!.Code);
     }
 
     [Fact]
-    public void AnEndorseWithNothingToEndorseIsRefusedWithAStableCode()
+    public void APromoteWithNothingToPromoteIsRefusedWithAStableCode()
     {
         var (_, draft) = Setup();
 
-        var result = Route("verb", draft, JsonSerializer.Serialize(new { endorse = true, change = ChangeId }), autonomous: false);
+        var result = Route("verb", draft, JsonSerializer.Serialize(new { promote = true, change = ChangeId }), autonomous: false);
 
-        Assert.Equal(RefusalCodes.AnalysisDecisionNothingToEndorse, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.AnalysisDecisionNothingToPromote, result.Refusal!.Code);
     }
 
     [Fact]
-    public void APersonEndorsesTheAssistantsOpinionOnAWordTheProjectDoesNotHold()
+    public void APersonPromotesTheAssistantsAttestationOnAWordTheProjectDoesNotHold()
     {
         var (proposal, draft) = Setup();
         var signature = JsonSerializer.Serialize(Sig(2));
@@ -159,7 +159,7 @@ public sealed class AnswerRouteTests : IDisposable
             [new CorpusWordOpinion(WordTypeKey.Of(Word), Word, signature, CorpusWordOpinionAgents.Assistant, "approve", null, "other-proposal", null)],
             DateTime.UtcNow));
 
-        var result = Route("verb", draft, JsonSerializer.Serialize(new { endorse = true, change = ChangeId }), autonomous: false);
+        var result = Route("verb", draft, JsonSerializer.Serialize(new { promote = true, change = ChangeId }), autonomous: false);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var record = Assert.Single(AnswerOperations.Records(Envelope(draft)));

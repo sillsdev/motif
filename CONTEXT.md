@@ -408,16 +408,16 @@ readings. It is computed, never set by a person, so it is not an Opinion.
 _Avoid_: rejected, outvoted, other-approved, wrong
 
 **Opinion**:
-A judgement by a person or by the Motif assistant on one analysis, in FieldWorks' words: **Approved**, **Disapproved** or **Unknown**. A person's Opinion is recorded by FieldWorks' default user. An **Assistant Opinion** is recorded by the Motif assistant agent and is shown and counted apart from a person's, as FieldWorks keeps the parser's apart. Opinion alone means a person's. Shown with FieldWorks' colours (cyan, red, brown) and always with a letter and glyph too, never by colour alone. A staged change of Opinion is read "now → after Apply", never as an Opinion of its own.
+A judgement by a person or by the Motif assistant on one analysis, in FieldWorks' words: **Approved**, **Disapproved** or **Unknown**. A person's Opinion is recorded by FieldWorks' default user. An **Attestation** is the Motif assistant agent's approving evaluation and is shown and counted apart from a person's Opinion, as FieldWorks keeps the parser's apart. Opinion alone means a person's. Shown with FieldWorks' colours (cyan, red, brown) and always with a letter and glyph too, never by colour alone. A staged change of Opinion is read "now → after Apply", never as an Opinion of its own.
 _Avoid_: rejected, grade, verdict, no opinion, status
 
-**Assistant Opinion**:
-An evaluation of one analysis by the Motif assistant, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a word FieldWorks does not hold, it is kept in the Motif store. It is never protected as approved: losing an assistant-approved reading is an Alert, not a regression, until a person Endorses it.
-_Avoid_: agent approval, AI opinion, draft opinion
+**Attestation**:
+The Motif assistant's approving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a word FieldWorks does not hold, it is kept in the Motif store. It is never protected as approved: losing an attested reading is an Alert, not a regression, until a person Promotes it. "Attested" names only this tier; a person's Approved analysis is an **approved** word, never an attested one.
+_Avoid_: Assistant Opinion, agent approval, AI opinion, draft opinion
 
-**Endorse**:
-A person adopts Assistant Opinions as their own Opinions, one at a time or a signature group at a time. Each becomes a person's Opinion in FieldWorks, and a word FieldWorks does not hold enters its Source's Decisions Text.
-_Avoid_: accept, ratify
+**Promote**:
+A person adopts Attestations as their own Opinions, one at a time or a signature group at a time. Each becomes a person's Opinion in FieldWorks, and a word FieldWorks does not hold enters its Source's Decisions Text.
+_Avoid_: Endorse, accept, ratify
 
 **Approve** (an Occurrence):
 FieldWorks' interlinear action, kept for its meaning: choose the analysis one Occurrence has, which also

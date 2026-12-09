@@ -5,10 +5,10 @@ namespace SIL.Motif.Contract.Review;
 /// <summary>The shared verdict over a Trial's captured facts, independent of retained detail pages.</summary>
 public static class TrialGateEvaluation
 {
-    /// <summary>Identifies reports that cannot determine whether an attested word gained an unapproved second Reading.</summary>
+    /// <summary>Identifies reports that cannot determine whether an approved word gained an unapproved second Reading.</summary>
     public const string HoldIdentityUnavailable = "reading-hold-identity-unavailable";
 
-    /// <summary>Identifies reports where an attested word keeps no Baseline Reading and gains more; every Reading has an exact identity.</summary>
+    /// <summary>Identifies reports where an approved word keeps no Baseline Reading and gains more; every Reading has an exact identity.</summary>
     public const string BaselineReplaced = "reading-baseline-replaced";
 
     /// <summary>Named losses and Baseline-parsed words whose candidate search stopped.</summary>
@@ -17,7 +17,7 @@ public static class TrialGateEvaluation
     /// <summary>
     /// The gate of a report. <c>loss</c> when a measured word lost its analysis or a confirmed reading and is not in
     /// <paramref name="expectedLosses"/>; otherwise <c>unmeasured</c> when evidence is incomplete, no words were
-    /// measured, a word that had a Baseline analysis stopped before it finished, or an attested word has a
+    /// measured, a word that had a Baseline analysis stopped before it finished, or an approved word has a
     /// confirmed or unresolved hold for an unapproved second Reading. Otherwise the gate is <c>green</c>.
     /// </summary>
     /// <param name="result">The report to judge.</param>
@@ -76,7 +76,7 @@ public static class TrialGateEvaluation
         ArgumentNullException.ThrowIfNull(held);
         var named = held.Order(StringComparer.Ordinal).Take(MaxNamedHeldWords).ToArray();
         var more = held.Count - named.Length;
-        return held.Count + " attested word(s) have a new competing reading held for review: " + string.Join(", ", named) +
+        return held.Count + " approved word(s) have a new competing reading held for review: " + string.Join(", ", named) +
                (more > 0 ? " and " + more + " more (read all in heldWords of `motif proposal trial --json`)" : "") +
                ". Declare a deliberate one with --expect-gold-doubled <file> (word<TAB>reason lines).";
     }
