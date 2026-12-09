@@ -8,7 +8,7 @@ Writes the labels and items as JSON lines, parents before their parts, with each
 motif backlog export --project <fwdata> --out backlog.jsonl
 ```
 
-Without --out the lines are printed. Importing the file into another store keeps every id.
+Without --out the lines are printed when they fit the 8 KB read budget; a larger Backlog is refused with a hint to repeat with --out. Importing the file into another store keeps every id.
 
 ## Related commands
 

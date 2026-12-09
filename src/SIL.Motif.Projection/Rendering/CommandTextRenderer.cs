@@ -230,6 +230,9 @@ public static class CommandTextRenderer
         foreach (var diagnostic in projection.Diagnostics)
             sb.AppendLine(diagnostic);
 
+        if (projection.Out is { } written) sb.AppendLine($"Wrote {written.Rows:N0} rows to {written.Path} ({written.Sha256}).");
+        if (projection.NextCursor is { } next)
+            sb.AppendLine($"Showing {projection.Entries.Count:N0} of {projection.EntryCount:N0} rows. Next: {projection.NextStep ?? "read with cursor " + next}");
         return sb.ToString();
     }
 

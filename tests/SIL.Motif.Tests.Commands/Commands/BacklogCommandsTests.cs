@@ -115,6 +115,32 @@ public sealed class BacklogCommandsTests : IDisposable
     }
 
     [Fact]
+    public void AnExportOverTheReadBudgetIsRefusedOnStdoutWithTheFlagThatWritesItAndFitsInAFile()
+    {
+        var project = NewProject();
+        Add(project, "one");
+        var small = BacklogCommands.Export(new ExportBacklogRequest(project, V));
+        Assert.True(small.Succeeded, small.Refusal?.Message);
+        Assert.Equal(1, small.Value!.Items);
+
+        for (var item = 0; item < 40; item++) Add(project, "item " + item + " " + new string('x', 300));
+        var refused = BacklogCommands.Export(new ExportBacklogRequest(project, V));
+        Assert.False(refused.Succeeded);
+        Assert.Equal("backlog.export-over-budget", refused.Refusal!.Code);
+        Assert.Contains("--out", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.True(int.Parse(refused.Refusal.Facts!["bytes"], System.Globalization.CultureInfo.InvariantCulture) >
+            int.Parse(refused.Refusal.Facts["budgetBytes"], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Contains("41 item(s)", refused.Refusal.Message, StringComparison.Ordinal);
+
+        var file = Path.Combine(_root, "big.jsonl");
+        var written = BacklogCommands.Export(new ExportBacklogRequest(project, V, file));
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        Assert.Equal(41, written.Value!.Items);
+        Assert.True(new FileInfo(file).Length > SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
+        Assert.False(BacklogCommands.Export(new ExportBacklogRequest(project, V, file)).Succeeded);
+    }
+
+    [Fact]
     public void ExportThenImportIsIdempotentAndAChangedItemIsRefused()
     {
         var project = NewProject();

@@ -399,6 +399,48 @@ public sealed class ProposalWorkflowTests : IDisposable
     }
 
     [Fact]
+    public void CitationsAndLogPageByLimitAndCursorAndWriteEveryRowToAFile()
+    {
+        var first = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
+        var second = CanonicalId.FromGuid(_seed.SecondSenseId).Value;
+        var ws = NewLangProjFixture.AnalysisTag;
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "glosses", null)).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", first, ws, "one"),
+            OperationCitation.Create("Steere 1870")).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", second, ws, "two")).Succeeded);
+        DraftRationale.Author(_fwDataPath, "glosses", "Two glosses", "One cited, one not.");
+        var id = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
+        Assert.True(RunDryRun(id).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, Force: true)).Succeeded);
+
+        var firstPage = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Limit: 1,
+            NextStep: next => "motif citations --cursor " + next)).Value!;
+        Assert.Equal((1, 2, "motif citations --cursor " + firstPage.NextCursor), (firstPage.Rows.Count, firstPage.Total, firstPage.NextStep));
+        var secondPage = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Limit: 1, Cursor: firstPage.NextCursor)).Value!;
+        Assert.Single(secondPage.Rows);
+        Assert.Null(secondPage.NextCursor);
+        Assert.NotEqual(firstPage.Rows[0].OperationId, secondPage.Rows[0].OperationId);
+        Assert.Equal((1, 2, 1), (firstPage.AppliedProposals, firstPage.Operations, firstPage.Cited));
+        Assert.Equal("paging.invalid", ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Cursor: "nope")).Refusal!.Code);
+
+        var file = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "citations.json");
+        var written = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file)).Value!;
+        Assert.Equal(2, written.Out!.Rows);
+        Assert.Null(written.NextCursor);
+        Assert.True(File.Exists(file));
+        Assert.False(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file)).Succeeded);
+        Assert.True(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file, Force: true)).Succeeded);
+
+        var log = ProposalCommands.Log(new LogRequest(_fwDataPath, Limit: 1, Out: Path.ChangeExtension(file, ".log.json"))).Value!;
+        Assert.Equal((1, 1, 1), (log.EntryCount, log.Entries.Count, log.Out!.Rows));
+        Assert.Null(log.NextCursor);
+        var many = new AppliedLogProjection("p", 3, [Entry("a"), Entry("b"), Entry("c")], []).Window(1, 1);
+        Assert.Equal(("b", 3), (many.Entries.Single().ProposalId, many.EntryCount));
+        Assert.NotNull(many.NextCursor);
+        static AppliedLogEntryView Entry(string name) => new(name, "2026-01-01T00:00:00Z", "u", "d", "m");
+    }
+
+    [Fact]
     public void ComposeCliFlagsRecordCitationOnEveryLoweredOperation()
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "cli-cited", null)).Succeeded);

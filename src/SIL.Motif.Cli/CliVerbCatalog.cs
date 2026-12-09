@@ -334,9 +334,9 @@ public static class CliVerbCatalog
         new CliVerbDescriptor(
             "Commands", "apply", "apply --all-pending",
             new[] { "apply --all-pending --project <fwdata> [--revision <r>] [--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--no-background] [--effects] [--json]" }),
-        new CliVerbDescriptor("Commands", "log", "log", new[] { "log --project <fwdata> [--json]" }),
+        new CliVerbDescriptor("Commands", "log", "log", new[] { "log --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Commands", "citations", "citations",
-            new[] { "citations --project <fwdata> [--uncited] [--json]" }),
+            new[] { "citations --project <fwdata> [--uncited] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Commands", "evidence show", "evidence show",
             new[] { "evidence show <subject> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "evidence list", "evidence list",

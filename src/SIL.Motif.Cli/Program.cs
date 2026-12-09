@@ -1518,15 +1518,36 @@ try
 
         case "log":
             if (!flags.TryGetValue("project", out var logProject))
-                return Usage("Usage: motif log --project <fwdata> [--json]", asJson);
-            result = RenderProposal(ProposalCommands.Log(new LogRequest(logProject)));
+                return Usage(UsageLineFor("log"), asJson);
+            if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor" or "out" or "force")))
+                return Usage(UsageLineFor("log"), asJson);
+            int? logLimit = null;
+            if (flags.ContainsKey("limit"))
+            {
+                if (!PagingFlags.TryLimit(flags, 0, out var logLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                logLimit = logLimitNumber;
+            }
+            var logNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
+            result = RenderProposal(ProposalCommands.Log(new LogRequest(logProject, logLimit, flags.GetValueOrDefault("cursor"),
+                flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
+                next => PagingFlags.NextCommand("log", [], logNextFlags, next, logLimit))));
             break;
 
         case "citations":
             if (!flags.TryGetValue("project", out var citationsProject))
-                return Usage("Usage: motif citations --project <fwdata> [--uncited] [--json]", asJson);
+                return Usage(UsageLineFor("citations"), asJson);
+            if (flags.Keys.Any(name => name is not ("project" or "json" or "uncited" or "limit" or "cursor" or "out" or "force")))
+                return Usage(UsageLineFor("citations"), asJson);
+            int? citationsLimit = null;
+            if (flags.ContainsKey("limit"))
+            {
+                if (!PagingFlags.TryLimit(flags, 0, out var citationsLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                citationsLimit = citationsLimitNumber;
+            }
+            var citationsNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
             result = RenderProposal(ProposalCommands.Citations(new CitationsRequest(citationsProject, CliProductVersion(),
-                flags.ContainsKey("uncited"))));
+                flags.ContainsKey("uncited"), citationsLimit, flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"),
+                flags.ContainsKey("force"), next => PagingFlags.NextCommand("citations", [], citationsNextFlags, next, citationsLimit))));
             break;
 
         case "evidence":
