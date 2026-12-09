@@ -29,6 +29,5 @@ public sealed class RetiredCorpusFormsCliTests : IDisposable
         Assert.NotEqual(0, exit);
         Assert.Contains("query words --in corpus:<paths>", output);
         Assert.Contains("docs/corpus-forms-to-words.md", output);
-        Assert.DoesNotContain("query pairs", output);
     }
 }

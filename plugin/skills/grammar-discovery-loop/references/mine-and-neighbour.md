@@ -13,7 +13,7 @@ flagged by `motif_guide_check`.
 Mine the discovery set, not failures. Cluster the words the grammar does not parse yet (unparsed and Open
 types); that is where the next rule comes from.
 
-- Affix candidates ranked by distinct stems: `motif_query_pairs(corpus: "<words.tsv>", differ: "suffix")` (or `"prefix"`; full).
+- Affix candidates ranked by distinct stems: `motif_query(from: "words", in: "file:<words.tsv>", pair: "suffix", examples: 5)` (or `"prefix"`; `group: "base"` lists each base with the Xs it takes, `with: "an,in"` keeps bases taking all of them, `x: "<regex>"` the Xs that match; default).
 - Unparsed words by shape and token mass: `motif_query(from: "words", in: "corpus:<words.tsv>", where: "parse.state = none",
   group: "shape", at: "file:<p>.fwdata", project: "<p>.fwdata")` (default).
 - Recurring partials, paradigm tables, alternation candidates from near-pairs (stem plus affix expected,

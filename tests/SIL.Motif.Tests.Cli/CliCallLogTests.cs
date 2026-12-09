@@ -23,16 +23,16 @@ public sealed class CliCallLogTests : IDisposable
     [Fact]
     public void ACliInvocationIsLoggedWithItsExitCodeAndLane()
     {
-        var exit = CliCallNote.Run(Environment(), ["query", "pairs"], () =>
+        var exit = CliCallNote.Run(Environment(), ["query", "words"], () =>
         {
-            CliCallNote.Current!.Name("query pairs", new Dictionary<string, string> { ["project"] = "p" }, ["x"]);
+            CliCallNote.Current!.Name("query subject", new Dictionary<string, string> { ["project"] = "p" }, ["x"]);
             return 2;
         });
 
         Assert.Equal(2, exit);
         var line = JsonNode.Parse(File.ReadAllLines(Directory.GetFiles(_directory, "calls-*.jsonl").Single()).Single())!;
         Assert.Equal("cli", (string)line["surface"]!);
-        Assert.Equal("query pairs", (string)line["tool"]!);
+        Assert.Equal("query subject", (string)line["tool"]!);
         Assert.Equal("lane-a", (string)line["lane"]!);
         Assert.Equal(2, (int)line["exit"]!);
         Assert.Equal("user_error", (string)line["outcome"]!);

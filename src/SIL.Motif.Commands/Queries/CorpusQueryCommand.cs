@@ -12,41 +12,6 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Queries a plain corpus word list. It needs no project or Trial and reads only the files named.</summary>
 public static class CorpusQueryCommand
 {
-    /// <summary>Finds the word pairs of the corpus that differ only by an affix.</summary>
-    public static CommandOutcome<PairsQueryResponse> Pairs(PairsQueryRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var differ = request.Differ?.Trim().ToLowerInvariant() switch { "suffix" => PairsDiffer.Suffix, "prefix" => PairsDiffer.Prefix, _ => (PairsDiffer?)null };
-        if (differ is null) return Refuse(RefusalCodes.QueryCorpusInvalid, "differ must be 'suffix' or 'prefix'.");
-        var resolved = ProjectSources.Resolve(request.CorpusPath, request.ProjectPath);
-        if (!resolved.Succeeded) return CommandOutcome<PairsQueryResponse>.Refused(resolved.Refusal!);
-        CorpusWordList corpus;
-        try
-        {
-            var segments = request.SegmentsPath is { Length: > 0 } path ? CorpusSegments.Load(path) : CorpusSegments.None;
-            corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(resolved.Value!.Path), new CorpusOptions(request.FoldCase, segments, request.SplitHyphens), out _);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
-        {
-            return Refuse(RefusalCodes.QueryCorpusUnreadable, exception.Message);
-        }
-        var options = new PairsOptions(differ.Value, request.X, request.Having, request.MaxXLength ?? 4, request.MaxResults ?? 100, request.Examples ?? 5);
-        try
-        {
-            var result = PairsAnalysis.Run(corpus, options);
-            var summary = new CorpusSummary(resolved.Value!.Path, corpus.TypeCount, corpus.TokenCount, corpus.SegmentationLabel, request.FoldCase, Origin: resolved.Value.Origin);
-            return CommandOutcome<PairsQueryResponse>.Success(PairsQueryResponse.From(summary, result));
-        }
-        catch (QueryRefusalException refused)
-        {
-            return CommandOutcome<PairsQueryResponse>.Refused(refused.Refusal);
-        }
-        catch (ArgumentException exception)
-        {
-            return Refuse(RefusalCodes.QueryCorpusInvalid, exception.Message);
-        }
-    }
-
     /// <summary>The default number of rows a corpus forms query returns.</summary>
     public const int DefaultLimit = 100;
 
@@ -728,7 +693,4 @@ public static class CorpusQueryCommand
 
     private static CommandOutcome<CorpusFormsResponse> Invalid(string message) =>
         CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, message));
-
-    private static CommandOutcome<PairsQueryResponse> Refuse(string code, string message) =>
-        CommandOutcome<PairsQueryResponse>.Refused(new Refusal(code, FailureReason.InvalidArgument, message));
 }

@@ -80,7 +80,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ["guide source list"] = "needs a captured Baseline holding a Guide Sources list",
         ["parsimony latest"] = "needs a stored parsimony report",
         ["hand-analysis check"] = "needs a hand-analysis file naming real words",
-        ["query pairs"] = "needs a corpus file or a configured corpus",
         ["record export"] = "writes a file and prints a receipt",
         ["pending-changes"] = "developer verb for the window; reads the window's pending store",
         ["review-numbers"] = "developer verb that needs a Trial's stored numbers",

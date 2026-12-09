@@ -1,5 +1,6 @@
 using System.Text;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
@@ -126,7 +127,7 @@ public sealed class PatternNormalizationQueryTests : IDisposable
     {
         var path = Path.Combine(_folder, "pairs.tsv");
         File.WriteAllText(path, "\u0B95\u0BCB\t1\n");
-        var outcome = CorpusQueryCommand.Pairs(new PairsQueryRequest(path, "suffix", X: "\u0BC6(\u0BBE)"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", In: "file:" + path, Pair: "suffix", X: "\u0BC6(\u0BBE)"));
         Assert.Equal(RefusalCodes.QueryPatternNotNormalizable, outcome.Refusal?.Code);
     }
 

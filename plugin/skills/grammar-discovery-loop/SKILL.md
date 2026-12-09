@@ -28,7 +28,7 @@ Tools marked **full** are reached only with `--profile full`; the rest are in th
 0. **Orthography and segments** (scripts with combining signs). One segment inventory and one normal form before
    any import; queries compose to NFC, so one pattern gives one count. Done when each vowel sign is a named segment.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
-1. **Mine** the discovery set: `motif_query_pairs(corpus: "<words.tsv>", differ: "suffix")` (full), and cluster the unparsed
+1. **Mine** the discovery set: `motif_query(from: "words", in: "file:<words.tsv>", pair: "suffix", examples: 5)`, and cluster the unparsed
    words. Output: a pattern ledger ranked by token mass. No grammar edit. Never open held-out books.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
 2. **Neighbour check:** `motif_hypothesis_neighbours(project: "<p>.fwdata", change: "<x>:<y>")` (full). `hasPassed` means

@@ -635,12 +635,6 @@
           "helpTopic": "motif help query forms"
         },
         {
-          "name": "query pairs",
-          "summary": "Reads a plain word list (a TSV of form and count, or a folder of text files) with no project and...",
-          "gate": "Released",
-          "helpTopic": "motif help query pairs"
-        },
-        {
           "name": "query subject",
           "summary": "Reads one subject of the project\u0027s grammar state, one row per LibLCM object: entries, msas, sense...",
           "gate": "Released",

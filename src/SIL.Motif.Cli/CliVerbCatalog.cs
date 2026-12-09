@@ -27,7 +27,6 @@ public static class CliVerbCatalog
 
     public static IReadOnlyList<CliVerbDescriptor> All { get; } = AddCitationOptions(new[]
     {
-        new CliVerbDescriptor("Project", "query", "query pairs", new[] { "query pairs [--corpus <words.tsv|folder>] [--project <fwdata>] --differ suffix|prefix [--x <regex>] [--having <x1,x2>] [--segments <file>] [--fold-case] [--split-hyphens] [--max-x <1-12>] [--limit <n>] [--examples <n>] [--json]" }),
         new CliVerbDescriptor("Project", "query", "query subject", new[]
         {
             "query <subject> (--project <fwdata> | --at file:<fwdata>) [--at baseline|<proposalId>|file:<fwdata>] [--where <expression>] " +
@@ -36,7 +35,7 @@ public static class CliVerbCatalog
             "query <subject> --project <fwdata> --batch <file|-> [--at baseline|<proposalId>|file:<fwdata>]",
             "<subject> is " + ReadSubjects.NameList() + "; --schema lists a subject's columns and presets.",
             "query <subject> --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline [--where <expression>] [--group <columns>] [--out <dir> --format manifests[:keep-case]]",
-            "query words --in corpus:<paths>|file:<words>|texts [--project <fwdata>] [--at baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>] [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>|approved:<file.jsonl>|export:<file>] [--signature allomorphs|morphs] [--where <expression>] [--group <columns>] [--twin <template>] [--sample <n>[:<seed>]] [--fold-case] [--no-wait] [--out <file> --format tsv|jsonl|words|export [--force]] [--json]",
+            "query words --in corpus:<paths>|file:<words>|texts [--project <fwdata>] [--at baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>] [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>|approved:<file.jsonl>|export:<file>] [--signature allomorphs|morphs] [--where <expression>] [--group <columns>] [--twin <template>] [--sample <n>[:<seed>]] [--pair suffix|prefix [--x <regex>] [--with <x1,x2>] [--max-x <1-12>] [--segments <file>] [--split-hyphens] [--examples <n>]] [--fold-case] [--no-wait] [--out <file> --format tsv|jsonl|words|export [--force]] [--json]",
             "A batch file holds one JSON object per line, keyed by the flag names (\"where\", \"select\", \"group\", \"limit\"...); the state is opened once and each line answers as one JSON line.",
         }),
         new CliVerbDescriptor("Project", "query", "query forms", new[] { "query forms (--project <fwdata> | --at file:<fwdata> [--vs file:<fwdata>]) [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--segment-test engine|identity] [--limit <n>] [--at baseline|<proposalId>|trial:<jobId>|file:<fwdata>|retire:<ids> [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>] [--sort [vs.]<column>[:desc]]] [--cursor <cursor>] [--out <file> [--force]] [--json] OR motif query --project <fwdata> --query-json <file|-> [--cursor <cursor>] [--out <file> [--force]] [--json] OR motif query --schema [--json]" }),

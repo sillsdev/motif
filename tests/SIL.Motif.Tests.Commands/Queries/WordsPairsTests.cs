@@ -5,7 +5,9 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary><c>query words --pair</c> reads base-and-affix pairs from a word source and nothing else.</summary>
+/// <summary>
+/// <c>query words --pair</c> reads base-and-affix pairs from a word source and nothing else.
+/// </summary>
 public sealed class WordsPairsTests : IDisposable
 {
     internal const string Fixture = "kaon\t5\nkaonan\t3\nkaonin\t1\nbaha\t2\nbahaan\t4\nbahain\t1\nlisan\t4\nlis\t1\nsulat\t2\nsulatan\t1\nlisanan\t2\n";
@@ -125,5 +127,58 @@ public sealed class WordsPairsTests : IDisposable
     {
         Assert.Equal("pair", SubjectQueryCommand.Run(Request(Words(), pair: "infix")).Refusal!.Facts!["argument"]);
         Assert.Equal("group", SubjectQueryCommand.Run(Request(Words(), group: "tokens")).Refusal!.Facts!["argument"]);
+    }
+
+    [Fact]
+    public void SegmentsMakeAMultiCharacterGraphemeOneSegmentSoXLengthCountsIt()
+    {
+        var path = Path.Combine(_folder, "seg.txt");
+        File.WriteAllText(path, "ng\n");
+        var words = Words("ba\t1\nbang\t2\n");
+
+        var plain = Ok(Request(words) with { MaxX = 1 });
+        var segmented = Ok(Request(words) with { MaxX = 1, Segments = path });
+
+        Assert.Empty(plain["groups"]!.AsArray());
+        Assert.Equal(["ng"], segmented["groups"]!.AsArray().Select(group => (string)group!["x"]!).ToArray());
+    }
+
+    [Fact]
+    public void SplitHyphensReadsTheHyphenatedPartsOfAFolderOfTextAsWords()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        File.WriteAllText(Path.Combine(folder, "a.txt"), "kaon kaonan kaon-in kaon-in");
+
+        var joined = Ok(Request("corpus:" + folder));
+        var split = Ok(Request("corpus:" + folder) with { SplitHyphens = true });
+
+        Assert.Equal(["-in", "an"], joined["groups"]!.AsArray().Select(group => (string)group!["x"]!).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(["an"], split["groups"]!.AsArray().Select(group => (string)group!["x"]!).ToArray());
+    }
+
+    [Fact]
+    public void ExamplesAreOffByDefaultAndCappedAtTheNumberAsked()
+    {
+        Assert.Null(Ok(Request(Words()))["groups"]![0]!["examples"]);
+        var an = Ok(Request(Words(), examples: 1))["groups"]!.AsArray().Single(group => (string)group!["x"]! == "an")!;
+        Assert.Single(an["examples"]!.AsArray());
+        Assert.Equal("bahaan", (string)an["examples"]![0]!["derived"]!);
+        Assert.Equal(4, (long)an["examples"]![0]!["derivedTokens"]!);
+        Assert.Equal(2, (long)an["examples"]![0]!["baseTokens"]!);
+    }
+
+    [Fact]
+    public void APageOverTheReadBudgetIsRefusedNotCut()
+    {
+        var text = string.Concat(Enumerable.Range(0, 190).SelectMany(index => new[] { $"baseaaaaaaaaaaaaaaaa{index:D3}\t1\n", $"baseaaaaaaaaaaaaaaaa{index:D3}x{index:D3}\t1\n" }));
+
+        var outcome = SubjectQueryCommand.Run(Request(Words(text), group: "base") with { Limit = 200 });
+
+        Assert.Equal("words.pairs-over-budget", outcome.Refusal!.Code);
+        Assert.True(int.Parse(outcome.Refusal.Facts!["bytes"]) > int.Parse(outcome.Refusal.Facts["budgetBytes"]));
+        Assert.Contains("--out", outcome.Refusal.Message);
+        var small = Ok(Request(Words(text), group: "base") with { Limit = 5 });
+        Assert.Equal(5, small["groups"]!.AsArray().Count);
+        Assert.Null(small["truncated"]);
     }
 }

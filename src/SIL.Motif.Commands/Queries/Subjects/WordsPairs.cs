@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
@@ -11,14 +12,18 @@ using SIL.Motif.Projection;
 namespace SIL.Motif.Commands.Queries.Subjects;
 
 /// <summary>
-/// <c>query words --pair suffix|prefix</c>: the pairs of source words that differ only by an affix, a base and base+X (or X+base).
-/// It reads the word source only (no grammar, no parse), and answers per X (<c>--group x</c>) or per base (<c>--group base</c>).
+/// <c>query words --pair suffix|prefix</c>: the pairs of source words that differ only by an affix,
+/// a base and base+X (or X+base). It reads the word source only (no grammar, no parse), and
+/// answers per X (<c>--group x</c>) or per base (<c>--group base</c>).
 /// </summary>
 internal static class WordsPairs
 {
     internal static readonly string[] PairFlags = ["pair", "x", "with", "max-x", "segments", "split-hyphens"];
 
-    /// <summary>Reads the pairs of the words' source and pages the groups; <paramref name="offset"/> and <paramref name="limit"/> are the page.</summary>
+    /// <summary>
+    /// Reads the pairs of the words' source and pages the groups; <paramref name="offset"/> and <paramref
+    /// name="limit"/> are the page.
+    /// </summary>
     internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectOut? output, int offset, int limit)
     {
         var next = "motif query words --in file:<words.tsv> --pair suffix --examples 5";
@@ -68,7 +73,8 @@ internal static class WordsPairs
             }
             var with = SubjectEngine.SplitList(request.With);
             PairsResult result;
-            try { result = PairsAnalysis.Run(corpus, new PairsOptions(differ.Value, request.X, with, request.MaxX ?? 4, PairsOptions.ResultLimit, request.Examples)); }
+            try { result = PairsAnalysis.Run(corpus, new PairsOptions(differ.Value, request.X, with, request.MaxX ?? 4, request.Examples)); }
+            catch (QueryRefusalException refused) { return CommandOutcome<JsonObject>.Refused(refused.Refusal); }
             catch (ArgumentException exception) { return Refuse(exception.Message, "pair", [], next); }
             var summary = new CorpusSummary(resolved.Value!.Path, corpus.TypeCount, corpus.TokenCount, corpus.SegmentationLabel, request.FoldCase, Origin: resolved.Value.Origin);
             var groups = perBase ? BaseGroups(result) : XGroups(result);
@@ -85,12 +91,32 @@ internal static class WordsPairs
                 ["total"] = groups.Count,
                 ["groups"] = new JsonArray([.. groups]),
             };
-            return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, true, offset, limit)) : WriteOut(answer, groups, output, offset, next);
+            return output is null ? Paged(answer, groups, offset, limit, next) : WriteOut(answer, groups, output, offset, next);
         }
         finally
         {
             if (textsFolder is not null && Directory.Exists(textsFolder)) Directory.Delete(textsFolder, true);
         }
+    }
+
+    // A page that does not fit the read budget is refused, never cut: a caller reads the rows it asked for.
+    private static CommandOutcome<JsonObject> Paged(JsonObject answer, List<JsonNode> groups, int offset, int limit, string next)
+    {
+        var window = groups.Skip(offset).Take(limit).Select(item => item.DeepClone()).ToList();
+        var page = WordsAnswer.Page(answer, true, offset, limit);
+        if (page["truncated"] is null) return CommandOutcome<JsonObject>.Success(page);
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(page.ToJsonString()) +
+            window.Skip(((JsonArray)page["groups"]!).Count).Sum(item => System.Text.Encoding.UTF8.GetByteCount(item.ToJsonString()) + 1);
+        var facts = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["bytes"] = bytes.ToString(CultureInfo.InvariantCulture),
+            ["budgetBytes"] = SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes.ToString(CultureInfo.InvariantCulture),
+            ["groups"] = window.Count.ToString(CultureInfo.InvariantCulture),
+            ["next"] = next + " --limit 5",
+        };
+        return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.WordsPairsOverBudget, FailureReason.Refused,
+            $"The {window.Count} groups of this page take {bytes} bytes, over the {facts["budgetBytes"]}-byte reply budget. " +
+            "Lower --limit, drop --examples, or write every group with --out <file>.", facts));
     }
 
     // Per X: the bases that take it, the tokens of the derived forms and of the bases, and the example pairs.

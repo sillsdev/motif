@@ -10,16 +10,12 @@ public enum PairsDiffer { Suffix, Prefix }
 /// <param name="XPattern">An optional regular expression the whole of X must match (non-backtracking).</param>
 /// <param name="Having">Literal Xs a base must all have (and, when given, only such bases are reported). A having X is searched even when it does not match <paramref name="XPattern"/>.</param>
 /// <param name="MaxXLength">The longest X, in segments. Longer differences are not searched.</param>
-/// <param name="MaxResults">The most X rows, and the most base rows, returned.</param>
 /// <param name="ExamplesPerX">The most example pairs listed for one X.</param>
 public sealed record PairsOptions(PairsDiffer Differ, string? XPattern = null, IReadOnlyList<string>? Having = null,
-    int MaxXLength = 4, int MaxResults = 100, int ExamplesPerX = 5)
+    int MaxXLength = 4, int ExamplesPerX = 5)
 {
     /// <summary>The most segments an X may be asked to span.</summary>
     public const int XLengthLimit = 12;
-
-    /// <summary>The most rows a caller may ask for.</summary>
-    public const int ResultLimit = 10_000;
 }
 
 /// <summary>One attested pair: <paramref name="Base"/> and the longer form it makes with the X.</summary>
@@ -36,16 +32,9 @@ public sealed record PairsX(string X, int Bases, long Tokens, long BaseTokens, I
 /// <summary>A base with every X it takes.</summary>
 public sealed record PairsBase(string Base, long Tokens, IReadOnlyList<string> Xs);
 
-/// <summary>What was cut because of a cap. A total larger than its shown count means rows were left out.</summary>
-public sealed record PairsTruncation(int XsTotal, int XsShown, int BasesTotal, int BasesShown)
-{
-    /// <summary>True when any row was left out.</summary>
-    public bool Truncated => XsShown < XsTotal || BasesShown < BasesTotal;
-}
-
 /// <summary>The result of <see cref="PairsAnalysis.Run"/>.</summary>
-public sealed record PairsResult(PairsDiffer Differ, string? XPattern, IReadOnlyList<string> Having, int MaxXLength, int MaxResults,
-    int PairCount, IReadOnlyList<PairsX> Xs, IReadOnlyList<PairsBase> Bases, PairsTruncation Truncation);
+public sealed record PairsResult(PairsDiffer Differ, string? XPattern, IReadOnlyList<string> Having, int MaxXLength,
+    int PairCount, IReadOnlyList<PairsX> Xs, IReadOnlyList<PairsBase> Bases);
 
 /// <summary>
 /// Finds the pairs of corpus words that differ only by an affix: base and base+X (suffix) or X+base (prefix), the
@@ -68,8 +57,6 @@ public static class PairsAnalysis
         if (having.Any(x => x.Length == 0)) throw new ArgumentException("A having X may not be empty.");
         if (options.MaxXLength is < 1 or > PairsOptions.XLengthLimit)
             throw new ArgumentException($"MaxXLength must be 1 to {PairsOptions.XLengthLimit}.");
-        if (options.MaxResults is < 1 or > PairsOptions.ResultLimit)
-            throw new ArgumentException($"MaxResults must be 1 to {PairsOptions.ResultLimit}.");
         if (options.ExamplesPerX is < 0 or > 100) throw new ArgumentException("ExamplesPerX must be 0 to 100.");
         Regex? pattern = null;
         var composedSource = options.XPattern is { Length: > 0 } raw ? PatternNormalization.Pattern(raw) : null;
@@ -127,10 +114,7 @@ public static class PairsAnalysis
                 [.. pair.Value.Select(item => item.X).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal)]))
             .OrderByDescending(row => row.Xs.Count).ThenByDescending(row => row.Tokens).ThenBy(row => row.Base, StringComparer.Ordinal).ToList();
 
-        var shownX = xRows.Take(options.MaxResults).ToList();
-        var shownBases = baseRows.Take(options.MaxResults).ToList();
-        return new PairsResult(options.Differ, options.XPattern, having, maxX, options.MaxResults, pairCount, shownX, shownBases,
-            new PairsTruncation(xRows.Count, shownX.Count, baseRows.Count, shownBases.Count));
+        return new PairsResult(options.Differ, options.XPattern, having, maxX, pairCount, xRows, baseRows);
     }
 
     private static long CorpusTokens(CorpusWordList corpus, string form) => corpus.TryGet(form, out var word) ? word.Tokens : 0;

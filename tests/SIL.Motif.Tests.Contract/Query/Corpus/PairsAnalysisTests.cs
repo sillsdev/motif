@@ -28,7 +28,6 @@ public sealed class PairsAnalysisTests(ITestOutputHelper output)
         Assert.Equal(2, inX.Bases);
         Assert.Equal(["an", "in"], result.Bases.Single(b => b.Base == "kaon").Xs.ToArray());
         Assert.Equal(["an"], result.Bases.Single(b => b.Base == "lisan").Xs.ToArray());
-        Assert.False(result.Truncation.Truncated);
     }
 
     [Fact]
@@ -81,24 +80,21 @@ public sealed class PairsAnalysisTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void ResultCapsReportTruncationExplicitly_AndOrderingIsDeterministic()
+    public void OrderingIsDeterministic()
     {
         var tsv = string.Concat(new[] { "a", "b", "c", "d", "e" }.SelectMany(x => new[] { "p", "q" }.Select(b => $"{b}{x}\t1\n"))) + "p\t1\nq\t1\n";
-        var first = PairsAnalysis.Run(Corpus(tsv), new PairsOptions(PairsDiffer.Suffix, MaxResults: 3));
-        Assert.Equal(["a", "b", "c"], first.Xs.Select(x => x.X).ToArray());
-        Assert.Equal(new PairsTruncation(5, 3, 2, 2), first.Truncation);
-        Assert.True(first.Truncation.Truncated);
+        var first = PairsAnalysis.Run(Corpus(tsv), new PairsOptions(PairsDiffer.Suffix));
+        Assert.Equal(["a", "b", "c", "d", "e"], first.Xs.Select(x => x.X).ToArray());
         Assert.Equal(10, first.PairCount);
         var reversed = string.Join("\n", tsv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Reverse()) + "\n";
-        Assert.Equal(first.Xs.Select(x => x.X), PairsAnalysis.Run(Corpus(reversed), new PairsOptions(PairsDiffer.Suffix, MaxResults: 3)).Xs.Select(x => x.X));
+        Assert.Equal(first.Xs.Select(x => x.X), PairsAnalysis.Run(Corpus(reversed), new PairsOptions(PairsDiffer.Suffix)).Xs.Select(x => x.X));
     }
 
     [Theory]
-    [InlineData(0, 10)]
-    [InlineData(13, 10)]
-    [InlineData(4, 0)]
-    public void OutOfRangeCapsAreRefused(int maxX, int maxResults) =>
-        Assert.Throws<ArgumentException>(() => PairsAnalysis.Run(Corpus(Words), new PairsOptions(PairsDiffer.Suffix, MaxXLength: maxX, MaxResults: maxResults)));
+    [InlineData(0)]
+    [InlineData(13)]
+    public void OutOfRangeCapsAreRefused(int maxX) =>
+        Assert.Throws<ArgumentException>(() => PairsAnalysis.Run(Corpus(Words), new PairsOptions(PairsDiffer.Suffix, MaxXLength: maxX)));
 
     [Fact]
     public void AnInvalidPatternIsRefusedWithAReason() =>
