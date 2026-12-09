@@ -18,7 +18,7 @@ namespace SIL.Motif.Commands;
 /// <param name="Id">The section's canonical id.</param>
 /// <param name="Number">The section's <c>GDR-n</c>; empty when it has none.</param>
 /// <param name="Title">The section's name.</param>
-/// <param name="Reason"><c>created</c>, <c>edited</c> or <c>links-changed-object</c>.</param>
+/// <param name="Reason"><c>created</c>, <c>changed</c> or <c>links-changed-object</c>.</param>
 /// <param name="Via">The canonical id of each object an operation names that the section links, owns or sits under, in the order the operations name them.</param>
 /// <param name="Created">Whether the Proposal creates the section, so the Baseline Guide does not hold it.</param>
 internal sealed record GuideSectionHit(string Id, string Number, string Title, string Reason, IReadOnlyList<string> Via, bool Created = false);
@@ -31,13 +31,18 @@ internal sealed record GuideSectionHit(string Id, string Number, string Title, s
 /// </summary>
 internal static class ProposalGuideSections
 {
-    private const string Created = "created", Edited = "edited", Linked = "links-changed-object";
+    private const string Created = "created", Edited = "changed", Linked = "links-changed-object";
 
     /// <summary>The most characters of an exception message an embedded answer repeats.</summary>
     private const int MessageCap = 200;
 
     /// <summary>A message cut to <see cref="MessageCap"/> characters, so a failure never grows an embedded answer.</summary>
     internal static string Bound(string message) => message.Length <= MessageCap ? message : message[..MessageCap] + "...";
+
+    /// <summary>Whether <paramref name="ex"/> is a failure to read the saved project (locked, busy, damaged or unsaved), which an embedded or affected answer reports rather than throws.</summary>
+    internal static bool IsReadFailure(Exception ex) => ex is IOException or InvalidDataException or InvalidOperationException
+        or UnauthorizedAccessException or ProjectSavingException or ProjectBaselineBusyException
+        or LcmFileLockedException or SIL.Motif.Projection.ProjectWritingSystemsUnavailableException;
 
     /// <summary>The sections the <paramref name="operations"/> affect in <paramref name="cache"/>: Baseline sections in outline order, then the sections created.</summary>
     internal static IReadOnlyList<GuideSectionHit> Compute(GuideLinkIndex index, LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
@@ -133,9 +138,7 @@ internal static class ProposalGuideSections
                     : new GuideSectionsAffected(0, [], Unavailable: Bound(operations.Refusal!.Message));
             });
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException
-            or UnauthorizedAccessException or ProjectSavingException or ProjectBaselineBusyException
-            or LcmFileLockedException or SIL.Motif.Projection.ProjectWritingSystemsUnavailableException)
+        catch (Exception ex) when (IsReadFailure(ex))
         {
             return new GuideSectionsAffected(0, [], Unavailable: "The saved project could not be read: " + Bound(ex.Message));
         }

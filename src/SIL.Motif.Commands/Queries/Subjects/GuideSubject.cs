@@ -228,8 +228,7 @@ internal static class GuideSubject
                         return OverBudget(subject, page, next + " --select id,number,reason") is { } over ? CommandOutcome<JsonObject>.Refused(over) : CommandOutcome<JsonObject>.Success(page);
                     });
                 }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException
-                    or UnauthorizedAccessException or ProjectSavingException)
+                catch (Exception ex) when (ProposalGuideSections.IsReadFailure(ex))
                 {
                     return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                         "The saved project could not be read: " + ProposalGuideSections.Bound(ex.Message)));

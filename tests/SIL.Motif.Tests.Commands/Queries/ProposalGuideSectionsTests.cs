@@ -80,7 +80,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ASectionTheProposalEditsIsMarkedEditedAndAProposalTouchingNothingCitedIsAnEmptyListNotAnError()
+    public void ASectionTheProposalEditsIsMarkedChangedAndAProposalTouchingNothingCitedIsAnEmptyListNotAnError()
     {
         var (_, cache) = Seeded();
         using var owned = cache;
@@ -88,7 +88,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         var section = Assert.Single(index.Sections, candidate => candidate.Number == "GDR-1");
 
         var edited = Assert.Single(ProposalGuideSections.Compute(index, cache, [Operation(target: section.Id)]));
-        Assert.Equal("edited", edited.Reason);
+        Assert.Equal("changed", edited.Reason);
 
         var none = ProposalGuideSections.Compute(index, cache, [Operation(target: cache.LangProject.LexDbOA.Guid), Operation(target: Guid.NewGuid())]);
         Assert.Empty(none);
@@ -103,7 +103,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
     public void TheEmbeddedListIsCappedWithTheTotalAndTheCommandThatListsThemAll()
     {
         var sections = Enumerable.Range(0, GuideSectionsAffected.Shown + 3)
-            .Select(number => new GuideSectionHit(Id(Guid.NewGuid()), "GDR-" + number, "t", "edited", ["x"])).ToArray();
+            .Select(number => new GuideSectionHit(Id(Guid.NewGuid()), "GDR-" + number, "t", "changed", ["x"])).ToArray();
 
         var summary = ProposalGuideSections.Summarize(sections, "P1");
 
@@ -123,7 +123,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         var shown = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var embedded = Assert.Single(shown.Value!.GuideSections!.Sections);
-        Assert.Equal("edited", embedded.Reason);
+        Assert.Equal("changed", embedded.Reason);
         Assert.Equal(GuideSectionsAffected.BaselineState, shown.Value.GuideSections!.GuideState);
         Assert.Equal(SeededGdrs.LinksRecord, embedded.Number);
 
@@ -131,7 +131,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         Assert.True(query.Succeeded, query.Refusal?.Code + ": " + query.Refusal?.Message);
         var row = Assert.Single(query.Value!["rows"]!.AsArray())!;
         Assert.Equal(embedded.Id, row["id"]!.GetValue<string>());
-        Assert.Equal("edited", row["reason"]!.GetValue<string>());
+        Assert.Equal("changed", row["reason"]!.GetValue<string>());
         Assert.Equal(GuideSectionsAffected.BaselineState, query.Value!["guideState"]!.GetValue<string>());
         Assert.NotEmpty(row["via"]!.AsArray());
     }
@@ -156,7 +156,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         ]);
 
         var baseline = Assert.Single(hits, hit => hit.Id == existing.CanonicalIdText);
-        Assert.Equal("edited", baseline.Reason);
+        Assert.Equal("changed", baseline.Reason);
         Assert.Equal([Id(evidenceUnderExisting)], baseline.Via);
         var made = Assert.Single(hits, hit => hit.Created);
         Assert.Equal(Id(fresh), made.Id);
@@ -167,7 +167,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AddingALinkInsideASectionListsTheSectionAsEditedAndEveryAnswerSaysTheGuideIsReadAtTheBaseline()
+    public void AddingALinkInsideASectionListsTheSectionAsChangedAndEveryAnswerSaysTheGuideIsReadAtTheBaseline()
     {
         var (_, cache) = Seeded();
         using var owned = cache;
@@ -179,10 +179,10 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
             [Operation(target: section.Id, kind: "text/setParagraphs", after: $"{{\"paragraphs\":[{{\"text\":\"see silfw://{entry.Guid}\"}}]}}")]);
 
         var hit = Assert.Single(hits);
-        Assert.Equal("edited", hit.Reason);
+        Assert.Equal("changed", hit.Reason);
         var summary = ProposalGuideSections.Summarize(hits, "P1");
         Assert.Equal(GuideSectionsAffected.BaselineState, summary.GuideState);
-        Assert.Contains("(edited)", summary.ToText(), StringComparison.Ordinal);
+        Assert.Contains("(changed)", summary.ToText(), StringComparison.Ordinal);
         Assert.EndsWith("guideState: " + GuideSectionsAffected.BaselineState, summary.ToText(), StringComparison.Ordinal);
         Assert.Equal(GuideSectionsAffected.BaselineState, ProposalGuideSections.Summarize([], "P1").GuideState);
         Assert.Equal(GuideSectionsAffected.BaselineState, new GuideSectionsAffected(0, [], Unavailable: "x").GuideState);
@@ -251,11 +251,20 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
             Assert.True(shown.Succeeded, shown.Refusal?.Message);
             var listed = Assert.Single(dryRun.Value!.GuideSections!.Sections);
             Assert.Equal(SeededGdrs.LinksRecord, listed.Number);
-            Assert.Equal("edited", listed.Reason);
+            Assert.Equal("changed", listed.Reason);
             Assert.Equal(shown.Value!.GuideSections!.Sections, dryRun.Value.GuideSections.Sections);
             Assert.Equal(GuideSectionsAffected.BaselineState, dryRun.Value.GuideSections.GuideState);
         }
         finally { await runner.DisposeAsync(); }
+    }
+
+    [Fact]
+    public void ALockedOrBusyProjectIsAReadFailureForBothTheEmbeddedListAndTheAffectedQuery()
+    {
+        Assert.True(ProposalGuideSections.IsReadFailure(new LcmFileLockedException("held")));
+        Assert.True(ProposalGuideSections.IsReadFailure(new ProjectBaselineBusyException()));
+        Assert.True(ProposalGuideSections.IsReadFailure(new IOException("x")));
+        Assert.False(ProposalGuideSections.IsReadFailure(new ArgumentException("x")));
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="Id">The section's canonical id.</param>
 /// <param name="Number">The section's <c>GDR-n</c>; empty when it has none.</param>
 /// <param name="Title">The section's name.</param>
-/// <param name="Reason"><c>created</c> or <c>edited</c> when the Proposal itself adds or changes the section, <c>links-changed-object</c> when it only changes an object the section links or an owner of one.</param>
+/// <param name="Reason"><c>created</c> or <c>changed</c> when the Proposal itself adds, edits, moves or deletes the section, <c>links-changed-object</c> when it only changes an object the section links or an owner of one.</param>
 public sealed record AffectedGuideSection(string Id, string Number, string Title, string Reason);
 
 /// <summary>
@@ -32,7 +32,7 @@ public sealed record GuideSectionsAffected(
     /// <summary>The most sections an embedded answer lists; the rest come from the query.</summary>
     public const int Shown = 20;
 
-    /// <summary>A text view: the sections by number (or title), created and edited ones marked, then the Guide state.</summary>
+    /// <summary>A text view: the sections by number (or title), created and changed ones marked, then the Guide state.</summary>
     public string ToText()
     {
         var state = "\nguideState: " + GuideState;
