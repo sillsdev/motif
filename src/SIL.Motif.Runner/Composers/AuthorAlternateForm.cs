@@ -164,7 +164,7 @@ public static class AuthorAlternateFormComposer
     {
         var forms = entry.AlternateFormsOS.ToList();
         if (forms.Count == 0) return null;
-        var gap = restricted && forms.FindIndex(form => !IsConditioned(form, entry, recognizer)) is var blocker and >= 0 ? blocker : forms.Count;
+        var gap = restricted && forms.FindIndex(form => IsUnconditionedBlocker(form, entry, recognizer)) is var blocker and >= 0 ? blocker : forms.Count;
         return new Placement(
             gap > 0 ? CanonicalId.FromGuid(forms[gap - 1].Guid) : null,
             gap < forms.Count ? CanonicalId.FromGuid(forms[gap].Guid) : null);
@@ -223,7 +223,7 @@ public static class AuthorAlternateFormComposer
         if (entry.LexemeFormOA is { } lexeme) behind.Add(lexeme);
         if (restricted)
         {
-            if (ahead.FirstOrDefault(form => !IsConditioned(form, entry, recognizer)) is { } blocker)
+            if (ahead.FirstOrDefault(form => IsUnconditionedBlocker(form, entry, recognizer)) is { } blocker)
                 throw new InvalidOperationException(
                     $"'{ConstructName}': a restricted form placed after the unconditioned form '{FormText(blocker)}' would " +
                     "never be selected, because a form with no environments, positions, inflection classes, stem name or feature " +
@@ -269,6 +269,36 @@ public static class AuthorAlternateFormComposer
         return affix ? declared.Count > 0 && readable == declared.Count : readable > 0;
     }
 
+    // A form HC never loads cannot shadow a later one, so only a loaded, unconditioned form blocks.
+    private static bool IsUnconditionedBlocker(IMoForm form, ILexEntry entry, PhonEnvRecognizer? recognizer) =>
+        IsLoadedByHermitCrab(form, entry, recognizer) && !IsConditioned(form, entry, recognizer);
+
+    // HCLoader.IsValidRuleForm/IsValidLexEntryForm; no natural-class phoneme check, so it can under-refuse.
+    private static bool IsLoadedByHermitCrab(IMoForm form, ILexEntry entry, PhonEnvRecognizer? recognizer)
+    {
+        if (form is IMoAffixProcess process) return process.InputOS.Count > 1 || process.OutputOS.Count > 1;
+        var text = (form.Form.VernacularDefaultWritingSystem.Text ?? "").Replace("\u25cc", string.Empty);
+        if (form.IsAbstract || text.Length == 0) return false;
+        bool Valid(IPhEnvironment env) => recognizer is null || recognizer.Recognize(env.StringRepresentation?.Text ?? "");
+        var type = form.MorphTypeRA?.Guid;
+        if (type is null) return false;
+        var affixEntry = entry.LexemeFormOA is IMoAffixAllomorph or IMoAffixProcess;
+        if (!affixEntry && form is IMoStemAllomorph) return IsStemOrClitic(type.Value);
+        if (type == MoMorphTypeTags.kguidMorphProclitic || type == MoMorphTypeTags.kguidMorphEnclitic) return true;
+        if (form is not IMoAffixAllomorph affix) return false;
+        if (type == MoMorphTypeTags.kguidMorphPrefix || type == MoMorphTypeTags.kguidMorphPrefixingInterfix
+            || type == MoMorphTypeTags.kguidMorphSuffix || type == MoMorphTypeTags.kguidMorphSuffixingInterfix)
+            return !(text.Contains('[') && !text.Contains("[...]")) || affix.PhoneEnvRC.Any(Valid);
+        if (type == MoMorphTypeTags.kguidMorphInfix || type == MoMorphTypeTags.kguidMorphInfixingInterfix)
+            return affix.PositionRS.Any(Valid);
+        return false;
+    }
+
+    private static bool IsStemOrClitic(Guid type) => type == MoMorphTypeTags.kguidMorphRoot || type == MoMorphTypeTags.kguidMorphStem
+        || type == MoMorphTypeTags.kguidMorphBoundRoot || type == MoMorphTypeTags.kguidMorphBoundStem
+        || type == MoMorphTypeTags.kguidMorphPhrase || type == MoMorphTypeTags.kguidMorphProclitic
+        || type == MoMorphTypeTags.kguidMorphEnclitic;
+
     // Selection conditions: environments, positions, inflection classes, stem name, MsEnvFeatures (see the PR).
     private static bool IsConditioned(IMoForm form, ILexEntry entry, PhonEnvRecognizer? recognizer) => form switch
     {
@@ -288,7 +318,7 @@ public static class AuthorAlternateFormComposer
     // Classes bind only in an inflectional MSA's rule, and for a circumfix only on the prefix half.
     private static bool ClassesApply(ILexEntry entry, IMoForm form, int classCount) =>
         classCount > 0 && entry.MorphoSyntaxAnalysesOC.Any(msa => msa is IMoInflAffMsa)
-        && !(form.MorphTypeRA?.Guid == MoMorphTypeTags.kguidMorphSuffix && entry.IsCircumfix());
+        && !(form.MorphTypeRA?.Guid == MoMorphTypeTags.kguidMorphSuffix && entry.IsCircumfix() && entry.LexemeFormOA is IMoAffixAllomorph); // HCLoader.cs:1100
 
     private static string FormText(IMoForm form) => form.Form.BestVernacularAlternative.Text ?? "?";
 

@@ -267,6 +267,33 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     }
 
     [Fact]
+    public void AnAbstractUnconditionedFormAheadDoesNotBlockARestrictedOneButALoadedOneStillDoes()
+    {
+        var environment = EnvironmentWithPattern("/ _ #");
+        var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mu")));
+        var plain = Id(Assert.Single(Get<ILexEntry>(_cache, entry).AlternateFormsOS));
+        var restrictedAfter = Prefix(entry, "mw", [environment], placement: new Placement(plain, null));
+        Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache, restrictedAfter));
+
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor,
+            () => Get<ILexEntry>(_cache, entry).AlternateFormsOS[0].IsAbstract = true);
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache, restrictedAfter));
+        // With no placement a restricted form now goes to the end instead of before the dead form.
+        var defaulted = Assert.Single(AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mw", [environment])), op => op.Placement is not null).Placement!;
+        Assert.Equal(plain, defaulted.After);
+
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var form = Get<ILexEntry>(_cache, entry).AlternateFormsOS[0];
+            form.IsAbstract = false;
+            form.Form.set_String(_cache.DefaultVernWs, "");
+        });
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache, restrictedAfter));
+    }
+
+    [Fact]
     public void ClassConditionedAlternatesAheadOfARestrictedFormAreAcceptedButAnUnconditionedOneIsStillRefused()
     {
         var environment = EnvironmentWithPattern("/ _ #");
