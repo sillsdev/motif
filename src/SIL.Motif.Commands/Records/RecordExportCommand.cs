@@ -90,7 +90,7 @@ public static class RecordExportCommand
         {
             if (record is null) Directory.CreateDirectory(request.OutPath);
             else if (System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(request.OutPath)) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
-            WriteAll(targets.Select(target => (target.Path, target.Export.Text!)).ToList());
+            WriteAll(targets.Select(target => (target.Path, target.Export.Text!)).ToList(), request.ProjectPath);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException)
@@ -112,7 +112,7 @@ public static class RecordExportCommand
     }
 
     /// <summary>Writes temporary files, then renames them all, so a failure leaves none.</summary>
-    private static void WriteAll(IReadOnlyList<(string Path, string Text)> files)
+    private static void WriteAll(IReadOnlyList<(string Path, string Text)> files, string? project)
     {
         var temps = new List<(string Temp, string Path)>();
         var moved = new List<string>();
@@ -123,6 +123,7 @@ public static class RecordExportCommand
                 var temp = path + ".tmp-" + Guid.NewGuid().ToString("N");
                 temps.Add((temp, path));
                 File.WriteAllBytes(temp, new UTF8Encoding(false).GetBytes(text));
+                if (CallerIdentity.IsAgent && RecordImportCommand.RefuseOutsideAgentRoots(project!, temp, "", forWrite: true) is { } escaped) throw new IOException(escaped.Message);
             }
             foreach (var (temp, path) in temps)
             {

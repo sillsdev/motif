@@ -192,22 +192,10 @@ internal static class StructuralWhatIf
             { Truncated = ordered.Count > limit && limit > 0 ? new SIL.Motif.Contract.Responses.RowsTruncated(ordered.Count - limit, limit, ordered.Count) : null };
     }
 
-    /// <summary>Writes every affected word, one line each. Without <paramref name="force"/> the file is created only if absent; false when it exists.</summary>
-    public static bool Write(string path, IReadOnlyList<StructuralWord> words, bool force)
-    {
-        var full = Path.GetFullPath(path);
-        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        FileStream stream;
-        try { stream = new FileStream(full, force ? FileMode.Create : FileMode.CreateNew, FileAccess.Write); }
-        catch (IOException) when (!force && File.Exists(full)) { return false; }
-        using (stream)
-        {
-            var bytes = new System.Text.UTF8Encoding(false).GetBytes(string.Concat(words.Select(word =>
-                string.Join('\t', word.Outcome, word.Word, word.Tokens.ToString(CultureInfo.InvariantCulture), string.Join(',', word.Operations)) + "\n")));
-            stream.Write(bytes);
-        }
-        return true;
-    }
+    /// <summary>Writes every affected word, one line each, through the one write path. Without <paramref name="force"/> the file is created only if absent; a refusal when the guard stops it.</summary>
+    public static Refusal? Write(string path, IReadOnlyList<StructuralWord> words, bool force, string? project) =>
+        OutFileGuard.WriteWith(path, force, project, temporary => File.WriteAllBytes(temporary, new System.Text.UTF8Encoding(false).GetBytes(string.Concat(words.Select(word =>
+            string.Join('\t', word.Outcome, word.Word, word.Tokens.ToString(CultureInfo.InvariantCulture), string.Join(',', word.Operations)) + "\n")))));
 
     private static Plan Classify(DraftStep step, StructureMap? structure, PlacementOverlay? overlay)
     {

@@ -10,7 +10,7 @@ internal static class CliHelperFlags
     internal static readonly string[] Paging = ["limit", "cursor"];
 
     /// <summary><c>PagingFlags.Paged</c>: the page, and a file of every row.</summary>
-    internal static readonly string[] Paged = [.. Paging, "out", "force"];
+    internal static readonly string[] Paged = [.. Paging, "out", "force", "project"];
 
     /// <summary>The licence capability flags: <c>HasAnyLicenceFlag</c> and <c>CorpusCommands.CapabilitiesFromFlags</c>.</summary>
     internal static readonly string[] Licence =

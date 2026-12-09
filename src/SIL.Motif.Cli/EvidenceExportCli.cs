@@ -35,12 +35,14 @@ internal static class EvidenceExportCli
             return streamed.Succeeded ? new CommandResult(0, string.Empty) : ProposalCommandRenderer.Render(streamed, asJson);
         }
 
+        var (fullPath, begun, confined) = SIL.Motif.Commands.OutFileGuard.Begin(outPath, true, project, createFolder: false);
+        if (confined is not null)
+            return ProposalCommandRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(confined), asJson);
         string? temporary = null;
         var moved = false;
         try
         {
-            var fullPath = Path.GetFullPath(outPath);
-            temporary = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            temporary = begun;
             CommandOutcome<DecisionEvidenceExportSummary> outcome;
             using (var file = createTemporary?.Invoke(temporary) ??
                               new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -49,8 +51,9 @@ internal static class EvidenceExportCli
                 if (outcome.Succeeded && file is FileStream disk) disk.Flush(flushToDisk: true);
             }
             if (!outcome.Succeeded) return ProposalCommandRenderer.Render(outcome, asJson);
-            File.Move(temporary, fullPath, overwrite: true);
             moved = true;
+            if (SIL.Motif.Commands.OutFileGuard.Commit(fullPath, temporary, true, project) is { } escaped)
+                return ProposalCommandRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(escaped), asJson);
             return ProposalCommandRenderer.Render(
                 CommandOutcome<DecisionEvidenceExportSummary>.Success(outcome.Value! with { Path = fullPath }), asJson);
         }

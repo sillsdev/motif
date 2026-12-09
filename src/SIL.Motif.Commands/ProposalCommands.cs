@@ -1562,7 +1562,7 @@ public static partial class ProposalCommands
     // The whole detail, extensions included, goes to the file; the reply is the header and the receipt.
     private static CommandOutcome<ProposalDetailProjection> ShowWhole(ShowProposalRequest request, ProposalDetailProjection detail)
     {
-        var written = ReadFile.WriteWhole(request.OutPath!, request.Force, detail.WithTotal(), detail.Operations.Count);
+        var written = OutFileGuard.WriteJson(request.OutPath!, request.Force, detail.WithTotal(), detail.Operations.Count, request.FwDataPath);
         if (written.Refusal is not null) return CommandOutcome<ProposalDetailProjection>.Refused(written.Refusal);
         return CommandOutcome<ProposalDetailProjection>.Success(detail with
         {

@@ -40,7 +40,7 @@ public static class GdrQuery
         var whole = ListWhole(request);
         if (!whole.Succeeded) return whole;
         var all = whole.Value!;
-        return ReadPaging.Page(all, all.Records.Count, request.Limit, request.Cursor, request.Out, request.Force,
+        return ReadPaging.Page(all, all.Records.Count, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath,
             (page, offset, rows) => page.Window(offset, rows), (page, step) => page.WithNextStep(step),
             (page, receipt) => page with { Out = receipt }, request.NextStep);
     }
@@ -51,7 +51,7 @@ public static class GdrQuery
         var whole = ShowWhole(request);
         if (!whole.Succeeded) return whole;
         var all = whole.Value!;
-        return ReadPaging.Page(all, all.Discussion.Count, request.Limit, request.Cursor, request.Out, request.Force,
+        return ReadPaging.Page(all, all.Discussion.Count, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath,
             (page, offset, rows) => page.Window(offset, rows), (page, step) => page.WithNextStep(step),
             (page, receipt) => page with { Out = receipt }, request.NextStep);
     }
@@ -79,15 +79,14 @@ public static class GdrQuery
                     {
                         ["section"] = abbreviation, ["bytes"] = bytes.Length.ToString(invariant), ["budgetBytes"] = budget.ToString(invariant),
                     }));
-        string full;
+        if (request.Out is "true" or "")
+            return CommandOutcome<string>.Refused(OutUnwritable("--out needs a file path.", request.Out));
+        var full = Path.GetFullPath(request.Out);
+        if (File.Exists(full) && !request.Force)
+            return CommandOutcome<string>.Refused(OutUnwritable($"--out '{full}' exists. Pass --force to replace it.", full));
         try
         {
-            if (request.Out is "true" or "") throw new ArgumentException("--out needs a file path.");
-            full = Path.GetFullPath(request.Out);
-            if (File.Exists(full) && !request.Force)
-                return CommandOutcome<string>.Refused(OutUnwritable($"--out '{full}' exists. Pass --force to replace it.", full));
-            if (Path.GetDirectoryName(full) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
-            File.WriteAllBytes(full, bytes);
+            if (OutFileGuard.WriteFile(request.Out, bytes, request.Force, request.ProjectPath) is { } refused) return CommandOutcome<string>.Refused(refused);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

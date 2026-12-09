@@ -166,8 +166,9 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"--format is tsv, jsonl or words, not {output.Format}.", "format", ["tsv", "jsonl", "words"], plan.Subject.Example + " --out rows.tsv --format tsv");
         if (File.Exists(output.Path) && !output.Force)
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"{output.Path} exists; add --force to replace it.", "out", [], plan.Subject.Example + $" --out {output.Path} --force");
+        if (SubjectFiles.Guard(output.Path, output.Force, null) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var kept = result.Rows.Skip(plan.Offset).Take(output.Limit ?? int.MaxValue).ToList();
-        if (!SubjectFiles.TryWriteStream(output.Path, writer =>
+        if (!SubjectFiles.TryWriteStream(output.Path, output.Force, null, writer =>
             {
                 WriteRows(writer, plan, kept, output.Format);
             }, out var sha256, out var error))

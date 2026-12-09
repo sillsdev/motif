@@ -6,19 +6,23 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 /// <summary>Writes the file a subject read's <c>--out</c> names and describes it in the answer.</summary>
 internal static class SubjectFiles
 {
-    /// <summary>Writes <paramref name="bytes"/> beside the target and moves them into place, so a failed write never leaves half a file; false with the reason when it cannot.</summary>
-    public static bool TryWrite(string path, byte[] bytes, out string error) => TryWriteTemp(path, temp => File.WriteAllBytes(temp, bytes), out error);
+    /// <summary>Writes <paramref name="bytes"/> through the one write path, so a failed write never leaves half a file; false with the reason when it cannot.</summary>
+    public static bool TryWrite(string path, bool force, string? project, byte[] bytes, out string error) =>
+        TryWriteTemp(path, force, project, temp => File.WriteAllBytes(temp, bytes), out error);
+
+    /// <summary>The refusal that stops this caller writing <paramref name="path"/> (outside an agent's roots, a directory, or a file Motif did not write), or null.</summary>
+    public static SIL.Motif.Contract.Commands.Refusal? Guard(string path, bool force, string? project) => OutFileGuard.Prepare(path, force, project).Refusal;
 
     /// <summary>
-    /// Streams what <paramref name="write"/> writes to a file beside the target and moves it into place, so a failed write never leaves half a file
-    /// and no copy of the whole file is ever in memory; false with the reason when it cannot. The digest is of the bytes as written.
+    /// Streams what <paramref name="write"/> writes to a file beside the target and moves it into place through the one write path, so a failed write
+    /// never leaves half a file and no copy of the whole file is ever in memory; false with the reason when it cannot. The digest is of the bytes as written.
     /// </summary>
-    public static bool TryWriteStream(string path, Action<TextWriter> write, out string sha256, out string error)
+    public static bool TryWriteStream(string path, bool force, string? project, Action<TextWriter> write, out string sha256, out string error)
     {
         var digest = "";
-        var written = TryWriteTemp(path, temp =>
+        var written = TryWriteTemp(path, force, project, temp =>
         {
-            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
             using (var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false), 1 << 16))
                 write(writer);
             using var read = File.OpenRead(temp);
@@ -28,24 +32,23 @@ internal static class SubjectFiles
         return written;
     }
 
-    private static bool TryWriteTemp(string path, Action<string> fill, out string error)
+    private static bool TryWriteTemp(string path, bool force, string? project, Action<string> fill, out string error)
     {
         error = "";
-        var full = Path.GetFullPath(path);
-        var temp = full + ".tmp-" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var (full, temp, refusal) = OutFileGuard.Begin(path, force, project);
+        if (refusal is not null) { error = refusal.Message; return false; }
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             fill(temp);
-            File.Move(temp, full, overwrite: true);
+            if (OutFileGuard.Commit(full, temp, force, project) is { } refused) { error = refused.Message; return false; }
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
+            OutFileGuard.Abandon(temp);
             error = $"{path} cannot be written: {exception.Message}";
             return false;
         }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
     /// <summary>The <c>out</c> block of a streamed file: its digest is already known.</summary>

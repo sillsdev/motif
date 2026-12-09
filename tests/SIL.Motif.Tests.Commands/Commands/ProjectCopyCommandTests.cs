@@ -261,6 +261,22 @@ public sealed class ProjectCopyCommandTests : IDisposable
     }
 
     [Fact]
+    public void AnAgentsDestinationOutsideTheAllowedRootsIsRefusedAndNothingIsWritten()
+    {
+        var outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "motif-copy-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var agent = SIL.Motif.Host.CallerIdentity.Enter("mcp:test");
+
+            var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(outside, "stolen.fwdata")), _managedRoot);
+
+            Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, refused.Refusal!.Code);
+            Assert.False(Directory.Exists(outside));
+        }
+        finally { if (Directory.Exists(outside)) Directory.Delete(outside, true); }
+    }
+
+    [Fact]
     public void ADestinationInTheSourcesOwnFolderIsRefused()
     {
         var beside = Path.Combine(Path.GetDirectoryName(_source)!, "beside.fwdata");

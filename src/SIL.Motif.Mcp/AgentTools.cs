@@ -1021,7 +1021,7 @@ internal static class AgentTools
                 ("sort", Schema.String("With records: order the rows by path (the default), kind or batch-edges."), false),
                 ("refused", Schema.Boolean("With records: list only the files the import refused."), false),
                 ("select", Schema.String("With proposal: intents returns the Proposal's intents as the document motif_compose_batch reads, to replay it on a backup.", "intents"), false),
-                ("out", Schema.String("A file for the whole answer: with select the intents, otherwise the Proposal with every operation and its full extensions (rows = operationTotal). The answer is the header and a receipt (path, format, rows, sha256). Under the project's folder or the working directory."), false),
+                ("out", Schema.String("A file for the whole answer: with select the intents, otherwise the Proposal with every operation and its full extensions (rows = operationTotal). The answer is the header and a receipt (path, format, rows, sha256). Written under the worker root, the `motif-out` folder of the system temp folder or the project's trial-exports folder; force replaces only a file Motif wrote."), false),
                 ("force", Schema.Boolean("With out: replace an existing file."), false),
                 ..Schema.Paging(), ..Schema.Verbosity()]),
             true,
@@ -1487,11 +1487,6 @@ internal static class AgentTools
         if ((args.Optional("select") is not null || outPath is not null) && args.HasPaging)
             return ToolOutcome.Refused(new Refusal(RefusalCodes.ProposalSelectInvalid, FailureReason.InvalidArgument,
                 "select and out cannot be combined with cursor or limit.", new Dictionary<string, string>()));
-        if (outPath is not null &&
-            RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, outPath, Directory.GetCurrentDirectory(), forWrite: true) is not null)
-            return ToolOutcome.Refused(new Refusal(RefusalCodes.ProposalIntentsOutUnwritable, FailureReason.InvalidArgument,
-                "An agent may write intents only to a file under the project's folder or the working directory; give out a path there.",
-                new Dictionary<string, string> { ["out"] = Path.GetFileName(outPath) }));
         return ToolOutcome.From(ProposalCommands.Show(new ShowProposalRequest(context.ProjectPath, context.ProductVersion, id,
                 args.Flag("current"),
                 args.Flag("records") || args.Optional("sort") is not null || args.Flag("refused")

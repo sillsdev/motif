@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq;
+using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
@@ -63,8 +64,8 @@ internal static class PagingFlags
         if (flags.TryGetValue("out", out var path))
         {
             int? fileLimit = flags.ContainsKey("limit") ? window.Limit : null;
-            var written = ReadFile.WriteWhole(path, flags.ContainsKey("force"), cut(whole, window.Offset, fileLimit ?? int.MaxValue),
-                ReadFile.RowsWritten(total(whole), window.Offset, fileLimit));
+            var written = OutFileGuard.WriteJson(path, flags.ContainsKey("force"), cut(whole, window.Offset, fileLimit ?? int.MaxValue),
+                ReadFile.RowsWritten(total(whole), window.Offset, fileLimit), flags.GetValueOrDefault("project"));
             if (written.Refusal is not null) return CommandOutcome<T>.Refused(written.Refusal);
             receipt = written.Receipt;
         }

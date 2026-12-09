@@ -14,7 +14,7 @@ Capture a Baseline first. Use `--wait-timeout-ms` to set the wait bound; omit `-
 
 ## Weekly sweep
 
-Add `--trend <file.tsv>` to append one row per counted class (date, class, eligible objects, findings) after the run. The rows come from the counts the stored Reports already hold, so the trend costs a few rows of work and runs no extra parse. The file gets a header the first time.
+Add `--trend <file.tsv>` to append one row per counted class (date, class, eligible objects, findings) after the run. The rows come from the counts the stored Reports already hold, so the trend costs a few rows of work and runs no extra parse. The file gets a header the first time. An agent (MCP, or the CLI with `--autonomous`) may keep the trend file only inside the worker root, the `motif-out` folder of the system temp folder or the project's trial-exports folder, and appends only to a trend file Motif wrote and that is unchanged since.
 
 Motif installs no scheduled task. To run the sweep weekly, schedule the same command yourself, for example a Windows Task Scheduler weekly trigger that runs `motif parsimony --project "<fwdata>" --measure all --wait --trend "<folder>\parsimony-trend.tsv"`, or on Linux or macOS a crontab line `0 6 * * 1 motif parsimony --project "<fwdata>" --measure all --wait --trend "<folder>/parsimony-trend.tsv"`. Capture a Baseline first when the project has none current.
 

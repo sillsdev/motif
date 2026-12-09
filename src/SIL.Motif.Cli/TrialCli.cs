@@ -9,7 +9,7 @@ internal static class TrialCli
     private static readonly HashSet<string> Allowed = new(StringComparer.Ordinal)
     {
         "project", "job", "report", "latest", "limit", "out", "select", "refresh-report", "expect-loss", "expect-declared-sets",
-        "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled", "keep-case", "write-receipt",
+        "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled", "keep-case", "write-receipt", "force",
         "json", "autonomous",
     };
 
@@ -63,6 +63,6 @@ internal static class TrialCli
             flags.ContainsKey("latest"), limit, flags.GetValueOrDefault("out"), flags.GetValueOrDefault("select"),
             flags.ContainsKey("refresh-report"), flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-declared-sets"),
             flags.GetValueOrDefault("expect-retired"), flags.GetValueOrDefault("expect-added"), maxDoubled, fraction,
-            flags.GetValueOrDefault("expect-gold-doubled"), flags.ContainsKey("keep-case"), flags.GetValueOrDefault("write-receipt"));
+            flags.GetValueOrDefault("expect-gold-doubled"), flags.ContainsKey("keep-case"), flags.GetValueOrDefault("write-receipt"), flags.ContainsKey("force"));
     }
 }

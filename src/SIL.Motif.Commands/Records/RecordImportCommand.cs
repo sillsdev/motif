@@ -388,52 +388,36 @@ public static partial class RecordImportCommand
             change.WritingSystem, change.Old, change.New,
             refusalCode is null ? "staged" : "refused", refusalCode);
 
-    /// <summary>Returns a refusal for an agent path that leaves the allowed roots.</summary>
-    /// <returns>The refusal, or <see langword="null"/> when the path may be read.</returns>
+    /// <summary>
+    /// Returns a refusal for an agent path that leaves the allowed roots: the project's folder and the folders an agent may write <c>--out</c> to;
+    /// a read also allows the working directory, a write never does.
+    /// </summary>
+    /// <returns>The refusal, or <see langword="null"/> when the path may be used.</returns>
     public static Refusal? RefuseOutsideAgentRoots(string projectPath, string filePath, string workingDirectory, bool forWrite = false)
     {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         string real;
-        string[] roots;
+        List<string> roots;
         try
         {
-            real = RealPath(filePath);
-            roots = [RealPath(Path.GetDirectoryName(Path.GetFullPath(projectPath))!), RealPath(workingDirectory)];
+            real = OutFileGuard.RealPath(filePath);
+            roots = [OutFileGuard.RealPath(Path.GetDirectoryName(Path.GetFullPath(projectPath))!), .. OutFileGuard.AllowedRoots(projectPath)];
+            if (!forWrite) roots.Add(OutFileGuard.RealPath(workingDirectory));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException)
         {
             return Unreadable(filePath, forWrite);
         }
-        foreach (var root in roots)
-        {
-            var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-            if (string.Equals(real, root, comparison) || real.StartsWith(prefix, comparison)) return null;
-        }
-        return Unreadable(filePath, forWrite);
+        var ignoreCase = OperatingSystem.IsWindows();
+        return roots.Any(root => OutFileGuard.Inside(real, root, ignoreCase, Path.DirectorySeparatorChar)) ? null : Unreadable(filePath, forWrite);
     }
 
     private static Refusal Unreadable(string filePath, bool forWrite) => new(
         forWrite ? RefusalCodes.RecordExportOutputUnwritable : RefusalCodes.RecordImportFileUnreadable,
         FailureReason.InvalidArgument,
-        "An agent may " + (forWrite ? "write" : "read") + " a record file only under the project's folder or the working directory.",
+        "An agent may " + (forWrite ? "write a record file only under the project's folder or the folders an agent may write --out to"
+            : "read a record file only under the project's folder, the working directory or the folders an agent may write --out to") + ".",
         new Dictionary<string, string> { ["file"] = Path.GetFileName(filePath) });
-
-    /// <summary>The full path with every link followed, so a link in an allowed folder cannot lead out.</summary>
-    private static string RealPath(string path)
-    {
-        var full = Path.GetFullPath(path);
-        var root = Path.GetPathRoot(full)!;
-        var current = root;
-        foreach (var part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            current = Path.Combine(current, part);
-            FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
-            if (info.LinkTarget is not null && info.ResolveLinkTarget(true) is { } target)
-                current = Path.GetFullPath(target.FullName);
-        }
-        return current;
-    }
 
     private static string? Clip(string? text, int length)
     {

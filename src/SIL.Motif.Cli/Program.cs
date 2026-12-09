@@ -210,7 +210,7 @@ try
             _ => RenderCommand(CommandOutcome<object>.Success(answer)),
         };
         if (request.Out is null || request.Batch is not null) return rendered;
-        var (receipt, refusal) = ExplainOutput.WriteFull(ExplainOutput.Document(answer), request.Out, request.Force);
+        var (receipt, refusal) = ExplainOutput.WriteFull(ExplainOutput.Document(answer), request.Out, request.Force, request.ProjectPath);
         if (refusal is not null) return RenderCommand(CommandOutcome<object>.Refused(refusal));
         return rendered with { Output = rendered.Output + "Full answer: " + receipt!["path"] + " (" + receipt["bytes"] +
             " bytes, sha256 " + receipt["sha256"] + ")" + Environment.NewLine };
@@ -357,9 +357,12 @@ try
         if (!outcome.Succeeded || outcome.Value?.ReportRows is not { } rows || reportPath is null) return outcome;
         try
         {
-            using var writer = new StreamWriter(reportPath, append: false, new UTF8Encoding(false)) { NewLine = "\n" };
-            foreach (var row in rows) writer.WriteLine(ProjectionJson.SerializeLine(row));
-            return outcome;
+            var refused = OutFileGuard.WriteWith(reportPath, true, flags.GetValueOrDefault("project"), temporary =>
+            {
+                using var writer = new StreamWriter(temporary, append: false, new UTF8Encoding(false)) { NewLine = "\n" };
+                foreach (var row in rows) writer.WriteLine(ProjectionJson.SerializeLine(row));
+            });
+            return refused is null ? outcome : CommandOutcome<RecordImportResponse>.Refused(refused);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -575,6 +578,12 @@ try
                 flags.TryGetValue("record", out var recordExportId) && recordExportId == "true" ||
                 flags.TryGetValue("kind", out var recordExportKind) && recordExportKind == "true")
                 return Usage(UsageLineFor("record export"), asJson);
+            if (CallerIdentity.IsAgent &&
+                RecordImportCommand.RefuseOutsideAgentRoots(recordExportProject, recordExportOut, Directory.GetCurrentDirectory(), forWrite: true) is { } exportConfined)
+            {
+                result = RenderCommand(CommandOutcome<RecordExportResponse>.Refused(exportConfined));
+                break;
+            }
             result = RenderCommand(RecordExportCommand.Run(new RecordExportRequest(recordExportProject, recordExportOut,
                 flags.GetValueOrDefault("record"), flags.GetValueOrDefault("kind"), flags.ContainsKey("all"))));
             break;
@@ -1996,8 +2005,17 @@ try
                                     parsimonyJobId, parsimonyWaitTimeout), cancellationToken,
                                 () => startRunner(parsimonyProject, parsimonyWakeWarnings));
                             if (waitedAll.Succeeded && flags.TryGetValue("trend", out var trendPath))
-                                SweepTrend.Append(trendPath, SweepTrend.Rows(DateOnly.FromDateTime(DateTime.UtcNow),
-                                    waitedAll.Value!.Reports.SelectMany(report => report.MeasureRuns)));
+                            {
+                                // An append to an existing file counts as a replace.
+                                var trendRefusal = OutFileGuard.Check(trendPath, true, parsimonyProject);
+                                if (trendRefusal is null)
+                                {
+                                    var trendRows = SweepTrend.Rows(DateOnly.FromDateTime(DateTime.UtcNow), waitedAll.Value!.Reports.SelectMany(report => report.MeasureRuns));
+                                    var trendText = SweepTrend.Appended(File.Exists(trendPath) ? File.ReadAllText(trendPath) : null, trendRows);
+                                    trendRefusal = OutFileGuard.WriteFile(trendPath, new UTF8Encoding(false).GetBytes(trendText), true, parsimonyProject);
+                                }
+                                if (trendRefusal is not null) return RenderCommand(CommandOutcome<ParsimonyReportSetResponse>.Refused(trendRefusal));
+                            }
                             return RenderCommand(ParsimonyReportBudget.Bound(waitedAll));
                         })
                         : RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyReportBudget.Bound(ParsimonyCommands.Wait(
@@ -2115,11 +2133,24 @@ try
             }
             if (badMax || badSanity || flags.TryGetValue("out", out var outCheck) && outCheck == "true")
                 return Usage(UsageLineFor("workset build"), asJson);
+            if (flags.TryGetValue("out", out var worksetGuardOut) &&
+                OutFileGuard.Check(worksetGuardOut, true, worksetProject) is { } worksetConfined)
+            {
+                result = RenderCommand(CommandOutcome<WorksetBuildResponse>.Refused(worksetConfined));
+                break;
+            }
             var worksetOutcome = WorksetBuildCommand.Run(new WorksetBuildRequest(worksetProject, worksetHypothesis,
                 worksetMax, worksetSanity, worksetSeed));
             if (worksetOutcome.Succeeded && flags.TryGetValue("out", out var worksetOut))
             {
-                try { WorksetBuildCommand.WriteWords(worksetOut, worksetOutcome.Value!.Words); }
+                try
+                {
+                    if (OutFileGuard.WriteFile(worksetOut, new UTF8Encoding(false).GetBytes(string.Concat(worksetOutcome.Value!.Words.Select(word => word + "\n"))), true, worksetProject) is { } worksetBlocked)
+                    {
+                        result = RenderCommand(CommandOutcome<WorksetBuildResponse>.Refused(worksetBlocked));
+                        break;
+                    }
+                }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                 {
                     return Usage($"The --out '{worksetOut}' cannot be written: {exception.Message}", asJson);
@@ -2219,10 +2250,22 @@ try
                     showPictureId = parsedShow;
                 }
                 else if (positionals.Count != 3 || flags.ContainsKey("out")) return Usage(pictureUsage, asJson);
+                if (flags.TryGetValue("out", out var pictureGuardOut) &&
+                    OutFileGuard.Check(pictureGuardOut, true, pictureProject) is { } pictureConfined)
+                {
+                    result = RenderCommand(CommandOutcome<ProposalPicturesResponse>.Refused(pictureConfined));
+                    break;
+                }
                 var shown = ProposalPictures.Show(new ShowPicturesRequest(
                     pictureProject, CliProductVersion(), positionals[2], showPictureId));
                 if (shown is { Succeeded: true, Value.DataBase64: { } shownData })
-                    File.WriteAllBytes(flags["out"], Convert.FromBase64String(shownData));
+                {
+                    if (OutFileGuard.WriteFile(flags["out"], Convert.FromBase64String(shownData), true, pictureProject) is { } pictureBlocked)
+                    {
+                        result = RenderCommand(CommandOutcome<ProposalPicturesResponse>.Refused(pictureBlocked));
+                        break;
+                    }
+                }
                 result = RenderCommand(shown.Succeeded
                     ? CommandOutcome<ProposalPicturesResponse>.Success(shown.Value! with { DataBase64 = null })
                     : shown);
@@ -2924,8 +2967,12 @@ try
                     {
                         try
                         {
-                            File.WriteAllText(resultsOut, ProjectionJson.Serialize(resultsOutcome.Value!) +
-                                Environment.NewLine, new UTF8Encoding(false));
+                            if (OutFileGuard.WriteFile(resultsOut, new UTF8Encoding(false).GetBytes(ProjectionJson.Serialize(resultsOutcome.Value!) +
+                                Environment.NewLine), true, phonologyProject) is { } resultsBlocked)
+                            {
+                                result = RenderCommand(CommandOutcome<PhonologyResultsResponse>.Refused(resultsBlocked));
+                                break;
+                            }
                         }
                         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                         {

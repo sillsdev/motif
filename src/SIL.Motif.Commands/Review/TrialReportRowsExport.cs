@@ -26,13 +26,13 @@ public static class TrialReportRowsExport
 
     /// <summary>Writes the report line, the row lines or both, then the check line when one is given.</summary>
     public static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
-        TrialRowsSelection selection, string? parserPath = null) =>
-        Write(projectPath, request, outPath, interceptPage: null, parserPath, interceptWitnessPage: null, selection);
+        TrialRowsSelection selection, string? parserPath = null, bool force = false) =>
+        Write(projectPath, request, outPath, interceptPage: null, parserPath, interceptWitnessPage: null, selection, force);
 
     internal static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
         Func<ReviewReadRequest, CommandOutcome<TrialReviewResult>, CommandOutcome<TrialReviewResult>>? interceptPage,
         string? parserPath = null, Func<TrialExportReceipt, TrialExportReceipt?>? interceptWitnessPage = null,
-        TrialRowsSelection? selection = null)
+        TrialRowsSelection? selection = null, bool force = false)
     {
         selection ??= new TrialRowsSelection();
         var absent = CommandOutcome<TrialReportRowsSummary>.Refused(NotFound(TrialReviewReads.Absent(request)));
@@ -49,8 +49,9 @@ public static class TrialReportRowsExport
             var moved = false;
             try
             {
-                var fullPath = Path.GetFullPath(outPath);
-                temporary = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                var (fullPath, begun, begin) = OutFileGuard.Begin(outPath, force, projectPath, createFolder: false);
+                if (begin is not null) return CommandOutcome<TrialReportRowsSummary>.Refused(begin);
+                temporary = begun;
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 long bytes = 0;
                 var lines = 0;
@@ -184,8 +185,8 @@ public static class TrialReportRowsExport
                     file.Flush(flushToDisk: true);
                 }
                 if (pageRefusal is not null) return CommandOutcome<TrialReportRowsSummary>.Refused(pageRefusal);
-                File.Move(temporary, fullPath, overwrite: true);
                 moved = true;
+                if (OutFileGuard.Commit(fullPath, temporary, force, projectPath) is { } committed) return CommandOutcome<TrialReportRowsSummary>.Refused(committed);
                 var attestation = losses?.RetirementAttestation;
                 return CommandOutcome<TrialReportRowsSummary>.Success(new TrialReportRowsSummary(fullPath, lines,
                     attestation is null ? 0 : losses!.NewlyLostReadings.Count, attestation is null ? 0 : losses!.NewlyLostReadings.Count(row => row.Signature is not null),

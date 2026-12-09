@@ -42,9 +42,15 @@ public static class ExplainOutput
         System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All);
 
     /// <summary>Writes the full document to a file and returns its receipt.</summary>
-    public static (JsonObject? Receipt, Refusal? Refusal) WriteFull(JsonObject document, string path, bool force)
+    public static (JsonObject? Receipt, Refusal? Refusal) WriteFull(JsonObject document, string path, bool force, string? project = null)
     {
-        var full = Path.GetFullPath(path);
+        var existing = Path.GetFullPath(path);
+        if (File.Exists(existing) && !force)
+            return (null, new Refusal(RefusalCodes.ExplainRequestInvalid, FailureReason.InvalidArgument,
+                $"'{existing}' exists. Add --force to overwrite it or choose another --out. Next: repeat the call with --force.",
+                new Dictionary<string, string> { ["allowed"] = "--force", ["next"] = "repeat the call with --force" }));
+        var (full, confined) = OutFileGuard.Prepare(path, force, project);
+        if (confined is not null) return (null, confined);
         var bytes = Encoding.UTF8.GetBytes(document.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = RawEncoder }) + "\n");
         try
         {
@@ -52,7 +58,7 @@ public static class ExplainOutput
                 return (null, new Refusal(RefusalCodes.ExplainRequestInvalid, FailureReason.InvalidArgument,
                     $"'{full}' exists. Add --force to overwrite it or choose another --out. Next: repeat the call with --force.",
                     new Dictionary<string, string> { ["allowed"] = "--force", ["next"] = "repeat the call with --force" }));
-            File.WriteAllBytes(full, bytes);
+            if (OutFileGuard.WriteFile(full, bytes, force, project) is { } blocked) return (null, blocked);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -201,7 +207,7 @@ public static class ExplainOutput
         if (request.Batch is not null) return CommandOutcome<JsonObject>.Success(document);
         if (request.Out is not null)
         {
-            var (receipt, refusal) = WriteFull(document, request.Out, request.Force);
+            var (receipt, refusal) = WriteFull(document, request.Out, request.Force, request.ProjectPath);
             if (refusal is not null) return CommandOutcome<JsonObject>.Refused(refusal);
             var (fitted, paged) = Fit((JsonObject)document.DeepClone(), KeyOf(request), request.Cursor, request.Limit);
             if (paged is not null) return CommandOutcome<JsonObject>.Refused(paged);
