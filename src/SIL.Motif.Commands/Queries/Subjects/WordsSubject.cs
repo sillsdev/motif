@@ -67,19 +67,12 @@ internal sealed record WordsStore(
     /// <summary>The project's Motif store and current Baseline.</summary>
     internal static WordsStore Project { get; } = new(ReadDispositions, ReadAnalyses);
 
-    /// <summary>Reads the Guide of the project's current Baseline; a test replaces it.</summary>
-    internal Func<string, CommandOutcome<WordsGuides>> Guides { get; init; } = ReadGuides;
+    /// <summary>Reads the Guide of the state <c>--at</c> names (null is the current Baseline); a test replaces it.</summary>
+    internal Func<string, string?, CommandOutcome<WordsGuides>> Guides { get; init; } = ReadGuides;
 
-    private static CommandOutcome<WordsGuides> ReadGuides(string project) =>
-        ProjectStoreCommand.ReadExisting(project, CommandOutcome<WordsGuides>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-            BaselineAdvice.Missing("There is no Baseline to read the Guide from.", project))), (database, located) =>
+    private static CommandOutcome<WordsGuides> ReadGuides(string project, string? at) =>
+        GuideSubject.ReadAt(project, at, "words", (index, _) =>
         {
-            var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(located));
-            if (baseline is null || !File.Exists(baseline.FwDataPath))
-                return CommandOutcome<WordsGuides>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                    BaselineAdvice.Missing(baseline is null ? "The project has no Baseline yet." : "The current Baseline file is missing.", located.FullFwDataPath)));
-            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
-            var index = GuideSubject.IndexOf(reader.Cache);
             var byWord = new Dictionary<string, List<GuideRef>>(StringComparer.Ordinal);
             foreach (var section in index.Sections)
                 foreach (var word in section.Words)
@@ -234,8 +227,6 @@ internal static class WordsSubject
         var wantsGuide = new[] { request.Where, request.Select, request.Sort }.Any(text => WordsAnswer.Names(text, "guide"));
         if (wantsGuide && string.IsNullOrWhiteSpace(request.ProjectPath))
             return Refuse("guide reads the project's Grammar Guide: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'guide exists'");
-        if (wantsGuide && request.At is { } guideState && !guideState.Equals(QueryState.BaselineText, StringComparison.OrdinalIgnoreCase))
-            return CommandOutcome<JsonObject>.Refused(GuideSubject.AtBaselineOnly(ReadSubjects.Words, guideState, next + " --project <fwdata> --at baseline --select form,tokens,guide"));
         if (WordsAnswer.Names(request.Group, "guide"))
             return Refuse("guide lists several sections for a word, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.", "group", [], next + " --project <fwdata> --where 'guide exists'");
         if (output is not null)
@@ -287,7 +278,7 @@ internal static class WordsSubject
             WordsGuides? guides = null;
             if (wantsGuide)
             {
-                var read = store.Guides(request.ProjectPath!);
+                var read = store.Guides(request.ProjectPath!, request.At);
                 if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
                 guides = read.Value!;
                 if (GuideSubject.Unknown(guides.Index, request.Where, "guide") is { } noSection) return CommandOutcome<JsonObject>.Refused(noSection);

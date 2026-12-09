@@ -10,6 +10,7 @@ using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands.Queries.Subjects;
@@ -32,7 +33,7 @@ internal static class GuideSubject
     };
 
     /// <summary>The texts a filter reads in a guide cell: each section's canonical id and its number.</summary>
-    private static IReadOnlyList<string> Flat(IEnumerable<GuideSection> sections) =>
+    internal static IReadOnlyList<string> Flat(IEnumerable<GuideSection> sections) =>
         [.. sections.SelectMany(section => section.Number.Length > 0 ? new[] { section.CanonicalIdText, section.Number } : [section.CanonicalIdText])];
 
     /// <summary>The rows with a <c>guide</c> value: every object's own sections, and those of the owners that hold it.</summary>
@@ -154,11 +155,64 @@ internal static class GuideSubject
         return null;
     }
 
+    /// <summary>
+    /// Reads the Guide as the state <paramref name="at"/> leaves it (#1449) and runs <paramref name="use"/> on its index while the copy is open:
+    /// no state or <c>baseline</c> is the current Baseline's copy; a Proposal id is the Proposal's after-grammar (its Trial copy when current, else a
+    /// scratch build), so Guide edits the Proposal stages are in it; <c>trial:&lt;jobId&gt;</c> is that Trial's frozen copy; <c>file:</c> is the file.
+    /// A <c>draft:</c> or <c>retire:</c> state is estimated from the parse index and holds no Guide, so it is refused as <c>guide.at-baseline-only</c>.
+    /// </summary>
+    internal static CommandOutcome<T> ReadAt<T>(string project, string? at, string subjectName, Func<GuideLinkIndex, LcmCache, CommandOutcome<T>> use) where T : class
+    {
+        var subject = ReadSubjects.Find(subjectName)!;
+        var next = $"motif query {subjectName} --project <fwdata> --at baseline --select form,guide";
+        if (!QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at,
+                [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial, QueryStateKind.File, QueryStateKind.Draft, QueryStateKind.Retire], next, out var state, out var refusal))
+            return CommandOutcome<T>.Refused(refusal!);
+        if (state.Kind is QueryStateKind.Draft or QueryStateKind.Retire)
+            return CommandOutcome<T>.Refused(AtBaselineOnly(subject, state.ToString(), next));
+        if (state.Kind == QueryStateKind.File)
+        {
+            if (!File.Exists(state.Value))
+                return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused, $"{state.Value} is not a file."));
+            using var file = BaselineReadCache.Open(state.Value);
+            return use(IndexOf(file.Cache), file.Cache);
+        }
+        return ProjectStoreCommand.ReadExisting(project,
+            CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                BaselineAdvice.Missing("There is no Baseline to read the Guide from.", project))),
+            (database, located) =>
+            {
+                if (state.Kind == QueryStateKind.Trial)
+                {
+                    var copy = TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(state.Value));
+                    if (copy is null)
+                        return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                            $"Trial {state.Value} kept no copy: it was cleared, or never ran. Run the Trial again to bring its Guide back."));
+                    using var frozen = BaselineReadCache.Open(copy);
+                    return use(IndexOf(frozen.Cache), frozen.Cache);
+                }
+                if (state.Kind == QueryStateKind.Proposal)
+                {
+                    var traced = TracedGrammar.Resolve(database, located, state.Value, CancellationToken.None);
+                    if (!traced.Succeeded) return CommandOutcome<T>.Refused(traced.Refusal!);
+                    using var after = traced.Value!;
+                    using var built = BaselineReadCache.Open(after.FwDataPath);
+                    return use(IndexOf(built.Cache), built.Cache);
+                }
+                var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(located));
+                if (baseline is null || !File.Exists(baseline.FwDataPath))
+                    return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                        BaselineAdvice.Missing(baseline is null ? "The project has no Baseline yet." : "The current Baseline file is missing.", located.FullFwDataPath)));
+                using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+                return use(IndexOf(reader.Cache), reader.Cache);
+            });
+    }
+
     /// <summary>The refusal for the guide column of <paramref name="subject"/> read at a state that is not the current Baseline.</summary>
     internal static Refusal AtBaselineOnly(SubjectDescriptor subject, string state, string next) =>
         new(RefusalCodes.GuideAtBaselineOnly, FailureReason.InvalidArgument,
-            $"The guide column of {subject.Name} is read from the current Baseline's Guide, so it cannot answer for {state}, " +
-            "which may hold Guide edits the Baseline lacks. Read --at baseline, or drop guide.",
+            $"The guide column of {subject.Name} is read from a grammar copy's Guide, and {state} is estimated from the Baseline's parse index, so it holds no Guide of its own. " +
+            "Read --at baseline, a Proposal id or trial:<jobId>, or drop guide.",
             new Dictionary<string, string> { ["subject"] = subject.Name, ["argument"] = "at", ["next"] = next });
 
     /// <summary>The refusal when the first row of a guide page is alone over the read budget, which the page would otherwise send whole.</summary>

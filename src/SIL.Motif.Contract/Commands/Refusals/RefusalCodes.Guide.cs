@@ -34,7 +34,7 @@ public static partial class RefusalCodes
     public const string GdrNotFound = "guide.not-found";
     /// <summary>One section row of query guide is larger than the read budget on its own.</summary>
     public const string GuideRowOverBudget = "guide.row-over-budget";
-    /// <summary>The guide column of words or readings is read from the current Baseline's Guide, so another state is refused.</summary>
+    /// <summary>The guide column of words or readings is refused at a draft: or retire: state, which holds no Guide.</summary>
     public const string GuideAtBaselineOnly = "guide.at-baseline-only";
     public const string GdrRecordMoved = "guide.record-moved";
     /// <summary>The title given for a new Grammar Guide section is empty, spans lines or names an unknown writing system.</summary>

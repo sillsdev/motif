@@ -124,15 +124,42 @@ public sealed class GuideLinksQueryTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void WordsAndReadingsRefuseTheGuideColumnWhereTheBaselineIsNotTheState()
+    public void WordsRefuseTheGuideColumnAtADraftOrRetireStateThatHoldsNoGuide()
     {
         var (project, words) = WordsProject();
-        var other = Refused(new SubjectQueryRequest(project, "words", At: "P-1", Where: "guide is GDR-W", In: "file:" + words));
-        Assert.Equal(RefusalCodes.GuideAtBaselineOnly, other.Code);
-        Assert.Contains("baseline", other.Facts["next"]);
-        var trial = Refused(new SubjectQueryRequest(project, "readings", Where: "guide is GDR-W", In: "trial:job-1"));
-        Assert.Equal(RefusalCodes.GuideAtBaselineOnly, trial.Code);
-        Assert.Equal("readings", trial.Facts["subject"]);
+        foreach (var at in new[] { "draft:d1", "retire:x" })
+        {
+            var refusal = Refused(new SubjectQueryRequest(project, "words", At: at, Where: "guide is GDR-W", In: "file:" + words));
+            Assert.Equal(RefusalCodes.GuideAtBaselineOnly, refusal.Code);
+            Assert.Contains("baseline", refusal.Facts["next"]);
+        }
+    }
+
+    [Fact]
+    public void TheGuideIsReadAsAProposalWouldLeaveItAndTheBaselineKeepsItsOwn()
+    {
+        var (project, _) = WordsProject();
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(project, "GDR-W", "replaced body with no link"));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var proposal = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName)).Value!.ProposalId;
+
+        var before = GuideSubject.ReadAt(project, null, "words", (index, _) => CommandOutcome<JsonObject>.Success(
+            new JsonObject { ["links"] = Assert.Single(index.Sections, section => section.Number == "GDR-W").Links.Count }));
+        var after = GuideSubject.ReadAt(project, proposal, "words", (index, _) => CommandOutcome<JsonObject>.Success(
+            new JsonObject { ["links"] = Assert.Single(index.Sections, section => section.Number == "GDR-W").Links.Count }));
+
+        Assert.Equal(1, before.Value!["links"]!.GetValue<int>());
+        Assert.Equal(0, after.Value!["links"]!.GetValue<int>());
+        var read = Run(new SubjectQueryRequest(project, "guide", At: proposal, Where: "number is GDR-W", Select: "number,links"));
+        Assert.Equal(0, Assert.Single(read["rows"]!.AsArray())!["links"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void ATrialWithNoFrozenCopyRefusesTheGuideRead()
+    {
+        var (project, _) = WordsProject();
+        var refusal = GuideSubject.ReadAt<JsonObject>(project, "trial:job/never-ran", "readings", (_, _) => CommandOutcome<JsonObject>.Success(new JsonObject())).Refusal!;
+        Assert.Equal(RefusalCodes.QueryStateUnavailable, refusal.Code);
     }
 
     [Fact]
