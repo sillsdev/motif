@@ -555,14 +555,15 @@ public static class ParsimonyCommands
     }
 
     /// <summary>
-    /// Reads a stored Parsimony Report without invoking PanGloss. It is returned whole, as <c>parsimony --wait</c> returns it, because a stored
-    /// Report is the deliverable; <c>out</c> names a file that holds it and leaves a header answer.
+    /// Reads a stored Parsimony Report without invoking PanGloss. The answer is cut to the 8 KB read budget (header, counts, the findings that
+    /// fit, and a next step); <c>out</c> writes the whole Report to a file and leaves a header answer with the receipt.
     /// </summary>
     public static CommandOutcome<ParsimonyReportResponse> Show(ShowParsimonyReportRequest request)
     {
         var whole = ReadStored(request);
-        if (!whole.Succeeded || request.Out is null) return whole;
+        if (!whole.Succeeded) return whole;
         var report = whole.Value!;
+        if (request.Out is null) return CommandOutcome<ParsimonyReportResponse>.Success(ParsimonyReportBudget.Bound(report));
         var written = ReadFile.WriteWhole(request.Out, request.Force, report, report.Findings.Count);
         return written.Refusal is not null ? CommandOutcome<ParsimonyReportResponse>.Refused(written.Refusal)
             : CommandOutcome<ParsimonyReportResponse>.Success(report with
