@@ -363,10 +363,16 @@ public static class HypothesisCommands
                 return ledger.Get(request.HypothesisId) is { } one
                     ? CommandOutcome<HypothesisListResponse>.Success(new HypothesisListResponse([Item(ledger, one)], 1))
                     : NotFound<HypothesisListResponse>(request.HypothesisId);
-            var (page, total) = ledger.List(status, request.CursorOffset(), request.Limit);
-            return CommandOutcome<HypothesisListResponse>.Success(
-                new HypothesisListResponse(page.Select(h => Item(ledger, h)).ToList(), total,
-                    ResultPaging.NextCursor(request.CursorOffset(), page.Count, total)));
+            var offset = request.CursorOffset();
+            var (window, total) = ledger.List(status, offset, request.Limit ?? ResultPaging.MaxLimit);
+            var items = window.Select(h => Item(ledger, h)).ToList();
+            HypothesisListResponse Cut(int rows)
+            {
+                var page = items.Take(rows).ToList();
+                return new HypothesisListResponse(page, total, ResultPaging.NextCursor(offset, page.Count, total));
+            }
+            // With no limit the page holds as many rows as fit the 8 KB read budget; a limit given is exact.
+            return CommandOutcome<HypothesisListResponse>.Success(request.Limit is { } rows ? Cut(rows) : ReadBudget.Fit(ResultPaging.MaxLimit, Cut));
         });
     }
 

@@ -226,7 +226,7 @@ internal static class CatalogTools
             properties["category"] = Schema.String("Only this category; leave out for all.", [.. DispositionCategories.Names]);
             properties["limit"]!["minimum"] = 1;
             properties["limit"]!["maximum"] = WordTypeDispositionCommands.MaxLimit;
-            properties["limit"]!["default"] = WordTypeDispositionCommands.DefaultLimit;
+            properties["limit"]!["description"] = "Leave it out and the page fills the 8 KB read budget and names the total.";
         }
         if (command.RequestType == typeof(CoverageRequest))
         {

@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
@@ -21,9 +22,6 @@ public static class WordTypeDispositionCommands
 
     /// <summary>The most dispositions on a page.</summary>
     public const int MaxLimit = 200;
-
-    /// <summary>The page size when none is given.</summary>
-    public const int DefaultLimit = 50;
 
     private const int ContradictionsNamed = 10;
     private const string WordWide = "word-wide";
@@ -228,15 +226,22 @@ public static class WordTypeDispositionCommands
             return CommandOutcome<ListDispositionsResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 "The cursor must be the nextCursor a previous page returned."));
         var none = DispositionCategories.Names.Select(name => new DispositionCategoryCount(name, 0)).ToArray();
-        var absent = CommandOutcome<ListDispositionsResponse>.Success(new([], 0, request.Limit,
+        var absent = CommandOutcome<ListDispositionsResponse>.Success(new([], 0, request.Limit ?? 0,
             category is { } c ? DispositionCategories.Wire(c) : null, none));
         return ProjectStoreCommand.ReadExisting(request.FwDataPath, absent, (database, _) =>
         {
             var repository = new WordTypeDispositionRepository(database);
-            var (page, total) = repository.List(category, offset, request.Limit);
-            return CommandOutcome<ListDispositionsResponse>.Success(new(page, total, request.Limit,
-                category is { } chosen ? DispositionCategories.Wire(chosen) : null, repository.CountsByCategory(),
-                ResultPaging.NextCursor(offset, page.Count, total)));
+            var (window, total) = repository.List(category, offset, request.Limit ?? MaxLimit);
+            var byCategory = repository.CountsByCategory();
+            ListDispositionsResponse Cut(int rows)
+            {
+                var page = window.Take(rows).ToArray();
+                return new ListDispositionsResponse(page, total, page.Length,
+                    category is { } chosen ? DispositionCategories.Wire(chosen) : null, byCategory,
+                    ResultPaging.NextCursor(offset, page.Length, total));
+            }
+            // With no limit the page holds as many rows as fit the 8 KB read budget; a limit given is exact.
+            return CommandOutcome<ListDispositionsResponse>.Success(request.Limit is { } rows ? Cut(rows) : ReadBudget.Fit(MaxLimit, Cut));
         });
     }
 

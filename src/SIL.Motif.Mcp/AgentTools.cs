@@ -1092,11 +1092,11 @@ internal static class AgentTools
                 ("tier", Schema.String("When listing, only records of this tier.",
                     SIL.Motif.Contract.Model.DecisionEvidence.Tiers.ToArray()), false),
                 ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
-                ("limit", Schema.Integer("Page size when listing, maximum 500.", 1, 500), false)), true, true, true, false,
+                ("limit", Schema.Integer("Page size when listing, maximum 500. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 500), false)), true, true, true, false,
             (c, a, ct) => Task.FromResult(a.Optional("subject") is { } subject
                 ? ToolOutcome.From(ProposalCommands.EvidenceShow(new EvidenceShowRequest(c.ProjectPath, c.ProductVersion, subject)))
                 : ToolOutcome.From(ProposalCommands.EvidenceList(new EvidenceListRequest(c.ProjectPath, c.ProductVersion,
-                    a.Optional("tier"), a.Optional("cursor"), a.Int("limit", 50))))))
+                    a.Optional("tier"), a.Optional("cursor"), a.OptionalInt("limit"))))))
             { Requests = [typeof(EvidenceShowRequest), typeof(EvidenceListRequest)] },
         ..ParsimonyTools.All,
     ];
