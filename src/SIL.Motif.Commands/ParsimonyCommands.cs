@@ -555,38 +555,23 @@ public static class ParsimonyCommands
     }
 
     /// <summary>
-    /// Reads a stored Parsimony Report without invoking PanGloss: whole when it fits the read budget, to the file <c>out</c> names with a
-    /// header answer, and otherwise refused with the flag that writes it.
+    /// Reads a stored Parsimony Report without invoking PanGloss. It is returned whole, as <c>parsimony --wait</c> returns it, because a stored
+    /// Report is the deliverable; <c>out</c> names a file that holds it and leaves a header answer.
     /// </summary>
     public static CommandOutcome<ParsimonyReportResponse> Show(ShowParsimonyReportRequest request)
     {
-        var whole = ShowWhole(request);
-        if (!whole.Succeeded) return whole;
+        var whole = ReadStored(request);
+        if (!whole.Succeeded || request.Out is null) return whole;
         var report = whole.Value!;
-        if (request.Out is not null)
-        {
-            var written = ReadFile.WriteWhole(request.Out, request.Force, report, report.Findings.Count);
-            return written.Refusal is not null ? CommandOutcome<ParsimonyReportResponse>.Refused(written.Refusal)
-                : CommandOutcome<ParsimonyReportResponse>.Success(report with
-                {
-                    Findings = [], Text = "", MeasureRuns = [], DispositionProjection = null, Notes = [], Out = written.Receipt,
-                });
-        }
-        var bytes = ReadBudget.EmittedBytes(report);
-        return bytes <= ReadBudget.Bytes ? whole : CommandOutcome<ParsimonyReportResponse>.Refused(new Refusal(
-            ParsimonyRefusalCodes.ShowReportOverBudget, FailureReason.Refused,
-            $"Report {report.ReportId} holds {report.Findings.Count} findings and takes {bytes} bytes, over the {ReadBudget.Bytes}-byte " +
-            "read budget. Write it to a file with --out <file>, or read its rows a page at a time with parsimony view.",
-            new Dictionary<string, string>(StringComparer.Ordinal)
+        var written = ReadFile.WriteWhole(request.Out, request.Force, report, report.Findings.Count);
+        return written.Refusal is not null ? CommandOutcome<ParsimonyReportResponse>.Refused(written.Refusal)
+            : CommandOutcome<ParsimonyReportResponse>.Success(report with
             {
-                ["reportId"] = report.ReportId, ["bytes"] = bytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ["budgetBytes"] = ReadBudget.Bytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ["findings"] = report.Findings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            }));
+                Findings = [], Text = "", MeasureRuns = [], DispositionProjection = null, Notes = [], Out = written.Receipt,
+            });
     }
 
-    /// <summary>Reads a stored Parsimony Report whole, for the window, which draws all of it.</summary>
-    public static CommandOutcome<ParsimonyReportResponse> ShowWhole(ShowParsimonyReportRequest request)
+    private static CommandOutcome<ParsimonyReportResponse> ReadStored(ShowParsimonyReportRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.ReportId))

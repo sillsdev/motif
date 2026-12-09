@@ -161,7 +161,7 @@ public sealed class CommandCatalogParityTests
         "parsimony.report-bundle-mismatch",
         "parsimony.report-damaged", "parsimony.report-id-required", "parsimony.report-not-found",
         "parsimony.result-invalid", "parsimony.result-missing",
-        "parsimony.retirement-expectations-unavailable", "parsimony.runner-start-failed", "parsimony.selection-unavailable", "parsimony.show-report-over-budget",
+        "parsimony.retirement-expectations-unavailable", "parsimony.runner-start-failed", "parsimony.selection-unavailable",
         "parsimony.view-item-not-found",
         "project.busy", "project.in-use", "project.invalid", "project.not-found", "project.operation-io", "project.refused",
         "project.saving", "project.unloadable", "project.unreadable", "project.writing-system-missing",

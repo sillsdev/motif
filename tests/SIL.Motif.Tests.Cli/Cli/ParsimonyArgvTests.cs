@@ -199,7 +199,7 @@ public sealed class ParsimonyArgvTests : IDisposable
             "parsimony", "show", "--project", project, response.ReportId, "--json");
         var shown = await CliProcess.RunAsync(show);
 
-        Assert.Equal(0, shown.ExitCode);
+        Assert.True(shown.ExitCode == 0, shown.Error + shown.Output);
         Assert.Empty(shown.Error);
         var stored = JsonSerializer.Deserialize<ParsimonyReportResponse>(shown.Output,
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
