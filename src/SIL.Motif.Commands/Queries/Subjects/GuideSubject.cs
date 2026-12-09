@@ -72,7 +72,7 @@ internal static class GuideSubject
             GuideSectionHit? hit = null;
             if (affected is not null && !affected.TryGetValue(section.CanonicalIdText, out hit)) continue;
             var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal) { ["id"] = section.CanonicalIdText };
-            if (hit is not null && needed.Contains("edited")) values["edited"] = hit.Edited;
+            if (hit is not null && needed.Contains("reason")) values["reason"] = hit.Reason;
             if (hit is not null && needed.Contains("via")) values["via"] = new JsonArray([.. hit.Via.Select(item => (JsonNode)item)]);
             var flats = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
             if (needed.Contains("number")) values["number"] = section.Number;
@@ -97,6 +97,22 @@ internal static class GuideSubject
                     ["readings"] = new JsonArray([.. word.Readings.Select(reading => (JsonNode)reading)]),
                 })]);
             yield return new SubjectRow(section.CanonicalIdText, values, flats);
+        }
+        foreach (var hit in affected?.Values.Where(hit => hit.Created) ?? [])
+        {
+            var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal) { ["id"] = hit.Id };
+            if (needed.Contains("reason")) values["reason"] = hit.Reason;
+            if (needed.Contains("via")) values["via"] = new JsonArray([.. hit.Via.Select(item => (JsonNode)item)]);
+            if (needed.Contains("number")) values["number"] = hit.Number;
+            if (needed.Contains("title")) values["title"] = hit.Title;
+            if (needed.Contains("parent")) values["parent"] = null;
+            if (needed.Contains("links")) values["links"] = 0;
+            if (needed.Contains("words")) values["words"] = 0;
+            if (needed.Contains("cites")) values["cites"] = new JsonArray();
+            if (needed.Contains("word")) values["word"] = new JsonArray();
+            if (needed.Contains("cited")) values["cited"] = new JsonArray();
+            if (needed.Contains("evidence")) values["evidence"] = new JsonArray();
+            yield return new SubjectRow(hit.Id, values, new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
         }
     }
 
@@ -129,10 +145,10 @@ internal static class GuideSubject
     }
 
     /// <summary>The not-found refusal for a section id a filter names that the Guide does not hold, or null when every one is there.</summary>
-    internal static Refusal? Unknown(GuideLinkIndex index, string? where, string column)
+    internal static Refusal? Unknown(GuideLinkIndex index, string? where, string column, IEnumerable<string>? alsoKnown = null)
     {
         foreach (var name in Named(where, column))
-            if (index.Find(name).Count == 0)
+            if (index.Find(name).Count == 0 && alsoKnown?.Contains(name, StringComparer.OrdinalIgnoreCase) != true)
                 return new Refusal(RefusalCodes.GdrNotFound, FailureReason.NotFound,
                     $"No Grammar Guide section is named '{name}'. List the sections with: motif query guide --project <fwdata>.");
         return null;
@@ -146,7 +162,7 @@ internal static class GuideSubject
             new Dictionary<string, string> { ["subject"] = subject.Name, ["argument"] = "at", ["next"] = next });
 
     /// <summary>The refusal when the first row of a guide page is alone over the read budget, which the page would otherwise send whole.</summary>
-    internal static Refusal? OverBudget(SubjectDescriptor subject, JsonObject page)
+    internal static Refusal? OverBudget(SubjectDescriptor subject, JsonObject page, string? next = null)
     {
         if (subject.Name != ReadSubjects.Guide.Name || page["rows"] is not JsonArray { Count: > 0 } rows || rows[0] is not JsonObject first) return null;
         var bytes = System.Text.Encoding.UTF8.GetByteCount(first.ToJsonString());
@@ -154,17 +170,17 @@ internal static class GuideSubject
         var id = first["id"]?.GetValue<string>() ?? "";
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         return new Refusal(RefusalCodes.GuideRowOverBudget, FailureReason.Refused,
-            $"The row of section {id} is {bytes:N0} bytes, over the {ReadBudget.Bytes:N0}-byte read budget. Drop +evidence, +cited or word from --select, " +
+            $"The row of section {id} is {bytes:N0} bytes, over the {ReadBudget.Bytes:N0}-byte read budget. Drop +evidence, +cited, word or via from --select, " +
             "or write every row to a file with --out <file> (MCP: out).",
             new Dictionary<string, string>
             {
                 ["section"] = id, ["bytes"] = bytes.ToString(invariant), ["budgetBytes"] = ReadBudget.Bytes.ToString(invariant),
-                ["next"] = $"motif query guide --project <fwdata> --where 'id is {id}' --select id,number,links,words",
+                ["next"] = next ?? $"motif query guide --project <fwdata> --where 'id is {id}' --select id,number,links,words",
             });
     }
 
     /// <summary>The columns <c>--affected</c> reads when <c>--select</c> names none.</summary>
-    private const string AffectedSelect = "id,number,title,edited,via";
+    private const string AffectedSelect = "id,number,title,reason,via";
 
     /// <summary>
     /// <c>query guide --at &lt;proposalId&gt; --affected</c>: the sections the Proposal affects (#1282), from the Guide of the current
@@ -202,21 +218,21 @@ internal static class GuideSubject
                         var operations = AffectedSubject.OperationsOf(database, proposal, cache);
                         if (!operations.Succeeded) return CommandOutcome<JsonObject>.Refused(operations.Refusal!);
                         var index = IndexOf(cache);
-                        if (Unknown(index, query.Where, "id") is { } unknown) return CommandOutcome<JsonObject>.Refused(unknown);
-                        var hits = ProposalGuideSections.Compute(index, cache, operations.Value!).ToDictionary(hit => hit.Section.CanonicalIdText, StringComparer.Ordinal);
+                        var hits = ProposalGuideSections.Compute(index, cache, operations.Value!).ToDictionary(hit => hit.Id, StringComparer.Ordinal);
+                        if (Unknown(index, query.Where, "id", hits.Keys) is { } unknown) return CommandOutcome<JsonObject>.Refused(unknown);
                         var result = SubjectEngine.Run(plan.Value, Rows(cache, index, plan.Value.Needed, Named(query.Where, "cites"), hits));
                         if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
-                        var header = new JsonObject { ["at"] = proposal, ["vs"] = QueryState.BaselineText, ["affected"] = hits.Count };
-                        return output is null
-                            ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header))
-                            : SubjectRunner.WriteOut(plan.Value, result.Value!, output, header);
+                        var header = new JsonObject { ["at"] = proposal, ["vs"] = QueryState.BaselineText, ["affected"] = hits.Count, ["guideState"] = GuideSectionsAffected.BaselineState };
+                        if (output is not null) return SubjectRunner.WriteOut(plan.Value, result.Value!, output, header);
+                        var page = SubjectEngine.Page(plan.Value, result.Value!, header);
+                        return OverBudget(subject, page, next + " --select id,number,reason") is { } over ? CommandOutcome<JsonObject>.Refused(over) : CommandOutcome<JsonObject>.Success(page);
                     });
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException
                     or UnauthorizedAccessException or ProjectSavingException)
                 {
                     return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                        "The saved project could not be read: " + ex.Message));
+                        "The saved project could not be read: " + ProposalGuideSections.Bound(ex.Message)));
                 }
             });
     }

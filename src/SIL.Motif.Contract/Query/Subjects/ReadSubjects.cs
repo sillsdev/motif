@@ -224,8 +224,8 @@ public static class ReadSubjects
         Count("words", "How many words its evidence batches name, and wordforms it links."),
         Many("cites", "The canonical id of each object its Discussion links; cites is <id> also matches a section that links an owner of that object (an entry for its allomorph, analysis or sense, a category for its template, slot or class)."),
         Many("word", "The words its evidence batches name and the wordforms it links; test with = a word."),
-        Text("edited", "With --affected: true when the Proposal itself edits the section, false when it only changes an object the section describes; empty otherwise."),
-        Many("via", "With --affected: the canonical id of each object the Proposal changes that the section links, owns or sits under; empty otherwise."),
+        Text("reason", "With --affected: created or edited when the Proposal itself adds or changes the section, links-changed-object when it only changes an object the section links; empty otherwise."),
+        Many("via", "With --affected: the canonical id of each object the Proposal changes or creates that the section links, owns or sits under (a created section names itself); empty otherwise."),
         Preset("cited", "Each linked object as {id, class, label}; an id the project no longer holds has class missing."),
         Preset("evidence", "Each word its evidence names as {form, wordId, readings}.", SubjectColumnKind.Multi),
     ], ["id", "number", "title", "links", "words"], "id", "motif query guide --project <fwdata> --where 'cites is <id>'");
