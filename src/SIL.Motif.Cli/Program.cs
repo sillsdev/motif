@@ -2531,24 +2531,38 @@ try
                 return Usage(UsageLineFor("guide check"), asJson);
             var gdrAsOf = flags.GetValueOrDefault("as-of");
             if (gdrAsOf == "true") return Usage(UsageLineFor("guide show"), asJson);
+            if (positionals[0] is "list" or "show" && !flags.ContainsKey("format") &&
+                flags.Keys.Any(name => name is not ("project" or "json" or "autonomous" or "as-of" or "limit" or "cursor" or "out" or "force")))
+                return Usage(UsageLineFor("guide " + positionals[0]), asJson);
+            int? gdrLimit = null;
+            if (positionals[0] is "list" or "show" && flags.ContainsKey("limit"))
+            {
+                if (!PagingFlags.TryLimit(flags, 0, out var gdrLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                gdrLimit = gdrLimitNumber;
+            }
+            var gdrNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
             if (flags.TryGetValue("format", out var gdrFormat))
             {
-                if (positionals[0] != "show" || gdrFormat != "fw-md" || asJson)
-                    return Usage("Use --format fw-md with guide show, without --json.", asJson);
-                var shown = GdrQuery.Show(new GdrShowRequest(gdrProject, positionals[1], AsOf: gdrAsOf));
-                result = shown.Succeeded
-                    ? new CommandResult(0, new GdrMarkdownView(shown.Value!, Path.GetFileNameWithoutExtension(gdrProject)).Text)
-                    : RenderCommand(shown);
+                if (positionals[0] != "show" || gdrFormat != "fw-md" || asJson ||
+                    flags.Keys.Any(name => name is "limit" or "cursor"))
+                    return Usage("Use --format fw-md with guide show, without --json, --limit or --cursor; --out <file> [--force] writes the whole document.", asJson);
+                var shown = GdrQuery.ShowMarkdown(new GdrShowRequest(gdrProject, positionals[1], AsOf: gdrAsOf,
+                    Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force")), Path.GetFileNameWithoutExtension(gdrProject));
+                result = shown.Succeeded ? new CommandResult(0, shown.Value!) : RenderCommand(shown);
                 break;
             }
             result = positionals[0] switch
             {
-                "list" => RenderCommand(GdrQuery.List(new GdrListRequest(gdrProject))),
+                "list" => RenderCommand(GdrQuery.List(new GdrListRequest(gdrProject, null, gdrLimit, flags.GetValueOrDefault("cursor"),
+                    flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
+                    next => PagingFlags.NextCommand("guide list", [], gdrNextFlags, next, gdrLimit)))),
                 "check" => GuideCheckResult(GdrQuery.Check(new GdrCheckRequest(gdrProject, RunBlocks: !flags.ContainsKey("no-run"),
                     BlockTimeoutSeconds: flags.TryGetValue("timeout", out var gdrBlockTimeout) ? int.Parse(gdrBlockTimeout, CultureInfo.InvariantCulture) : 60,
                     BuildIndex: flags.ContainsKey("build"), Claims: flags.ContainsKey("claims"), Approved: flags.GetValueOrDefault("approved"), At: flags.GetValueOrDefault("at")),
                     JobRunnerLaunchOptions.ResolveParserPath())),
-                _ => RenderCommand(GdrQuery.Show(new GdrShowRequest(gdrProject, positionals[1], AsOf: gdrAsOf))),
+                _ => RenderCommand(GdrQuery.Show(new GdrShowRequest(gdrProject, positionals[1], AsOf: gdrAsOf, Limit: gdrLimit,
+                    Cursor: flags.GetValueOrDefault("cursor"), Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force"),
+                    NextStep: next => PagingFlags.NextCommand("guide show", [positionals[1]], gdrNextFlags, next, gdrLimit)))),
             };
             break;
 

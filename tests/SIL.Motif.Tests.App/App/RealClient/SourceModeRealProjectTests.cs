@@ -137,7 +137,7 @@ public sealed class SourceModeRealProjectTests(PristineProjectFixture pristine)
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
             await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
-            var window = new GuideEditorWindow([record.Record], shown => GdrQuery.Show(new GdrShowRequest(path, shown)).Value,
+            var window = new GuideEditorWindow([record.Record], shown => GdrQuery.ShowWhole(new GdrShowRequest(path, shown)).Value,
                 new GdrEditStore(path, root, runner), () => Task.FromResult(true), projectName: Path.GetFileNameWithoutExtension(path));
             using var closer = window.CloseOnExit();
             window.Show();
@@ -196,7 +196,7 @@ public sealed class SourceModeRealProjectTests(PristineProjectFixture pristine)
         {
             await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
             var compared = new List<CompareWindow>();
-            var window = new GuideEditorWindow([record.Record], shown => GdrQuery.Show(new GdrShowRequest(path, shown)).Value,
+            var window = new GuideEditorWindow([record.Record], shown => GdrQuery.ShowWhole(new GdrShowRequest(path, shown)).Value,
                 new GdrEditStore(path, root, runner), () => Task.FromResult(true), projectName: Path.GetFileNameWithoutExtension(path),
                 compare: compare =>
                 {
@@ -351,7 +351,7 @@ public sealed class SourceModeRealProjectTests(PristineProjectFixture pristine)
 
     private static GdrShowResponse Show(string path, string id)
     {
-        var shown = GdrQuery.Show(new GdrShowRequest(path, id));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, id));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         return shown.Value!;
     }

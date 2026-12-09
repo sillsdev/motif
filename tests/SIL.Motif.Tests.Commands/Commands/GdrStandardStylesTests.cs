@@ -65,7 +65,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
 
         Assert.Equal(["Bulleted List", "Heading 3", "Normal"], StyleNames(path).Order(StringComparer.Ordinal));
         AssertFieldWorksDefaults(path);
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         Assert.Contains(shown.Discussion, paragraph => paragraph.Style == "Heading 3");
     }
 
@@ -173,7 +173,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
             Assert.Equal("<default monospace>", code.Rules.GetStrPropValue((int)FwTextPropType.ktptFontFamily));
         }
 
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var body = new GdrMarkdownView(shown, Path.GetFileNameWithoutExtension(path)).Fields.Single(field => field.Name == "discussion").Body;
         Assert.Equal(CodeBody, body);
         Assert.Contains(shown.Discussion.SelectMany(paragraph => paragraph.Runs), run => run.Text == "motif guide add");

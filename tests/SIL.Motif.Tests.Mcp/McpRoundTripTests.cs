@@ -232,8 +232,9 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         }
         else
         {
-            var shown = SIL.Motif.Commands.Queries.GdrQuery.Show(new GdrShowRequest(project.FwDataPath, "GDR-1"));
-            Assert.Equal(ProjectionJson.Serialize(shown.Value), ProjectionJson.Serialize(ProjectionJson.Deserialize<GdrShowResponse>(value.GetRawText())));
+            var shown = SIL.Motif.Commands.Queries.GdrQuery.ShowWhole(new GdrShowRequest(project.FwDataPath, "GDR-1"));
+            Assert.Equal(ProjectionJson.Serialize(shown.Value! with { Total = shown.Value.Discussion.Count }),
+                ProjectionJson.Serialize(ProjectionJson.Deserialize<GdrShowResponse>(value.GetRawText())));
         }
         Assert.Equal(before, File.ReadAllBytes(project.FwDataPath));
         Assert.Equal(pending, ProjectionJson.Serialize(PendingChanges.Load(pendingRequest).Value));
@@ -250,14 +251,67 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
         var response = await session.CallAsync("motif_guide_show");
 
-        var listed = SIL.Motif.Commands.Queries.GdrQuery.List(new GdrListRequest(project.FwDataPath));
+        var listed = SIL.Motif.Commands.Queries.GdrQuery.ListWhole(new GdrListRequest(project.FwDataPath));
         Assert.True(listed.Succeeded, listed.Refusal?.Message);
         Assert.NotEmpty(listed.Value!.Records);
-        Assert.Equal(ProjectionJson.Serialize(listed.Value),
+        Assert.Equal(ProjectionJson.Serialize(listed.Value with { Total = listed.Value.Records.Count }),
             ProjectionJson.Serialize(ProjectionJson.Deserialize<GdrListResponse>(response.GetProperty("result").GetRawText())));
         var withNull = await session.Client.CallToolAsync("motif_guide_show",
             new Dictionary<string, object?> { ["project"] = project.FwDataPath, ["id"] = null });
         Assert.True(withNull.IsError != true, withNull.StructuredContent?.ToString());
+    }
+
+    [Fact]
+    public async Task GuideShowPagesTheSectionListAndADiscussionWithinTheReadBudget()
+    {
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) =>
+        {
+            SeededGdrs.Seed(cache);
+            SeededGdrs.SeedBulk(cache, sections: 150, paragraphs: 60, paragraphLength: 400);
+        });
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+
+        var listed = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var page = cursor is null ? await session.CallAsync("motif_guide_show") : await session.CallAsync("motif_guide_show", ("cursor", cursor));
+            var result = page.GetProperty("result");
+            Assert.True(Encoding.UTF8.GetByteCount(result.GetRawText()) <= 8192);
+            Assert.Equal(155, result.GetProperty("total").GetInt32());
+            listed.AddRange(result.GetProperty("records").EnumerateArray().Select(row => row.GetProperty("id").GetString()!));
+            cursor = result.TryGetProperty("nextCursor", out var next) ? next.GetString() : null;
+        }
+        while (cursor is not null);
+        Assert.Equal(155, listed.Distinct().Count());
+
+        var paragraphs = 0;
+        do
+        {
+            var page = cursor is null ? await session.CallAsync("motif_guide_show", ("id", "GDR-LONG"))
+                : await session.CallAsync("motif_guide_show", ("id", "GDR-LONG"), ("cursor", cursor));
+            var result = page.GetProperty("result");
+            Assert.True(Encoding.UTF8.GetByteCount(result.GetRawText()) <= 8192);
+            paragraphs += result.GetProperty("discussion").GetArrayLength();
+            cursor = result.TryGetProperty("nextCursor", out var next) ? next.GetString() : null;
+        }
+        while (cursor is not null);
+        Assert.Equal(60, paragraphs);
+
+        var refused = await session.Client.CallToolAsync("motif_guide_show", new Dictionary<string, object?>
+            { ["project"] = project.FwDataPath, ["id"] = "GDR-LONG", ["format"] = "fw-md" });
+        Assert.True(refused.IsError == true);
+        Assert.Contains("guide.show-over-budget", string.Concat(refused.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(block => block.Text)));
+        Assert.Contains("out", string.Concat(refused.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(block => block.Text)));
+        var markdownFile = Path.Combine(project.ManagedRoot, "long.md");
+        var written = await session.CallAsync("motif_guide_show", ("id", "GDR-LONG"), ("format", "fw-md"), ("out", markdownFile));
+        Assert.Contains("guide edit GDR-LONG", written.GetProperty("result").GetString());
+        Assert.Contains("title-long", File.ReadAllText(markdownFile));
+        var limited = await session.Client.CallToolAsync("motif_guide_show", new Dictionary<string, object?>
+            { ["project"] = project.FwDataPath, ["id"] = "GDR-LONG", ["format"] = "fw-md", ["limit"] = 3 });
+        Assert.True(limited.IsError == true);
     }
 
     [Theory]

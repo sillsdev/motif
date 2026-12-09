@@ -157,7 +157,7 @@ public static class GuideSourceCommands
 
     private static CommandOutcome<T>? NeedsBaseline<T>(string projectPath, string what) where T : class
     {
-        var list = GdrQuery.List(new GdrListRequest(projectPath));
+        var list = GdrQuery.ListWhole(new GdrListRequest(projectPath));
         if (!list.Succeeded) return CommandOutcome<T>.Refused(list.Refusal!);
         return list.Value!.HasBaseline ? null : CommandOutcome<T>.Refused(new Refusal(RefusalCodes.GdrNoBaseline, FailureReason.NotFound,
             Queries.BaselineAdvice.Missing($"This project has no Baseline yet, so it cannot {what}.", projectPath)));

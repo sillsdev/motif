@@ -340,6 +340,9 @@ internal static class CatalogTools
             if (format is not JsonValue choice || !choice.TryGetValue<string>(out var selected) || selected is not ("json" or "fw-md"))
                 throw new ToolArgumentException("tool.invalid-argument", "format must be json or fw-md.");
             gdrFormat = selected;
+            if (selected == "fw-md" && json.Any(pair => pair.Key is "limit" or "cursor"))
+                throw new ToolArgumentException("tool.invalid-argument",
+                    "limit and cursor page the json view; format fw-md is the whole record, and out writes it to a file.");
         }
         ToRequestKeys(command.RequestType, json);
         if (PageLimits.TryGetValue(command.RequestType, out var page) && !json.ContainsKey("limit"))
@@ -357,6 +360,11 @@ internal static class CatalogTools
         catch (JsonException exception) { throw new ToolArgumentException("tool.invalid-argument", exception.Message); }
         request = AsAssistant(request);
         var method = Handler(command);
+        if (request is GdrShowRequest whole && gdrFormat == "fw-md")
+        {
+            var read = await Task.Run(() => GdrQuery.ShowMarkdown(whole, Path.GetFileNameWithoutExtension(context.ProjectPath)), cancellation);
+            return read.Refusal is { } unread ? ToolOutcome.Refused(unread) : ToolOutcome.Ok(JsonValue.Create(read.Value!)!);
+        }
         var parameters = method.GetParameters().Select((parameter, index) => index == 0 ? request :
             parameter.ParameterType == typeof(CancellationToken) ? cancellation :
             parameter.Name == "parserPath" ? context.ParserPath : parameter.DefaultValue).ToArray();
@@ -365,8 +373,6 @@ internal static class CatalogTools
         var refusal = outcome.GetType().GetProperty("Refusal")!.GetValue(outcome) as Refusal;
         if (refusal is not null) return ToolOutcome.Refused(refusal);
         var value = outcome.GetType().GetProperty("Value")!.GetValue(outcome);
-        if (value is GdrShowResponse shown && gdrFormat == "fw-md")
-            return ToolOutcome.Ok(JsonValue.Create(new GdrMarkdownView(shown, Path.GetFileNameWithoutExtension(context.ProjectPath)).Text)!);
         if (value is JobEnqueuedResponse job)
         {
             context.StartRunner();

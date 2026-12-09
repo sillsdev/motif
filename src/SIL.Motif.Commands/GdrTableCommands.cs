@@ -27,7 +27,7 @@ public static class GdrTableCommands
         var ids = new List<string>();
         if (string.IsNullOrWhiteSpace(request.Id))
         {
-            var list = GdrQuery.List(new GdrListRequest(request.ProjectPath));
+            var list = GdrQuery.ListWhole(new GdrListRequest(request.ProjectPath));
             if (!list.Succeeded) return CommandOutcome<GdrRefreshTablesResponse>.Refused(list.Refusal!);
             ids.AddRange(list.Value!.Records.Select(record => record.Id));
         }
@@ -43,9 +43,9 @@ public static class GdrTableCommands
         var read = new CatalogRead();
         foreach (var id in ids)
         {
-            var shown = GdrQuery.Show(new GdrShowRequest(request.ProjectPath, id));
+            var shown = GdrQuery.ShowWhole(new GdrShowRequest(request.ProjectPath, id));
             if (!shown.Succeeded) return CommandOutcome<GdrRefreshTablesResponse>.Refused(shown.Refusal!);
-            var current = GdrQuery.Show(new GdrShowRequest(request.ProjectPath, id, AsOf: named ?? PendingChanges.DraftName));
+            var current = GdrQuery.ShowWhole(new GdrShowRequest(request.ProjectPath, id, AsOf: named ?? PendingChanges.DraftName));
             if (!current.Succeeded && (named is not null || current.Refusal!.Code != "draft.not-found"))
                 return CommandOutcome<GdrRefreshTablesResponse>.Refused(current.Refusal!);
             var basis = current.Succeeded ? current.Value! : shown.Value!;

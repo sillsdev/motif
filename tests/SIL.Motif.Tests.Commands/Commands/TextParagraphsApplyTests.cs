@@ -168,7 +168,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs();
         var shown = Show(path, "GDR-1");
-        var target = GdrQuery.List(new GdrListRequest(path)).Value!.Records.Single(record => record.Abbreviation == "GDR-2");
+        var target = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Single(record => record.Abbreviation == "GDR-2");
         var runs = shown.Discussion[0].Runs.Select(Carried).ToList();
         var linkData = GdrReader.LinkData(Path.GetFileNameWithoutExtension(path), target.Id);
         runs.Insert(1, new TextRun("GDR-2", shown.DefaultAnalysis, SeededGdrs.HyperlinkStyle, ObjData: linkData));
@@ -619,7 +619,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
 
     private static GdrShowResponse Show(string path, string id)
     {
-        var shown = GdrQuery.Show(new GdrShowRequest(path, id));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, id));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         return shown.Value!;
     }

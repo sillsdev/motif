@@ -76,7 +76,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     // Read-class verbs this project cannot reach, each with why.
     private static readonly Dictionary<string, string> NotMeasured = new()
     {
-        ["guide list"] = "needs a captured Baseline holding a Guide",
+        ["guide list"] = "needs a captured Baseline holding a Guide; measured by TheGuideReadsFitTheBudgetAndPageToTheEnd",
         ["guide source list"] = "needs a captured Baseline holding a Guide Sources list",
         ["parsimony latest"] = "needs a stored parsimony report",
         ["hand-analysis check"] = "needs a hand-analysis file naming real words",
@@ -97,7 +97,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ["parsimony retirement-review"] = "needs a Draft retirement review",
         ["phonology-examples show"] = "needs a stored phonology example revision",
         ["phonology-examples results"] = "needs a stored phonology assessment",
-        ["guide show"] = "needs a Guide section",
+        ["guide show"] = "needs a Guide section; measured by TheGuideReadsFitTheBudgetAndPageToTheEnd",
         ["guide check"] = "runs the parser over the Guide's claims",
         ["source show"] = "needs a registered source",
         ["source passage"] = "needs a registered source",
@@ -324,6 +324,84 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         Assert.Equal(0, Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--force", "--json").ExitCode);
         Assert.NotEqual("kept", File.ReadAllText(outFile));
         Assert.NotEqual(0, Run("query", "forms", "--project", project, "--at", "baseline", "--cursor", "nonsense", "--json").ExitCode);
+    }
+
+    [Fact]
+    public void TheGuideReadsFitTheBudgetAndPageToTheEnd()
+    {
+        Directory.CreateDirectory(_root);
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededGdrs.Seed(cache);
+            SeededGdrs.SeedBulk(cache, sections: 150, paragraphs: 60, paragraphLength: 400);
+            new FwDataProjectLoader().Save(cache);
+            path = cache.ProjectId.Path;
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), MachineRoot).Succeeded);
+
+        foreach (var arguments in new[] { new[] { "guide", "list", "--project", path }, ["guide", "show", "GDR-LONG", "--project", path] })
+            foreach (var json in new[] { false, true })
+            {
+                var result = Run(json ? [.. arguments, "--json"] : arguments);
+                var bytes = Encoding.UTF8.GetByteCount(result.Output) + Encoding.UTF8.GetByteCount(result.Error);
+                Assert.True(result.ExitCode == 0, result.Output + result.Error);
+                Assert.True(bytes <= Budget, $"{string.Join(' ', arguments.Take(2))} [{(json ? "json" : "text")}] printed {bytes} bytes; budget is {Budget}.");
+                Assert.Contains(json ? "nextCursor" : "--cursor", result.Output, StringComparison.Ordinal);
+            }
+
+        var sections = 0;
+        string? cursor = null;
+        do
+        {
+            var arguments = new List<string> { "guide", "list", "--project", path, "--json" };
+            if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
+            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
+            Assert.Equal(155, page["total"]!.GetValue<int>());
+            sections += page["records"]!.AsArray().Count;
+            cursor = page["nextCursor"]?.GetValue<string>();
+        }
+        while (cursor is not null);
+        Assert.Equal(155, sections);
+
+        var paragraphs = 0;
+        cursor = null;
+        do
+        {
+            var arguments = new List<string> { "guide", "show", "GDR-LONG", "--project", path, "--json" };
+            if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
+            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
+            Assert.Equal(60, page["total"]!.GetValue<int>());
+            paragraphs += page["discussion"]!.AsArray().Count;
+            cursor = page["nextCursor"]?.GetValue<string>();
+        }
+        while (cursor is not null);
+        Assert.Equal(60, paragraphs);
+
+        var outFile = Path.Combine(_root, "guide.json");
+        var written = JsonNode.Parse(Run("guide", "list", "--project", path, "--out", outFile, "--json").Output)!;
+        Assert.Equal(155, JsonNode.Parse(File.ReadAllText(outFile))!["records"]!.AsArray().Count);
+        Assert.Equal(155, written["out"]!["rows"]!.GetValue<int>());
+        Assert.NotEqual(0, Run("guide", "list", "--project", path, "--cursor", "nonsense", "--json").ExitCode);
+        Assert.NotEqual(0, Run("guide", "show", "GDR-LONG", "--project", path, "--format", "fw-md", "--limit", "5").ExitCode);
+        var overBudget = Run("guide", "show", "GDR-LONG", "--project", path, "--format", "fw-md");
+        Assert.NotEqual(0, overBudget.ExitCode);
+        Assert.Contains("read budget", overBudget.Output + overBudget.Error, StringComparison.Ordinal);
+        Assert.Contains("--out <file>", overBudget.Output + overBudget.Error, StringComparison.Ordinal);
+        Assert.Contains("guide edit GDR-LONG --from-file", overBudget.Output + overBudget.Error, StringComparison.Ordinal);
+        var markdownFile = Path.Combine(_root, "long.md");
+        var wroteMarkdown = Run("guide", "show", "GDR-LONG", "--project", path, "--format", "fw-md", "--out", markdownFile);
+        Assert.True(wroteMarkdown.ExitCode == 0, wroteMarkdown.Output + wroteMarkdown.Error);
+        Assert.Contains("guide edit GDR-LONG --from-file", wroteMarkdown.Output, StringComparison.Ordinal);
+        var markdown = File.ReadAllText(markdownFile);
+        Assert.True(Encoding.UTF8.GetByteCount(markdown) > Budget);
+        Assert.Contains("title-long", markdown, StringComparison.Ordinal);
+        var exists = Run("guide", "show", "GDR-LONG", "--project", path, "--format", "fw-md", "--out", markdownFile);
+        Assert.NotEqual(0, exists.ExitCode);
+        Assert.Contains("Pass --force", exists.Output + exists.Error, StringComparison.Ordinal);
+        Assert.Equal(0, Run("guide", "show", "GDR-LONG", "--project", path, "--format", "fw-md", "--out", markdownFile, "--force").ExitCode);
+        Assert.Equal(0, Run("guide", "show", "GDR-1", "--project", path, "--format", "fw-md").ExitCode);
+        Assert.Equal(60, JsonNode.Parse(Run("guide", "show", "GDR-LONG", "--project", path, "--limit", "200", "--json").Output)!["discussion"]!.AsArray().Count);
     }
 
     [Fact]

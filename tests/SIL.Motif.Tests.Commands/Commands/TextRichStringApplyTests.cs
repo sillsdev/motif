@@ -107,7 +107,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
     public void WholeRecordTitleAbstractAndDiscussionApplyThroughThePendingChangesDraft()
     {
         var path = Project();
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var description = shown.DescriptionAlternatives.Single(item => item.WritingSystem == "en");
         TextRichStringPayload Edit(string field, RichStringAlternative before, string text) =>
@@ -143,7 +143,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
 
         Applied(path);
 
-        var after = GdrQuery.Show(new GdrShowRequest(path, shown.Record.Id)).Value!;
+        var after = GdrQuery.ShowWhole(new GdrShowRequest(path, shown.Record.Id)).Value!;
         Assert.Equal("title-new", after.Record.Title);
         Assert.Equal("abstract-new", after.Record.Description);
         Assert.StartsWith("discussion-new", string.Concat(after.Discussion[1].Runs.Select(run => run.Text)));
@@ -153,7 +153,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
     public void ATitleChangedInFieldWorksRefusesTheWholeRecordSaveByField()
     {
         var path = Project();
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var description = shown.DescriptionAlternatives.Single(item => item.WritingSystem == "en");
         using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
@@ -177,7 +177,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
     public void TitleRunsAreCombinedAndNormalizedBeforeTheGeneratedOperationApplies()
     {
         var path = Project();
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en",
             [new TextRun("caf", "en"), new TextRun("é", "en")], new(title.Text, title.Digest));
@@ -187,28 +187,28 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         Assert.Equal(CmPossibilityNameOperationKinds.SetName, operation.Kind);
         Assert.Equal("cafe\u0301", operation.After!["text"].GetString());
         Applied(path);
-        Assert.Equal("café", GdrQuery.Show(new GdrShowRequest(path, shown.Record.Id)).Value!.Record.Title.Normalize());
+        Assert.Equal("café", GdrQuery.ShowWhole(new GdrShowRequest(path, shown.Record.Id)).Value!.Record.Title.Normalize());
     }
 
     [Fact]
     public void ClearingATitleUsesTheGeneratedClearOperation()
     {
         var path = Project();
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [], new(title.Text, title.Digest));
         var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null));
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(CmPossibilityNameOperationKinds.ClearName, Assert.Single(ReadDraft(path).Operations).Kind);
         Applied(path);
-        Assert.Equal("", GdrQuery.Show(new GdrShowRequest(path, shown.Record.Id)).Value!.Record.Title);
+        Assert.Equal("", GdrQuery.ShowWhole(new GdrShowRequest(path, shown.Record.Id)).Value!.Record.Title);
     }
 
     [Fact]
     public void AChangedRecordLocationHasARegisteredRefusalCode()
     {
         var path = Project();
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [new TextRun("new", "en")], new(title.Text, title.Digest));
         var result = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null,
@@ -222,7 +222,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
     public void ATitleChangedAfterStagingIsRefusedAtApplyAfterRefresh()
     {
         var path = Project();
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [new TextRun("mine", "en")], new(title.Text, title.Digest));
         Assert.True(ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null)).Succeeded);
@@ -240,7 +240,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         Assert.Contains("Name", refused.Refusal.Message, StringComparison.Ordinal);
         Recaptured(path);
         Assert.Equal(RefusalCodes.TextFieldStale, Apply(path).Refusal?.Code);
-        Assert.Equal("outside", GdrQuery.Show(new GdrShowRequest(path, shown.Record.Id)).Value!.Record.Title);
+        Assert.Equal("outside", GdrQuery.ShowWhole(new GdrShowRequest(path, shown.Record.Id)).Value!.Record.Title);
     }
 
     [Theory]
@@ -249,7 +249,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
     public async Task FinalizedTitleApplyChecksTheOriginalTitleBeforeWritingAnyField(bool changedOutside)
     {
         var path = Project();
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var description = shown.DescriptionAlternatives.Single(item => item.WritingSystem == "en");
         TextRichStringPayload Edit(string field, RichStringAlternative before, string text) =>
@@ -294,7 +294,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
             await runner.DisposeAsync();
         }
         Recaptured(path);
-        var after = GdrQuery.Show(new GdrShowRequest(path, shown.Record.Id)).Value!;
+        var after = GdrQuery.ShowWhole(new GdrShowRequest(path, shown.Record.Id)).Value!;
         Assert.Equal(changedOutside ? "outside" : "mine", after.Record.Title);
         Assert.Equal(changedOutside ? shown.Record.Description : "other", after.Record.Description);
     }
@@ -303,7 +303,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
     public void RetryingAnAppliedTitleReturnsAlreadyAppliedWithoutWritingAgain()
     {
         var path = Project();
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [new TextRun("mine", "en")],
             new(title.Text, title.Digest));

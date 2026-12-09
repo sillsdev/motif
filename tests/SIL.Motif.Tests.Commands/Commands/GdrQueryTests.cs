@@ -74,7 +74,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true);
 
-        var listed = GdrQuery.List(new GdrListRequest(path));
+        var listed = GdrQuery.ListWhole(new GdrListRequest(path));
 
         Assert.True(listed.Succeeded, listed.Refusal?.Message);
         Assert.True(listed.Value!.HasBaseline);
@@ -117,7 +117,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     public void WholeRecordEditsStageTogetherAndARefusalKeepsTheDraftUnchanged()
     {
         var path = ProjectWithGdrs(captureBaseline: true);
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var description = shown.DescriptionAlternatives.Single(item => item.WritingSystem == "en");
         TextRichStringPayload Edit(string field, RichStringAlternative began, string text) =>
@@ -140,10 +140,10 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     public void ShowOpensASubItemByNumberAndById()
     {
         var path = ProjectWithGdrs(captureBaseline: true);
-        var nested = GdrQuery.List(new GdrListRequest(path)).Value!.Records[1];
+        var nested = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records[1];
 
-        var byNumber = GdrQuery.Show(new GdrShowRequest(path, "GDR-1a"));
-        var byId = GdrQuery.Show(new GdrShowRequest(path, nested.Id));
+        var byNumber = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1a"));
+        var byId = GdrQuery.ShowWhole(new GdrShowRequest(path, nested.Id));
 
         Assert.True(byNumber.Succeeded, byNumber.Refusal?.Message);
         Assert.True(byId.Succeeded, byId.Refusal?.Message);
@@ -155,11 +155,11 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     public void ARecordWithoutAnAbbreviationIsNeverOpenedByAPlaceholder()
     {
         var path = ProjectWithGdrs(captureBaseline: true);
-        var untitled = GdrQuery.List(new GdrListRequest(path)).Value!.Records[3];
+        var untitled = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records[3];
 
-        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.Show(new GdrShowRequest(path, "***")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.Show(new GdrShowRequest(path, "-")).Refusal!.Code);
-        Assert.Equal("title-3", GdrQuery.Show(new GdrShowRequest(path, untitled.Id)).Value!.Record.Title);
+        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.ShowWhole(new GdrShowRequest(path, "***")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.ShowWhole(new GdrShowRequest(path, "-")).Refusal!.Code);
+        Assert.Equal("title-3", GdrQuery.ShowWhole(new GdrShowRequest(path, untitled.Id)).Value!.Record.Title);
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedLinks);
 
-        var shown = GdrQuery.Show(new GdrShowRequest(path, SeededGdrs.LinksRecord));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, SeededGdrs.LinksRecord));
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var targets = shown.Value!.Discussion.Select(paragraph => paragraph.Runs.Single().Target).ToArray();
@@ -181,7 +181,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true);
 
-        var runs = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!.Discussion[0].Runs;
+        var runs = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!.Discussion[0].Runs;
 
         Assert.Equal(new GdrLinkTarget(GdrLinkState.External, null, "https://example.invalid/x", ""), runs.Single(run => run.Text == "link").Target);
         Assert.Null(runs.Single(run => run.Text == "￼").Target);
@@ -193,7 +193,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true);
 
-        var runs = GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!.Discussion[0].Runs;
+        var runs = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!.Discussion[0].Runs;
 
         Assert.Equal(SeededGdrs.HyperlinkData, runs.Single(run => run.Text == "link").ObjData);
         var embedded = runs.Single(run => run.Text == "￼");
@@ -218,13 +218,13 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedSecondGuideWithRows);
 
-        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        var list = GdrQuery.ListWhole(new GdrListRequest(path)).Value!;
         Assert.Contains(list.Records, record => record.Title == "from-clone-b");
         Assert.Contains(list.Records, record => record.Title == "title-1");
         Assert.Contains(list.Warnings, warning => warning.Contains("A second Grammar Guide list", StringComparison.Ordinal) &&
             warning.Contains("move the items", StringComparison.Ordinal));
-        Assert.Equal("title-1", GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!.Record.Title);
-        Assert.Equal("from-clone-b", GdrQuery.Show(new GdrShowRequest(path, "GDR-9")).Value!.Record.Title);
+        Assert.Equal("title-1", GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!.Record.Title);
+        Assert.Equal("from-clone-b", GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-9")).Value!.Record.Title);
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedSecondGuideWithRows);
 
-        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        var list = GdrQuery.ListWhole(new GdrListRequest(path)).Value!;
         var twos = list.Records.Where(record => record.Abbreviation == "GDR-2").ToArray();
         Assert.Equal(2, twos.Length);
         var warning = Assert.Single(list.Warnings, w => w.Contains("The section number GDR-2", StringComparison.Ordinal));
@@ -244,7 +244,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true, cache => SeededGdrs.SeedSecondGuideNamed(cache, "Grammar Guide1"));
 
-        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        var list = GdrQuery.ListWhole(new GdrListRequest(path)).Value!;
         Assert.Contains(list.Records, record => record.Title == "from-clone-b");
         Assert.Contains(list.Warnings, warning => warning.Contains("'Grammar Guide1'", StringComparison.Ordinal));
     }
@@ -257,7 +257,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true, cache => SeededGdrs.SeedSecondGuideNamed(cache, name));
 
-        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        var list = GdrQuery.ListWhole(new GdrListRequest(path)).Value!;
         Assert.DoesNotContain(list.Records, record => record.Title == "from-clone-b");
         Assert.Empty(list.Warnings);
     }
@@ -267,7 +267,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true);
 
-        Assert.Empty(GdrQuery.List(new GdrListRequest(path)).Value!.Warnings);
+        Assert.Empty(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Warnings);
     }
 
     [Fact]
@@ -275,8 +275,8 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedOldListName);
 
-        Assert.NotEmpty(GdrQuery.List(new GdrListRequest(path)).Value!.Records);
-        Assert.True(GdrQuery.List(new GdrListRequest(path)).Value!.UsesOldListName);
+        Assert.NotEmpty(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records);
+        Assert.True(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.UsesOldListName);
         var check = GdrQuery.Check(new GdrCheckRequest(path)).Value!;
         var finding = Assert.Single(check.Findings, candidate => candidate.Code == GdrSyncCodes.ListOldName);
         Assert.Contains("Grammar Guide", finding.Message, StringComparison.Ordinal);
@@ -288,8 +288,8 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true);
 
-        Assert.NotEmpty(GdrQuery.List(new GdrListRequest(path)).Value!.Records);
-        Assert.False(GdrQuery.List(new GdrListRequest(path)).Value!.UsesOldListName);
+        Assert.NotEmpty(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records);
+        Assert.False(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.UsesOldListName);
         Assert.DoesNotContain(GdrQuery.Check(new GdrCheckRequest(path)).Value!.Findings, finding => finding.Code == GdrSyncCodes.ListOldName);
     }
 
@@ -298,10 +298,10 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedOldNamedList);
 
-        var list = GdrQuery.List(new GdrListRequest(path)).Value!;
+        var list = GdrQuery.ListWhole(new GdrListRequest(path)).Value!;
         Assert.NotEmpty(list.Records);
         Assert.Single(list.Warnings);
-        Assert.Equal("title-1", GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!.Record.Title);
+        Assert.Equal("title-1", GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!.Record.Title);
     }
 
     [Fact]
@@ -309,9 +309,9 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedDuplicateAbbreviation);
 
-        Assert.Equal(RefusalCodes.GdrAmbiguous, GdrQuery.Show(new GdrShowRequest(path, "GDR-2")).Refusal!.Code);
-        var id = GdrQuery.List(new GdrListRequest(path)).Value!.Records.Single(record => record.Title == "title-4").Id;
-        Assert.Equal("title-4", GdrQuery.Show(new GdrShowRequest(path, id)).Value!.Record.Title);
+        Assert.Equal(RefusalCodes.GdrAmbiguous, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2")).Refusal!.Code);
+        var id = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Single(record => record.Title == "title-4").Id;
+        Assert.Equal("title-4", GdrQuery.ShowWhole(new GdrShowRequest(path, id)).Value!.Record.Title);
     }
 
     [Fact]
@@ -319,7 +319,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true);
 
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "gdr-1"));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "gdr-1"));
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var response = shown.Value!;
@@ -352,7 +352,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true);
 
-        var response = GdrQuery.Show(new GdrShowRequest(path, "GDR-1a")).Value!;
+        var response = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1a")).Value!;
 
         Assert.Equal(GdrStyleKind.Character, response.Styles.Single(style => style.Name == SeededGdrs.StrongStyle).Kind);
         Assert.Equal(GdrStyleKind.Character, response.Styles.Single(style => style.Name == "Emphasis").Kind);
@@ -497,9 +497,9 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     public void ShowAcceptsTheCanonicalIdAsWellAsTheNumber()
     {
         var path = ProjectWithGdrs(captureBaseline: true);
-        var id = GdrQuery.List(new GdrListRequest(path)).Value!.Records[2].Id;
+        var id = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records[2].Id;
 
-        var shown = GdrQuery.Show(new GdrShowRequest(path, id));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, id));
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal("GDR-2", shown.Value!.Record.Abbreviation);
@@ -511,8 +511,8 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true);
 
-        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.Show(new GdrShowRequest(path, "GDR-99")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrEmptyId, GdrQuery.Show(new GdrShowRequest(path, " ")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-99")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrEmptyId, GdrQuery.ShowWhole(new GdrShowRequest(path, " ")).Refusal!.Code);
     }
 
     [Fact]
@@ -520,12 +520,12 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: false);
 
-        var listed = GdrQuery.List(new GdrListRequest(path));
+        var listed = GdrQuery.ListWhole(new GdrListRequest(path));
 
         Assert.True(listed.Succeeded, listed.Refusal?.Message);
         Assert.False(listed.Value!.HasBaseline);
         Assert.Empty(listed.Value.Records);
-        Assert.Equal(RefusalCodes.GdrNoBaseline, GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrNoBaseline, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Refusal!.Code);
     }
 
     [Fact]
@@ -579,13 +579,13 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     public void ListAndShowSayWhenTheProjectWasSavedSinceTheBaseline()
     {
         var path = ProjectWithGdrs(captureBaseline: true);
-        Assert.False(GdrQuery.List(new GdrListRequest(path)).Value!.IsStale);
-        Assert.False(GdrQuery.Show(new GdrShowRequest(path, "GDR-1")).Value!.IsStale);
+        Assert.False(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.IsStale);
+        Assert.False(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!.IsStale);
 
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(5));
 
-        Assert.True(GdrQuery.List(new GdrListRequest(path)).Value!.IsStale);
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1"));
+        Assert.True(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.IsStale);
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1"));
         Assert.True(shown.Value!.IsStale);
         Assert.Equal("title-1", shown.Value.Record.Title);
     }
@@ -594,21 +594,21 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     public void ListAndShowRefuseWhenTheBaselineIsNotTheOneExpected()
     {
         var path = ProjectWithGdrs(captureBaseline: true);
-        var token = GdrQuery.List(new GdrListRequest(path)).Value!.Baseline!;
+        var token = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Baseline!;
         var other = new SIL.Motif.Contract.Baselines.BaselineToken(token.ProjectIdentity, token.SemanticSnapshotDigest,
             token.ProjectionVersion, token.CapturedUtc, "sha256:" + new string('f', 64));
 
-        Assert.True(GdrQuery.Show(new GdrShowRequest(path, "GDR-1", token)).Succeeded);
-        Assert.True(GdrQuery.List(new GdrListRequest(path, token)).Succeeded);
-        Assert.Equal(RefusalCodes.GdrBaselineChanged, GdrQuery.Show(new GdrShowRequest(path, "GDR-1", other)).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrBaselineChanged, GdrQuery.List(new GdrListRequest(path, other)).Refusal!.Code);
+        Assert.True(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", token)).Succeeded);
+        Assert.True(GdrQuery.ListWhole(new GdrListRequest(path, token)).Succeeded);
+        Assert.Equal(RefusalCodes.GdrBaselineChanged, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", other)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrBaselineChanged, GdrQuery.ListWhole(new GdrListRequest(path, other)).Refusal!.Code);
     }
 
     [Fact]
     public void ALinkSaysWhenTheProjectWasSavedSinceTheBaselineAndRefusesAnotherBaseline()
     {
         var path = ProjectWithGdrs(captureBaseline: true, SeededGdrs.SeedLinks);
-        var token = GdrQuery.List(new GdrListRequest(path)).Value!.Baseline!;
+        var token = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Baseline!;
         var other = new SIL.Motif.Contract.Baselines.BaselineToken(token.ProjectIdentity, token.SemanticSnapshotDigest,
             token.ProjectionVersion, token.CapturedUtc, "sha256:" + new string('f', 64));
         var linked = GdrQuery.LinkToPath(new GdrLinkToPathRequest(path, "/lexicon/entry-1", token));
@@ -660,7 +660,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
         var path = ProjectWithGdrs(captureBaseline: true, cache => expected = SeededGdrs.Records(cache).PossibilitiesOS[0]
             .DiscussionOA.ParagraphsOS.Select(paragraph => CanonicalId.FromGuid(paragraph.Guid).Value).ToArray());
 
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-1"));
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1"));
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal(2, expected.Length);
@@ -674,8 +674,8 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
         var baselineFile = BaselineFile(path);
         var before = SHA256.HashData(File.ReadAllBytes(baselineFile));
 
-        GdrQuery.List(new GdrListRequest(path));
-        GdrQuery.Show(new GdrShowRequest(path, "GDR-1"));
+        GdrQuery.ListWhole(new GdrListRequest(path));
+        GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1"));
 
         Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(baselineFile)));
     }

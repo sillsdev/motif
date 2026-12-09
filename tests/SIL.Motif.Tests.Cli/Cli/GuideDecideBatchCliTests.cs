@@ -66,7 +66,7 @@ public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : 
         return (process.ExitCode, await output, await error);
     }
 
-    private static bool Staged(string path) => GdrQuery.Show(new GdrShowRequest(path, "GDR-2", AsOf: PendingChanges.DraftName)).Succeeded;
+    private static bool Staged(string path) => GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: PendingChanges.DraftName)).Succeeded;
 
     [Fact]
     public async Task AFileWithDryRunPrintsEachLineAndStagesNothing()
@@ -101,7 +101,7 @@ public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : 
 
         Assert.True(live.ExitCode == 0, live.Error + live.Output);
         Assert.True(Staged(path));
-        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-2", AsOf: PendingChanges.DraftName)).Value!;
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: PendingChanges.DraftName)).Value!;
         Assert.Contains("the <NP> node or b", string.Concat(shown.Discussion.SelectMany(paragraph => paragraph.Runs).Select(run => run.Text)),
             StringComparison.Ordinal);
     }

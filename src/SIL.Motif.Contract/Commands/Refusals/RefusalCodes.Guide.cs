@@ -22,6 +22,10 @@ public static partial class RefusalCodes
     public const string GdrLinkPathInvalid = "guide.link-path-invalid";
     /// <summary>A guide show request named no section.</summary>
     public const string GdrEmptyId = "guide.empty-id";
+    /// <summary>A section's FieldWorks Markdown is larger than a reply may be; it goes to a file with <c>--out</c>.</summary>
+    public const string GdrShowOverBudget = "guide.show-over-budget";
+    /// <summary>The file for a section's FieldWorks Markdown exists already or cannot be written.</summary>
+    public const string GdrShowOutUnwritable = "guide.show-out-unwritable";
     /// <summary>The project has no Baseline to read the Grammar Guide from.</summary>
     public const string GdrNoBaseline = "guide.no-baseline";
     /// <summary>No Grammar Guide section has that id or number.</summary>

@@ -21,7 +21,7 @@ public static class GdrAddCommands
         if (request.Markdown is { } markdown && markdown.TrimStart('﻿').StartsWith("---\nfwmd:", StringComparison.Ordinal))
             return CommandOutcome<GdrAddResponse>.Refused(new Refusal(RefusalCodes.GdrMarkdownInvalid, FailureReason.InvalidArgument,
                 "Give the body only, in the ADR 0005 template, without the front matter that 'guide show --format fw-md' prints."));
-        var list = GdrQuery.List(new GdrListRequest(request.ProjectPath));
+        var list = GdrQuery.ListWhole(new GdrListRequest(request.ProjectPath));
         if (!list.Succeeded) return CommandOutcome<GdrAddResponse>.Refused(list.Refusal!);
         if (!list.Value!.HasBaseline)
             return CommandOutcome<GdrAddResponse>.Refused(new Refusal(RefusalCodes.GdrNoBaseline, FailureReason.NotFound,
