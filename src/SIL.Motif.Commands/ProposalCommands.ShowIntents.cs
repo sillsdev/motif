@@ -73,17 +73,8 @@ public static partial class ProposalCommands
             if (File.Exists(fullPath) && !request.Force)
                 return CommandOutcome<ProposalDetailProjection>.Refused(new Refusal(RefusalCodes.ProposalIntentsOutUnwritable,
                     FailureReason.InvalidArgument, $"--out '{fullPath}' exists. Pass --force to replace it.", Fact(("out", fullPath))));
-            if (Path.GetDirectoryName(fullPath) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
-            var temporary = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllBytes(temporary, bytes);
-                File.Move(temporary, fullPath, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(temporary)) File.Delete(temporary);
-            }
+            if (OutFileGuard.WriteFile(fullPath, bytes, request.Force, request.FwDataPath) is { } blocked)
+                return CommandOutcome<ProposalDetailProjection>.Refused(blocked);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException)

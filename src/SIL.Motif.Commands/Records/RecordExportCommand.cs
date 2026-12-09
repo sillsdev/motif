@@ -83,14 +83,15 @@ public static class RecordExportCommand
         var targets = record is null
             ? written.Select(export => (Export: export, Path: Path.Combine(request.OutPath, export.Guid.ToString("D") + ".md"))).ToList()
             : written.Select(export => (Export: export, Path: request.OutPath)).ToList();
-        if (targets.FirstOrDefault(target => File.Exists(target.Path)) is { Path: { } existing })
+        if (!request.Force && targets.FirstOrDefault(target => File.Exists(target.Path)) is { Path: { } existing })
             return Refused(RefusalCodes.RecordExportOutputUnwritable, FailureReason.InvalidArgument,
-                "A file is already at the output path, so nothing was written.", ("file", System.IO.Path.GetFileName(existing)));
+                "A file is already at the output path, so nothing was written. Pass force to replace it.", ("file", System.IO.Path.GetFileName(existing)));
+        if (record is null && OutFileGuard.CheckDirectory(request.OutPath, request.ProjectPath) is { } confined)
+            return CommandOutcome<RecordExportResponse>.Refused(confined);
         try
         {
-            if (record is null) Directory.CreateDirectory(request.OutPath);
-            else if (System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(request.OutPath)) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
-            WriteAll(targets.Select(target => (target.Path, target.Export.Text!)).ToList());
+            if (WriteAll(targets.Select(target => (target.Path, target.Export.Text!)).ToList(), request.Force, request.ProjectPath) is { } refusal)
+                return CommandOutcome<RecordExportResponse>.Refused(refusal);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException)
@@ -111,31 +112,42 @@ public static class RecordExportCommand
             "Edit the file, then run import --file to plan it. If the project changes first, export again and redo the edits."));
     }
 
-    /// <summary>Writes temporary files, then renames them all, so a failure leaves none.</summary>
-    private static void WriteAll(IReadOnlyList<(string Path, string Text)> files)
+    /// <summary>Writes every file through the one <c>--out</c> write path: temporaries first, then moves.</summary>
+    private static Refusal? WriteAll(IReadOnlyList<(string Path, string Text)> files, bool force, string project)
     {
-        var temps = new List<(string Temp, string Path)>();
-        var moved = new List<string>();
+        var started = new List<(string Full, string Temp, bool Existed)>();
+        var moved = new List<(string Full, bool Existed)>();
         try
         {
             foreach (var (path, text) in files)
             {
-                var temp = path + ".tmp-" + Guid.NewGuid().ToString("N");
-                temps.Add((temp, path));
+                var (full, temp, refusal) = OutFileGuard.Begin(path, force, project);
+                if (refusal is not null) return refusal;
+                started.Add((full, temp, File.Exists(full)));
                 File.WriteAllBytes(temp, new UTF8Encoding(false).GetBytes(text));
             }
-            foreach (var (temp, path) in temps)
+            foreach (var (full, temp, existed) in started)
             {
-                File.Move(temp, path, overwrite: false);
-                moved.Add(path);
+                if (OutFileGuard.Commit(full, temp, force, project) is { } refusal) { Undo(moved); return refusal; }
+                moved.Add((full, existed));
             }
+            return null;
         }
         catch
         {
-            foreach (var (temp, _) in temps) File.Delete(temp);
-            foreach (var path in moved) File.Delete(path);
+            Undo(moved);
             throw;
         }
+        finally
+        {
+            foreach (var (_, temp, _) in started) OutFileGuard.Abandon(temp);
+        }
+    }
+
+    private static void Undo(IEnumerable<(string Full, bool Existed)> moved)
+    {
+        foreach (var (full, existed) in moved)
+            if (!existed) File.Delete(full);
     }
 
     /// <summary>The first schema kind rooted at the object's class, or null if none.</summary>

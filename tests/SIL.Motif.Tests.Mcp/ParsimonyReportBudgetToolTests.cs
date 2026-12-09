@@ -53,11 +53,13 @@ public sealed class ParsimonyReportBudgetToolTests : IDisposable
             new() { ["measure_id"] = "P-adhoc-duplicate", ["job"] = jobId, ["wait_seconds"] = 5 });
         AssertCut(waited);
 
-        var file = Path.Combine(_root, "whole.json");
+        var outFolder = Path.Combine(Path.GetTempPath(), "motif-out", "report-budget-" + Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(outFolder, "whole.json");
         var written = await Call(context, tools, "motif_parsimony_report",
             new() { ["report_id"] = "report/big", ["out"] = file });
         Assert.Equal(Findings, written.GetProperty("out").GetProperty("rows").GetInt32());
         Assert.Equal(Findings, JsonDocument.Parse(File.ReadAllText(file)).RootElement.GetProperty("findings").GetArrayLength());
+        Directory.Delete(outFolder, true);
     }
 
     private static void AssertCut(JsonElement text)

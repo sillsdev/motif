@@ -241,10 +241,11 @@ internal static class AgentTools
         new("motif_record_export",
             string.Empty,
             AgentClass.Read,
-            Schema.Object([("out", Schema.String("Where to write: the file for one record, or the folder for all of them. Under the project's folder or the working directory; an existing file is not replaced."), true),
+            Schema.Object([("out", Schema.String("Where to write: the file for one record, or the folder for all of them. Under the worker root, the motif-out folder of the system temp folder or the project's trial-exports folder; an existing file is not replaced unless force is set."), true),
                 ("record_id", Schema.String("The GUID of the one record to export. Leave it out with all."), false),
                 ("kind", Schema.String("The record kind. Default lexicon/entry.", "lexicon/entry", "notebook/record", "lists/item"), false),
-                ("all", Schema.Boolean("Export every root record of the kind, one file each."), false)]),
+                ("all", Schema.Boolean("Export every root record of the kind, one file each."), false),
+                ("force", Schema.Boolean("Replace an existing file that Motif wrote and that is unchanged."), false)]),
             false,
             false,
             false,
@@ -254,7 +255,7 @@ internal static class AgentTools
             Requests = [typeof(RecordExportRequest)],
             FieldNames = new Dictionary<string, string?>
             {
-                ["OutPath"] = "out", ["RecordId"] = "record_id", ["Kind"] = "kind", ["All"] = "all",
+                ["OutPath"] = "out", ["RecordId"] = "record_id", ["Kind"] = "kind", ["All"] = "all", ["Force"] = "force",
             },
         },
 
@@ -1021,7 +1022,7 @@ internal static class AgentTools
                 ("sort", Schema.String("With records: order the rows by path (the default), kind or batch-edges."), false),
                 ("refused", Schema.Boolean("With records: list only the files the import refused."), false),
                 ("select", Schema.String("With proposal: intents returns the Proposal's intents as the document motif_compose_batch reads, to replay it on a backup.", "intents"), false),
-                ("out", Schema.String("A file for the whole answer: with select the intents, otherwise the Proposal with every operation and its full extensions (rows = operationTotal). The answer is the header and a receipt (path, format, rows, sha256). Under the project's folder or the working directory."), false),
+                ("out", Schema.String("A file for the whole answer: with select the intents, otherwise the Proposal with every operation and its full extensions (rows = operationTotal). The answer is the header and a receipt (path, format, rows, sha256). Written under the worker root, the `motif-out` folder of the system temp folder or the project's trial-exports folder; force replaces only a file Motif wrote."), false),
                 ("force", Schema.Boolean("With out: replace an existing file."), false),
                 ..Schema.Paging(), ..Schema.Verbosity()]),
             true,
@@ -1487,11 +1488,6 @@ internal static class AgentTools
         if ((args.Optional("select") is not null || outPath is not null) && args.HasPaging)
             return ToolOutcome.Refused(new Refusal(RefusalCodes.ProposalSelectInvalid, FailureReason.InvalidArgument,
                 "select and out cannot be combined with cursor or limit.", new Dictionary<string, string>()));
-        if (outPath is not null &&
-            RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, outPath, Directory.GetCurrentDirectory(), forWrite: true) is not null)
-            return ToolOutcome.Refused(new Refusal(RefusalCodes.ProposalIntentsOutUnwritable, FailureReason.InvalidArgument,
-                "An agent may write intents only to a file under the project's folder or the working directory; give out a path there.",
-                new Dictionary<string, string> { ["out"] = Path.GetFileName(outPath) }));
         return ToolOutcome.From(ProposalCommands.Show(new ShowProposalRequest(context.ProjectPath, context.ProductVersion, id,
                 args.Flag("current"),
                 args.Flag("records") || args.Optional("sort") is not null || args.Flag("refused")
@@ -1504,10 +1500,8 @@ internal static class AgentTools
     private static ToolOutcome ExportRecord(ServerContext context, ToolArgs args)
     {
         var path = args.Required("out");
-        if (RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, path, Directory.GetCurrentDirectory(), forWrite: true) is { } refusal)
-            return ToolOutcome.Refused(refusal);
         return ToolOutcome.From(RecordExportCommand.Run(new RecordExportRequest(
-            context.ProjectPath, path, args.Optional("record_id"), args.Optional("kind"), args.OptionalBoolean("all") ?? false)));
+            context.ProjectPath, path, args.Optional("record_id"), args.Optional("kind"), args.OptionalBoolean("all") ?? false, args.Flag("force"))));
     }
 
     private static ToolOutcome ImportRecord(ServerContext context, ToolArgs args)

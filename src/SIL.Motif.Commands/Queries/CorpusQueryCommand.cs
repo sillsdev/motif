@@ -472,7 +472,7 @@ public static class CorpusQueryCommand
             if (request.WriteWords is { } writePath)
             {
                 if (File.Exists(writePath) && !request.Force) return WriteWordsExists(writePath);
-                try { WriteWords(writePath, rows, request.WithCounts); }
+                try { if (WriteWords(writePath, rows, request.WithCounts, request.Force, request.ProjectPath) is { } confinedWords) return CommandOutcome<CorpusFormsResponse>.Refused(confinedWords); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"write-words: '{writePath}' cannot be written: {exception.Message}"); }
                 written = new WordsWritten(writePath, rows.Count, request.WithCounts, request.Where is null && request.Sample is null);
@@ -482,7 +482,8 @@ public static class CorpusQueryCommand
             {
                 // A limit or cursor cuts the file as it cuts the page; with neither, the file holds every match.
                 var fileRows = request.Limit is null && offset == 0 ? matchedRows : [.. rows.Skip(offset).Take(request.Limit ?? int.MaxValue)];
-                try { if (!WriteRows(rowsPath, fileRows, request.Force, request.Format == "tsv")) return OutExists(rowsPath); }
+                if (File.Exists(rowsPath) && !request.Force) return OutExists(rowsPath);
+                try { if (WriteRows(rowsPath, fileRows, request.Force, request.ProjectPath, request.Format == "tsv") is { } confinedRows) return CommandOutcome<CorpusFormsResponse>.Refused(confinedRows); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"out: '{rowsPath}' cannot be written: {exception.Message}"); }
                 rowsWritten = new WordsWritten(rowsPath, fileRows.Count, true, request.Where is null);
@@ -501,7 +502,8 @@ public static class CorpusQueryCommand
                     readingsReport!.Complete, limit, sink: found => all = found);
                 if (request.Out is { } outPath)
                 {
-                    try { if (!StructuralWhatIf.Write(outPath, all, request.Force)) return OutExists(outPath); }
+                    if (File.Exists(outPath) && !request.Force) return OutExists(outPath);
+                    try { if (StructuralWhatIf.Write(outPath, all, request.Force, request.ProjectPath) is { } confinedDraft) return CommandOutcome<CorpusFormsResponse>.Refused(confinedDraft); }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     { return Invalid($"out: '{outPath}' cannot be written: {exception.Message}"); }
                     draftReport = draftReport with { Written = new StructuralWordsWritten(outPath, all.Count) };
@@ -623,40 +625,20 @@ public static class CorpusQueryCommand
         Converters = { new SIL.Motif.Contract.Responses.NfcStringJsonConverter(), new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
-    /// <summary>Writes every matched row as one JSON line; false when the file exists and force is off.</summary>
-    private static bool WriteRows(string path, IReadOnlyList<CorpusFormRow> rows, bool force, bool tsv = false)
-    {
-        var full = Path.GetFullPath(path);
-        if (File.Exists(full) && !force) return false;
-        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        var temp = full + ".tmp-" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        try
+    /// <summary>Writes every matched row as one JSON line; a refusal when the guard stops it.</summary>
+    private static Refusal? WriteRows(string path, IReadOnlyList<CorpusFormRow> rows, bool force, string? project, bool tsv = false) =>
+        OutFileGuard.WriteWith(path, force, project, temp =>
         {
-            using (var writer = new StreamWriter(temp, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" })
-            {
-                if (tsv) CorpusRowsTsv.Write(writer, rows.Select(row => (System.Text.Json.Nodes.JsonObject)System.Text.Json.JsonSerializer.SerializeToNode(row, RowJson)!));
-                else foreach (var row in rows) writer.WriteLine(System.Text.Json.JsonSerializer.Serialize(row, RowJson));
-            }
-            File.Move(temp, full, overwrite: true);
-        }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
-        return true;
-    }
+            using var writer = new StreamWriter(temp, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" };
+            if (tsv) CorpusRowsTsv.Write(writer, rows.Select(row => (System.Text.Json.Nodes.JsonObject)System.Text.Json.JsonSerializer.SerializeToNode(row, RowJson)!));
+            else foreach (var row in rows) writer.WriteLine(System.Text.Json.JsonSerializer.Serialize(row, RowJson));
+        });
 
-    private static void WriteWords(string path, IReadOnlyList<CorpusFormRow> rows, bool withCounts)
-    {
-        var full = Path.GetFullPath(path);
-        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        var temp = full + ".tmp-" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        try
-        {
-            // LF on every platform: WriteAllLines would use CRLF on Windows.
+    // LF on every platform: WriteAllLines would use CRLF on Windows.
+    private static Refusal? WriteWords(string path, IReadOnlyList<CorpusFormRow> rows, bool withCounts, bool force, string? project) =>
+        OutFileGuard.WriteWith(path, force, project, temp =>
             File.WriteAllText(temp, string.Concat(rows.Select(row => (withCounts ? row.Form + "\t" + row.Tokens.ToString(System.Globalization.CultureInfo.InvariantCulture) : row.Form) + "\n")),
-                new System.Text.UTF8Encoding(false));
-            File.Move(temp, full, overwrite: true);
-        }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
-    }
+                new System.Text.UTF8Encoding(false)));
 
     /// <summary>The estimator behind <c>--at retire:</c>; PanGloss's exact retire pass replaces it.</summary>
     private static readonly IRetireEstimator Retirement = new ReadingSetRetire();

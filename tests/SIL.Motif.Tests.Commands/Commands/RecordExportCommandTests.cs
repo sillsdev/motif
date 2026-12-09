@@ -6,6 +6,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.TextEditing.Project;
@@ -179,6 +180,53 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         Assert.Equal(RefusalCodes.RecordExportOutputUnwritable, outcome.Refusal!.Code);
         Assert.Single(Directory.GetFiles(folder));
         Assert.Equal("keep", File.ReadAllText(Path.Combine(folder, entry.ToString("D") + ".md")));
+    }
+
+    [Fact]
+    public void AnAgentWritingOutsideTheAllowedRootsIsRefusedBeforeAnyFolderOrTempFileExists()
+    {
+        var (project, entry) = Fixture();
+        var outside = Path.Combine(_folder, "elsewhere");
+        using var _ = CallerIdentity.Enter("mcp:test");
+
+        var one = RecordExportCommand.Run(new(project, Path.Combine(outside, "one", "entry.md"), entry.ToString("D")));
+        var all = RecordExportCommand.Run(new(project, Path.Combine(outside, "all"), All: true));
+        var beside = RecordExportCommand.Run(new(project, Path.Combine(Path.GetDirectoryName(project)!, "entry.md"), entry.ToString("D")));
+
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, one.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, all.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, beside.Refusal!.Code);
+        Assert.False(Directory.Exists(outside));
+        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(project)!, "entry.md")));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(project)!, "*.tmp"));
+    }
+
+    [Fact]
+    public void AnAgentExportsInsideTheMotifOutFolderThroughTheLedgerAndForceReplacesOnlyItsOwnFile()
+    {
+        var (project, entry) = Fixture(2);
+        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var _ = CallerIdentity.Enter("mcp:test");
+            var id = entry.ToString("D");
+            var single = Path.Combine(root, "entry.md");
+
+            Assert.True(RecordExportCommand.Run(new(project, single, id)).Succeeded);
+            Assert.True(File.Exists(Path.Combine(root, ".motif-out-receipts.json")));
+            Assert.Equal(RefusalCodes.RecordExportOutputUnwritable, RecordExportCommand.Run(new(project, single, id)).Refusal!.Code);
+            Assert.True(RecordExportCommand.Run(new(project, single, id, Force: true)).Succeeded);
+
+            File.AppendAllText(single, "edited");
+            Assert.Equal(RefusalCodes.ReadOutNotMotifFile, RecordExportCommand.Run(new(project, single, id, Force: true)).Refusal!.Code);
+
+            var many = Path.Combine(root, "all");
+            Assert.True(RecordExportCommand.Run(new(project, many, All: true)).Succeeded);
+            Assert.True(Directory.GetFiles(many, "*.md").Length >= 2);
+            Assert.Empty(Directory.GetFiles(many, "*.tmp"));
+            Assert.Null(RecordImportCommand.RefuseOutsideAgentRoots(project, single, Directory.GetCurrentDirectory()));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
     private static readonly Regex Guids = new(@"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}", RegexOptions.Compiled);

@@ -17,10 +17,13 @@ public static class GenerateBatchArtifact
         private StreamWriter? _stream;
 
         /// <summary>Opens the temporary file, creating the folder.</summary>
-        public Writer(string path)
+        public Writer(string path) : this(path, path + ".tmp") { }
+
+        /// <summary>Opens <paramref name="temporary"/>, a file the caller moves into place itself after <see cref="Finish"/>.</summary>
+        public Writer(string path, string temporary)
         {
             _path = path;
-            _temporary = path + ".tmp";
+            _temporary = temporary;
             if (Path.GetDirectoryName(path) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
             _stream = new StreamWriter(_temporary, false, new UTF8Encoding(false));
         }
@@ -34,6 +37,13 @@ public static class GenerateBatchArtifact
             _stream!.Dispose();
             _stream = null;
             File.Move(_temporary, _path, overwrite: true);
+        }
+
+        /// <summary>Closes the temporary file and leaves moving it to the caller.</summary>
+        public void Finish()
+        {
+            _stream!.Dispose();
+            _stream = null;
         }
 
         /// <summary>Removes the temporary file when the rows were never committed.</summary>

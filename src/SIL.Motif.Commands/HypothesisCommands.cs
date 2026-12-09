@@ -326,7 +326,7 @@ public static class HypothesisCommands
             (database, _) =>
         {
             var whole = NeighboursOf(new HypothesisRepository(database), query, change, environment, hostClass, slot);
-            return ReadPaging.Page(whole, whole.Neighbours.Count, request.Limit, request.Cursor, request.Out, request.Force,
+            return ReadPaging.Page(whole, whole.Neighbours.Count, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath,
                 (page, offset, count) => page.Window(offset, count), (page, step) => page.WithNextStep(step),
                 (page, receipt) => page with { Out = receipt }, request.NextStep);
         });
@@ -392,10 +392,10 @@ public static class HypothesisCommands
 
     // The record fits the reply, or goes to the file --out names, or is refused naming --out.
     private static CommandOutcome<HypothesisReportResponse> ReportWithinBudget(HypothesisReportRequest request, HypothesisReportResponse record) =>
-        ReadWhole.Within(CommandOutcome<HypothesisReportResponse>.Success(record), request.Out, request.Force, all => all.Count,
+        ReadWhole.Within(CommandOutcome<HypothesisReportResponse>.Success(record), request.Out, request.Force, request.FwDataPath, all => all.Count,
             (all, receipt) => all with { Text = "", Out = receipt }, RefusalCodes.HypothesisReportOverBudget, $"{record.Kind} record",
             "Write it to a file with --out <file>.",
-            all => ReadFile.WriteText(request.Out!, request.Force, "md", all.Text, all.Count));
+            all => OutFileGuard.WriteText(request.Out!, request.Force, all.Text, all.Count, request.FwDataPath));
 
     /// <summary>The <c>rule-hypothesis-test</c> thresholds: 20 hits, 2x best control, losses recorded.</summary>
     private static string? PassProblem(HypothesisTestResult result, IReadOnlyDictionary<string, int> controls, int best)

@@ -388,6 +388,7 @@ internal static class WordsSubject
     // The rows written one line each in the requested format, then the answer without them and with the receipt.
     private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output, int offset, WordsExportBody? export, string source)
     {
+        if (SubjectFiles.Guard(output.Path, output.Force, request.ProjectPath) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var matched = ((JsonArray)answer["rows"]!).Count;
         var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(output.Limit ?? int.MaxValue).Select(row => row!.AsObject()).ToList();
         var columns = rows.Count > 0 ? rows[0].Select(pair => pair.Key).ToList()
@@ -399,7 +400,7 @@ internal static class WordsSubject
             var listed = rows.Select(row => held[row["form"]!.GetValue<string>()]).ToList();
             var projectGuid = string.IsNullOrWhiteSpace(request.ProjectPath) ? null : FwDataProjectGuid.TryRead(request.ProjectPath);
             var header = WordsExportFile.HeaderOf(export.GrammarDigest, request.At!, source, request.Where, request.Sample, listed.Count, projectGuid);
-            if (!SubjectFiles.TryWriteStream(output.Path, writer => WordsExportFile.Write(writer, header, listed), out var digest, out var failure)) return Refuse(failure, "out", [], ReadSubjects.Words.Example);
+            if (!SubjectFiles.TryWriteStream(output.Path, output.Force, request.ProjectPath, writer => WordsExportFile.Write(writer, header, listed), out var digest, out var failure)) return Refuse(failure, "out", [], ReadSubjects.Words.Example);
             answer.Remove("rows");
             answer["out"] = SubjectFiles.Receipt(output.Path, output.Format, listed.Count, digest);
             if (offset + rows.Count < matched) answer["nextCursor"] = ResultPaging.Cursor(offset + rows.Count);
@@ -413,7 +414,7 @@ internal static class WordsSubject
             else text.Append(string.Join('\t', columns.Select(column => column == WordsAnswer.ParsesPreset && row[column] is { } parses ? SubjectRunner.RawJson(parses) : SubjectRunner.Cell(row[column], output.Format == "words" ? ',' : ';')))).Append('\n');
         }
         var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
-        if (!SubjectFiles.TryWrite(output.Path, bytes, out var error)) return Refuse(error, "out", [], ReadSubjects.Words.Example);
+        if (!SubjectFiles.TryWrite(output.Path, output.Force, request.ProjectPath, bytes, out var error)) return Refuse(error, "out", [], ReadSubjects.Words.Example);
         answer.Remove("rows");
         answer["out"] = SubjectFiles.Receipt(output.Path, output.Format, rows.Count, bytes);
         if (offset + rows.Count < matched) answer["nextCursor"] = ResultPaging.Cursor(offset + rows.Count);

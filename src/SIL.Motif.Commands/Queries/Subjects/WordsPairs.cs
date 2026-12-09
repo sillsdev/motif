@@ -47,6 +47,7 @@ internal static class WordsPairs
             return Refuse($"With --pair, --format is tsv or jsonl, not {output.Format}.", "format", ["tsv", "jsonl"], next + " --out pairs.tsv");
         if (output is not null && File.Exists(output.Path) && !output.Force)
             return Refuse($"{output.Path} exists; add --force to replace it.", "out", [], next + $" --out {output.Path} --force");
+        if (output is not null && SubjectFiles.Guard(output.Path, output.Force, request.ProjectPath) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var source = WordsSubject.Source(request);
         if (!source.Succeeded) return CommandOutcome<JsonObject>.Refused(source.Refusal!);
         var (corpusPath, label, needsTexts, textIds) = source.Value!;
@@ -91,7 +92,7 @@ internal static class WordsPairs
                 ["total"] = groups.Count,
                 ["groups"] = new JsonArray([.. groups]),
             };
-            return output is null ? Paged(answer, groups, offset, limit, next) : WriteOut(answer, groups, output, offset, next);
+            return output is null ? Paged(answer, groups, offset, limit, next) : WriteOut(answer, groups, output, offset, next, request.ProjectPath);
         }
         finally
         {
@@ -143,7 +144,7 @@ internal static class WordsPairs
         }),
     ];
 
-    private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, List<JsonNode> groups, SubjectOut output, int offset, string next)
+    private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, List<JsonNode> groups, SubjectOut output, int offset, string next, string? project)
     {
         var rows = groups.Skip(offset).Take(output.Limit ?? int.MaxValue).Select(item => item.AsObject()).ToList();
         var text = new StringBuilder();
@@ -151,7 +152,7 @@ internal static class WordsPairs
         foreach (var row in rows)
             text.Append(output.Format == "jsonl" ? SubjectRunner.RawJson(row) : string.Join('\t', row.Select(pair => SubjectRunner.Cell(pair.Value)))).Append('\n');
         var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
-        if (!SubjectFiles.TryWrite(output.Path, bytes, out var error)) return Refuse(error, "out", [], next);
+        if (!SubjectFiles.TryWrite(output.Path, output.Force, project, bytes, out var error)) return Refuse(error, "out", [], next);
         answer.Remove("groups");
         answer["out"] = SubjectFiles.Receipt(output.Path, output.Format, rows.Count, bytes);
         if (offset + rows.Count < groups.Count) answer["nextCursor"] = ResultPaging.Cursor(offset + rows.Count);

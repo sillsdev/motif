@@ -27,7 +27,7 @@ public static class TimingCommand
     {
         ArgumentNullException.ThrowIfNull(request);
         var read = TimingWhole(request);
-        return ReadWhole.Within(read, request.Out, request.Force,
+        return ReadWhole.Within(read, request.Out, request.Force, request.ProjectPath,
             t => t.Words.Count + t.SlowestWords.Count + t.Aggregates.Count + t.CostliestWords.Count,
             (all, receipt) => all with { SlowestWords = [], Aggregates = [], CostliestWords = [], ParserWorkAggregates = [], Words = [], Out = receipt },
             RefusalCodes.TimingOverBudget, "timing answer", "Repeat with a smaller --top, or write it to a file with --out <file>.");

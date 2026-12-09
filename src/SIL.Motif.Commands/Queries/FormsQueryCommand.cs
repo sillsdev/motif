@@ -106,9 +106,9 @@ public static class FormsQueryCommand
             return CommandOutcome<FormsQueryResponse>.Refused(invalidCursor);
         if (request.Out is { } path)
         {
-            var written = ReadFile.WriteWhole(path, request.Force,
+            var written = OutFileGuard.WriteJson(path, request.Force,
                 request.Query.Limit is null && offset == 0 ? whole : whole.Window(offset, request.Query.Limit ?? int.MaxValue),
-                ReadFile.RowsWritten(whole.RowCount, offset, request.Query.Limit));
+                ReadFile.RowsWritten(whole.RowCount, offset, request.Query.Limit), request.FwDataPath);
             if (written.Refusal is not null) return CommandOutcome<FormsQueryResponse>.Refused(written.Refusal);
             whole = whole with { Out = written.Receipt };
         }

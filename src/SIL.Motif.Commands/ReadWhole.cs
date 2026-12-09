@@ -14,7 +14,7 @@ internal static class ReadWhole
     /// <paramref name="header"/> (the answer without its rows, with the receipt) returned; otherwise a refusal with
     /// <paramref name="code"/> that carries the size and <paramref name="hint"/>.
     /// </summary>
-    internal static CommandOutcome<T> Within<T>(CommandOutcome<T> read, string? outPath, bool force, Func<T, int> count, Func<T, OutReceipt, T> header,
+    internal static CommandOutcome<T> Within<T>(CommandOutcome<T> read, string? outPath, bool force, string? project, Func<T, int> count, Func<T, OutReceipt, T> header,
         string code, string noun, string hint,
         Func<T, (OutReceipt? Receipt, Refusal? Refusal)>? write = null) where T : class
     {
@@ -23,7 +23,7 @@ internal static class ReadWhole
         var rows = count(whole);
         if (outPath is not null)
         {
-            var written = write is null ? ReadFile.WriteWhole(outPath, force, whole, rows) : write(whole);
+            var written = write is null ? OutFileGuard.WriteJson(outPath, force, whole, rows, project) : write(whole);
             return written.Refusal is not null ? CommandOutcome<T>.Refused(written.Refusal)
                 : CommandOutcome<T>.Success(header(whole, written.Receipt!));
         }

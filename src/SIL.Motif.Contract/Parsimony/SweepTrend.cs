@@ -22,14 +22,13 @@ public static class SweepTrend
             .Select(g => string.Create(CultureInfo.InvariantCulture,
                 $"{date:yyyy-MM-dd}\t{g.Key}\t{g.Max(r => r.EligibleItems)}\t{g.Sum(r => r.FindingItems ?? 0)}"))];
 
-    /// <summary>Appends the rows to the trend file, writing the header first when the file is new.</summary>
-    /// <param name="path">The trend file.</param>
+    /// <summary>The trend file's whole text once the rows are appended, with the header first when there is no earlier text.</summary>
+    /// <param name="existing">The trend file's text so far, or null when the file is new.</param>
     /// <param name="rows">Rows from <see cref="Rows"/>.</param>
-    public static void Append(string path, IReadOnlyList<string> rows)
+    public static string Appended(string? existing, IReadOnlyList<string> rows)
     {
-        var sb = new StringBuilder();
-        if (!File.Exists(path)) sb.Append(Header).Append('\n');
+        var sb = new StringBuilder(existing ?? Header + "\n");
         foreach (var row in rows) sb.Append(row).Append('\n');
-        File.AppendAllText(path, sb.ToString());
+        return sb.ToString();
     }
 }

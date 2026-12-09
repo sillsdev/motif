@@ -106,6 +106,7 @@ internal static class ReadingsSubject
             .Concat(query.Group is { Count: > 0 } ? [("group", "x")] : []).FirstOrDefault(pair => !string.IsNullOrWhiteSpace(pair.Item2));
         if (cut.Item1 is not null)
             return SubjectEngine.Refuse<JsonObject>(subject, $"--format manifests writes the whole delta of the Trial; drop --{cut.Item1}.", cut.Item1, [], next);
+        if (OutFileGuard.CheckDirectory(output.Path, request.ProjectPath) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var keepCase = output.Format.EndsWith(":keep-case", StringComparison.Ordinal);
         return TrialReadingDelta.ReadMeasured(request.ProjectPath!, source.Value, new ManifestOptions(AliasCreated: true, KeepCase: keepCase), false,
             request.Vs is not null, measure =>

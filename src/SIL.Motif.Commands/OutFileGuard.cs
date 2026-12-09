@@ -1,0 +1,266 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Worker;
+
+namespace SIL.Motif.Commands;
+
+/// <summary>
+/// The one check every <c>--out</c> file goes through. An agent (MCP, or the CLI with <c>--autonomous</c>) may write only inside the worker
+/// root, the <c>motif-out</c> folder of the system temp folder or the project's trial-exports folder, and may replace only a file Motif wrote and that is unchanged; a person
+/// at the CLI may write anywhere, and no caller replaces a directory.
+/// </summary>
+public static class OutFileGuard
+{
+    private const string LedgerFile = ".motif-out-receipts.json";
+
+    /// <summary>Writes <paramref name="whole"/> as JSON to <paramref name="path"/> and receipts it; a refusal when the path is unusable, confined or exists without <paramref name="force"/>.</summary>
+    public static (OutReceipt? Receipt, Refusal? Refusal) WriteJson<T>(string path, bool force, T whole, int rows, string? project)
+    {
+        if (path is "true" or "") return (null, Invalid("--out needs a file path."));
+        try
+        {
+            var bytes = ReadFile.JsonBytes(whole);
+            if (WriteFile(path, bytes, force, project) is { } refusal) return (null, refusal);
+            var full = Path.GetFullPath(path);
+            return (new OutReceipt(full, "json", rows, Digest(bytes)), null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return (null, Invalid($"--out '{path}' could not be written: {exception.Message}"));
+        }
+    }
+
+    /// <summary>Writes <paramref name="text"/> as UTF-8 markdown to <paramref name="path"/> and receipts it, or returns the refusal.</summary>
+    public static (OutReceipt? Receipt, Refusal? Refusal) WriteText(string path, bool force, string text, int rows, string? project)
+    {
+        if (path is "true" or "") return (null, Invalid("--out needs a file path."));
+        try
+        {
+            var bytes = new UTF8Encoding(false).GetBytes(text);
+            if (WriteFile(path, bytes, force, project) is { } refusal) return (null, refusal);
+            return (new OutReceipt(Path.GetFullPath(path), "md", rows, Digest(bytes)), null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return (null, Invalid($"--out '{path}' could not be written: {exception.Message}"));
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="bytes"/> beside the target and moves them into place, after the guard. An agent's temporary file is resolved again
+    /// before the move, so a folder swapped for a link after the first check is caught; the move replaces a link at the target, never follows it.
+    /// </summary>
+    public static Refusal? WriteFile(string path, byte[] bytes, bool force, string? project) =>
+        WriteWith(path, force, project, temporary => File.WriteAllBytes(temporary, bytes));
+
+    /// <summary>Lets <paramref name="fill"/> write the content to a temporary file beside the target, then commits it through the one write path.</summary>
+    public static Refusal? WriteWith(string path, bool force, string? project, Action<string> fill)
+    {
+        var (full, temporary, refusal) = Begin(path, force, project);
+        if (refusal is not null) return refusal;
+        try { fill(temporary); }
+        catch { Abandon(temporary); throw; }
+        return Commit(full, temporary, force, project);
+    }
+
+    /// <summary>
+    /// Starts the one write path: the guard, then a name for a temporary file beside the target (so inside the same folder, hence the same allowed
+    /// root). The caller fills the temporary file and calls <see cref="Commit"/>, or <see cref="Abandon"/> when the write fails.
+    /// </summary>
+    public static (string Full, string Temporary, Refusal? Refusal) Begin(string path, bool force, string? project, bool createFolder = true)
+    {
+        var (full, refusal) = Prepare(path, force, project);
+        if (refusal is not null) return (full, "", refusal);
+        if (createFolder && Path.GetDirectoryName(full) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
+        return (full, full + "." + Guid.NewGuid().ToString("N") + ".tmp", null);
+    }
+
+    /// <summary>
+    /// Ends the one write path: an agent's temporary file and target are resolved again, the ledger is written atomically before the
+    /// move (a ledger that cannot be written stops the write), and the move replaces a link or hard link at the target, never writing
+    /// through it.
+    /// </summary>
+    public static Refusal? Commit(string full, string temporary, bool force, string? project)
+    {
+        try
+        {
+            if (CallerIdentity.IsAgent)
+            {
+                var roots = AllowedRoots(project);
+                if (!Inside(RealPath(temporary), roots)) return Confined(full, RealPath(full), roots);
+                if (Prepare(full, force, project).Refusal is { } again) return again;
+                if (RecordLedger(full, temporary) is { } ledger) return ledger;
+            }
+            else if (File.Exists(full) && !force) return Invalid($"--out '{full}' exists. Pass --force to replace it.");
+            File.Move(temporary, full, overwrite: force);
+            return null;
+        }
+        finally { Abandon(temporary); }
+    }
+
+    /// <summary>Removes a temporary file the write path started and did not move.</summary>
+    public static void Abandon(string temporary)
+    {
+        try { if (temporary.Length > 0 && File.Exists(temporary)) File.Delete(temporary); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The refusal that stops an agent creating files under the folder <paramref name="path"/> names, or null; a person is never confined.</summary>
+    /// <param name="path">The folder.</param>
+    /// <param name="project">The project whose trial-exports folder is also allowed, or null.</param>
+    /// <param name="motifOnly">Also refuse a folder that already holds files and none of Motif's (a store, a config or its ledger).</param>
+    public static Refusal? CheckDirectory(string path, string? project, bool motifOnly = false)
+    {
+        if (!CallerIdentity.IsAgent) return null;
+        var full = Path.GetFullPath(path);
+        var roots = AllowedRoots(project);
+        var real = RealPath(full);
+        if (!Inside(real, roots)) return Confined(full, real, roots);
+        if (motifOnly && Directory.Exists(real) && Directory.EnumerateFileSystemEntries(real).Any() &&
+            !Directory.EnumerateFiles(real).Any(file => file.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase) ||
+                file.EndsWith(".motif.toml", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(file) == LedgerFile))
+            return new Refusal(RefusalCodes.ReadOutNotMotifFile, FailureReason.Refused,
+                $"'{real}' already holds files that Motif did not write, so an agent may not write into it. Name an empty folder.", Facts(("out", full)));
+        return null;
+    }
+
+    /// <summary>The full path <paramref name="path"/> names, or the refusal that stops this caller writing it.</summary>
+    public static (string Full, Refusal? Refusal) Prepare(string path, bool force, string? project)
+    {
+        var full = Path.GetFullPath(path);
+        if (Directory.Exists(full))
+            return (full, new Refusal(RefusalCodes.ReadOutIsDirectory, FailureReason.InvalidArgument,
+                $"--out '{full}' is a directory. Name a file inside it.", Facts(("out", full))));
+        if (HasStreamSyntax(full, OperatingSystem.IsWindows()))
+            return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
+                $"--out '{full}' names an NTFS alternate data stream (a ':' after the drive), which no call may write. Choose a plain file name.", Facts(("out", full))));
+        if (IsLedgerName(Path.GetFileName(full)))
+            return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
+                $"--out '{full}' names Motif's own ledger file ({LedgerFile}), which no call may write. Choose another file name.", Facts(("out", full))));
+        if (!CallerIdentity.IsAgent)
+            return File.Exists(full) && !force ? (full, Invalid($"--out '{full}' exists. Pass --force to replace it.")) : (full, null);
+        var roots = AllowedRoots(project);
+        var real = RealPath(full);
+        if (!Inside(real, roots)) return (full, Confined(full, real, roots));
+        if (File.Exists(real) && !force) return (full, Invalid($"--out '{full}' exists. Pass --force to replace it."));
+        if (File.Exists(real) && !IsUnchangedMotifFile(real))
+            return (full, new Refusal(RefusalCodes.ReadOutNotMotifFile, FailureReason.Refused,
+                $"'{real}' exists and Motif did not write it or it has changed since, so an agent may not replace it. Choose another file.", Facts(("out", full))));
+        return (full, null);
+    }
+
+    /// <summary>Whether the full path has a ':' after its root: on Windows that addresses an alternate data stream of the file before it (<c>.motif-out-receipts.json::$DATA</c> is the ledger).</summary>
+    internal static bool HasStreamSyntax(string full, bool windows) =>
+        windows && full[(full.Length > 1 && full[1] == ':' && char.IsAsciiLetter(full[0]) ? 2 : 0)..].Contains(':');
+
+    /// <summary>Whether <paramref name="name"/> is the ledger's name once an alternate-stream suffix is dropped, without regard to case.</summary>
+    internal static bool IsLedgerName(string name) =>
+        (name.Contains(':') ? name[..name.IndexOf(':')] : name).TrimEnd('.', ' ').Equals(LedgerFile, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The folders an agent may write to: the worker root, the <c>motif-out</c> folder of the system temp folder and, when a project is named, its trial-exports folder.</summary>
+    public static IReadOnlyList<string> AllowedRoots(string? project)
+    {
+        var roots = new List<string> { RealPath(Path.GetFullPath(RunnerOptions.ResolveRoot())), RealPath(Path.Combine(Path.GetFullPath(Path.GetTempPath()), "motif-out")) };
+        if (!string.IsNullOrWhiteSpace(project))
+            roots.Add(RealPath(Path.GetFullPath(MotifDatabase.TrialExportDirectory(Path.ChangeExtension(Path.GetFullPath(project), ".motif.db")))));
+        return roots.Distinct(Comparer).ToList();
+    }
+
+    /// <summary>The refusal that stops this caller writing <paramref name="path"/>, or null.</summary>
+    public static Refusal? Check(string path, bool force, string? project) => Prepare(path, force, project).Refusal;
+
+    /// <summary>Records the digest of the file about to move; a refusal when the ledger is unwritable.</summary>
+    private static Refusal? RecordLedger(string full, string temporary)
+    {
+        var real = RealPath(full);
+        var folder = Path.GetDirectoryName(real)!;
+        var staging = Path.Combine(folder, LedgerFile + "." + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            using var stream = File.OpenRead(temporary);
+            var ledger = ReadLedger(folder);
+            ledger[Path.GetFileName(real)] = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(stream));
+            File.WriteAllText(staging, JsonSerializer.Serialize(ledger));
+            File.Move(staging, Path.Combine(folder, LedgerFile), overwrite: true);
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(staging); } catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+            return new Refusal(RefusalCodes.ReadOutLedgerUnwritable, FailureReason.Refused,
+                $"Motif could not record '{full}' in its ledger ({LedgerFile}): {exception.Message}. Nothing was written. Free the folder or choose another one.", Facts(("out", full)));
+        }
+    }
+
+    private static bool IsUnchangedMotifFile(string real)
+    {
+        var ledger = ReadLedger(Path.GetDirectoryName(real)!);
+        if (!ledger.TryGetValue(Path.GetFileName(real), out var recorded)) return false;
+        using var stream = File.OpenRead(real);
+        return string.Equals(recorded, "sha256:" + Convert.ToHexStringLower(SHA256.HashData(stream)), StringComparison.Ordinal);
+    }
+
+    private static Dictionary<string, string> ReadLedger(string folder)
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(folder, LedgerFile))) ?? []; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { return []; }
+    }
+
+    private static string Digest(byte[] bytes) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+    private static readonly bool IgnoreCase = OperatingSystem.IsWindows();
+
+    private static StringComparer Comparer => IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static bool Inside(string path, IReadOnlyList<string> roots) =>
+        roots.Any(root => Inside(path, root, IgnoreCase, Path.DirectorySeparatorChar));
+
+    private static Refusal Confined(string full, string real, IReadOnlyList<string> roots) =>
+        new(RefusalCodes.ReadOutOutsideAllowedRoots, FailureReason.Refused,
+            $"--out '{full}' resolves to '{real}', outside the folders an agent may write to: {string.Join(", ", roots)}. Choose a file inside one of them.",
+            Facts(("out", full), ("allowedRoots", string.Join(";", roots))));
+
+    /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or lies under it; Windows compares without case, and either separator counts there.</summary>
+    public static bool Inside(string path, string root, bool ignoreCase, char separator)
+    {
+        var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string Normal(string text) => (separator == '\\' ? text.Replace('/', '\\') : text).TrimEnd(separator);
+        var (p, r) = (Normal(path), Normal(root));
+        return p.Equals(r, comparison) || p.StartsWith(r + separator, comparison);
+    }
+
+    /// <summary>
+    /// The path with every symlink on it followed, one hop at a time, so a link target that itself passes through links is resolved too; the part
+    /// that does not exist yet is kept as written. A chain longer than 40 links is left unresolved as an escape.
+    /// </summary>
+    internal static string RealPath(string path)
+    {
+        var pending = new Stack<string>(Path.GetFullPath(path).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Reverse());
+        var current = Path.GetPathRoot(Path.GetFullPath(path))!;
+        var hops = 0;
+        while (pending.Count > 0)
+        {
+            var next = Path.Combine(current, pending.Pop());
+            FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
+            string? target = null;
+            try { target = info.LinkTarget; }
+            catch (IOException) { }
+            if (target is null) { current = next; continue; }
+            if (++hops > 40) return Path.Combine(Path.GetPathRoot(next)!, "unresolved-link-chain");
+            var full = Path.GetFullPath(Path.IsPathRooted(target) ? target : Path.Combine(current, target));
+            current = Path.GetPathRoot(full)!;
+            foreach (var part in full.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Reverse()) pending.Push(part);
+        }
+        return current;
+    }
+
+    private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
+
+    private static Dictionary<string, string> Facts(params (string Name, string Value)[] facts) => facts.ToDictionary(f => f.Name, f => f.Value);
+}

@@ -378,7 +378,7 @@ public sealed class EvidenceExportTests : IDisposable
         var result = Cli("evidence", "export", "--out", target, "--json");
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("evidence.out-unwritable", result.Error + result.Output);
+        Assert.Contains("read.out-is-directory", result.Error + result.Output);
         Assert.Equal(["target"], Directory.GetFileSystemEntries(OutDirectory).Select(Path.GetFileName));
         Assert.Equal(["keep.txt"], Directory.GetFileSystemEntries(target).Select(Path.GetFileName));
         Assert.Equal("kept", File.ReadAllText(Path.Combine(target, "keep.txt")));

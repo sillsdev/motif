@@ -95,6 +95,19 @@ public sealed class WordsPairsTests : IDisposable
         Assert.Null(answer["groups"]);
     }
 
+    [Fact]
+    public void AnAgentsOutOutsideTheAllowedRootsIsRefusedAndNothingIsWritten()
+    {
+        var path = Path.Combine(_folder, "agent-pairs.jsonl");
+        using var agent = SIL.Motif.Host.CallerIdentity.Enter("mcp:test");
+
+        var outcome = SubjectQueryCommand.Run(Request(Words()) with { Out = path, Format = "jsonl" });
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.ReadOutOutsideAllowedRoots, outcome.Refusal!.Code);
+        Assert.False(File.Exists(path));
+    }
+
     [Theory]
     [InlineData("at")]
     [InlineData("vs")]

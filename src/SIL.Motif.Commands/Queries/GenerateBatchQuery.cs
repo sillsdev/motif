@@ -123,7 +123,14 @@ public static class GenerateBatchQuery
         var tally = new Tally();
         string? stopReason = null, stopMessage = null;
         GenerateBatchArtifact.Writer writer;
-        try { writer = new GenerateBatchArtifact.Writer(outPath); }
+        string temporaryArtifact;
+        try
+        {
+            var (_, started, begun) = OutFileGuard.Begin(outPath, request.Force, request.ProjectPath);
+            if (begun is not null) return CommandOutcome<GenerateBatchResponse>.Refused(begun);
+            temporaryArtifact = started;
+            writer = new GenerateBatchArtifact.Writer(outPath, temporaryArtifact);
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return Io($"Motif could not write the rows to '{outPath}': {exception.Message}");
@@ -183,7 +190,9 @@ public static class GenerateBatchQuery
                         try { Directory.Delete(scratch, true); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
                     }
                 }
-                writer.Commit();
+                writer.Finish();
+                if (OutFileGuard.Commit(outPath, temporaryArtifact, request.Force, request.ProjectPath) is { } committed)
+                    return CommandOutcome<GenerateBatchResponse>.Refused(committed);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -605,6 +614,8 @@ public static class GenerateBatchQuery
         if (File.Exists(request.OutPath) && !request.Force)
             return Refuse(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument,
                 $"out: '{request.OutPath}' exists; nothing was written. Give --force to overwrite it or name another file.");
+        if (OutFileGuard.Check(request.OutPath, request.Force, request.ProjectPath) is { } confined)
+            return CommandOutcome<GenerateBatchResponse>.Refused(confined);
         var proposal = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         if (proposal is not null && !CanonicalId.TryParse(proposal, out _))
             return Invalid($"'{request.At}' is neither 'baseline' nor a Proposal id.");

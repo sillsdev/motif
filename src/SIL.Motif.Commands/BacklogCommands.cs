@@ -418,8 +418,16 @@ public static partial class BacklogCommands
                             ("budgetBytes", ReadBudget.Bytes.ToString(CultureInfo.InvariantCulture)),
                             ("items", ordered.Count.ToString(CultureInfo.InvariantCulture)))));
             }
-            var written = ReadFile.WriteText(request.Out, request.Force, "jsonl", text.ToString(), ordered.Count);
-            if (written.Refusal is not null) return CommandOutcome<BacklogExportResponse>.Refused(written.Refusal);
+            if (File.Exists(request.Out) && !request.Force) return Invalid<BacklogExportResponse>($"The file '{request.Out}' exists. Pass --force to replace it.");
+            try
+            {
+                if (OutFileGuard.WriteFile(request.Out, new UTF8Encoding(false).GetBytes(text.ToString()), request.Force, request.FwDataPath) is { } blocked)
+                    return CommandOutcome<BacklogExportResponse>.Refused(blocked);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return Invalid<BacklogExportResponse>($"The file '{request.Out}' cannot be written: {exception.Message}");
+            }
             return CommandOutcome<BacklogExportResponse>.Success(new(request.Out, labels.Count, ordered.Count, null));
         });
     }

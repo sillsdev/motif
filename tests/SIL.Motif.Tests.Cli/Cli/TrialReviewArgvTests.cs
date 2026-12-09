@@ -777,7 +777,7 @@ public sealed class TrialReviewArgvTests
                 return CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(((AvailableTrialResult)real.Value!).Report with { Page = page }));
             }
             var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
-                Intercept);
+                Intercept, force: true);
             Assert.False(outcome.Succeeded);
             Assert.Equal(scenario == "failure" ? RefusalCodes.TrialProposalGone : RefusalCodes.TrialLossListIncomplete, outcome.Refusal!.Code);
             if (scenario != "failure")
@@ -827,7 +827,7 @@ public sealed class TrialReviewArgvTests
                 };
             }
             var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
-                interceptPage: null, interceptWitnessPage: Intercept);
+                interceptPage: null, interceptWitnessPage: Intercept, force: true);
             Assert.False(outcome.Succeeded);
             Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
             Assert.Contains("no file was written", outcome.Refusal.Message);
@@ -847,10 +847,29 @@ public sealed class TrialReviewArgvTests
             Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
             var file = Path.Combine(seed.Root, "kept.jsonl");
             File.WriteAllText(file, "KEEP");
-            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
+                new TrialRowsSelection(), force: true);
             Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
             Assert.Equal("KEEP", File.ReadAllText(file));
             Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutDoesNotReplaceAnExistingFileWithoutForce()
+    {
+        var seed = SeedTrial(_ => ([], []), ["word"]);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "mine.jsonl");
+            File.WriteAllText(file, "KEEP");
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            Assert.False(outcome.Succeeded);
+            Assert.Equal("KEEP", File.ReadAllText(file));
+            Assert.True(TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
+                new TrialRowsSelection(), force: true).Succeeded);
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }

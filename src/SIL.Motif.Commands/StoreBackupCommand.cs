@@ -75,6 +75,8 @@ public static partial class StoreBackupCommand
             ? Path.Combine(Path.GetDirectoryName(storePath)!,
                 Path.GetFileNameWithoutExtension(project.FullFwDataPath) + ".motif-backup-" + Stamp(now))
             : Path.GetFullPath(request.To);
+        if (!string.IsNullOrWhiteSpace(request.To) && OutFileGuard.CheckDirectory(request.To, request.ProjectPath) is { } backupConfined)
+            return CommandOutcome<StoreBackupResponse>.Refused(backupConfined);
         if (File.Exists(destination))
             return Refuse<StoreBackupResponse>(RefusalCodes.StoreBackupDestinationIsFile, FailureReason.InvalidArgument,
                 $"'{destination}' is an existing file, not a folder. Name a folder with --to, or leave it off for a timestamped one.",

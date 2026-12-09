@@ -63,6 +63,8 @@ public static class ProposalTrialReads
             return Bad("--expect-loss and --expect-declared-sets need --refresh-report.", "refresh-report");
         if ((request.KeepCase || request.WriteReceipt is not null) && !request.AsksForCheck())
             return Bad("--keep-case and --write-receipt need a check expectation.", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled");
+        if (request.WriteReceipt is not null && OutFileGuard.Check(request.WriteReceipt, true, request.ProjectPath) is { } receiptConfined)
+            return receiptConfined;
         if (request.Limit is not null && (request.Out is not null || request.AsksForCheck() || request.RefreshReport))
             return Bad("--limit is for reads only; --out, a check and --refresh-report are whole.", "limit");
         if (request.Limit is < 1 or > 200) return Bad("--limit is from 1 to 200.");
@@ -159,7 +161,8 @@ public static class ProposalTrialReads
             if (held.Refusal is not null) return Refuse(held.Refusal);
         }
         var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), held?.Body?.ToJsonString());
-        var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, parserPath);
+        if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath) is { } confined) return Refuse(confined);
+        var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, parserPath, request.Force);
         if (!written.Succeeded)
         {
             if (request.WriteReceipt is not null && held?.Receipt == true) TryDelete(request.WriteReceipt);

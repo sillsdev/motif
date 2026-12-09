@@ -305,7 +305,11 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.True(refused.IsError == true);
         Assert.Contains("guide.show-over-budget", string.Concat(refused.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(block => block.Text)));
         Assert.Contains("out", string.Concat(refused.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(block => block.Text)));
-        var markdownFile = Path.Combine(project.ManagedRoot, "long.md");
+        var outside = await session.Client.CallToolAsync("motif_guide_show", new Dictionary<string, object?>
+            { ["project"] = project.FwDataPath, ["id"] = "GDR-LONG", ["format"] = "fw-md", ["out"] = Path.Combine(project.ManagedRoot, "long.md") });
+        Assert.True(outside.IsError == true);
+        Assert.Contains("read.out-outside-allowed-roots", string.Concat(outside.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(block => block.Text)));
+        var markdownFile = Path.Combine(Path.GetTempPath(), "motif-out", "guide-" + Guid.NewGuid().ToString("N") + ".md");
         var written = await session.CallAsync("motif_guide_show", ("id", "GDR-LONG"), ("format", "fw-md"), ("out", markdownFile));
         Assert.Contains("guide edit GDR-LONG", written.GetProperty("result").GetString());
         Assert.Contains("title-long", File.ReadAllText(markdownFile));
@@ -1615,6 +1619,45 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.Contains("motif_new_proposal", names);
         Assert.DoesNotContain("motif_start_proposal", names);
         Assert.Null(session.Client.ServerInstructions);
+    }
+
+    [Fact]
+    public async Task AReadOutOutsideTheAllowedRootsIsRefusedAndForceKeepsAForeignFile()
+    {
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        var folder = Path.Combine(Path.GetTempPath(), "motif-out", "motif-mcp-out-" + Guid.NewGuid().ToString("N"));
+        var outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "motif-mcp-out-" + Guid.NewGuid().ToString("N") + ".json");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(project.ManagedRoot, "parsimony-parser"));
+            await using var runner = new InProcessRunnerLauncher(
+                new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), parserPath));
+            await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(
+                Profile: "parsimony-experimental", Runner: runner));
+            async Task<(bool IsError, string Code)> Call(string path, bool force)
+            {
+                var result = await session.Client.CallToolAsync("motif_parsimony_measures", new Dictionary<string, object?>
+                    { ["project"] = project.FwDataPath, ["out"] = path, ["force"] = force });
+                return (result.IsError == true, result.IsError == true ? result.StructuredContent!.Value.GetProperty("code").GetString()! : "");
+            }
+
+            Assert.Equal((true, RefusalCodes.ReadOutOutsideAllowedRoots), await Call(outside, false));
+            Assert.False(File.Exists(outside));
+            Assert.Equal((true, RefusalCodes.ReadOutOutsideAllowedRoots), await Call(Path.Combine(folder, "..", "..", "..", "motif-escape.json"), false));
+            var foreign = Path.Combine(folder, "foreign.json");
+            File.WriteAllText(foreign, "mine");
+            Assert.Equal((true, RefusalCodes.ReadOutNotMotifFile), await Call(foreign, true));
+            Assert.Equal("mine", File.ReadAllText(foreign));
+            var own = Path.Combine(folder, "own.json");
+            Assert.Equal((false, ""), await Call(own, false));
+            Assert.Equal((false, ""), await Call(own, true));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+            if (File.Exists(outside)) File.Delete(outside);
+        }
     }
 
     [Fact]

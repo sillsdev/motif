@@ -47,10 +47,10 @@ public static class ReportCommands
     /// `ACorrectnessReportOverAParseTimeAssessment_RefusesNamingTheReason`).
     /// </summary>
     public static CommandOutcome<ReportResponse> Produce(ProduceReportRequest request) =>
-        ReadWhole.Within(ProduceStored(request), request.Out, request.Force, all => all.Text.Split('\n').Length,
+        ReadWhole.Within(ProduceStored(request), request.Out, request.Force, request.FwDataPath, all => all.Text.Split('\n').Length,
             (all, receipt) => all with { Text = "", SelectionWords = [], Out = receipt },
             RefusalCodes.ReportOverBudget, "report", "Write it to a file with --out <file>.",
-            all => ReadFile.WriteText(request.Out!, request.Force, "md", all.Text, all.Text.Split('\n').Length));
+            all => OutFileGuard.WriteText(request.Out!, request.Force, all.Text, all.Text.Split('\n').Length, request.FwDataPath));
 
     private static CommandOutcome<ReportResponse> ProduceStored(ProduceReportRequest request)
     {

@@ -38,7 +38,7 @@ public static partial class ProposalCommands
                 var cited = rows.Count(row => row.Citation is not null);
                 var shown = request.UncitedOnly ? rows.Where(row => row.Citation is null).ToArray() : rows.ToArray();
                 var whole = new CitationTraceResponse(applied.Length, rows.Count, cited, shown);
-                return ReadPaging.Page(whole, shown.Length, request.Limit, request.Cursor, request.Out, request.Force,
+                return ReadPaging.Page(whole, shown.Length, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath,
                     (page, offset, count) => page.Window(offset, count), (page, step) => page.WithNextStep(step),
                     (page, receipt) => page with { Out = receipt }, request.NextStep);
             }

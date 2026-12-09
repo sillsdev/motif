@@ -107,6 +107,7 @@ public static class ExpectCommands
             return Refuse<ExpectResponse>(RefusalCodes.EvidenceOutUnwritable, FailureReason.InvalidArgument, "--out needs a file path.");
         if (outPath is not null && File.Exists(outPath) && !force)
             return Refuse<ExpectResponse>(RefusalCodes.EvidenceOutUnwritable, FailureReason.InvalidArgument, $"{outPath} exists; add --force to replace it.");
+        if (outPath is not null && OutFileGuard.Check(outPath, force, projectPath) is { } confined) return CommandOutcome<ExpectResponse>.Refused(confined);
         var guard = Guard<ExpectResponse>(projectPath, "stage evidence");
         if (guard is not null) return guard;
         IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>>? trial = null;
@@ -127,7 +128,7 @@ public static class ExpectCommands
         ExpectOut? outFile = null;
         if (outPath is not null)
         {
-            if (!Queries.Subjects.SubjectFiles.TryWriteStream(outPath, writer =>
+            if (!Queries.Subjects.SubjectFiles.TryWriteStream(outPath, force, projectPath, writer =>
                 {
                     foreach (var row in results) writer.Write(RowJson(row) + "\n");
                 }, out var digest, out var error))

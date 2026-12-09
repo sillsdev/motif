@@ -56,14 +56,11 @@ internal static class TrialReceiptFile
     }
 
     /// <summary>Writes the receipt, replacing any earlier file; null on success, else the refusal.</summary>
-    internal static Refusal? Write(string path, TrialReceipt receipt)
+    internal static Refusal? Write(string path, TrialReceipt receipt, string? project = null)
     {
         try
         {
-            var full = Path.GetFullPath(path);
-            if (Path.GetDirectoryName(full) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
-            File.WriteAllText(full, JsonSerializer.Serialize(receipt, Options) + "\n", new UTF8Encoding(false));
-            return null;
+            return OutFileGuard.WriteFile(path, new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(receipt, Options) + "\n"), true, project);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

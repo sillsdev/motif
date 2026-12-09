@@ -339,7 +339,9 @@ public sealed class GenerateBatchQueryTests
         Directory.CreateDirectory(folder);
         try
         {
-            var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", folder), new FakeInvoker(_ => Completed()), "0.35.6", "g",
+            var blocker = Path.Combine(folder, "blocker");
+            File.WriteAllText(blocker, "a file where a folder is needed");
+            var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", Path.Combine(blocker, "rows.jsonl")), new FakeInvoker(_ => Completed()), "0.35.6", "g",
                 "h", "baseline", PlanOfLines(0), CancellationToken.None);
 
             Assert.Equal(RefusalCodes.GenerateBatchIo, outcome.Refusal!.Code);

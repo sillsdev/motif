@@ -374,6 +374,7 @@ public static class TrialReadingDelta
         TrialReceiptSummary? written = null;
         if (receiptPath is not null && expectations is not null)
         {
+            if (OutFileGuard.Check(receiptPath, true, request.ProjectPath) is { } receiptConfined) return CommandOutcome<ReadingDelta>.Refused(receiptConfined);
             if (File.Exists(receiptPath)) File.Delete(receiptPath);
             if (held?.State == ReadingExpectationStates.Green)
             {
@@ -382,7 +383,7 @@ public static class TrialReadingDelta
                         "No gold word parsed before the Trial, so a receipt would vouch for nothing; declare a reference or regression set that parses."));
                 var issued = IssueReceipt(database, receipt, expectations, counts, held, resolved, job.GoldDoubled, forms, aliases, options.KeepCase);
                 if (issued.Refusal is not null) return CommandOutcome<ReadingDelta>.Refused(issued.Refusal);
-                if (TrialReceiptFile.Write(receiptPath, issued.Receipt!) is { } unwritable) return CommandOutcome<ReadingDelta>.Refused(unwritable);
+                if (TrialReceiptFile.Write(receiptPath, issued.Receipt!, request.ProjectPath) is { } unwritable) return CommandOutcome<ReadingDelta>.Refused(unwritable);
                 written = new TrialReceiptSummary(Path.GetFullPath(receiptPath), issued.Receipt!.ReceiptDigest, issued.Receipt.GateCodeDigest);
             }
         }
