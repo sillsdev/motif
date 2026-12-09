@@ -166,9 +166,11 @@ public static class GdrReader
     /// <summary>
     /// A link to the object at the FieldWorks Markdown project path <paramref name="path"/> (ADR 0007), such as
     /// <c>/lexicon/entry-1(2)</c> or <c>/lists/list-1/item-1</c>, as a run's object data naming the project
-    /// <paramref name="projectName"/> and the FieldWorks tool that opens the object. A sense opens at its entry, as
-    /// FieldWorks' own links do. A path that is malformed, names nothing, names more than one object, or names an object
-    /// no FieldWorks tool opens is thrown as <see cref="GdrRefusalException"/>.
+    /// <paramref name="projectName"/> and the FieldWorks tool that opens the object. A link keeps the exact object's
+    /// GUID, so an analysis, allomorph, MSA, inflection class, slot or template is named exactly; its tool is the
+    /// nearest owner's (<see cref="FieldWorksLinks.NavigationTargetFor"/>). A path that is malformed, names nothing,
+    /// names more than one object, or names an object no FieldWorks tool opens is thrown as
+    /// <see cref="GdrRefusalException"/>.
     /// </summary>
     public static GdrPathLink LinkToPath(LcmCache cache, string projectName, string path)
     {
@@ -195,7 +197,7 @@ public static class GdrReader
                     $"{candidates.Count} objects have the path {written}. Add a homograph number or the start of the object's id.")
                 : LinkRefused(RefusalCodes.GdrLinkNotFound, FailureReason.NotFound, $"Nothing in the project has the path {written}.");
         var item = cache.ServiceLocator.ObjectRepository.GetObject(guid);
-        var target = FieldWorksLinks.TargetFor(cache, item) ?? CustomListTarget(item) ??
+        var target = FieldWorksLinks.NavigationTargetFor(cache, item) ?? CustomListTarget(item) ??
             throw LinkRefused(RefusalCodes.GdrLinkNoTool, FailureReason.Refused,
                 $"Motif knows no FieldWorks tool that opens {written}, so a link to it could not be followed.");
         var described = resolver.Describe(target.ObjectId)!;
@@ -212,7 +214,7 @@ public static class GdrReader
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(projectName);
         ArgumentNullException.ThrowIfNull(item);
-        var target = FieldWorksLinks.TargetFor(cache, item) ?? CustomListTarget(item) ??
+        var target = FieldWorksLinks.NavigationTargetFor(cache, item) ?? CustomListTarget(item) ??
             throw new InvalidOperationException("No FieldWorks tool opens this item, so it cannot be linked.");
         return LinkData(projectName, target);
     }

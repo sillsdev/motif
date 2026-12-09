@@ -340,6 +340,28 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ASenseLinkIsAClaimOnTheSenseOrItsEntry()
+    {
+        using var cache = pristine.NewScratch();
+        var (_, entry, _) = SeedGrammar(cache);
+        ILexSense sense = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+        });
+        AddRecord(cache, "GDR-18", "Allomorph selection", Heading("Examples"),
+            [Cite("buy", sense.Guid), Prose(" + "), Word("palit"), Prose("\t"), Word("mamalit"), Prose("\t"), Word("isda")]);
+        var rows = new Rows(("palit", Parsed([Guid.NewGuid()])), ("mamalit", Parsed([sense.Guid])),
+            ("isda", Parsed([entry.Guid])));
+
+        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+
+        var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleAnalysisChanged);
+        Assert.Equal(["palit"], finding.Subjects);
+    }
+
+    [Fact]
     public void AnInconclusiveRowSettlesNothing()
     {
         using var cache = pristine.NewScratch();

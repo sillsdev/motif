@@ -330,6 +330,7 @@ public static class GdrSyncChecker
                 case ILexEntry entry: claims.Add([entry.Guid]); break;
                 case IMoForm form when form.Owner is ILexEntry owner: claims.Add([form.Guid, owner.Guid]); break;
                 case IMoMorphSynAnalysis msa when msa.Owner is ILexEntry owner: claims.Add([msa.Guid, owner.Guid]); break;
+                case ILexSense sense: claims.Add([sense.Guid, sense.Entry.Guid]); break;
             }
         }
         return claims.Count == 0 || analyses.Any(analysis => claims.All(claim => claim.Any(analysis.Contains)));
