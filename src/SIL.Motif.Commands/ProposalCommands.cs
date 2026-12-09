@@ -2720,7 +2720,7 @@ public static partial class ProposalCommands
         var whole = BuildAppliedLog(request.FwDataPath);
         if (!whole.Succeeded) return whole;
         var all = whole.Value!;
-        return ReadPaging.Page(all, all.Entries.Count, request.Limit, request.Cursor, request.Out, request.Force,
+        return ReadPaging.Page(all, all.Entries.Count, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath,
             (page, offset, count) => page.Window(offset, count), (page, step) => page.WithNextStep(step),
             (page, receipt) => page with { Out = receipt }, request.NextStep);
     }
