@@ -124,8 +124,9 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.True(ReadBudget.EmittedBytes(report) <= ReadBudget.Bytes);
         Assert.Equal(CoverageCommands.MechanismCap, report.Open.ByMechanism.Count);
         Assert.Equal(120 - report.Open.Ranked.Count, report.Open.RankedOmitted);
-        Assert.Contains("--limit", report.Open.NextStep, StringComparison.Ordinal);
+        Assert.StartsWith(report.Open.RankedOmitted + " recurring", report.Open.NextStep, StringComparison.Ordinal);
         Assert.Contains("--out", report.Open.NextStep, StringComparison.Ordinal);
+        Assert.DoesNotContain("--limit", report.Open.NextStep, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -144,6 +145,19 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.Equal(150, report.Open.RankedTotal);
         Assert.Equal(150 - report.Open.Ranked.Count, report.Open.RankedOmitted);
         Assert.NotNull(report.Open.NextStep);
+    }
+
+    [Fact]
+    public void ADefaultCoverageWhoseFixedPartAloneIsOverTheBudgetIsRefusedNamingOut()
+    {
+        var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)], limit: null);
+        var hugeRevision = new string('r', 9000);
+        var live = new LiveParse(new Dictionary<string, TypeCheck>(), hugeRevision, false, 0, 0, 0, 0);
+
+        var outcome = CoverageCommands.Measure(request, _ => CommandOutcome<MeasureInputs>.Success(new(live, null)));
+
+        Assert.Equal(RefusalCodes.CoverageOverBudget, outcome.Refusal!.Code);
+        Assert.Contains("--out", outcome.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

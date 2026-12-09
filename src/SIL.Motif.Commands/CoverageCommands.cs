@@ -67,7 +67,19 @@ public static class CoverageCommands
         if (!measured.Succeeded) return measured;
         var widest = measured.Value!;
         // No limit and no file: fill the read budget, whatever the names and counts are, and say what was left out.
-        if (request.Limit is null && request.Out is null) return CommandOutcome<CoverageResponse>.Success(Fit(widest));
+        if (request.Limit is null && request.Out is null)
+        {
+            var fitted = Fit(widest);
+            var bytes = ReadBudget.EmittedBytes(fitted);
+            return bytes <= ReadBudget.Bytes ? CommandOutcome<CoverageResponse>.Success(fitted)
+                : CommandOutcome<CoverageResponse>.Refused(new Refusal(RefusalCodes.CoverageOverBudget, FailureReason.Refused,
+                    $"The coverage answer takes {bytes} bytes with no ranked rows or mechanisms, over the {ReadBudget.Bytes}-byte read budget. Write it to a file with --out <file>.",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["bytes"] = bytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ["budgetBytes"] = ReadBudget.Bytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    }));
+        }
         return ReadWhole.Within(CommandOutcome<CoverageResponse>.Success(Shape(widest, request.Limit ?? MaxLimit, MechanismCap)), request.Out,
             request.Force, all => all.Open.Ranked.Count,
             (all, receipt) => all with { Open = all.Open with { Ranked = [] }, Out = receipt }, RefusalCodes.CoverageOverBudget,
@@ -113,7 +125,7 @@ public static class CoverageCommands
                     : new CoverageMechanismCount(rest.Sum(item => item.Value.Types), rest.Sum(item => item.Value.Current), rest.Sum(item => item.Value.Stale)),
                 RankedOmitted = omitted == 0 ? null : omitted,
                 NextStep = omitted == 0 ? null
-                    : $"{omitted} recurring Open types are not listed. Repeat with --limit N (at most {MaxLimit}) for more, or write the whole answer with --out <file>.",
+                    : $"{omitted} recurring Open types are not listed. Write the whole answer with --out <file>.",
             },
         };
     }
