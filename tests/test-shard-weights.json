@@ -736,7 +736,6 @@
   "SIL.Motif.Tests.Cli.ProposalTextFindingsRenderingTests": 0.0,
   "SIL.Motif.Tests.Cli.ProposalWorkflowTests": 51.0,
   "SIL.Motif.Tests.Cli.QueryAsOfArgvTests": 9.2,
-  "SIL.Motif.Tests.Cli.QueryUsageLinesTests": 0.2,
   "SIL.Motif.Tests.Cli.ReadOnlyProjectOwnershipTests": 10.2,
   "SIL.Motif.Tests.Cli.ReadOutputBudgetTests": 52.2,
   "SIL.Motif.Tests.Cli.ReadVerbScopeWiringTests": 0.2,

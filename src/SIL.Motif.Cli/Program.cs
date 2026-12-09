@@ -253,7 +253,8 @@ try
         return Usage(strayMessage, flags.ContainsKey("json") || asJson);
 
     // One flag check from the same usage lines: a flag the command does not declare is refused, never dropped.
-    if (CliFlagCheck.Unknown(commandName, flags.Keys) is var (flagMessage, flagUsage))
+    if (!(verb == "query" && CorpusQueryCli.IsRetired(flags, positionals)) &&
+        CliFlagCheck.Unknown(commandName, flags.Keys) is var (flagMessage, flagUsage))
     {
         if (flags.ContainsKey("json") || asJson)
             error.WriteLine(ProjectionJson.Serialize(new FailureEnvelope(FailureReason.InvalidArgument, flagMessage,
@@ -2687,12 +2688,6 @@ try
             if (CorpusQueryCli.IsRetired(flags, positionals))
             {
                 result = RenderCommand(CommandOutcome<object>.Refused(CorpusRunLine.Retired()));
-                break;
-            }
-            if (CorpusQueryCli.Handles(flags, positionals))
-            {
-                if (!CorpusQueryCli.TryBuildRequest(flags, positionals, out var corpusRequest)) return Usage(UsageLineFor("query pairs"), asJson);
-                result = RenderCommand(CorpusQueryCommand.Pairs(corpusRequest));
                 break;
             }
             var queryUsage = UsageLineFor("query forms");

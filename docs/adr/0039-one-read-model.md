@@ -18,9 +18,10 @@ No other read verb remains.
 
 ### D2. Subjects are LibLCM objects
 
-The subjects are `words`, `readings`, `entries`, `forms`, `msas`, `senses`, `objects`, `uses` and `pairs`, one row per
+The subjects are `words`, `readings`, `entries`, `forms`, `msas`, `senses`, `objects`, `uses`, one row per
 LibLCM object ([ADR 0037](0037-fieldworks-already-has-the-answer.md)). `uses` is `ReferringObjects`; `by = parser|human`
-is FieldWorks' agent evaluation.
+is FieldWorks' agent evaluation. Base-and-affix pairs are not a subject: `query words --pair suffix|prefix` reads them
+from the same word source (#1398).
 
 ### D3. One grammar state
 
@@ -55,7 +56,7 @@ Lanes switch builds at different times, so an old and a new binary must never mi
 | S1 | MCP twins `motif_lexicon`, `motif_grammar`, `motif_query_values`, `motif_difference`; `motif_try_word` becomes `motif_trace`, `motif_explain_parse` becomes `motif_parse`; `grammar read` gains `phonological_feature`, `stratum` and `morph_type` |
 | S2 | One grammar state; the hypothesis scorers leave `query` |
 | S3 | `query` gains the lexicon and grammar subjects; `lexicon find`, `grammar read`, `lexical-entry`, `inventory`, `uses`, `inspect` go |
-| S4 | Words and readings; `query corpus forms`, `query pairs`, `group`, `word-context`, `analyses` go |
+| S4 | Words and readings; `query corpus forms`, `query pairs` (now `query words --pair`), `group`, `word-context`, `analyses` go |
 | S5 | `explain` replaces `trace`, `parse`, `why-not`, `forms explain`, `generate --batch`, `proposal why-lost` |
 | S6 | Trial reads join `proposal trial`; after the rig gate design (#921) |
 

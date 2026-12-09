@@ -29,7 +29,7 @@ public sealed class FlagReadsAreDeclaredTests
     private static readonly string[] Internal = ["intent"];
 
     // Reads that reject a flag the verb deliberately does not take, so they declare nothing.
-    private static readonly string[] Refusals = ["preflight reads --draft", "apply reads --user"];
+    private static readonly string[] Refusals = ["preflight reads --draft", "apply reads --user", "query reads --corpus"];
 
     // A shared helper call reads the helper's flags; the last test checks each set against its body.
     private static readonly (Regex Call, string[] Flags)[] HelperCalls =

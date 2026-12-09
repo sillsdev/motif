@@ -4,6 +4,8 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.Scripture;
@@ -92,10 +94,10 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     [Fact]
     public void PairsWithoutTheFlagReadsTheSources()
     {
-        var outcome = CorpusQueryCommand.Pairs(new PairsQueryRequest(null, "suffix", ProjectPath: Project(Words("W1"))));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(Project(Words("W1")), "words", Pair: "suffix"));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        Assert.Equal("Sources: W1", outcome.Value!.Corpus.Origin);
+        Assert.Equal("Sources: W1", (string?)outcome.Value!["corpus"]!["origin"]);
     }
 
     [Fact]
@@ -125,12 +127,11 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
-    public void WithNoProjectEitherTheRefusalNamesTheFlagAndTheProject()
+    public void WithNoProjectOrSourceThePairsRefusalNamesTheInFlag()
     {
-        var outcome = CorpusQueryCommand.Pairs(new PairsQueryRequest(null, "suffix"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", Pair: "suffix"));
 
-        Assert.Contains("--corpus", outcome.Refusal!.Message);
-        Assert.Contains("--project", outcome.Refusal.Message);
+        Assert.Contains("--in corpus:<paths>", outcome.Refusal!.Message);
     }
 
     [Fact]

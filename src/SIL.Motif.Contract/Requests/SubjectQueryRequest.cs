@@ -22,6 +22,22 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="NoWait">For <c>words</c>: refuse at once, naming the holder, when another query is building the parse index this one needs.</param>
 /// <param name="Signature">For <c>words</c> with <c>--vs</c>: what a reading's signature names each morph by. <c>allomorphs</c> (the default) names the allomorph id, so folding two allomorphs into one reads as a change; <c>morphs</c> names the entry, MSA, inflection type and surface text, so a neutral allomorph merge reads as no change.</param>
 /// <param name="Sample">For <c>words</c>: <c>n</c> or <c>n:seed</c>, keep that many of the matching words, chosen by the seed and not by frequency.</param>
+/// <param name="Pair">For <c>words</c>: <c>suffix</c> or <c>prefix</c> reads the pairs of source words that differ only by an affix (a base, and base+X or X+base) instead of the words; <c>--group x</c> (the default) answers per X, <c>--group base</c> per base.</param>
+/// <param name="X">
+/// For <c>words</c> with <c>--pair</c>: a regular expression the whole differing part must match.
+/// </param>
+/// <param name="With">
+/// For <c>words</c> with <c>--pair</c>: comma-separated literal Xs a base must all take.
+/// </param>
+/// <param name="MaxX">
+/// For <c>words</c> with <c>--pair</c>: the longest X in segments, 1 to 12; default 4.
+/// </param>
+/// <param name="Segments">
+/// For <c>words</c> with <c>--pair</c>: a file of multi-character graphemes; the longest match wins.
+/// </param>
+/// <param name="SplitHyphens">
+/// For <c>words</c> with <c>--pair</c>: split running text at hyphens between letters.
+/// </param>
 public sealed record SubjectQueryRequest(
     string? ProjectPath,
     string Subject,
@@ -43,4 +59,10 @@ public sealed record SubjectQueryRequest(
     IReadOnlyList<string>? Twin = null,
     bool NoWait = false,
     string? Sample = null,
-    string? Signature = null);
+    string? Signature = null,
+    string? Pair = null,
+    string? X = null,
+    string? With = null,
+    int? MaxX = null,
+    string? Segments = null,
+    bool SplitHyphens = false);

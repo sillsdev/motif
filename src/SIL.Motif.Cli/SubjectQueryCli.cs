@@ -14,7 +14,7 @@ internal static class SubjectQueryCli
 {
     private static readonly string[] Names =
     [
-        "project", "at", "vs", "in", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "twin", "no-wait", "sample", "signature", "batch", "schema", "json",
+        "project", "at", "vs", "in", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "twin", "no-wait", "sample", "signature", "pair", "x", "with", "max-x", "segments", "split-hyphens", "batch", "schema", "json",
     ];
 
     /// <summary>Whether <paramref name="positionals"/> name a subject this reader serves.</summary>
@@ -25,7 +25,7 @@ internal static class SubjectQueryCli
     internal static CommandResult? Run(IReadOnlyList<string> positionals, IReadOnlyDictionary<string, string> flags, bool asJson)
     {
         if (positionals.Count != 1 || flags.Keys.Any(name => !Names.Contains(name)) ||
-            flags.Any(pair => pair.Value == "true" && pair.Key is not ("force" or "fold-case" or "no-wait" or "json" or "schema"))) return null;
+            flags.Any(pair => pair.Value == "true" && pair.Key is not ("force" or "fold-case" or "no-wait" or "split-hyphens" or "json" or "schema"))) return null;
         var subject = positionals[0];
         if (flags.ContainsKey("schema"))
             return flags.Keys.All(name => name is "schema" or "json") ? new CommandResult(0, SubjectSchema.Describe(ReadSubjects.Find(subject)!).ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n") : null;
@@ -37,11 +37,14 @@ internal static class SubjectQueryCli
         var (window, refusal) = PagingFlags.Read(flags, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit);
         if (refusal is not null) return CommandTextRenderer.Render(CommandOutcome<JsonObject>.Refused(refusal), asJson);
         if (!int.TryParse(flags.GetValueOrDefault("examples", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var examples)) return null;
+        if (!int.TryParse(flags.GetValueOrDefault("max-x", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var maxX)) return null;
         var request = new SubjectQueryRequest(project, subject, at, flags.GetValueOrDefault("where"), flags.GetValueOrDefault("select"),
             flags.GetValueOrDefault("group"), flags.GetValueOrDefault("having"), examples, flags.GetValueOrDefault("sort"), flags.ContainsKey("limit") ? window.Limit : null,
             flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.GetValueOrDefault("format"), flags.ContainsKey("force"), flags.ContainsKey("fold-case"),
             flags.GetValueOrDefault("in"), flags.GetValueOrDefault("vs"),
-            flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null, flags.ContainsKey("no-wait"), flags.GetValueOrDefault("sample"), flags.GetValueOrDefault("signature"));
+            flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null, flags.ContainsKey("no-wait"), flags.GetValueOrDefault("sample"), flags.GetValueOrDefault("signature"),
+            flags.GetValueOrDefault("pair"), flags.GetValueOrDefault("x"), flags.GetValueOrDefault("with"), flags.ContainsKey("max-x") ? maxX : null,
+            flags.GetValueOrDefault("segments"), flags.ContainsKey("split-hyphens"));
         var outcome = SubjectQueryCommand.Run(request);
         if (asJson || !outcome.Succeeded || outcome.Value!["manifests"] is not null) return CommandTextRenderer.Render(outcome, asJson);
         return new CommandResult(0, RenderText(outcome.Value!, flags, positionals));

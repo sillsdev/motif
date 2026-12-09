@@ -134,6 +134,17 @@ internal static class WordsSubject
 {
     private static readonly string[] Sources = ["corpus", "corpus:<paths>", "file:<words>", "texts", "texts:<guids>"];
 
+    /// <summary>Reads the pairs of the words' source (<c>--pair</c>), paged as words are.</summary>
+    internal static CommandOutcome<JsonObject> RunPairs(SubjectQueryRequest request, SubjectOut? output)
+    {
+        var next = ReadSubjects.Words.Example;
+        if (request.Limit is < 1 or > ResultPaging.MaxLimit)
+            return Refuse($"--limit is a whole number from 1 to {ResultPaging.MaxLimit}; to read every row, write them with --out rows.tsv.", "limit", [], next);
+        if (!ResultPaging.TryOffset(request.Cursor, out var offset))
+            return Refuse("--cursor must be the nextCursor a previous page returned.", "cursor", [], next);
+        return WordsPairs.Run(request, output, offset, request.Limit ?? ResultPaging.DefaultLimit);
+    }
+
     /// <summary>Reads the subject; <paramref name="engine"/> replaces the corpus forms engine in a test.</summary>
     internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectOut? output, CancellationToken cancellationToken,
         Func<CorpusFormsRequest, CommandOutcome<CorpusFormsResponse>>? engine = null, WordsStore? store = null)

@@ -2980,11 +2980,6 @@
     "description": "Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms at the Baseline or a Proposal with parse state and analyses (--at, --vs baseline), or runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema).",
     "source": "Hand-written from the query contract."
   },
-  "query pairs": {
-    "title": "Find affix pairs in words",
-    "description": "Reads a plain word list (a TSV of form and count, or a folder of text files) with no project and finds pairs of words that differ only by a suffix or prefix, with the bases, tokens and examples of each differing part and the parts each base takes. Optional regular expression on the differing part, bases having all of several parts, bounded and deterministic.",
-    "source": "Hand-written from the corpus query contract."
-  },
   "query subject": {
     "title": "Read the grammar by subject",
     "description": "Reads one subject of the project's grammar state, one row per LibLCM object: {subjects}. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch. The words subject reads the word types of a corpus, a word list or the project's Texts (--in corpus:<paths>, file:<words> or texts) with their parse; --select form,+analyses adds each word's stored analyses from the Baseline (opinion, id, occurrences, morphs), whether FieldWorks holds the word and its links, and +positions where Texts use each analysis; --at <state> --project <fwdata> --select form,+parses lists the accepting readings with each morph's entry, msa and allomorph (form) ids; the readings subject reads a Trial's Reading changes (--in trial:<jobId> --at trial:<jobId> --vs baseline), and with --out <dir> --format manifests it writes the four manifest files and refuses where, select, group, having, sort and cursor.",

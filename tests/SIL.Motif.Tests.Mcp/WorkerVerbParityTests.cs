@@ -66,13 +66,13 @@ public sealed class WorkerVerbParityTests : IDisposable
     private const string Words = "walk\t5\nwalked\t3\nwalking\t2\ntalk\t4\ntalked\t1\ntalking\t1\nwalks\t1\n";
 
     [Fact]
-    public async Task QueryPairsAnswersAsTheCliDoes()
+    public async Task QueryWordsPairsAnswersAsTheCliDoes()
     {
         var corpus = Write("words.tsv", Words);
-        var cli = Cli("query", "pairs", "--corpus", corpus, "--differ", "suffix", "--limit", "5");
+        var cli = Cli("query", "words", "--in", "file:" + corpus, "--pair", "suffix", "--limit", "5");
         Assert.True(cli.ExitCode == 0, cli.FailureDetails);
-        SameAnswer(cli, await Mcp(_root, _project, "motif_query_pairs",
-            new JsonObject { ["corpus"] = corpus, ["differ"] = "suffix", ["limit"] = 5 }));
+        SameAnswer(cli, await Mcp(_root, _project, "motif_query",
+            new JsonObject { ["from"] = "words", ["in"] = "file:" + corpus, ["pair"] = "suffix", ["limit"] = 5 }));
     }
 
     [Fact]

@@ -178,7 +178,7 @@ public static class HelpCommand
 
     /// <summary>
     /// The verb groups, derived from <see cref="CliVerbCatalog"/>: a first word that heads at least one command whose
-    /// next word is a verb rather than a flag (<c>guide list</c>, <c>query pairs</c>), mapped to those commands.
+    /// next word is a verb rather than a flag (<c>guide list</c>, <c>query timing</c>), mapped to those commands.
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> VerbGroups { get; } = CliVerbCatalog.All
         .Select(verb => string.Join(' ', verb.CommandName.Split(' ', StringSplitOptions.RemoveEmptyEntries)

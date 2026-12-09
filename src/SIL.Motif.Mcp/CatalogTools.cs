@@ -136,8 +136,6 @@ internal static class CatalogTools
     // Arguments named as the CLI flag is, where that differs from the property's snake_case.
     private static readonly Dictionary<Type, IReadOnlyDictionary<string, string?>> CliArguments = new()
     {
-        [typeof(PairsQueryRequest)] = new Dictionary<string, string?>
-            { ["CorpusPath"] = "corpus", ["SegmentsPath"] = "segments", ["MaxXLength"] = "max_x", ["MaxResults"] = "limit" },
         [typeof(HandAnalysisCheckRequest)] = new Dictionary<string, string?> { ["InputJson"] = "input" },
         [typeof(GenerateBatchRequest)] = new Dictionary<string, string?> { ["BatchPath"] = "batch", ["OutPath"] = "out" },
         [typeof(ListHypothesesRequest)] = new Dictionary<string, string?> { ["HypothesisId"] = "id" },

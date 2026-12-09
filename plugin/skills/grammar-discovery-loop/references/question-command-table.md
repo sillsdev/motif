@@ -11,7 +11,7 @@ The answer is the tool's JSON. How and whether an agent may use the command line
 | Tool | Profile |
 |---|---|
 | `motif_query`, `motif_explain`, `motif_hand_analysis_check` | default |
-| `motif_query_pairs`, `motif_hypothesis_neighbours`, `motif_hypothesis_report`, `motif_list_hypotheses` | full |
+| `motif_hypothesis_neighbours`, `motif_hypothesis_report`, `motif_list_hypotheses` | full |
 | `motif_forms_transduce`, `motif_activity` (`log`), `motif_id_convert` | full |
 | `motif_transduce_forms`, `motif_set_default_vernacular`: the route to a phonemic default writing system for a script project (add the writing system, transduce, merge and retire phonemes, set the default, rewrite environments) | default, full |
 
@@ -51,7 +51,7 @@ index.
 | What did a variant grammar gain and lose against the original? | `motif_query(from: "words", in: "corpus:<words.tsv>", at: "file:variant/p.fwdata", vs: "file:base/p.fwdata", group: "change.kind")` (then `where: "change.kind = lost"`) | `query subject` |
 | Does the word without the suffix exist, and does it parse? | `motif_query(from: "words", in: "corpus:<words.tsv>", where: 'form ~ "(.*)ni$"', twin: "${1}", group: "parse.state,twin.parse.state", at: "file:<p>.fwdata", project: "<p>.fwdata")` | `query subject` |
 | How does the grammar compare with a linguist's approved readings? | `motif_query(from: "words", in: "corpus:<words.tsv>", vs: "approved:approved.jsonl", at: "file:<p>.fwdata", project: "<p>.fwdata")` | `query subject` |
-| Which affix candidates are there, ranked by distinct stems? | `motif_query_pairs(corpus: "<words.tsv>", differ: "suffix")` (or `"prefix"`; needs no project) | `query pairs` |
+| Which affix candidates are there, ranked by distinct stems? | `motif_query(from: "words", in: "file:<words.tsv>", pair: "suffix", examples: 5)` (or `"prefix"`; `group: "base"`, `with: "an,in"`, `x: "<regex>"`; needs no project) | `query subject` |
 | Which words match a sound pattern? | `motif_query(from: "words", in: "corpus:<words.tsv>", where: "phon(Cvl V C V)", at: "file:<p>.fwdata")` (class names from `motif_query(from: "objects", project: "<p>.fwdata", where: "class is natural_class")`) | `query subject` |
 
 ## Stacked affixes and rule changes

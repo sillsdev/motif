@@ -42,6 +42,13 @@ public static class SubjectQueryCommand
             return Refuse(request.Subject, $"--signature is {string.Join(" or ", SIL.Motif.Contract.Query.Readings.SignatureForms.Names)}, not {request.Signature}.", "signature");
         if (request.Signature is not null && request.Vs is null)
             return Refuse(request.Subject, "--signature names what --vs compares readings by, so it needs --vs.", "signature");
+        var pairFlag = request.X is not null ? "x" : request.With is not null ? "with" : request.MaxX is not null ? "max-x"
+            : request.Segments is not null ? "segments" : request.SplitHyphens ? "split-hyphens" : null;
+        if (request.Pair is not null && !isWords)
+            return Refuse(request.Subject, $"--pair is read by words only, not by {request.Subject}.", "pair");
+        if (request.Pair is null && pairFlag is not null)
+            return Refuse(request.Subject, $"--{pairFlag} narrows the pairs of --pair suffix|prefix, so it needs --pair on words.", pairFlag);
+        if (isWords && request.Pair is not null) return WordsSubject.RunPairs(request, output);
         if (isWords) return WordsSubject.Run(request, output, cancellationToken);
         if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output);
         if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, cancellationToken);

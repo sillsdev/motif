@@ -15,6 +15,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.QueryNotYetAvailable, FailureReason.Refused),
         Spec(RefusalCodes.QueryRealizesNegationIncomplete, FailureReason.Refused),
         Spec(RefusalCodes.QueryRealizesNoParses, FailureReason.Refused),
+        Spec(RefusalCodes.WordsPairsOverBudget, FailureReason.Refused),
         Spec(RefusalCodes.QueryRealizesIdUnknown, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryBaselineSameGrammar, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryTwinNeedsRegex, FailureReason.InvalidArgument),
