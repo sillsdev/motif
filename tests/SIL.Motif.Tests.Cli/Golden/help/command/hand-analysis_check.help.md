@@ -6,6 +6,8 @@ The check reads a private copy. It resolves portable ids with class and ownershi
 
 `LexiconPolicy` defaults to `AnalysisOnly`; `SyncSinglePieceGlossAndCategory` describes a future single-piece annotation transaction. Add New Sense requests a distinct sense; variants can request an entry, form and reference without inventing a sense or grammatical info. Request-local creation references are validated and reported without allocating identities.
 
+A creation's `msa` takes `kind`, `categoryId` and, for a `stem`, an optional `inflectionClassId`: the inflection class guid a PanGloss class signature names (the `class_guid` of the stem MSA's `msa_inflection_class` row with role `class`). The class must belong to the MSA's part of speech or one of its ancestors, and needs `categoryId`. A class of another part of speech is refused with `hand-analysis.invalid-link`, with the valid classes named in the refusal's `nextStep` fact (at most 20, with the total); a class on an `unclassified-affix` is refused with `hand-analysis.type-mismatch`.
+
 This command records no approval, lexical creation, Proposal or Receipt. It is not a [Dry Run](term:dry-run) or a guarantee about a later write. A saved project cannot verify Home revisions, occurrence heads or external Scripture context, so those checks are reported unavailable. The hand-analysis writers and MCP surface are not exposed.
 
 The MCP tool `motif_hand_analysis_check` takes the document itself as `input`, as an object or text, where the flag names a file, and returns the `--json` document.
