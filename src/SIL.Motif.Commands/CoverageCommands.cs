@@ -81,7 +81,7 @@ public static class CoverageCommands
                     }));
         }
         return ReadWhole.Within(CommandOutcome<CoverageResponse>.Success(Shape(widest, request.Limit ?? MaxLimit, MechanismCap)), request.Out,
-            request.Force, all => all.Open.Ranked.Count,
+            request.Force, request.FwDataPath, all => all.Open.Ranked.Count,
             (all, receipt) => all with { Open = all.Open with { Ranked = [] }, Out = receipt }, RefusalCodes.CoverageOverBudget,
             "coverage answer", "Repeat with a smaller --limit, or write it to a file with --out <file>.");
     }

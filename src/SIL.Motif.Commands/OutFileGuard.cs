@@ -36,6 +36,22 @@ public static class OutFileGuard
         }
     }
 
+    /// <summary>Writes <paramref name="text"/> as UTF-8 markdown to <paramref name="path"/> and receipts it, or returns the refusal.</summary>
+    public static (OutReceipt? Receipt, Refusal? Refusal) WriteText(string path, bool force, string text, int rows, string? project)
+    {
+        if (path is "true" or "") return (null, Invalid("--out needs a file path."));
+        try
+        {
+            var bytes = new UTF8Encoding(false).GetBytes(text);
+            if (WriteFile(path, bytes, force, project) is { } refusal) return (null, refusal);
+            return (new OutReceipt(Path.GetFullPath(path), "md", rows, Digest(bytes)), null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return (null, Invalid($"--out '{path}' could not be written: {exception.Message}"));
+        }
+    }
+
     /// <summary>
     /// Writes <paramref name="bytes"/> beside the target and moves them into place, after the guard. An agent's temporary file is resolved again
     /// before the move, so a folder swapped for a link after the first check is caught; the move replaces a link at the target, never follows it.

@@ -21,7 +21,7 @@ public sealed class ReadWholeTests : IDisposable
         CommandOutcome<Answer>.Success(new(Enumerable.Range(0, rows).Select(i => new string('x', 100) + i).ToList()));
 
     private static CommandOutcome<Answer> Within(CommandOutcome<Answer> read, string? path = null, bool force = false) =>
-        ReadWhole.Within(read, path, force, answer => answer.Rows.Count, (answer, receipt) => answer with { Rows = [], Out = receipt },
+        ReadWhole.Within(read, path, force, null, answer => answer.Rows.Count, (answer, receipt) => answer with { Rows = [], Out = receipt },
             "x.over-budget", "answer", "Write it with --out.");
 
     [Fact]

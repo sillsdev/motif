@@ -564,7 +564,7 @@ public static class ParsimonyCommands
         if (!whole.Succeeded) return whole;
         var report = whole.Value!;
         if (request.Out is null) return CommandOutcome<ParsimonyReportResponse>.Success(ParsimonyReportBudget.Bound(report));
-        var written = ReadFile.WriteWhole(request.Out, request.Force, report, report.Findings.Count);
+        var written = OutFileGuard.WriteJson(request.Out, request.Force, report, report.Findings.Count, request.FwDataPath);
         return written.Refusal is not null ? CommandOutcome<ParsimonyReportResponse>.Refused(written.Refusal)
             : CommandOutcome<ParsimonyReportResponse>.Success(report with
             {
