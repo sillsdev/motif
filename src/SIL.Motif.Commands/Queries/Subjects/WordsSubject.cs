@@ -300,6 +300,7 @@ internal static class WordsSubject
                 ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, Signature = request.Signature, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions, Guides = guides?.ByWord,
                 WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                 WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
+                WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
             };
             var outcome = engine is null
                 ? CorpusQueryCommand.Forms(forms, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
@@ -309,12 +310,14 @@ internal static class WordsSubject
             if (withParses && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count)
                 for (var index = 0; index < engineRows.Count; index++)
                     engineRows[index]!["parses"] = outcome.Value.Rows[index].Parses is { } parses ? JsonSerializer.SerializeToNode(parses, new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
-            if ((forms.WithCause || forms.WithMorphSeq) && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
+            if ((forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity) && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
                 for (var index = 0; index < readingRows.Count; index++)
                 {
                     var forRow = outcome.Value.Rows[index];
                     if (forRow.Cause is not null) readingRows[index]!["cause"] = forRow.Cause;
                     if (forRow.CauseDetail is not null) readingRows[index]!["causeDetail"] = forRow.CauseDetail;
+                    if (forRow.Ambiguity is not null) readingRows[index]!["ambiguity"] = forRow.Ambiguity;
+                    if (forRow.AmbiguityIds is not null) readingRows[index]!["ambiguityIds"] = JsonSerializer.SerializeToNode(forRow.AmbiguityIds);
                     if (forRow.MorphSeq is not null) readingRows[index]!["morphSeq"] = JsonSerializer.SerializeToNode(forRow.MorphSeq);
                 }
             if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = "texts";

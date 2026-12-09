@@ -114,6 +114,20 @@ public sealed class WordsParityTests
         Assert.Equal(old["causes.tokens"], answer["totals"]!["tokens"]!.ToString());
     }
 
+    [Fact]
+    public void GroupAmbiguityCountsDoublesBySignatureAndWhereAndSelectReadIt()
+    {
+        using var fixture = new CorpusParityFixture();
+        var grouped = Answer(fixture, Words(fixture, Now(fixture), "readings > 1", group: "ambiguity") with { ProjectPath = "p.fwdata", Limit = 200 });
+        var groups = NewGroups(grouped, "ambiguity");
+        Assert.Equal(4, groups.Sum(group => int.Parse(group.Types)));
+        Assert.All(groups, group => Assert.Contains(" | ", group.Key));
+        var key = groups[0].Key;
+        var rows = Answer(fixture, Words(fixture, Now(fixture), "ambiguity = \"" + key + "\"", select: "form,ambiguity,ambiguity.ids") with { ProjectPath = "p.fwdata", Limit = 200 })["rows"]!.AsArray();
+        Assert.Equal(groups[0].Types, rows.Count.ToString());
+        Assert.All(rows, row => { Assert.Equal(key, row!["ambiguity"]!.ToString()); Assert.NotEmpty(row["ambiguityIds"]!.AsArray()); });
+    }
+
     [Theory]
     [InlineData("morph-seq", "readings > 0", null)]
     [InlineData("morph-seq-where", "readings > 0 and tokens > 5", null)]

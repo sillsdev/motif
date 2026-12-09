@@ -119,6 +119,19 @@ public static class ReadingCause
         for (var j = count; j < readings.Count; j++) yield return (readings[0], readings[j]);
     }
 
+    /// <summary>
+    /// The morphs of <paramref name="reading"/> that are not shared by every reading in <paramref name="readings"/>, in surface order. A morph is shared
+    /// when each other reading has a morph with the same identity (the analysis for an affix, the entry and analysis for a stem) at the same span.
+    /// </summary>
+    internal static List<ReadingMorph> Unshared(WordReading reading, IReadOnlyList<WordReading> readings) =>
+        [.. reading.Morphs.Where(morph => !readings.All(other => ReferenceEquals(other, reading) || other.Morphs.Any(candidate => SameIdentityAt(morph, candidate))))];
+
+    /// <summary>The identity a morph is compared by across readings: the analysis for an affix, the entry and analysis for a stem.</summary>
+    internal static string Identity(ReadingMorph morph) =>
+        morph.Kind is null or MorphKinds.Stem ? (morph.Entry ?? morph.Form) + "/" + morph.Msa : morph.Msa;
+
+    private static bool SameIdentityAt(ReadingMorph x, ReadingMorph y) => x.Start == y.Start && x.End == y.End && Identity(x) == Identity(y);
+
     /// <summary>The same morph (form, analysis) at the same span.</summary>
     private static bool SameAt(ReadingMorph x, ReadingMorph y) => x.Key == y.Key && x.Start == y.Start && x.End == y.End;
 

@@ -151,6 +151,8 @@ public static class ReadSubjects
         Text("cause", "Why a word with two or more readings has them: " + string.Join(", ", SIL.Motif.Contract.Query.Readings.ReadingCause.All) + "; absent for a word with fewer than two readings; needs --at and the project."),
         Text("cause.detail", "For cause same-segmentation, whether the differing morphs are stems, affixes or mixed; absent otherwise."),
         Many("morph-seq", "The distinct morph sequences of the word's readings, each as text/gloss per morph joined by ' + '; a word with two sequences is listed in both of a --group morph-seq, so the groups' types add up to more than the matches."),
+        Text("ambiguity", "For a word with two or more readings, what is left of each reading after the morphs every reading shares (the same morph at the same span) are removed, each as form.gloss in surface order, the alternatives in canonical order joined by ' | ', so equal values are the same ambiguity pattern; absent for a word with fewer than two readings or whose readings differ only in allomorph; needs --at and the project."),
+        Many("ambiguity.ids", "The identities behind ambiguity, one value per alternative in the same order: the analysis (MSA) id of each affix, the entry and analysis id of each stem, morphs joined by a space; needs --at and the project."),
         Text("change.kind", "With --vs: the one kind of change from --vs to --at, one of " + string.Join(", ", SIL.Motif.Contract.Query.Corpus.BaselineSet.Kinds) + "; precedence and meanings in query-corpus-forms help."),
         Text("vs.parse.state", "The parse state at --vs."),
         Count("vs.readings", "The reading count at --vs."),
