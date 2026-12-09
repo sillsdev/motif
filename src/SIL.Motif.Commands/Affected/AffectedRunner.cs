@@ -51,7 +51,7 @@ internal static class AffectedRunner
             try
             {
                 var forms = CorpusWordList.LoadMany(CorpusWordList.SplitSources(part.Path), new CorpusOptions(), out _).Words.Select(word => word.Form).ToArray();
-                sourceWords.Add(new SourceWords(part.Id, part.Kind == SourceKind.NonWord ? AffectedSet.NonWord : AffectedSet.Corpus, forms));
+                sourceWords.Add(new SourceWords(part.Id, part.Kind == SIL.Motif.Scripture.SourceKind.NonWord ? AffectedSet.NonWord : AffectedSet.Corpus, forms));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
             {
@@ -144,7 +144,7 @@ internal static class AffectedRunner
     }
 
     // Unapplied prerequisites first, then the Proposal, in run order.
-    private static CommandOutcome<IReadOnlyList<OperationEnvelope>> OperationsOf(MotifDatabase database, string proposalId, LcmCache baseline)
+    internal static CommandOutcome<IReadOnlyList<OperationEnvelope>> OperationsOf(MotifDatabase database, string proposalId, LcmCache baseline)
     {
         try
         {

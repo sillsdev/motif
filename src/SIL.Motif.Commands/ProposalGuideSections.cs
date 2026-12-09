@@ -132,7 +132,7 @@ internal static class ProposalGuideSections
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             return ProjectReadCache.ReadCurrent(project, baseline, File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks, (cache, _) =>
             {
-                var operations = AffectedSubject.OperationsOf(database, proposalId, cache);
+                var operations = SIL.Motif.Commands.Affected.AffectedRunner.OperationsOf(database, proposalId, cache);
                 return operations.Succeeded
                     ? Summarize(Compute(GuideSubject.IndexOf(cache), cache, operations.Value!), proposalId)
                     : new GuideSectionsAffected(0, [], Unavailable: Bound(operations.Refusal!.Message));
