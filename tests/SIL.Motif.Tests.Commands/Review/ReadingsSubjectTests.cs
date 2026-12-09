@@ -145,6 +145,18 @@ public sealed class ReadingsSubjectTests
     }
 
     [Fact]
+    public void GroupingReadingsByGuideIsRefusedBecauseASectionListIsManyValued()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, group: "guide"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("group", outcome.Refusal!.Facts["argument"]);
+    }
+
+    [Fact]
     public void TheGuideColumnOfATrialWithNoFrozenCopyIsRefusedNotEmpty()
     {
         using var fixture = new ReviewAcceptanceFixture();

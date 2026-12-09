@@ -53,7 +53,7 @@ public static class SubjectQueryCommand
             return Refuse(request.Subject, $"--{pairFlag} narrows the pairs of --pair suffix|prefix, so it needs --pair on words.", pairFlag);
         if (isWords && request.Pair is not null) return WordsSubject.RunPairs(request, output);
         if (isWords) return WordsSubject.Run(request, output, cancellationToken);
-        if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output);
+        if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output, cancellationToken);
         if (isGuide && request.Affected) return GuideSubject.RunAffected(request, ToQuery(request), output);
         if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, cancellationToken);
         AllomorphAttestation? attested = null;

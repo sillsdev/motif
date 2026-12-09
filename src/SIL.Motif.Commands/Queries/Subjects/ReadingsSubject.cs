@@ -20,7 +20,7 @@ internal static class ReadingsSubject
     internal static bool IsManifests(string? format) =>
         format is not null && (format == ManifestsFormat || format == ManifestsFormat + ":keep-case");
 
-    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output)
+    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, CancellationToken cancellationToken = default)
     {
         var subject = ReadSubjects.Readings;
         var next = subject.Example;
@@ -35,6 +35,9 @@ internal static class ReadingsSubject
             return CommandOutcome<JsonObject>.Refused(refusal);
         if (output is not null && IsManifests(output.Format)) return Manifests(request, query, output, source);
 
+        if (query.Group?.Any(name => name == GuideSubject.Column) == true)
+            return SubjectEngine.Refuse<JsonObject>(subject, "guide lists several sections for a Reading, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.",
+                "group", [], next + " --where 'guide exists'");
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         var needed = plan.Value!.Needed;
@@ -44,7 +47,7 @@ internal static class ReadingsSubject
             {
                 if (GuideSubject.Unknown(index, query.Where, GuideSubject.Column) is { } unknown) return CommandOutcome<JsonObject>.Refused(unknown);
                 return Measured(request, query, output, source, plan.Value, (index, guideCache));
-            })
+            }, cancellationToken)
             : Measured(request, query, output, source, plan.Value, null);
     }
 

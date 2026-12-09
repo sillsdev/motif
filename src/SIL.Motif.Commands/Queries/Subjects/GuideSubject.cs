@@ -161,7 +161,8 @@ internal static class GuideSubject
     /// scratch build), so Guide edits the Proposal stages are in it; <c>trial:&lt;jobId&gt;</c> is that Trial's frozen copy; <c>file:</c> is the file.
     /// A <c>draft:</c> or <c>retire:</c> state is estimated from the parse index and holds no Guide, so it is refused as <c>guide.at-baseline-only</c>.
     /// </summary>
-    internal static CommandOutcome<T> ReadAt<T>(string project, string? at, string subjectName, Func<GuideLinkIndex, LcmCache, CommandOutcome<T>> use) where T : class
+    internal static CommandOutcome<T> ReadAt<T>(string project, string? at, string subjectName, Func<GuideLinkIndex, LcmCache, CommandOutcome<T>> use,
+        CancellationToken cancellationToken = default) where T : class
     {
         var subject = ReadSubjects.Find(subjectName)!;
         var next = $"motif query {subjectName} --project <fwdata> --at baseline --select form,guide";
@@ -193,16 +194,16 @@ internal static class GuideSubject
                 }
                 if (state.Kind == QueryStateKind.Proposal)
                 {
-                    var traced = TracedGrammar.Resolve(database, located, state.Value, CancellationToken.None);
+                    var traced = TracedGrammar.Resolve(database, located, state.Value, cancellationToken);
                     if (!traced.Succeeded) return CommandOutcome<T>.Refused(traced.Refusal!);
                     using var after = traced.Value!;
                     using var built = BaselineReadCache.Open(after.FwDataPath);
                     return use(IndexOf(built.Cache), built.Cache);
                 }
-                var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(located));
-                if (baseline is null || !File.Exists(baseline.FwDataPath))
+                var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(located));
+                if (baseline is null)
                     return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                        BaselineAdvice.Missing(baseline is null ? "The project has no Baseline yet." : "The current Baseline file is missing.", located.FullFwDataPath)));
+                        BaselineAdvice.Missing("The project has no Baseline yet, or its published copy is missing.", located.FullFwDataPath)));
                 using var reader = BaselineReadCache.Open(baseline.FwDataPath);
                 return use(IndexOf(reader.Cache), reader.Cache);
             });

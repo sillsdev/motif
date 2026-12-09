@@ -68,9 +68,9 @@ internal sealed record WordsStore(
     internal static WordsStore Project { get; } = new(ReadDispositions, ReadAnalyses);
 
     /// <summary>Reads the Guide of the state <c>--at</c> names (null is the current Baseline); a test replaces it.</summary>
-    internal Func<string, string?, CommandOutcome<WordsGuides>> Guides { get; init; } = ReadGuides;
+    internal Func<string, string?, CancellationToken, CommandOutcome<WordsGuides>> Guides { get; init; } = ReadGuides;
 
-    private static CommandOutcome<WordsGuides> ReadGuides(string project, string? at) =>
+    private static CommandOutcome<WordsGuides> ReadGuides(string project, string? at, CancellationToken cancellationToken) =>
         GuideSubject.ReadAt(project, at, "words", (index, _) =>
         {
             var byWord = new Dictionary<string, List<GuideRef>>(StringComparer.Ordinal);
@@ -83,7 +83,7 @@ internal sealed record WordsStore(
                     if (!list.Contains(cell)) list.Add(cell);
                 }
             return CommandOutcome<WordsGuides>.Success(new WordsGuides(index, byWord.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<GuideRef>)pair.Value, StringComparer.Ordinal)));
-        });
+        }, cancellationToken);
 
     private static CommandOutcome<IReadOnlyDictionary<string, string>> ReadDispositions(string project) =>
         ProjectStoreCommand.ReadExisting(project, CommandOutcome<IReadOnlyDictionary<string, string>>.Success(new Dictionary<string, string>()),
@@ -278,7 +278,7 @@ internal static class WordsSubject
             WordsGuides? guides = null;
             if (wantsGuide)
             {
-                var read = store.Guides(request.ProjectPath!, request.At);
+                var read = store.Guides(request.ProjectPath!, request.At, cancellationToken);
                 if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
                 guides = read.Value!;
                 if (GuideSubject.Unknown(guides.Index, request.Where, "guide") is { } noSection) return CommandOutcome<JsonObject>.Refused(noSection);
