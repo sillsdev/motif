@@ -69,8 +69,10 @@ public static class GenerateBatchQuery
         if (parserPath is null)
             return CommandOutcome<GenerateBatchResponse>.Refused(new Refusal(RefusalCodes.WordTraceParserUnavailable,
                 FailureReason.Refused, PanGlossExecutable.NotFoundMessage, ParserNotFoundFact.Mark(null, true)));
+        var (version, unknown) = ParserVersionRefusal.Read(parserPath);
+        if (unknown is not null) return CommandOutcome<GenerateBatchResponse>.Refused(unknown);
         using var invoker = new PanGlossInvoker(parserPath);
-        return Run(request, invoker, ParserExecutableIdentity.ReadVersion(parserPath), cancellationToken, notice);
+        return Run(request, invoker, version, cancellationToken, notice);
     }
 
     internal static CommandOutcome<GenerateBatchResponse> Run(

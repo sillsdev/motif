@@ -171,8 +171,10 @@ internal static class PhonMatchers
         if (baseline is null)
             return CommandOutcome<IPhonMatcher>.Refused(new Refusal(RefusalCodes.WordTraceNoBaseline, FailureReason.Refused,
                 BaselineAdvice.Missing("The project has no Baseline yet, so a phon or env query cannot run.", project.FullFwDataPath)));
+        var (version, unknown) = ParserVersionRefusal.Read(executable);
+        if (unknown is not null) return CommandOutcome<IPhonMatcher>.Refused(unknown);
         return CommandOutcome<IPhonMatcher>.Success(Resolving(new ResidentPhonMatcher(TryWordSessions.PoolFor(executable), projectKey,
-            TryWordSessions.TokenText(baseline.Token), baseline.FwDataPath, ParserExecutableIdentity.ReadVersion(executable))));
+            TryWordSessions.TokenText(baseline.Token), baseline.FwDataPath, version)));
     }
 
     /// <summary>A grammar file named on the command line, such as <c>--at file:</c>; the state token is the file's digest so an edit restarts the session.</summary>
@@ -184,8 +186,10 @@ internal static class PhonMatchers
             return CommandOutcome<IPhonMatcher>.Refused(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument,
                 $"The grammar '{grammarPath}' is not a file."));
         var full = Path.GetFullPath(grammarPath);
+        var (version, unknown) = ParserVersionRefusal.Read(executable);
+        if (unknown is not null) return CommandOutcome<IPhonMatcher>.Refused(unknown);
         return CommandOutcome<IPhonMatcher>.Success(Resolving(new ResidentPhonMatcher(TryWordSessions.PoolFor(executable), full,
-            BatchInvocationEvidence.DigestSource(full), full, ParserExecutableIdentity.ReadVersion(executable))));
+            BatchInvocationEvidence.DigestSource(full), full, version)));
     }
 
     // Class names are checked lazily, after PanGloss answers unknown_natural_class.

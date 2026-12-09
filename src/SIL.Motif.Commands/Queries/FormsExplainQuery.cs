@@ -134,9 +134,10 @@ public static class FormsExplainQuery
             }
 
             var grammarHash = BatchInvocationEvidence.DigestSource(grammarPath);
+            var (version, unknown) = ParserVersionRefusal.Read(parserPath);
+            if (unknown is not null) return CommandOutcome<FormsExplainResponse>.Refused(unknown);
             using var pool = new WarmPanGlossPool(parserPath);
-            var generator = new ResidentFormsGenerator(pool, grammarPath, grammarHash,
-                ParserExecutableIdentity.ReadVersion(parserPath));
+            var generator = new ResidentFormsGenerator(pool, grammarPath, grammarHash, version);
             return Run(generator, plan, grammarHash, traced.Described, cancellationToken,
                 request.TimeoutMs ?? DefaultTimeoutMs, request.MaxWork);
         });

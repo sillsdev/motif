@@ -261,7 +261,7 @@ public static class ProjectJobHandlers
             return new(null, ParserExecutableIdentity.ReuseOff("the parser executable was not found", "baseline-check"));
         try
         {
-            var check = (readVersion ?? (path => ParserExecutableIdentity.CheckFreshVersion(path)))(exe);
+            var check = (readVersion ?? (path => ParserExecutableIdentity.CheckVersion(path)))(exe);
             if (check.Version == "unavailable")
                 return new(null, ParserExecutableIdentity.ReuseOff(
                     check.Reason ?? "the parser version is unavailable", "baseline-check"));
