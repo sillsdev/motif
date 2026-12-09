@@ -234,7 +234,7 @@ internal static class CatalogTools
             properties["frequency_format"] = Schema.String("The frequency list's shape; a .json file is read as json by default.", [.. CoverageCommands.FrequencyFormats]);
             properties["limit"]!["minimum"] = 1;
             properties["limit"]!["maximum"] = CoverageCommands.MaxLimit;
-            properties["limit"]!["default"] = CoverageCommands.DefaultLimit;
+            properties["limit"]!["description"] = "Leave it out and the answer fits the 8 KB read budget and says how many ranked rows it omitted.";
         }
         if (command.RequestType == typeof(GdrShowRequest))
         {

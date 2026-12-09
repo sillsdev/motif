@@ -1,6 +1,7 @@
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Corpus.Ledger;
 using SIL.Motif.Worker.Store;
@@ -26,10 +27,10 @@ public static class CoverageCommands
     public const int MaxLimit = 200;
 
     /// <summary>The most mechanisms <c>open.byMechanism</c> lists; the rest are summed into <c>open.otherMechanisms</c>.</summary>
-    public const int MechanismCap = 20;
+    public const int MechanismCap = 10;
 
-    /// <summary>The ranked-list size when none is given.</summary>
-    public const int DefaultLimit = 50;
+    /// <summary>The fewest ranked rows kept before mechanisms give way.</summary>
+    private const int FloorRows = 3;
 
     /// <summary>The frequency list formats a request may name.</summary>
     public static readonly IReadOnlyList<string> FrequencyFormats = ["tsv", "tsv-header", "json"];
@@ -60,10 +61,74 @@ public static class CoverageCommands
     }
 
     internal static CommandOutcome<CoverageResponse> Measure(CoverageRequest request,
-        Func<MeasureNeeds, CommandOutcome<MeasureInputs>> store) =>
-        ReadWhole.Within(MeasureWhole(request, store), request.Out, request.Force, all => all.Open.Ranked.Count,
+        Func<MeasureNeeds, CommandOutcome<MeasureInputs>> store)
+    {
+        var measured = MeasureWhole(request, store);
+        if (!measured.Succeeded) return measured;
+        var widest = measured.Value!;
+        // No limit and no file: fill the read budget, whatever the names and counts are, and say what was left out.
+        if (request.Limit is null && request.Out is null)
+        {
+            var fitted = Fit(widest);
+            var bytes = ReadBudget.EmittedBytes(fitted);
+            return bytes <= ReadBudget.Bytes ? CommandOutcome<CoverageResponse>.Success(fitted)
+                : CommandOutcome<CoverageResponse>.Refused(new Refusal(RefusalCodes.CoverageOverBudget, FailureReason.Refused,
+                    $"The coverage answer takes {bytes} bytes with no ranked rows or mechanisms, over the {ReadBudget.Bytes}-byte read budget. Write it to a file with --out <file>.",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["bytes"] = bytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ["budgetBytes"] = ReadBudget.Bytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    }));
+        }
+        return ReadWhole.Within(CommandOutcome<CoverageResponse>.Success(Shape(widest, request.Limit ?? MaxLimit, MechanismCap)), request.Out,
+            request.Force, all => all.Open.Ranked.Count,
             (all, receipt) => all with { Open = all.Open with { Ranked = [] }, Out = receipt }, RefusalCodes.CoverageOverBudget,
             "coverage answer", "Repeat with a smaller --limit, or write it to a file with --out <file>.");
+    }
+
+    /// <summary>The rows and mechanisms that fit the read budget.</summary>
+    private static CoverageResponse Fit(CoverageResponse widest)
+    {
+        var rowsAvailable = Math.Min(widest.Open.Ranked.Count, MaxLimit);
+        var best = Shape(widest, 0, 0);
+        for (var mechanisms = Math.Min(MechanismCap, widest.Open.ByMechanism.Count); mechanisms >= 0; mechanisms--)
+        {
+            var low = 0;
+            var high = rowsAvailable;
+            while (low < high)
+            {
+                var middle = (low + high + 1) / 2;
+                if (ReadBudget.EmittedBytes(Shape(widest, middle, mechanisms)) <= ReadBudget.Bytes) low = middle;
+                else high = middle - 1;
+            }
+            best = Shape(widest, low, mechanisms);
+            if (low >= Math.Min(FloorRows, rowsAvailable)) break;
+        }
+        return best;
+    }
+
+    /// <summary>The answer cut to the given rows and heaviest mechanisms, the rest summed.</summary>
+    private static CoverageResponse Shape(CoverageResponse widest, int rows, int mechanisms)
+    {
+        var open = widest.Open;
+        var all = open.ByMechanism.ToArray();
+        var kept = all.Take(mechanisms).ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
+        var rest = all.Skip(mechanisms).ToArray();
+        var omitted = Math.Max(0, open.RankedTotal - Math.Min(rows, open.Ranked.Count));
+        return widest with
+        {
+            Open = open with
+            {
+                ByMechanism = kept,
+                Ranked = open.Ranked.Take(rows).ToArray(),
+                OtherMechanisms = rest.Length == 0 ? null
+                    : new CoverageMechanismCount(rest.Sum(item => item.Value.Types), rest.Sum(item => item.Value.Current), rest.Sum(item => item.Value.Stale)),
+                RankedOmitted = omitted == 0 ? null : omitted,
+                NextStep = omitted == 0 ? null
+                    : $"{omitted} recurring Open types are not listed. Write the whole answer with --out <file>.",
+            },
+        };
+    }
 
     private static CommandOutcome<CoverageResponse> MeasureWhole(CoverageRequest request,
         Func<MeasureNeeds, CommandOutcome<MeasureInputs>> store)
@@ -220,13 +285,9 @@ public static class CoverageCommands
             new(Tally(new(report.RecurringOpenCurrent.Types + report.RecurringOpenStale.Types,
                     report.RecurringOpenCurrent.Tokens + report.RecurringOpenStale.Tokens)),
                 Tally(report.OpenSingletons),
-                mechanisms.Take(MechanismCap).ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal),
-                ranked.Take(request.Limit).Select(item => new CoverageRankedOpen(item.Key, item.Weight, item.Mechanism, item.Stale)).ToArray(),
-                ranked.Count, mechanisms.Length,
-                mechanisms.Length > MechanismCap
-                    ? new CoverageMechanismCount(mechanisms.Skip(MechanismCap).Sum(item => item.Value.Types),
-                        mechanisms.Skip(MechanismCap).Sum(item => item.Value.Current), mechanisms.Skip(MechanismCap).Sum(item => item.Value.Stale))
-                    : null),
+                mechanisms.ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal),
+                ranked.Take(MaxLimit).Select(item => new CoverageRankedOpen(item.Key, item.Weight, item.Mechanism, item.Stale)).ToArray(),
+                ranked.Count, mechanisms.Length, null),
             Ambiguity(report, live.GrammarRevision), Gold(report, live.GrammarRevision),
             request.Tokens ? report.OpenSingletonTokenShare : null);
     }

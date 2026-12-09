@@ -197,8 +197,12 @@ public sealed class CatalogExecutionTests
             actual.InputSchema["required"]!.AsArray().Select(item => item!.GetValue<string>()).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(["tsv", "tsv-header", "json"],
             properties["frequency_format"]!["enum"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray());
-        Assert.Equal((1, 200, 50), (properties["limit"]!["minimum"]!.GetValue<int>(), properties["limit"]!["maximum"]!.GetValue<int>(),
-            properties["limit"]!["default"]!.GetValue<int>()));
+        Assert.Equal((1, 200), (properties["limit"]!["minimum"]!.GetValue<int>(), properties["limit"]!["maximum"]!.GetValue<int>()));
+        // One default, in the command: no limit means the answer fills the read budget, over MCP as over the CLI.
+        Assert.Null(properties["limit"]!["default"]);
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<CoverageRequest>(
+            "{\"fwDataPath\":\"p\",\"productVersion\":\"1\",\"ledgerPath\":\"l\",\"sidecarPath\":\"s\",\"frequencyPath\":\"f\"}",
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.Limit);
         Assert.Contains("is not the report verb's coverage kind", actual.Description, StringComparison.Ordinal);
     }
 

@@ -3335,10 +3335,13 @@ try
                 flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "ledger" or "sidecar" or "frequency" or
                     "frequency-format" or "audit-dir" or "protected" or "limit" or "tokens" or "out" or "force")))
                 return Usage(coverageUsage, asJson);
-            var coverageLimit = CoverageCommands.DefaultLimit;
-            if (flags.TryGetValue("limit", out var coverageLimitText) &&
-                !int.TryParse(coverageLimitText, NumberStyles.None, CultureInfo.InvariantCulture, out coverageLimit))
-                return Usage("--limit must be a positive integer.", asJson);
+            int? coverageLimit = null;
+            if (flags.TryGetValue("limit", out var coverageLimitText))
+            {
+                if (!int.TryParse(coverageLimitText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedLimit))
+                    return Usage("--limit must be a positive integer.", asJson);
+                coverageLimit = parsedLimit;
+            }
             result = RenderCommand(CoverageCommands.Coverage(new CoverageRequest(coverageProject, CliProductVersion(), coverageLedger,
                 coverageSidecar, coverageFrequency, flags.GetValueOrDefault("frequency-format"), flags.GetValueOrDefault("audit-dir"),
                 flags.GetValueOrDefault("protected"), coverageLimit, flags.ContainsKey("tokens"), flags.GetValueOrDefault("out"),
