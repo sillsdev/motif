@@ -495,7 +495,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         string? cursor = null;
         do
         {
-            var outcome = SIL.Motif.Commands.ReadPaging.Page(whole, sections.Length, null, cursor, null, false, (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
+            var outcome = SIL.Motif.Commands.ReadPaging.Page(whole, sections.Length, null, cursor, null, false, null, (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
                 (page, receipt) => page with { Out = receipt }, null);
             var page = outcome.Value!;
             Assert.True(System.Text.Encoding.UTF8.GetByteCount(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(page)) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
@@ -522,7 +522,7 @@ public sealed class GuideClaimCheckTests : IDisposable
     public void ManyHeavyFindingsAreCappedPerPageAndCountedSoEveryPageStaysWithinTheBudget()
     {
         var whole = Heavy(sections: 6, findings: 60);
-        var outcome = GdrQuery.PageCheck(whole, null, null, null, false, step => "guide check --claims --cursor " + step);
+        var outcome = GdrQuery.PageCheck(whole, null, null, null, false, null, step => "guide check --claims --cursor " + step);
         var page = outcome.Value!;
         Assert.True(Emitted(page) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
         Assert.True(page.Findings.Count < 60);
@@ -533,7 +533,7 @@ public sealed class GuideClaimCheckTests : IDisposable
     [Fact]
     public void AnExplicitLimitStillAnswersWithinTheBudgetWhenFindingsAreHeavy()
     {
-        var outcome = GdrQuery.PageCheck(Heavy(sections: 40, findings: 80), 4, null, null, false, null);
+        var outcome = GdrQuery.PageCheck(Heavy(sections: 40, findings: 80), 4, null, null, false, null, null);
         Assert.True(outcome.Succeeded);
         Assert.True(Emitted(outcome.Value!) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
         Assert.True(outcome.Value!.FindingsOmitted > 0);
@@ -542,7 +542,7 @@ public sealed class GuideClaimCheckTests : IDisposable
     [Fact]
     public void APageThatCannotFitIsRefusedWithGuideCheckOverBudgetAndNeverCut()
     {
-        var outcome = GdrQuery.PageCheck(Heavy(sections: 200, findings: 0), 200, null, null, false, null);
+        var outcome = GdrQuery.PageCheck(Heavy(sections: 200, findings: 0), 200, null, null, false, null, null);
         Assert.False(outcome.Succeeded);
         Assert.Equal("guide.check-over-budget", outcome.Refusal!.Code);
         Assert.Contains("--out", outcome.Refusal.Message, StringComparison.Ordinal);
@@ -552,7 +552,7 @@ public sealed class GuideClaimCheckTests : IDisposable
     public void TheOutFileKeepsEveryFindingWhileTheReplyIsCapped()
     {
         var file = Path.Combine(_folder, "check.json");
-        var outcome = GdrQuery.PageCheck(Heavy(sections: 6, findings: 60), null, null, file, false, null);
+        var outcome = GdrQuery.PageCheck(Heavy(sections: 6, findings: 60), null, null, file, false, null, null);
         Assert.True(outcome.Succeeded);
         Assert.True(outcome.Value!.FindingsOmitted > 0);
         using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));

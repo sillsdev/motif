@@ -121,7 +121,10 @@ public static class OutFileGuard
         if (Directory.Exists(full))
             return (full, new Refusal(RefusalCodes.ReadOutIsDirectory, FailureReason.InvalidArgument,
                 $"--out '{full}' is a directory. Name a file inside it.", Facts(("out", full))));
-        if (Path.GetFileName(full).Equals(LedgerFile, StringComparison.OrdinalIgnoreCase))
+        if (HasStreamSyntax(full, OperatingSystem.IsWindows()))
+            return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
+                $"--out '{full}' names an NTFS alternate data stream (a ':' after the drive), which no call may write. Choose a plain file name.", Facts(("out", full))));
+        if (IsLedgerName(Path.GetFileName(full)))
             return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
                 $"--out '{full}' names Motif's own ledger file ({LedgerFile}), which no call may write. Choose another file name.", Facts(("out", full))));
         if (!CallerIdentity.IsAgent)
@@ -135,6 +138,14 @@ public static class OutFileGuard
                 $"'{real}' exists and Motif did not write it or it has changed since, so an agent may not replace it. Choose another file.", Facts(("out", full))));
         return (full, null);
     }
+
+    /// <summary>Whether the full path has a ':' after its root: on Windows that addresses an alternate data stream of the file before it (<c>.motif-out-receipts.json::$DATA</c> is the ledger).</summary>
+    internal static bool HasStreamSyntax(string full, bool windows) =>
+        windows && full[(full.Length > 1 && full[1] == ':' && char.IsAsciiLetter(full[0]) ? 2 : 0)..].Contains(':');
+
+    /// <summary>Whether <paramref name="name"/> is the ledger's name once an alternate-stream suffix is dropped, without regard to case.</summary>
+    internal static bool IsLedgerName(string name) =>
+        (name.Contains(':') ? name[..name.IndexOf(':')] : name).TrimEnd('.', ' ').Equals(LedgerFile, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The folders an agent may write to: the worker root, the <c>motif-out</c> folder of the system temp folder and, when a project is named, its trial-exports folder.</summary>
     public static IReadOnlyList<string> AllowedRoots(string? project)

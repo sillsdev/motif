@@ -59,13 +59,13 @@ public sealed class RecordExportToolTests(PristineProjectFixture pristine) : IDi
         Assert.False(tool.InputSchema["additionalProperties"]!.GetValue<bool>());
         Assert.False(tool.ReadOnly);
         Assert.False(tool.Idempotent);
-        Assert.Equal(["all", "kind", "out", "project", "record_id"], tool.ArgumentNames.Order(StringComparer.Ordinal));
+        Assert.Equal(["all", "force", "kind", "out", "project", "record_id"], tool.ArgumentNames.Order(StringComparer.Ordinal));
         Assert.Contains(tool.Routes, route => route.Command == "record export");
         Assert.DoesNotContain(AgentTools.All, item => item.Name.Contains("apply", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task ExportThenImportThroughTheToolsPlansNoChangeAndOnlyUnderTheProjectFolderOrWorkingDirectoryIsWritten()
+    public async Task ExportThenImportThroughTheToolsPlansNoChangeAndAnAgentWritesOnlyUnderTheAllowedRoots()
     {
         var (path, entry) = Fixture();
         var before = SHA256.HashData(File.ReadAllBytes(path));
@@ -82,7 +82,8 @@ public sealed class RecordExportToolTests(PristineProjectFixture pristine) : IDi
             return (result.IsError == true, result.StructuredContent?.ToString() ?? "", result.StructuredContent);
         }
 
-        var file = Path.Combine(projectFolder, "exported.md");
+        var motifOut = Path.Combine(Path.GetTempPath(), "motif-out", "export-tool-" + Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(motifOut, "exported.md");
         var exported = await Call("motif_record_export", ("out", file), ("record_id", entry.ToString("D")));
         Assert.False(exported.Error, exported.Text);
         var result = JsonNode.Parse(exported.Structured!.Value.GetRawText())!["result"]!;
@@ -97,16 +98,19 @@ public sealed class RecordExportToolTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(0, plan["operationCount"]!.GetValue<int>());
         Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(path)));
 
+        var beside = Path.Combine(projectFolder, "exported.md");
         var outside = Path.Combine(_folder, "outside.md");
         var escapes = Path.Combine(projectFolder, "..", Path.GetFileName(_folder), "escape.md");
-        foreach (var candidate in new[] { outside, escapes, Path.GetFullPath("/etc/motif-export-test.md") })
+        foreach (var candidate in new[] { beside, outside, escapes, Path.GetFullPath("/etc/motif-export-test.md") })
         {
             var refused = await Call("motif_record_export", ("out", candidate), ("record_id", entry.ToString("D")));
             Assert.True(refused.Error, candidate);
-            Assert.Contains(RefusalCodes.RecordExportOutputUnwritable, refused.Text, StringComparison.Ordinal);
+            Assert.Contains(RefusalCodes.ReadOutOutsideAllowedRoots, refused.Text, StringComparison.Ordinal);
         }
         Assert.False(File.Exists(outside));
+        Assert.False(File.Exists(beside));
         Assert.False(File.Exists(Path.Combine(_folder, "escape.md")));
+        Directory.Delete(motifOut, true);
     }
 
     [Fact]
@@ -118,7 +122,8 @@ public sealed class RecordExportToolTests(PristineProjectFixture pristine) : IDi
         var profile = new ToolProfile("export-parity", null, null, "concise", [], AllTools: true);
         var projectFolder = Path.GetDirectoryName(path)!;
         var viaCli = Path.Combine(projectFolder, "cli.md");
-        var viaTool = Path.Combine(projectFolder, "tool.md");
+        var toolFolder = Path.Combine(Path.GetTempPath(), "motif-out", "export-parity-" + Guid.NewGuid().ToString("N"));
+        var viaTool = Path.Combine(toolFolder, "tool.md");
 
         var cli = CliInProcess.Run(RunnerOptions.ResolveRoot(), FakeParser.ExecutablePath, true,
             "record", "export", "--project", path, "--out", viaCli, "--record", entry.ToString("D"), "--json");
@@ -128,6 +133,7 @@ public sealed class RecordExportToolTests(PristineProjectFixture pristine) : IDi
         Assert.False(called.IsError == true, called.StructuredContent?.ToString());
 
         Assert.Equal(File.ReadAllBytes(viaCli), File.ReadAllBytes(viaTool));
+        Directory.Delete(toolFolder, true);
         var fromCli = JsonNode.Parse(cli.Output)!.AsObject();
         var fromTool = JsonNode.Parse(called.StructuredContent!.Value.GetRawText())!["result"]!.AsObject();
         fromCli.Remove("outPath");

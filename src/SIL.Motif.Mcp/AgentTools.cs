@@ -241,10 +241,11 @@ internal static class AgentTools
         new("motif_record_export",
             string.Empty,
             AgentClass.Read,
-            Schema.Object([("out", Schema.String("Where to write: the file for one record, or the folder for all of them. Under the project's folder or the working directory; an existing file is not replaced."), true),
+            Schema.Object([("out", Schema.String("Where to write: the file for one record, or the folder for all of them. Under the worker root, the motif-out folder of the system temp folder or the project's trial-exports folder; an existing file is not replaced unless force is set."), true),
                 ("record_id", Schema.String("The GUID of the one record to export. Leave it out with all."), false),
                 ("kind", Schema.String("The record kind. Default lexicon/entry.", "lexicon/entry", "notebook/record", "lists/item"), false),
-                ("all", Schema.Boolean("Export every root record of the kind, one file each."), false)]),
+                ("all", Schema.Boolean("Export every root record of the kind, one file each."), false),
+                ("force", Schema.Boolean("Replace an existing file that Motif wrote and that is unchanged."), false)]),
             false,
             false,
             false,
@@ -254,7 +255,7 @@ internal static class AgentTools
             Requests = [typeof(RecordExportRequest)],
             FieldNames = new Dictionary<string, string?>
             {
-                ["OutPath"] = "out", ["RecordId"] = "record_id", ["Kind"] = "kind", ["All"] = "all",
+                ["OutPath"] = "out", ["RecordId"] = "record_id", ["Kind"] = "kind", ["All"] = "all", ["Force"] = "force",
             },
         },
 
@@ -1499,10 +1500,8 @@ internal static class AgentTools
     private static ToolOutcome ExportRecord(ServerContext context, ToolArgs args)
     {
         var path = args.Required("out");
-        if (RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, path, Directory.GetCurrentDirectory(), forWrite: true) is { } refusal)
-            return ToolOutcome.Refused(refusal);
         return ToolOutcome.From(RecordExportCommand.Run(new RecordExportRequest(
-            context.ProjectPath, path, args.Optional("record_id"), args.Optional("kind"), args.OptionalBoolean("all") ?? false)));
+            context.ProjectPath, path, args.Optional("record_id"), args.Optional("kind"), args.OptionalBoolean("all") ?? false, args.Flag("force"))));
     }
 
     private static ToolOutcome ImportRecord(ServerContext context, ToolArgs args)

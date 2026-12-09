@@ -148,6 +148,26 @@ public sealed class OutFileGuardTests : IDisposable
     public void RootsCompareWithoutCaseOnWindowsAndOnlyOnAFolderBoundary(string path, string root, bool ignoreCase, bool inside) =>
         Assert.Equal(inside, OutFileGuard.Inside(path, root, ignoreCase, '\\'));
 
+    [Theory]
+    [InlineData(@"C:\out\.motif-out-receipts.json::$DATA", true, true)]
+    [InlineData(@"C:\out\.motif-out-receipts.json:x", true, true)]
+    [InlineData(@"C:\out\a.json:stream", true, true)]
+    [InlineData(@"C:\out\a.json", true, false)]
+    [InlineData(@"C:\out\a.json:stream", false, false)]
+    [InlineData("/tmp/out/a:b.json", false, false)]
+    public void AWindowsAlternateStreamNameIsRefusedAfterTheDriveOnly(string path, bool windows, bool refused) =>
+        Assert.Equal(refused, OutFileGuard.HasStreamSyntax(path, windows));
+
+    [Theory]
+    [InlineData(".motif-out-receipts.json", true)]
+    [InlineData(".MOTIF-OUT-RECEIPTS.JSON", true)]
+    [InlineData(".motif-out-receipts.json::$DATA", true)]
+    [InlineData(".motif-out-receipts.json:x", true)]
+    [InlineData(".motif-out-receipts.json. ", true)]
+    [InlineData(".motif-out-receipts.json.bak", false)]
+    [InlineData("a.json", false)]
+    public void TheLedgerNameIsComparedAfterNormalising(string name, bool ledger) => Assert.Equal(ledger, OutFileGuard.IsLedgerName(name));
+
     [Fact]
     public void APersonIsNotConfinedAndMayForceAForeignFileButNeverADirectory()
     {

@@ -573,19 +573,13 @@ try
         case "record":
             if (positionals is not ["export"] || !flags.TryGetValue("project", out var recordExportProject) ||
                 !flags.TryGetValue("out", out var recordExportOut) || recordExportOut is "true" or "" ||
-                flags.Keys.Any(key => key is not ("project" or "out" or "record" or "all" or "kind" or "json")) ||
+                flags.Keys.Any(key => key is not ("project" or "out" or "record" or "all" or "kind" or "force" or "json")) ||
                 flags.TryGetValue("all", out var recordExportAll) && recordExportAll != "true" ||
                 flags.TryGetValue("record", out var recordExportId) && recordExportId == "true" ||
                 flags.TryGetValue("kind", out var recordExportKind) && recordExportKind == "true")
                 return Usage(UsageLineFor("record export"), asJson);
-            if (CallerIdentity.IsAgent &&
-                RecordImportCommand.RefuseOutsideAgentRoots(recordExportProject, recordExportOut, Directory.GetCurrentDirectory(), forWrite: true) is { } exportConfined)
-            {
-                result = RenderCommand(CommandOutcome<RecordExportResponse>.Refused(exportConfined));
-                break;
-            }
             result = RenderCommand(RecordExportCommand.Run(new RecordExportRequest(recordExportProject, recordExportOut,
-                flags.GetValueOrDefault("record"), flags.GetValueOrDefault("kind"), flags.ContainsKey("all"))));
+                flags.GetValueOrDefault("record"), flags.GetValueOrDefault("kind"), flags.ContainsKey("all"), flags.ContainsKey("force"))));
             break;
 
         case "add-set-gloss":

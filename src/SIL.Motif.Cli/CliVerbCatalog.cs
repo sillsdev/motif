@@ -160,7 +160,7 @@ public static class CliVerbCatalog
                 "[--report <file.jsonl>] [--source <text>] [--revision <text>] [--licence <text>] [--json]",
             }),
         new CliVerbDescriptor("Commands", "record export", "record export",
-            new[] { "record export --project <fwdata> --out <path> (--record <guid> | --all) [--kind <kind>] [--json]" }),
+            new[] { "record export --project <fwdata> --out <path> (--record <guid> | --all) [--kind <kind>] [--force] [--json]" }),
         new CliVerbDescriptor("Commands", "pending-changes", "pending-changes",
             new[] { "pending-changes --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "put-pending-change", "put-pending-change",
