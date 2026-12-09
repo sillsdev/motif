@@ -406,4 +406,105 @@ public sealed class GuideClaimCheckTests : IDisposable
         Check(Source("morph(PL)", exceptions: ["gas", "bus"]), seen: seen);
         Assert.All(seen, request => Assert.EndsWith("grammar.json", request.At, StringComparison.Ordinal));
     }
+
+    private const string CorpusWords = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n";
+
+    private GuideClaimCheck.Seams CoverageSeams()
+    {
+        File.WriteAllText(Path.Combine(_folder, "words.tsv"), CorpusWords);
+        File.WriteAllText(Path.Combine(_folder, "other.tsv"), "dogs\t5\n");
+        File.WriteAllText(Path.Combine(_folder, "grammar.json"), "grammar");
+        File.WriteAllText(Path.Combine(_folder, "approved.jsonl"), string.Join("\n", Oracle("cats", "cat/thing + s/PL"), Oracle("gas", "gas/thing"), Oracle("bus", "bus/thing")) + "\n");
+        var builder = new Recorded(Recording);
+        return new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) => CorpusQueryCommand.Forms(request, null, token, builder, Path.Combine(_folder, "cache"), catalog: Catalog()));
+    }
+
+    private (GdrClaimSource[] Sources, IReadOnlyList<GdrClaimRun> Runs, GuideClaimCheck.Seams Seams) RunTwoSections(bool run = true, string? secondLine = null)
+    {
+        var first = Source("morph(PL)", exceptions: ["gas", "bus"]);
+        var second = Source("morph(PL)", wordsLine: secondLine ?? WordsLine) with { Gdr = "GDR-2" };
+        var seams = CoverageSeams();
+        var sources = new[] { first, second };
+        var (runs, _) = GuideClaimCheck.Check(sources, Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), null, Path.Combine(_folder, "approved.jsonl"), false, seams);
+        return (sources, runs, seams);
+    }
+
+    [Fact]
+    public void ASectionRollsUpItsClaimsClassesTypesAndTokensAndASectionWithoutClaimsIsUnclaimed()
+    {
+        var (sources, runs, _) = RunTwoSections();
+        var stale = new GdrSyncFinding(GdrSyncCodes.ClaimDoesNotFit, "x", "GDR-2", "Plural", null, 1, ["bus"]);
+        var sections = GuideClaimCheck.Sections([("GDR-1", "Plurals"), ("GDR-2", "Plurals again"), ("GDR-3", "Verbs")], sources, runs, [stale]);
+
+        Assert.Equal(["GDR-1", "GDR-2", "GDR-3"], sections.Select(section => section.Gdr));
+        var one = sections[0];
+        Assert.Equal((1, 1, 0, 7L, 25L), (one.Claims, one.ClaimsRun, one.ClaimsNotRun, one.Words, one.Tokens));
+        Assert.Equal((1L, 2L, 2L, 1L, 1L), (one.Fits, one.FitsUnverified, one.DoesNotFit, one.UnknownPredicted, one.Unknown));
+        Assert.Equal(GdrSectionStatus.Current, one.Status);
+        Assert.Equal(GdrSectionStatus.Stale, sections[1].Status);
+        Assert.Equal(1, sections[1].Findings);
+        Assert.Equal((0, GdrSectionStatus.Unclaimed, 0L), (sections[2].Claims, sections[2].Status, sections[2].Words));
+    }
+
+    [Fact]
+    public void AClaimThatDidNotRunLeavesItsSectionNotRunWithNoWordsCounted()
+    {
+        var (sources, runs, _) = RunTwoSections(run: false);
+        var sections = GuideClaimCheck.Sections([("GDR-1", "Plurals"), ("GDR-2", "Plurals again")], sources, runs, []);
+        Assert.All(sections, section => Assert.Equal((1, 0, 1, 0L, GdrSectionStatus.NotRun), (section.Claims, section.ClaimsRun, section.ClaimsNotRun, section.Words, section.Status)));
+    }
+
+    [Fact]
+    public void TheRemainderIsTheCorpusWordsNoWordsBlockReturnsReadAsOneQueryWithNoWordsHeld()
+    {
+        var (sources, runs, seams) = RunTwoSections();
+        var seen = new List<CorpusFormsRequest>();
+        var recording = seams with { Forms = (request, token) => { seen.Add(request); return seams.Forms(request, token); } };
+
+        var remainder = GuideClaimCheck.Remainder(sources, runs, Path.Combine(_folder, "p.fwdata"), TimeSpan.FromSeconds(60), null, false, null, recording);
+
+        Assert.Null(remainder.NotChecked);
+        Assert.Equal((8L, 33L, 1L, 8L), (remainder.CorpusTypes, remainder.CorpusTokens, remainder.Types, remainder.Tokens));
+        Assert.Equal((2, 0), (remainder.ClaimsCounted, remainder.ClaimsNotCounted));
+        Assert.All(seen, request => Assert.Equal(1, request.Limit));
+        Assert.Equal(2, seen.Count);
+    }
+
+    [Fact]
+    public void TheRemainderNamesWhyItIsNotCheckedWhenNoClaimRanOrTheClaimsReadDifferentCorpora()
+    {
+        var (sources, skipped, seams) = RunTwoSections(run: false);
+        var none = GuideClaimCheck.Remainder(sources, skipped, Path.Combine(_folder, "p.fwdata"), TimeSpan.FromSeconds(60), null, false, null, seams);
+        Assert.Null(none.Types);
+        Assert.Contains("no claim ran", none.NotChecked, StringComparison.Ordinal);
+
+        var (mixed, runs, mixedSeams) = RunTwoSections(secondLine: WordsLine.Replace("corpus:words.tsv", "corpus:other.tsv", StringComparison.Ordinal));
+        var different = GuideClaimCheck.Remainder(mixed, runs, Path.Combine(_folder, "p.fwdata"), TimeSpan.FromSeconds(60), null, false, null, mixedSeams);
+        Assert.Null(different.Types);
+        Assert.Contains("2 different corpora", different.NotChecked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGuideOfManySectionsPagesWithinTheReadBudgetAndEveryPageEndsAtTheLastSection()
+    {
+        var sections = Enumerable.Range(1, 400).Select(n => new GdrSectionCoverage($"GDR-{n}", $"Section {n}", 2, 2, 0, 1234, 56789, 100, 20, 3, 4, 5, 0, GdrSectionStatus.Current)).ToArray();
+        var claims = sections.SelectMany(section => new[] { new GdrClaimRun("a", section.Gdr, "S", "ok", null, "m", 1, true, 1, 0, 0, 0, 0, 1, true, 0, [], 1.0) }).ToArray();
+        var whole = new GdrCheckResponse(true, true, [], [], new GdrSyncCounts(400, 400, 0, 0, 0, [])) { Sections = sections, Claims = claims };
+
+        var seen = 0;
+        string? cursor = null;
+        do
+        {
+            var outcome = SIL.Motif.Commands.ReadPaging.Page(whole, sections.Length, null, cursor, null, false, (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
+                (page, receipt) => page with { Out = receipt }, null);
+            var page = outcome.Value!;
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(page)) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
+            Assert.Equal(400, page.SectionsTotal);
+            Assert.Equal(page.Sections!.Select(section => section.Gdr), page.Claims!.Select(claim => claim.Gdr));
+            seen += page.Sections!.Count;
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+        Assert.Equal(400, seen);
+    }
 }

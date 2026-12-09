@@ -3,9 +3,9 @@
   "code": "guide check",
   "slug": "guide-check",
   "title": "Check the Grammar Guide",
-  "description": "Checks the Grammar Guide in the current Baseline against the grammar: rules without a section, links to deleted objects, example words that no longer parse as the section says, and the Guide\u0027s query and claim blocks. Each query block runs read-only and reports ok with a row count, refused with its code, not built, or failed; claims sorts each claim\u0027s words into fits, does not fit and unknown. Every finding is advisory, and build creates any missing corpus parse index first, which can take many minutes.",
+  "description": "Checks the Grammar Guide in the current Baseline against the grammar: rules without a section, links to deleted objects, example words that no longer parse as the section says, and the Guide\u0027s query and claim blocks. Each query block runs read-only and reports ok with a row count, refused with its code, not built, or failed; claims sorts each claim\u0027s words into fits, does not fit and unknown, rolls them up by Guide section with types, tokens and status, and counts the words no section covers, one page of sections at a time (limit, cursor, out). Every finding is advisory, and build creates any missing corpus parse index first, which can take many minutes.",
   "usage": [
-    "Usage: motif guide check --project \u003Cfwdata\u003E [--no-run | --build] [--claims [--approved \u003Cfile.jsonl\u003E] [--at \u003Cbaseline|proposal-id\u003E]] [--timeout \u003Cseconds\u003E] [--json]"
+    "Usage: motif guide check --project \u003Cfwdata\u003E [--no-run | --build] [--claims [--approved \u003Cfile.jsonl\u003E] [--at \u003Cbaseline|proposal-id\u003E] [--limit \u003Cn\u003E] [--cursor \u003Ccursor\u003E] [--out \u003Cfile\u003E [--force]]] [--timeout \u003Cseconds\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/guide-check/"

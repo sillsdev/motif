@@ -153,13 +153,66 @@ public sealed record GdrQueryBlockRun(
 /// <param name="Outside">Approved words outside the words block that a parsed reading meets <c>expect</c> for, so the pattern is too narrow; the Outside check, reported and never a failure. Null when it did not run.</param>
 /// <param name="OutsideExamples">At most five of the <paramref name="Outside"/> words.</param>
 /// <param name="OutsideNotChecked">Why the Outside check could not run (a refusal, a timeout or an unreadable approvals file); null when it ran or had no approvals to use.</param>
+/// <param name="Tokens">The tokens of the words the claim's words block lists; null when it did not run.</param>
 /// <param name="OutsideComplete">False when more approved words were left outside than the check tried, or the parse behind it is incomplete, so <paramref name="Outside"/> is a lower bound.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GdrClaimRun(
     string Id, string? Gdr, string? Section, string Status, string? Code, string Message, long? Words, bool? Complete,
     long Fits, long FitsUnverified, long DoesNotFit, long UnknownPredicted, long Unknown, int Support, bool? Supported, int NeverChecked,
     IReadOnlyList<string> NeverAccepted, double Milliseconds, string? Approvals = null, long? Outside = null,
-    IReadOnlyList<string>? OutsideExamples = null, bool? OutsideComplete = null, string? OutsideNotChecked = null);
+    IReadOnlyList<string>? OutsideExamples = null, bool? OutsideComplete = null, string? OutsideNotChecked = null, long? Tokens = null);
+
+/// <summary>The status words of <see cref="GdrSectionCoverage.Status"/>.</summary>
+public static class GdrSectionStatus
+{
+    /// <summary>The section has no <c>motif-claim</c> block, so the engine measures nothing about it.</summary>
+    public const string Unclaimed = "unclaimed";
+    /// <summary>A claim of the section was refused, failed, timed out, needs a parse index or was not run, and no finding names the section.</summary>
+    public const string NotRun = "not-run";
+    /// <summary>The check has at least one finding about the section: the Guide and the grammar disagree, so the section is stale against the grammar.</summary>
+    public const string Stale = "stale";
+    /// <summary>Every claim ran and the check has no finding about the section.</summary>
+    public const string Current = "current";
+}
+
+/// <summary>
+/// What <c>guide check --claims</c> found for one Grammar Guide section (a GDR), rolled up over its claims. The class counts add the claims' counts, so a
+/// word two claims of the section speak of is counted once for each. A section's claims that did not run contribute no word.
+/// </summary>
+/// <param name="Gdr">The <c>GDR-n</c> of the section.</param>
+/// <param name="Title">The section's title.</param>
+/// <param name="Claims">How many <c>motif-claim</c> blocks the section holds.</param>
+/// <param name="ClaimsRun">How many of them ran and answered; the others are in <paramref name="ClaimsNotRun"/>, whose words are unknown.</param>
+/// <param name="ClaimsNotRun">How many were refused, failed, timed out, need a parse index or were skipped.</param>
+/// <param name="Words">The word types of the claims' words blocks that ran.</param>
+/// <param name="Tokens">Their tokens.</param>
+/// <param name="Fits">Words with an approved reading that meets the claim.</param>
+/// <param name="FitsUnverified">Words a parsed reading meets while no approval settles which reading that is.</param>
+/// <param name="DoesNotFit">Words with an approved reading and no reading that meets the claim.</param>
+/// <param name="UnknownPredicted">Words with no approved reading and no reading that meets the claim, whose stem is itself a word of the corpus.</param>
+/// <param name="Unknown">The other words with no reading that meets the claim.</param>
+/// <param name="Findings">How many findings of this check name the section.</param>
+/// <param name="Status">A <see cref="GdrSectionStatus"/> value.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GdrSectionCoverage(
+    string Gdr, string Title, int Claims, int ClaimsRun, int ClaimsNotRun, long Words, long Tokens, long Fits, long FitsUnverified, long DoesNotFit,
+    long UnknownPredicted, long Unknown, int Findings, string Status);
+
+/// <summary>
+/// The attested words no section's words block covers: the phenomena the Guide's checklist does not yet name. It is read from the corpus the claims'
+/// words blocks read, as one query (<c>not</c> of each words block's <c>where</c>), so no word list is held in memory.
+/// </summary>
+/// <param name="CorpusTypes">The word types of the corpus the claims read; null when not checked.</param>
+/// <param name="CorpusTokens">Their tokens.</param>
+/// <param name="Types">The word types that no claim's words block returns; null when not checked.</param>
+/// <param name="Tokens">Their tokens.</param>
+/// <param name="ClaimsCounted">How many claims' words blocks were excluded from the remainder.</param>
+/// <param name="ClaimsNotCounted">How many claims did not run, so their words are still in the remainder.</param>
+/// <param name="Complete">False when the parse behind the counts is incomplete, so they are lower bounds; null when not checked.</param>
+/// <param name="NotChecked">Why the remainder could not be read (no claim ran, claims read different corpora, a refusal or a cold parse index); null when it was.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GdrGuideRemainder(
+    long? CorpusTypes, long? CorpusTokens, long? Types, long? Tokens, int ClaimsCounted, int ClaimsNotCounted, bool? Complete, string? NotChecked);
 
 /// <summary>
 /// One claim a Trial's changed words touch (a changed word matches the claim's <c>words</c> block), as the Trial prints it: a bounded line, advisory only.
@@ -231,6 +284,51 @@ public sealed record GdrCheckResponse(
     /// <summary>One entry per <c>motif-claim</c> block, in Guide order; null unless the check was asked for claims.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GdrClaimRun>? Claims { get; init; }
+
+    /// <summary>One entry per Guide section in Guide order, rolled up over its claims; null unless the check was asked for claims. When paged, the page's sections.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GdrSectionCoverage>? Sections { get; init; }
+
+    /// <summary>The attested words no section covers; null unless the check was asked for claims.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GdrGuideRemainder? Remainder { get; init; }
+
+    /// <summary>How many sections the Guide holds when <see cref="Sections"/> is one page; null when the answer is whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SectionsTotal { get; init; }
+
+    /// <summary>The cursor that starts the next page of sections; null at the end or when this is not a page.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The file holding every section, when <c>out</c> asked for one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
+    public GdrCheckResponse WithNextStep(Func<string, string> step) => NextCursor is { } next ? this with { NextStep = step(next) } : this;
+
+    /// <summary>
+    /// One page of <see cref="Sections"/> from <paramref name="offset"/>: those sections, and only the claims and query blocks of their records. The
+    /// findings stay whole, so the exit code and the count of warnings do not depend on the page.
+    /// </summary>
+    public GdrCheckResponse Window(int offset, int limit)
+    {
+        var all = Sections ?? [];
+        var page = all.Skip(offset).Take(limit).ToArray();
+        var named = page.Select(section => section.Gdr).ToHashSet(StringComparer.Ordinal);
+        return this with
+        {
+            Sections = page, SectionsTotal = all.Count,
+            Claims = Claims?.Where(claim => claim.Gdr is { } gdr && named.Contains(gdr)).ToArray(),
+            QueryBlocks = QueryBlocks?.Where(block => block.Gdr is { } gdr && named.Contains(gdr)).ToArray(),
+            NextCursor = ResultPaging.NextCursor(offset, page.Length, all.Count),
+        };
+    }
 
     /// <summary>What <c>--at</c> read: <c>baseline</c>, or <c>after Proposal &lt;id&gt;</c> with how that grammar was made (a current Trial copy or a scratch build); null without <c>--at</c>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -152,8 +152,16 @@ public static class GdrQuery
         IReadOnlyList<GdrSavedTableSource>? savedTables = null;
         IReadOnlyList<GdrClaimSource>? claimSources = null;
         IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved = null;
+        IReadOnlyList<(string Gdr, string Title)> recordKeys = [];
         string? atGrammar = null, atLabel = null;
         string? proposalId = null;
+        if (!request.Claims && (request.Limit is not null || request.Cursor is not null || request.Out is not null || request.Force))
+            return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, "--limit, --cursor, --out and --force go with --claims."));
+        if (request.Force && request.Out is null)
+            return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, "--force goes with --out."));
+        if (ReadPaging.Offset(request.Cursor, out _) is { } badCursor) return CommandOutcome<GdrCheckResponse>.Refused(badCursor);
+        if (request.Limit is { } asked && !ResultPaging.IsValid(0, asked))
+            return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, $"Use a limit from 1 to {ResultPaging.MaxLimit}."));
         if (request.At is not null)
         {
             if (!request.Claims)
@@ -205,6 +213,7 @@ public static class GdrQuery
                 if (request.Claims)
                 {
                     claimSources = GdrSyncChecker.ReadClaimBlocks(reader.Cache);
+                    recordKeys = GdrSyncChecker.ReadRecordKeys(reader.Cache);
                     if (request.Approved is null) projectApproved = ApprovedAnalysisKey.Words(ApprovedMorphologyReader.Read(reader.Cache));
                 }
                 return CommandOutcome<GdrCheckResponse>.Success(checkedResponse with
@@ -233,7 +242,18 @@ public static class GdrQuery
         (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
             TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), parserPath, request.Approved, request.BuildIndex, projectApproved, atGrammar);
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
-        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.All(finding => finding.Code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict), QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel });
+        var whole = response with { Findings = findings, InSync = findings.All(finding => finding.Code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict), QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel };
+        if (claims is null) return CommandOutcome<GdrCheckResponse>.Success(whole);
+        var blockTimeout = TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds));
+        whole = whole with
+        {
+            Sections = GuideClaimCheck.Sections(recordKeys, claimSources!, claims.Value.Runs, findings),
+            Remainder = request.RunBlocks ? GuideClaimCheck.Remainder(claimSources!, claims.Value.Runs, request.ProjectPath, blockTimeout, parserPath, request.BuildIndex, atGrammar)
+                : new GdrGuideRemainder(null, null, null, null, 0, claimSources!.Count, null, "not run (--no-run)"),
+        };
+        return ReadPaging.Page(whole, whole.Sections!.Count, request.Limit, request.Cursor, request.Out, request.Force,
+            (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
+            (page, receipt) => page with { Out = receipt }, request.NextStep);
     }
 
     /// <summary>

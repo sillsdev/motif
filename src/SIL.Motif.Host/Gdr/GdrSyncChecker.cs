@@ -121,6 +121,16 @@ public static class GdrSyncChecker
         return sources;
     }
 
+    /// <summary>
+    /// Each Guide record's key, as a claim or a finding names it (its <c>GDR-n</c>, or its title when it has none), with its title, in Guide order.
+    /// It reads text only.
+    /// </summary>
+    public static IReadOnlyList<(string Gdr, string Title)> ReadRecordKeys(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        return [.. GdrReader.ReadStructure(cache).Select(record => (record.Label, record.Title))];
+    }
+
     /// <summary>The ids of every object a Guide paragraph links to. It reads text only.</summary>
     public static IReadOnlySet<Guid> LinkedObjects(LcmCache cache)
     {

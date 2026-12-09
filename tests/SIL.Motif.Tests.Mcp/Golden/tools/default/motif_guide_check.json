@@ -1,6 +1,6 @@
 {
   "name": "motif_guide_check",
-  "description": "Check the Grammar Guide. Checks the Grammar Guide in the current Baseline against the grammar: rules without a section, links to deleted objects, example words that no longer parse as the section says, and the Guide\u0027s query and claim blocks. Each query block runs read-only and reports ok with a row count, refused with its code, not built, or failed; claims sorts each claim\u0027s words into fits, does not fit and unknown. Every finding is advisory, and build creates any missing corpus parse index first, which can take many minutes.\nCommand: guide check. Agent class: Read.\nExpectedBaseline: The required Baseline identity; null accepts the current Baseline.\nRunBlocks: Whether to run the Guide\u0027s motif-query blocks read-only; false lists them as skipped.\nBlockTimeoutSeconds: The longest one block may run before it is reported as failed.\nBuildIndex: Whether to build the corpus parse index a block needs when it is missing or stale (once per distinct shape); the timeout then bounds the query, not the build.\nClaims: Whether to check the Guide\u0027s motif-claim blocks and sort each claim\u0027s words into fits, fits unverified, does not fit, unknown predicted and unknown.\nApproved: A JSONL file of approved readings (the --approved file of query words) that settles which words fit; without it the approved analyses the project already holds settle it.\nAt: baseline or a Proposal id: with , check the claims against the stored Baseline copy, or the Guide and grammar of that Proposal\u0027s latest Trial copy; null reads the current Baseline and each block\u0027s own grammar.",
+  "description": "Check the Grammar Guide. Checks the Grammar Guide in the current Baseline against the grammar: rules without a section, links to deleted objects, example words that no longer parse as the section says, and the Guide\u0027s query and claim blocks. Each query block runs read-only and reports ok with a row count, refused with its code, not built, or failed; claims sorts each claim\u0027s words into fits, does not fit and unknown, rolls them up by Guide section with types, tokens and status, and counts the words no section covers, one page of sections at a time (limit, cursor, out). Every finding is advisory, and build creates any missing corpus parse index first, which can take many minutes.\nCommand: guide check. Agent class: Read.\nExpectedBaseline: The required Baseline identity; null accepts the current Baseline.\nRunBlocks: Whether to run the Guide\u0027s motif-query blocks read-only; false lists them as skipped.\nBlockTimeoutSeconds: The longest one block may run before it is reported as failed.\nBuildIndex: Whether to build the corpus parse index a block needs when it is missing or stale (once per distinct shape); the timeout then bounds the query, not the build.\nClaims: Whether to check the Guide\u0027s motif-claim blocks and sort each claim\u0027s words into fits, fits unverified, does not fit, unknown predicted and unknown.\nApproved: A JSONL file of approved readings (the --approved file of query words) that settles which words fit; without it the approved analyses the project already holds settle it.\nAt: baseline or a Proposal id: with , check the claims against the stored Baseline copy, or the Guide and grammar of that Proposal\u0027s latest Trial copy; null reads the current Baseline and each block\u0027s own grammar.\nLimit: With : the most Guide sections one page holds, 1 to 200; with none, as many as fit the read budget. A page carries the sections\u0027 claims and query blocks.\nCursor: With : the nextCursor of the page before.\nOut: With : a file to write every section to, or the page when limit or cursor is given; the answer carries its receipt.\nForce: Whether may replace an existing file.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -76,6 +76,21 @@
       },
       "at": {
         "type": "string",
+        "description": "Value for the request field."
+      },
+      "limit": {
+        "type": "integer"
+      },
+      "cursor": {
+        "type": "string",
+        "description": "With : the nextCursor of the page before."
+      },
+      "out": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "force": {
+        "type": "boolean",
         "description": "Value for the request field."
       },
       "project": {
