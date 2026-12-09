@@ -297,7 +297,8 @@ public static class AuthorAlternateFormComposer
     private static bool IsStemOrClitic(Guid type) => type == MoMorphTypeTags.kguidMorphRoot || type == MoMorphTypeTags.kguidMorphStem
         || type == MoMorphTypeTags.kguidMorphBoundRoot || type == MoMorphTypeTags.kguidMorphBoundStem
         || type == MoMorphTypeTags.kguidMorphPhrase || type == MoMorphTypeTags.kguidMorphProclitic
-        || type == MoMorphTypeTags.kguidMorphEnclitic;
+        || type == MoMorphTypeTags.kguidMorphEnclitic || type == MoMorphTypeTags.kguidMorphClitic
+        || type == MoMorphTypeTags.kguidMorphParticle;
 
     // Selection conditions: environments, positions, inflection classes, stem name, MsEnvFeatures (see the PR).
     private static bool IsConditioned(IMoForm form, ILexEntry entry, PhonEnvRecognizer? recognizer) => form switch
