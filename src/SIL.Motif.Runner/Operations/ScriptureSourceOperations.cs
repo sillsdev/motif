@@ -130,15 +130,29 @@ public static class ScriptureSourceOperationKinds
 /// <summary>Finds the Sources list and its items in a project copy, for the code that composes and checks Source edits.</summary>
 public static class ScriptureSourceLookup
 {
-    /// <summary>The "Motif Sources" list, or null when the project has none; throws when two lists carry the name.</summary>
+    /// <summary>The list new Sources go to: the canonical "Motif Sources" list, or null when the project has none.</summary>
     public static ICmPossibilityList? FindList(LcmCache cache) => ScriptureSourceSupport.FindList(cache);
+
+    /// <summary>Every list named "Motif Sources" or that name followed by digits (the Send/Receive repair's "Motif Sources1"), canonical first.</summary>
+    public static ICmPossibilityList[] FindLists(LcmCache cache) => ScriptureSourceSupport.FindLists(cache);
+
+    /// <summary>True when <paramref name="list"/> is a "Motif Sources" list under any of its names.</summary>
+    public static bool IsSourcesList(ICmPossibilityList list) => ScriptureSourceSupport.IsSourcesList(list);
+
+    /// <summary>One warning for each "Motif Sources" list beyond the canonical one, naming it by name and guid; empty when there is one list or none.</summary>
+    public static IReadOnlyList<string> ListWarnings(LcmCache cache) =>
+        GdrSectionSupport.ExtraListWarnings(FindLists(cache), ScriptureSourceFields.ListName).ToArray();
+
+    /// <summary>True when a Source item with this guid is in any "Motif Sources" list.</summary>
+    public static bool HoldsItem(LcmCache cache, Guid item) =>
+        FindLists(cache).Any(list => list.PossibilitiesOS.Any(candidate => candidate.Guid == item));
 
     /// <summary>The Source id an item carries: its Abbreviation text.</summary>
     public static string IdOf(ICmPossibility item) => ScriptureSourceSupport.IdOf(item);
 
-    /// <summary>The item whose id is <paramref name="id"/>, compared ignoring case, or null; throws when the list is ambiguous.</summary>
+    /// <summary>The item whose id is <paramref name="id"/>, compared ignoring case, in the first list that holds one, or null.</summary>
     public static ICmPossibility? FindItem(LcmCache cache, string id) =>
-        FindList(cache)?.PossibilitiesOS.FirstOrDefault(item =>
+        FindLists(cache).SelectMany(list => list.PossibilitiesOS).FirstOrDefault(item =>
             string.Equals(IdOf(item), id, StringComparison.OrdinalIgnoreCase));
 }
 
@@ -159,20 +173,15 @@ internal static class ScriptureSourceSupport
     internal static string[] TextsOf(IMultiAccessorBase text) =>
         text.AvailableWritingSystemIds.Select(ws => text.get_String(ws).Text ?? "").ToArray();
 
-    internal static ICmPossibilityList[] FindLists(LcmCache cache) =>
-        cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances()
-            .Where(list => TextsOf(list.Name).Any(name => name == ScriptureSourceFields.ListName)).ToArray();
+    internal static bool IsSourcesList(ICmPossibilityList list) =>
+        TextsOf(list.Name).Any(name => GdrSectionSupport.NameMatches(name, ScriptureSourceFields.ListName));
 
-    /// <summary>The one list, or null when there is none; throws when two lists carry the name.</summary>
-    internal static ICmPossibilityList? FindList(LcmCache cache)
-    {
-        var lists = FindLists(cache);
-        if (lists.Length > 1)
-            throw new InvalidOperationException(
-                $"{lists.Length} possibility lists are named '{ScriptureSourceFields.ListName}'. " +
-                "Rename or remove all but one in FieldWorks.");
-        return lists.Length == 0 ? null : lists[0];
-    }
+    /// <summary>Every list named "Motif Sources" or that name and digits, earliest-created first (ties by guid).</summary>
+    internal static ICmPossibilityList[] FindLists(LcmCache cache) =>
+        GdrSectionSupport.CanonicalOrder(cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Where(IsSourcesList));
+
+    /// <summary>The canonical list, where new Sources go, or null when there is none.</summary>
+    internal static ICmPossibilityList? FindList(LcmCache cache) => FindLists(cache).FirstOrDefault();
 
     internal static string IdOf(ICmPossibility item) =>
         (item.Abbreviation.AvailableWritingSystemIds.Select(ws => item.Abbreviation.get_String(ws).Text ?? "")
@@ -315,7 +324,7 @@ internal sealed class ScriptureSourceCreateHandler : IOperationHandler
         var (id, project) = TargetResolution.Resolve<ILangProject>(cache, operation, Kind);
         CreateIdentity.RequireFresh(cache, entityId, Kind, "CmPossibility");
         var list = ScriptureSourceSupport.FindList(cache);
-        if (list is not null && ItemWithId(list, sourceId, entityId) is not null)
+        if (ItemWithId(cache, sourceId, entityId) is not null)
             throw new InvalidOperationException($"'{Kind}': the Source id '{sourceId}' is already in use.");
 
         var before = Read(cache, entityId, sourceId);
@@ -356,20 +365,19 @@ internal sealed class ScriptureSourceCreateHandler : IOperationHandler
         return new ExpectedEffect(id, SnapshotFields.ScriptureSourceItems, current, current);
     }
 
-    private static ICmPossibility? ItemWithId(ICmPossibilityList list, string sourceId, CanonicalId except) =>
-        list.PossibilitiesOS.FirstOrDefault(item => item.Guid != except.ToGuid() &&
+    private static ICmPossibility? ItemWithId(LcmCache cache, string sourceId, CanonicalId except) =>
+        ScriptureSourceSupport.FindLists(cache).SelectMany(list => list.PossibilitiesOS).FirstOrDefault(item => item.Guid != except.ToGuid() &&
             string.Equals(ScriptureSourceSupport.IdOf(item), sourceId, StringComparison.OrdinalIgnoreCase));
 
     // The footprint says whether the item exists, whether the identity names something else, and who holds the id.
     private static Dictionary<string, string> Read(LcmCache cache, CanonicalId entityId, string sourceId)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        var list = ScriptureSourceSupport.FindList(cache);
-        var inList = list?.PossibilitiesOS.Any(item => item.Guid == entityId.ToGuid()) == true;
+        var inList = ScriptureSourceLookup.HoldsItem(cache, entityId.ToGuid());
         if (inList) result["ref"] = entityId.Value;
         else if (cache.ServiceLocator.GetInstance<ICmObjectRepository>().IsValidObjectId(entityId.ToGuid()))
             result["collision"] = entityId.Value;
-        if (list is not null && sourceId.Length > 0 && ItemWithId(list, sourceId, entityId) is { } holder)
+        if (sourceId.Length > 0 && ItemWithId(cache, sourceId, entityId) is { } holder)
             result["idHeldBy"] = CanonicalId.FromGuid(holder.Guid).Value;
         return result;
     }

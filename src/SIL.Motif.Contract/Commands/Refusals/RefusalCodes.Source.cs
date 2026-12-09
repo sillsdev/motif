@@ -2,8 +2,6 @@ namespace SIL.Motif.Contract.Commands;
 
 public static partial class RefusalCodes
 {
-    /// <summary>More than one possibility list is named "Motif Sources", so no Source list can be chosen.</summary>
-    public const string SourceListAmbiguous = "source.list-ambiguous";
     /// <summary>The project's Source list has no Source with that id.</summary>
     public const string SourceNotFound = "source.not-found";
     /// <summary>A Source read named no id.</summary>

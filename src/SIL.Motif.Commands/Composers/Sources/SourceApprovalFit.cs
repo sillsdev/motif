@@ -25,7 +25,7 @@ internal static class SourceApprovalFit
         if (operation.Target is not { } target) return ChangeFitReasons.FingerprintIncomplete;
         try
         {
-            return ScriptureSourceLookup.FindList(cache)?.PossibilitiesOS.Any(item => item.Guid == target.ToGuid()) == true
+            return ScriptureSourceLookup.HoldsItem(cache, target.ToGuid())
                 ? null : $"The Source '{fit.Subject}' is no longer in the project's Source list.";
         }
         catch (InvalidOperationException exception)

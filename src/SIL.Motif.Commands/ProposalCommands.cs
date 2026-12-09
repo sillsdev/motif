@@ -2496,9 +2496,7 @@ public static partial class ProposalCommands
                     SIL.Motif.Commands.Answers.AnswerStoreWriter.Carry(database, canonicalId.Value, envelope));
                 TryPostApplyStep("Source index queueing", refreshVerb, () =>
                 {
-                    IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources;
-                    try { sources = SIL.Motif.Scripture.SourceList.Read(cache); }
-                    catch (SIL.Motif.Scripture.SourceListAmbiguousException) { sources = []; }
+                    var sources = SIL.Motif.Scripture.SourceList.Read(cache);
                     // Foreground-only: mark pending, queue nothing; the caller builds it after the lease is released.
                     if (noBackground) SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, sources);
                     else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);

@@ -97,8 +97,7 @@ public static class BaselineCaptureCommand
                 try
                 {
                     using var cache = new FwDataProjectLoader().LoadScratchCache(copy.FwDataPath);
-                    try { sources = SIL.Motif.Scripture.SourceList.Read(cache); }
-                    catch (SIL.Motif.Scripture.SourceListAmbiguousException) { }
+                    sources = SIL.Motif.Scripture.SourceList.Read(cache);
                     projectIdentity = cache.LangProject.Guid.ToString("D");
                     semanticDigest = BaselineSemanticDigest.Compute(cache, CancellationToken.None);
                     projectSummary = ProjectSummaryReader.Read(cache);

@@ -284,7 +284,6 @@ internal sealed class ScriptureApprovalStore
     private readonly Dictionary<ICmPossibility, ScriptureApprovalBlob> _held = new();
 
     private int _flid;
-    private ICmPossibilityList? _sources;
     private bool _compatible;
 
     private ScriptureApprovalStore(LcmCache cache) => _cache = cache;
@@ -292,8 +291,7 @@ internal sealed class ScriptureApprovalStore
     /// <summary>Throws unless the target is a Source in the Motif Sources list and the Source fields are usable.</summary>
     public void RequireSource(ICmPossibility source)
     {
-        if (_sources is not { IsValidObject: true }) _sources = ScriptureSourceSupport.FindList(_cache);
-        if (_sources is null || source.Owner != _sources)
+        if (source.Owner is not ICmPossibilityList { IsValidObject: true } owner || !ScriptureSourceSupport.IsSourcesList(owner))
             throw new InvalidOperationException("The target is not a Source in the Motif Sources list.");
         if (_compatible) return;
         ScriptureSourceSupport.RequireCompatible(_cache);

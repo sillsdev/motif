@@ -166,16 +166,21 @@ public sealed class SourceQueryTests(PristineProjectFixture pristine) : IDisposa
     }
 
     [Fact]
-    public void TwoListsWithTheSameNameAreRefusedAsAmbiguous()
+    public void ASecondListTheSendReceiveRepairNamedIsReadAndWarnedAboutByNameAndGuid()
     {
+        var early = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var path = ProjectWith(cache =>
         {
-            SeededSourceList.AddList(cache, Sources[0]);
-            SeededSourceList.AddList(cache, Sources[1]);
+            SeededSourceList.AddNamedList(cache, "Motif Sources", early, Sources[0]);
+            SeededSourceList.AddNamedList(cache, "Motif Sources1", early.AddDays(1), Sources[1]);
         }, captureBaseline: true);
 
-        Assert.Equal(RefusalCodes.SourceListAmbiguous, SourceQuery.List(new SourceListRequest(path)).Refusal!.Code);
-        Assert.Equal(SourceListAmbiguousException.Code, RefusalCodes.SourceListAmbiguous);
+        var listed = SourceQuery.List(new SourceListRequest(path)).Value!;
+
+        Assert.Equal([Sources[0].Id, Sources[1].Id], listed.Sources.Select(source => source.Id));
+        var warning = Assert.Single(listed.Warnings);
+        Assert.Contains("'Motif Sources1'", warning, StringComparison.Ordinal);
+        Assert.Matches(@"\(\S+, 1 items\)", warning);
     }
 
     [Fact]

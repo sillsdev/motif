@@ -233,12 +233,7 @@ internal sealed class SetOccurrenceApprovalDefinition : ComposerDefinition<SetOc
         var locator = ScriptureApprovalDocument.PassageOf(intent.Anchor);
         var passage = scope.Passage(entry.Id, locator) ?? throw SourceRefusalException.Of(RefusalCodes.SourceChapterNotInSource,
             FailureReason.InvalidArgument, $"The Source '{entry.Id}' has no Passage {locator}.", ("ref", locator));
-        SourceApprovalSet approvals;
-        try { approvals = scope.Approvals(context.Cache, entry.Id); }
-        catch (SourceListAmbiguousException ambiguous)
-        {
-            throw SourceRefusalException.Of(RefusalCodes.SourceListAmbiguous, FailureReason.Refused, ambiguous.Message);
-        }
+        var approvals = scope.Approvals(context.Cache, entry.Id);
         var reading = scope.Reading(context.Cache, entry.Id, passage);
         var word = reading.Words.GetValueOrDefault(intent.Anchor)
             ?? throw SourceRefusalException.Of(RefusalCodes.SourceOccurrenceNotFound, FailureReason.NotFound,

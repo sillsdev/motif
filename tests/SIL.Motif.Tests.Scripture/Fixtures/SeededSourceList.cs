@@ -38,7 +38,11 @@ internal static class SeededSourceList
     /// <summary>As <see cref="AddList"/> but the project gets no custom fields, as when a person made the list in FieldWorks.</summary>
     public static void AddListWithoutFields(LcmCache cache, params Item[] items) => Write(cache, withFields: false, items);
 
-    private static void Write(LcmCache cache, bool withFields, Item[] items)
+    /// <summary>As <see cref="AddList"/> but the list has the given name and creation time, as the Send/Receive repair leaves a second copy ("Motif Sources1").</summary>
+    public static void AddNamedList(LcmCache cache, string listName, DateTime created, params Item[] items) =>
+        Write(cache, withFields: true, items, listName, created);
+
+    private static void Write(LcmCache cache, bool withFields, Item[] items, string? listName = null, DateTime? created = null)
     {
         if (withFields) AddFields(cache);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
@@ -51,7 +55,8 @@ internal static class SeededSourceList
         {
             var list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
             cache.LangProject.CheckListsOC.Add(list);
-            list.Name.set_String(analysis, SourceListFormat.ListName);
+            list.Name.set_String(analysis, listName ?? SourceListFormat.ListName);
+            if (created is { } at) list.DateCreated = at;
             foreach (var item in items)
             {
                 var possibility = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
