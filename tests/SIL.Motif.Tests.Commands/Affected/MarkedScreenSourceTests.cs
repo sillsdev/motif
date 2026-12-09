@@ -146,6 +146,29 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         Assert.Equal(Words.Length, AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run).Rows.Count);
     }
 
+    [Fact]
+    public void AnUnknownBuildStatusMakesTheWholeCorpusTheSetAndNoWordIsANo()
+    {
+        var marks = Marks(out var name);
+        var invoker = new Canned((_, _) => (LinesFor(Words, (i, w) => Row(i, w, "no", "no")).ToArray(), Summary(name, build: "paused")));
+        var run = Run(invoker, marks);
+        Assert.Equal("build-unknown-status:before:paused", run.WholeCorpusReason);
+        Assert.Equal(Words.Length, AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run).Rows.Count);
+    }
+
+    [Fact]
+    public void AStoppedBuildIsLabelledFromItsStopReasonBeforeTheBuildStatusIsRead()
+    {
+        var marks = Marks(out var name);
+        var stopped = JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["stopReason"] = "deadline",
+            ["build"] = new Dictionary<string, object?> { ["status"] = "stopped", ["reason"] = "deadline" },
+        });
+        var invoker = new Canned((_, _) => ([], stopped));
+        Assert.Equal($"{AffectedFallbacks.ScreenUnavailable}:before-stopped", Run(invoker, marks).WholeCorpusReason);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(null)]

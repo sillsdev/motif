@@ -75,6 +75,7 @@ There is no Advanced AI mode and no AI Handoff. They are removed with no aliases
 
 - `query words` reads a corpus (`--in corpus:<paths>`), at a grammar state (`--at`), against another (`--vs`), against approved readings (`--vs approved:<file>`), through a twin template (`--twin`) or sampled (`--sample <n>:<seed>`); `--group` counts by up to two columns, including `cause`, `cause.detail`, `morph-seq` and `realizes`.
 - `query words` has an `ambiguity` column: for a word with two or more readings it gives what is left of each reading once the morphs every reading shares are removed, as `form.gloss` alternatives in canonical order joined by ` | `, such as `ttt.1SG.POSS | tt.GEN t.PL`. Equal values are the same ambiguity pattern, so `--where 'readings > 1' --group ambiguity` counts the doubles by pattern. `ambiguity.ids` gives the analysis and entry ids behind each alternative. Both are read-only and need `--at` and `--project`.
+- `query affected` treats a PanGloss screen build status it does not know as a whole-corpus fallback `build-unknown-status:<side>:<status>`, as it does `refused`. It reads no rows, so no word counts as no. A stopped build keeps its `screen-unavailable:<side>-stopped` label, which is read from `stopReason` first.
 
 ## Grammar Guide
 

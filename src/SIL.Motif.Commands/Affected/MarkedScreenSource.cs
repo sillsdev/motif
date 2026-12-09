@@ -152,8 +152,10 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
                 return new Side(null, [], budget.Exceeded ? AffectedBudget.TotalReason : $"{AffectedFallbacks.ScreenUnavailable}:{side}-stopped")
                     { Detail = $"The {side} screen stopped early ({stopReason})." };
             }
-            if (root.TryGetProperty("build", out var build) && build.TryGetProperty("status", out var status) && status.GetString() == "refused")
-                return new Side(null, [], $"build-refused:{side}:{(build.TryGetProperty("reason", out var why) ? why.GetString() : "unknown")}");
+            // A stopped build also carries stopReason, so it was labelled above; only refused and unknown statuses reach here.
+            if (root.TryGetProperty("build", out var build) && build.ValueKind == JsonValueKind.Object && build.TryGetProperty("status", out var status)
+                && BuildFallback(side, status, build) is { } buildFallback)
+                return new Side(null, [], buildFallback);
             if (!(root.TryGetProperty("guessRoots", out var guess) && guess.ValueKind == JsonValueKind.Object
                   && guess.TryGetProperty("effective", out var effective) && effective.ValueKind == JsonValueKind.False))
                 return new Side(null, [], $"{AffectedFallbacks.ScreenGuessRoots}:{side}");
@@ -213,6 +215,19 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     // An early stop (deadline or cancel) is named in the top-level stopReason; absent means it finished.
     private static string? StoppedReason(JsonElement root) =>
         root.TryGetProperty("stopReason", out var reason) && reason.ValueKind == JsonValueKind.String ? reason.GetString() : null;
+
+    /// <summary>The whole-side fallback for a <c>build.status</c> that is not <c>built</c>, or null when it is (no status reads as built); <c>stopped</c> never gets here because its stopReason is read first.</summary>
+    internal static string? BuildFallback(string side, JsonElement status, JsonElement build)
+    {
+        var value = status.ValueKind == JsonValueKind.String ? status.GetString() : status.GetRawText();
+        var reason = build.TryGetProperty("reason", out var why) && why.ValueKind == JsonValueKind.String ? why.GetString() : null;
+        return value switch
+        {
+            "built" => null,
+            "refused" => $"build-refused:{side}:{reason ?? "unknown"}",
+            _ => $"build-unknown-status:{side}:{value}",
+        };
+    }
 
     private sealed class AffectedBudgetExceededException : Exception;
 
