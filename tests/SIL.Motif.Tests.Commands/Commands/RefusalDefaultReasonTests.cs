@@ -143,6 +143,7 @@ public sealed class RefusalDefaultReasonTests
         ["guide.move-position"] = "reason not determinable statically: GdrSectionRefusal defaults to InvalidArgument for each code",
         ["evidence.guide-missing"] = "reason not determinable statically: a staging row carries its code and the call site picks the reason",
         ["evidence.source-missing"] = "reason not determinable statically: a staging row carries its code and the call site picks the reason",
+        ["evidence.trial-reading-missing"] = "reason not determinable statically: a staging row carries its code and the call site picks the reason",
         ["command.autonomous-required"] = "reason not determinable statically: chosen by the caller of the availability facts, not where the code is spelled",
         ["command.developer-commands-required"] = "reason not determinable statically: chosen by the caller of the availability facts, not where the code is spelled",
         ["machine-store.inconsistent"] = "reason not determinable statically: a window problem report, which carries no FailureReason",

@@ -1,5 +1,10 @@
 namespace SIL.Motif.Contract.Responses;
 
+/// <summary>One Reading a row records, as its identity and as a person reads it.</summary>
+/// <param name="Id">The Reading signature's canonical id, as the evidence block stores it.</param>
+/// <param name="Text">The Reading's morphemes as headword and gloss, such as <c>mtoto (child) + -a (PL)</c>, from the current Baseline's lexicon; the id when the lexicon does not name a morpheme.</param>
+public sealed record ExpectReadingView(string Id, string Text);
+
 /// <summary>What one row of a <c>wordform expect</c> call came to.</summary>
 /// <param name="Row">The one-based row: the form's place in the call, or its line in the file.</param>
 /// <param name="Form">The form as it was given.</param>
@@ -7,13 +12,21 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="Result"><c>staged</c> (a Draft operation writes it), <c>unchanged</c> (the Baseline already holds an active row with the same sections, or an earlier row of the call is the same word) or <c>refused</c>.</param>
 /// <param name="Code">The refusal code of a refused row; null otherwise.</param>
 /// <param name="Reason">Why, for an unchanged or refused row; null for a staged row.</param>
-public sealed record ExpectRowResult(int Row, string Form, string Key, string Result, string? Code = null, string? Reason = null);
+/// <param name="Readings">With <c>--from-trial</c>, the Readings the row records or would record, so a caller can check them against its outside source before staging; null otherwise.</param>
+public sealed record ExpectRowResult(int Row, string Form, string Key, string Result, string? Code = null, string? Reason = null,
+    IReadOnlyList<ExpectReadingView>? Readings = null);
 
 /// <summary>One evidence sub-item a stage call writes: the batch of words, under the section that owns it.</summary>
 /// <param name="Item">The canonical id of the evidence sub-item the Draft creates.</param>
 /// <param name="Section">The canonical id of the Guide section that owns it, the first section its rows cite.</param>
 /// <param name="Words">How many words the batch holds.</param>
 public sealed record ExpectBatchStaged(string Item, string Section, int Words);
+
+/// <summary>The file a <c>wordform expect --out</c> call wrote.</summary>
+/// <param name="Path">The file.</param>
+/// <param name="Rows">How many row results it holds: every row of the call.</param>
+/// <param name="Sha256">The digest of its bytes.</param>
+public sealed record ExpectOut(string Path, int Rows, string Sha256);
 
 /// <summary>The outcome of a <c>wordform expect</c> call (a typed stage or a file).</summary>
 /// <param name="Role">Always <c>expected</c>.</param>
@@ -24,12 +37,19 @@ public sealed record ExpectBatchStaged(string Item, string Section, int Words);
 /// <param name="Refused">How many rows were refused.</param>
 /// <param name="Batches">The evidence sub-items staged, one per cited section and note.</param>
 /// <param name="Refusals">The refused rows, each with its code and where it was.</param>
-/// <param name="Results">A result for every row; empty for a file unless every row was asked for.</param>
+/// <param name="Results">The first rows' results that fit the 8 KB budget, each with its Readings under <c>--from-trial</c>; <c>ResultsOmitted</c> counts the rest.</param>
 /// <param name="DraftName">The Draft the operations are staged in; null on a dry run or when nothing was staged.</param>
 /// <param name="OperationCount">The Draft operations staged.</param>
 public sealed record ExpectResponse(
     string Role, bool DryRun, int Rows, int Staged, int Unchanged, int Refused, IReadOnlyList<ExpectBatchStaged> Batches,
-    IReadOnlyList<ExpectRowResult> Refusals, IReadOnlyList<ExpectRowResult> Results, string? DraftName, int OperationCount);
+    IReadOnlyList<ExpectRowResult> Refusals, IReadOnlyList<ExpectRowResult> Results, string? DraftName, int OperationCount)
+{
+    /// <summary>How many row results the answer leaves out to stay within the 8 KB read budget; <c>--out</c> writes them all.</summary>
+    public int ResultsOmitted { get; init; }
+
+    /// <summary>The file <c>--out</c> wrote, or null.</summary>
+    public ExpectOut? Out { get; init; }
+}
 
 /// <summary>A Grammar Guide section an evidence row cites.</summary>
 /// <param name="Id">The section's canonical id.</param>

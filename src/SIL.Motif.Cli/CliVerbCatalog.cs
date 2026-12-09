@@ -739,9 +739,9 @@ public static class CliVerbCatalog
             new[] { "wordform dispose --from-file <path> --project <fwdata> [--format tsv|jsonl|ledger|json] [--replace] [--dry-run] " +
                 "[--by <name>] [--json]" }),
         new CliVerbDescriptor("Commands", "wordform", "wordform expect stage",
-            new[] { "wordform expect stage <form>... --guide <GDR-n>[,<GDR-n>...] --project <fwdata> [--note <text>] [--dry-run] [--draft <name>] [--json]" }),
+            new[] { "wordform expect stage <form>... --guide <GDR-n>[,<GDR-n>...] --project <fwdata> [--note <text>] [--from-trial <proposalId>] [--out <file> [--force]] [--dry-run] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Commands", "wordform", "wordform expect stage --from-file",
-            new[] { "wordform expect stage --from-file <path> --project <fwdata> [--dry-run] [--draft <name>] [--json]" }),
+            new[] { "wordform expect stage --from-file <path> --project <fwdata> [--from-trial <proposalId>] [--out <file> [--force]] [--dry-run] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Commands", "wordform", "wordform expect list",
             new[] { "wordform expect list --project <fwdata> [--guide <GDR-n>] [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Commands", "wordform", "wordform expect show",

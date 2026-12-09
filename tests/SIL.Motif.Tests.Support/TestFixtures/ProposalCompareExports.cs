@@ -60,6 +60,18 @@ public static class ProposalCompareExports
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, TestTextWords.Empty);
     }
 
+    /// <summary>Gives the project's current Baseline the digest <see cref="AddTrial"/> measures with, keeping its real files so the Guide still reads.</summary>
+    public static void RelabelCurrentBaseline(MotifDatabase database, ProjectLocator project, char fill = 'a')
+    {
+        var key = ProjectWorkspaceKey.Compute(project);
+        var repository = new SIL.Motif.Worker.Baselines.BaselineRepository(database);
+        var current = repository.GetCurrent(key) ?? throw new InvalidOperationException("The project has no Baseline to relabel.");
+        var digest = BaselineDigest(fill);
+        repository.Record(key, new SIL.Motif.Worker.Baselines.BaselinePublication(current.RootDirectory, current.FwDataPath,
+            new SIL.Motif.Contract.Baselines.BaselineToken("project", digest, "test", "2026-01-01T00:00:00Z", digest)),
+            DateTimeOffset.UtcNow, current.SourceLastWriteUtc, TestTextWords.Empty);
+    }
+
     public static string BaselineDigest(char fill) => "sha256:" + new string(fill, 64);
 
     public static string ReadingId(int number) => Signature(number).Id;

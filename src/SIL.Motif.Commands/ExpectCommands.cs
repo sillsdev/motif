@@ -5,6 +5,7 @@ using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Gdr;
+using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Query.Subjects;
@@ -49,7 +50,7 @@ public static class ExpectCommands
         if (request.Forms is not { Count: > 0 })
             return Refuse<ExpectResponse>(RefusalCodes.EvidenceFormInvalid, FailureReason.InvalidArgument, "Name at least one word form.");
         var entries = request.Forms.Select((form, index) => new Entry(index + 1, form ?? "", request.Guides ?? [], request.Note)).ToList();
-        return Execute(request.ProjectPath, entries, request.DryRun, request.Draft, strict: true);
+        return Execute(request.ProjectPath, entries, request.DryRun, request.Draft, strict: true, request.FromTrial, request.Out, request.Force);
     }
 
     /// <summary>Stages evidence for the rows of a file. A row that cannot be staged is reported and the others are staged.</summary>
@@ -94,16 +95,28 @@ public static class ExpectCommands
         }
         if (entries.Count == 0)
             return Refuse<ExpectResponse>(RefusalCodes.EvidenceFileInvalid, FailureReason.InvalidArgument, "The file holds no rows.");
-        return Execute(request.ProjectPath, entries, request.DryRun, request.Draft, strict: false);
+        return Execute(request.ProjectPath, entries, request.DryRun, request.Draft, strict: false, request.FromTrial, request.Out, request.Force);
     }
 
     private sealed record Plan(IReadOnlyList<ExpectRowResult> Results, IReadOnlyList<EvidenceBatchToCreate> Batches);
 
-    private static CommandOutcome<ExpectResponse> Execute(string projectPath, List<Entry> entries, bool dryRun, string? draft, bool strict)
+    private static CommandOutcome<ExpectResponse> Execute(string projectPath, List<Entry> entries, bool dryRun, string? draft, bool strict, string? fromTrial,
+        string? outPath = null, bool force = false)
     {
+        if (outPath is { Length: 0 } or "true")
+            return Refuse<ExpectResponse>(RefusalCodes.EvidenceOutUnwritable, FailureReason.InvalidArgument, "--out needs a file path.");
+        if (outPath is not null && File.Exists(outPath) && !force)
+            return Refuse<ExpectResponse>(RefusalCodes.EvidenceOutUnwritable, FailureReason.InvalidArgument, $"{outPath} exists; add --force to replace it.");
         var guard = Guard<ExpectResponse>(projectPath, "stage evidence");
         if (guard is not null) return guard;
-        var plan = ReadBaseline(projectPath, (cache, projectName) => Planned(cache, entries, strict), out var refused);
+        IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>>? trial = null;
+        if (!string.IsNullOrWhiteSpace(fromTrial))
+        {
+            var read = TrialReadings(projectPath, fromTrial.Trim());
+            if (!read.Succeeded) return CommandOutcome<ExpectResponse>.Refused(read.Refusal!);
+            trial = read.Value;
+        }
+        var plan = ReadBaseline(projectPath, (cache, projectName) => Planned(cache, entries, strict, trial), out var refused);
         if (refused is not null) return CommandOutcome<ExpectResponse>.Refused(refused);
         var results = plan!.Results;
         if (strict && results.FirstOrDefault(r => r.Result == "refused") is { } first)
@@ -111,6 +124,16 @@ public static class ExpectCommands
         var refusals = results.Where(r => r.Result == "refused").ToArray();
         var staged = results.Count(r => r.Result == "staged");
         var batches = plan.Batches.Select(b => new ExpectBatchStaged(b.Item.Value, CanonicalId.FromGuid(b.Section).Value, b.Block.Rows.Count)).ToArray();
+        ExpectOut? outFile = null;
+        if (outPath is not null)
+        {
+            if (!Queries.Subjects.SubjectFiles.TryWriteStream(outPath, writer =>
+                {
+                    foreach (var row in results) writer.Write(RowJson(row) + "\n");
+                }, out var digest, out var error))
+                return Refuse<ExpectResponse>(RefusalCodes.EvidenceOutUnwritable, FailureReason.InvalidArgument, error);
+            outFile = new ExpectOut(Path.GetFullPath(outPath), results.Count, digest);
+        }
         string? draftName = null;
         var operations = 0;
         if (!dryRun && plan.Batches.Count > 0)
@@ -120,12 +143,54 @@ public static class ExpectCommands
             if (!written.Succeeded) return CommandOutcome<ExpectResponse>.Refused(written.Refusal!);
             (draftName, operations) = (written.Value!.DraftName, written.Value.Operations);
         }
-        return CommandOutcome<ExpectResponse>.Success(new ExpectResponse(GuideEvidenceBlock.Expected, dryRun, entries.Count, staged,
+        ExpectResponse Cut(int rows) => new(GuideEvidenceBlock.Expected, dryRun, entries.Count, staged,
             results.Count(r => r.Result == "unchanged"), refusals.Length, batches, refusals,
-            results.Count <= 50 ? results : [], draftName, operations));
+            [.. results.Take(rows)], draftName, operations) { ResultsOmitted = results.Count - Math.Min(rows, results.Count), Out = outFile };
+        return CommandOutcome<ExpectResponse>.Success(ReadBudget.Fit(Math.Max(1, results.Count), Cut));
     }
 
-    private static Plan Planned(LcmCache cache, List<Entry> entries, bool strict)
+    private static string RowJson(ExpectRowResult row) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        row.Row, row.Form, row.Key, row.Result, row.Code, row.Reason,
+        Readings = row.Readings?.Select(reading => new { reading.Id, reading.Text }),
+    }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    });
+
+    /// <summary>The Trial's after-side Readings by word type; a word with none is absent.</summary>
+    private static CommandOutcome<IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>>> TrialReadings(string projectPath, string proposalId)
+    {
+        if (!CanonicalId.TryParse(proposalId, out _))
+            return Refuse<IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>>>(RefusalCodes.EvidenceTrialUnavailable, FailureReason.NotFound,
+                $"--from-trial takes a Proposal id; '{proposalId}' is not one.");
+        return ProjectStoreCommand.ReadExisting(projectPath,
+            Refuse<IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>>>(RefusalCodes.EvidenceTrialUnavailable, FailureReason.NotFound,
+                "The project has no Motif store, so no Trial to read."),
+            (database, project) =>
+            {
+                var (forms, stale) = Review.TrialReadingDelta.NewestTrialFormsChecked(database, project, proposalId);
+                if (forms is not null && stale is not null)
+                    return Refuse<IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>>>(RefusalCodes.EvidenceTrialStale, FailureReason.Refused,
+                        $"{stale} Evidence is not staged from an old Trial: re-run the Proposal's Trial ('motif trial --project {projectPath} {proposalId} --wait'), then repeat the call.");
+                if (forms is null)
+                    return Refuse<IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>>>(RefusalCodes.EvidenceTrialUnavailable, FailureReason.NotFound,
+                        $"Proposal {proposalId} has no completed Trial with retained evidence in this project. Run 'motif trial --project {projectPath} {proposalId} --wait', then repeat the call.");
+                var byKey = new Dictionary<string, List<ReadingSignature>>(StringComparer.Ordinal);
+                foreach (var form in forms)
+                {
+                    if (form.AfterReadings.Count == 0) continue;
+                    if (!byKey.TryGetValue(WordTypeKey.Of(form.Word), out var list)) byKey[WordTypeKey.Of(form.Word)] = list = [];
+                    foreach (var reading in form.AfterReadings)
+                        if (!list.Contains(reading)) list.Add(reading);
+                }
+                return CommandOutcome<IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>>>.Success(
+                    byKey.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<ReadingSignature>)pair.Value, StringComparer.Ordinal));
+            });
+    }
+
+    private static Plan Planned(LcmCache cache, List<Entry> entries, bool strict, IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>>? trial)
     {
         var scan = GdrEvidenceReader.Scan(cache);
         var active = Active(scan);
@@ -161,6 +226,18 @@ public static class ExpectCommands
                 if (!guides.Contains(resolved.Id!.Value)) guides.Add(resolved.Id.Value);
             }
             if (code is not null) { results.Add(Refused(code, reason!)); continue; }
+            var recorded = new List<ExpectReadingView>();
+            if (trial is not null)
+            {
+                if (!trial.TryGetValue(key, out var parsed))
+                {
+                    results.Add(Refused(RefusalCodes.EvidenceTrialReadingMissing,
+                        $"The Trial did not measure {entry.Form}, or it parsed no Reading in it, so there are no Readings to record."));
+                    continue;
+                }
+                recorded = [.. parsed.Select(reading => ExpectReadingText.Describe(cache, reading)).OrderBy(view => view.Id, StringComparer.Ordinal)];
+            }
+            var recordedIds = recorded.Select(view => view.Id).ToArray();
             var signature = string.Join(",", guides.Select(guide => guide.ToString("D")));
             if (seen.TryGetValue(key, out var earlier))
             {
@@ -171,13 +248,14 @@ public static class ExpectCommands
             }
             seen[key] = (signature, entry.Note);
             if (active.TryGetValue(key, out var standing) && standing.Block.Guides.Select(guide => guide.ToString("D")).SequenceEqual(guides.Select(guide => guide.ToString("D"))) &&
-                standing.Block.Note == entry.Note)
-            { results.Add(new ExpectRowResult(entry.Row, entry.Form, key, "unchanged", null, "The Guide already holds this evidence.")); continue; }
+                standing.Block.Note == entry.Note &&
+                (trial is null || standing.Row.Readings.Order(StringComparer.Ordinal).SequenceEqual(recordedIds)))
+            { results.Add(new ExpectRowResult(entry.Row, entry.Form, key, "unchanged", null, "The Guide already holds this evidence.", trial is null ? null : recorded)); continue; }
             var groupKey = signature + "|" + entry.Note;
             if (!groups.TryGetValue(groupKey, out var group)) groups[groupKey] = group = (guides, entry.Note, []);
             var wordId = FieldWorksLinks.WordformTargetFor(cache, entry.Form)?.ObjectId;
-            group.Rows.Add(new GuideEvidenceRow(entry.Form.Normalize(NormalizationForm.FormC), wordId, []));
-            results.Add(new ExpectRowResult(entry.Row, entry.Form, key, "staged"));
+            group.Rows.Add(new GuideEvidenceRow(entry.Form.Normalize(NormalizationForm.FormC), wordId, recordedIds));
+            results.Add(new ExpectRowResult(entry.Row, entry.Form, key, "staged", Readings: trial is null ? null : recorded));
         }
         var now = DateTimeOffset.UtcNow;
         var by = CallerIdentity.Creator;

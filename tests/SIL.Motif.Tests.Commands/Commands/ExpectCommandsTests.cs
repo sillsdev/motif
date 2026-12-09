@@ -676,6 +676,186 @@ public sealed class ExpectCommandsTests(PristineProjectFixture pristine)
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
     }
 
+    // A project with an entry "mtoto" (gloss "child") the Trial's Readings can name, and the Guide of Project().
+    private (string Path, string Entry, string Sense) ProjectWithEntry()
+    {
+        string entryId = "", senseId = "";
+        var path = ProjectWith(cache =>
+        {
+            SeededGdrs.Seed(cache);
+            LinkSource(cache, "GDR-2");
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+                var form = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.LexemeFormOA = form;
+                form.Form.set_String(cache.DefaultVernWs, "mtoto");
+                var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(sense);
+                sense.Gloss.set_String(cache.DefaultAnalWs, "child");
+                entryId = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(entry.Guid).Value;
+                senseId = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(sense.Guid).Value;
+            });
+        });
+        return (path, entryId, senseId);
+    }
+
+    private static SIL.Motif.Contract.HandAnalysis.ReadingSignature Reading(string entry, string? sense, int variant = 1) =>
+        new([new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(entry, sense, [],
+            sense is null ? SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Unresolved : SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Resolved,
+            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(new Guid($"00000a{variant:x2}-0000-0000-0102-030405060708")).Value,
+            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(new Guid($"00000b{variant:x2}-0000-0000-0102-030405060708")).Value, null, true, null, [])]);
+
+    private static string TrialOf(string path, params (string Word, SIL.Motif.Contract.HandAnalysis.ReadingSignature[] After)[] words)
+    {
+        var proposal = "";
+        var result = ProjectStoreCommand.Run<string>(path, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located,
+                words.Select(item => new ProposalCompareExports.FormSpec(item.Word, [], []) { BeforeSignatures = [], AfterSignatures = item.After }).ToArray());
+            ProposalCompareExports.RelabelCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        return proposal;
+    }
+
+    [Fact]
+    public void FromTrialRecordsTheTrialsReadingsAndTheDryRunListsThemAsHeadwordAndGloss()
+    {
+        var (path, entry, sense) = ProjectWithEntry();
+        var resolved = Reading(entry, sense);
+        var bare = Reading(entry, sense, 2);
+        var proposal = TrialOf(path, ("kitabu", [resolved, bare]), ("vitabu", [resolved]));
+
+        var dry = ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"], DryRun: true, FromTrial: proposal));
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        var row = Assert.Single(dry.Value!.Results);
+        Assert.Equal("staged", row.Result);
+        Assert.Equal(2, row.Readings!.Count);
+        Assert.All(row.Readings, reading => Assert.Equal("mtoto (child)", reading.Text));
+        Assert.Equal(new[] { resolved.Id, bare.Id }.Order(StringComparer.Ordinal), row.Readings.Select(r => r.Id));
+        Assert.False(PendingChangesStaged(path));
+
+        Assert.True(ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu", "vitabu"], ["GDR-2"], FromTrial: proposal)).Succeeded);
+        Applied(path);
+        var batch = Assert.Single(Batches(path));
+        Assert.Equal(new[] { resolved.Id, bare.Id }.Order(StringComparer.Ordinal), batch.Block!.Rows.Single(r => r.Key == "kitabu").Readings.Order(StringComparer.Ordinal));
+        Assert.Equal([resolved.Id], batch.Block.Rows.Single(r => r.Key == "vitabu").Readings);
+        Assert.Equal(2, ExpectCommands.List(new ExpectListRequest(path)).Value!.Items.Single(v => v.Key == "kitabu").Readings.Count);
+    }
+
+    [Fact]
+    public void FromTrialRefusesAWordTheTrialDidNotMeasureOrThatParsedNothing()
+    {
+        var (path, entry, sense) = ProjectWithEntry();
+        var proposal = TrialOf(path, ("kitabu", [Reading(entry, sense)]), ("empty", []), ("partial", [Reading(entry, null)]));
+
+        var absent = ExpectCommands.Stage(new ExpectStageRequest(path, ["mtoto"], ["GDR-2"], FromTrial: proposal));
+        Assert.Equal(RefusalCodes.EvidenceTrialReadingMissing, absent.Refusal!.Code);
+        var none = ExpectCommands.Stage(new ExpectStageRequest(path, ["empty"], ["GDR-2"], FromTrial: proposal));
+        Assert.Equal(RefusalCodes.EvidenceTrialReadingMissing, none.Refusal!.Code);
+        var incomplete = ExpectCommands.Stage(new ExpectStageRequest(path, ["partial"], ["GDR-2"], FromTrial: proposal));
+        Assert.Equal(RefusalCodes.EvidenceTrialReadingMissing, incomplete.Refusal!.Code);
+        Assert.False(PendingChangesStaged(path));
+    }
+
+    [Fact]
+    public void FromTrialRefusesAProposalWithNoCompletedTrial()
+    {
+        var path = Project();
+        var unknown = ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"], FromTrial: SIL.Motif.Contract.Ids.CanonicalId.Mint("proposal/").Value));
+        Assert.Equal(RefusalCodes.EvidenceTrialUnavailable, unknown.Refusal!.Code);
+        Assert.NotNull(RefusalCatalog.Specs[unknown.Refusal.Code].Next);
+        var malformed = ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"], FromTrial: "not an id"));
+        Assert.Equal(RefusalCodes.EvidenceTrialUnavailable, malformed.Refusal!.Code);
+        Assert.False(PendingChangesStaged(path));
+    }
+
+    [Fact]
+    public void FromTrialRefusesATrialWhoseBaselineMovedAfterItRan()
+    {
+        var (path, entry, sense) = ProjectWithEntry();
+        var proposal = TrialOf(path, ("kitabu", [Reading(entry, sense)]));
+        Assert.True(ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"], DryRun: true, FromTrial: proposal)).Succeeded);
+
+        var moved = ProjectStoreCommand.Run<string>(path, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            ProposalCompareExports.RelabelCurrentBaseline(database, located, 'b');
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(moved.Succeeded, moved.Refusal?.Message);
+
+        var stale = ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"], FromTrial: proposal));
+        Assert.Equal(RefusalCodes.EvidenceTrialStale, stale.Refusal!.Code);
+        Assert.Contains("re-run the Proposal's Trial", stale.Refusal.Message, StringComparison.Ordinal);
+        Assert.NotNull(RefusalCatalog.Specs[stale.Refusal.Code].Next);
+        Assert.False(PendingChangesStaged(path));
+    }
+
+    [Fact]
+    public void AnAnswerOfManyRowsKeepsTheFirstRowsWithTheirReadingsAndWritesEveryRowToOut()
+    {
+        var (path, entry, sense) = ProjectWithEntry();
+        var words = Enumerable.Range(0, 80).Select(i => $"word{i:D3}").ToArray();
+        var proposal = TrialOf(path, [.. words.Select(word => (word, new[] { Reading(entry, sense), Reading(entry, sense, 2) }))]);
+        var file = Path.Combine(Path.GetDirectoryName(path)!, "many.tsv");
+        File.WriteAllLines(file, words.Select(word => word + "\tGDR-2\t"));
+        var outFile = Path.Combine(Path.GetDirectoryName(path)!, "many-out.jsonl");
+
+        var dry = ExpectCommands.StageFromFile(new ExpectFromFileRequest(path, file, DryRun: true, FromTrial: proposal, Out: outFile));
+
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        var answer = dry.Value!;
+        Assert.Equal(80, answer.Staged);
+        Assert.InRange(answer.Results.Count, 1, 79);
+        Assert.Equal(80, answer.Results.Count + answer.ResultsOmitted);
+        Assert.All(answer.Results, row => Assert.Equal(2, row.Readings!.Count));
+        Assert.True(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(answer).Length < 8 * 1024);
+        var lines = File.ReadAllLines(outFile);
+        Assert.Equal(80, lines.Length);
+        Assert.Equal(80, answer.Out!.Rows);
+        Assert.Contains("mtoto (child)", lines[79], StringComparison.Ordinal);
+        Assert.Equal(RefusalCodes.EvidenceOutUnwritable,
+            ExpectCommands.StageFromFile(new ExpectFromFileRequest(path, file, DryRun: true, FromTrial: proposal, Out: outFile)).Refusal!.Code);
+        Assert.True(ExpectCommands.StageFromFile(new ExpectFromFileRequest(path, file, DryRun: true, FromTrial: proposal, Out: outFile, Force: true)).Succeeded);
+        Assert.False(PendingChangesStaged(path));
+    }
+
+    [Fact]
+    public void FromTrialInAFileStagesMeasuredRowsAndReportsTheOthers()
+    {
+        var (path, entry, sense) = ProjectWithEntry();
+        var proposal = TrialOf(path, ("kitabu", [Reading(entry, sense)]));
+        var file = Path.Combine(Path.GetDirectoryName(path)!, "expect-trial.tsv");
+        File.WriteAllText(file, "kitabu\tGDR-2\t\nvitabu\tGDR-2\t\n");
+
+        var staged = ExpectCommands.StageFromFile(new ExpectFromFileRequest(path, file, FromTrial: proposal));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.Equal(1, staged.Value!.Staged);
+        Assert.Equal([RefusalCodes.EvidenceTrialReadingMissing], staged.Value.Refusals.Select(r => r.Code));
+        Assert.Equal("mtoto (child)", staged.Value.Results.Single(r => r.Result == "staged").Readings!.Single().Text);
+    }
+
+    [Fact]
+    public void FromTrialRestagesAWordWhoseReadingsChangedAndLeavesOneWhoseReadingsDidNot()
+    {
+        var (path, entry, sense) = ProjectWithEntry();
+        var one = TrialOf(path, ("kitabu", [Reading(entry, sense)]));
+        Assert.True(ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"], FromTrial: one)).Succeeded);
+        Applied(path);
+
+        var again = TrialOf(path, ("kitabu", [Reading(entry, sense)]));
+        var same = ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"], DryRun: true, FromTrial: again));
+        Assert.True(same.Succeeded, same.Refusal?.Code + ": " + same.Refusal?.Message);
+        Assert.Equal(1, same.Value!.Unchanged);
+        var two = TrialOf(path, ("kitabu", [Reading(entry, sense), Reading(entry, sense, 2)]));
+        var changed = ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"], DryRun: true, FromTrial: two));
+        Assert.True(changed.Succeeded, changed.Refusal?.Code + ": " + changed.Refusal?.Message);
+        Assert.Equal(1, changed.Value!.Staged);
+        Assert.Equal(2, changed.Value.Results.Single().Readings!.Count);
+    }
+
     private string ProjectWith(Action<LcmCache> seed)
     {
         using var cache = pristine.NewScratch();

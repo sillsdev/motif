@@ -46,6 +46,21 @@ public sealed class WordformExpectArgvTests : IDisposable
     }
 
     [Fact]
+    public void FromTrialNeedsAValueAndIsRefusedByListAndClear()
+    {
+        var bare = Run("wordform", "expect", "stage", "kitabu", "--guide", "GDR-1", "--from-trial", "--project", _project);
+        Assert.NotEqual(0, bare.ExitCode);
+        Assert.Contains("[--from-trial <proposalId>]", bare.Output + bare.Error, StringComparison.Ordinal);
+
+        var onList = Run("wordform", "expect", "list", "--from-trial", "proposal/x", "--project", _project);
+        Assert.NotEqual(0, onList.ExitCode);
+
+        var named = Run("wordform", "expect", "stage", "kitabu", "--guide", "GDR-1", "--from-trial", "proposal/x", "--project", _project, "--json");
+        Assert.NotEqual(0, named.ExitCode);
+        Assert.Contains("guide.no-baseline", named.Output + named.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ListOnAProjectWithNoBaselineSaysSoAndStageRefusesWithTheBaselineAdvice()
     {
         var listed = Run("wordform", "expect", "list", "--project", _project, "--json");
