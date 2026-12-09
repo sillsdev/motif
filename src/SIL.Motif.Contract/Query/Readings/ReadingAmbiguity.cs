@@ -35,7 +35,7 @@ public static class ReadingAmbiguity
         (morph.Text.Length > 0 ? morph.Text : morph.Msa.Length >= 8 ? morph.Msa[..8] : morph.Msa) + (morph.Gloss is { Length: > 0 } ? "." + morph.Gloss : "");
 
     /// <summary>
-    /// The distinct alternatives of the readings in canonical order (by text, then identity); empty for fewer than two readings or when every
+    /// The distinct alternatives of the readings in canonical order (by identity, then span, so a gloss edit never reorders them); empty for fewer than two readings or when every
     /// reading has the same identity at every span, so the readings differ only in allomorph.
     /// </summary>
     public static IReadOnlyList<Alternative> Of(IReadOnlyList<WordReading> readings)
@@ -43,7 +43,7 @@ public static class ReadingAmbiguity
         if (readings.Count < 2) return [];
         var found = readings.Select(reading => new Alternative(ReadingCause.Unshared(reading, readings)))
             .DistinctBy(alternative => alternative.Key, StringComparer.Ordinal)
-            .OrderBy(alternative => alternative.Text, StringComparer.Ordinal).ThenBy(alternative => alternative.Ids, StringComparer.Ordinal).ToList();
+            .OrderBy(alternative => alternative.Ids, StringComparer.Ordinal).ThenBy(alternative => alternative.Key, StringComparer.Ordinal).ToList();
         return found.Count < 2 ? [] : found;
     }
 

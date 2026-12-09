@@ -19,8 +19,8 @@ public sealed class ReadingAmbiguityTests
     {
         var sm = R(Stem("e1"), M("sm", "ttt", 3, MorphKinds.Inflectional, "1SG.POSS"));
         var om = R(Stem("e1"), M("om", "ttt", 3, MorphKinds.Inflectional, "2SG.OBJ"));
-        Assert.Equal("ttt.1SG.POSS | ttt.2SG.OBJ", ReadingAmbiguity.Signature([sm, om]));
-        Assert.Equal("ttt.1SG.POSS | ttt.2SG.OBJ", ReadingAmbiguity.Signature([om, sm]));
+        Assert.Equal("ttt.2SG.OBJ | ttt.1SG.POSS", ReadingAmbiguity.Signature([sm, om]));
+        Assert.Equal("ttt.2SG.OBJ | ttt.1SG.POSS", ReadingAmbiguity.Signature([om, sm]));
         Assert.Equal(ReadingCause.HomophonousAffix, ReadingCause.Of([sm, om]));
     }
 
@@ -42,6 +42,19 @@ public sealed class ReadingAmbiguityTests
         var genPl = R(Stem("e1"), M("gen", "tt", 3, MorphKinds.Inflectional, "GEN"), M("pl", "t", 5, MorphKinds.Inflectional, "PL"));
         Assert.Equal("tt.GEN | tt.GEN t.PL | " + ReadingAmbiguity.Nothing, ReadingAmbiguity.Signature([genPl, plain, gen]));
         Assert.Equal(3, ReadingAmbiguity.Of([genPl, plain, gen]).Count);
+    }
+
+    [Fact]
+    public void TheOrderFollowsTheIdsSoARenamedGlossKeepsTheKey()
+    {
+        WordReading Of(string aGloss, string bGloss) => R(Stem("e1"), M("m-a", "ttt", 3, MorphKinds.Inflectional, aGloss));
+        WordReading Other(string gloss) => R(Stem("e1"), M("m-b", "ttt", 3, MorphKinds.Inflectional, gloss));
+        var before = new WordReadings("parsed", [Of("AAA", ""), Other("ZZZ")]);
+        var after = new WordReadings("parsed", [Of("ZZZ", ""), Other("AAA")]);
+        Assert.Equal("ttt.AAA | ttt.ZZZ", ReadingColumns.Values(before, ReadingColumns.Ambiguity)[0]);
+        Assert.Equal("ttt.ZZZ | ttt.AAA", ReadingColumns.Values(after, ReadingColumns.Ambiguity)[0]);
+        Assert.Equal(ReadingColumns.Values(before, ReadingColumns.AmbiguityIds), ReadingColumns.Values(after, ReadingColumns.AmbiguityIds));
+        Assert.Equal(["m-a", "m-b"], ReadingColumns.Values(before, ReadingColumns.AmbiguityIds));
     }
 
     [Fact]
@@ -68,7 +81,7 @@ public sealed class ReadingAmbiguityTests
         var first = new WordReadings("parsed", [R(Stem("e1"), M("sm", "ttt", 3, MorphKinds.Inflectional, "1SG")), R(Stem("e1"), M("om", "ttt", 3, MorphKinds.Inflectional, "2SG"))]);
         var second = new WordReadings("parsed", [R(Stem("e9"), M("om", "ttt", 3, MorphKinds.Inflectional, "2SG")), R(Stem("e9"), M("sm", "ttt", 3, MorphKinds.Inflectional, "1SG"))]);
         Assert.Equal(ReadingColumns.Values(first, ReadingColumns.Ambiguity), ReadingColumns.Values(second, ReadingColumns.Ambiguity));
-        Assert.Equal(["ttt.1SG | ttt.2SG"], ReadingColumns.Values(first, ReadingColumns.Ambiguity));
+        Assert.Equal(["ttt.2SG | ttt.1SG"], ReadingColumns.Values(first, ReadingColumns.Ambiguity));
         Assert.True(ReadingColumns.IsColumn("ambiguity") && ReadingColumns.NeedsProject("ambiguity.ids"));
     }
 }
