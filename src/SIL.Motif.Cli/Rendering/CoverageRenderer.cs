@@ -41,6 +41,7 @@ internal static class CoverageRenderer
             text.AppendLine($"Top recurring Open types ({open.Ranked.Count} of {N(open.RankedTotal)}):");
             foreach (var item in open.Ranked)
                 text.AppendLine($"  {item.Word}  {N(item.Weight)}  {item.Mechanism}" + (item.Stale ? "  stale" : ""));
+            if (open.NextStep is not null) text.AppendLine(open.NextStep);
         }
         return text.ToString();
     }

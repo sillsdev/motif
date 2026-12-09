@@ -63,13 +63,16 @@ public sealed record CoverageRankedOpen(string Word, long Weight, string Mechani
 /// <param name="Recurring">Open types seen at least twice.</param>
 /// <param name="Singletons">Open types seen once.</param>
 /// <param name="ByMechanism">Open types of the heaviest mechanisms by type count, keyed by name, at most 10; the rest are summed in <paramref name="OtherMechanisms"/>.</param>
-/// <param name="Ranked">The recurring Open types by weight, heaviest first, cut to the request's limit.</param>
+/// <param name="Ranked">The recurring Open types by weight, heaviest first, cut to the request's limit, or, when no limit was given, to as many as fit the read budget.</param>
 /// <param name="RankedTotal">How many recurring Open types there are before the cut.</param>
 /// <param name="MechanismTotal">How many distinct mechanisms the Open types have before the cap on <paramref name="ByMechanism"/>.</param>
 /// <param name="OtherMechanisms">The summed counts of the mechanisms beyond the cap; null when none were cut.</param>
+/// <param name="RankedOmitted">How many recurring Open types the answer left out of <paramref name="Ranked"/> to fit; null when none were.</param>
+/// <param name="NextStep">How to read the rest: a larger <c>--limit</c>, or <c>--out</c>; null when nothing was left out.</param>
 public sealed record CoverageOpen(
     CoverageTally Recurring, CoverageTally Singletons, IReadOnlyDictionary<string, CoverageMechanismCount> ByMechanism,
-    IReadOnlyList<CoverageRankedOpen> Ranked, int RankedTotal, int MechanismTotal, CoverageMechanismCount? OtherMechanisms);
+    IReadOnlyList<CoverageRankedOpen> Ranked, int RankedTotal, int MechanismTotal, CoverageMechanismCount? OtherMechanisms,
+    int? RankedOmitted = null, string? NextStep = null);
 
 /// <summary>A share of a named denominator, once by word types and once by running words; each is null when its denominator is zero, never 0.</summary>
 /// <param name="Types">The share of types, from 0 to 1.</param>

@@ -58,7 +58,7 @@ public sealed class CoverageCommandsTests : IDisposable
     private static string Frequency(params (string Word, long Weight)[] entries) =>
         string.Concat(entries.Select(item => $"{item.Word}\t{item.Weight}\n"));
 
-    private CoverageRequest Write(string[] rows, (string Word, long Weight)[] frequency, int limit = 50, bool tokens = false)
+    private CoverageRequest Write(string[] rows, (string Word, long Weight)[] frequency, int? limit = 50, bool tokens = false)
     {
         var ledger = LedgerText(rows);
         var parsed = LedgerTsvReader.Read(Encoding.UTF8.GetBytes(ledger));
@@ -66,7 +66,7 @@ public sealed class CoverageCommandsTests : IDisposable
             Frequency(frequency), limit, tokens);
     }
 
-    private CoverageRequest Write(string ledger, string sidecar, string frequency, int limit = 50, bool tokens = false)
+    private CoverageRequest Write(string ledger, string sidecar, string frequency, int? limit = 50, bool tokens = false)
     {
         var ledgerPath = Path.Combine(_root, "ledger.tsv");
         var sidecarPath = Path.Combine(_root, "ledger.meta.json");
@@ -113,17 +113,50 @@ public sealed class CoverageCommandsTests : IDisposable
     }
 
     [Fact]
-    public void ADefaultCoverageOnAnOrdinaryGrammarFitsTheReadBudget()
+    public void ADefaultCoverageOnAnOrdinaryGrammarFitsTheReadBudgetAndSaysWhatItLeftOut()
     {
         var words = Enumerable.Range(0, 120).Select(i => $"nkurunziza-word{i:000}").ToArray();
         var rows = words.Select((word, i) => Row(word, 5, "Open", cls: $"Inflection.Class.Mechanism.{i % 30:00}")).ToArray();
-        var request = Write(rows, words.Select(word => (word, 5L)).ToArray(), limit: CoverageCommands.DefaultLimit);
+        var request = Write(rows, words.Select(word => (word, 5L)).ToArray(), limit: null);
 
         var report = Succeeded(CoverageCommands.Measure(request, NoStore));
 
-        Assert.Equal(CoverageCommands.DefaultLimit, report.Open.Ranked.Count);
-        Assert.Equal(CoverageCommands.MechanismCap, report.Open.ByMechanism.Count);
         Assert.True(ReadBudget.EmittedBytes(report) <= ReadBudget.Bytes);
+        Assert.Equal(CoverageCommands.MechanismCap, report.Open.ByMechanism.Count);
+        Assert.Equal(120 - report.Open.Ranked.Count, report.Open.RankedOmitted);
+        Assert.Contains("--limit", report.Open.NextStep, StringComparison.Ordinal);
+        Assert.Contains("--out", report.Open.NextStep, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADefaultCoverageWithLongNonAsciiNamesAndManyMechanismsStillFitsTheReadBudget()
+    {
+        // Each Tamil letter is escaped to six bytes, and every mechanism name is long and distinct.
+        string Word(int i) => string.Concat(Enumerable.Repeat("\u0BA4\u0BAE\u0BBF\u0BB4", 10)) + i.ToString("000");
+        var words = Enumerable.Range(0, 150).Select(Word).ToArray();
+        var rows = words.Select((word, i) => Row(word, 5, "Open", cls: new string('m', 70) + $"-{i:000}")).ToArray();
+        var request = Write(rows, words.Select(word => (word, 5L)).ToArray(), limit: null, tokens: true);
+
+        var report = Succeeded(CoverageCommands.Measure(request, NoStore));
+
+        Assert.True(ReadBudget.EmittedBytes(report) <= ReadBudget.Bytes);
+        Assert.True(report.Open.Ranked.Count >= 1);
+        Assert.Equal(150, report.Open.RankedTotal);
+        Assert.Equal(150 - report.Open.Ranked.Count, report.Open.RankedOmitted);
+        Assert.NotNull(report.Open.NextStep);
+    }
+
+    [Fact]
+    public void AnExplicitLimitThatDoesNotFitIsStillRefusedAndOutWritesTheWholeAnswer()
+    {
+        var words = Enumerable.Range(0, 200).Select(i => $"nkurunziza-word{i:000}").ToArray();
+        var rows = words.Select((word, i) => Row(word, 5, "Open", cls: $"Inflection.Class.Mechanism.{i % 30:00}")).ToArray();
+        var request = Write(rows, words.Select(word => (word, 5L)).ToArray(), limit: 200);
+
+        Assert.Equal(RefusalCodes.CoverageOverBudget, CoverageCommands.Measure(request, NoStore).Refusal!.Code);
+        var file = Path.Combine(_root, "all.json");
+        var whole = Succeeded(CoverageCommands.Measure(request with { Limit = null, Out = file }, NoStore));
+        Assert.Equal(200, whole.Out!.Rows);
     }
 
     [Fact]
