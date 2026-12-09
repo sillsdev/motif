@@ -50,6 +50,19 @@ public static class FieldWorksLinks
         return Target(cache, found) is { } target ? new FieldWorksLinkTarget(target.Tool, target.Guid) : null;
     }
 
+    /// <summary>
+    /// The destination a Guide link to <paramref name="found"/> records: the exact object's GUID, so the link says
+    /// which analysis, allomorph, MSA, inflection class, slot or template it means, in the tool of the nearest owner
+    /// a FieldWorks tool lists (the object's own tool when it has one). <see cref="TargetFor"/> names that owner
+    /// instead, for opening an object. <see langword="null"/> when no tool lists the object or any owner of it.
+    /// </summary>
+    public static FieldWorksLinkTarget? NavigationTargetFor(LcmCache cache, ICmObject found)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(found);
+        return Target(cache, found) is { } target ? new FieldWorksLinkTarget(target.Tool, found.Guid) : null;
+    }
+
     /// <summary>Finds a stable destination only when the exact form identifies one captured wordform.</summary>
     public static FieldWorksLinkTarget? WordformTargetFor(LcmCache cache, string word)
     {

@@ -2,7 +2,10 @@ using System.Web;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.PanGloss;
+using SIL.TextEditing.Markdown;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -62,6 +65,55 @@ public sealed class FieldWorksLinksTests : IDisposable
         var link = FieldWorksLinks.ForTarget("Sena 3", target);
         Assert.Equal(tool, FieldWorksLinks.ToolOf(link));
         Assert.Equal(toolName, FieldWorksLinks.ToolNameOf(link));
+    }
+
+    [Theory]
+    [InlineData("analysis", "Analyses")]
+    [InlineData("allomorph", "lexiconEdit")]
+    [InlineData("affix process", "lexiconEdit")]
+    [InlineData("msa", "lexiconEdit")]
+    [InlineData("sense", "lexiconEdit")]
+    [InlineData("inflection class", "posEdit")]
+    [InlineData("template slot", "posEdit")]
+    [InlineData("affix template", "posEdit")]
+    [InlineData("phonological rule", "PhonologicalRuleEdit")]
+    public void AGuideLinkNamesTheExactObjectInTheToolOfItsNearestListedOwner(string kind, string tool)
+    {
+        var (found, _, _) = Create(kind);
+
+        var target = FieldWorksLinks.NavigationTargetFor(_cache, found);
+
+        Assert.Equal(new FieldWorksLinkTarget(tool, found.Guid), target);
+    }
+
+    [Theory]
+    [InlineData("analysis")]
+    [InlineData("allomorph")]
+    [InlineData("msa")]
+    [InlineData("inflection class")]
+    [InlineData("template slot")]
+    [InlineData("affix template")]
+    public void AGuideLinkToThePathOfAnObjectRoundTripsItsExactGuid(string kind)
+    {
+        var (found, _, _) = Create(kind);
+
+        var link = GdrReader.LinkToPath(_cache, "Sena 3", "/objects/" + found.Guid.ToString("D"));
+
+        Assert.Equal(CanonicalId.FromGuid(found.Guid).Value, link.Id);
+        var read = DefaultObjectMapper.Instance.Describe(link.ObjData);
+        Assert.Equal(found.Guid, read!.Guid);
+        var owner = FieldWorksLinks.TargetFor(_cache, found)!;
+        Assert.Equal(owner.Tool, FieldWorksLinks.ToolOf(link.ObjData[1..]));
+    }
+
+    [Fact]
+    public void ALinkToAnOwnedObjectStillCoversNothingBeyondItsOwnersInTheGuideCheck()
+    {
+        var (found, entry, _) = Create("allomorph");
+
+        Assert.True(GdrSyncChecker.IsLinked(found, new HashSet<Guid> { found.Guid }));
+        Assert.True(GdrSyncChecker.IsLinked(found, new HashSet<Guid> { entry!.Guid }));
+        Assert.False(GdrSyncChecker.IsLinked(entry, new HashSet<Guid> { found.Guid }));
     }
 
     [Fact]
@@ -171,6 +223,23 @@ public sealed class FieldWorksLinksTests : IDisposable
                     found = process;
                     break;
                 case "category": found = category; break;
+                case "analysis":
+                    var wordform = services.GetInstance<IWfiWordformFactory>()
+                        .Create(TsStringUtils.MakeString("zzanalysisword", _cache.DefaultVernWs));
+                    var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+                    wordform.AnalysesOC.Add(analysis);
+                    found = analysis;
+                    break;
+                case "msa":
+                    var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+                    entry.MorphoSyntaxAnalysesOC.Add(msa);
+                    found = msa;
+                    break;
+                case "inflection class":
+                    var inflectionClass = services.GetInstance<IMoInflClassFactory>().Create();
+                    category.InflectionClassesOC.Add(inflectionClass);
+                    found = inflectionClass;
+                    break;
                 case "affix template":
                     var template = services.GetInstance<IMoInflAffixTemplateFactory>().Create();
                     category.AffixTemplatesOS.Add(template);

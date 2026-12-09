@@ -285,7 +285,8 @@ public static class GdrQuery
 
     /// <summary>
     /// For each of <paramref name="objects"/> the Baseline holds, the object a Guide link to it opens (<see cref="FieldWorksLinks.TargetFor"/>):
-    /// an allomorph opens its entry and an inflection class its category, so the Guide links the owner, not the object. An object the
+    /// an allomorph opens its entry and an inflection class its category, so a Guide link to that owner (as FieldWorks' own links take) also counts
+    /// for the object. An object the
     /// Baseline lacks, or no FieldWorks tool lists, is absent from the result, as is every object when the project has no readable Baseline.
     /// </summary>
     internal static IReadOnlyDictionary<Guid, Guid> LinkTargets(string projectPath, IReadOnlyCollection<Guid> objects)
