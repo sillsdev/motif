@@ -841,6 +841,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     public void ARepeatTrialReusesTheBaselineGrammarCheckOnlyForTheSameParserAndSettings()
     {
         string? identity = "parser-a";
+        string? offReason = null;
         using var lanes = new ProjectLaneRegistry(_ => _token);
         var calls = new List<string>();
         var runCalls = 0;
@@ -852,7 +853,7 @@ public sealed class TrialJobHandlerTests : IDisposable
                 calls.Add(runCalls++ == 0 ? "candidate" : "baseline");
                 return Task.FromResult<GrammarCheckResponse?>(new GrammarCheckResponse(
                     calls[^1] == "candidate" ? [DroppedEnvironment(subject)] : [], HasBaseline: true));
-            }, baselineCheckIdentity: () => identity);
+            }, baselineCheckIdentity: () => new(identity, offReason));
         JobRecord Run()
         {
             runCalls = 0;
@@ -875,9 +876,13 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Equal(["candidate"], warmCalls);
         Assert.Equal(2, calls.Count);
         identity = null;
+        offReason = "the --version probe of slow-parser did not finish within 30 s, so its version is unknown; baseline-check reuse is off for this run";
         calls.Clear();
-        Run();
+        var unidentified = Run();
         Assert.Equal(2, calls.Count);
+        Assert.Contains("baseline-check reuse is off for this run", unidentified.ResultJson);
+        Assert.Contains("slow-parser", unidentified.ResultJson);
+        Assert.DoesNotContain("baseline-check reuse is off", warm.ResultJson);
         Assert.Equal(JsonSerializer.Serialize(ReadDroppedGrammar(cold)), JsonSerializer.Serialize(ReadDroppedGrammar(warm)));
         Assert.Contains("\"name\":\"grammar-health-baseline\",\"seconds\":0,\"note\":\"reused\"", warm.ResultJson);
     }
@@ -891,16 +896,34 @@ public sealed class TrialJobHandlerTests : IDisposable
         File.WriteAllText(parser, "parser-bytes-one");
         File.SetLastWriteTimeUtc(parser, stamp);
         var mode = SIL.Motif.Contract.Requests.StoredAnalysisComparison.Budget;
-        var first = ProjectJobHandlers.BaselineCheckIdentity(parser, mode, _ => "pangloss 1.0");
+        var first = ProjectJobHandlers.BaselineCheckIdentity(parser, mode, _ => new("pangloss 1.0"));
         File.WriteAllText(parser, "parser-bytes-two");
         File.SetLastWriteTimeUtc(parser, stamp);
-        var replaced = ProjectJobHandlers.BaselineCheckIdentity(parser, mode, _ => "pangloss 1.0");
+        var replaced = ProjectJobHandlers.BaselineCheckIdentity(parser, mode, _ => new("pangloss 1.0"));
 
-        Assert.NotNull(first);
-        Assert.NotEqual(first, replaced);
-        Assert.NotEqual(replaced, ProjectJobHandlers.BaselineCheckIdentity(parser, mode, _ => "pangloss 2.0"));
-        Assert.Null(ProjectJobHandlers.BaselineCheckIdentity(parser, mode, _ => "unavailable"));
-        Assert.Null(ProjectJobHandlers.BaselineCheckIdentity(Path.Combine(_root, "missing"), mode, _ => "pangloss 1.0"));
+        Assert.NotNull(first.Identity);
+        Assert.NotEqual(first.Identity, replaced.Identity);
+        Assert.NotEqual(replaced.Identity, ProjectJobHandlers.BaselineCheckIdentity(parser, mode, _ => new("pangloss 2.0")).Identity);
+        var missing = ProjectJobHandlers.BaselineCheckIdentity(Path.Combine(_root, "missing"), mode, _ => new("pangloss 1.0"));
+        Assert.Null(missing.Identity);
+        Assert.Contains("baseline-check reuse is off", missing.ReuseOffReason);
+    }
+
+    [Fact]
+    public void AnUnavailableParserVersionTurnsBaselineCheckReuseOffAndSaysWhy()
+    {
+        Directory.CreateDirectory(_root);
+        var parser = Path.Combine(_root, "slow-parser");
+        File.WriteAllText(parser, "parser-bytes");
+        var mode = SIL.Motif.Contract.Requests.StoredAnalysisComparison.Budget;
+        var timeout = SIL.Motif.Host.PanGloss.ParserExecutableIdentity.ProbeTimeoutReason("slow-parser", TimeSpan.FromSeconds(30));
+
+        var result = ProjectJobHandlers.BaselineCheckIdentity(parser, mode, _ => new("unavailable", null, timeout));
+
+        Assert.Null(result.Identity);
+        Assert.Contains("slow-parser", result.ReuseOffReason);
+        Assert.Contains("30 s", result.ReuseOffReason);
+        Assert.Contains("baseline-check reuse is off", result.ReuseOffReason);
     }
 
     [Fact]
@@ -3151,7 +3174,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         IProjectConfigurationReader? configuration = null,
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealth = null,
         IAssessmentRepository? assessments = null, Func<bool>? retainScratch = null,
-        Func<string?>? baselineCheckIdentity = null)
+        Func<BaselineCheckIdentityResult>? baselineCheckIdentity = null)
     {
         var catalog = new AssessorCatalog(new[] { assessor });
         var factory = new ScratchCacheFactory(_loader);

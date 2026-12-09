@@ -252,21 +252,29 @@ public static class ProjectJobHandlers
     /// <param name="parserPath">The parser executable; the bytes are hashed afresh, so a file replaced in place gets a new identity.</param>
     /// <param name="storedAnalyses">The stored-analysis comparison the check ran with.</param>
     /// <param name="readVersion">Reads the version the executable reports; tests substitute one.</param>
-    /// <returns>The identity, or null when the parser or its version is unavailable, so nothing is reused.</returns>
-    internal static string? BaselineCheckIdentity(string? parserPath, StoredAnalysisComparison storedAnalyses,
-        Func<string, string>? readVersion = null)
+    /// <returns>The identity, or a null identity with the reason when the parser or its version is unavailable, so nothing is reused and the Trial says so.</returns>
+    internal static BaselineCheckIdentityResult BaselineCheckIdentity(string? parserPath, StoredAnalysisComparison storedAnalyses,
+        Func<string, ParserVersionCheck>? readVersion = null)
     {
-        if (parserPath is not { } exe || !File.Exists(exe)) return null;
+        if (parserPath is not { } exe) return new(null, null);
+        if (!File.Exists(exe))
+            return new(null, ParserExecutableIdentity.ReuseOff("the parser executable was not found", "baseline-check"));
         try
         {
-            var version = (readVersion ?? ParserExecutableIdentity.ReadFreshVersion)(exe);
-            if (version == "unavailable") return null;
-            return $"trial-health|{BatchInvocationEvidence.DigestFile(exe)}|{version}|{storedAnalyses}";
+            var check = (readVersion ?? (path => ParserExecutableIdentity.CheckFreshVersion(path)))(exe);
+            if (check.Version == "unavailable")
+                return new(null, ParserExecutableIdentity.ReuseOff(
+                    check.Reason ?? "the parser version is unavailable", "baseline-check"));
+            return new($"trial-health|{BatchInvocationEvidence.DigestFile(exe)}|{check.Version}|{storedAnalyses}", null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             SIL.Motif.Host.Assess.AssessorUnavailableException)
         {
-            return null;
+            return new(null, ParserExecutableIdentity.ReuseOff(
+                "the parser could not be identified: " + exception.Message, "baseline-check"));
         }
     }
 }
+
+/// <summary>A Baseline grammar check's identity, or why none could be made (so reuse is off and the Trial says so).</summary>
+internal sealed record BaselineCheckIdentityResult(string? Identity, string? ReuseOffReason);

@@ -114,7 +114,8 @@ internal static class BeforeAssessmentReuse
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
             var check = ParserExecutableIdentity.CheckFreshVersion(parserPath);
             var version = check.Version;
-            if (version == "unavailable") return new(null, check.Reason ?? "the parser version is unavailable");
+            if (version == "unavailable") return new(null, check.Reason is { } why
+                ? ParserExecutableIdentity.ReuseOff(why, "Assessment") : "the parser version is unavailable");
             var expected = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
                 ApprovedMorphologyReader.FormsOf(scope.ParsedWords)));
             var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,

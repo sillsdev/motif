@@ -88,10 +88,13 @@ public static partial class ParserExecutableIdentity
         }
     }
 
-    /// <summary>The structured reason a timed-out probe leaves the version unavailable; it is never cached as a version.</summary>
+    /// <summary>Why a timed-out probe leaves the version unknown; it is never cached as a version. The caller adds its own consequence.</summary>
     internal static string ProbeTimeoutReason(string fileName, TimeSpan cap) =>
-        $"the --version probe of {fileName} did not finish within {cap.TotalSeconds:0.###} s, so its version is unknown " +
-        "and Assessment reuse is off for this run; start the parser once by hand to warm the machine, then retry";
+        $"the --version probe of {fileName} did not finish within {cap.TotalSeconds:0.###} s, so its version is unknown";
+
+    /// <summary>What a caller appends to a probe reason so the person knows the effect and the fix.</summary>
+    internal static string ReuseOff(string reason, string what) =>
+        $"{reason}; {what} reuse is off for this run (start the parser once by hand to warm the machine, then retry)";
 
     private static ParserVersionCheck ReadReportedVersion(string path, bool fresh, TimeSpan probeCap)
     {

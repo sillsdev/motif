@@ -1848,7 +1848,8 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal("unavailable", check.Version);
         Assert.Contains(Path.GetFileName(parser), check.Reason);
         Assert.Contains("0.3 s", check.Reason);
-        Assert.Contains("Assessment reuse is off", check.Reason);
+        Assert.Contains("Assessment reuse is off",
+            ParserExecutableIdentity.ReuseOff(check.Reason!, "Assessment"));
         Assert.Null(ParserExecutableIdentity.CachedVersion(parser));
         Assert.Equal("unavailable", ParserExecutableIdentity.ReadVersion(parser, TimeSpan.FromMilliseconds(300)));
         Assert.Null(ParserExecutableIdentity.CachedVersion(parser));
