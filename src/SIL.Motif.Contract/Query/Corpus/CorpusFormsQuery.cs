@@ -81,6 +81,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool WithMorphSeq { get; init; }
 
+    /// <summary>Whether each row carries its <c>ambiguity</c> signature and <c>ambiguity.ids</c>; only the words subject sets it, for a selected <c>ambiguity</c> or <c>ambiguity.ids</c>.</summary>
+    [JsonIgnore]
+    public bool WithAmbiguity { get; init; }
+
     /// <summary>Whether each row also lists the readings of its parse at <see cref="At"/> with the ids of each morph; only the words subject sets it, for <c>+parses</c>.</summary>
     [JsonIgnore]
     public bool WithParses { get; init; }
@@ -116,6 +120,8 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="Cause">With a selected <c>cause</c>: why the word's readings differ, one of <c>ReadingCause.All</c>; null for a word with fewer than two readings.</param>
 /// <param name="CauseDetail">With a selected <c>cause.detail</c>: the sub-label of a same-segmentation cause; null otherwise.</param>
 /// <param name="MorphSeq">With a selected <c>morphSeq</c>: the distinct morph sequences of the word's readings; null when not asked.</param>
+/// <param name="Ambiguity">With a selected <c>ambiguity</c>: the readings' difference signature; null for a word with fewer than two readings or when not asked.</param>
+/// <param name="AmbiguityIds">With a selected <c>ambiguity.ids</c>: the identities of each alternative of the signature; null when not asked or there is no difference.</param>
 /// <param name="Parses">With <c>+parses</c>, each accepting reading of the word at <c>--at</c> as its morphs; null otherwise. Never in the corpus-forms JSON: the words subject reads it from the row.</param>
 public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState = null, IReadOnlyList<QueryMatch>? Matches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesHit>? Realizes = null,
@@ -129,7 +135,9 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
     [property: JsonIgnore] IReadOnlyList<IReadOnlyList<ParseMorph>>? Parses = null,
     [property: JsonIgnore] string? Cause = null,
     [property: JsonIgnore] string? CauseDetail = null,
-    [property: JsonIgnore] IReadOnlyList<string>? MorphSeq = null);
+    [property: JsonIgnore] IReadOnlyList<string>? MorphSeq = null,
+    [property: JsonIgnore] string? Ambiguity = null,
+    [property: JsonIgnore] IReadOnlyList<string>? AmbiguityIds = null);
 
 /// <summary>One morph of an accepting reading as <c>+parses</c> lists it: the surface text and the ids of its entry, analysis and allomorph.</summary>
 /// <param name="Text">The surface text the morph occupies; empty when the parser placed no span.</param>
@@ -407,7 +415,7 @@ public static class CorpusFormsQuery
 
     /// <summary>Runs the expression; the matches and the undecided words come back from <paramref name="phon"/>.</summary>
     /// <returns>Every matching word, by token count then form.</returns>
-    public static IReadOnlyList<CorpusFormRow> Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParses = false, bool withCause = false, bool withMorphSeq = false)
+    public static IReadOnlyList<CorpusFormRow> Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParses = false, bool withCause = false, bool withMorphSeq = false, bool withAmbiguity = false)
     {
         ArgumentNullException.ThrowIfNull(corpus);
         var record = new QueryRecord(QuerySources.Forms, [], [], Examples: 0, Filter: where);
@@ -421,7 +429,9 @@ public static class CorpusFormsQuery
                 Parses: withParses && readings?.Get(word.Form) is { } parsed ? ParsesOf(parsed) : null,
                 Cause: withCause ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.Cause) is [var cause] ? cause : null : null,
                 CauseDetail: withCause ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,
-                MorphSeq: withMorphSeq && readings is not null ? ReadingColumns.Values(readings.Get(word.Form), ReadingColumns.MorphSeq) : null))];
+                MorphSeq: withMorphSeq && readings is not null ? ReadingColumns.Values(readings.Get(word.Form), ReadingColumns.MorphSeq) : null,
+                Ambiguity: withAmbiguity ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.Ambiguity) is [var signature] ? signature : null : null,
+                AmbiguityIds: withAmbiguity && ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.AmbiguityIds) is { Count: > 0 } ids ? ids : null))];
     }
 
     // Each reading as its morphs in surface order, ids in the 22-character form.

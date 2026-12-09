@@ -308,7 +308,7 @@ public static class CorpusQueryCommand
             try
             {
                 var needsEntries = OnlyViaLowering.Find(where).Select(via => new ReadingTarget(via.Kind, via.Id)).Concat(retire).Where(target => target.Kind == "entry").ToList();
-                var needsClasses = readingColumns.Any(column => column is ReadingColumns.Cause or ReadingColumns.CauseDetail) || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
+                var needsClasses = readingColumns.Any(ReadingColumns.NeedsProject) || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
                 string? catalogFailure = null;
                 var loaded = catalog;
                 var formEntries = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -329,7 +329,7 @@ public static class CorpusQueryCommand
                 if (loaded is not null)
                     foreach (var item in seqItems.Where(item => item.Kind == MorphItem.RootClassKind))
                         if (loaded.AmbiguousCategories(item.Value) is { Count: > 0 } both) throw RootClassAmbiguity.Of(item, both);
-                if (readingColumns.Any(column => column is ReadingColumns.Cause or ReadingColumns.CauseDetail) && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
+                if (readingColumns.Any(ReadingColumns.NeedsProject) && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
                 if (needsEntries.Count > 0 && loaded is null) throw ReadingsRefusals.NeedsProject(needsEntries[0], catalogFailure);
                 var catalogUsed = loaded;
                 draftCatalog = loaded;
@@ -446,7 +446,7 @@ public static class CorpusQueryCommand
         {
             var lowered = OnlyViaLowering.Lower(realizes is null ? where : realizes.Lowered);
             if (seqPlan is not null) lowered = OnlyViaLowering.Lower(seqPlan.Lowered);
-            var rows = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParses, request.WithCause, request.WithMorphSeq);
+            var rows = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParses, request.WithCause, request.WithMorphSeq, request.WithAmbiguity);
             if (realizes is not null) rows = [.. rows.Select(row => row with { Realizes = realizes.HitsFor(row.Form) })];
             var summary = new CorpusSummary(sources.Count > 1 ? string.Join(",", sources.Select(source => source.Path)) : corpusPath, corpus.TypeCount, corpus.TokenCount,
                 phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin);
@@ -603,7 +603,7 @@ public static class CorpusQueryCommand
     private static List<string> NamedReadingColumns(QueryExpr? where, IReadOnlyList<string>? groupColumns, CorpusFormsRequest request) =>
     [
         .. QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupColumns ?? [])
-            .Concat(request.WithCause ? [ReadingColumns.Cause] : []).Concat(request.WithMorphSeq ? [ReadingColumns.MorphSeq] : [])
+            .Concat(request.WithCause ? [ReadingColumns.Cause] : []).Concat(request.WithMorphSeq ? [ReadingColumns.MorphSeq] : []).Concat(request.WithAmbiguity ? [ReadingColumns.Ambiguity] : [])
             .Where(ReadingColumns.IsColumn).Distinct(StringComparer.Ordinal),
     ];
 
