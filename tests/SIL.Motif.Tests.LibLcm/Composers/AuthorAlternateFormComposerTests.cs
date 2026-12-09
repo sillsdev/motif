@@ -267,6 +267,79 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     }
 
     [Fact]
+    public void AnAbstractUnconditionedFormAheadDoesNotBlockARestrictedOneButALoadedOneStillDoes()
+    {
+        var environment = EnvironmentWithPattern("/ _ #");
+        var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mu")));
+        var plain = Id(Assert.Single(Get<ILexEntry>(_cache, entry).AlternateFormsOS));
+        var restrictedAfter = Prefix(entry, "mw", [environment], placement: new Placement(plain, null));
+        Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache, restrictedAfter));
+
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor,
+            () => Get<ILexEntry>(_cache, entry).AlternateFormsOS[0].IsAbstract = true);
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache, restrictedAfter));
+        // With no placement a restricted form now goes to the end instead of before the dead form.
+        var defaulted = Assert.Single(AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mw", [environment])), op => op.Placement is not null).Placement!;
+        Assert.Equal(plain, defaulted.After);
+
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var form = Get<ILexEntry>(_cache, entry).AlternateFormsOS[0];
+            form.IsAbstract = false;
+            form.Form.set_String(_cache.DefaultVernWs, "");
+        });
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache, restrictedAfter));
+    }
+
+    [Fact]
+    public void AStemFormOfEveryLoadedMorphTypeBlocksButAWrongTypeFormDoesNot()
+    {
+        var environment = EnvironmentWithPattern("/ _ #");
+        var (entry, _, _) = AddStem(_cache, "tu", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, new AuthorAlternateFormIntent(entry, "ta", Vern(_cache),
+            MorphType(MoMorphTypeTags.kguidMorphStem), null, null, null)));
+        var plain = Id(Assert.Single(Get<ILexEntry>(_cache, entry).AlternateFormsOS));
+        AuthorAlternateFormIntent Restricted() => new(entry, "tb", Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphStem),
+            [environment], null, new Placement(plain, null));
+        void SetType(Guid type) => NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor,
+            () => Get<ILexEntry>(_cache, entry).AlternateFormsOS[0].MorphTypeRA = Get<IMoMorphType>(_cache, MorphType(type)));
+
+        foreach (var loaded in new[] { MoMorphTypeTags.kguidMorphClitic, MoMorphTypeTags.kguidMorphParticle,
+            MoMorphTypeTags.kguidMorphProclitic, MoMorphTypeTags.kguidMorphBoundStem })
+        {
+            SetType(loaded);
+            Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache, Restricted()));
+        }
+        SetType(MoMorphTypeTags.kguidMorphPrefix);
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache, Restricted()));
+    }
+
+    [Fact]
+    public void AnInfixFormWithoutPositionsAndBracketedTextWithoutEnvironmentsAreNotBlockers()
+    {
+        var environment = EnvironmentWithPattern("/ _ #");
+        var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mu")));
+        var plain = Id(Assert.Single(Get<ILexEntry>(_cache, entry).AlternateFormsOS));
+        var restricted = Prefix(entry, "mw", [environment], placement: new Placement(plain, null));
+        Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache, restricted));
+
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            Get<ILexEntry>(_cache, entry).AlternateFormsOS[0].Form.set_String(_cache.DefaultVernWs, "m[x"));
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache, restricted));
+
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var form = Get<ILexEntry>(_cache, entry).AlternateFormsOS[0];
+            form.Form.set_String(_cache.DefaultVernWs, "mu");
+            form.MorphTypeRA = Get<IMoMorphType>(_cache, MorphType(MoMorphTypeTags.kguidMorphInfix));
+        });
+        Assert.NotEmpty(AuthorAlternateFormComposer.Build(_cache, restricted));
+    }
+
+    [Fact]
     public void ClassConditionedAlternatesAheadOfARestrictedFormAreAcceptedButAnUnconditionedOneIsStillRefused()
     {
         var environment = EnvironmentWithPattern("/ _ #");
@@ -455,6 +528,9 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         {
             process = _cache.ServiceLocator.GetInstance<IMoAffixProcessFactory>().Create();
             owner.AlternateFormsOS.Add(process);
+            // HCLoader drops a process with fewer than two input and output parts.
+            process.InputOS.Add(_cache.ServiceLocator.GetInstance<IPhVariableFactory>().Create());
+            process.InputOS.Add(_cache.ServiceLocator.GetInstance<IPhVariableFactory>().Create());
         });
         var placement = new Placement(Id(process), null);
         var unclassed = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
