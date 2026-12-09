@@ -25,7 +25,7 @@ public static class OutFileGuard
         if (path is "true" or "") return (null, Invalid("--out needs a file path."));
         try
         {
-            var bytes = Encoding.UTF8.GetBytes(ProjectionJson.Serialize(whole) + "\n");
+            var bytes = ReadFile.JsonBytes(whole);
             if (WriteFile(path, bytes, force, project) is { } refusal) return (null, refusal);
             var full = Path.GetFullPath(path);
             return (new OutReceipt(full, "json", rows, Digest(bytes)), null);
