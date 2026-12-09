@@ -94,7 +94,11 @@ public static class SubjectRunner
             header["glossWs"] = analysis.Id;
         if (SubjectValueCheck.Warnings(cache, subject.Name, query.Where, query.FoldCase) is { Count: > 0 } warnings)
             header["warnings"] = new JsonArray([.. warnings.Select(warning => (JsonNode)warning)]);
-        if (output is null) return CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan, result, header));
+        if (output is null)
+        {
+            var page = SubjectEngine.Page(plan, result, header);
+            return GuideSubject.OverBudget(subject, page) is { } over ? CommandOutcome<JsonObject>.Refused(over) : CommandOutcome<JsonObject>.Success(page);
+        }
         return WriteOut(plan, result, output, header);
     }
 

@@ -234,6 +234,8 @@ internal static class WordsSubject
         var wantsGuide = new[] { request.Where, request.Select, request.Sort }.Any(text => WordsAnswer.Names(text, "guide"));
         if (wantsGuide && string.IsNullOrWhiteSpace(request.ProjectPath))
             return Refuse("guide reads the project's Grammar Guide: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'guide exists'");
+        if (wantsGuide && request.At is { } guideState && !guideState.Equals(QueryState.BaselineText, StringComparison.OrdinalIgnoreCase))
+            return CommandOutcome<JsonObject>.Refused(GuideSubject.AtBaselineOnly(ReadSubjects.Words, guideState, next + " --project <fwdata> --at baseline --select form,tokens,guide"));
         if (WordsAnswer.Names(request.Group, "guide"))
             return Refuse("guide lists several sections for a word, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.", "group", [], next + " --project <fwdata> --where 'guide exists'");
         if (output is not null)

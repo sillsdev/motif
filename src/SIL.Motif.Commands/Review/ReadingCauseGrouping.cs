@@ -29,15 +29,6 @@ internal interface IReadingCauseSource
     /// derivational affix, or null when it is not in the Baseline.
     /// </summary>
     IReadOnlyList<(string Id, string? Name)>? Slots(string msaId);
-
-    /// <summary>
-    /// The Guide sections that link any of the objects <paramref name="objectIds"/> or an owner of one, in outline order, read from the Baseline's
-    /// Guide; null when the Baseline's project could not be opened.
-    /// </summary>
-    IReadOnlyList<SIL.Motif.Host.Gdr.GuideSection>? Guides(IEnumerable<string> objectIds);
-
-    /// <summary>The sections of the Baseline's Guide named by <paramref name="idOrNumber"/>; null when the Baseline's project could not be opened.</summary>
-    IReadOnlyList<SIL.Motif.Host.Gdr.GuideSection>? FindGuide(string idOrNumber);
 }
 
 /// <summary>Groups the Reading changes of the chosen forms by the entry or slot each changed Reading names.</summary>
@@ -169,25 +160,6 @@ internal sealed class BaselineCauseSource : IReadingCauseSource, IDisposable
         IMoMorphSynAnalysis => [],
         _ => null,
     };
-
-    private SIL.Motif.Host.Gdr.GuideLinkIndex? _guides;
-
-    public IReadOnlyList<SIL.Motif.Host.Gdr.GuideSection>? Guides(IEnumerable<string> objectIds)
-    {
-        if (_reader is null) return null;
-        _guides ??= SIL.Motif.Host.Gdr.GuideLinkIndex.Build(_reader.Cache);
-        var found = new HashSet<SIL.Motif.Host.Gdr.GuideSection>();
-        foreach (var id in objectIds)
-            if (CanonicalId.TryParse(id, out var parsed)) found.UnionWith(_guides.SectionsFor(_reader.Cache, parsed.ToGuid()));
-        return [.. _guides.Sections.Where(found.Contains)];
-    }
-
-    public IReadOnlyList<SIL.Motif.Host.Gdr.GuideSection>? FindGuide(string idOrNumber)
-    {
-        if (_reader is null) return null;
-        _guides ??= SIL.Motif.Host.Gdr.GuideLinkIndex.Build(_reader.Cache);
-        return _guides.Find(idOrNumber);
-    }
 
     private ICmObject? Find(string id) =>
         _reader is not null && CanonicalId.TryParse(id, out var parsed) &&

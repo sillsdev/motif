@@ -127,4 +127,29 @@ internal static class GuideSubject
                     $"No Grammar Guide section is named '{name}'. List the sections with: motif query guide --project <fwdata>.");
         return null;
     }
+
+    /// <summary>The refusal for the guide column of <paramref name="subject"/> read at a state that is not the current Baseline.</summary>
+    internal static Refusal AtBaselineOnly(SubjectDescriptor subject, string state, string next) =>
+        new(RefusalCodes.GuideAtBaselineOnly, FailureReason.InvalidArgument,
+            $"The guide column of {subject.Name} is read from the current Baseline's Guide, so it cannot answer for {state}, " +
+            "which may hold Guide edits the Baseline lacks. Read --at baseline, or drop guide.",
+            new Dictionary<string, string> { ["subject"] = subject.Name, ["argument"] = "at", ["next"] = next });
+
+    /// <summary>The refusal when the first row of a guide page is alone over the read budget, which the page would otherwise send whole.</summary>
+    internal static Refusal? OverBudget(SubjectDescriptor subject, JsonObject page)
+    {
+        if (subject.Name != ReadSubjects.Guide.Name || page["rows"] is not JsonArray { Count: > 0 } rows || rows[0] is not JsonObject first) return null;
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(first.ToJsonString());
+        if (bytes <= ReadBudget.Bytes) return null;
+        var id = first["id"]?.GetValue<string>() ?? "";
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        return new Refusal(RefusalCodes.GuideRowOverBudget, FailureReason.Refused,
+            $"The row of section {id} is {bytes:N0} bytes, over the {ReadBudget.Bytes:N0}-byte read budget. Drop +evidence, +cited or word from --select, " +
+            "or write every row to a file with --out <file> (MCP: out).",
+            new Dictionary<string, string>
+            {
+                ["section"] = id, ["bytes"] = bytes.ToString(invariant), ["budgetBytes"] = ReadBudget.Bytes.ToString(invariant),
+                ["next"] = $"motif query guide --project <fwdata> --where 'id is {id}' --select id,number,links,words",
+            });
+    }
 }

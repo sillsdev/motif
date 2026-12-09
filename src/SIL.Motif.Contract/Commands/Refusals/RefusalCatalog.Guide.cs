@@ -19,6 +19,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.GdrShowOverBudget, FailureReason.Refused),
         Spec(RefusalCodes.GdrShowOutUnwritable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.GdrNotFound, FailureReason.NotFound, Command("guide list", Caller("project"))),
+        Spec(RefusalCodes.GuideRowOverBudget, FailureReason.Refused),
+        Spec(RefusalCodes.GuideAtBaselineOnly, FailureReason.InvalidArgument),
         Spec(RefusalCodes.GdrRecordMoved, FailureReason.Refused),
         Spec(RefusalCodes.GdrMarkdownInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.GdrTitleInvalid, FailureReason.InvalidArgument),

@@ -1087,8 +1087,6 @@ public sealed partial class TrialReadingDeltaTests
         public string? EntryLabel(string entryId) => entries.GetValueOrDefault(entryId);
         public IReadOnlyList<(string Id, string? Name)>? Slots(string msaId) =>
             slots.TryGetValue(msaId, out var found) ? [.. found.Select(slot => (slot.Id, (string?)slot.Name))] : null;
-        public IReadOnlyList<SIL.Motif.Host.Gdr.GuideSection>? Guides(IEnumerable<string> objectIds) => null;
-        public IReadOnlyList<SIL.Motif.Host.Gdr.GuideSection>? FindGuide(string idOrNumber) => null;
     }
 
     private static FakeCauses Causes(Dictionary<string, long>? tokens = null, Dictionary<string, string>? entries = null,

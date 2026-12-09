@@ -1,5 +1,9 @@
 using System.Text.Json.Nodes;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -86,5 +90,73 @@ public sealed class GuideLinksQueryTests(PristineProjectFixture pristine)
         var first = Read("guide", select: "id,number,links,words,cites")["rows"]!.ToJsonString();
         Assert.Equal(first, Read("guide", select: "id,number,links,words,cites")["rows"]!.ToJsonString());
         Assert.Contains(SeededGdrs.LinksRecord, first);
+    }
+
+    private (string Project, string Words) WordsProject()
+    {
+        using var cache = pristine.NewScratch();
+        Guid wordform = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("zorbul", cache.DefaultVernWs)).Guid);
+        SeededGdrs.Seed(cache);
+        SeededGdrs.SeedLinkedRecord(cache, "GDR-W", wordform);
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().Save(cache);
+        var root = Path.Combine(Path.GetDirectoryName(path)!, "source-root");
+        Directory.CreateDirectory(root);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        var words = Path.Combine(Path.GetDirectoryName(path)!, "words.tsv");
+        File.WriteAllText(words, "zorbul\t3\nplain\t1\n");
+        return (path, words);
+    }
+
+    [Fact]
+    public void AWordLinkedAsAWordformIsFoundByItsSectionAndShowsItsSections()
+    {
+        var (project, words) = WordsProject();
+        var rows = Run(new SubjectQueryRequest(project, "words", Where: "guide is GDR-W", Select: "form,guide", In: "file:" + words));
+        var row = Assert.Single(rows["rows"]!.AsArray())!;
+        Assert.Equal("zorbul", row["form"]!.GetValue<string>());
+        Assert.Equal("GDR-W", row["guide"]![0]!["number"]!.GetValue<string>());
+        Assert.Equal(RefusalCodes.GdrNotFound,
+            Refused(new SubjectQueryRequest(project, "words", Where: "guide is GDR-404", In: "file:" + words)).Code);
+    }
+
+    [Fact]
+    public void WordsAndReadingsRefuseTheGuideColumnWhereTheBaselineIsNotTheState()
+    {
+        var (project, words) = WordsProject();
+        var other = Refused(new SubjectQueryRequest(project, "words", At: "P-1", Where: "guide is GDR-W", In: "file:" + words));
+        Assert.Equal(RefusalCodes.GuideAtBaselineOnly, other.Code);
+        Assert.Contains("baseline", other.Facts["next"]);
+        var trial = Refused(new SubjectQueryRequest(project, "readings", Where: "guide is GDR-W", In: "trial:job-1"));
+        Assert.Equal(RefusalCodes.GuideAtBaselineOnly, trial.Code);
+        Assert.Equal("readings", trial.Facts["subject"]);
+    }
+
+    [Fact]
+    public void AGuideRowLargerThanTheReadBudgetIsRefusedNotSentWhole()
+    {
+        var huge = new JsonObject { ["id"] = "g-1", ["evidence"] = new string('x', 9000) };
+        var page = new JsonObject { ["rows"] = new JsonArray(huge) };
+        var refusal = GuideSubject.OverBudget(SIL.Motif.Contract.Query.Subjects.ReadSubjects.Guide, page);
+        Assert.Equal(RefusalCodes.GuideRowOverBudget, refusal!.Code);
+        Assert.Equal("g-1", refusal.Facts["section"]);
+        Assert.Null(GuideSubject.OverBudget(SIL.Motif.Contract.Query.Subjects.ReadSubjects.Guide, new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["id"] = "g-2" }) }));
+        Assert.Null(GuideSubject.OverBudget(SIL.Motif.Contract.Query.Subjects.ReadSubjects.Entries, page));
+    }
+
+    private JsonObject Run(SubjectQueryRequest request)
+    {
+        var outcome = SubjectQueryCommand.Run(request);
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        return outcome.Value!;
+    }
+
+    private static Refusal Refused(SubjectQueryRequest request)
+    {
+        var outcome = SubjectQueryCommand.Run(request);
+        Assert.False(outcome.Succeeded);
+        return outcome.Refusal!;
     }
 }
