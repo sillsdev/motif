@@ -2179,7 +2179,7 @@ public static class CommandTextRenderer
         if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline to check the Grammar Guide: motif baseline capture --project <fwdata>." + Environment.NewLine;
         var text = new StringBuilder();
         var counts = response.Counts;
-        text.AppendLine(response.InSync ? "The Grammar Guide is in sync with the grammar." : $"{response.Findings.Count} Guide warning(s). The Grammar Guide is not in sync with the grammar.");
+        text.AppendLine(response.InSync ? "The Grammar Guide is in sync with the grammar." : $"{response.Findings.Count + response.FindingsOmitted} Guide warning(s). The Grammar Guide is not in sync with the grammar.");
         text.AppendLine($"Read {counts.Records} record(s), {counts.Sections} section(s), {counts.Links} link(s); " +
             $"{counts.ExamplesChecked} of {counts.Examples} example word(s) settled by stored Trial or Assessment rows.");
         foreach (var kind in response.Coverage) text.AppendLine($"  {kind.Kind}: {kind.Covered} of {kind.Objects} have a section");
@@ -2247,6 +2247,8 @@ public static class CommandTextRenderer
             if (finding.Subjects.Count > 0)
                 text.AppendLine("  " + string.Join(", ", finding.Subjects) + (finding.Count > finding.Subjects.Count ? $", and {finding.Count - finding.Subjects.Count} more" : ""));
         }
+        if (response.FindingsOmitted > 0)
+            text.AppendLine().AppendLine($"{response.FindingsOmitted} more warning(s) are not shown on this page to keep it within the read budget; write them all with --out <file> (MCP: out).");
         if (response.IsStale) text.AppendLine().AppendLine("The project was saved since this Baseline, so capture a new one for a current check.");
         if (response.Timing is { } timing) text.AppendLine().AppendLine($"Opened the Baseline in {timing.LoadMilliseconds} ms; checked in {timing.CheckMilliseconds} ms.");
         return text.ToString();

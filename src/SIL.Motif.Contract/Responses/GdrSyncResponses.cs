@@ -305,6 +305,13 @@ public sealed record GdrCheckResponse(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextStep { get; init; }
 
+    /// <summary>How many findings of the whole check this page leaves out so the answer fits the read budget; the file <c>out</c> writes holds them all. Zero when none are left out.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int FindingsOmitted { get; init; }
+
+    /// <summary>The most bytes of a page's answer its findings may take, so the sections keep the rest of the read budget.</summary>
+    public const int FindingBytes = 4096;
+
     /// <summary>The file holding every section, when <c>out</c> asked for one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public OutReceipt? Out { get; init; }
@@ -314,15 +321,37 @@ public sealed record GdrCheckResponse(
 
     /// <summary>
     /// One page of <see cref="Sections"/> from <paramref name="offset"/>: those sections, and only the claims and query blocks of their records. The
-    /// findings stay whole, so the exit code and the count of warnings do not depend on the page.
+    /// findings are capped on each page, so the exit code and the count of warnings do not depend on the page.
     /// </summary>
-    public GdrCheckResponse Window(int offset, int limit)
+    public GdrCheckResponse Window(int offset, int limit) => Window(offset, limit, capFindings: false);
+
+    /// <summary>
+    /// <see cref="Window(int, int)"/> for a reply: with <paramref name="capFindings"/>, the findings are those naming the page's records or no record, in order, as many as fit in
+    /// <see cref="FindingBytes"/>, and <see cref="FindingsOmitted"/> counts the rest of the whole check's findings. The exit code reads the whole check, not this page.
+    /// </summary>
+    public GdrCheckResponse Window(int offset, int limit, bool capFindings)
     {
         var all = Sections ?? [];
         var page = all.Skip(offset).Take(limit).ToArray();
         var named = page.Select(section => section.Gdr).ToHashSet(StringComparer.Ordinal);
+        var findings = Findings;
+        var omitted = 0;
+        if (capFindings)
+        {
+            var kept = new List<GdrSyncFinding>();
+            var used = 0;
+            foreach (var finding in Findings.Where(finding => finding.Gdr is null || named.Contains(finding.Gdr)))
+            {
+                used += System.Text.Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(finding)) + 4;
+                if (used > FindingBytes) break;
+                kept.Add(finding);
+            }
+            findings = kept;
+            omitted = Findings.Count - kept.Count;
+        }
         return this with
         {
+            Findings = findings, FindingsOmitted = omitted,
             Sections = page, SectionsTotal = all.Count,
             Claims = Claims?.Where(claim => claim.Gdr is { } gdr && named.Contains(gdr)).ToArray(),
             QueryBlocks = QueryBlocks?.Where(block => block.Gdr is { } gdr && named.Contains(gdr)).ToArray(),

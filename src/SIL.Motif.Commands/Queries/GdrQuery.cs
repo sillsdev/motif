@@ -251,9 +251,30 @@ public static class GdrQuery
             Remainder = request.RunBlocks ? GuideClaimCheck.Remainder(claimSources!, claims.Value.Runs, request.ProjectPath, blockTimeout, parserPath, request.BuildIndex, atGrammar)
                 : new GdrGuideRemainder(null, null, null, null, 0, claimSources!.Count, null, "not run (--no-run)"),
         };
-        return ReadPaging.Page(whole, whole.Sections!.Count, request.Limit, request.Cursor, request.Out, request.Force,
+        return PageCheck(whole, request.Limit, request.Cursor, request.Out, request.Force, request.NextStep);
+    }
+
+    /// <summary>One page of a claims check, its findings capped to their share of the read budget; refused, never cut, when the page is still over it.</summary>
+    internal static CommandOutcome<GdrCheckResponse> PageCheck(GdrCheckResponse whole, int? limit, string? cursor, string? outPath, bool force, Func<string, string>? nextStep)
+    {
+        var paged = ReadPaging.Page(whole, whole.Sections!.Count, limit, cursor, outPath, force,
             (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
-            (page, receipt) => page with { Out = receipt }, request.NextStep);
+            (page, receipt) => page with { Out = receipt }, nextStep,
+            (all, offset, rows) => all.Window(offset, rows, capFindings: true));
+        if (!paged.Succeeded) return paged;
+        // Refuse an over-budget page (one section can be large; an explicit --limit skips the fit); never cut.
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(paged.Value!)) + Environment.NewLine.Length;
+        var budget = SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes;
+        if (bytes <= budget) return paged;
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GdrCheckOverBudget, FailureReason.Refused,
+            $"This page of the claims check is {bytes:N0} bytes, over the {budget:N0}-byte read budget. " +
+            "Ask for fewer sections with a smaller --limit (MCP: limit), or write the whole check to a file with --out <file> (MCP: out).",
+            new Dictionary<string, string>
+            {
+                ["bytes"] = bytes.ToString(invariant), ["budgetBytes"] = budget.ToString(invariant),
+                ["sections"] = paged.Value!.Sections?.Count.ToString(invariant) ?? "0",
+            }));
     }
 
     /// <summary>

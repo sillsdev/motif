@@ -507,4 +507,55 @@ public sealed class GuideClaimCheckTests : IDisposable
         while (cursor is not null);
         Assert.Equal(400, seen);
     }
+
+    private static GdrCheckResponse Heavy(int sections, int findings, int subjects = 10)
+    {
+        var rows = Enumerable.Range(1, sections).Select(n => new GdrSectionCoverage($"GDR-{n}", $"Section {n}", 2, 2, 0, 1234, 56789, 100, 20, 3, 4, 5, 0, GdrSectionStatus.Current)).ToArray();
+        var heavy = Enumerable.Range(1, findings).Select(n => new GdrSyncFinding("guide.claim-does-not-fit", new string('m', 250), $"GDR-{(n % sections) + 1}", "S", "word", subjects,
+            Enumerable.Range(1, subjects).Select(k => $"subject{n}-{k}").ToArray())).ToArray();
+        return new GdrCheckResponse(true, false, [], heavy, new GdrSyncCounts(sections, sections, 0, 0, 0, [])) { Sections = rows, Claims = [] };
+    }
+
+    private static int Emitted(GdrCheckResponse page) => System.Text.Encoding.UTF8.GetByteCount(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(page)) + Environment.NewLine.Length;
+
+    [Fact]
+    public void ManyHeavyFindingsAreCappedPerPageAndCountedSoEveryPageStaysWithinTheBudget()
+    {
+        var whole = Heavy(sections: 6, findings: 60);
+        var outcome = GdrQuery.PageCheck(whole, null, null, null, false, step => "guide check --claims --cursor " + step);
+        var page = outcome.Value!;
+        Assert.True(Emitted(page) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
+        Assert.True(page.Findings.Count < 60);
+        Assert.Equal(60 - page.Findings.Count, page.FindingsOmitted);
+        Assert.Equal(60, whole.Findings.Count);
+    }
+
+    [Fact]
+    public void AnExplicitLimitStillAnswersWithinTheBudgetWhenFindingsAreHeavy()
+    {
+        var outcome = GdrQuery.PageCheck(Heavy(sections: 40, findings: 80), 4, null, null, false, null);
+        Assert.True(outcome.Succeeded);
+        Assert.True(Emitted(outcome.Value!) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
+        Assert.True(outcome.Value!.FindingsOmitted > 0);
+    }
+
+    [Fact]
+    public void APageThatCannotFitIsRefusedWithGuideCheckOverBudgetAndNeverCut()
+    {
+        var outcome = GdrQuery.PageCheck(Heavy(sections: 200, findings: 0), 200, null, null, false, null);
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("guide.check-over-budget", outcome.Refusal!.Code);
+        Assert.Contains("--out", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheOutFileKeepsEveryFindingWhileTheReplyIsCapped()
+    {
+        var file = Path.Combine(_folder, "check.json");
+        var outcome = GdrQuery.PageCheck(Heavy(sections: 6, findings: 60), null, null, file, false, null);
+        Assert.True(outcome.Succeeded);
+        Assert.True(outcome.Value!.FindingsOmitted > 0);
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+        Assert.Equal(60, document.RootElement.GetProperty("findings").GetArrayLength());
+    }
 }

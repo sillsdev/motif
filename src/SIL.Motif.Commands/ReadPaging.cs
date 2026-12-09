@@ -16,12 +16,13 @@ internal static class ReadPaging
     /// read budget; <paramref name="outPath"/> writes the whole answer, or the page a limit or cursor names, and the page carries the receipt.
     /// </summary>
     internal static CommandOutcome<T> Page<T>(T whole, int total, int? limit, string? cursor, string? outPath, bool force,
-        Func<T, int, int, T> window, Func<T, Func<string, string>, T> withStep, Func<T, OutReceipt, T> withOut, Func<string, string>? nextStep)
+        Func<T, int, int, T> window, Func<T, Func<string, string>, T> withStep, Func<T, OutReceipt, T> withOut, Func<string, string>? nextStep, Func<T, int, int, T>? replyWindow = null)
         where T : class
     {
         if (Offset(cursor, out var offset) is { } invalidCursor) return CommandOutcome<T>.Refused(invalidCursor);
         if (limit is { } asked && !ResultPaging.IsValid(offset, asked))
             return CommandOutcome<T>.Refused(Invalid($"Use a limit from 1 to {ResultPaging.MaxLimit}."));
+        var reply = replyWindow ?? window;
         var report = whole;
         if (outPath is not null)
         {
@@ -33,8 +34,8 @@ internal static class ReadPaging
         }
         T Step(T page) => nextStep is { } step ? withStep(page, step) : page;
         return CommandOutcome<T>.Success(Step(limit is { } rows
-            ? window(report, offset, rows)
-            : ReadBudget.Fit(ResultPaging.MaxLimit, count => window(report, offset, count), Step)));
+            ? reply(report, offset, rows)
+            : ReadBudget.Fit(ResultPaging.MaxLimit, count => reply(report, offset, count), Step)));
     }
 
     private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
