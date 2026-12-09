@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Corpus.Ledger;
 using Xunit;
@@ -109,6 +110,20 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.Contains("word199", File.ReadAllText(file), StringComparison.Ordinal);
         Assert.False(CoverageCommands.Measure(request with { Out = file }, NoStore).Succeeded);
         Assert.Equal(200, Succeeded(CoverageCommands.Measure(request with { Out = file, Force = true }, NoStore)).Out!.Rows);
+    }
+
+    [Fact]
+    public void ADefaultCoverageOnAnOrdinaryGrammarFitsTheReadBudget()
+    {
+        var words = Enumerable.Range(0, 120).Select(i => $"nkurunziza-word{i:000}").ToArray();
+        var rows = words.Select((word, i) => Row(word, 5, "Open", cls: $"Inflection.Class.Mechanism.{i % 30:00}")).ToArray();
+        var request = Write(rows, words.Select(word => (word, 5L)).ToArray(), limit: CoverageCommands.DefaultLimit);
+
+        var report = Succeeded(CoverageCommands.Measure(request, NoStore));
+
+        Assert.Equal(CoverageCommands.DefaultLimit, report.Open.Ranked.Count);
+        Assert.Equal(CoverageCommands.MechanismCap, report.Open.ByMechanism.Count);
+        Assert.True(ReadBudget.EmittedBytes(report) <= ReadBudget.Bytes);
     }
 
     [Fact]

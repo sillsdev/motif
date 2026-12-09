@@ -62,7 +62,7 @@ public sealed record CoverageRankedOpen(string Word, long Weight, string Mechani
 /// <summary>What is still Open.</summary>
 /// <param name="Recurring">Open types seen at least twice.</param>
 /// <param name="Singletons">Open types seen once.</param>
-/// <param name="ByMechanism">Open types of the heaviest mechanisms by type count, keyed by name, at most 20; the rest are summed in <paramref name="OtherMechanisms"/>.</param>
+/// <param name="ByMechanism">Open types of the heaviest mechanisms by type count, keyed by name, at most 10; the rest are summed in <paramref name="OtherMechanisms"/>.</param>
 /// <param name="Ranked">The recurring Open types by weight, heaviest first, cut to the request's limit.</param>
 /// <param name="RankedTotal">How many recurring Open types there are before the cut.</param>
 /// <param name="MechanismTotal">How many distinct mechanisms the Open types have before the cap on <paramref name="ByMechanism"/>.</param>

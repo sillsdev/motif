@@ -197,7 +197,7 @@ public sealed class CatalogExecutionTests
             actual.InputSchema["required"]!.AsArray().Select(item => item!.GetValue<string>()).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(["tsv", "tsv-header", "json"],
             properties["frequency_format"]!["enum"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray());
-        Assert.Equal((1, 200, 50), (properties["limit"]!["minimum"]!.GetValue<int>(), properties["limit"]!["maximum"]!.GetValue<int>(),
+        Assert.Equal((1, 200, 10), (properties["limit"]!["minimum"]!.GetValue<int>(), properties["limit"]!["maximum"]!.GetValue<int>(),
             properties["limit"]!["default"]!.GetValue<int>()));
         Assert.Contains("is not the report verb's coverage kind", actual.Description, StringComparison.Ordinal);
     }

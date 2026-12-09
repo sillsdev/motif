@@ -26,10 +26,10 @@ public static class CoverageCommands
     public const int MaxLimit = 200;
 
     /// <summary>The most mechanisms <c>open.byMechanism</c> lists; the rest are summed into <c>open.otherMechanisms</c>.</summary>
-    public const int MechanismCap = 20;
+    public const int MechanismCap = 10;
 
     /// <summary>The ranked-list size when none is given.</summary>
-    public const int DefaultLimit = 50;
+    public const int DefaultLimit = 10;
 
     /// <summary>The frequency list formats a request may name.</summary>
     public static readonly IReadOnlyList<string> FrequencyFormats = ["tsv", "tsv-header", "json"];

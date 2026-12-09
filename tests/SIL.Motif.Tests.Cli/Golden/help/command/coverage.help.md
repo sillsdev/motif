@@ -17,7 +17,7 @@ motif coverage --project <fwdata> --ledger ledger.tsv --sidecar ledger.meta.json
 - Readings are read against the project, which is opened only when the ledger names readings for a parsed type or `--protected` is given. `ambiguity` does not need it: it counts distinct analyses from the index.
 - If there is no live parse to measure from, `coverage` refuses and measures nothing: `coverage.no-corpus-source` when the project has no Active corpus or word-list Source (the next step is `motif source add`), `coverage.parse-unavailable` when PanGloss is missing or the batch failed. It never reports the ledger's states as a measurement.
 - `--audit-dir` and `--protected` name the frozen audit sample and protected set that the Correct and Stable tests read; without them those tests are unmeasured.
-- `--limit N` caps `open.ranked`, 50 by default and at most 200. `--tokens` adds `tokenShare`, the share of eligible tokens carried by Open singletons; it is absent otherwise.
+- `--limit N` caps `open.ranked`, 10 by default and at most 200. The default answer fits the 8 KB read budget; a larger `--limit` that does not is refused as `coverage.over-budget` unless `--out <file>` is given. `--tokens` adds `tokenShare`, the share of eligible tokens carried by Open singletons; it is absent otherwise.
 
 ## What it prints
 
