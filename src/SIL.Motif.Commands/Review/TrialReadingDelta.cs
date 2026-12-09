@@ -125,6 +125,25 @@ public static class TrialReadingDelta
         }
     }
 
+    /// <summary>The forms of the Proposal's newest completed Trial and why it no longer speaks for the Proposal or Baseline as they stand (null when it does).</summary>
+    internal static (IReadOnlyList<ReadingDeltaForm>? Forms, string? Stale) NewestTrialFormsChecked(MotifDatabase database,
+        SIL.Motif.Contract.Projects.ProjectLocator project, string proposalId)
+    {
+        try
+        {
+            var request = new ReadTrialDeltaRequest(project.FullFwDataPath, ProposalId: proposalId);
+            var receipt = Locate(database, project, request);
+            if (receipt is null) return (null, null);
+            var measured = Measure(database, receipt, new ManifestOptions(AliasCreated: false));
+            return (measured.Forms, NotCurrent(database, receipt, request, measured.Counts));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or
+            UnauthorizedAccessException or JsonException)
+        {
+            return (null, null);
+        }
+    }
+
     /// <summary>One Trial's measured forms with what a read needs beside them, open while the store is.</summary>
     internal sealed record TrialMeasure(TrialExportReceipt Receipt, Measured Measured, IReadOnlyDictionary<string, string>? Aliases,
         IReadingCauseSource? Causes, Lazy<AlertRead> Alerts);

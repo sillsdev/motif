@@ -3194,8 +3194,8 @@ try
                 var expectName = expectCommand == "stage" && flags.ContainsKey("from-file") ? "wordform expect stage --from-file" : "wordform expect " + expectCommand;
                 var expectFlags = expectCommand switch
                 {
-                    "stage" when flags.ContainsKey("from-file") => new[] { "project", "json", "autonomous", "from-file", "dry-run", "draft" },
-                    "stage" => new[] { "project", "json", "autonomous", "guide", "note", "dry-run", "draft" },
+                    "stage" when flags.ContainsKey("from-file") => new[] { "project", "json", "autonomous", "from-file", "dry-run", "draft", "from-trial", "out", "force" },
+                    "stage" => new[] { "project", "json", "autonomous", "guide", "note", "dry-run", "draft", "from-trial", "out", "force" },
                     "list" => new[] { "project", "json", "autonomous", "guide", "limit", "cursor" },
                     "clear" => new[] { "project", "json", "autonomous", "draft" },
                     "show" => new[] { "project", "json", "autonomous", "limit", "cursor" },
@@ -3203,7 +3203,7 @@ try
                 };
                 if (expectFlags.Length == 0 || !flags.TryGetValue("project", out var expectProject) ||
                     flags.Keys.Any(flag => !expectFlags.Contains(flag)) ||
-                    new[] { "guide", "note", "draft", "from-file", "limit", "cursor" }.Any(name => flags.TryGetValue(name, out var given) && given == "true") ||
+                    new[] { "guide", "note", "draft", "from-file", "from-trial", "out", "limit", "cursor" }.Any(name => flags.TryGetValue(name, out var given) && given == "true") ||
                     flags.TryGetValue("dry-run", out var expectDry) && expectDry != "true")
                     return Usage(expectFlags.Length == 0
                         ? "Usage: motif wordform expect (stage | list | show | clear) ... --project <fwdata>" : UsageLineFor(expectName), asJson);
@@ -3214,7 +3214,8 @@ try
                     case "stage" when flags.ContainsKey("from-file"):
                         if (expectForms.Length != 0) return Usage(UsageLineFor(expectName), asJson);
                         var expectedFile = ExpectCommands.StageFromFile(new ExpectFromFileRequest(expectProject, flags["from-file"],
-                            flags.ContainsKey("dry-run"), expectDraft));
+                            flags.ContainsKey("dry-run"), expectDraft, flags.GetValueOrDefault("from-trial"),
+                            flags.GetValueOrDefault("out"), flags.ContainsKey("force")));
                         result = RenderCommand(expectedFile);
                         if (expectedFile.Value is { Refused: > 0 })
                         {
@@ -3226,7 +3227,8 @@ try
                         if (expectForms.Length == 0 || !flags.TryGetValue("guide", out var expectGuides)) return Usage(UsageLineFor(expectName), asJson);
                         result = RenderCommand(ExpectCommands.Stage(new ExpectStageRequest(expectProject, expectForms,
                             expectGuides.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                            flags.GetValueOrDefault("note"), flags.ContainsKey("dry-run"), expectDraft)));
+                            flags.GetValueOrDefault("note"), flags.ContainsKey("dry-run"), expectDraft, flags.GetValueOrDefault("from-trial"),
+                            flags.GetValueOrDefault("out"), flags.ContainsKey("force"))));
                         break;
                     case "clear":
                         if (expectForms.Length == 0) return Usage(UsageLineFor(expectName), asJson);

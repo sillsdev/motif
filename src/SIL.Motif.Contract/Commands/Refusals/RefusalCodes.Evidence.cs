@@ -21,4 +21,13 @@ public static partial class RefusalCodes
     public const string EvidenceNotYours = "evidence.not-yours";
     /// <summary>The file of rows could not be read, or holds no rows.</summary>
     public const string EvidenceFileInvalid = "evidence.file-invalid";
+
+    /// <summary>The Proposal named with --from-trial has no completed Trial whose retained evidence can be read, so there are no Readings to record.</summary>
+    public const string EvidenceTrialUnavailable = "evidence.trial-unavailable";
+
+    /// <summary>The Proposal or the Baseline changed after its newest Trial, so that Trial no longer says what the Proposal would parse.</summary>
+    public const string EvidenceTrialStale = "evidence.trial-stale";
+
+    /// <summary>A word of a --from-trial call was not measured by the Trial, or parsed no Reading in it, so there is no Reading set to record for it.</summary>
+    public const string EvidenceTrialReadingMissing = "evidence.trial-reading-missing";
 }

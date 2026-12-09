@@ -3336,7 +3336,10 @@
       "guides": "The Guide sections that justify it, by GDR-n number or canonical id, comma-separated; at least one.",
       "note": "An optional one-line note, at most 500 characters.",
       "dryRun": "Report what would be staged and write nothing.",
-      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes.",
+      "fromTrial": "A Proposal id: each row records the Readings the Proposal's newest completed Trial parsed for the word, if that Trial is still current; the answer lists them as headword and gloss so you can check them first. Omit to record the word only.",
+      "out": "A file to write every row result to with its Readings, one JSON object per line; the answer lists only the rows that fit 8 KB.",
+      "force": "Replace the --out file if it exists."
     }
   },
   "wordform expect stage --from-file": {
@@ -3346,7 +3349,10 @@
     "fields": {
       "filePath": "A TSV file (form, guides comma-separated, optional note) or a JSONL file of objects with form, guides and note.",
       "dryRun": "Report what would be staged and write nothing.",
-      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes.",
+      "fromTrial": "A Proposal id: each row records the Readings the Proposal's newest completed Trial parsed for the word, if that Trial is still current; omit to record the word only.",
+      "out": "A file to write every row result to with its Readings, one JSON object per line; the answer lists only the rows that fit 8 KB.",
+      "force": "Replace the --out file if it exists."
     }
   },
   "wordform undispose": {

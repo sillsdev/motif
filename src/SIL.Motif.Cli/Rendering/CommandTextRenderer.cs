@@ -2117,6 +2117,14 @@ public static class CommandTextRenderer
         text.AppendLine($"{(response.DryRun ? "Would stage" : "Staged")} evidence for {response.Staged} of {response.Rows} word(s); {response.Unchanged} unchanged, {response.Refused} refused.");
         foreach (var batch in response.Batches)
             text.AppendLine($"  {batch.Words} word(s) under {batch.Section} as {batch.Item}");
+        foreach (var row in response.Results.Where(row => row.Readings is { Count: > 0 }))
+        {
+            text.AppendLine($"  row {row.Row} {row.Form} ({row.Result}): {row.Readings!.Count} Reading(s)");
+            foreach (var reading in row.Readings) text.AppendLine($"    {reading.Text}  [{reading.Id[..Math.Min(12, reading.Id.Length)]}]");
+        }
+        if (response.ResultsOmitted > 0)
+            text.AppendLine($"  ... {response.ResultsOmitted} more row(s) not shown; add --out <file> to write every row with its Readings.");
+        if (response.Out is { } file) text.AppendLine($"Wrote {file.Rows} row(s) to {file.Path} ({file.Sha256}).");
         foreach (var refusal in response.Refusals)
             text.AppendLine($"  row {refusal.Row} {refusal.Form}: {refusal.Code}: {refusal.Reason}");
         if (response.DraftName is not null)

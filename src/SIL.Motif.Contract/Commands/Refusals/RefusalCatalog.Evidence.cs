@@ -16,5 +16,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.EvidenceSourceMissing, FailureReason.Refused, Command("guide source list", Caller("project"))),
         Spec(RefusalCodes.EvidenceNotYours, FailureReason.Refused, Command("wordform expect list", Caller("project"))),
         Spec(RefusalCodes.EvidenceFileInvalid, FailureReason.InvalidArgument, NextStep.Repeat()),
+        Spec(RefusalCodes.EvidenceTrialUnavailable, FailureReason.NotFound, Command("trial", Caller("project"))),
+        Spec(RefusalCodes.EvidenceTrialStale, FailureReason.Refused, Command("trial", Caller("project"))),
+        Spec(RefusalCodes.EvidenceTrialReadingMissing, FailureReason.Refused, NextStep.Repeat()),
     ];
 }
