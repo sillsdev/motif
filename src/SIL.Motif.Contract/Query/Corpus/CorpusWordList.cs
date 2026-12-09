@@ -8,7 +8,14 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// (<see cref="LedgerStates"/>). A ledger state is kept as read and is not a parse state. <paramref name="Disposition"/> is the
 /// category of the word type's standing disposition when a caller joined the store's.
 /// </summary>
-public sealed record CorpusEntry(string Form, long Tokens, string? ParseState = null, string? LedgerState = null, string? Disposition = null);
+public sealed record CorpusEntry(string Form, long Tokens, string? ParseState = null, string? LedgerState = null, string? Disposition = null,
+    IReadOnlyList<GuideRef>? Guide = null);
+
+/// <summary>A Grammar Guide section as a <c>guide</c> cell shows it: a filter matches its id or its name, the section's GDR-n.</summary>
+/// <param name="Id">The section's canonical id.</param>
+/// <param name="Name">The section's GDR-n, or its title when it has none.</param>
+/// <param name="Title">The section's title.</param>
+public sealed record GuideRef(string Id, string Name, string Title);
 
 /// <summary>How a corpus is read.</summary>
 /// <param name="FoldCase">Lower-case every form (invariant culture) so spellings differing only in case are one type.</param>
@@ -74,8 +81,8 @@ public sealed class CorpusWordList
             var form = Normalize(word.Form, options.FoldCase);
             if (form.Length == 0 || word.Tokens <= 0) continue;
             merged[form] = merged.TryGetValue(form, out var existing)
-                ? existing with { Tokens = existing.Tokens + word.Tokens, ParseState = existing.ParseState ?? word.ParseState, LedgerState = existing.LedgerState ?? word.LedgerState, Disposition = existing.Disposition ?? word.Disposition }
-                : new CorpusEntry(form, word.Tokens, word.ParseState, word.LedgerState, word.Disposition);
+                ? existing with { Tokens = existing.Tokens + word.Tokens, ParseState = existing.ParseState ?? word.ParseState, LedgerState = existing.LedgerState ?? word.LedgerState, Disposition = existing.Disposition ?? word.Disposition, Guide = existing.Guide ?? word.Guide }
+                : new CorpusEntry(form, word.Tokens, word.ParseState, word.LedgerState, word.Disposition, word.Guide);
         }
         var list = merged.Values.ToList();
         list.Sort((left, right) => string.CompareOrdinal(left.Form, right.Form));
@@ -91,6 +98,17 @@ public sealed class CorpusWordList
         ArgumentNullException.ThrowIfNull(categoryByKey);
         return new CorpusWordList([.. Words.Select(word => categoryByKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Form), out var category)
             ? word with { Disposition = category } : word)], Options);
+    }
+
+    /// <summary>
+    /// The same corpus with each type that a Guide section cites carrying those sections. <paramref name="sectionsByKey"/> is keyed by
+    /// <see cref="SIL.Motif.Contract.Dispositions.WordTypeKey.Of"/>, so a canonically equivalent spelling matches.
+    /// </summary>
+    public CorpusWordList WithGuides(IReadOnlyDictionary<string, IReadOnlyList<GuideRef>> sectionsByKey)
+    {
+        ArgumentNullException.ThrowIfNull(sectionsByKey);
+        return new CorpusWordList([.. Words.Select(word => sectionsByKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Form), out var sections)
+            ? word with { Guide = sections } : word)], Options);
     }
 
     /// <summary>Reads a TSV file, a weights <c>.json</c> file or a folder of <c>.txt</c> files.</summary>
@@ -302,6 +320,7 @@ public sealed class CorpusRow
         "tokens" => [Word.Tokens.ToString(CultureInfo.InvariantCulture)],
         "parse.state" => Word.ParseState is { } state ? [state] : [],
         "disposition" => Word.Disposition is { } category ? [category] : [],
+        "guide" => Word.Guide is { } sections ? [.. sections.SelectMany(section => new[] { section.Id, section.Name }).Distinct(StringComparer.Ordinal)] : [],
         _ => _text.Get(column),
     };
 }

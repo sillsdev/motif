@@ -27,6 +27,11 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 /// <param name="ScriptSpelling">The spelling in the project's other vernacular writing system; null when the wordform has none.</param>
 internal sealed record WordsStanding(bool InFieldWorks, string? WordLink, string? ScriptSpelling);
 
+/// <summary>The current Baseline's Guide as the words subject joins it: the index, and the sections that cite each word type.</summary>
+/// <param name="Index">The Guide's link index; it holds no project object, so it outlives the open copy.</param>
+/// <param name="ByWord">The sections that cite each word type, keyed by <c>WordTypeKey.Of</c>, in outline order.</param>
+internal sealed record WordsGuides(SIL.Motif.Host.Gdr.GuideLinkIndex Index, IReadOnlyDictionary<string, IReadOnlyList<GuideRef>> ByWord);
+
 /// <summary>What <c>+analyses</c> and <c>+positions</c> ask the store for.</summary>
 /// <param name="Positions">Whether to read where Texts use each analysis.</param>
 /// <param name="PositionCap">The most positions listed per analysis; the count is never cut.</param>
@@ -61,6 +66,31 @@ internal sealed record WordsStore(
 
     /// <summary>The project's Motif store and current Baseline.</summary>
     internal static WordsStore Project { get; } = new(ReadDispositions, ReadAnalyses);
+
+    /// <summary>Reads the Guide of the project's current Baseline; a test replaces it.</summary>
+    internal Func<string, CommandOutcome<WordsGuides>> Guides { get; init; } = ReadGuides;
+
+    private static CommandOutcome<WordsGuides> ReadGuides(string project) =>
+        ProjectStoreCommand.ReadExisting(project, CommandOutcome<WordsGuides>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+            BaselineAdvice.Missing("There is no Baseline to read the Guide from.", project))), (database, located) =>
+        {
+            var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(located));
+            if (baseline is null || !File.Exists(baseline.FwDataPath))
+                return CommandOutcome<WordsGuides>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                    BaselineAdvice.Missing(baseline is null ? "The project has no Baseline yet." : "The current Baseline file is missing.", located.FullFwDataPath)));
+            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+            var index = GuideSubject.IndexOf(reader.Cache);
+            var byWord = new Dictionary<string, List<GuideRef>>(StringComparer.Ordinal);
+            foreach (var section in index.Sections)
+                foreach (var word in section.Words)
+                {
+                    var key = SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Form);
+                    if (!byWord.TryGetValue(key, out var list)) byWord[key] = list = [];
+                    var cell = new GuideRef(section.CanonicalIdText, section.Number.Length > 0 ? section.Number : section.Title, section.Title);
+                    if (!list.Contains(cell)) list.Add(cell);
+                }
+            return CommandOutcome<WordsGuides>.Success(new WordsGuides(index, byWord.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<GuideRef>)pair.Value, StringComparer.Ordinal)));
+        });
 
     private static CommandOutcome<IReadOnlyDictionary<string, string>> ReadDispositions(string project) =>
         ProjectStoreCommand.ReadExisting(project, CommandOutcome<IReadOnlyDictionary<string, string>>.Success(new Dictionary<string, string>()),
@@ -201,6 +231,13 @@ internal static class WordsSubject
         var wantsDisposition = new[] { request.Where, request.Select, request.Group, request.Sort, request.Having }.Any(text => WordsAnswer.Names(text, "disposition"));
         if (wantsDisposition && string.IsNullOrWhiteSpace(request.ProjectPath))
             return Refuse("disposition reads the project's standing word type dispositions: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'disposition exists'");
+        var wantsGuide = new[] { request.Where, request.Select, request.Sort }.Any(text => WordsAnswer.Names(text, "guide"));
+        if (wantsGuide && string.IsNullOrWhiteSpace(request.ProjectPath))
+            return Refuse("guide reads the project's Grammar Guide: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'guide exists'");
+        if (wantsGuide && request.At is { } guideState && !guideState.Equals(QueryState.BaselineText, StringComparison.OrdinalIgnoreCase))
+            return CommandOutcome<JsonObject>.Refused(GuideSubject.AtBaselineOnly(ReadSubjects.Words, guideState, next + " --project <fwdata> --at baseline --select form,tokens,guide"));
+        if (WordsAnswer.Names(request.Group, "guide"))
+            return Refuse("guide lists several sections for a word, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.", "group", [], next + " --project <fwdata> --where 'guide exists'");
         if (output is not null)
         {
             if (group.Count > 0) return Refuse("--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], next + " --out words.txt --format words");
@@ -247,12 +284,20 @@ internal static class WordsSubject
                 if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
                 dispositions = read.Value!;
             }
+            WordsGuides? guides = null;
+            if (wantsGuide)
+            {
+                var read = store.Guides(request.ProjectPath!);
+                if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
+                guides = read.Value!;
+                if (GuideSubject.Unknown(guides.Index, request.Where, "guide") is { } noSection) return CommandOutcome<JsonObject>.Refused(noSection);
+            }
             var forms = new CorpusFormsRequest(corpusPath, string.IsNullOrWhiteSpace(request.Where) ? null : WordsAnswer.EngineWhere(request.Where),
                 FoldCase: request.FoldCase, Limit: all || group.Count > 0 ? int.MaxValue : Math.Max(1, wanted) + 1, ProjectPath: request.ProjectPath,
                 GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
                 Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
             {
-                ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, Signature = request.Signature, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions,
+                ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, Signature = request.Signature, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions, Guides = guides?.ByWord,
                 WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                 WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
             };

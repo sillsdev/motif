@@ -30,6 +30,10 @@ public static partial class RefusalCodes
     public const string GdrNoBaseline = "guide.no-baseline";
     /// <summary>No Grammar Guide section has that id or number.</summary>
     public const string GdrNotFound = "guide.not-found";
+    /// <summary>One section row of query guide is larger than the read budget on its own.</summary>
+    public const string GuideRowOverBudget = "guide.row-over-budget";
+    /// <summary>The guide column of words or readings is read from the current Baseline's Guide, so another state is refused.</summary>
+    public const string GuideAtBaselineOnly = "guide.at-baseline-only";
     public const string GdrRecordMoved = "guide.record-moved";
     /// <summary>The title given for a new Grammar Guide section is empty, spans lines or names an unknown writing system.</summary>
     public const string GdrTitleInvalid = "guide.title-invalid";

@@ -6,7 +6,7 @@ using SIL.Motif.Contract.Requests;
 
 namespace SIL.Motif.Mcp;
 
-/// <summary>The subjects of <c>motif_query</c>: entries, msas, senses, objects, uses, readings, affected and words, read by the one runner the CLI uses.</summary>
+/// <summary>The subjects of <c>motif_query</c>: entries, msas, senses, objects, uses, readings, affected, words and guide, read by the one runner the CLI uses.</summary>
 internal static class SubjectQueryTool
 {
     /// <summary>Whether <paramref name="from"/> names a subject of this reader.</summary>

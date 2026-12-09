@@ -91,6 +91,13 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     /// </summary>
     [JsonIgnore]
     public IReadOnlyDictionary<string, string>? Dispositions { get; init; }
+
+    /// <summary>
+    /// The Guide sections that cite each word type, keyed by <c>WordTypeKey.Of</c> of the form, for a caller that has read the project's Guide; it makes
+    /// <c>guide</c> a column and a <c>where</c> field. Only the words subject sets it, and it is not in a request's JSON.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, IReadOnlyList<GuideRef>>? Guides { get; init; }
 }
 
 /// <summary>One word of a corpus that satisfied the query.</summary>
@@ -105,6 +112,7 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="Vs">The word's parse under <c>--vs</c> (parseState, readings, signature) and the change from it to the <c>--at</c> parse; null when not asked.</param>
 /// <param name="AtForm">With the sides paired by wordform, the word's spelling on the <c>--at</c> side (<c>vs.form</c> is its spelling on the <c>--vs</c> side); null otherwise.</param>
 /// <param name="Disposition">The category of the word type's standing disposition; null when it has none or the read did not join the store's.</param>
+/// <param name="Guide">The Guide sections that cite the word type; null when none does or the read did not join the Guide.</param>
 /// <param name="Cause">With a selected <c>cause</c>: why the word's readings differ, one of <c>ReadingCause.All</c>; null for a word with fewer than two readings.</param>
 /// <param name="CauseDetail">With a selected <c>cause.detail</c>: the sub-label of a same-segmentation cause; null otherwise.</param>
 /// <param name="MorphSeq">With a selected <c>morphSeq</c>: the distinct morph sequences of the word's readings; null when not asked.</param>
@@ -117,6 +125,7 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
     [property: JsonPropertyName("vs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaselineCell? Vs = null,
     [property: JsonPropertyName("atForm"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AtForm = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Disposition = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<GuideRef>? Guide = null,
     [property: JsonIgnore] IReadOnlyList<IReadOnlyList<ParseMorph>>? Parses = null,
     [property: JsonIgnore] string? Cause = null,
     [property: JsonIgnore] string? CauseDetail = null,
@@ -319,8 +328,8 @@ public static class CorpusFormsQuery
     public static void CheckExpression(QueryExpr where) => QueryExprCompiler.CompileTri(where, Spec, (_, _) => Tri.Unknown);
 
     private static readonly QuerySpec Spec = new(
-        column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" || ReadingColumns.IsColumn(column) || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
-        _ => false, column => column is "tokens" or "syllables" or "readings" || TwinSet.IsNumeric(column) || BaselineSet.IsNumeric(column));
+        column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" or "guide" || ReadingColumns.IsColumn(column) || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
+        column => column == "guide", column => column is "tokens" or "syllables" or "readings" || TwinSet.IsNumeric(column) || BaselineSet.IsNumeric(column));
 
     /// <summary>Whether a name is a column a corpus <c>--where</c> reads.</summary>
     public static bool IsWhereColumn(string column) => Spec.IsColumn(column);
@@ -408,7 +417,7 @@ public static class CorpusFormsQuery
             .OrderByDescending(word => word.Tokens).ThenBy(word => word.Form, StringComparer.Ordinal)
             .Select(word => new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : readings.Get(word.Form)?.State ?? "absent",
                 phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form),
-                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition,
+                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition, Guide: word.Guide,
                 Parses: withParses && readings?.Get(word.Form) is { } parsed ? ParsesOf(parsed) : null,
                 Cause: withCause ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.Cause) is [var cause] ? cause : null : null,
                 CauseDetail: withCause ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,

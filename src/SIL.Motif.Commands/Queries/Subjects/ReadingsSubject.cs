@@ -35,6 +35,9 @@ internal static class ReadingsSubject
             return CommandOutcome<JsonObject>.Refused(refusal);
         if (output is not null && IsManifests(output.Format)) return Manifests(request, query, output, source);
 
+        if (new[] { query.Where, query.Select, query.Sort }.Any(text => WordsAnswer.Names(text, GuideSubject.Column)))
+            return CommandOutcome<JsonObject>.Refused(GuideSubject.AtBaselineOnly(subject, source.ToString(),
+                "motif query words --project <fwdata> --at baseline --where 'guide is <GDR-n>'"));
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         var needed = plan.Value!.Needed;
