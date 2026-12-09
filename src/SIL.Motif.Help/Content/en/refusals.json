@@ -598,6 +598,10 @@
     "why": "A Source's kind is paratext, corpus, word-list or non-word.",
     "source": "Hand-written from SourceComposers."
   },
+  "source.bundle-on-existing": {
+    "why": "A bundle was given for a corpus id the project already holds, so its Documents would be ignored. Remove the stored corpus first, or add the bundle under a new id.",
+    "source": "Hand-written from ProposalCommands.Sources."
+  },
   "source.path-missing": {
     "why": "A corpus, word-list or non-word Source names the folder or file of its material with --path, relative to the project's corpora folder.",
     "source": "Hand-written from SourceComposers."

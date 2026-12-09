@@ -80,6 +80,29 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
+    public void TheAffectedUniverseReadsNonWordSourcesToo_AndNamesEachSource()
+    {
+        var project = Project(Words("W1"), Words("N1", "non-word", "other.tsv"), Words("R1", "corpus", "other.tsv", "Removed"));
+
+        var outcome = ProjectSources.ResolveUniverse(project);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(["W1", "N1"], outcome.Value!.Sources);
+        Assert.Equal(["W1", "N1"], outcome.Value.Parts!.Select(part => part.Id));
+        Assert.Equal(SIL.Motif.Scripture.SourceKind.NonWord, outcome.Value.Parts![1].Kind);
+        Assert.True(ProjectSources.Declares(project, null, universe: true));
+    }
+
+    [Fact]
+    public void AProjectWithOnlyANonWordSourceDeclaresNoCorpusButItDeclaresAUniverse()
+    {
+        var project = Project(Words("N1", "non-word", "other.tsv"));
+
+        Assert.False(ProjectSources.Declares(project));
+        Assert.True(ProjectSources.Declares(project, null, universe: true));
+    }
+
+    [Fact]
     public void FormsWithAPathUsesThePathAndSaysNothingOfTheSources()
     {
         var project = Project(Words("W1"));

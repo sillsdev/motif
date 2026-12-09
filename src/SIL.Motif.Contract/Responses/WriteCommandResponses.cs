@@ -29,7 +29,7 @@ public sealed record CorpusDocumentAddedResponse(
 
 /// <summary>
 /// A whole corpus bundle ingested as a new Corpus. <see cref="DerivationRestrictions"/> and
-/// <see cref="AccuracyClaimsNote"/> are the same two prose lines <c>add-corpus-bundle</c> has always
+/// <see cref="AccuracyClaimsNote"/> are the same two prose lines the bundle option of <c>source add</c> has always
 /// printed, computed once here from the bundle's recorded provenance.
 /// </summary>
 public sealed record CorpusBundleAddedResponse(

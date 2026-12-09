@@ -97,7 +97,7 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
 
     [Theory]
     [InlineData("add-document")]
-    [InlineData("add-corpus-bundle")]
+    [InlineData("source add --bundle")]
     public async Task ReleasedCorpusImportsReturnTypedJsonAndPersistLocalDocumentBytes(string command)
     {
         Directory.CreateDirectory(_root);
@@ -131,7 +131,7 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
                 tokenisation = new { method = "whitespace", version = "1" },
                 documents = new[] { new { documentId, title, source = Path.GetFileName(source), licence = "CC0" } },
             }));
-            arguments = [command, "--project", project, "--bundle", bundle, "--json"];
+            arguments = ["source", "add", "--project", project, corpusId, "--name", "Local corpus", "--kind", "corpus", "--path", Path.GetFileName(source), "--bundle", bundle, "--json"];
         }
 
         var result = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false, arguments);
@@ -149,10 +149,8 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
         }
         else
         {
-            var added = Json<CorpusBundleAddedResponse>(result);
-            Assert.Equal(corpusId, added.CorpusId);
-            Assert.Equal(1, added.DocumentCount);
-            Assert.Equal("Local corpus", added.OriginDescription);
+            var staged = Json<SourceStageResponse>(result);
+            Assert.Equal(corpusId, staged.Source);
         }
 
         using (var database = OpenDatabase(project))

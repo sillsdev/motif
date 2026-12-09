@@ -30,6 +30,14 @@ public static partial class ProposalCommands
         if (request.Provenance is not null && kind != "corpus")
             return CommandOutcome<SourceStageResponse>.Refused(new Refusal(RefusalCodes.SourceKindUnsupported,
                 FailureReason.InvalidArgument, "Provenance flags (--uri, --tokeniser, --may-derive and the like) describe a corpus Source; pass --kind corpus."));
+        if (request.Bundle is not null && kind != "corpus")
+            return CommandOutcome<SourceStageResponse>.Refused(new Refusal(RefusalCodes.SourceKindUnsupported,
+                FailureReason.InvalidArgument, "--bundle takes in the Documents of a corpus Source; pass --kind corpus."));
+        if (request.Bundle is not null)
+        {
+            var problem = CheckBundle(request.Bundle, id) ?? BundleOnExisting(request.ProjectPath, id);
+            if (problem is not null) return CommandOutcome<SourceStageResponse>.Refused(problem);
+        }
         var folder = request.Folder is null ? null : Path.GetFullPath(request.Folder);
         var staged = StageSource(request.ProjectPath, new AddSourceDefinition(), id, "source-add", $"Add Source {id}",
             new
@@ -45,8 +53,40 @@ public static partial class ProposalCommands
         // A corpus of this id already in the store is adopted, not refused.
         var existing = CorpusCommands.ShowCorpus(new SIL.Motif.Commands.Requests.ShowCorpusRequest(request.ProjectPath, MotifProductVersion.CurrentText, id));
         if (existing.Succeeded) return staged;
+        if (request.Bundle is not null)
+        {
+            var taken = CorpusCommands.AddBundle(new AddCorpusBundleRequest(request.ProjectPath, MotifProductVersion.CurrentText, request.Bundle));
+            return taken.Succeeded ? staged : CommandOutcome<SourceStageResponse>.Refused(taken.Refusal!);
+        }
         var recorded = CorpusCommands.AddCorpus(CorpusRequest(request, id));
         return recorded.Succeeded ? staged : CommandOutcome<SourceStageResponse>.Refused(recorded.Refusal!);
+    }
+
+    // A stored corpus of this id would ignore the bundle, so the add is refused before staging.
+    private static Refusal? BundleOnExisting(string projectPath, string id) =>
+        CorpusCommands.ShowCorpus(new SIL.Motif.Commands.Requests.ShowCorpusRequest(projectPath, MotifProductVersion.CurrentText, id)).Succeeded
+            ? new Refusal(RefusalCodes.SourceBundleOnExisting, FailureReason.Refused,
+                $"Corpus '{id}' already exists, so its bundle would be ignored. Remove the stored corpus first, or add the bundle under a new id.",
+                new Dictionary<string, string> { ["corpusId"] = id })
+            : null;
+
+    // A bundle names its own corpus; the Source of that corpus has the same id, so the sidecar and the item agree.
+    private static Refusal? CheckBundle(string bundlePath, string id)
+    {
+        try
+        {
+            var bundle = SIL.Motif.Host.Corpus.CorpusBundle.ReadFile(bundlePath);
+            return string.Equals(bundle.CorpusId, id, StringComparison.OrdinalIgnoreCase) ? null
+                : new Refusal("corpus.bundle-invalid", FailureReason.InvalidArgument,
+                    $"The bundle is the corpus '{bundle.CorpusId}', so its Source id is '{bundle.CorpusId}', not '{id}'.",
+                    new Dictionary<string, string> { ["bundlePath"] = bundlePath, ["corpusId"] = bundle.CorpusId });
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or ArgumentException or IOException
+                                              or System.Text.Json.JsonException)
+        {
+            return new Refusal("corpus.bundle-invalid", FailureReason.InvalidArgument, exception.Message,
+                new Dictionary<string, string> { ["bundlePath"] = bundlePath });
+        }
     }
 
     private static SourceStageDiagnostic MachineLocalPath(string path) => new(SourceStageDiagnosticCodes.MachineLocalPath,

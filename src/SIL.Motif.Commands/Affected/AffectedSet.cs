@@ -6,15 +6,24 @@ namespace SIL.Motif.Commands.Affected;
 
 /// <summary>One word of the universe and where it is read.</summary>
 /// <param name="Form">The word, NFD.</param>
-/// <param name="Sources">texts, corpus or operation, in that order.</param>
-internal sealed record UniverseWord(string Form, IReadOnlyList<string> Sources);
+/// <param name="Sources">texts, corpus, non-word or operation, in that order.</param>
+/// <param name="SourceIds">The ids of the registered Sources the word is read from; empty for a Text word.</param>
+internal sealed record UniverseWord(string Form, IReadOnlyList<string> Sources, IReadOnlyList<string>? SourceIds = null);
+
+/// <summary>The words one registered Source contributes to the universe.</summary>
+/// <param name="Id">The Source id.</param>
+/// <param name="Kind">corpus, or non-word for a list of non-words.</param>
+/// <param name="Forms">Its words.</param>
+internal sealed record SourceWords(string Id, string Kind, IEnumerable<string> Forms);
 
 /// <summary>One word of the Affected Set.</summary>
 /// <param name="Form">The word, NFD.</param>
 /// <param name="Sources">Where the word is read.</param>
 /// <param name="Objects">The names of the marked queries that reach it.</param>
 /// <param name="Fallback">Why the word is in the set without a marked answer; null when a query reached it.</param>
-internal sealed record AffectedRow(string Form, IReadOnlyList<string> Sources, IReadOnlyList<string> Objects, string? Fallback);
+/// <param name="SourceIds">The ids of the registered Sources the word came from.</param>
+internal sealed record AffectedRow(string Form, IReadOnlyList<string> Sources, IReadOnlyList<string> Objects, string? Fallback,
+    IReadOnlyList<string>? SourceIds = null);
 
 /// <summary>What the marks make of one operation, with the words the set attributes to it.</summary>
 /// <param name="Operation">The operation's id.</param>
@@ -38,7 +47,7 @@ internal sealed record AffectedSetResult(IReadOnlyList<AffectedRow> Rows, string
 internal static class AffectedSet
 {
     /// <summary>The sources a word is read from, as a row names them.</summary>
-    public const string Texts = "texts", Corpus = "corpus", OperationSource = "operation";
+    public const string Texts = "texts", Corpus = "corpus", NonWord = "non-word", OperationSource = "operation";
 
     /// <summary>What a digest hashes: each word NFD as UTF-8 followed by a line feed, in ordinal order.</summary>
     public const string DigestNormalization = "sha256 over each form NFD, UTF-8, followed by LF, in ordinal order";
@@ -47,26 +56,33 @@ internal static class AffectedSet
     public static string Normalize(string form) => form.Trim().Normalize(NormalizationForm.FormD);
 
     /// <summary>Every word of the Texts and of the corpus, equal forms after NFD merged, in ordinal order.</summary>
-    public static IReadOnlyList<UniverseWord> Universe(IEnumerable<string> textForms, IEnumerable<string> corpusForms)
+    public static IReadOnlyList<UniverseWord> Universe(IEnumerable<string> textForms, IEnumerable<string> corpusForms) =>
+        UniverseOf(textForms, corpusForms.Any() ? [new SourceWords("", Corpus, corpusForms)] : Array.Empty<SourceWords>());
+
+    /// <summary>Every word of the Texts and of each registered Source, equal forms after NFD merged, each word naming its Sources.</summary>
+    public static IReadOnlyList<UniverseWord> UniverseOf(IEnumerable<string> textForms, IReadOnlyList<SourceWords> sources)
     {
-        var byForm = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
-        void Add(IEnumerable<string> forms, string source)
+        var byForm = new SortedDictionary<string, (SortedSet<string> Kinds, SortedSet<string> Ids)>(StringComparer.Ordinal);
+        void Add(IEnumerable<string> forms, string kind, string id)
         {
             foreach (var raw in forms)
             {
                 var form = Normalize(raw);
                 if (form.Length == 0) continue;
-                if (!byForm.TryGetValue(form, out var sources)) byForm[form] = sources = new SortedSet<string>(SourceOrder);
-                sources.Add(source);
+                if (!byForm.TryGetValue(form, out var entry)) byForm[form] = entry = (new SortedSet<string>(SourceOrder), new SortedSet<string>(StringComparer.Ordinal));
+                entry.Kinds.Add(kind);
+                if (id.Length > 0) entry.Ids.Add(id);
             }
         }
-        Add(textForms, Texts);
-        Add(corpusForms, Corpus);
-        return [.. byForm.Select(pair => new UniverseWord(pair.Key, [.. pair.Value]))];
+        Add(textForms, Texts, "");
+        foreach (var source in sources) Add(source.Forms, source.Kind, source.Id);
+        return [.. byForm.Select(pair => new UniverseWord(pair.Key, [.. pair.Value.Kinds], [.. pair.Value.Ids]))];
     }
 
+    private static readonly string[] SourceKinds = [Texts, Corpus, NonWord, OperationSource];
+
     private static readonly IComparer<string> SourceOrder = Comparer<string>.Create((left, right) =>
-        Array.IndexOf(new[] { Texts, Corpus, OperationSource }, left).CompareTo(Array.IndexOf(new[] { Texts, Corpus, OperationSource }, right)));
+        Array.IndexOf(SourceKinds, left).CompareTo(Array.IndexOf(SourceKinds, right)));
 
     /// <summary>The set: every word if a fallback applies, otherwise the words a query reaches, an undecided word and the words an operation names.</summary>
     /// <param name="universe">The words of the Texts and the corpus.</param>
@@ -95,7 +111,7 @@ internal static class AffectedSet
         var rows = new SortedDictionary<string, AffectedRow>(StringComparer.Ordinal);
         if (whole is not null)
         {
-            foreach (var word in universe) rows[word.Form] = new AffectedRow(word.Form, word.Sources, [], whole);
+            foreach (var word in universe) rows[word.Form] = new AffectedRow(word.Form, word.Sources, [], whole, word.SourceIds);
         }
         else if (screen is not null)
         {
@@ -107,16 +123,16 @@ internal static class AffectedSet
                     // A named word keeps its object, no budget label.
                     if (baseline is not null && !direct.ContainsKey(word.Form) && BudgetOf(baseline, word.Form, lowercaseOf)?.Reason is { } why)
                     {
-                        rows[word.Form] = new AffectedRow(word.Form, word.Sources, [], why);
+                        rows[word.Form] = new AffectedRow(word.Form, word.Sources, [], why, word.SourceIds);
                         if (BudgetOf(baseline, word.Form, lowercaseOf)!.Stopped is not null) stoppedWords++; else marginWords++;
                     }
                     continue;
                 }
                 if (answer is { Verdict: "maybe" })
-                    rows[word.Form] = new AffectedRow(word.Form, word.Sources, [.. answer.Objects.Order(StringComparer.Ordinal)], null);
+                    rows[word.Form] = new AffectedRow(word.Form, word.Sources, [.. answer.Objects.Order(StringComparer.Ordinal)], null, word.SourceIds);
                 else
                     rows[word.Form] = new AffectedRow(word.Form, word.Sources, [],
-                        $"{AffectedFallbacks.Undecided}:{answer?.Reason ?? "no-row"}");
+                        $"{AffectedFallbacks.Undecided}:{answer?.Reason ?? "no-row"}", word.SourceIds);
             }
         }
 
@@ -128,7 +144,7 @@ internal static class AffectedSet
             else
             {
                 var known = universe.FirstOrDefault(word => word.Form == form);
-                rows[form] = new AffectedRow(form, known?.Sources ?? [OperationSource], objects, null);
+                rows[form] = new AffectedRow(form, known?.Sources ?? [OperationSource], objects, null, known?.SourceIds);
             }
         }
 

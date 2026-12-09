@@ -160,7 +160,6 @@ public static class CommandCatalog
 
         // CorpusCommands
         new CommandDescriptor("add-document", typeof(AddDocumentRequest), typeof(CorpusDocumentAddedResponse), CommandSurface.Released, AgentClass.Draft),
-        new CommandDescriptor("add-corpus-bundle", typeof(AddCorpusBundleRequest), typeof(CorpusBundleAddedResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("corpus-paste", typeof(PasteCorpusDocumentRequest), typeof(CorpusDocumentAddedResponse), CommandSurface.Developer, AgentClass.Draft),
         new CommandDescriptor("corpus-reindex", typeof(RebuildCorpusIndexRequest), typeof(RebuildCorpusIndexResponse), CommandSurface.Developer, AgentClass.Draft),
         new CommandDescriptor("corpus-open", typeof(OpenCorpusDocumentRequest), typeof(CorpusViewerDocument), CommandSurface.Developer, AgentClass.Draft),

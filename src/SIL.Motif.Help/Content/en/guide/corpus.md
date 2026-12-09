@@ -14,9 +14,8 @@ Choose **Tools → Corpus** to open the Corpus viewer. It opens in its own windo
 
 ## Work with a Corpus on the command line
 
-- [Add a Source](cmd:source%20add) with `--kind corpus` registers a Corpus with its origin, licence, provenance and filter.
+- [Add a Source](cmd:source%20add) with `--kind corpus` registers a Corpus with its origin, licence, provenance and filter; `--bundle` also takes in the Documents of a bundle a fetching tool wrote.
 - [Add a Corpus Document](cmd:add-document) reads one file or web page and stores it as a Document.
-- [Load a Corpus bundle](cmd:add-corpus-bundle) records a Corpus and its Documents from a bundle that a fetching tool wrote.
 - [List Sources](cmd:source%20list) and [Show one Source](cmd:source%20show) read what is recorded.
 
 ## Ask what a Corpus shows about your grammar

@@ -89,7 +89,7 @@ public static class CliVerbCatalog
             new[]
             {
                 "source add --project <fwdata> <id> --name <text> --versification <name> --context <ranges> [--kind paratext] [--folder <path>] [--apply [--message <text>] [--note] [--effects]] [--json]",
-                "source add --project <fwdata> <id> --name <text> --kind corpus|word-list|non-word --path <folder|file> [--origin <text>] [--licence <text>] [--filter <text>] [--uri <url>] [--tokeniser <name> --tokeniser-version <v>] [--tokeniser-notes <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--apply [--message <text>] [--note] [--effects]] [--json]",
+                "source add --project <fwdata> <id> --name <text> --kind corpus|word-list|non-word --path <folder|file> [--origin <text>] [--licence <text>] [--filter <text>] [--bundle <bundle.json>] [--uri <url>] [--tokeniser <name> --tokeniser-version <v>] [--tokeniser-notes <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--apply [--message <text>] [--note] [--effects]] [--json]",
             }),
         new CliVerbDescriptor("Project", "source", "source set-name",
             new[] { "source set-name --project <fwdata> <id> <name> [--apply [--message <text>] [--note] [--effects]] [--json]" }),
@@ -586,12 +586,6 @@ public static class CliVerbCatalog
             {
                 "add-document --project <fwdata> --corpus <id> --doc <id> --source <file-or-url> " +
                 "[--title <text>] [--licence <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--json]",
-            }),
-        new CliVerbDescriptor(
-            "Corpus", "add-corpus-bundle", "add-corpus-bundle",
-            new[]
-            {
-                "add-corpus-bundle --project <fwdata> --bundle <path> [--json]   (the bundle a fetching tool writes)",
             }),
         new CliVerbDescriptor("Corpus", "corpus-paste", "corpus-paste",
             new[] { "corpus-paste --project <fwdata> --corpus <id> --doc <id> --title <title> --text <text> [--licence <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--json]" }),

@@ -204,13 +204,14 @@ public static class ReadSubjects
     ], ["word", "case", "side", "signature", "count", "change", "mechanism"], "word", "motif query readings --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline");
 
     /// <summary>Affected: one row per word of the corpus a Proposal could change the parse of, by the marked screen of the Baseline and of the grammar after it.</summary>
-    public static readonly SubjectDescriptor Affected = new("affected", "WfiWordform", "One row per word of every Text and the declared corpus that a Proposal's change could alter the parse of; every other word is certain not to change. A superset, never a sample.",
+    public static readonly SubjectDescriptor Affected = new("affected", "WfiWordform", "One row per word of every Text and every Active corpus, word-list and non-word Source that a Proposal's change could alter the parse of; every other word is certain not to change. A superset, never a sample.",
     [
         Text("form", "The word as it is spelled in the set: NFD, so the rows of a set and its digest agree on one normalization."),
-        Many("source", "Where the word is read: texts for a wordform of the project, corpus for a word of the declared corpus Sources, operation for a word a change names."),
+        Many("source", "Where the word is read: texts for a wordform of the project, corpus for a word of an Active corpus or word-list Source, non-word for a word of a non-word Source, operation for a word a change names."),
+        Many("sources", "The id of each registered Source the word is read from, as `motif source list` shows it; empty for a Text word that no Source holds."),
         Many("objects", "The marked queries that reach the word, each named <operationId>/<objectId>; empty when the word is in the set by a fallback."),
         Text("fallback", "Why the word is in the set without a marked answer: screen-unavailable (also a screen run that timed out, was parser-killed, ran out of memory, was refused or did not complete, with the side in the suffix), a screen that did not report root guessing off (screen-guess-roots-on), a refused build or query, an unmarkable change, or undecided with the screen's reason."),
-    ], ["form", "source", "objects", "fallback"], "form", "motif query affected --project <fwdata> --at <proposalId>");
+    ], ["form", "source", "sources", "objects", "fallback"], "form", "motif query affected --project <fwdata> --at <proposalId>");
 
     /// <summary>Guide sections: one row per section of the Grammar Guide, with what it links and the words its evidence names.</summary>
     public static readonly SubjectDescriptor Guide = new("guide", "Guide section", "One row per Grammar Guide section, with the objects its Discussion links (a link to an owner covers what it owns) and the words its evidence names; the other direction is the guide column of objects, entries, msas, senses, words and readings.",

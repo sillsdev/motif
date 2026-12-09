@@ -62,10 +62,11 @@ public sealed record CurrentClearRequest(string ProjectPath, string Source);
 /// <param name="Licence">The licence of the material; not Paratext.</param>
 /// <param name="Filter">A query expression that selects the words to read; not Paratext. Checked when staged.</param>
 /// <param name="Provenance">For a corpus Source, how its material was collected; kept in the corpus sidecar.</param>
+/// <param name="Bundle">For a corpus Source, a bundle file a fetching tool wrote; its Documents and provenance are taken in, and its corpus id must be the Source id.</param>
 public sealed record SourceAddRequest(
     string ProjectPath, string Id, string Name, string Versification = "", string Context = "",
     string Kind = "paratext", string? Folder = null, string? Path = null, string? Origin = null, string? Licence = null,
-    string? Filter = null, SourceCorpusProvenance? Provenance = null);
+    string? Filter = null, SourceCorpusProvenance? Provenance = null, string? Bundle = null);
 
 /// <summary>How a corpus Source's material was collected, kept with its Documents in the corpus sidecar.</summary>
 /// <param name="Uri">Where the material came from, when it has an address.</param>

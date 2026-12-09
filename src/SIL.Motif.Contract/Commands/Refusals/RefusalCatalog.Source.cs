@@ -20,6 +20,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.SourceContextInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourceVersificationUnknown, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourceKindUnsupported, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.SourceBundleOnExisting, FailureReason.Refused),
         Spec(RefusalCodes.SourcePathMissing, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourceFilterNotApplied, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourceFileMissing, FailureReason.NotFound, NextStep.PersonStep()),

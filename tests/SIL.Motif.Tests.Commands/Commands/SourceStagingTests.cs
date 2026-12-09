@@ -57,6 +57,43 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
         Assert.False(Apply(path).Value?.Applied ?? false);
     }
 
+    private static string Bundle(string corpusId)
+    {
+        var folder = Directory.CreateTempSubdirectory("source-bundle-").FullName;
+        File.WriteAllText(Path.Combine(folder, "doc.txt"), "kaon bahaan");
+        var bundle = Path.Combine(folder, "bundle.json");
+        File.WriteAllText(bundle,
+            "{\"corpusId\":\"" + corpusId + "\",\"origin\":{\"description\":\"Dump\",\"retrievedUtc\":\"2026-10-01T00:00:00Z\",\"licence\":\"CC0\"}," +
+            "\"tokenisation\":{\"method\":\"whitespace-and-punctuation\",\"version\":\"1\"}," +
+            "\"documents\":[{\"documentId\":\"d1\",\"title\":\"One\",\"source\":\"doc.txt\",\"licence\":\"CC0\"}]}");
+        return bundle;
+    }
+
+    [Fact]
+    public void ABundleForAnotherCorpusIdIsRefusedAndNothingIsStaged()
+    {
+        var path = Project();
+
+        var refused = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt", Bundle: Bundle("other")));
+
+        Assert.Equal("corpus.bundle-invalid", refused.Refusal!.Code);
+        Assert.Equal("other", refused.Refusal.Facts!["corpusId"]);
+        Assert.Empty(Pending(path).Changes);
+    }
+
+    [Fact]
+    public void ABundleOnACorpusTheStoreAlreadyHoldsIsRefusedNotIgnored()
+    {
+        var path = Project();
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt")).Succeeded);
+
+        var refused = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt", Bundle: Bundle("STORIES")));
+
+        Assert.Equal(RefusalCodes.SourceBundleOnExisting, refused.Refusal!.Code);
+        Assert.Contains("new id", refused.Refusal.Message);
+        Assert.Single(Pending(path).Changes);
+    }
+
     [Fact]
     public void AnEditStagedAfterAnAddInTheSameDraftSeesTheStagedSourceAndEditsApplyInOrder()
     {
