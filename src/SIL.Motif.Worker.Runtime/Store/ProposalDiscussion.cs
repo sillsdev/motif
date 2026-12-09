@@ -51,6 +51,8 @@ public enum CommentWriteOutcome
     Closed,
     /// <summary>The Proposal has no Comment with that number.</summary>
     CommentNotFound,
+    /// <summary>The Comment is a note Motif wrote (<c>system</c>), which no one edits or deletes.</summary>
+    SystemComment,
 }
 
 /// <summary>The outcome of a Comment write and the number of the Comment it touched.</summary>
@@ -102,6 +104,44 @@ public sealed class ProposalDiscussionRepository
         var commentId = Convert.ToInt64(insert.ExecuteScalar(), CultureInfo.InvariantCulture);
         transaction.Commit();
         return new CommentWrite(CommentWriteOutcome.Written, commentId);
+    }
+
+    /// <summary>
+    /// Adds a Motif-written note (a <c>system</c> Comment) to an open Proposal: the history of something an agent did
+    /// under a person's grant. It is shown wherever the Proposal's Comments are read.
+    /// </summary>
+    public CommentWrite AddSystemNote(CanonicalId proposalId, string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var state = StateOf(connection, transaction, proposalId.Value);
+        if (state != CommentWriteOutcome.Written) return new CommentWrite(state);
+        using var insert = connection.CreateCommand();
+        insert.Transaction = transaction;
+        insert.CommandText = """
+            INSERT INTO ProposalComments (ProposalId, Kind, AuthorLabel, PersonName, Text, IntentDigest, CreatedUtc)
+            SELECT ProposalId, 'system', $label, '', $text, CurrentIntentDigest, $now
+            FROM Proposals WHERE ProposalId = $id;
+            SELECT last_insert_rowid();
+            """;
+        insert.Parameters.AddWithValue("$label", ProposalRepository.SystemAuthorLabel);
+        insert.Parameters.AddWithValue("$text", text);
+        insert.Parameters.AddWithValue("$now", Now());
+        insert.Parameters.AddWithValue("$id", proposalId.Value);
+        var commentId = Convert.ToInt64(insert.ExecuteScalar(), CultureInfo.InvariantCulture);
+        transaction.Commit();
+        return new CommentWrite(CommentWriteOutcome.Written, commentId);
+    }
+
+    /// <summary>Takes back a system note this process just wrote, when the change it records did not happen.</summary>
+    internal void RetractSystemNote(long commentId)
+    {
+        using var connection = _database.OpenConnection();
+        using var delete = connection.CreateCommand();
+        delete.CommandText = "DELETE FROM ProposalComments WHERE CommentId = $comment AND Kind = 'system';";
+        delete.Parameters.AddWithValue("$comment", commentId);
+        delete.ExecuteNonQuery();
     }
 
     /// <summary>Replaces a Comment's text on an open Proposal and records that it was edited, keeping no history.</summary>
@@ -316,10 +356,15 @@ public sealed class ProposalDiscussionRepository
         if (state != CommentWriteOutcome.Written) return state;
         using var read = connection.CreateCommand();
         read.Transaction = transaction;
-        read.CommandText = "SELECT 1 FROM ProposalComments WHERE CommentId = $comment AND ProposalId = $id;";
+        read.CommandText = "SELECT Kind FROM ProposalComments WHERE CommentId = $comment AND ProposalId = $id;";
         read.Parameters.AddWithValue("$comment", commentId);
         read.Parameters.AddWithValue("$id", proposalId);
-        return read.ExecuteScalar() is null ? CommentWriteOutcome.CommentNotFound : CommentWriteOutcome.Written;
+        return read.ExecuteScalar() switch
+        {
+            null => CommentWriteOutcome.CommentNotFound,
+            "system" => CommentWriteOutcome.SystemComment,
+            _ => CommentWriteOutcome.Written,
+        };
     }
 
     private static string? Text(SqliteDataReader reader, int ordinal) =>

@@ -51,3 +51,14 @@ Save the named Selection first. A review word-set JSONL manifest is an alternati
 This reuses the existing `[gain-gate] mode` (`off`, `advisory`, `hold`) and `min-attested-per-object` (default 1.5), plus `[parsimony] block-on` (default empty). These policies are frozen alongside the declaration and required sets' membership, expectation and source digests. A held gain, opted-in Parsimony hold, new second reading on an attested word, missing required evidence, or unexpected loss prevents green. A fresh Trial after independent approval resolves a second-reading hold; `--expect-loss` only excuses named intended losses. Ordinary Readiness and a person's Apply retain their separate contracts (ADR 0021 and ADR 0022).
 
 Autonomous Apply checks the current declaration and source digests, the newest Trial's revision and Baseline, and the loaded live semantic project state and writing-system file contents under the Apply lease. Changed external state refuses with `apply.trial-gate`; capture a new Baseline and Trial before retrying. Reports without retained compact gate facts are unmeasured; `proposal trial --refresh-report` rebuilds from exact retained inputs when available, otherwise rerun the Trial.
+
+## Agents
+
+`<project>.motif.toml` may grant agents one thing a person decides:
+
+```toml
+[agents]
+may-remove-unknown-author = true
+```
+
+An unknown-author change is a pending change whose author Motif cannot tell. By default an agent removes only a pending change an agent staged. With this grant on, an agent may also remove unknown-author changes; a change a person staged still needs a person. Agents never edit the `[agents]` section; only a person does. Each time an agent uses the grant, the Proposal's Conversation gets a Motif-written note naming the grant, its value and the removed change ids. See `config show` and `remove-pending-change`.

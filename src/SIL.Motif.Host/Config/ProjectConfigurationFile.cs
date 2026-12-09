@@ -47,7 +47,7 @@ public static class ProjectConfigurationFile
     private static readonly HashSet<string> GainGateKeys = new(StringComparer.Ordinal) { "mode", "min-attested-per-object" };
     private static readonly HashSet<string> ParsimonyKeys = new(StringComparer.Ordinal) { "block-on", "fold" };
     private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit" };
-    private static readonly HashSet<string> AgentsKeys = new(StringComparer.Ordinal) { "may-remove-unattributed" };
+    private static readonly HashSet<string> AgentsKeys = new(StringComparer.Ordinal) { "may-remove-unknown-author" };
     private static readonly HashSet<string> AlertsKeys = new(StringComparer.Ordinal) { "doubled-slop" };
     private static readonly HashSet<string> RetentionKeys = new(StringComparer.Ordinal) { "standalone-assessments-per-kind" };
 
@@ -74,7 +74,7 @@ public static class ProjectConfigurationFile
         ParserWorkLimit? projectWorkLimit = null;
         ParserWorkLimit? secondPassWorkLimit = null;
         double? doubledSlop = null;
-        bool? mayRemoveUnattributed = null;
+        bool? mayRemoveUnknownAuthor = null;
         var declaredGate = false;
         var scopes = new List<AssessmentScopeConfiguration>();
         var reviewSets = new List<ReviewWordSetConfiguration>();
@@ -157,8 +157,8 @@ public static class ProjectConfigurationFile
                     break;
                 case AgentsTable:
                     if (!AgentsKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[agents]");
-                    if (mayRemoveUnattributed is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
-                    mayRemoveUnattributed = ParseBool(path, lineNumber, key, rawValue);
+                    if (mayRemoveUnknownAuthor is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
+                    mayRemoveUnknownAuthor = ParseBool(path, lineNumber, key, rawValue);
                     break;
                 case AlertsTable:
                     if (!AlertsKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[alerts]");
@@ -226,7 +226,7 @@ public static class ProjectConfigurationFile
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
             blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit,
             DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop,
-            MayRemoveUnattributed = mayRemoveUnattributed ?? false };
+            MayRemoveUnknownAuthor = mayRemoveUnknownAuthor ?? false };
     }
 
     /// <summary>Renders a resolved configuration back to the same TOML shape <see cref="Parse"/> reads.</summary>
@@ -259,11 +259,11 @@ public static class ProjectConfigurationFile
             sb.AppendLine($"doubled-slop = {configuration.DoubledSlop.ToString("R", CultureInfo.InvariantCulture)}");
         }
 
-        if (configuration.MayRemoveUnattributed)
+        if (configuration.MayRemoveUnknownAuthor)
         {
             sb.AppendLine();
             sb.AppendLine($"[{AgentsTable}]");
-            sb.AppendLine("may-remove-unattributed = true");
+            sb.AppendLine("may-remove-unknown-author = true");
         }
 
         if (configuration.GateWordSets is { } gateSets)

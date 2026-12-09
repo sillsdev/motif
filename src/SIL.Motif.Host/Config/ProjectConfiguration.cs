@@ -154,11 +154,11 @@ public sealed record ProjectConfiguration
     public const double DefaultDoubledSlop = 0.01;
 
     /// <summary>
-    /// Whether an agent may remove a pending change whose author is not recorded (<c>[agents] may-remove-unattributed</c>).
-    /// Off by default. No Motif command or MCP tool sets it; a person sets it by editing the file (project copy and store restore carry the file but never switch it on).
+    /// Whether an agent may remove an unknown-author change (<c>[agents] may-remove-unknown-author</c>).
+    /// Off by default. An agent never edits the [agents] section; only a person does (project copy and store restore carry the file but never switch it on).
     /// A person-staged change is never covered.
     /// </summary>
-    public bool MayRemoveUnattributed { get; init; }
+    public bool MayRemoveUnknownAuthor { get; init; }
 
     /// <summary>Whether a regression blocks <c>apply</c> (ADR 0020 decision 5). Off by default.</summary>
     public bool GateOnRegression { get; }

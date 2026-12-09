@@ -25,14 +25,14 @@ public sealed class ProjectConfigurationTests : IDisposable
     }
 
     [Fact]
-    public void MayRemoveUnattributedIsOffByDefaultAndRoundTripsWhenSet()
+    public void MayRemoveUnknownAuthorIsOffByDefaultAndRoundTripsWhenSet()
     {
-        Assert.False(ProjectConfiguration.Defaults().MayRemoveUnattributed);
-        Assert.False(ProjectConfigurationFile.Parse("[agents]\nmay-remove-unattributed = false\n", "p.motif.toml").MayRemoveUnattributed);
+        Assert.False(ProjectConfiguration.Defaults().MayRemoveUnknownAuthor);
+        Assert.False(ProjectConfigurationFile.Parse("[agents]\nmay-remove-unknown-author = false\n", "p.motif.toml").MayRemoveUnknownAuthor);
 
-        var on = ProjectConfigurationFile.Parse("[agents]\nmay-remove-unattributed = true\n", "p.motif.toml");
-        Assert.True(on.MayRemoveUnattributed);
-        Assert.True(ProjectConfigurationFile.Parse(ProjectConfigurationFile.Render(on), "p.motif.toml").MayRemoveUnattributed);
+        var on = ProjectConfigurationFile.Parse("[agents]\nmay-remove-unknown-author = true\n", "p.motif.toml");
+        Assert.True(on.MayRemoveUnknownAuthor);
+        Assert.True(ProjectConfigurationFile.Parse(ProjectConfigurationFile.Render(on), "p.motif.toml").MayRemoveUnknownAuthor);
         Assert.DoesNotContain("[agents]", ProjectConfigurationFile.Render(ProjectConfiguration.Defaults()));
     }
 
@@ -42,7 +42,7 @@ public sealed class ProjectConfigurationTests : IDisposable
         Assert.Contains("unknown key 'nope' in [agents]",
             Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse("[agents]\nnope = true\n", "p.motif.toml")).Message);
         Assert.Contains("must be 'true' or 'false'",
-            Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse("[agents]\nmay-remove-unattributed = 1\n", "p.motif.toml")).Message);
+            Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse("[agents]\nmay-remove-unknown-author = 1\n", "p.motif.toml")).Message);
     }
 
     [Fact]

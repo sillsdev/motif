@@ -475,7 +475,7 @@ public static class CommandTextRenderer
         sb.AppendLine($"Standalone Assessments per kind: {projection.StandaloneAssessmentCount}");
         sb.AppendLine($"Parsimony block-on: {(projection.ParsimonyBlockOn.Count == 0 ? "(advisory)" : string.Join(", ", projection.ParsimonyBlockOn))}");
         sb.AppendLine($"Parsimony fold: {(projection.ParsimonyFold.Count == 0 ? "(none)" : string.Join(", ", projection.ParsimonyFold))}");
-        sb.AppendLine($"Agents may remove unattributed pending changes ([agents] may-remove-unattributed): {(projection.MayRemoveUnattributed ? "on" : "off")}");
+        sb.AppendLine($"Agents may remove unknown-author pending changes ([agents] may-remove-unknown-author): {(projection.MayRemoveUnknownAuthor ? "on" : "off")}");
         sb.AppendLine($"Scopes ({projection.Scopes.Count}):");
         foreach (var scope in projection.Scopes)
         {

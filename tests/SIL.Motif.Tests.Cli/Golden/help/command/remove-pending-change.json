@@ -3,7 +3,7 @@
   "code": "remove-pending-change",
   "slug": "remove-pending-change",
   "title": "Remove a pending change",
-  "description": "Removes one change from the pending changes, if the pending Draft still has the revision you read. A person removes any change. An agent (MCP, --autonomous or MOTIF_AUTONOMOUS) removes only a change an agent staged; a change a person staged, or whose stager is not recorded, is refused with agent.human-only, naming those changes and the [agents] may-remove-unattributed setting a person can set for unattributed ones.",
+  "description": "Removes one change from the pending changes, if the pending Draft still has the revision you read. A person removes any change. An agent (MCP, --autonomous or MOTIF_AUTONOMOUS) removes only a change an agent staged; a change a person staged, or whose stager is not recorded, is refused with agent.human-only, naming those changes and the [agents] may-remove-unknown-author setting a person can set for unattributed ones.",
   "usage": [
     "Usage: motif remove-pending-change --project \u003Cfwdata\u003E --expected-revision \u003Crevision\u003E --change-id \u003Cid\u003E [--json]"
   ],

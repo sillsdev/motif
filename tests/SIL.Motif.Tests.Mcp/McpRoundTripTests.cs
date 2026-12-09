@@ -1028,6 +1028,26 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public async Task AMotifWrittenHistoryNoteIsShownInTheProposalRead()
+    {
+        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var started = await session.CallAsync("motif_start_proposal", ("draft", "history-draft"),
+            ("label", "A history draft"), ("rationale", "Why this draft exists."));
+        var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
+        using (var database = ProjectMotifDatabase.Open(project.FwDataPath))
+            Assert.Equal(SIL.Motif.Worker.Store.CommentWriteOutcome.Written, new SIL.Motif.Worker.Store.ProposalDiscussionRepository(database)
+                .AddSystemNote(CanonicalId.Parse(proposalId), "An agent used [agents] may-remove-unknown-author = true removing 1 unknown-author change(s): C1.").Outcome);
+
+        var shown = await session.CallAsync("motif_proposals", ("proposal", proposalId));
+        var note = shown.GetProperty("result").GetProperty("comments")[0];
+        Assert.Equal("system", note.GetProperty("kind").GetString());
+        Assert.Equal("Motif", note.GetProperty("authorLabel").GetString());
+        Assert.Contains("may-remove-unknown-author = true", note.GetProperty("markdown").GetString(), StringComparison.Ordinal);
+        Assert.Contains("C1", note.GetProperty("markdown").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ACommentTheLinguistLeftIsReportedOnEveryResultAboutTheProposalUntilTheNextRationale()
     {
         using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));

@@ -4,6 +4,8 @@ public static partial class RefusalCodes
 {
     public const string ProposalClosed = "proposal.closed";
     public const string ProposalCommentInvalid = "proposal.comment-invalid";
+    /// <summary>The Comment is a note Motif wrote into the Proposal's history; nobody edits or deletes it.</summary>
+    public const string ProposalCommentSystem = "proposal.comment-system";
     public const string ProposalPictureInvalid = "proposal.picture-invalid";
     public const string ProposalRationaleEmpty = "proposal.rationale-empty";
     public const string ProposalRationaleFindings = "proposal.rationale-findings";

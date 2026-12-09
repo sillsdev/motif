@@ -50,6 +50,6 @@ public static class ConfigCommands
             ParsimonyFold = configuration.ParsimonyFold,
             ParserWorkLimit = configuration.ParserWorkLimit,
             SecondPassWorkLimit = configuration.SecondPassWorkLimit,
-            MayRemoveUnattributed = configuration.MayRemoveUnattributed,
+            MayRemoveUnknownAuthor = configuration.MayRemoveUnknownAuthor,
         };
 }

@@ -144,8 +144,12 @@ _Avoid_: chat log, separate discussion record
 
 **Grammar Guide**:
 The readable story of a language's grammar, organised into Guide parts and Guide sections. It belongs to the
-FieldWorks project and is Motif's grammar sketch. An agent's grammar change cites at least one Grammar Guide section (`--guide`, MCP `guide`; a compose row's `guides` replaces it). Staging refuses an uncited agent change as `guide.cite-required`, and each operation records the cited sections as `guideRefs` provenance. A person may cite but need not ([ADR 0041](docs/adr/0041-expected-ambiguity-is-evidence-kept-in-fieldworks-beside-the-guide-section-that-says-so.md) D7).
+FieldWorks project and is Motif's grammar sketch. An agent's grammar change cites at least one Grammar Guide section (`--guide`, MCP `guide`; a compose row's `guides` replaces it). Staging refuses an uncited agent change as `guide.cite-required`, and each operation records the cited sections as `guideRefs` provenance. After Send/Receive a project can hold a duplicate Grammar Guide list (FixFwData renames it "Grammar Guide1"). Motif reads both lists and warns, and leaves merging them to a person; it never deletes or merges the duplicate itself, because a duplication mess is better than lost data. A person may cite but need not ([ADR 0041](docs/adr/0041-expected-ambiguity-is-evidence-kept-in-fieldworks-beside-the-guide-section-that-says-so.md) D7).
 _Avoid_: GDR, Grammar Design Record, ADR
+
+**Guide Sources list**:
+The FieldWorks list that holds the sources the Grammar Guide cites. After Send/Receive a project can hold a duplicate (FixFwData renames it "<name>1"). Motif reads both lists and warns, and leaves merging them to a person; it never deletes or merges the duplicate itself, because a duplication mess is better than lost data.
+_Avoid_: bibliography list
 
 **Guide part**:
 A top-level grouping of the Grammar Guide, such as “Nouns”.
@@ -229,6 +233,10 @@ The source and licence of imported lexicon data, kept in the project: a short ta
 each entry's Bibliography, and one notice in the project's Description. It adds no new FieldWorks field
 ([ADR 0033](docs/adr/0033-lexicon-import-accepts-only-lift-and-lowers-through-composers.md) D8).
 _Avoid_: Citation (review metadata on a Proposal's operations), credit, provenance
+
+**Unknown-author change**:
+A pending change whose author Motif cannot tell, for example one staged before authorship was recorded. An agent may remove one only when a person has set `may-remove-unknown-author = true` under `[agents]` in `<project>.motif.toml`; each such removal is noted in the Proposal's Conversation. Agents never edit `[agents]`.
+_Avoid_: unattributed change (**Attribution** is the licence tag on imported data), anonymous change
 
 **Citation**:
 The source a Motif operation or phonology example was taken from — a section of a published grammar, a

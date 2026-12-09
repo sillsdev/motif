@@ -76,12 +76,12 @@ public static class RefusalFactNames
     /// <summary>Fact key on an agent.human-only refusal of remove-pending-change: the change ids a person staged, comma-joined.</summary>
     public const string PersonChangeIds = "personChangeIds";
 
-    /// <summary>Fact key on an agent.human-only refusal of remove-pending-change: the change ids with no recorded author, comma-joined.</summary>
+    /// <summary>Fact key on an agent.human-only refusal of remove-pending-change: the unknown-author change ids, comma-joined.</summary>
     public const string UnknownAuthorChangeIds = "unknownAuthorChangeIds";
 
-    /// <summary>The project setting that lets an agent remove changes with no recorded author; named on an agent.human-only refusal that holds such changes.</summary>
-    public const string UnattributedSetting = "setting";
+    /// <summary>The project setting that lets an agent remove unknown-author changes; named on an agent.human-only refusal that holds such changes.</summary>
+    public const string UnknownAuthorSetting = "setting";
 
-    /// <summary>The setting name <see cref="UnattributedSetting"/> carries.</summary>
-    public const string MayRemoveUnattributedSetting = "[agents] may-remove-unattributed";
+    /// <summary>The setting name <see cref="UnknownAuthorSetting"/> carries.</summary>
+    public const string MayRemoveUnknownAuthorSetting = "[agents] may-remove-unknown-author";
 }

@@ -27,6 +27,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ChangeReconfirmUnneeded, FailureReason.Refused),
         Spec(RefusalCodes.ChangeReadingMissing, FailureReason.Refused),
         Spec(RefusalCodes.ChangeRefreshRequired, FailureReason.Refused),
+        Spec(RefusalCodes.ChangeHistoryUnwritable, FailureReason.Refused, NextStep.PersonStep()),
         Spec(RefusalCodes.ChangeRevisionConflict, FailureReason.Refused),
         Spec(RefusalCodes.ChangeScopeInvalid, FailureReason.Refused),
         Spec(RefusalCodes.ChangeSlotOccupied, FailureReason.Refused),
