@@ -361,7 +361,7 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void TheAssistantsOpinionsAreReadBySeparateAgentIdentityAndNeverCountAsAPersons()
+    public void TheAssistantsAttestationsAreReadBySeparateAgentIdentityAndNeverCountAsAPersons()
     {
         using var fixture = new ReviewAcceptanceFixture();
         var helped = AddAnalysis(fixture.Project, "helped", null, 0, 1, 0);

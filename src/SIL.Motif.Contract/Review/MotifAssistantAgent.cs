@@ -3,7 +3,7 @@ using System.Text;
 
 namespace SIL.Motif.Contract.Review;
 
-/// <summary>The one FieldWorks agent the Motif assistant's opinions are recorded under, kept apart from a person's.</summary>
+/// <summary>The one FieldWorks agent the Motif assistant's Attestations are recorded under, kept apart from a person's.</summary>
 public static class MotifAssistantAgent
 {
     /// <summary>The agent's name.</summary>
