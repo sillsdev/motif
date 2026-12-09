@@ -93,7 +93,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         }
         var refused = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions"));
         Assert.Equal("hypothesis.report-over-budget", refused.Refusal!.Code);
-        Assert.Equal("60", refused.Refusal.Facts!["count"]);
+        Assert.Equal("60", refused.Refusal.Facts!["rows"]);
         Assert.Contains("--out", refused.Refusal.Message, StringComparison.Ordinal);
         var report = Path.Combine(_root, "decisions.md");
         var written = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", report)).Value!;

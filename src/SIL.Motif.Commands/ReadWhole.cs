@@ -15,14 +15,15 @@ internal static class ReadWhole
     /// <paramref name="code"/> that carries the size and <paramref name="hint"/>.
     /// </summary>
     internal static CommandOutcome<T> Within<T>(CommandOutcome<T> read, string? outPath, bool force, Func<T, int> count, Func<T, OutReceipt, T> header,
-        string code, string noun, string hint) where T : class
+        string code, string noun, string hint,
+        Func<T, (OutReceipt? Receipt, Refusal? Refusal)>? write = null) where T : class
     {
         if (!read.Succeeded) return read;
         var whole = read.Value!;
         var rows = count(whole);
         if (outPath is not null)
         {
-            var written = ReadFile.WriteWhole(outPath, force, whole, rows);
+            var written = write is null ? ReadFile.WriteWhole(outPath, force, whole, rows) : write(whole);
             return written.Refusal is not null ? CommandOutcome<T>.Refused(written.Refusal)
                 : CommandOutcome<T>.Success(header(whole, written.Receipt!));
         }

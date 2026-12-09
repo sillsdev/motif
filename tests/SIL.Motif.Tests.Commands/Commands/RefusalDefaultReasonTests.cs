@@ -49,6 +49,7 @@ public sealed class RefusalDefaultReasonTests
     // Codes whose reason the scan cannot resolve from a refusal construction.
     private static readonly Dictionary<string, string> NotDeterminable = new(StringComparer.Ordinal)
     {
+        ["hypothesis.report-over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
         ["coverage.over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
         ["report.over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
         ["timing.over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
