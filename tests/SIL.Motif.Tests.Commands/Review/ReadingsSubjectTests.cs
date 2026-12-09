@@ -108,6 +108,66 @@ public sealed class ReadingsSubjectTests
         Assert.Contains("lost", row["change"]!.AsArray().Select(item => item!.ToString()));
     }
 
+    [Fact]
+    public void TheGuideColumnReadsTheTrialsFrozenCopyAndFiltersByASection()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var job = TrialReadingDeltaTests.ParityJob;
+        var scratch = SIL.Motif.Worker.Jobs.TrialScratchPath.ForJob(job);
+        try
+        {
+            var entryId = SubjectQueryCommand.Run(Request(fixture.Project, select: "word,morph")).Value!["rows"]!.AsArray()
+                .Select(row => row!["morph"]!.AsArray().FirstOrDefault()?.ToString()).First(id => !string.IsNullOrEmpty(id))!;
+            Directory.CreateDirectory(scratch);
+            var copy = Path.Combine(scratch, "copy.fwdata");
+            File.Copy(fixture.Project, copy);
+            using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadCache(copy))
+            {
+                SeededGdrs.Seed(cache);
+                SeededGdrs.SeedLinkedRecord(cache, "GDR-R", SIL.Motif.Contract.Ids.CanonicalId.Parse(entryId).ToGuid());
+                new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            }
+
+            var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "guide is GDR-R", select: "word,morph,guide"));
+
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+            var rows = outcome.Value!["rows"]!.AsArray();
+            Assert.NotEmpty(rows);
+            Assert.All(rows, row =>
+            {
+                Assert.Contains(entryId, row!["morph"]!.AsArray().Select(item => item!.ToString()));
+                Assert.Equal("GDR-R", row["guide"]!.AsArray().Single()!["name"]!.ToString());
+            });
+            Assert.Equal(RefusalCodes.GdrNotFound, SubjectQueryCommand.Run(Request(fixture.Project, where: "guide is GDR-404")).Refusal!.Code);
+        }
+        finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
+    }
+
+    [Fact]
+    public void GroupingReadingsByGuideIsRefusedBecauseASectionListIsManyValued()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, group: "guide"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("group", outcome.Refusal!.Facts["argument"]);
+    }
+
+    [Fact]
+    public void TheGuideColumnOfATrialWithNoFrozenCopyIsRefusedNotEmpty()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, select: "word,guide"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.QueryStateUnavailable, outcome.Refusal!.Code);
+    }
+
     private static IEnumerable<string[]> GoldenEntries(string name) => Golden(name).Split('\n', StringSplitOptions.RemoveEmptyEntries)
         .Select(line => JsonNode.Parse(line)!["signature"]!.AsArray().Select(morph => morph!["entryId"]!.ToString()).ToArray());
 
