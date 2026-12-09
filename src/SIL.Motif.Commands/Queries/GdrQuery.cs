@@ -263,7 +263,7 @@ public static class GdrQuery
             (all, offset, rows) => all.Window(offset, rows, capFindings: true));
         if (!paged.Succeeded) return paged;
         // Refuse an over-budget page (one section can be large; an explicit --limit skips the fit); never cut.
-        var bytes = System.Text.Encoding.UTF8.GetByteCount(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(paged.Value!)) + Environment.NewLine.Length;
+        var bytes = SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(paged.Value!);
         var budget = SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes;
         if (bytes <= budget) return paged;
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
