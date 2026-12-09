@@ -2243,11 +2243,13 @@ public static class CommandTextRenderer
             foreach (var section in sections)
             {
                 var title = section.Title.Length > 0 && section.Title != section.Gdr ? $" {section.Title}" : "";
+                var decision = section.Decision == GdrSectionDecision.None ? ""
+                    : $"; decisions {section.Decisions} applied{(section.DecisionsNotApplied > 0 ? $", {section.DecisionsNotApplied} not applied" : "")}";
                 text.AppendLine(section.Claims == 0
-                    ? $"  {section.Gdr}{title}  {section.Status}"
+                    ? $"  {section.Gdr}{title}  {section.Status}{decision}"
                     : $"  {section.Gdr}{title}  {section.Status}  claims {section.ClaimsRun} of {section.Claims} ran; types {section.Words:N0}, tokens {section.Tokens:N0}: fit {section.Fits:N0}, " +
                       $"fit unverified {section.FitsUnverified:N0}, does not fit {section.DoesNotFit:N0}, unknown {(section.UnknownPredicted + section.Unknown):N0} " +
-                      $"(predicted {section.UnknownPredicted:N0})" + (section.Findings > 0 ? $"; {section.Findings} finding(s)" : ""));
+                      $"(predicted {section.UnknownPredicted:N0})" + (section.Findings > 0 ? $"; {section.Findings} finding(s)" : "") + decision);
             }
         }
         if (response.Remainder is { } remainder)

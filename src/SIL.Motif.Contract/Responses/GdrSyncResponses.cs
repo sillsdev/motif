@@ -175,6 +175,17 @@ public static class GdrSectionStatus
     public const string Current = "current";
 }
 
+/// <summary>The words of <see cref="GdrSectionCoverage.Decision"/>: whether a person's judgement calls are recorded in the section, and applied.</summary>
+public static class GdrSectionDecision
+{
+    /// <summary>The section records no judgement call in the Baseline, and no open Draft stages one.</summary>
+    public const string None = "none";
+    /// <summary>The Baseline's section records judgement calls under its Decisions heading and no open Draft stages another.</summary>
+    public const string Applied = "applied";
+    /// <summary>An open Draft (or the pending changes) stages at least one judgement call the Baseline does not hold yet.</summary>
+    public const string NotApplied = "not-applied";
+}
+
 /// <summary>
 /// What <c>guide check --claims</c> found for one Grammar Guide section (a GDR), rolled up over its claims. The class counts add the claims' counts, so a
 /// word two claims of the section speak of is counted once for each. A section's claims that did not run contribute no word.
@@ -193,10 +204,15 @@ public static class GdrSectionStatus
 /// <param name="Unknown">The other words with no reading that meets the claim.</param>
 /// <param name="Findings">How many findings of this check name the section.</param>
 /// <param name="Status">A <see cref="GdrSectionStatus"/> value.</param>
+/// <param name="Decisions">How many judgement calls the Baseline's section records under its Decisions heading, so they are applied.</param>
+/// <param name="DecisionsNotApplied">How many more an open Draft stages (the most any one Draft adds), not yet applied.</param>
+/// <param name="Decision">A <see cref="GdrSectionDecision"/> value: <c>not-applied</c> when <paramref name="DecisionsNotApplied"/> is above zero, else <c>applied</c> when <paramref name="Decisions"/> is, else <c>none</c>.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GdrSectionCoverage(
     string Gdr, string Title, int Claims, int ClaimsRun, int ClaimsNotRun, long Words, long Tokens, long Fits, long FitsUnverified, long DoesNotFit,
-    long UnknownPredicted, long Unknown, int Findings, string Status);
+    long UnknownPredicted, long Unknown, int Findings, string Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Decisions = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int DecisionsNotApplied = 0, string Decision = GdrSectionDecision.None);
 
 /// <summary>
 /// The attested words no section's words block covers: the phenomena the Guide's checklist does not yet name. It is read from the corpus the claims'

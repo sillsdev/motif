@@ -9,7 +9,7 @@ namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
 /// The per-section roll-up of <c>guide check --claims</c> (ADR 0005): each Guide section's claims summed into fits, fits unverified, does not fit and
-/// unknown with types and tokens and a status, and the words no section's words block covers. It adds no evaluator of its own: the roll-up reads the
+/// unknown with types and tokens, a status and its judgement calls applied or not, and the words no section's words block covers. It adds no evaluator of its own: the roll-up reads the
 /// claim runs, and the remainder is one corpus query that excludes every words block.
 /// </summary>
 public static partial class GuideClaimCheck
@@ -17,10 +17,11 @@ public static partial class GuideClaimCheck
     /// <summary>
     /// One entry per record of <paramref name="records"/> in Guide order (a record with no claim is <see cref="GdrSectionStatus.Unclaimed"/>), rolled
     /// up over the claims in <paramref name="sources"/> whose runs are in <paramref name="runs"/> (same order). A claim whose record is not in
-    /// <paramref name="records"/> adds an entry at the end rather than being dropped.
+    /// <paramref name="records"/> adds an entry at the end rather than being dropped. <paramref name="decisions"/> gives each <c>GDR-n</c> the judgement calls
+    /// the Baseline records and how many more an open Draft stages; a section it omits has none.
     /// </summary>
     public static IReadOnlyList<GdrSectionCoverage> Sections(IReadOnlyList<(string Gdr, string Title)> records, IReadOnlyList<GdrClaimSource> sources,
-        IReadOnlyList<GdrClaimRun> runs, IReadOnlyList<GdrSyncFinding> findings)
+        IReadOnlyList<GdrClaimRun> runs, IReadOnlyList<GdrSyncFinding> findings, IReadOnlyDictionary<string, (int Applied, int NotApplied)>? decisions = null)
     {
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(sources);
@@ -41,9 +42,11 @@ public static partial class GuideClaimCheck
             var findingCount = found.GetValueOrDefault(record.Gdr);
             var status = findingCount > 0 ? GdrSectionStatus.Stale : mine.Count == 0 ? GdrSectionStatus.Unclaimed
                 : ran.Length < mine.Count ? GdrSectionStatus.NotRun : GdrSectionStatus.Current;
+            var (applied, notApplied) = decisions?.GetValueOrDefault(record.Gdr) ?? default;
             return new GdrSectionCoverage(record.Gdr, record.Title, mine.Count, ran.Length, mine.Count - ran.Length,
                 ran.Sum(run => run.Words ?? 0), ran.Sum(run => run.Tokens ?? 0), ran.Sum(run => run.Fits), ran.Sum(run => run.FitsUnverified),
-                ran.Sum(run => run.DoesNotFit), ran.Sum(run => run.UnknownPredicted), ran.Sum(run => run.Unknown), findingCount, status);
+                ran.Sum(run => run.DoesNotFit), ran.Sum(run => run.UnknownPredicted), ran.Sum(run => run.Unknown), findingCount, status, applied, notApplied,
+                notApplied > 0 ? GdrSectionDecision.NotApplied : applied > 0 ? GdrSectionDecision.Applied : GdrSectionDecision.None);
         })];
     }
 

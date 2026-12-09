@@ -131,6 +131,17 @@ public static class GdrSyncChecker
         return [.. GdrReader.ReadStructure(cache).Select(record => (record.Label, record.Title))];
     }
 
+    /// <summary>
+    /// Each Guide record's key, its id and how many judgement calls its Discussion records under a Decisions heading (<see cref="GuideDecisions"/>),
+    /// in Guide order. It reads text only.
+    /// </summary>
+    public static IReadOnlyList<(string Gdr, Guid Id, int Decisions)> ReadDecisions(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        return [.. GdrReader.ReadStructure(cache).Select(record => (record.Label, record.Guid,
+            GuideDecisions.Count(record.Paragraphs.Select(paragraph => ((string?)paragraph.StyleName, paragraph.Contents.Text ?? "")))))];
+    }
+
     /// <summary>The ids of every object a Guide paragraph links to. It reads text only.</summary>
     public static IReadOnlySet<Guid> LinkedObjects(LcmCache cache)
     {
