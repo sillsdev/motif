@@ -19,8 +19,22 @@ namespace SIL.Motif.Commands.Catalog;
 /// <summary>Reads stored Assessment timings for all or a selected set of words.</summary>
 public static class TimingCommand
 {
-    /// <summary>Returns per-word timing and the stored PanGloss object timings for one Assessment.</summary>
+    /// <summary>
+    /// Returns per-word timing and the stored PanGloss object timings for one Assessment: whole when it fits the read budget, in the file
+    /// <c>out</c> names with a header answer, and otherwise refused with the flags that shrink it.
+    /// </summary>
     public static CommandOutcome<TimingResponse> Timing(TimingRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var read = TimingWhole(request);
+        return ReadWhole.Within(read, request.Out, request.Force,
+            t => t.Words.Count + t.SlowestWords.Count + t.Aggregates.Count + t.CostliestWords.Count,
+            (all, receipt) => all with { SlowestWords = [], Aggregates = [], CostliestWords = [], ParserWorkAggregates = [], Words = [], Out = receipt },
+            RefusalCodes.TimingOverBudget, "timing answer", "Repeat with a smaller --top, or write it to a file with --out <file>.");
+    }
+
+    /// <summary>Returns per-word timing and the stored PanGloss object timings for one Assessment, whole, for the window.</summary>
+    public static CommandOutcome<TimingResponse> TimingWhole(TimingRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Top <= 0 || request.By is not ("kind" or "rule") ||

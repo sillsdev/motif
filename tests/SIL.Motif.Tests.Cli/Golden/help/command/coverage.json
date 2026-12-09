@@ -5,7 +5,7 @@
   "title": "Measure word type coverage",
   "description": "Reads a lane ledger, its sidecar and a pinned frequency list and reports where every word type stands (Expected, Unverified, Disposition, Open or Lost) at the live grammar, measured from the project\u0027s whole-corpus parse index (loaded or built), what is still Open by mechanism, the ambiguity of the parse (types and running words with 2 or more Readings), gold accuracy as shares (right, partly right, wrong only, over the ledger\u0027s expected Readings and the audit sample) and the three Done tests. It names the revision it measured at, takes dispositions from the ledger and the Motif store, and is not the report verb\u0027s coverage kind, the share of words the parser analysed.",
   "usage": [
-    "Usage: motif coverage --project \u003Cfwdata\u003E --ledger \u003Ctsv\u003E --sidecar \u003Cjson\u003E --frequency \u003Cfile\u003E [--frequency-format tsv|tsv-header|json] [--audit-dir \u003Cdir\u003E] [--protected \u003Cfile\u003E] [--limit \u003C1-200\u003E] [--tokens] [--json]"
+    "Usage: motif coverage --project \u003Cfwdata\u003E --ledger \u003Ctsv\u003E --sidecar \u003Cjson\u003E --frequency \u003Cfile\u003E [--frequency-format tsv|tsv-header|json] [--audit-dir \u003Cdir\u003E] [--protected \u003Cfile\u003E] [--limit \u003C1-200\u003E] [--tokens] [--out \u003Cfile\u003E [--force]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/coverage/"

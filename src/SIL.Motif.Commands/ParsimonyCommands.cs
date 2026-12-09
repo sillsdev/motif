@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Host;
@@ -553,8 +554,24 @@ public static class ParsimonyCommands
         }
     }
 
-    /// <summary>Reads a previously stored Parsimony Report without invoking PanGloss.</summary>
+    /// <summary>
+    /// Reads a stored Parsimony Report without invoking PanGloss. It is returned whole, as <c>parsimony --wait</c> returns it, because a stored
+    /// Report is the deliverable; <c>out</c> names a file that holds it and leaves a header answer.
+    /// </summary>
     public static CommandOutcome<ParsimonyReportResponse> Show(ShowParsimonyReportRequest request)
+    {
+        var whole = ReadStored(request);
+        if (!whole.Succeeded || request.Out is null) return whole;
+        var report = whole.Value!;
+        var written = ReadFile.WriteWhole(request.Out, request.Force, report, report.Findings.Count);
+        return written.Refusal is not null ? CommandOutcome<ParsimonyReportResponse>.Refused(written.Refusal)
+            : CommandOutcome<ParsimonyReportResponse>.Success(report with
+            {
+                Findings = [], Text = "", MeasureRuns = [], DispositionProjection = null, Notes = [], Out = written.Receipt,
+            });
+    }
+
+    private static CommandOutcome<ParsimonyReportResponse> ReadStored(ShowParsimonyReportRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.ReportId))

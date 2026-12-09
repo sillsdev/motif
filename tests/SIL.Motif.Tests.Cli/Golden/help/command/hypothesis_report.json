@@ -5,7 +5,7 @@
   "title": "Report from the ledger",
   "description": "Prints the decision record or the speaker-question log, generated from the ledger so nobody writes either by hand.",
   "usage": [
-    "Usage: motif hypothesis report --project \u003Cfwdata\u003E --kind decisions|questions [--json]"
+    "Usage: motif hypothesis report --project \u003Cfwdata\u003E --kind decisions|questions [--out \u003Cfile\u003E [--force]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/hypothesis-report/"

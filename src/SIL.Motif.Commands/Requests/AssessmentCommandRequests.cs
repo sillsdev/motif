@@ -11,8 +11,10 @@ public sealed record ListReportKindsRequest();
 /// <param name="Kind">The declared report kind or diagnostic code to select.</param>
 /// <param name="Word">The exact word form to read.</param>
 /// <param name="Text">The report's text selector, when supplied.</param>
+/// <param name="Out">A file to write the whole report to; the reply is then its header and receipt. A report over the read budget is refused without one.</param>
+/// <param name="Force">Whether out may replace an existing file.</param>
 public sealed record ProduceReportRequest(
-    string FwDataPath, string ProductVersion, string? AssessmentId, string Kind, string? Word, string? Text);
+    string FwDataPath, string ProductVersion, string? AssessmentId, string Kind, string? Word, string? Text, string? Out = null, bool Force = false);
 
 /// <summary>Selects two retained Assessments to compare.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>

@@ -96,7 +96,7 @@ public static class CommandTextRenderer
             PhonologyExampleResultResponse r => RenderPhonologyExampleResult(r),
             ReportKindListResponse r => RenderReportKindList(r),
             IdConvertResponse r => RenderIdConvert(r),
-            ReportResponse r => RenderReport(r),
+            ReportResponse r => WithReceipt(RenderReport(r), r.Out),
             ParsimonyReportResponse r => RenderParsimonyReport(r),
             ParsimonyReportSetResponse r => RenderParsimonyReportSet(r),
             ParsimonyCandidateEvidenceResponse r => RenderParsimonyCandidateEvidence(r),
@@ -149,7 +149,7 @@ public static class CommandTextRenderer
             GrammarCheckResponse r => RenderGrammarCheck(r),
             WarningsResponse r => RenderWarnings(r),
             ProposalDifferenceResponse r => RenderProposalDifference(r),
-            TimingResponse r => TimingTextRenderer.RenderTiming(r),
+            TimingResponse r => WithReceipt(TimingTextRenderer.RenderTiming(r), r.Out),
             ActivitySummary r => RenderActivity(r),
             ObjectUsesResponse r => RenderUses(r),
             InspectResponse r => RenderInspect(r),
@@ -212,8 +212,8 @@ public static class CommandTextRenderer
             HypothesisResponse r => HypothesisRenderer.RenderChanged(r),
             HypothesisNeighboursResponse r => HypothesisRenderer.RenderNeighbours(r),
             HypothesisListResponse r => HypothesisRenderer.RenderList(r),
-            HypothesisReportResponse r => r.Text,
-            CoverageResponse r => CoverageRenderer.Render(r),
+            HypothesisReportResponse r => r.Out is { } written ? $"Wrote {r.Count:N0} entries to {written.Path} ({written.Sha256}).{Environment.NewLine}" : r.Text,
+            CoverageResponse r => WithReceipt(CoverageRenderer.Render(r), r.Out),
             DisposeFormsResponse r => DispositionRenderer.RenderDisposed(r),
             DisposeFromFileResponse r => DispositionRenderer.RenderFromFile(r),
             UndisposeFormsResponse r => DispositionRenderer.RenderUndisposed(r),
@@ -1318,6 +1318,9 @@ public static class CommandTextRenderer
         return text.ToString();
     }
 
+    private static string WithReceipt(string text, SIL.Motif.Contract.Responses.OutReceipt? written) => written is null ? text
+        : text + (text.EndsWith('\n') ? "" : Environment.NewLine) + $"Wrote {written.Rows:N0} rows to {written.Path} ({written.Sha256}).{Environment.NewLine}";
+
     private static string RenderReport(ReportResponse response)
     {
         var text = new StringBuilder();
@@ -1338,6 +1341,7 @@ public static class CommandTextRenderer
         text.AppendLine("  Assessments: " + (response.AssessmentIds.Count == 0
             ? "(none)" : string.Join(", ", response.AssessmentIds)));
         text.Append(response.Text);
+        if (response.Out is { } written) text.AppendLine($"Wrote the whole report to {written.Path} ({written.Rows:N0} findings, {written.Sha256}).");
         return text.ToString();
     }
 

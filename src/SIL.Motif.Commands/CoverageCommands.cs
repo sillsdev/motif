@@ -60,6 +60,12 @@ public static class CoverageCommands
     }
 
     internal static CommandOutcome<CoverageResponse> Measure(CoverageRequest request,
+        Func<MeasureNeeds, CommandOutcome<MeasureInputs>> store) =>
+        ReadWhole.Within(MeasureWhole(request, store), request.Out, request.Force, all => all.Open.Ranked.Count,
+            (all, receipt) => all with { Open = all.Open with { Ranked = [] }, Out = receipt }, RefusalCodes.CoverageOverBudget,
+            "coverage answer", "Repeat with a smaller --limit, or write it to a file with --out <file>.");
+
+    private static CommandOutcome<CoverageResponse> MeasureWhole(CoverageRequest request,
         Func<MeasureNeeds, CommandOutcome<MeasureInputs>> store)
     {
         if (Problem(request) is { } problem) return Refuse(RefusalCodes.CoverageInvalidRequest, FailureReason.InvalidArgument, problem);

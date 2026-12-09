@@ -91,6 +91,27 @@ public sealed class CoverageCommandsTests : IDisposable
     private static string[] TwoTypes() => [Row("alpha", 3, "Expected", Reading(1, 2)), Row("beta", 2, "Open", cls: "compounding")];
 
     [Fact]
+    public void ARankedListOverTheReadBudgetIsRefusedWithoutOutAndWrittenWholeToAFileWithIt()
+    {
+        var words = Enumerable.Range(0, 200).Select(i => $"word{i:000}").ToArray();
+        var request = Write(words.Select(word => Row(word, 5, "Open", cls: "compounding")).ToArray(), words.Select(word => (word, 5L)).ToArray(), limit: 200);
+
+        var refused = CoverageCommands.Measure(request, NoStore);
+        Assert.Equal("coverage.over-budget", refused.Refusal!.Code);
+        Assert.Equal("200", refused.Refusal.Facts!["rows"]);
+        Assert.Equal("8192", refused.Refusal.Facts["budgetBytes"]);
+        Assert.Contains("--out", refused.Refusal.Message, StringComparison.Ordinal);
+
+        var file = Path.Combine(_root, "coverage.json");
+        var written = Succeeded(CoverageCommands.Measure(request with { Out = file }, NoStore));
+        Assert.Empty(written.Open.Ranked);
+        Assert.Equal((file, 200), (written.Out!.Path, written.Out.Rows));
+        Assert.Contains("word199", File.ReadAllText(file), StringComparison.Ordinal);
+        Assert.False(CoverageCommands.Measure(request with { Out = file }, NoStore).Succeeded);
+        Assert.Equal(200, Succeeded(CoverageCommands.Measure(request with { Out = file, Force = true }, NoStore)).Out!.Rows);
+    }
+
+    [Fact]
     public void ATypeTheParseHasNoWordForKeepsTheLedgersStateStaleAndIsCounted()
     {
         var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
@@ -341,7 +362,7 @@ public sealed class CoverageCommandsTests : IDisposable
     {
         var count = CoverageCommands.MechanismCap + 5;
         var rows = Enumerable.Range(0, count).Select(n => Row("w" + n, 2, "Open", cls: "m" + n.ToString("D3"))).ToArray();
-        var request = Write(rows, Enumerable.Range(0, count).Select(n => ("w" + n, 2L)).ToArray());
+        var request = Write(rows, Enumerable.Range(0, count).Select(n => ("w" + n, 2L)).ToArray(), limit: 1);
 
         var open = Succeeded(CoverageCommands.Measure(request, NoStore)).Open;
 

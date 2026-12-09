@@ -2,6 +2,8 @@ namespace SIL.Motif.Contract.Commands;
 
 public static partial class RefusalCodes
 {
+    /// <summary>The coverage answer is larger than a reply may be; a smaller <c>--limit</c> or a file with <c>--out</c> reads it.</summary>
+    public const string CoverageOverBudget = "coverage.over-budget";
     /// <summary>A coverage request names no ledger, sidecar or frequency file, or gives a limit or frequency format outside its range.</summary>
     public const string CoverageInvalidRequest = "coverage.invalid-request";
     /// <summary>A named ledger, sidecar, frequency, audit or protected-set path cannot be read.</summary>

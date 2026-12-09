@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Worker.Store;
@@ -46,7 +47,10 @@ public static class ReportCommands
     /// `ACorrectnessReportOverAParseTimeAssessment_RefusesNamingTheReason`).
     /// </summary>
     public static CommandOutcome<ReportResponse> Produce(ProduceReportRequest request) =>
-        ProduceStored(request);
+        ReadWhole.Within(ProduceStored(request), request.Out, request.Force, all => all.Text.Split('\n').Length,
+            (all, receipt) => all with { Text = "", SelectionWords = [], Out = receipt },
+            RefusalCodes.ReportOverBudget, "report", "Write it to a file with --out <file>.",
+            all => ReadFile.WriteText(request.Out!, request.Force, "md", all.Text, all.Text.Split('\n').Length));
 
     private static CommandOutcome<ReportResponse> ProduceStored(ProduceReportRequest request)
     {

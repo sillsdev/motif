@@ -7,10 +7,12 @@ using System.Linq;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
@@ -120,6 +122,48 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Null(LatestStoredReport("coverage"));
     }
 
+    [Fact]
+    public void AReportOverTheReadBudgetIsRefusedWithoutOutAndWrittenWholeToAFileWithIt()
+    {
+        // A 3000-word coverage report measured 50228 bytes against the 8192-byte read budget.
+        var assessmentId = RecordAssessment("ParseTime", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", i % 2 == 0)).ToArray());
+
+        var refused = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null));
+        Assert.Equal("report.over-budget", refused.Refusal!.Code);
+        Assert.Equal("8192", refused.Refusal.Facts["budgetBytes"]);
+        Assert.True(int.Parse(refused.Refusal.Facts["bytes"], CultureInfo.InvariantCulture) > 8192);
+        Assert.Contains("--out", refused.Refusal.Message, StringComparison.Ordinal);
+
+        var file = Path.Combine(_root, "report.md");
+        var written = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null, file));
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        Assert.Equal(("coverage", ""), (written.Value!.Kind, written.Value.Text));
+        Assert.Equal(file, written.Value.Out!.Path);
+        Assert.Contains("searches completed", File.ReadAllText(file), StringComparison.Ordinal);
+        Assert.False(ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null, file)).Succeeded);
+    }
+
+    [Fact]
+    public void ATimingAnswerOverTheReadBudgetIsRefusedWithoutOutAndWrittenWholeToAFileWithIt()
+    {
+        _timed = true;
+        var assessmentId = RecordAssessment("ParseTime", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", true)).ToArray());
+        TimingRequest Ask(string? file = null) => new(_project, assessmentId, WordSet: "all", By: "kind", Top: 1000, Out: file);
+
+        var refused = SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask());
+        Assert.Equal("timing.over-budget", refused.Refusal!.Code);
+        Assert.Contains("--top", refused.Refusal.Message, StringComparison.Ordinal);
+
+        var file = Path.Combine(_root, "timing.json");
+        var written = SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask(file));
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        Assert.Empty(written.Value!.SlowestWords);
+        Assert.Empty(written.Value.Words);
+        Assert.Equal(file, written.Value.Out!.Path);
+        Assert.True(written.Value.Out.Rows > 0);
+        Assert.False(SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask(file)).Succeeded);
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("older")]
@@ -153,6 +197,8 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Equal(state != "missing", File.Exists(storePath));
     }
 
+    private bool _timed;
+
     private string RecordAssessment(string kind, params (string Word, bool Analysed)[] words)
     {
         var selection = Selection.Create("test", words.Select(w => w.Word));
@@ -162,7 +208,8 @@ public sealed class ReportCommandsTests : IDisposable
                 w.Word, w.Analysed ? "analysed" : "no-analysis",
                 w.Analysed
                     ? new[] { new ParsedAnalysis(null, Array.Empty<string>(), 0, "digest") }
-                    : Array.Empty<ParsedAnalysis>()))
+                    : Array.Empty<ParsedAnalysis>(),
+                _timed ? 5 : null) { ElapsedNs = _timed ? 5_000_000 : null })
             .ToArray();
 
         var result = ProjectStoreCommand.Run<string>(_project, ProductVersion, (database, _) =>
@@ -176,7 +223,9 @@ public sealed class ReportCommandsTests : IDisposable
                 ScopeJson: """{"words":[],"collect":[],"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
                 ScopeDigest: "sha256:" + new string('a', 64),
                 Subject: new AssessmentSubject.Words(selection, "none", "1"),
-                BaselineToken: "{}",
+                BaselineToken: System.Text.Json.JsonSerializer.Serialize(
+                    new BaselineToken("project-1", "sha256:" + new string('a', 64), "1", "2026-09-05T11:02:00Z", "sha256:" + new string('b', 64)),
+                    SIL.Motif.Contract.MotifJson.CreateOptions()),
                 OutcomeDigest: "sha256:" + new string('b', 64),
                 SemanticDigest: "sha256:" + new string('c', 64),
                 GrammarSourceSha256: GrammarSha,

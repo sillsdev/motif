@@ -38,6 +38,9 @@ internal static class HypothesisRenderer
             $"{(response.HasFailedAttempt ? "; a rule attempt failed, so a list is allowed" : "")}:");
         foreach (var n in response.Neighbours)
             text.AppendLine($"  {n.HypothesisId} {n.Status} ({n.Mechanism}){(n.LatestVerdict is null ? "" : ", " + n.LatestVerdict)}: {n.Statement}");
+        if (response.Out is { } written) text.AppendLine($"Wrote {written.Rows:N0} rows to {written.Path} ({written.Sha256}).");
+        if (response.NextCursor is { } next)
+            text.AppendLine($"Showing {response.Neighbours.Count:N0} of {response.Total:N0} rows. Next: {response.NextStep ?? "read with cursor " + next}");
         return text.ToString();
     }
 

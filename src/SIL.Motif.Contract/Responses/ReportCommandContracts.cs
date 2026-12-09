@@ -27,6 +27,10 @@ public sealed record ReportResponse(string? AssessmentId, string Kind, string Te
 
     /// <summary>The number of those searches that completed with usable morphology evidence.</summary>
     public int? CompletedSearches { get; init; }
+
+    /// <summary>The file holding the whole answer when <c>out</c> asked for one; the rows are then left out of this reply.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
 }
 
 /// <summary>The stored Parsimony Report and the exact frozen inputs it names.</summary>
@@ -50,6 +54,10 @@ public sealed record ParsimonyReportResponse(
 
     /// <summary>Information lines for checks that could not look; never counted as findings. May be empty.</summary>
     public required IReadOnlyList<ParsimonyNote> Notes { get; init; }
+
+    /// <summary>The file holding the whole report when <c>out</c> asked for one; the findings, text, runs and notes are then left out of this answer.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
 }
 
 /// <summary>

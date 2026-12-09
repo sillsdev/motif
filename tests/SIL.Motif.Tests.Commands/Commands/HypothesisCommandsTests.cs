@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -58,6 +59,48 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
 
     private void LinkGdr(string id) => Assert.True(HypothesisCommands.Link(new LinkHypothesisRequest(
         Project, "1.0", id, GuideId: "gdr-8", GuideSection: "Examples")).Succeeded);
+
+    [Fact]
+    public void NeighboursPageWithinTheReadBudgetAndTheDecisionRecordGoesToAFileWhenItIsOverTheBudget()
+    {
+        var empty = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r"));
+        Assert.True(empty.Succeeded, empty.Refusal?.Message);
+        var ids = Enumerable.Range(0, 60).Select(i => Add(Draft(environment: "_ a" + i)).HypothesisId).ToList();
+
+        var page = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r")).Value!;
+        output.WriteLine($"neighbours: {page.Neighbours.Count} of {page.Total} fit {System.Text.Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(page))} bytes");
+        Assert.True(page.Neighbours.Count < 60);
+        Assert.Equal(60, page.Total);
+        Assert.NotNull(page.NextCursor);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(page)) <= ReadBudget.Bytes);
+        var seen = page.Neighbours.Count;
+        for (var cursor = page.NextCursor; cursor is not null;)
+        {
+            var next = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Cursor: cursor)).Value!;
+            seen += next.Neighbours.Count;
+            cursor = next.NextCursor;
+        }
+        Assert.Equal(60, seen);
+        Assert.Equal(2, HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Limit: 2)).Value!.Neighbours.Count);
+        var file = Path.Combine(_root, "neighbours.json");
+        Assert.Equal(60, HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Out: file)).Value!.Out!.Rows);
+        Assert.Equal("paging.invalid", HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Cursor: "x")).Refusal!.Code);
+
+        foreach (var id in ids)
+        {
+            Assert.True(Test(id, "FAIL", hits: 1).Succeeded);
+            Assert.True(Decide(id, "failed").Succeeded);
+        }
+        var refused = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions"));
+        Assert.Equal("hypothesis.report-over-budget", refused.Refusal!.Code);
+        Assert.Equal("60", refused.Refusal.Facts!["rows"]);
+        Assert.Contains("--out", refused.Refusal.Message, StringComparison.Ordinal);
+        var report = Path.Combine(_root, "decisions.md");
+        var written = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", report)).Value!;
+        Assert.Equal((60, ""), (written.Count, written.Text));
+        Assert.StartsWith("# Hypothesis decisions", File.ReadAllText(report), StringComparison.Ordinal);
+        Assert.False(HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", report)).Succeeded);
+    }
 
     [Fact]
     public void AControlQueryResultFileIsAcceptedByHypothesisTestOnlyOnceTheTrialLossesAreRecorded()
@@ -416,7 +459,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         // Loose on purpose: the plans prove the seeks, so this only catches gross slowdown on a loaded runner.
         Assert.All(timings, ms => Assert.True(ms < 10_000, $"{ms} ms"));
         // Reports and listing the whole ledger are O(n) by nature and run on demand, never inside a check.
-        Time("decision report", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions")).Succeeded);
-        Time("question log", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "questions")).Succeeded);
+        Time("decision report", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", Path.Combine(_root, "decisions.md"))).Succeeded);
+        Time("question log", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "questions", Path.Combine(_root, "questions.md"))).Succeeded);
     }
 }

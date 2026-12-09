@@ -357,12 +357,12 @@ public static class CliVerbCatalog
             new[]
             {
                 "Usage: motif report --project <fwdata> --assessment <assessmentId> --kind <kind> " +
-                "[--word <w>] [--text <t>] [--json] OR motif report --list-kinds [--json]",
+                "[--word <w>] [--text <t>] [--out <file> [--force]] [--json] OR motif report --list-kinds [--json]",
             }),
         new CliVerbDescriptor("Reports", "report", "report --list-kinds", NoUsage),
         new CliVerbDescriptor("Reports", "coverage", "coverage",
             new[] { "coverage --project <fwdata> --ledger <tsv> --sidecar <json> --frequency <file> [--frequency-format tsv|tsv-header|json] " +
-                "[--audit-dir <dir>] [--protected <file>] [--limit <1-200>] [--tokens] [--json]" }),
+                "[--audit-dir <dir>] [--protected <file>] [--limit <1-200>] [--tokens] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony",
             new[] { "parsimony --project <fwdata> [--measure <measure-id>|all] [--group grammar|text|all] " +
                 "[--evidence-scope default-selection|project-approved] [--assessment <ParseTime-id> ...] [--json]" }),
@@ -389,7 +389,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Reports", "parsimony", "parsimony status",
             new[] { "parsimony status --project <fwdata> --proposal <id> [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony show",
-            new[] { "parsimony show --project <fwdata> <reportId> [--json]" }),
+            new[] { "parsimony show --project <fwdata> <reportId> [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony latest",
             new[] { "parsimony latest --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony measures",
@@ -544,7 +544,7 @@ public static class CliVerbCatalog
             new[]
             {
                 "query timing --project <fwdata> [--assessment <id>] [--proposal <id>] [--words <set>] [--word <word,word>] " +
-                "[--by kind|rule] [--rule <kind>:<key>] [--structural | --local --scope <scope>] [--top N] [--json]",
+                "[--by kind|rule] [--rule <kind>:<key>] [--structural | --local --scope <scope>] [--top N] [--out <file> [--force]] [--json]",
             }),
         new CliVerbDescriptor(
             "Project", "activity", "activity",
@@ -721,9 +721,9 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis answer",
             new[] { "hypothesis answer <H-n> --project <fwdata> --question <n> --answer <text> [--json]" }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis neighbours",
-            new[] { "hypothesis neighbours --project <fwdata> --change <x>:<y> [--environment <text>] [--host-class <text>] [--slot <text>] [--json]" }),
+            new[] { "hypothesis neighbours --project <fwdata> --change <x>:<y> [--environment <text>] [--host-class <text>] [--slot <text>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis report",
-            new[] { "hypothesis report --project <fwdata> --kind decisions|questions [--json]" }),
+            new[] { "hypothesis report --project <fwdata> --kind decisions|questions [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Commands", "list", "list hypotheses",
             new[] { "list hypotheses --project <fwdata> [--id <H-n> | --status proposed|passed|failed|superseded] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "wordform", "wordform dispose",
