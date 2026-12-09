@@ -237,6 +237,18 @@
           "helpTopic": "motif help guide move"
         },
         {
+          "name": "guide pattern add",
+          "summary": "Stages an ambiguity pattern as an item under the Guide section that explains it, with one child i...",
+          "gate": "Released",
+          "helpTopic": "motif help guide pattern add"
+        },
+        {
+          "name": "guide pattern retire",
+          "summary": "Stages a mark in an ambiguity pattern\u0027s block, so it counts for nothing; nothing is deleted and i...",
+          "gate": "Released",
+          "helpTopic": "motif help guide pattern retire"
+        },
+        {
           "name": "guide refresh-tables",
           "summary": "Runs each corpus block of a Grammar Guide section, or of every section, read-only and stages its...",
           "gate": "Released",

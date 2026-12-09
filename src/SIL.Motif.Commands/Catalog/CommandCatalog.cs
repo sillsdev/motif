@@ -275,6 +275,8 @@ public static class CommandCatalog
         new CommandDescriptor("guide source add", typeof(GuideSourceAddRequest), typeof(GuideSourceAddResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("guide source link", typeof(GuideSourceLinkRequest), typeof(GuideSourceLinkResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("guide source list", typeof(GuideSourceListRequest), typeof(GuideSourceListResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("guide pattern add", typeof(GuidePatternAddRequest), typeof(GuidePatternAddResponse), CommandSurface.Released, AgentClass.Draft),
+        new CommandDescriptor("guide pattern retire", typeof(GuidePatternRetireRequest), typeof(GuidePatternRetireResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("guide decide", typeof(GdrDecideRequest), typeof(GdrEditResponse), CommandSurface.Released, AgentClass.Draft),
 
         // SourceQuery: Motif Sources from the current Baseline and the local file, behind the developer gate

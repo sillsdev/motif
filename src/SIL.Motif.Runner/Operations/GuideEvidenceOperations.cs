@@ -82,7 +82,7 @@ internal sealed class GuideEvidenceCreateHandler : IOperationHandler
         var write = new OperationEnvelope(operation.OperationId, TextParagraphsOperationKinds.Set, target: entityId, after: paragraphs);
         if (TextParagraphsPayload.Parse(paragraphs).Field != "CmPossibility.Discussion")
             throw new InvalidOperationException($"'{Kind}': the block is written to the item's Discussion.");
-        TextParagraphsHandler.Instance.Apply(cache, write, new List<CanonicalId>(), evidenceWrite: true);
+        TextParagraphsHandler.Instance.Apply(cache, write, new List<CanonicalId>(), motifBlockWrite: true);
         if (!GdrSectionSupport.IsEvidenceItem(item))
             throw new InvalidOperationException($"'{Kind}': the paragraphs do not open a motif-evidence block.");
         touchedTargets.Add(id);

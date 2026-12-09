@@ -2458,6 +2458,37 @@ try
                 }
                 break;
             }
+            if (positionals.Count > 0 && positionals[0] == "pattern")
+            {
+                var gdrPatternCommand = positionals.Count > 1 ? positionals[1] : "";
+                var gdrPatternName = "guide pattern " + gdrPatternCommand;
+                var gdrPatternFlags = gdrPatternCommand switch
+                {
+                    "add" => new[] { "project", "json", "autonomous", "pos", "infl-class", "slot", "draft" },
+                    "retire" => new[] { "project", "json", "autonomous", "draft" },
+                    _ => Array.Empty<string>(),
+                };
+                var gdrPatternValued = gdrPatternFlags.Where(flag => flag is not ("project" or "json" or "autonomous")).ToArray();
+                if (gdrPatternFlags.Length == 0 || !flags.TryGetValue("project", out var gdrPatternProject) ||
+                    flags.Keys.Any(flag => !gdrPatternFlags.Contains(flag)) || gdrPatternValued.Any(name => flags.GetValueOrDefault(name) == "true"))
+                    return Usage(gdrPatternFlags.Length == 0
+                        ? "Usage: motif guide pattern (add | retire) ... --project <fwdata>" : UsageLineFor(gdrPatternName), asJson);
+                var gdrPatternArguments = positionals.Skip(2).ToArray();
+                if (gdrPatternCommand == "add")
+                {
+                    if (gdrPatternArguments.Length < 3) return Usage(UsageLineFor(gdrPatternName), asJson);
+                    result = RenderCommand(GuidePatternCommands.Add(new GuidePatternAddRequest(gdrPatternProject, gdrPatternArguments[0],
+                        gdrPatternArguments.Skip(1).ToArray(), flags.GetValueOrDefault("pos"), flags.GetValueOrDefault("infl-class"),
+                        flags.GetValueOrDefault("slot"), flags.GetValueOrDefault("draft"))));
+                }
+                else
+                {
+                    if (gdrPatternArguments.Length != 1) return Usage(UsageLineFor(gdrPatternName), asJson);
+                    result = RenderCommand(GuidePatternCommands.Retire(new GuidePatternRetireRequest(gdrPatternProject, gdrPatternArguments[0],
+                        flags.GetValueOrDefault("draft"))));
+                }
+                break;
+            }
             if (flags.TryGetValue("project", out var gdrAddProject) && positionals is ["add"])
             {
                 bool GdrAddMissingValue(string name)

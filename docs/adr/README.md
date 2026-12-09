@@ -43,6 +43,7 @@ Decisions in force are edited in place; new topics receive new numbers.
 - [ADR 0041](0041-expected-ambiguity-is-evidence-kept-in-fieldworks-beside-the-guide-section-that-says-so.md)
 - [ADR 0042](0042-typed-sources-are-items-of-a-guide-sources-list-and-a-section-cites-one-by-link.md)
 - [ADR 0043](0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md)
+- [ADR 0044](0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md)
 
 ## Historical crosswalk
 

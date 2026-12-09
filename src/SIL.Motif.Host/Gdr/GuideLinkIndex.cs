@@ -22,7 +22,9 @@ public sealed record GuideSectionWord(string Form, Guid? WordId, IReadOnlyList<s
 /// <param name="Parent">The guid of the section that owns it, or null for a top-level section.</param>
 /// <param name="Links">The objects its Discussion links to, distinct, in the order first linked; a picture is not a link.</param>
 /// <param name="Words">The words its evidence batches name, in the order first written.</param>
-public sealed record GuideSection(Guid Id, string Number, string Title, Guid? Parent, IReadOnlyList<Guid> Links, IReadOnlyList<GuideSectionWord> Words)
+/// <param name="Patterns">The ambiguity patterns it owns, with the state each read as.</param>
+public sealed record GuideSection(Guid Id, string Number, string Title, Guid? Parent, IReadOnlyList<Guid> Links, IReadOnlyList<GuideSectionWord> Words,
+    IReadOnlyList<GdrPattern> Patterns)
 {
     /// <summary>The section's canonical id.</summary>
     public string CanonicalIdText => CanonicalId.FromGuid(Id).Value;
@@ -116,12 +118,13 @@ public sealed class GuideLinkIndex
     {
         ArgumentNullException.ThrowIfNull(cache);
         var batches = GdrEvidenceReader.Scan(cache).Where(batch => batch.Block is not null).ToArray();
+        var patterns = GdrPatternReader.Scan(cache);
         var sections = new List<GuideSection>();
         var seen = new HashSet<Guid>();
         foreach (var list in GdrSectionSupport.AllGuideLists(cache))
             foreach (var item in list.ReallyReallyAllPossibilities)
             {
-                if (GdrSectionSupport.IsEvidenceItem(item) || !seen.Add(item.Guid)) continue;
+                if (GdrSectionSupport.IsGuideData(item) || !seen.Add(item.Guid)) continue;
                 var links = new List<Guid>();
                 foreach (var paragraph in item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
                     if (paragraph.Contents is { } contents)
@@ -129,7 +132,7 @@ public sealed class GuideLinkIndex
                             if (!links.Contains(guid)) links.Add(guid);
                 sections.Add(new GuideSection(item.Guid, GdrSectionSupport.NumberOf(cache, item),
                     GdrReader.Texts(item.Name).FirstOrDefault(text => text.Length > 0) ?? "", (item.Owner as ICmPossibility)?.Guid, links,
-                    Words(batches, item.Guid)));
+                    Words(batches, item.Guid), [.. patterns.Where(pattern => pattern.Section == item.Guid)]));
             }
         return new GuideLinkIndex(WithWordformLinks(cache, sections));
     }

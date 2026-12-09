@@ -141,7 +141,7 @@ public static class GdrSectionSupport
         var guides = AllGuideLists(cache);
         Extras(guides, "Grammar Guide");
         if (guides.Length > 1)
-            foreach (var group in guides.SelectMany(list => list.ReallyReallyAllPossibilities.Where(item => !IsEvidenceItem(item))
+            foreach (var group in guides.SelectMany(list => list.ReallyReallyAllPossibilities.Where(item => !IsGuideData(item))
                          .Select(item => (Number: NumberOf(cache, item).Normalize(NormalizationForm.FormD).ToUpperInvariant(), Item: item)))
                          .Where(pair => pair.Number.Length > 0).GroupBy(pair => pair.Number).Where(group => group.Count() > 1))
                 warnings.Add($"The section number {group.Key} is held by {string.Join(" and ", group.Select(pair => CanonicalId.FromGuid(pair.Item.Guid).Value))}, " +
@@ -224,7 +224,7 @@ public static class GdrSectionSupport
     public static ICmPossibility? Find(LcmCache cache, ICmPossibilityList list, string id)
     {
         var wanted = id.Normalize(NormalizationForm.FormD);
-        return list.ReallyReallyAllPossibilities.FirstOrDefault(item => !IsEvidenceItem(item) && (
+        return list.ReallyReallyAllPossibilities.FirstOrDefault(item => !IsGuideData(item) && (
             string.Equals(NumberOf(cache, item).Normalize(NormalizationForm.FormD), wanted, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(CanonicalId.FromGuid(item.Guid).Value, id, StringComparison.Ordinal)));
     }
@@ -242,40 +242,75 @@ public static class GdrSectionSupport
             item.Name.get_String(ws).Text?.StartsWith(SIL.Motif.Contract.Gdr.GuideEvidenceBlock.NamePrefix, StringComparison.Ordinal) == true);
 
     /// <summary>
-    /// Throws on any write that leaves a Guide section reading as an evidence item. A name, paragraph, move or custom field write
-    /// can do that in a later step, so the evidence items are compared before and after each write.
+    /// True when <paramref name="item"/> is an ambiguity pattern item (#1455): owned by another item, with a Discussion that opens with
+    /// the <c>motif-pattern</c> fence, whatever its name. A person who renames it in FieldWorks does not turn it into a section;
+    /// the pattern reads unreadable instead (<see cref="HasPatternName"/>). A top-level section is owned by its list, so it never is one.
+    /// </summary>
+    public static bool IsPatternItem(ICmPossibility item) =>
+        item.Owner is ICmPossibility &&
+        item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().FirstOrDefault() is { } first &&
+        SIL.Motif.Contract.Gdr.GuidePatternBlock.Opens(first.Contents?.Text);
+
+    /// <summary>True when the name of <paramref name="item"/> still starts <c>Ambiguity: </c>, as a pattern item is named when staged.</summary>
+    public static bool HasPatternName(ICmPossibility item) =>
+        item.Name.AvailableWritingSystemIds.Any(ws =>
+            item.Name.get_String(ws).Text?.StartsWith(SIL.Motif.Contract.Gdr.GuidePatternBlock.NamePrefix, StringComparison.Ordinal) == true);
+
+    /// <summary>True when <paramref name="item"/> is a concurrent form of an ambiguity pattern: any item a pattern item owns.</summary>
+    public static bool IsPatternFormItem(ICmPossibility item) => item.Owner is ICmPossibility owner && IsPatternItem(owner);
+
+    /// <summary>True when <paramref name="item"/> is Motif's own data under a Guide section, not a section: an evidence item, a pattern or one of its forms.</summary>
+    public static bool IsGuideData(ICmPossibility item) => IsEvidenceItem(item) || IsPatternItem(item) || IsPatternFormItem(item);
+
+    /// <summary>
+    /// Throws on any write that leaves a Guide section reading as an evidence or pattern item. A name, paragraph, move or custom field
+    /// write can do that in a later step, so those items are compared before and after each write.
     /// </summary>
     internal sealed class EvidenceWriteGuard
     {
         private readonly LcmCache cache;
-        private readonly HashSet<Guid> before;
+        private readonly Dictionary<Guid, string> before;
 
-        private EvidenceWriteGuard(LcmCache cache, HashSet<Guid> before) => (this.cache, this.before) = (cache, before);
+        private EvidenceWriteGuard(LcmCache cache, Dictionary<Guid, string> before) => (this.cache, this.before) = (cache, before);
 
-        /// <summary>The guard for any kind but <c>guide/evidence/*</c>, which writes evidence on purpose.</summary>
+        /// <summary>The guard for any kind but <c>guide/evidence/*</c> and <c>guide/pattern/*</c>, which write those items on purpose.</summary>
         internal static EvidenceWriteGuard? Begin(LcmCache cache, string kind) =>
-            kind.StartsWith("guide/evidence/", StringComparison.Ordinal) ? null : new(cache, Current(cache));
+            IsMotifGuideKind(kind) ? null : new(cache, Current(cache));
 
         internal void Verify(string kind)
         {
-            var forged = Current(cache).Except(before).FirstOrDefault();
-            if (forged != default)
+            foreach (var (guid, what) in Current(cache))
+            {
+                if (before.ContainsKey(guid)) continue;
                 throw new InvalidOperationException(
-                    $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(forged).Value}' would become Guide evidence, which only " +
-                    "'wordform expect' writes; a section cannot be turned into an evidence block.");
+                    $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(guid).Value}' would become {what}, which only " +
+                    (what == EvidenceWhat ? "'wordform expect' writes; a section cannot be turned into an evidence block."
+                        : "'guide pattern add' writes; a section cannot be turned into a pattern block."));
+            }
         }
 
-        // Evidence items live only in the Guide list, under either of its names.
-        private static HashSet<Guid> Current(LcmCache cache)
+        // These items live only in the Guide list, under either of its names.
+        private static Dictionary<Guid, string> Current(LcmCache cache)
         {
-            var found = new HashSet<Guid>();
+            var found = new Dictionary<Guid, string>();
             foreach (var list in cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances())
                 if (list.Name.AvailableWritingSystemIds.Any(ws => NameMatches(list.Name.get_String(ws).Text, ListName) || NameMatches(list.Name.get_String(ws).Text, OldListName)))
                     foreach (var item in list.ReallyReallyAllPossibilities)
-                        if (item.DiscussionOA is not null && IsEvidenceItem(item)) found.Add(item.Guid);
+                    {
+                        if (item.DiscussionOA is null) continue;
+                        if (IsEvidenceItem(item)) found[item.Guid] = EvidenceWhat;
+                        else if (IsPatternItem(item)) found[item.Guid] = PatternWhat;
+                    }
             return found;
         }
     }
+
+    private const string EvidenceWhat = "Guide evidence";
+    private const string PatternWhat = "a Guide ambiguity pattern";
+
+    /// <summary>True for the operation kinds that write evidence or ambiguity patterns on purpose.</summary>
+    internal static bool IsMotifGuideKind(string kind) =>
+        kind.StartsWith("guide/evidence/", StringComparison.Ordinal) || kind.StartsWith("guide/pattern/", StringComparison.Ordinal);
 
     /// <summary>True when any alternative of <paramref name="text"/> is exactly <paramref name="name"/>.</summary>
     public static bool HasName(IMultiAccessorBase text, string name) =>
@@ -300,12 +335,12 @@ public static class GdrSectionSupport
     }
 
     /// <summary>
-    /// Throws on any write to an evidence item or what it owns, its Discussion and paragraphs, unless the operation kind is
-    /// <c>guide/evidence/create</c> or <c>guide/evidence/removeWords</c>, the only kinds that make or change one.
+    /// Throws on any write to an evidence or pattern item or what it owns, its Discussion and paragraphs, unless the operation kind is
+    /// one of <c>guide/evidence/*</c> or <c>guide/pattern/*</c>, the only kinds that make or change one.
     /// </summary>
     internal static void RequireNotEvidence(ICmObject target, string kind)
     {
-        if (kind.StartsWith("guide/evidence/", StringComparison.Ordinal)) return;
+        if (IsMotifGuideKind(kind)) return;
         if (!kind.StartsWith("guide/source/", StringComparison.Ordinal) &&
             SelfAndOwners(target).OfType<ICmPossibilityList>().Any(IsSourcesList))
             throw new InvalidOperationException(
@@ -315,6 +350,10 @@ public static class GdrSectionSupport
             throw new InvalidOperationException(
                 $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target.Guid).Value}' is Guide evidence, which only " +
                 "'wordform expect' changes; clear and stage the rows instead.");
+        if (SelfAndOwners(target).OfType<ICmPossibility>().Any(item => IsPatternItem(item)))
+            throw new InvalidOperationException(
+                $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target.Guid).Value}' is a Guide ambiguity pattern, which only " +
+                "'guide pattern add' and 'guide pattern retire' write; stage a new pattern, and retire this one, to change what it covers.");
     }
 }
 

@@ -2544,6 +2544,28 @@
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
   },
+  "guide pattern add": {
+    "title": "Stage an ambiguity pattern",
+    "description": "Stages an ambiguity pattern as an item under the Guide section that explains it, with one child item per concurrent form, each a line of links to the analyses in surface order. One Draft operation makes them all, and nothing reaches the FieldWorks project until a person applies the Draft. The section is the call's citation, so an agent must name one that exists, and a pattern approves no word; read patterns back with query guide and the patterns preset.",
+    "source": "Hand-written from the ambiguity pattern storage design in #1455 and ADR 0044.",
+    "fields": {
+      "section": "The Guide section that explains the ambiguity, by GDR-n number or canonical id.",
+      "forms": "The concurrent forms, at least two; each is the canonical ids of its analyses in surface order, joined by +, or (none) for the alternative that is only the shared morphs. A morph in every form is refused: a pattern is what differs.",
+      "pos": "Narrows the pattern to one category, by canonical id.",
+      "infl-class": "Narrows the pattern to one inflection class, by canonical id.",
+      "slot": "Narrows the pattern to one affix slot, by canonical id.",
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+    }
+  },
+  "guide pattern retire": {
+    "title": "Retire an ambiguity pattern",
+    "description": "Stages a mark in an ambiguity pattern's block, so it counts for nothing; nothing is deleted and its forms never change. An agent may retire only a pattern it staged itself, never a person's; a person may retire any. To change what a pattern covers, stage a new pattern and retire the old one.",
+    "source": "Hand-written from the ambiguity pattern storage design in #1455 and ADR 0044.",
+    "fields": {
+      "pattern": "The canonical id of the pattern item, from query guide with the patterns preset.",
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+    }
+  },
   "guide refresh-tables": {
     "title": "Save Guide query tables",
     "description": "Runs each corpus block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window's Save table write a table, and Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft.",

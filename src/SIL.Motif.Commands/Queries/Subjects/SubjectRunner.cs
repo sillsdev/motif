@@ -124,7 +124,7 @@ public static class SubjectRunner
         if (guides is not null && GuideSubject.Unknown(guides, query.Where, isGuide ? "id" : GuideSubject.Column) is { } unknown)
             return CommandOutcome<SubjectEvaluation>.Refused(unknown);
         var rows = isGuide
-            ? GuideSubject.Rows(cache, guides!, plan.Value!.Needed, GuideSubject.Named(query.Where, "cites"))
+            ? GuideSubject.Rows(cache, guides!, plan.Value!.Needed, GuideSubject.Named(query.Where, "cites"), GuideSubject.Named(query.Where, "pattern"))
             : SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested);
         if (!isGuide && guides is not null) rows = GuideSubject.WithColumn(cache, rows, guides);
         var result = SubjectEngine.Run(plan.Value, rows);

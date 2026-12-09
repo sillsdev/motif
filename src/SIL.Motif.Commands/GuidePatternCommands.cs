@@ -1,0 +1,53 @@
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Gdr;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+
+namespace SIL.Motif.Commands;
+
+/// <summary>
+/// Ambiguity patterns for the Grammar Guide (#1455). A pattern is an item under the Guide section that explains it, with one child
+/// item per concurrent form, each linking the morphological analyses in surface order. Staging writes Proposal operations a person
+/// applies; reading is <c>query guide</c>. A pattern is evidence of what a section says and approves nothing.
+/// </summary>
+public static class GuidePatternCommands
+{
+    /// <summary>Stages a pattern: validates the forms and narrowing, then writes one Draft operation that makes the pattern and its forms.</summary>
+    public static CommandOutcome<GuidePatternAddResponse> Add(GuidePatternAddRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.Section))
+            return Refuse<GuidePatternAddResponse>(RefusalCodes.GuideCiteRequired, FailureReason.InvalidArgument,
+                "Name the Guide section that explains the ambiguity: guide pattern add <GDR-n> <form> <form>.");
+        if (request.Forms is null || request.Forms.Count < GuidePatternBlock.MinForms || request.Forms.Any(string.IsNullOrWhiteSpace))
+            return Refuse<GuidePatternAddResponse>(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument,
+                $"Give at least {GuidePatternBlock.MinForms} concurrent forms, each the canonical ids of its analyses joined by +, or {GuidePatternBlock.NoneForm}.");
+        var guard = ExpectCommands.Guard<GuidePatternAddResponse>(request.ProjectPath, "stage a pattern");
+        if (guard is not null) return guard;
+        var staged = ProposalCommands.StageGuidePattern(request with { Section = request.Section.Trim() },
+            string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+        return staged.Succeeded
+            ? CommandOutcome<GuidePatternAddResponse>.Success(new GuidePatternAddResponse(staged.Value!.Id, staged.Value.Section,
+                staged.Value.Abbreviation, staged.Value.Forms, staged.Value.Stamp, staged.Value.DraftName, staged.Value.Operations))
+            : CommandOutcome<GuidePatternAddResponse>.Refused(staged.Refusal!);
+    }
+
+    /// <summary>Stages the retirement of a pattern: a mark in its block. An agent retires only its own patterns.</summary>
+    public static CommandOutcome<GuidePatternRetireResponse> Retire(GuidePatternRetireRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.Pattern))
+            return Refuse<GuidePatternRetireResponse>(RefusalCodes.GuidePatternNotFound, FailureReason.NotFound,
+                "Name the pattern item: guide pattern retire <pattern-id>.");
+        var guard = ExpectCommands.Guard<GuidePatternRetireResponse>(request.ProjectPath, "retire a pattern");
+        if (guard is not null) return guard;
+        var staged = ProposalCommands.StageGuidePatternRetire(request.ProjectPath, request.Pattern.Trim(),
+            string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+        return staged.Succeeded
+            ? CommandOutcome<GuidePatternRetireResponse>.Success(new GuidePatternRetireResponse(staged.Value!.Pattern, staged.Value.DraftName, staged.Value.Operations))
+            : CommandOutcome<GuidePatternRetireResponse>.Refused(staged.Refusal!);
+    }
+
+    private static CommandOutcome<T> Refuse<T>(string code, FailureReason reason, string message) where T : class =>
+        CommandOutcome<T>.Refused(new Refusal(code, reason, message));
+}

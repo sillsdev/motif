@@ -1,0 +1,480 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Gdr;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Projects;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>Ambiguity patterns: Guide items with one child item per concurrent form, staged by two operations and read by query guide.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
+{
+    private sealed record Seeded(string Path, string[] Msas, string Pos, string Wrong);
+
+    // The Guide of SeededGdrs plus six stem entries, each with one analysis, and a category.
+    private Seeded Project()
+    {
+        var msas = new List<string>();
+        string pos = "", wrong = "";
+        using var cache = pristine.NewScratch();
+        SeededGdrs.Seed(cache);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var form in new[] { "tt", "t", "ttt", "k", "kk", "kkk" })
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+                var allomorph = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.LexemeFormOA = allomorph;
+                allomorph.Form.set_String(cache.DefaultVernWs, form);
+                var msa = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(msa);
+                msas.Add(CanonicalId.FromGuid(msa.Guid).Value);
+            }
+            var list = cache.LangProject.PartsOfSpeechOA ??= cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            var category = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create(Guid.NewGuid(), list);
+            category.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Noun", cache.DefaultAnalWs));
+            pos = CanonicalId.FromGuid(category.Guid).Value;
+            wrong = CanonicalId.FromGuid(cache.LangProject.Guid).Value;
+        });
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().Save(cache);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        return new Seeded(path, [.. msas], pos, wrong);
+    }
+
+    private static string RootFor(string projectPath)
+    {
+        var root = Path.Combine(Path.GetDirectoryName(projectPath)!, "pattern-root");
+        Directory.CreateDirectory(root);
+        return root;
+    }
+
+    private static void Applied(string path, string? draft = null)
+    {
+        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
+        try
+        {
+            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, draft, null, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+            Assert.True(applied.Value!.Applied, applied.Value.Summary);
+        }
+        finally
+        {
+            runner.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+    }
+
+    private static JsonObject Guide(string path, string where = "number is GDR-2", string select = "id,number,pattern-count,pattern-state,+patterns")
+    {
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide", At: "file:" + path, Where: where, Select: select));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        return outcome.Value!.AsObject();
+    }
+
+    private static JsonArray PatternsOf(string path) => Guide(path)["rows"]!.AsArray().Single()!["patterns"]!.AsArray();
+
+    private static JsonObject OnlyPattern(string path) => PatternsOf(path).Single()!.AsObject();
+
+    private static CommandOutcome<GuidePatternAddResponse> Add(Seeded project, string section = "GDR-2", params string[] forms) =>
+        GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, section, forms.Length > 0 ? forms : [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]]));
+
+    private static IDisposable Agent(string name = "agent-a") => CallerIdentity.Enter(CallerIdentity.McpPrefix + name);
+
+    private static IDisposable Person() => CallerIdentity.Enter(CallerIdentity.CliPrefix + "person");
+
+    [Fact]
+    public void AStagedPatternIsAppliedAndReadBackWithItsFormsNarrowingAndTaggedStamps()
+    {
+        var project = Project();
+        var staged = GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.Equal(2, staged.Value!.Forms.Count);
+        Assert.Matches("^c1:[0-9a-f]{16}$", staged.Value.Stamp);
+        Assert.Empty(PatternsOf(project.Path));
+        Applied(project.Path);
+
+        var row = Guide(project.Path, select: "id,number,pattern-count,pattern,pattern-state,+patterns")["rows"]!.AsArray().Single()!;
+        Assert.Equal(1, row["patternCount"]!.GetValue<int>());
+        var pattern = row["patterns"]!.AsArray().Single()!;
+        Assert.Equal("ok", pattern["state"]!.GetValue<string>());
+        Assert.Equal(staged.Value.Id, pattern["id"]!.GetValue<string>());
+        Assert.Equal(staged.Value.Stamp, pattern["stamp"]!.GetValue<string>());
+        Assert.Matches("^c1:[0-9a-f]{16}$", pattern["morphemes"]!.GetValue<string>());
+        Assert.Equal(project.Pos, pattern["pos"]!.GetValue<string>());
+        Assert.Equal("person", pattern["class"]!.GetValue<string>());
+        Assert.Null(pattern["retired"]);
+        Assert.StartsWith(GuidePatternBlock.NamePrefix, pattern["name"]!.GetValue<string>());
+        var forms = pattern["forms"]!.AsArray();
+        Assert.Equal(2, forms.Count);
+        Assert.Equal([project.Msas[0], project.Msas[1]], forms[0]!["morphemes"]!.AsArray().Select(m => m!.GetValue<string>()));
+        Assert.Equal([project.Msas[2]], forms[1]!["morphemes"]!.AsArray().Select(m => m!.GetValue<string>()));
+        Assert.Equal([staged.Value.Id], row["pattern"]!.AsArray().Select(m => m!.GetValue<string>()));
+
+        var records = GdrQuery.ListWhole(new GdrListRequest(project.Path)).Value!.Records;
+        Assert.DoesNotContain(records, record => record.Title.StartsWith(GuidePatternBlock.NamePrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain(records, record => record.Title == forms[0]!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void TheFormWithNoMorphemeIsStoredAndReadAsNone()
+    {
+        var project = Project();
+        Assert.True(Add(project, "GDR-2", project.Msas[0], GuidePatternBlock.NoneForm).Succeeded);
+        Applied(project.Path);
+        var pattern = OnlyPattern(project.Path);
+        Assert.Equal("ok", pattern["state"]!.GetValue<string>());
+        var forms = pattern["forms"]!.AsArray();
+        Assert.Equal(GuidePatternBlock.NoneForm, forms[1]!["name"]!.GetValue<string>());
+        Assert.Empty(forms[1]!["morphemes"]!.AsArray());
+    }
+
+    [Fact]
+    public void ARefusedStageLeavesNothingAndAnAgentMustCiteARealSection()
+    {
+        var project = Project();
+        string Refused(params string[] forms) => Add(project, "GDR-2", forms).Refusal!.Code;
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, Refused(project.Msas[0]));
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, Refused(project.Msas[0], project.Msas[0]));
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, Refused(project.Msas[0], "nonsense"));
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, Refused(GuidePatternBlock.NoneForm, GuidePatternBlock.NoneForm));
+        // A morph in every form is shared material, not what differs.
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, Refused(project.Msas[0] + "+" + project.Msas[1], project.Msas[0] + "+" + project.Msas[2]));
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2",
+            [project.Msas[0], project.Msas[1]], Pos: project.Wrong)).Refusal!.Code);
+        Assert.False(Add(project, "GDR-404").Succeeded);
+        using (Agent()) Assert.False(Add(project, "GDR-404").Succeeded);
+        using (Agent()) Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        Assert.Equal("agent", OnlyPattern(project.Path)["class"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void ARetiredPatternIsKeptReadsRetiredAndItsFormsDoNotChange()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var before = OnlyPattern(project.Path);
+        var id = before["id"]!.GetValue<string>();
+
+        var retired = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id));
+        Assert.True(retired.Succeeded, retired.Refusal?.Message);
+        Applied(project.Path);
+        var after = OnlyPattern(project.Path);
+        Assert.Equal(id, after["id"]!.GetValue<string>());
+        Assert.Equal("retired", after["state"]!.GetValue<string>());
+        Assert.Equal(["retired"], Guide(project.Path)["rows"]!.AsArray().Single()!["patternState"]!.AsArray().Select(m => m!.GetValue<string>()));
+        Assert.StartsWith("cli:", after["retired"]!.GetValue<string>());
+        Assert.Equal(before["forms"]!.ToJsonString(), after["forms"]!.ToJsonString());
+        Assert.Equal(before["stamp"]!.GetValue<string>(), after["stamp"]!.GetValue<string>());
+
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuidePatternNotFound, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, "nonsense")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuidePatternNotFound, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, before["forms"]![0]!["id"]!.GetValue<string>())).Refusal!.Code);
+    }
+
+    [Fact]
+    public void AnAgentRetiresOnlyItsOwnPatternsAndAPersonRetiresAny()
+    {
+        var project = Project();
+        using (Agent("lane-a")) Assert.True(Add(project).Succeeded);
+        Assert.True(Add(project, "GDR-2", project.Msas[3], project.Msas[4]).Succeeded);
+        Applied(project.Path);
+        var patterns = PatternsOf(project.Path);
+        var agents = patterns.Single(p => p!["class"]!.GetValue<string>() == "agent")!["id"]!.GetValue<string>();
+        var persons = patterns.Single(p => p!["class"]!.GetValue<string>() == "person")!["id"]!.GetValue<string>();
+
+        using (Agent("lane-a"))
+        {
+            Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, persons)).Refusal!.Code);
+        }
+        using (Agent("lane-b"))
+        {
+            Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, agents)).Refusal!.Code);
+        }
+        using (Agent("lane-a"))
+        {
+            Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, agents)).Succeeded);
+        }
+        Applied(project.Path);
+        Assert.Equal("retired", PatternsOf(project.Path).Single(p => p!["id"]!.GetValue<string>() == agents)!["state"]!.GetValue<string>());
+        using (Person()) Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, persons)).Succeeded);
+    }
+
+    [Fact]
+    public void TwoRetirementsOfDifferentPatternsBothStandAndNothingIsDeleted()
+    {
+        var project = Project();
+        Assert.True(Add(project, "GDR-2", project.Msas[0], project.Msas[1]).Succeeded);
+        Assert.True(Add(project, "GDR-2", project.Msas[3], project.Msas[4]).Succeeded);
+        Applied(project.Path);
+        var ids = PatternsOf(project.Path).Select(p => p!["id"]!.GetValue<string>()).ToArray();
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, ids[0])).Succeeded);
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, ids[1])).Succeeded);
+        Applied(project.Path);
+
+        var after = PatternsOf(project.Path);
+        Assert.Equal(ids, after.Select(p => p!["id"]!.GetValue<string>()));
+        Assert.All(after, pattern => Assert.Equal("retired", pattern!["state"]!.GetValue<string>()));
+        Assert.All(after, pattern => Assert.Equal(2, pattern!["forms"]!.AsArray().Count));
+    }
+
+    [Fact]
+    public void ADeletedAnalysisReadsDanglingAWrongClassNarrowingToo()
+    {
+        var project = Project();
+        Assert.True(GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos)).Succeeded);
+        Applied(project.Path);
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+
+        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                ((ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(project.Msas[2]).ToGuid()).Owner).Delete());
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.Equal("dangling", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+        Assert.Equal(["dangling"], Guide(project.Path, "pattern-state has dangling")["rows"]!.AsArray().Single()!["patternState"]!.AsArray().Select(s => s!.GetValue<string>()));
+
+        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(project.Pos).ToGuid()).Delete());
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.Contains(OnlyPattern(project.Path)["problems"]!.AsArray(), problem => problem!.GetValue<string>().Contains("narrowing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AHandBrokenFormOrALostNameReadsUnreadableAndNeverBecomesASection()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var pattern = OnlyPattern(project.Path);
+        var patternGuid = CanonicalId.Parse(pattern["id"]!.GetValue<string>()).ToGuid();
+        var formGuid = CanonicalId.Parse(pattern["forms"]!.AsArray()[1]!["id"]!.GetValue<string>()).ToGuid();
+
+        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var item = (ICmPossibility)cache.ServiceLocator.ObjectRepository.GetObject(patternGuid);
+                item.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("1SG.POSS versus GEN.PL", cache.DefaultAnalWs));
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        var renamed = OnlyPattern(project.Path);
+        Assert.Equal("unreadable", renamed["state"]!.GetValue<string>());
+        Assert.Contains(renamed["problems"]!.AsArray(), problem => problem!.GetValue<string>().StartsWith("name-prefix-lost", StringComparison.Ordinal));
+        var records = GdrQuery.ListWhole(new GdrListRequest(project.Path)).Value!.Records;
+        Assert.DoesNotContain(records, record => record.Title.Contains("1SG.POSS", StringComparison.Ordinal));
+
+        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var form = (ICmPossibility)cache.ServiceLocator.ObjectRepository.GetObject(formGuid);
+                ((IStTxtPara)form.DiscussionOA.ParagraphsOS[0]).Contents = TsStringUtils.MakeString("just words", cache.DefaultAnalWs);
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.Equal("unreadable", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AnEmptyTrailingParagraphDoesNotMakeAPatternUnreadable()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var guid = CanonicalId.Parse(OnlyPattern(project.Path)["id"]!.GetValue<string>()).ToGuid();
+        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var item = (ICmPossibility)cache.ServiceLocator.ObjectRepository.GetObject(guid);
+                var empty = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                item.DiscussionOA.ParagraphsOS.Add(empty);
+                empty.Contents = TsStringUtils.MakeString("", cache.DefaultAnalWs);
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void ASectionWithManyPatternsPagesThemInsideTheRowWithANextStepAndNeverRefuses()
+    {
+        var project = Project();
+        var pairs = from a in Enumerable.Range(0, 6) from b in Enumerable.Range(a + 1, 6 - a - 1) select (a, b);
+        foreach (var (a, b) in pairs) Assert.True(Add(project, "GDR-2", project.Msas[a], project.Msas[b]).Succeeded);
+        Applied(project.Path);
+
+        var first = PatternsOf(project.Path);
+        var tail = first[^1]!.AsObject();
+        Assert.True(tail.ContainsKey("omitted"), "15 patterns fit one row's share");
+        var shown = first.Count - 1;
+        Assert.Equal(15, shown + tail["omitted"]!.GetValue<int>());
+        var next = tail["next"]!.GetValue<string>();
+        var named = next[(next.IndexOf("pattern has ", StringComparison.Ordinal) + "pattern has ".Length)..next.IndexOf('\'', next.IndexOf("pattern has ", StringComparison.Ordinal))];
+        var second = Guide(project.Path, "number is GDR-2 and pattern has " + named)["rows"]!.AsArray().Single()!["patterns"]!.AsArray();
+        Assert.Equal(named.Split(',').Length, second.Count(item => item!.AsObject().ContainsKey("forms")));
+        Assert.DoesNotContain(first.Take(shown), item => second.Any(other => other!["id"]?.GetValue<string>() == item!["id"]!.GetValue<string>()));
+    }
+
+    private sealed record Route(string Kind, object After);
+
+    private static IEnumerable<Route> GenericRoutes() =>
+    [
+        new(TextParagraphsOperationKinds.Set, new
+        {
+            field = "CmPossibility.Discussion", order = new object?[] { null }, removed = Array.Empty<string>(), expected = new { },
+            changed = new[] { new { index = 0, key = (string?)null, style = (string?)null, runs = new[] { new { text = "class: person", ws = "en" } } } },
+        }),
+        new(CmPossibilityNameOperationKinds.SetName, new { ws = "en", text = "renamed" }),
+        new(CmPossibilityNameOperationKinds.ClearName, new { ws = "en" }),
+        new(CmPossibilityAbbreviationOperationKinds.SetAbbreviation, new { ws = "en", text = "x" }),
+        new(CmPossibilityAbbreviationOperationKinds.ClearAbbreviation, new { ws = "en" }),
+        new(UnusedObjectDeleteOperationKinds.DeleteExceptionFeature, new { }),
+        new(CustomFieldOperationKinds.SetString, new { field = "Anything", ws = "en", text = "x" }),
+    ];
+
+    private static void Engine(LcmCache cache, string kind, CanonicalId target, object after, CanonicalId? entity = null) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            OperationEffectCapture.Apply(OperationHandlerRegistry.Resolve(kind, "test"), cache,
+                new OperationEnvelope(CanonicalId.Mint(), kind, entityId: entity, target: target, after: JsonSerializer.SerializeToElement(after)), []));
+
+    private static void Refuses(LcmCache cache, string kind, CanonicalId target, object after, string message, CanonicalId? entity = null)
+    {
+        var thrown = Assert.ThrowsAny<Exception>(() => Engine(cache, kind, target, after, entity));
+        Assert.True(thrown.Message.Contains(message, StringComparison.Ordinal), kind + ": " + thrown.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoOtherWriteRouteChangesAPatternItemOrAFormForAPersonOrAnAgent(bool agent)
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var pattern = OnlyPattern(project.Path);
+        using var cache = new FwDataProjectLoader().LoadCache(project.Path);
+        using var identity = agent ? Agent() : Person();
+        var section = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
+            .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-1");
+        var evidence = SeededEvidence.Add(cache, "GDR-2", new GuideEvidenceBlock(GuideEvidenceBlock.Expected, "cli:person", GuideEvidenceBlock.PersonClass,
+            DateTimeOffset.UtcNow, [section.Guid], null, [new GuideEvidenceRow("kitabu", null, [])]));
+        var patternId = CanonicalId.Parse(pattern["id"]!.GetValue<string>());
+        var formId = CanonicalId.Parse(pattern["forms"]!.AsArray()[0]!["id"]!.GetValue<string>());
+        var evidenceId = CanonicalId.FromGuid(evidence.Guid);
+        var langProject = CanonicalId.FromGuid(cache.LangProject.Guid);
+        const string Message = "ambiguity pattern";
+
+        foreach (var target in new[] { patternId, formId })
+        foreach (var route in GenericRoutes())
+            Refuses(cache, route.Kind, target, route.After, Message);
+
+        // The Guide's own kinds, each aimed at a pattern or a form as target or as parent.
+        Refuses(cache, GuideEvidenceOperationKinds.RemoveWords, patternId, new { key = "kitabu" }, "is not an evidence sub-item");
+        Refuses(cache, GdrSectionOperationKinds.Move, patternId, new { from = "", parent = "GDR-1" }, Message);
+        Refuses(cache, GdrSectionOperationKinds.Move, CanonicalId.FromGuid(section.Guid), new { from = "", parent = patternId.Value }, "");
+        Refuses(cache, GdrSectionOperationKinds.Create, langProject, new { id = "GDR-77", title = "x", ws = "en", parent = patternId.Value }, "", CanonicalId.Mint());
+        Refuses(cache, GuideEvidenceOperationKinds.Create, langProject, new { parent = patternId.Value, name = "Evidence: expected", ws = "en", paragraphs = new { } }, "", CanonicalId.Mint());
+        foreach (var parent in new[] { patternId, formId, evidenceId })
+            Refuses(cache, GuidePatternOperationKinds.Create, langProject, new { parent = parent.Value, name = "Ambiguity: x", ws = "en", paragraphs = new { }, forms = Array.Empty<object>() }, "", CanonicalId.Mint());
+        Refuses(cache, GuidePatternOperationKinds.Retire, CanonicalId.FromGuid(section.Guid), new { by = "x", at = "2026-12-09T10:00:00Z" }, "is not a Guide ambiguity pattern");
+        Refuses(cache, GuidePatternOperationKinds.Retire, evidenceId, new { by = "x", at = "2026-12-09T10:00:00Z" }, "is not a Guide ambiguity pattern");
+
+        // A block cannot be forged onto an ordinary section or an owned item.
+        var owned = OwnedItem(cache, "Plain item", ["prose"]);
+        Refuses(cache, TextParagraphsOperationKinds.Set, CanonicalId.FromGuid(owned.Guid), FenceAtIndex(0, [null]), "guide pattern add");
+        Refuses(cache, TextParagraphsOperationKinds.Set, CanonicalId.FromGuid(section.Guid), FenceAtIndex(0, [null]), "guide pattern add");
+    }
+
+    private static object FenceAtIndex(int index, object?[] order) => new
+    {
+        field = "CmPossibility.Discussion", order, removed = Array.Empty<string>(), expected = new { },
+        changed = new[] { new { index, key = (string?)null, style = (string?)null, runs = new[] { new { text = GuidePatternBlock.OpeningFence, ws = "en" } } } },
+    };
+
+    [Fact]
+    public void AnItemCannotBecomeAPatternByAFenceThatBecomesFirstInTwoSteps()
+    {
+        var project = Project();
+        using var cache = new FwDataProjectLoader().LoadCache(project.Path);
+        var item = OwnedItem(cache, "Any name", ["prose"]);
+        var prose = item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single();
+        var target = CanonicalId.FromGuid(item.Guid);
+        const string Field = "CmPossibility.Discussion";
+
+        // Step one is allowed: the fence is the second paragraph, so the item is still plain.
+        Engine(cache, TextParagraphsOperationKinds.Set, target, new
+        {
+            field = Field, order = new object?[] { KeyOf(prose), null }, removed = Array.Empty<string>(),
+            expected = new Dictionary<string, object> { [KeyOf(prose)] = Held(prose) },
+            changed = new[] { new { index = 1, key = (string?)null, style = (string?)null, runs = new[] { new { text = GuidePatternBlock.OpeningFence, ws = "en" } } } },
+        });
+        Assert.False(GdrSectionSupport.IsPatternItem(item));
+
+        // Step two drops paragraph one, so the fence is first with no changed entry.
+        Refuses(cache, TextParagraphsOperationKinds.Set, target, new
+        {
+            field = Field, order = new[] { KeyOf(item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Last()) }, removed = new[] { KeyOf(prose) },
+            expected = new Dictionary<string, object> { [KeyOf(prose)] = Held(prose) }, changed = Array.Empty<object>(),
+        }, "ambiguity pattern");
+    }
+
+    private static string KeyOf(IStTxtPara paragraph) => OperationSlotRegistry.MemberKey(CanonicalId.FromGuid(paragraph.Guid));
+
+    private static object Held(IStTxtPara paragraph) => new
+    {
+        text = paragraph.Contents.Text, style = paragraph.StyleName ?? "", runs = TextParagraphsHandler.Digest(paragraph),
+    };
+
+    // An item owned by GDR-2 with plain paragraphs, which no write route may turn into a pattern.
+    private static ICmPossibility OwnedItem(LcmCache cache, string name, string[] paragraphs)
+    {
+        ICmPossibility? item = null;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var analysis = cache.DefaultAnalWs;
+            var owner = services.GetInstance<ICmPossibilityRepository>().AllInstances().Single(candidate => candidate.Abbreviation.get_String(analysis).Text == "GDR-2");
+            item = services.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), owner);
+            item.Name.set_String(analysis, TsStringUtils.MakeString(name, analysis));
+            var text = services.GetInstance<IStTextFactory>().Create();
+            item.DiscussionOA = text;
+            foreach (var line in paragraphs)
+            {
+                var paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+                text.ParagraphsOS.Add(paragraph);
+                paragraph.Contents = TsStringUtils.MakeString(line, analysis);
+            }
+        });
+        return item!;
+    }
+}

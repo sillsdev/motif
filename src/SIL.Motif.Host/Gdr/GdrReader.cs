@@ -284,8 +284,8 @@ public static class GdrReader
     {
         foreach (var item in items)
         {
-            // An evidence sub-item (#1274) is data under a section, never a section of its own.
-            if (SIL.Motif.Runner.Operations.GdrSectionSupport.IsEvidenceItem(item)) continue;
+            // An evidence or pattern item is data under a section, never a section of its own.
+            if (SIL.Motif.Runner.Operations.GdrSectionSupport.IsGuideData(item)) continue;
             yield return new Entry(item, parent);
             foreach (var child in Outline(item.SubPossibilitiesOS, item)) yield return child;
         }

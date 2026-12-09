@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Subjects;
@@ -52,7 +53,7 @@ internal static class GuideSubject
 
     /// <summary>One row per Guide section; <paramref name="queried"/> are the ids a <c>cites</c> filter names, matched through their owners.</summary>
     internal static IEnumerable<SubjectRow> Rows(LcmCache cache, GuideLinkIndex index, IReadOnlySet<string> needed, IReadOnlyList<string> queried,
-        IReadOnlyDictionary<string, GuideSectionHit>? affected = null)
+        IReadOnlyList<string> patternIds, IReadOnlyDictionary<string, GuideSectionHit>? affected = null)
     {
         var repository = cache.ServiceLocator.ObjectRepository;
         var chains = new List<(string Id, HashSet<Guid> Chain)>();
@@ -89,6 +90,13 @@ internal static class GuideSubject
             }
             if (needed.Contains("word"))
                 values["word"] = new JsonArray([.. section.Words.Select(word => (JsonNode)word.Form)]);
+            if (needed.Contains("pattern-count")) values["pattern-count"] = section.Patterns.Count;
+            if (needed.Contains("pattern"))
+                values["pattern"] = new JsonArray([.. section.Patterns.Select(pattern => (JsonNode)CanonicalId.FromGuid(pattern.Id).Value)]);
+            if (needed.Contains("pattern-state"))
+                values["pattern-state"] = new JsonArray([.. section.Patterns.Select(pattern => (JsonNode)pattern.State)]);
+            if (needed.Contains("patterns"))
+                values["patterns"] = PatternPage(section, patternIds);
             if (needed.Contains("cited"))
                 values["cited"] = new JsonArray([.. section.Links.Select(link => (JsonNode)Cited(repository, link))]);
             if (needed.Contains("evidence"))
@@ -115,6 +123,59 @@ internal static class GuideSubject
             if (needed.Contains("evidence")) values["evidence"] = new JsonArray();
             yield return new SubjectRow(hit.Id, values, new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
         }
+    }
+
+    // The bytes of patterns one row shows before it points at the rest, so the row stays inside the read budget.
+    private const int PatternBytes = 5000;
+
+    // A section's pattern cells, or those a filter names; past the byte share the list ends with {omitted, next}.
+    private static JsonArray PatternPage(GuideSection section, IReadOnlyList<string> patternIds)
+    {
+        var wanted = section.Patterns.Where(pattern => patternIds.Count == 0 || patternIds.Contains(CanonicalId.FromGuid(pattern.Id).Value, StringComparer.Ordinal)).ToList();
+        var page = new JsonArray();
+        var bytes = 0;
+        var shown = 0;
+        foreach (var pattern in wanted)
+        {
+            var cell = PatternCell(pattern);
+            var size = System.Text.Encoding.UTF8.GetByteCount(cell.ToJsonString());
+            if (shown > 0 && bytes + size > PatternBytes) break;
+            page.Add(cell);
+            bytes += size;
+            shown++;
+        }
+        if (shown < wanted.Count)
+        {
+            var rest = wanted.Skip(shown).Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).ToList();
+            page.Add(new JsonObject
+            {
+                ["omitted"] = rest.Count,
+                ["next"] = $"motif query guide --project <fwdata> --where 'id is {section.CanonicalIdText} and pattern has {string.Join(",", rest.Take(12))}' --select id,+patterns",
+            });
+        }
+        return page;
+    }
+
+    private static JsonObject PatternCell(GdrPattern pattern)
+    {
+        static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
+        static JsonNode? Link(Guid? guid) => guid is { } value ? Id(value) : null;
+        return new JsonObject
+        {
+            ["id"] = Id(pattern.Id), ["name"] = pattern.Name,
+            ["by"] = pattern.Block?.By, ["class"] = pattern.Block?.Class, ["at"] = pattern.Block?.At.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
+            ["pos"] = Link(pattern.Block?.Pos), ["inflclass"] = Link(pattern.Block?.InflClass), ["slot"] = Link(pattern.Block?.Slot),
+            ["stamp"] = pattern.Block?.Stamp, ["morphemes"] = pattern.Block?.Morphemes,
+            ["retired"] = pattern.Block?.Retirement is { } retirement ? retirement.By + " " + retirement.At.UtcDateTime.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture) : null,
+            ["state"] = pattern.State,
+            ["problems"] = new JsonArray([.. pattern.Problems.Select(problem => (JsonNode)problem)]),
+            ["forms"] = new JsonArray([.. pattern.Forms.Select(form => (JsonNode)new JsonObject
+            {
+                ["id"] = Id(form.Id), ["name"] = form.Name,
+                ["morphemes"] = new JsonArray([.. form.Morphemes.Select(morpheme => (JsonNode)Id(morpheme))]),
+                ["problem"] = form.Problem,
+            })]),
+        };
     }
 
     private static JsonObject Cited(ICmObjectRepository repository, Guid link)
