@@ -219,10 +219,10 @@ public static class WordsAnswer
     public static IEnumerable<SubjectColumn> Shown => ReadSubjects.Words.Columns.Where(column =>
         !column.Preset && column.Name is not ("fold" or "initial:n" or "final:n"));
 
-    /// <summary>Adds <c>shape</c> and <c>syllables</c> to each row of <paramref name="answer"/> from its form, segmented as the where and group columns segment words: single code points.</summary>
-    public static void AddShape(JsonObject answer)
+    /// <summary>Adds <c>shape</c> and <c>syllables</c> to each row of <paramref name="answer"/> from its form, segmented with <paramref name="graphemes"/>, the project's grapheme codes, or as single code points when there are none.</summary>
+    public static void AddShape(JsonObject answer, IReadOnlyList<string> graphemes)
     {
-        var index = FormShape.Index([]);
+        var index = FormShape.Index(graphemes);
         foreach (var row in (answer["rows"] as JsonArray ?? []).OfType<JsonObject>())
         {
             if (row["form"]?.GetValue<string>() is not { } form) continue;

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.LCModel;
+using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Ids;
@@ -352,12 +353,86 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     }
 
     [Fact]
+    public void PronunciationInSeveralWritingSystemsAndAnEntryWithNoneReadAsLists()
+    {
+        AddPronunciations();
+        var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
+        using (var cache = loader.LoadCache(_file))
+        {
+            var manager = cache.ServiceLocator.WritingSystemManager;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(Rich.SuffixEntry).PronunciationsOS[0].Form.set_String(manager.GetWsFromStr("ta"), "பா"));
+            loader.Save(cache);
+        }
+        var rows = Read("entries", null, "id,pronunciation@ta,pronunciation@ta-Latn")["rows"]!.AsArray();
+        var suffix = rows.Single(row => row!["id"]!.GetValue<string>() == Id(Rich.SuffixEntry))!;
+        Assert.Equal(["பா"], suffix["pronunciation@ta"]!.AsArray().Select(text => text!.GetValue<string>()));
+        Assert.Equal(["pa:", "ba"], suffix["pronunciation@ta-Latn"]!.AsArray().Select(text => text!.GetValue<string>()));
+        var stem = rows.Single(row => row!["id"]!.GetValue<string>() == Id(Rich.StemEntry))!;
+        Assert.Empty(stem["pronunciation@ta"]!.AsArray());
+        Assert.Empty(stem["pronunciation@ta-Latn"]!.AsArray());
+    }
+
+    private Guid AddEntry(string form, string ws)
+    {
+        _ = Rich;
+        var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
+        using var cache = loader.LoadCache(_file);
+        var id = Guid.Empty;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            id = services.GetInstance<ILexEntryFactory>().Create(services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem),
+                SIL.LCModel.Core.Text.TsStringUtils.MakeString(form, services.WritingSystemManager.GetWsFromStr(ws)), "g", new SandboxGenericMSA { MsaType = MsaType.kStem }).Guid;
+        });
+        loader.Save(cache);
+        return id;
+    }
+
+    private void AddPhonemes(string ws, params string[] codes)
+    {
+        var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
+        using var cache = loader.LoadCache(_file);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var set = services.GetInstance<IPhPhonemeSetFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(set);
+            foreach (var text in codes)
+            {
+                var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
+                set.PhonemesOC.Add(phoneme);
+                var code = services.GetInstance<IPhCodeFactory>().Create();
+                phoneme.CodesOS.Add(code);
+                code.Representation.set_String(services.WritingSystemManager.GetWsFromStr(ws), text);
+            }
+        });
+        loader.Save(cache);
+    }
+
+    [Fact]
+    public void ShapeSegmentsWithTheGraphemesOfTheWritingSystemTheFormIsWrittenIn()
+    {
+        AddTamilAlternatives();
+        var entry = AddEntry("chapa", "ta-Latn");
+        var before = Read("entries", "id is " + Id(entry), "id,shape,syllables");
+        Assert.Equal("CCVCV", before["rows"]![0]!["shape"]!.GetValue<string>());
+        Assert.Contains(Warnings(before), warning => warning.Contains("single code points", StringComparison.Ordinal) && warning.Contains("ta-Latn", StringComparison.Ordinal));
+        AddPhonemes("ta-Latn", "ch", "p", "a");
+        var after = Read("entries", "id is " + Id(entry), "id,shape,syllables");
+        Assert.Equal("CVCV", after["rows"]![0]!["shape"]!.GetValue<string>());
+        Assert.Equal(2, after["rows"]![0]!["syllables"]!.GetValue<long>());
+        Assert.DoesNotContain(Warnings(after), warning => warning.Contains("ta-Latn", StringComparison.Ordinal));
+        Assert.Equal([Id(entry)], Ids(Read("entries", "shape is CVCV and lexeme-form@ta-Latn is chapa")));
+    }
+
+    [Fact]
     public void PronunciationInAWritingSystemTheProjectDoesNotHaveIsRefused()
     {
         _ = Rich;
         var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "pronunciation@zz exists"));
         Assert.False(outcome.Succeeded);
-        Assert.Contains("zz is not a vernacular writing system", outcome.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("zz is not a vernacular or pronunciation writing system", outcome.Refusal!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

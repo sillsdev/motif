@@ -308,6 +308,21 @@ public sealed class WordsColumnsTests
 
         Assert.Contains("+analyses", refusal.Message);
     }
+
+    [Fact]
+    public void ShapeAndSyllablesUseTheProjectGraphemesOrSayTheyReadCodePoints()
+    {
+        using var fixture = new CorpusParityFixture();
+        string Shape(JsonObject answer) => answer["rows"]!.AsArray().Single(row => row!["form"]!.GetValue<string>() == "kulishana")!["shape"]!.GetValue<string>();
+        var plain = Ok(Run(fixture, Request(fixture, where: "form is kulishana", select: "form,shape,syllables")));
+        Assert.Equal("CVCVCCVCV", Shape(plain));
+        Assert.Contains(plain["warnings"]!.AsArray(), warning => warning!.GetValue<string>().Contains("single code points", StringComparison.Ordinal));
+        var project = Ok(Run(fixture, Request(fixture, project: "project.fwdata", where: "form is kulishana", select: "form,shape,syllables"),
+            WordsStore.Project with { Graphemes = _ => ["sh"] }));
+        Assert.Equal("CVCVCVCV", Shape(project));
+        Assert.Equal(4, project["rows"]![0]!["syllables"]!.GetValue<long>());
+        Assert.Null(project["warnings"]);
+    }
 }
 
 /// <summary>#998.2: the corpus words that use a morpheme come from one read, and a null allomorph's words are among them.</summary>

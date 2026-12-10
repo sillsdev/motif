@@ -14,19 +14,18 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
     private readonly LexiconFilter _uses = new();
     private readonly Dictionary<Guid, string?> _names = [];
     private RedundantStemIndex? _redundancy;
-    private IReadOnlyDictionary<char, string[]>? _segments;
+    private readonly Dictionary<string, IReadOnlyDictionary<char, string[]>> _segments = [];
 
-    // The grapheme codes of the project's phonemes, as FieldWorks segments a form.
-    private List<string> PhonemeGraphemes()
+    /// <summary>The writing systems whose lexeme forms were read as single code points because the project has no grapheme codes in them.</summary>
+    public SortedSet<string> CodePointSystems { get; } = new(StringComparer.Ordinal);
+
+    private IReadOnlyDictionary<char, string[]> Segments(string? ws)
     {
-        var graphemes = new List<string>();
-        var ws = cache.DefaultVernWs;
-        foreach (var set in cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS ?? Enumerable.Empty<IPhPhonemeSet>())
-            foreach (var phoneme in set.PhonemesOC)
-                foreach (var code in phoneme.CodesOS)
-                    if (code.Representation.get_String(ws)?.Text is { Length: > 0 } text && !graphemes.Contains(text))
-                        graphemes.Add(text);
-        return graphemes;
+        var key = ws ?? cache.ServiceLocator.WritingSystemManager.GetStrFromWs(cache.DefaultVernWs);
+        if (_segments.TryGetValue(key, out var index)) return index;
+        var graphemes = FormSegmentation.Graphemes(cache, key);
+        if (graphemes.Count == 0) CodePointSystems.Add(key);
+        return _segments[key] = FormShape.Index(graphemes);
     }
 
     /// <summary>One row per lexical entry carrying the columns in <paramref name="needed"/>.</summary>
@@ -50,10 +49,11 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         if (needed.Contains("bibliography")) values["bibliography"] = Best(entry.Bibliography);
         if (needed.Contains("shape") || needed.Contains("syllables"))
         {
-            var lexeme = entry.LexemeFormOA is { } form ? LexiconReader.FormText(cache, form) : null;
-            var segments = _segments ??= FormShape.Index(PhonemeGraphemes());
-            if (needed.Contains("shape")) values["shape"] = string.IsNullOrEmpty(lexeme) ? null : FormShape.Get(lexeme, segments, "shape");
-            if (needed.Contains("syllables")) values["syllables"] = string.IsNullOrEmpty(lexeme) ? null : long.Parse(FormShape.Get(lexeme, segments, "syllables"), System.Globalization.CultureInfo.InvariantCulture);
+            var lexeme = entry.LexemeFormOA is { } form ? WritingSystemTextReader.First(cache, form.Form) : null;
+            var text = lexeme?.Text;
+            var segments = string.IsNullOrEmpty(text) ? null : Segments(lexeme!.WritingSystem);
+            if (needed.Contains("shape")) values["shape"] = segments is null ? null : FormShape.Get(text!, segments, "shape");
+            if (needed.Contains("syllables")) values["syllables"] = segments is null ? null : long.Parse(FormShape.Get(text!, segments, "syllables"), System.Globalization.CultureInfo.InvariantCulture);
         }
         if (needed.Contains("morph-type")) values["morph-type"] = entry.LexemeFormOA?.MorphTypeRA is { } type ? Name(type) : null;
         if (needed.Contains("category"))

@@ -71,6 +71,18 @@ internal sealed record WordsStore(
     /// <summary>Reads the Guide of the state <c>--at</c> names (null is the current Baseline); a test replaces it.</summary>
     internal Func<string, string?, CancellationToken, CommandOutcome<WordsGuides>> Guides { get; init; } = ReadGuides;
 
+    /// <summary>Reads the grapheme codes of the project's phonemes in its default vernacular writing system; a test replaces it.</summary>
+    internal Func<string, IReadOnlyList<string>> Graphemes { get; init; } = ReadGraphemes;
+
+    private static IReadOnlyList<string> ReadGraphemes(string project) =>
+        ProjectStoreCommand.ReadExisting(project, CommandOutcome<IReadOnlyList<string>>.Success([]), (database, located) =>
+        {
+            var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(located));
+            if (baseline is null || !File.Exists(baseline.FwDataPath)) return CommandOutcome<IReadOnlyList<string>>.Success([]);
+            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+            return CommandOutcome<IReadOnlyList<string>>.Success(FormSegmentation.Graphemes(reader.Cache));
+        }).Value ?? [];
+
     private static CommandOutcome<WordsGuides> ReadGuides(string project, string? at, CancellationToken cancellationToken) =>
         GuideSubject.ReadAt(project, at, "words", (index, cache) =>
         {
@@ -337,7 +349,13 @@ internal static class WordsSubject
             if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
             var selected = (presets || withParses) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
             var reshaped = WordsAnswer.Reshape(response, group, header);
-            if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables"))) WordsAnswer.AddShape(reshaped);
+            if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))
+            {
+                var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
+                WordsAnswer.AddShape(reshaped, graphemes);
+                if (graphemes.Count == 0)
+                    reshaped["warnings"] = new JsonArray(FormSegmentation.CodePointWarning(["the words"]));
+            }
             var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParses);
             if (!arranged.Succeeded) return arranged;
             var answer = arranged.Value!;
