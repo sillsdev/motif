@@ -83,12 +83,21 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
         }
     }
 
-    // Each closed value of a feature structure as name:value, in name order; empty when it has none.
+    // Each feature spec as name:value in name order; a blank value reads *, a complex one [...], any other ?.
     private JsonArray FeatureEntries(IFsFeatStruc? structure)
     {
-        var entries = structure is null ? [] : structure.FeatureSpecsOC.OfType<IFsClosedValue>()
-            .Where(spec => spec.FeatureRA is not null && spec.ValueRA is not null)
-            .Select(spec => $"{Label(spec.FeatureRA!.Name)}:{Label(spec.ValueRA!.Name)}")
+        var entries = structure is null ? [] : structure.FeatureSpecsOC
+            .Select(spec =>
+            {
+                var feature = spec.FeatureRA is { } named ? Label(named.Name) ?? Id(named) : Id(spec);
+                var value = spec switch
+                {
+                    IFsClosedValue closed => closed.ValueRA is { } closedValue ? Label(closedValue.Name) ?? Id(closedValue) : "*",
+                    IFsComplexValue => "[...]",
+                    _ => "?",
+                };
+                return $"{feature}:{value}";
+            })
             .Order(StringComparer.Ordinal).ToList();
         return new JsonArray([.. entries.Select(entry => (JsonNode?)entry)]);
     }

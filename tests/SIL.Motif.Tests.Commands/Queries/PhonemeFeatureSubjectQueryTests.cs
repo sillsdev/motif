@@ -67,6 +67,23 @@ public sealed class PhonemeFeatureSubjectQueryTests(PristineProjectFixture prist
             voiced.FeaturesOA.FeatureSpecsOC.Add(defining);
             defining.FeatureRA = voice;
             defining.ValueRA = plus;
+            var place = services.GetInstance<IFsClosedFeatureFactory>().Create();
+            system.FeaturesOC.Add(place);
+            place.Name.set_String(ws, TsStringUtils.MakeString("place of articulation", ws));
+            var alveolar = services.GetInstance<IFsSymFeatValFactory>().Create();
+            place.ValuesOC.Add(alveolar);
+            alveolar.Name.set_String(ws, TsStringUtils.MakeString("alveolar", ws));
+            var partial = services.GetInstance<IPhNCFeaturesFactory>().Create();
+            data.NaturalClassesOS.Add(partial);
+            partial.Name.set_String(ws, TsStringUtils.MakeString("partial", ws));
+            partial.FeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            var blank = services.GetInstance<IFsClosedValueFactory>().Create();
+            partial.FeaturesOA.FeatureSpecsOC.Add(blank);
+            blank.FeatureRA = voice;
+            var named = services.GetInstance<IFsClosedValueFactory>().Create();
+            partial.FeaturesOA.FeatureSpecsOC.Add(named);
+            named.FeatureRA = place;
+            named.ValueRA = alveolar;
         });
         loader.Save(cache);
         return file;
@@ -115,5 +132,16 @@ public sealed class PhonemeFeatureSubjectQueryTests(PristineProjectFixture prist
         var other = Rows(file, "class is phonological_feature", "label,members,features").First();
         Assert.Null(other["members"]);
         Assert.Null(other["features"]);
+    }
+
+    [Fact]
+    public void ASpecWithNoValueShowsAsStarAndAQuotedNameWithASpaceIsFound()
+    {
+        var file = SeedPhonology();
+
+        var partial = Rows(file, "class is natural_class and label is partial", "label,members").Single();
+        Assert.Equal(["place of articulation:alveolar", "voice:*"], List(partial, "members"));
+        Assert.Equal(["partial"], Labels(Rows(file, "members has \"place of articulation:alveolar\"", "label")));
+        Assert.Equal(["partial"], Labels(Rows(file, "members has voice:*", "label")));
     }
 }
