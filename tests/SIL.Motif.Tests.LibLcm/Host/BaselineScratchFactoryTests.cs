@@ -135,6 +135,15 @@ public sealed class BaselineScratchFactoryTests : IDisposable
     }
 
     // Staging sits beside the Baseline root, outside the root a size sweep counts.
+    [Fact]
+    public void ReadingThePublishedBaselineInPlaceLeavesItsDirectoryUnchanged()
+    {
+        var before = ManifestOf(_publishedRoot);
+        using (new FwDataProjectLoader().LoadScratchCache(_publishedFwDataPath)) { }
+
+        Assert.Equal(before, ManifestOf(_publishedRoot));
+    }
+
     private string StagingRoot => _root + BaselineScratchFactory.StagingSuffix;
 
     [Fact]
