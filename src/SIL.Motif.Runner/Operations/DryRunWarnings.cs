@@ -21,6 +21,7 @@ internal static class DryRunWarnings
         typeof(DerivationalFeedWarnings),
         typeof(InflectionClassStrandWarnings),
         typeof(ReparentReachWarnings),
+        typeof(PartOfSpeechMoveWarnings),
         typeof(SenselessVariantWarnings),
         typeof(NonFinalTemplateWarnings),
         typeof(AlphaRuleExpansionWarnings),
@@ -59,6 +60,7 @@ internal static class DryRunWarnings
         DerivationalFeedWarnings.Append(cache, operations, effects);
         InflectionClassStrandWarnings.Append(cache, operations, effects);
         ReparentReachWarnings.Append(cache, operations, reachBefore, effects);
+        PartOfSpeechMoveWarnings.Append(cache, operations, effects);
         SenselessVariantWarnings.Append(cache, operations, effects);
         NonFinalTemplateWarnings.Append(cache, operations, effects);
         AlphaRuleExpansionWarnings.Append(cache, operations, effects);

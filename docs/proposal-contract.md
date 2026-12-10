@@ -627,6 +627,19 @@ owners. The composer is `compose-edit-inflection-class-parent`, CLI-first; with 
 `compose-edit-affix-inflection-classes` and `compose-edit-part-of-speech-inflection-class-default` it is the FieldWorks
 way to say "all classes except X" (`docs/parser-help/workflow/inflection-classes-all-except.md`).
 
+`grammar/partOfSpeech/moveToOwner` targets one `PartOfSpeech` and has the closed `after` shape
+`{ "fromOwner": "<id>", "fromIsList": <bool>, "toOwner": "<id>", "toIsList": <bool> }`; an owner is a part of speech unless its
+flag says it is the project's category list. LibLCM moves an owned object by giving it a new owner, which is what FieldWorks'
+Categories list does when a category is dragged under another (`DomainDataByFlid.MoveOwnSeq`), so the category keeps its
+identity, name, features, inflection classes, affix slots and templates, its subcategories go with it, and every analysis that
+names it keeps naming it. It appends to the new owner's subcategories (or the list's categories). `fromOwner` must still own
+the category (otherwise the Draft is stale), the new owner must differ, belong to the project's category list, and not be the
+category or one of its own subcategories. The effects are the `lists/cmPossibility/subPossibilities` or
+`lists/cmPossibilityList/possibilities` of both owners. The Dry Run adds one warning naming what moves with the category and
+the affix templates and analyses of the ancestors that stop or start reaching its subtree. The composer is
+`compose-edit-part-of-speech-parent`, CLI-first. `compose-set-stem-part-of-speech-by-query` adds no operation kind: it lowers to
+one `grammar/moStemMsa/setPartOfSpeech` per stem a query selects.
+
 `grammar/moInsertPhones/replaceRefContent` targets one `MoInsertPhones` step and has the closed `after` shape
 `{ "member": "<id>", "with": "<id>" }`. LibLCM's reference sequence replaces an entry in place (`ContentRS.Replace`), so every other
 entry of the step keeps its position; `addRefContent` and `removeRefContent` can only append and take away, so they cannot

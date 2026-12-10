@@ -1466,6 +1466,21 @@
     ],
     "redirect": "Use only if most stems of the category share one inflection class; otherwise set classes on stems with compose-edit-stem-inflection-class. A default never covers exceptions (guide feature-conditioned-slots)."
   },
+  "compose-edit-part-of-speech-parent": {
+    "title": "Move a part of speech",
+    "description": "Moves an existing part of speech, with its subcategories, under another part of speech or back to the top level of the category list, as dragging it in FieldWorks' Categories list does. It keeps its identity, name, features, inflection classes, affix slots and templates, and every analysis that names it; the Dry Run says what moves with it and which affixes reach its subtree differently. Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "partOfSpeech": "Id of the part of speech to move.",
+      "parent": "Id of the part of speech that owns it afterwards, or null for the top level."
+    },
+    "goals": [
+      "Put a category under a new parent, with its subcategories",
+      "Move a subcategory back to the top level"
+    ],
+    "redirect": "Use only if the category already exists and must change parent; otherwise make a new one with compose-author-part-of-speech. To change the category of stems, use compose-set-stem-part-of-speech or compose-set-stem-part-of-speech-by-query."
+  },
   "compose-edit-phoneme": {
     "title": "Edit a phoneme's spellings",
     "description": "Stages new written representations for an existing phoneme, or respells one it has, so a multigraph such as ng, ts or dy is another way the same segment is written and never a second phoneme. It refuses a spelling another phoneme or boundary already has, and a respelling that an environment writes. Dry Run and Trial before a person Applies the Proposal.",
@@ -2284,6 +2299,22 @@
       "feature-conditioned-slots"
     ],
     "redirect": "Use only if the evidence says the stem belongs to another category; otherwise add an analysis with compose-add-morphosyntax-analysis for a form that serves both. Its affixes' slots follow the category (guide suffix-prefix-slots)."
+  },
+  "compose-set-stem-part-of-speech-by-query": {
+    "title": "Set stem category by query",
+    "description": "Gives every stem a query selects (category, final letters, an existing exception feature, a gloss) one part of speech, as one reviewed intent instead of one intent per stem. Every stem that changes is a listed operation of the Draft, guarded by the category it holds now; the Dry Run warns for each group that loses an inflection class or feature the new category does not carry. Motif stages a Draft for a person to review and Apply.",
+    "source": "Authored from the typed command contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "query": "Which stems change: category, finalLetters, hasFeature, lacksFeature, glossContains; give at least one, and every one given must hold.",
+      "partOfSpeech": "Id of the part of speech every selected stem takes.",
+      "expectedCount": "Optional guard: the number of stems the query must select, those already in the new category included; a different number refuses the whole intent."
+    },
+    "goals": [
+      "Retag thousands of stems to a new category in one intent",
+      "Move every stem of a category with a given ending into a compound head category"
+    ],
+    "redirect": "Use only if many stems share a query; otherwise use compose-set-stem-part-of-speech for one stem. It leaves compound rule members alone; retarget those with compose-edit-compound-rule."
   },
   "compose-split-phoneme": {
     "title": "Split a spelling off",

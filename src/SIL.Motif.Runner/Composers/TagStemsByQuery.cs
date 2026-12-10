@@ -106,23 +106,7 @@ public static class TagStemsByQueryComposer
             .Select(LexicalFormAuthoring.Normalize).ToArray();
         ExceptionFeatureTargets.RequireProjectFeatures(cache, features, ConstructName);
 
-        var category = query.Category is { } c ? LexicalFormAuthoring.Normalize(c).ToGuid() : (Guid?)null;
-        var has = query.HasFeature is { } h ? LexicalFormAuthoring.Normalize(h).ToGuid() : (Guid?)null;
-        var lacks = query.LacksFeature is { } l ? LexicalFormAuthoring.Normalize(l).ToGuid() : (Guid?)null;
-        var final = query.FinalLetters?.Normalize(NormalizationForm.FormD);
-        var scope = new List<IMoStemMsa>();
-        var matching = new List<IMoStemMsa>();
-        foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
-        foreach (var msa in entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>())
-        {
-            if (category is { } wanted && msa.PartOfSpeechRA?.Guid != wanted) continue;
-            scope.Add(msa);
-            if (has is { } hasGuid && msa.ProdRestrictRC.All(item => item.Guid != hasGuid)) continue;
-            if (lacks is { } lacksGuid && msa.ProdRestrictRC.Any(item => item.Guid == lacksGuid)) continue;
-            if (final is not null && Form(cache, entry)?.EndsWith(final, StringComparison.Ordinal) != true) continue;
-            if (query.GlossContains is { } gloss && !HasGloss(cache, entry, msa, gloss)) continue;
-            matching.Add(msa);
-        }
+        var (scope, matching) = StemSelector.Select(cache, query);
 
         if (intent.Action == "untag")
             return new Plan(scope, matching, matching.Where(msa => msa.ProdRestrictRC.Any(i => i.Guid == feature.ToGuid())).ToArray(),
@@ -186,6 +170,33 @@ public static class TagStemsByQueryComposer
                 : "The affix must require this feature (From Exception Features). ";
         if (plan.Limitation is not null) text += plan.Limitation;
         return [new ComposedRelatedObject(SummaryKind, feature.Value, text.Trim())];
+    }
+}
+
+/// <summary>Evaluates a <see cref="StemQuery"/> in one pass over the lexicon; shared by every by-query stem composer.</summary>
+public static class StemSelector
+{
+    /// <summary>The stems in the query's category (every stem when none is given) and those of them the whole query selects.</summary>
+    public static (List<IMoStemMsa> Scope, List<IMoStemMsa> Matching) Select(LcmCache cache, StemQuery query)
+    {
+        var category = query.Category is { } c ? LexicalFormAuthoring.Normalize(c).ToGuid() : (Guid?)null;
+        var has = query.HasFeature is { } h ? LexicalFormAuthoring.Normalize(h).ToGuid() : (Guid?)null;
+        var lacks = query.LacksFeature is { } l ? LexicalFormAuthoring.Normalize(l).ToGuid() : (Guid?)null;
+        var final = query.FinalLetters?.Normalize(NormalizationForm.FormD);
+        var scope = new List<IMoStemMsa>();
+        var matching = new List<IMoStemMsa>();
+        foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
+        foreach (var msa in entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>())
+        {
+            if (category is { } wanted && msa.PartOfSpeechRA?.Guid != wanted) continue;
+            scope.Add(msa);
+            if (has is { } hasGuid && msa.ProdRestrictRC.All(item => item.Guid != hasGuid)) continue;
+            if (lacks is { } lacksGuid && msa.ProdRestrictRC.Any(item => item.Guid == lacksGuid)) continue;
+            if (final is not null && Form(cache, entry)?.EndsWith(final, StringComparison.Ordinal) != true) continue;
+            if (query.GlossContains is { } gloss && !HasGloss(cache, entry, msa, gloss)) continue;
+            matching.Add(msa);
+        }
+        return (scope, matching);
     }
 
     private static string? Form(LcmCache cache, ILexEntry entry) =>

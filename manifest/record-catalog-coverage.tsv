@@ -1648,6 +1648,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/partOfSpeech/deleteInflectionClasses	(no direct field edit)
 # Handler	grammar/partOfSpeech/deleteStemNames	(no direct field edit)
 # Handler	grammar/partOfSpeech/moveAffixTemplates	PartOfSpeech	AffixTemplates	MoveObject	Required	-		Unspecified	False
+# Handler	grammar/partOfSpeech/moveToOwner	(no direct field edit)
 # Handler	grammar/partOfSpeech/removeRefInflectableFeats	(no direct field edit)
 # Handler	grammar/partOfSpeech/setDefaultInflectionClass	PartOfSpeech	DefaultInflectionClass	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/phCode/clearRepresentation	PhCode	Representation	ClearAlternative	Forbidden	-		Unspecified	False

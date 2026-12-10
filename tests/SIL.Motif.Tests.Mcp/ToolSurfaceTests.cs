@@ -151,6 +151,7 @@ public sealed class ToolSurfaceTests
         "compose-edit-environment",
         "compose-edit-inflection-class-parent",
         "compose-edit-part-of-speech-inflection-class-default",
+        "compose-edit-part-of-speech-parent",
         "compose-edit-stem-allomorph-stem-name",
         "compose-edit-stem-inflection-class",
         "compose-edit-text-notes",
@@ -163,6 +164,7 @@ public sealed class ToolSurfaceTests
         "compose-retire-affix-slot",
         "compose-retire-boundary-marker",
         "compose-set-stem-part-of-speech",
+        "compose-set-stem-part-of-speech-by-query",
         "compose-tag-stems-by-query",
         "corpus-open",
         "corpus-paste",
@@ -235,6 +237,7 @@ public sealed class ToolSurfaceTests
             "compose-edit-environment",
             "compose-edit-inflection-class-parent",
             "compose-edit-part-of-speech-inflection-class-default",
+            "compose-edit-part-of-speech-parent",
             "compose-edit-stem-allomorph-stem-name",
             "compose-edit-stem-inflection-class",
             "compose-edit-text-notes",
@@ -247,6 +250,7 @@ public sealed class ToolSurfaceTests
             "compose-retire-affix-slot",
             "compose-retire-boundary-marker",
             "compose-set-stem-part-of-speech",
+            "compose-set-stem-part-of-speech-by-query",
             "compose-tag-stems-by-query",
             "project copy",
             "project tag",
@@ -273,8 +277,9 @@ public sealed class ToolSurfaceTests
                 "compose-delete-environment" or "compose-detach-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
                 "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-inflection-class" or
                 "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform" or
-                "compose-delete-compound-rule" or "compose-edit-affix-part-of-speech").ToArray();
-        Assert.Equal(30, numeralEditors.Length);
+                "compose-delete-compound-rule" or "compose-edit-affix-part-of-speech" or
+                "compose-edit-part-of-speech-parent" or "compose-set-stem-part-of-speech-by-query").ToArray();
+        Assert.Equal(32, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.Released, command.Surface);
