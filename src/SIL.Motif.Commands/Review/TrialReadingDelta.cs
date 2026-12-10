@@ -116,7 +116,7 @@ public static class TrialReadingDelta
         try
         {
             var receipt = Locate(database, project, new ReadTrialDeltaRequest(project.FullFwDataPath, ProposalId: proposalId));
-            return receipt is null ? null : Measure(database, receipt, new ManifestOptions(AliasCreated: false)).Forms;
+            return receipt is null ? null : Measure(database, receipt, new ManifestOptions(AliasCreated: false), patterns: false).Forms;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or
             UnauthorizedAccessException or JsonException)
@@ -134,7 +134,7 @@ public static class TrialReadingDelta
             var request = new ReadTrialDeltaRequest(project.FullFwDataPath, ProposalId: proposalId);
             var receipt = Locate(database, project, request);
             if (receipt is null) return (null, null);
-            var measured = Measure(database, receipt, new ManifestOptions(AliasCreated: false));
+            var measured = Measure(database, receipt, new ManifestOptions(AliasCreated: false), patterns: false);
             return (measured.Forms, NotCurrent(database, receipt, request, measured.Counts));
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or
@@ -150,7 +150,7 @@ public static class TrialReadingDelta
 
     /// <summary>The Alerts of the Trial <paramref name="jobId"/>, raised from the project as it stands now.</summary>
     internal static CommandOutcome<AlertRead> ReadAlerts(string projectPath, string jobId) =>
-        ReadMeasured(projectPath, jobId, new ManifestOptions(AliasCreated: false), false, false, measure => CommandOutcome<AlertRead>.Success(measure.Alerts.Value));
+        ReadMeasured(projectPath, jobId, new ManifestOptions(AliasCreated: false), false, false, patterns: true, measure => CommandOutcome<AlertRead>.Success(measure.Alerts.Value));
 
     /// <summary>
     /// Measures the Trial <paramref name="jobId"/> from its retained evidence and runs <paramref name="use"/> while the store is open.
@@ -158,7 +158,7 @@ public static class TrialReadingDelta
     /// Trial's before side must still be the current Baseline.
     /// </summary>
     internal static CommandOutcome<T> ReadMeasured<T>(string projectPath, string jobId, ManifestOptions options, bool needCauses,
-        bool beforeIsBaseline, Func<TrialMeasure, CommandOutcome<T>> use) where T : class
+        bool beforeIsBaseline, bool patterns, Func<TrialMeasure, CommandOutcome<T>> use) where T : class
     {
         var absent = Refused<T>(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, "The project has no Motif store, so no Trial evidence to read.");
         return ProjectStoreCommand.ReadExisting(projectPath, absent, (database, project) =>
@@ -169,7 +169,7 @@ public static class TrialReadingDelta
                 var receipt = Locate(database, project, request);
                 if (receipt is null) return CommandOutcome<T>.Refused(NoExport(database, projectPath, jobId));
                 if (beforeIsBaseline && MovedBaseline(database, receipt) is { } moved) return CommandOutcome<T>.Refused(moved);
-                var measured = Measure(database, receipt, options);
+                var measured = Measure(database, receipt, options, patterns);
                 var (aliases, aliasRefusal) = Aliases(database, receipt, request, options);
                 if (aliasRefusal is not null) return CommandOutcome<T>.Refused(aliasRefusal.Refusal!);
                 var causes = needCauses ? BaselineCauseSource.Open(database, new JobRepository(database).Get(receipt.JobId)?.ProjectKey ?? "") : null;
@@ -230,7 +230,7 @@ public static class TrialReadingDelta
             (Unmeasured, Limitations, MeasuredWords, DeclaredSets, DeclaredProblem, Job, Forms, Counts);
     }
 
-    private static Measured Measure(MotifDatabase database, TrialExportReceipt receipt, ManifestOptions options)
+    private static Measured Measure(MotifDatabase database, TrialExportReceipt receipt, ManifestOptions options, bool patterns = true)
     {
         var inputs = new List<ReadingDeltaInput>();
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
@@ -249,8 +249,14 @@ public static class TrialReadingDelta
         // Only declared gold sets are approved words; every other measured word stays under the doubled cap.
         var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
         var merges = EntryMerges(database, receipt, limitations);
-        var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs, merges), goldWords,
-            TrialCoverage.Comparer(options.KeepCase));
+        var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs, merges), goldWords, TrialCoverage.Comparer(options.KeepCase));
+        // The Baseline opens for pattern cover once per read, and only for a read that judges or reports doubles.
+        if (patterns)
+        {
+            var marked = AmbiguityPatternCover.Mark(database, new JobRepository(database).Get(receipt.JobId)?.ProjectKey ?? "", forms);
+            forms = marked.Forms;
+            if (marked.Limitation is not null) limitations.Add(marked.Limitation);
+        }
         var counts = new ReadingDeltaCounts(forms.Count, forms.Count(form => form.BeforeCount > 0),
             Count(forms, ReadingDeltaClasses.Lost), Count(forms, ReadingDeltaClasses.Gained),
             Count(forms, ReadingDeltaClasses.Changed), Count(forms, ReadingDeltaClasses.Doubled),

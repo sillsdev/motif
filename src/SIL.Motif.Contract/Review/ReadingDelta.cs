@@ -262,8 +262,25 @@ public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCo
     /// <summary>The distinct Readings the Trial copy parsed.</summary>
     public IReadOnlyList<ReadingSignature> AfterReadings { get; init; } = [];
 
+    /// <summary>The approved ambiguity pattern this doubled word fits exactly, or null when it fits none (#1456).</summary>
+    public ReadingPatternCover? Pattern { get; init; }
+
+    /// <summary>The id of the approved ambiguity pattern the Baseline's readings of this word already fit, or null; it tells which covered words are new to a pattern.</summary>
+    public string? PatternBefore { get; init; }
+
     /// <summary>The Reading copies that changed only in sense resolution.</summary>
     public long SenseChanged => SenseChanges?.Sum(item => item.Count) ?? 0;
+}
+
+/// <summary>The approved ambiguity pattern a doubled word's readings reduce to.</summary>
+/// <param name="PatternId">The pattern item's id.</param>
+/// <param name="Name">The pattern's name, <c>Ambiguity: A | B</c>.</param>
+/// <param name="Section">The Guide section that owns it, the place that says why the ambiguity is real.</param>
+/// <param name="Contested">Whether a person disapproved an analysis of this word: the word is taken out of the pattern, which stays.</param>
+public sealed record ReadingPatternCover(string PatternId, string Name, string Section, bool Contested = false)
+{
+    /// <summary>Whether the pattern excuses the word: it fits and no person has disapproved a reading of the word.</summary>
+    public bool Accepts => !Contested;
 }
 
 /// <summary>Computes the Reading delta of measured forms; the one definition of lost, gained, changed and doubled.</summary>

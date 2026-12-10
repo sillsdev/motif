@@ -45,8 +45,7 @@ public sealed class GuidePatternMatcher
     public IReadOnlyList<GdrPattern> Cover(IReadOnlyList<WordReading> readings)
     {
         if (counting.Count == 0 || readings.Count < 2) return [];
-        var alternatives = Alternatives(readings);
-        if (alternatives.Count < 2) return [];
+        if (Alternatives(readings) is not { Count: >= 2 } alternatives) return [];
         var sequences = new List<List<Guid>>();
         foreach (var alternative in alternatives)
         {
@@ -70,8 +69,8 @@ public sealed class GuidePatternMatcher
         return covered;
     }
 
-    // Shared: every other reading has the identity at the same place from the stem.
-    private static List<List<ReadingMorph>> Alternatives(IReadOnlyList<WordReading> readings)
+    // Null when two readings leave one alternative (they differ below identity): no pattern covers the word.
+    private static List<List<ReadingMorph>>? Alternatives(IReadOnlyList<WordReading> readings)
     {
         static string Identity(ReadingMorph morph) => morph.Kind is null or MorphKinds.Stem ? (morph.Entry ?? morph.Form) + "/" + morph.Msa : morph.Msa;
         static List<(string Id, int Place)> Placed(WordReading reading)
@@ -85,7 +84,8 @@ public sealed class GuidePatternMatcher
         for (var i = 0; i < readings.Count; i++)
         {
             var left = readings[i].Morphs.Where((_, at) => !placed.Where((_, other) => other != i).All(morphs => morphs.Contains(placed[i][at]))).ToList();
-            if (seen.Add(string.Join(" ", left.Select(Identity)))) found.Add(left);
+            if (!seen.Add(string.Join(" ", left.Select(Identity)))) return null;
+            found.Add(left);
         }
         return found;
     }

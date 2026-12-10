@@ -86,6 +86,9 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         Assert.Equal(["doubled"], newExpectations["doubledWords"]!.AsArray().Select(word => word!.GetValue<string>()).ToArray());
         foreach (var key in new[] { "doubledWords", "doubledDeclared", "doubledUndeclared" }) newExpectations.Remove(key);
         newCheck.Remove("proposalRevision");
+        // The placeholder Baseline has no readable copy, so only the new check says patterns-unavailable.
+        Assert.Equal(["patterns-unavailable"], newCheck["limitations"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray());
+        newCheck["limitations"] = new JsonArray();
         Assert.Empty(Differences(Mask(oldCheck), Mask(newCheck)));
     }
 

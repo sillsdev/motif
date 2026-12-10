@@ -113,6 +113,7 @@ internal static class TrialGateVerdict
                         {
                             competingFlagged.Add(key);
                             if (competingWaived.Contains(key)) Add(CompetingParse.Name + "-waived", false, word);
+                            else if (form.Pattern is { Accepts: true }) Add(CompetingParse.Name + "-pattern", false, word);
                             else { Add(CompetingParse.Name, true, word); draftable = false; }
                         }
                         break;

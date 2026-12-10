@@ -58,7 +58,7 @@ internal static class ReadingsSubject
         var next = subject.Example;
         var needed = plan.Needed;
         return TrialReadingDelta.ReadMeasured(request.ProjectPath!, source.Value, new ManifestOptions(AliasCreated: false), needed.Contains("slot"),
-            request.Vs is not null, measure =>
+            request.Vs is not null, patterns: true, measure =>
             {
                 if (needed.Contains("slot") && measure.Causes is { CanNameSlots: false })
                     return SubjectEngine.Refuse<JsonObject>(subject, "Slots are read from the current Baseline's project copy, which could not be opened. Group by entry, or take a new Baseline.", "group", [], next);
@@ -120,7 +120,7 @@ internal static class ReadingsSubject
         if (OutFileGuard.CheckDirectory(output.Path, request.ProjectPath) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var keepCase = output.Format.EndsWith(":keep-case", StringComparison.Ordinal);
         return TrialReadingDelta.ReadMeasured(request.ProjectPath!, source.Value, new ManifestOptions(AliasCreated: true, KeepCase: keepCase), false,
-            request.Vs is not null, measure =>
+            request.Vs is not null, patterns: false, measure =>
             {
                 var measured = measure.Measured;
                 if (measured.Unmeasured.Count > 0)

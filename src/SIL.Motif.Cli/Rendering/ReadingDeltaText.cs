@@ -62,6 +62,12 @@ internal static class ReadingDeltaText
         if (delta.Expectations is { } gate)
         {
             text.AppendLine("Expectations: " + gate.State + (gate.Reason is null ? "" : " - " + gate.Reason));
+            foreach (var row in gate.Patterns ?? [])
+                text.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                    $"  pattern {row.Name} ({row.PatternId}, section {row.Section}): {row.Words} doubled words accepted, {row.New} new (covered {row.Before} before)" +
+                    $"{(row.Grew ? " GREW" : "")}" +
+                    $"{(row.Words > 0 ? " [" + string.Join(", ", row.Sample) + (row.Words > row.Sample.Count ? ", ..." : "") + "]" : "")}" +
+                    $"{(row.ContestedCount > 0 ? $"; {row.ContestedCount} contested and still flagged [{string.Join(", ", row.Contested)}{(row.ContestedCount > row.Contested.Count ? ", ..." : "")}]" : "")}"));
             foreach (var row in gate.Mismatches)
                 text.AppendLine(string.Create(CultureInfo.InvariantCulture,
                     $"  {row.Kind} {row.Word}: {row.Unexpected.Sum(item => item.Count)} unexpected, {row.Missing.Sum(item => item.Count)} missing"));

@@ -52,8 +52,8 @@ internal static class ReadingAlertTable
             var gone = misspelled(nfd) || word.SpellingIncorrect;
             var answered = gone || answeredWords?.Contains(nfd) == true || !word.HumanApproved.IsDefaultOrEmpty || !word.HumanDisapproved.IsDefaultOrEmpty ||
                 !word.AssistantApproved.IsDefaultOrEmpty || !word.AssistantDisapproved.IsDefaultOrEmpty;
-            // A word that already has an Answer is not slop: someone has looked at it.
-            if (!answered && form.Classes.Contains(ReadingDeltaClasses.Doubled)) doubledWords.Add(form.Word);
+            // Not slop: a word with an Answer (someone looked) or one an approved pattern accepts.
+            if (!answered && form.Classes.Contains(ReadingDeltaClasses.Doubled) && form.Pattern is not { Accepts: true }) doubledWords.Add(form.Word);
             var mechanisms = Mechanisms(form);
             var canary = canaryWords?.Contains(nfd) == true;
             foreach (var change in changes)
@@ -135,7 +135,7 @@ internal static class ReadingAlertTable
             if (approved.Any(item => ReadingSignature.ApprovalKept(item, change.Signature))) return null;
             return replacing ? ReadingAlertKinds.ApprovedChanged : form.BeforeCount > 0 ? ReadingAlertKinds.UnexpectedHomograph : ReadingAlertKinds.ApprovedChanged;
         }
-        if (form.Classes.Contains(ReadingDeltaClasses.Doubled)) return ReadingAlertKinds.NewlyDoubled;
+        if (form.Classes.Contains(ReadingDeltaClasses.Doubled) && form.Pattern is not { Accepts: true }) return ReadingAlertKinds.NewlyDoubled;
         return replacing && form.BeforeCount > 0 ? ReadingAlertKinds.Changed : null;
     }
 

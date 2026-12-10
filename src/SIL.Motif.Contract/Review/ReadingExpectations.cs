@@ -110,6 +110,14 @@ public sealed record ReadingExpectationResult(string State, string? Reason, long
     /// <summary>How many doubled words the Trial declared with expect-gold-doubled.</summary>
     public long DoubledDeclared { get; init; }
 
+    /// <summary>How many doubled words an approved ambiguity pattern accepts; they are neither flagged nor counted against the caps.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long DoubledPatterned { get; init; }
+
+    /// <summary>One row per approved pattern that covered or was refused for a doubled word; null when no pattern met one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ReadingPatternRow>? Patterns { get; init; }
+
     /// <summary>How many doubled words nobody declared; the count --max-doubled-frac holds to its fraction.</summary>
     public long DoubledUndeclared { get; init; }
 
@@ -140,3 +148,17 @@ public sealed record ReadingExpectationResult(string State, string? Reason, long
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ReadingDraftManifests? Drafts { get; init; }
 }
+
+/// <summary>What one approved ambiguity pattern did in a Trial: the doubled words it accepted and the ones a person's disapproval took out.</summary>
+/// <param name="PatternId">The pattern item's id.</param>
+/// <param name="Name">The pattern's name.</param>
+/// <param name="Section">The Guide section that owns it.</param>
+/// <param name="Words">How many doubled words it accepted.</param>
+/// <param name="Sample">The first accepted words, by spelling.</param>
+/// <param name="Contested">The first doubled words that fit it but have a disapproved analysis, so they stay flagged.</param>
+/// <param name="ContestedCount">How many such words there are in all.</param>
+/// <param name="Before">How many measured words the pattern already covered in the Baseline.</param>
+/// <param name="New">How many of the accepted words the pattern did not cover in the Baseline.</param>
+/// <param name="Grew">Whether the pattern grew enough to flag (<c>GuidePatternRules.Grew</c>); the flag is shown, it does not block.</param>
+public sealed record ReadingPatternRow(string PatternId, string Name, string Section, long Words, IReadOnlyList<string> Sample,
+    IReadOnlyList<string> Contested, long ContestedCount, long Before, long New, bool Grew);

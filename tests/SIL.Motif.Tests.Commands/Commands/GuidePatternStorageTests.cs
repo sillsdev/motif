@@ -1001,4 +1001,49 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal(0, header["retired"]!.GetValue<int>());
         Assert.Null(Guide(project.Path, select: "id,number")["patterns"]);
     }
+
+    private static SIL.Motif.Contract.HandAnalysis.ReadingSignature Analysis(string msa) =>
+        new([new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(CanonicalId.FromGuid(Guid.NewGuid()).Value, CanonicalId.FromGuid(Guid.NewGuid()).Value, [], SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Resolved, msa, CanonicalId.FromGuid(Guid.NewGuid()).Value, null, false, null, [])]);
+
+    // The Baseline parsed the word the second way only; the Trial parses it both ways, so it is doubled.
+    private static SIL.Motif.Contract.Review.ReadingDeltaForm Doubling(string word, string[] msas)
+    {
+        var single = Analysis(msas[2]);
+        var pair = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([.. Analysis(msas[0]).Morphemes, .. Analysis(msas[1]).Morphemes]);
+        return SIL.Motif.Contract.Review.ReadingDeltaBuilder.Compute([new SIL.Motif.Contract.Review.ReadingDeltaInput(word, word, false,
+            [new SIL.Motif.Contract.Review.ReadingCopy(single.Id, single)],
+            [new SIL.Motif.Contract.Review.ReadingCopy(single.Id, single), new SIL.Motif.Contract.Review.ReadingCopy(pair.Id, pair)])]).Single();
+    }
+
+    // #1456: a person's disapproved reading keeps a pattern-fitting doubled word flagged.
+    [Fact]
+    public void ADoubledWordFittingAnApprovedPatternInTheBaselineIsExcusedUnlessAPersonDisapprovedAnAnalysisOfItEvenUnderAnotherCase()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var words = new[] { "wazi", "kitu", "Kitabu" };
+        var result = ProjectStoreCommand.Run<SIL.Motif.Commands.Review.AmbiguityPatternCover.Marked>(project.Path, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            var key = ProjectWorkspaceKey.Compute(located);
+            new BaselineRepository(database).Record(key, new BaselinePublication(Path.GetDirectoryName(project.Path)!, project.Path,
+                    new SIL.Motif.Contract.Baselines.BaselineToken("project", "sha256:" + new string('c', 64), "test", "2026-01-01T00:00:00Z", "sha256:" + new string('c', 64))),
+                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, TestTextWords.Empty);
+            var signature = JsonSerializer.Serialize(new SIL.Motif.Contract.HandAnalysis.ReadingSignature([]));
+            // A person disapproved an analysis of "kitu", and of the lower-case spelling of "Kitabu".
+            new SIL.Motif.Worker.Store.CorpusWordOpinionRepository(database).Record(
+                [new SIL.Motif.Worker.Store.CorpusWordOpinion("kitu", "kitu", signature, SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Person, "disapprove", null, "p1", null),
+                 new SIL.Motif.Worker.Store.CorpusWordOpinion("kitabu", "kitabu", signature, SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Person, "disapprove", null, "p2", null)],
+                DateTime.UtcNow);
+            return CommandOutcome<SIL.Motif.Commands.Review.AmbiguityPatternCover.Marked>.Success(
+                SIL.Motif.Commands.Review.AmbiguityPatternCover.Mark(database, key, [.. words.Select(word => Doubling(word, project.Msas))]));
+        });
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Null(result.Value!.Limitation);
+        var covers = result.Value.Forms.ToDictionary(form => form.Word, form => form.Pattern);
+        Assert.True(covers["wazi"]!.Accepts);
+        Assert.True(covers["kitu"]!.Contested);
+        Assert.False(covers["kitu"]!.Accepts);
+        Assert.True(covers["Kitabu"]!.Contested);
+    }
 }
