@@ -155,6 +155,10 @@ public sealed record ReadingExpectationResult(string State, string? Reason, long
 /// <param name="Section">The Guide section that owns it.</param>
 /// <param name="Words">How many doubled words it accepted.</param>
 /// <param name="Sample">The first accepted words, by spelling.</param>
-/// <param name="Contested">The doubled words that fit it but have a disapproved analysis, so they stay flagged.</param>
+/// <param name="Contested">The first doubled words that fit it but have a disapproved analysis, so they stay flagged.</param>
+/// <param name="ContestedCount">How many such words there are in all.</param>
+/// <param name="Before">How many measured words the pattern already covered in the Baseline.</param>
+/// <param name="New">How many of the accepted words the pattern did not cover in the Baseline.</param>
+/// <param name="Grew">Whether the pattern grew enough to flag (<c>GuidePatternRules.Grew</c>); the flag is shown, it does not block.</param>
 public sealed record ReadingPatternRow(string PatternId, string Name, string Section, long Words, IReadOnlyList<string> Sample,
-    IReadOnlyList<string> Contested);
+    IReadOnlyList<string> Contested, long ContestedCount, long Before, long New, bool Grew);

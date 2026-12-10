@@ -265,6 +265,9 @@ public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCo
     /// <summary>The approved ambiguity pattern this doubled word fits exactly, or null when it fits none (#1456).</summary>
     public ReadingPatternCover? Pattern { get; init; }
 
+    /// <summary>The id of the approved ambiguity pattern the Baseline's readings of this word already fit, or null; it tells which covered words are new to a pattern.</summary>
+    public string? PatternBefore { get; init; }
+
     /// <summary>The Reading copies that changed only in sense resolution.</summary>
     public long SenseChanged => SenseChanges?.Sum(item => item.Count) ?? 0;
 }

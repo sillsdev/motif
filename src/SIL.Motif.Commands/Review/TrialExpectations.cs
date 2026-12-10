@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Gdr;
 
 namespace SIL.Motif.Commands.Review;
 
@@ -147,7 +148,7 @@ internal static class TrialExpectationCheck
             parts.Add(string.Create(CultureInfo.InvariantCulture,
                 $"--max-doubled-frac {fraction} x {parsedBefore} = {fraction * parsedBefore:g} (undeclared doubled {undeclared})"));
         var overCap = parts.Count > 0;
-        var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {capped} > cap ") + string.Join(" and ", parts) : null;
+        var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {capped}{(patterned.Count > 0 ? $" ({patterned.Count} accepted by approved patterns)" : "")} > cap ") + string.Join(" and ", parts) : null;
 
         var verdict = TrialGateVerdict.Judge(forms, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase,
             waived.Keys.ToArray());
@@ -213,9 +214,13 @@ internal static class TrialExpectationCheck
         return [.. met.Select(group =>
         {
             var cover = group.First().Pattern!;
-            var accepted = group.Where(form => form.Pattern!.Accepts).Select(form => form.Word).Order(StringComparer.Ordinal).ToArray();
-            return new ReadingPatternRow(cover.PatternId, cover.Name, cover.Section, accepted.Length, [.. accepted.Take(5)],
-                [.. group.Where(form => !form.Pattern!.Accepts).Select(form => form.Word).Order(StringComparer.Ordinal)]);
+            var accepted = group.Where(form => form.Pattern!.Accepts).ToArray();
+            var contested = group.Where(form => !form.Pattern!.Accepts).Select(form => form.Word).Order(StringComparer.Ordinal).ToArray();
+            var before = forms.LongCount(form => string.Equals(form.PatternBefore, cover.PatternId, StringComparison.Ordinal));
+            var added = accepted.LongCount(form => !string.Equals(form.PatternBefore, cover.PatternId, StringComparison.Ordinal));
+            return new ReadingPatternRow(cover.PatternId, cover.Name, cover.Section, accepted.Length,
+                [.. accepted.Select(form => form.Word).Order(StringComparer.Ordinal).Take(5)], [.. contested.Take(5)], contested.Length,
+                before, added, GuidePatternRules.Grew(before, added));
         })];
     }
 

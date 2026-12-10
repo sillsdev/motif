@@ -17,29 +17,40 @@ namespace SIL.Motif.Commands.Review;
 /// </summary>
 internal static class AmbiguityPatternCover
 {
-    /// <summary>The forms with the pattern each doubled one fits; the forms unchanged when the Baseline holds no usable pattern.</summary>
-    internal static IReadOnlyList<ReadingDeltaForm> Mark(MotifDatabase database, string projectKey, IReadOnlyList<ReadingDeltaForm> forms)
+    /// <summary>The limitation a Trial names when the Baseline's patterns could not be read: every double then stays flagged.</summary>
+    internal const string PatternsUnavailable = "patterns-unavailable";
+
+    /// <summary>The marked forms and, when the patterns could not be read, the limitation that says so.</summary>
+    internal sealed record Marked(IReadOnlyList<ReadingDeltaForm> Forms, string? Limitation);
+
+    /// <summary>
+    /// The forms with the pattern each doubled one fits. The patterns come only from the current Baseline's published copy, never from the Trial copy,
+    /// so a Proposal cannot excuse its own doubles (the gate is also held by the Trial being current). A Baseline that cannot be read leaves every
+    /// double flagged and the result says so with <see cref="PatternsUnavailable"/>, so a read that worked before never fails and nothing is excused silently.
+    /// </summary>
+    internal static Marked Mark(MotifDatabase database, string projectKey, IReadOnlyList<ReadingDeltaForm> forms)
     {
         var candidates = forms.Where(IsCandidate).ToArray();
-        if (candidates.Length == 0) return forms;
+        if (candidates.Length == 0) return new Marked(forms, null);
         try
         {
-            if (new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrentEvidence(projectKey) is not { } evidence) return forms;
-            if (!File.Exists(evidence.Baseline.FwDataPath) && !Directory.Exists(evidence.Baseline.FwDataPath)) return forms;
-            using var reader = BaselineReadCache.Open(evidence.Baseline.FwDataPath);
+            // A project with no Baseline copy has no patterns to read; that is not a failure to read them.
+            if (new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(projectKey) is not { } baseline ||
+                (!File.Exists(baseline.FwDataPath) && !Directory.Exists(baseline.FwDataPath)))
+                return new Marked(forms, null);
+            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             var patterns = GuidePatternMatcher.Build(reader.Cache, SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf(reader.Cache));
-            if (patterns.Counting == 0) return forms;
+            if (patterns.Counting == 0) return new Marked(forms, null);
             var words = candidates.Select(form => form.Word).ToArray();
             var disapproved = ApprovedMorphologyReader.ReadDisapproved(reader.Cache, ApprovedMorphologyReader.FormsOf(words));
             var contested = words.Where(word => disapproved.TryGetValue(word.Normalize(System.Text.NormalizationForm.FormD), out var rows) && rows.Count > 0)
                 .ToHashSet(StringComparer.Ordinal);
-            return Mark(forms, patterns, contested);
+            return new Marked(Mark(forms, patterns, contested), null);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
-            or System.Text.Json.JsonException or SIL.Motif.Worker.Baselines.BaselineSummaryMissingException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // Without a readable Baseline no pattern covers a word, so every double stays flagged.
-            return forms;
+            // LCM can fail in many ways; no pattern then covers a word, so every double stays flagged, visibly.
+            return new Marked(forms, PatternsUnavailable);
         }
     }
 
@@ -50,12 +61,17 @@ internal static class AmbiguityPatternCover
     internal static IReadOnlyList<ReadingDeltaForm> Mark(IReadOnlyList<ReadingDeltaForm> forms, GuidePatternMatcher patterns, IReadOnlySet<string> contested) =>
         [.. forms.Select(form =>
         {
-            if (!IsCandidate(form) || form.AfterReadings.Count < 2) return form;
-            var found = patterns.Cover(form.AfterReadings.Select(WordReadingOf).ToArray()).OrderBy(pattern => pattern.Id).FirstOrDefault();
-            return found is null ? form
-                : form with { Pattern = new ReadingPatternCover(CanonicalId.FromGuid(found.Id).Value, found.Name,
+            // The pattern that covered the Baseline's readings: a report says which words are new to a pattern.
+            var before = form.BeforeReadings.Count < 2 ? null : Cover(patterns, form.BeforeReadings);
+            var marked = before is null ? form : form with { PatternBefore = CanonicalId.FromGuid(before.Id).Value };
+            if (!IsCandidate(form) || form.AfterReadings.Count < 2) return marked;
+            return Cover(patterns, form.AfterReadings) is not { } found ? marked
+                : marked with { Pattern = new ReadingPatternCover(CanonicalId.FromGuid(found.Id).Value, found.Name,
                     CanonicalId.FromGuid(found.Section).Value, contested.Contains(form.Word)) };
         })];
+
+    private static GdrPattern? Cover(GuidePatternMatcher patterns, IReadOnlyList<ReadingSignature> readings) =>
+        patterns.Cover([.. readings.Select(WordReadingOf)]).OrderBy(pattern => pattern.Id).FirstOrDefault();
 
     // A Trial Reading as the read side's reading: identity only, so every morph sits at one span.
     private static WordReading WordReadingOf(ReadingSignature reading) =>
