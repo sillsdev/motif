@@ -60,7 +60,7 @@ public static class GuidePatternCommands
             return Refuse<GuideReaffirmResponse>(RefusalCodes.GuidePatternReasonRequired, FailureReason.InvalidArgument,
                 $"A reaffirmation needs a reason: one line of at most {GuidePatternBlock.MaxReasonLength} characters saying why the pattern still holds. " +
                 "Repeat the call with --reason \"<why>\".");
-        var guard = ExpectCommands.Guard<GuideReaffirmResponse>(request.ProjectPath, "reaffirm patterns");
+        var guard = GuideBaseline.Guard<GuideReaffirmResponse>(request.ProjectPath, "reaffirm patterns");
         if (guard is not null) return guard;
         var staged = ProposalCommands.StageGuideReaffirm(request.ProjectPath, reason,
             string.IsNullOrWhiteSpace(request.Section) ? null : request.Section.Trim(),

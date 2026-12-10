@@ -203,7 +203,7 @@ public static partial class ProposalCommands
                     {
                         ICmPossibility? scope = null;
                         if (section is not null)
-                            scope = GdrEvidenceReader.FindSection(cache, section) ??
+                            scope = GdrSectionLookup.FindSection(cache, section) ??
                                 throw new GuidePatternRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{section}'.");
                         var repository = cache.ServiceLocator.ObjectRepository;
                         var touched = scope is null ? ApplyStaleLinks.Broken(inSavedProject, cache).Select(pattern => pattern.Id).ToHashSet() : null;
