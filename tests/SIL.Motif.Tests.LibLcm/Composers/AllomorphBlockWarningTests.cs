@@ -284,7 +284,7 @@ public sealed class AllomorphBlockWarningTests : IDisposable
     [Fact]
     public void TwoStemAlternatesWithTheSameSeveralEnvironmentsDoNotWarnBecauseEachIsOneAllomorph()
     {
-        // HCLoader.cs:858-870: a stem form is one RootAllomorph, so an equal-set sibling free-fluctuates.
+        // fpc fc46a78 cell 'me': a stem form is one RootAllomorph, so an equal-set sibling free-fluctuates.
         var one = AddEnvironment("/ w _ #");
         var two = AddEnvironment("/ u _ #");
         var first = AddAlternate("wepo");

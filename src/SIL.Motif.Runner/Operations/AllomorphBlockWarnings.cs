@@ -14,9 +14,11 @@ namespace SIL.Motif.Runner.Operations;
 /// lexeme form wherever it holds; the fix is an alternate carrying the lexeme form's text and the same environment.
 /// Affix forms get one Hermit Crab allomorph per environment, and an earlier allomorph with inflection classes blocks only
 /// words of those classes. Two forms with identical constraints but several environments each get their own warning: they do
-/// not free-fluctuate, so the first listed blocks the later. Grounding for stem forms: a stem form with several
-/// environments is one RootAllomorph (HCLoader.cs:858-870) and free-fluctuates with an equal-set sibling, so it never warns. The affix
-/// claim (one AffixProcessAllomorph per environment, HCLoader.cs:1166-1171, 1491, 1627, 1654) awaits a replayed fpc fixture.
+/// not free-fluctuate, so the first listed blocks the later. Grounding: fpc fc46a78, edge-cases/disjunctive-recheck cell 'me'.
+/// A stem form with several environments is one RootAllomorph (HCLoader.cs:858-870) and free-fluctuates with an equal-set sibling,
+/// so it never warns. An affix form is written as one AffixProcessAllomorph per environment, form after form (HCLoader.cs:1166-1171,
+/// 1627, 1654), so the first form's own allomorphs sit between the pair and the later form is blocked in at least one environment;
+/// a left-context suffix environment is one allomorph too, its context moving into the input pattern, and the same adjacency decides.
 /// Environment order within a form is unsorted (HCLoader.cs:1217-1220), so the warning never says which environment. Overlap between different environment texts, and the left-hand side of an affix process, are not considered. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
 /// </summary>
 internal static class AllomorphBlockWarnings
@@ -87,7 +89,7 @@ internal static class AllomorphBlockWarnings
         "HermitCrab free variation needs every adjacent pair of allomorphs between the two forms to have equal constraints, and the " +
         "loader writes one allomorph per environment, so a form with two or more environments is never adjacent to its twin.";
 
-    // Affix forms only: a stem form is one allomorph and never warns (see the class summary).
+    // Affix forms only; stem forms never warn (fpc fc46a78 cell 'me', class summary).
     private static bool SameConstraintsOverSeveralEnvironments(IReadOnlyList<Hc> all, IMoForm first, IMoForm later)
     {
         var a = all.Where(hc => hc.Form == first).ToArray();
