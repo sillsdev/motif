@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "import lexicon-document",
+  "slug": "import-lexicon-document",
+  "title": "Import a lexicon document",
+  "description": "Reads a PanGloss lexicon document (schemaVersion 2) of added stems and stages one new entry per stem in a new Draft; without a draft name it is a dry run that writes nothing. Stems the project already has are counted and skipped, and a stem whose class cannot be mapped is listed with its reason, never dropped. It never applies; only a person can Apply.",
+  "usage": [
+    "Usage: motif import lexicon-document --project \u003Cfwdata\u003E --file \u003Cpath\u003E [--draft \u003Cname\u003E] [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/import-lexicon-document/"
+}

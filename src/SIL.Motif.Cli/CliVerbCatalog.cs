@@ -172,6 +172,8 @@ public static class CliVerbCatalog
                 "import --project <fwdata> --dir <folder> [--draft <name> [--strict]] [--rows [--cursor <c>] [--limit <n>] [--refused-only]] " +
                 "[--report <file.jsonl>] [--source <text>] [--revision <text>] [--licence <text>] [--json]",
             }),
+        new CliVerbDescriptor("Commands", "import lexicon-document", "import lexicon-document",
+            new[] { "import lexicon-document --project <fwdata> --file <path> [--draft <name>] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "record export", "record export",
             new[] { "record export --project <fwdata> --out <path> (--record <guid> | --all) [--kind <kind>] [--force] [--json]" }),
         new CliVerbDescriptor("Commands", "pending-changes", "pending-changes",

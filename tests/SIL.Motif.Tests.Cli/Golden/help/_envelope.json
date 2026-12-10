@@ -362,6 +362,17 @@
       ]
     },
     {
+      "group": "import",
+      "verbs": [
+        {
+          "name": "import lexicon-document",
+          "summary": "Reads a PanGloss lexicon document (schemaVersion 2) of added stems and stages one new entry per s...",
+          "gate": "Released",
+          "helpTopic": "motif help import lexicon-document"
+        }
+      ]
+    },
+    {
       "group": "jobs",
       "verbs": [
         {

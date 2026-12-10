@@ -2741,6 +2741,11 @@
     ],
     "redirect": "Export the record again, redo the edits, and import that file."
   },
+  "import lexicon-document": {
+    "title": "Import a lexicon document",
+    "description": "Reads a PanGloss lexicon document (schemaVersion 2) of added stems and stages one new entry per stem in a new Draft; without a draft name it is a dry run that writes nothing. Stems the project already has are counted and skipped, and a stem whose class cannot be mapped is listed with its reason, never dropped. It never applies; only a person can Apply.",
+    "source": "Authored from the PanGloss lexicon document format and the typed command contract."
+  },
   "jobs assessments": {
     "title": "Read job Assessments",
     "description": "Lists the Assessments produced by one completed job. Use it after jobs show reports completion and you need the evidence ids.",

@@ -56,6 +56,7 @@ public static class CommandCatalog
         new CommandDescriptor("progress", typeof(ProgressRequest), typeof(ProgressResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("new", typeof(NewDraftRequest), typeof(DraftCreatedResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("import", typeof(RecordImportRequest), typeof(RecordImportResponse), CommandSurface.Released, AgentClass.Draft),
+        new CommandDescriptor("import lexicon-document", typeof(LexiconDocumentImportRequest), typeof(LexiconDocumentImportResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("record export", typeof(RecordExportRequest), typeof(RecordExportResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("pending-changes", typeof(PendingChangesRequest),
             typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.Read),
