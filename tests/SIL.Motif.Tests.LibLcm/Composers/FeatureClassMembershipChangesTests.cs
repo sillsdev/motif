@@ -125,7 +125,7 @@ public sealed class FeatureClassMembershipChangesTests(PristineProjectFixture pr
             SoundSystemComposerTests.Compose(f.Cache, all, () => AuthorPhonemeComposer.Build(f.Cache, new($"v{i}", [$"v{i}"], [f.Voice[0]])));
         for (var i = 0; i < 20; i++)
             SoundSystemComposerTests.Execute(f.Cache, AuthorPhonologicalRuleComposer.Build(f.Cache, new AuthorPhonologicalRuleIntent($"rule {i}",
-                PhonologicalRuleDirection.Simultaneous, [new(Phoneme: f.B)], [new(Phoneme: f.P)], [new EnvironmentContext(NaturalClass: f.VoicedClass)], [])));
+                PhonologicalRuleDirection.Simultaneous, [new(Phoneme: f.B)], [new(Phoneme: f.P)], [new EnvironmentContext(NaturalClass: f.VoicedClass)], [], new Placement(f.Rule, null))));
 
         var related = NaturalClassMembershipChanges.ReportFeatureEdit(f.Cache, new(f.VoicedClass, [f.Voice[1]], []), targetIsClass: true);
 

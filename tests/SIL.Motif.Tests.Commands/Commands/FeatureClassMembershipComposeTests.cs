@@ -15,16 +15,17 @@ public sealed class FeatureClassMembershipComposeTests(PristineProjectFixture pr
         {"intents":[
           {"verb":"compose-author-phonological-feature","as":"voice","intent":{"name":"voice","values":[{"name":"plus"},{"name":"minus"}]}},
           {"verb":"compose-author-phoneme","as":"b","intent":{"name":"b","representations":["b"],"features":[{"feature":"@voice","value":"@voice:values:plus"}]}},
+          {"verb":"compose-author-phoneme","as":"a","intent":{"name":"a","representations":["a"]}},
           {"verb":"compose-author-phoneme","as":"p","intent":{"name":"p","representations":["p"],"features":[{"feature":"@voice","value":"@voice:values:minus"}]}},
           {"verb":"compose-author-natural-class","as":"voiced","intent":{"name":"voiced","abbreviation":"VCD","features":[{"feature":"@voice","value":"@voice:values:plus"}]}},
-          {"verb":"compose-author-phonological-rule","intent":{"name":"after voiced","direction":"simultaneous",
-            "input":[{"phoneme":"@b"}],"output":[{"phoneme":"@p"}],"left":[{"naturalClass":"@voiced"}],"right":[]}},
-          {"verb":"compose-edit-phoneme-features","intent":{"target":"@p","set":[{"feature":"@voice","value":"@voice:values:plus"}]}}
+          {"verb":"compose-author-phonological-rule","intent":{"name":"devoice","direction":"simultaneous",
+            "input":[{"naturalClass":"@voiced"}],"output":[{"change":[{"feature":"@voice","value":"@voice:values:minus"}]}],"left":[],"right":[{"boundary":"morpheme"}]}},
+          {"verb":"compose-edit-natural-class-features","intent":{"target":"@voiced","set":[{"feature":"@voice","value":"@voice:values:minus"}]}}
         ]}
         """;
 
     [Fact]
-    public void AFeatureEditOnAPhonemeMadeEarlierInTheBatchReportsTheRuleAndTheMembersBeforeAndAfter()
+    public void AFeatureEditOnAClassMadeEarlierInTheBatchReportsTheRuleAndTheMembersBeforeAndAfter()
     {
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
@@ -36,6 +37,6 @@ public sealed class FeatureClassMembershipComposeTests(PristineProjectFixture pr
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var related = composed.Value!.Intents[^1].RelatedObjects ?? [];
         var user = Assert.Single(related, item => item.Kind == NaturalClassMembershipChanges.ClassUserRuleKind);
-        Assert.Matches(@"^uses class 'voiced': before \[b\], after \[(b p|p b)\]", Assert.Single(user.Where!));
+        Assert.StartsWith("uses class 'voiced': before [b], after [p]; underspecified after [a (voice)]", Assert.Single(user.Where!));
     }
 }
