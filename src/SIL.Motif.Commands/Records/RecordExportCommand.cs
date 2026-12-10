@@ -115,17 +115,17 @@ public static class RecordExportCommand
     /// <summary>Asks the guard about every target before any is written, and names each blocking one.</summary>
     private static CommandOutcome<RecordExportResponse>? BlockedTargets(IReadOnlyList<string> paths, bool force, string project)
     {
-        var blocked = paths.Select(path => (Path: path, Refusal: OutFileGuard.Prepare(path, force, project).Refusal))
-            .Where(target => target.Refusal is not null).ToList();
+        var blocked = paths.Select(path => (Path: path, Check: OutFileGuard.PrepareWithCause(path, force, project)))
+            .Where(target => target.Check.Refusal is not null).ToList();
         if (blocked.Count == 0) return null;
-        var first = blocked[0].Refusal!;
-        var exists = first.Code == RefusalCodes.PagingInvalid;
+        var first = blocked[0].Check;
+        var existing = blocked.Count(target => target.Check.ExistsWithoutForce);
         var names = blocked.Select(target => System.IO.Path.GetFileName(target.Path)).Take(NamedTargets).ToList();
-        var message = exists
+        var message = first.ExistsWithoutForce && existing == blocked.Count
             ? "A file is already at the output path, so nothing was written. Pass force to replace it."
-            : "The guard refuses " + blocked.Count + " of " + paths.Count + " files, so nothing was written: " + first.Message;
-        return Refused(exists ? RefusalCodes.RecordExportOutputUnwritable : first.Code,
-            exists ? FailureReason.InvalidArgument : first.Reason, message,
+            : "The guard refuses " + blocked.Count + " of " + paths.Count + " files (" + existing + " exist without force), so nothing was written: " + first.Refusal!.Message;
+        return Refused(first.ExistsWithoutForce ? RefusalCodes.RecordExportOutputUnwritable : first.Refusal!.Code,
+            first.ExistsWithoutForce ? FailureReason.InvalidArgument : first.Refusal!.Reason, message,
             ("file", names[0]), ("blocked", string.Join(";", names)), ("blockedCount", blocked.Count.ToString()));
     }
 

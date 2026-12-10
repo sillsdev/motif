@@ -209,6 +209,30 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
+    public void ManyBlockingTargetsAreCountedInFullButOnlyTenAreNamedAndCausesAreSeparated()
+    {
+        var (project, _) = Fixture(12);
+        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var _ = CallerIdentity.Enter("mcp:test");
+            Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
+            var files = Directory.GetFiles(root, "*.md");
+            Assert.True(files.Length >= 12);
+            File.Delete(files[0]);
+            Directory.CreateDirectory(files[0]);
+
+            var outcome = RecordExportCommand.Run(new(project, root, All: true));
+
+            Assert.Equal(files.Length.ToString(), outcome.Refusal!.Facts["blockedCount"]);
+            Assert.Equal(10, outcome.Refusal.Facts["blocked"].Split(';').Length);
+            Assert.Contains("(" + (files.Length - 1) + " exist without force)", outcome.Refusal.Message);
+            Assert.Equal(files.Length - 1, Directory.GetFiles(root, "*.md").Length);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void AnAgentWritingOutsideTheAllowedRootsIsRefusedBeforeAnyFolderOrTempFileExists()
     {
         var (project, entry) = Fixture();
