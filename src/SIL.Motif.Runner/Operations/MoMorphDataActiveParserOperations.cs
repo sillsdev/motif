@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Xml;
 using System.Xml.Linq;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -76,13 +77,22 @@ public static class ActiveParserParameters
     public static string Write(string? parserParameters, string value)
     {
         if (string.IsNullOrWhiteSpace(parserParameters))
-            return new XElement("ParserParameters", new XElement(Element, value)).ToString(SaveOptions.DisableFormatting);
+            return Serialize(new XElement("ParserParameters", new XElement(Element, value)));
         var root = XElement.Parse(parserParameters, LoadOptions.PreserveWhitespace);
         var element = root.Element(Element);
         if (element is not null && element.Value == value) return parserParameters;
         if (element is null) root.Add(new XElement(Element, value));
         else element.Value = value;
-        return root.ToString(SaveOptions.DisableFormatting);
+        return Serialize(root);
+    }
+
+    // Keeps newlines as read, as FieldWorks' XmlDocument.OuterXml does.
+    private static string Serialize(XElement root)
+    {
+        var text = new StringWriter();
+        var settings = new XmlWriterSettings { OmitXmlDeclaration = true, Indent = false, NewLineHandling = NewLineHandling.None };
+        using (var writer = XmlWriter.Create(text, settings)) root.Save(writer);
+        return text.ToString();
     }
 }
 
