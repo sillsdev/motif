@@ -36,19 +36,19 @@ public static partial class GuideClaimCheck
     /// Per <c>GDR-n</c>, the judgement calls the Baseline records and how many more an open Draft stages: each staged section is read as its Draft lays
     /// it over the Baseline, and the most any one Draft holds beyond the Baseline's count is reported. Only the sections a Draft edits are read.
     /// </summary>
-    internal static IReadOnlyDictionary<string, (int Applied, int NotApplied)> Decisions(string projectPath, IReadOnlyList<(string Gdr, Guid Id, int Decisions)> baseline,
-        IReadOnlyList<(string Draft, string Gdr)> staged)
+    internal static IReadOnlyDictionary<string, (int Recorded, int Staged)> Decisions(string projectPath, IReadOnlyList<(string Gdr, Guid Id, int Decisions)> baseline,
+        IReadOnlyList<(string Draft, string Gdr)> openDrafts)
     {
         ArgumentNullException.ThrowIfNull(projectPath);
         var result = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
         foreach (var row in baseline) result[row.Gdr] = (row.Decisions, 0);
-        foreach (var (draft, gdr) in staged)
+        foreach (var (draft, gdr) in openDrafts)
         {
             var shown = GdrQuery.ShowWithOperations(new GdrShowRequest(projectPath, gdr, AsOf: draft));
             if (!shown.Succeeded) continue;
             var count = GuideDecisions.Count(shown.Value!.Section.Discussion.Select(paragraph => (paragraph.Style, string.Concat(paragraph.Runs.Select(run => run.Text)))));
-            var (applied, notApplied) = result[gdr];
-            result[gdr] = (applied, Math.Max(notApplied, count - applied));
+            var (recorded, staged) = result[gdr];
+            result[gdr] = (recorded, Math.Max(staged, count - recorded));
         }
         return result;
     }

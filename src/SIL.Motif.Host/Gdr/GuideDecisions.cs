@@ -2,7 +2,7 @@ namespace SIL.Motif.Host.Gdr;
 
 /// <summary>
 /// Counts the judgement calls a Grammar Guide section records under its <c>Decisions</c> heading (the entries <c>guide decide</c> writes). A decision
-/// is text in the Guide, so the Baseline's Guide is where an applied one lives and no second store is kept.
+/// is text in the Guide, so the Baseline's Guide is where a recorded one lives and no second store is kept.
 /// </summary>
 public static class GuideDecisions
 {

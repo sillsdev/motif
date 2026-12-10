@@ -162,27 +162,27 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void TheClaimsCheckReadsASectionsDecisionsAsNotAppliedWhileStagedAndAppliedOnceTheyAreInTheBaseline()
+    public void TheClaimsCheckReadsASectionsDecisionsAsStagedWhileOpenAndRecordedOnceTheyAreInTheBaseline()
     {
         var path = ProjectWithGdrs(HeadingStyles);
         Assert.All(GdrQuery.Check(new GdrCheckRequest(path, Claims: true, RunBlocks: false)).Value!.Sections!,
-            section => Assert.Equal((GdrSectionDecision.None, 0, 0), (section.Decision, section.Decisions, section.DecisionsNotApplied)));
+            section => Assert.Equal((GdrSectionDecision.None, 0, 0), (section.Decision, section.Decisions, section.DecisionsStaged)));
 
         Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "chosen", "other", "it fits the evidence")).Succeeded);
         var staged = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, RunBlocks: false)).Value!.Sections!;
         var two = staged.Single(section => section.Gdr == "GDR-2");
-        Assert.Equal((GdrSectionDecision.NotApplied, 0, 1), (two.Decision, two.Decisions, two.DecisionsNotApplied));
+        Assert.Equal((GdrSectionDecision.Staged, 0, 1), (two.Decision, two.Decisions, two.DecisionsStaged));
         Assert.All(staged.Where(section => section.Gdr != "GDR-2"), section => Assert.Equal(GdrSectionDecision.None, section.Decision));
 
         var applied = Apply(path);
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         var after = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, RunBlocks: false)).Value!.Sections!.Single(section => section.Gdr == "GDR-2");
-        Assert.Equal((GdrSectionDecision.Applied, 1, 0), (after.Decision, after.Decisions, after.DecisionsNotApplied));
+        Assert.Equal((GdrSectionDecision.Recorded, 1, 0), (after.Decision, after.Decisions, after.DecisionsStaged));
 
         Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "x", "y", "z.")).Succeeded);
         var more = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, RunBlocks: false)).Value!.Sections!.Single(section => section.Gdr == "GDR-2");
-        Assert.Equal((GdrSectionDecision.NotApplied, 1, 1), (more.Decision, more.Decisions, more.DecisionsNotApplied));
+        Assert.Equal((GdrSectionDecision.Staged, 1, 1), (more.Decision, more.Decisions, more.DecisionsStaged));
     }
 
     // Issue 675: the required section is an ordinary Guide section, so its id takes a decide line like any other.

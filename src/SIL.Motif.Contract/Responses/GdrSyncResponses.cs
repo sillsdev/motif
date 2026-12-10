@@ -175,7 +175,7 @@ public static class GdrSectionStatus
     public const string Current = "current";
 }
 
-/// <summary>The words of <see cref="GdrSectionCoverage.Decision"/>: whether a person's judgement calls are recorded in the section, and applied.</summary>
+/// <summary>The words of <see cref="GdrSectionCoverage.Decision"/>: whether a person's judgement calls are recorded in the section or staged.</summary>
 public static class GdrSectionDecision
 {
     /// <summary>The section records no judgement call in the Baseline, and no open Draft stages one.</summary>
@@ -184,9 +184,9 @@ public static class GdrSectionDecision
     /// The decision is in the Baseline: the section's Decisions heading holds entries and no open Draft stages another. It does not mean the section links an
     /// object it governs; #1275 plans that link-based meaning, which would repoint this value.
     /// </summary>
-    public const string Applied = "recorded";
+    public const string Recorded = "recorded";
     /// <summary>An open Draft (or the pending changes) stages at least one judgement call the Baseline does not hold yet.</summary>
-    public const string NotApplied = "staged";
+    public const string Staged = "staged";
 }
 
 /// <summary>
@@ -207,15 +207,15 @@ public static class GdrSectionDecision
 /// <param name="Unknown">The other words with no reading that meets the claim.</param>
 /// <param name="Findings">How many findings of this check name the section.</param>
 /// <param name="Status">A <see cref="GdrSectionStatus"/> value.</param>
-/// <param name="Decisions">How many judgement calls the Baseline's section records under its Decisions heading, so they are applied.</param>
-/// <param name="DecisionsNotApplied">How many more an open Draft stages (the most any one Draft adds), not yet applied.</param>
-/// <param name="Decision">A <see cref="GdrSectionDecision"/> value: <c>staged</c> when <paramref name="DecisionsNotApplied"/> is above zero, else <c>recorded</c> when <paramref name="Decisions"/> is, else <c>none</c>.</param>
+/// <param name="Decisions">How many judgement calls the Baseline's section records under its Decisions heading, so they are recorded.</param>
+/// <param name="DecisionsStaged">How many more an open Draft stages (the most any one Draft adds), not in the Baseline yet.</param>
+/// <param name="Decision">A <see cref="GdrSectionDecision"/> value: <c>staged</c> when <paramref name="DecisionsStaged"/> is above zero, else <c>recorded</c> when <paramref name="Decisions"/> is, else <c>none</c>.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GdrSectionCoverage(
     string Gdr, string Title, int Claims, int ClaimsRun, int ClaimsNotRun, long Words, long Tokens, long Fits, long FitsUnverified, long DoesNotFit,
     long UnknownPredicted, long Unknown, int Findings, string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Decisions = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int DecisionsNotApplied = 0, string Decision = GdrSectionDecision.None);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int DecisionsStaged = 0, string Decision = GdrSectionDecision.None);
 
 /// <summary>
 /// The attested words no section's words block covers: the phenomena the Guide's checklist does not yet name. It is read from the corpus the claims'

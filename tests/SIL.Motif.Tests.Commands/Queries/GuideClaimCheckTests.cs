@@ -447,14 +447,14 @@ public sealed class GuideClaimCheckTests : IDisposable
     }
 
     [Fact]
-    public void ASectionCarriesItsAppliedAndNotAppliedDecisionsAndOneWithoutAnEntryHasNone()
+    public void ASectionCarriesItsRecordedAndStagedDecisionsAndOneWithoutAnEntryHasNone()
     {
         var (sources, runs, _) = RunTwoSections();
         var sections = GuideClaimCheck.Sections([("GDR-1", "Plurals"), ("GDR-2", "Plurals again"), ("GDR-3", "Verbs")], sources, runs, [],
             new Dictionary<string, (int, int)> { ["GDR-1"] = (2, 0), ["GDR-2"] = (1, 3) });
 
-        Assert.Equal([(GdrSectionDecision.Applied, 2, 0), (GdrSectionDecision.NotApplied, 1, 3), (GdrSectionDecision.None, 0, 0)],
-            sections.Select(section => (section.Decision, section.Decisions, section.DecisionsNotApplied)));
+        Assert.Equal([(GdrSectionDecision.Recorded, 2, 0), (GdrSectionDecision.Staged, 1, 3), (GdrSectionDecision.None, 0, 0)],
+            sections.Select(section => (section.Decision, section.Decisions, section.DecisionsStaged)));
     }
 
     [Fact]

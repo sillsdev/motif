@@ -2244,7 +2244,7 @@ public static class CommandTextRenderer
             {
                 var title = section.Title.Length > 0 && section.Title != section.Gdr ? $" {section.Title}" : "";
                 var decision = section.Decision == GdrSectionDecision.None ? ""
-                    : $"; decisions {section.Decisions} applied{(section.DecisionsNotApplied > 0 ? $", {section.DecisionsNotApplied} not applied" : "")}";
+                    : $"; decisions {section.Decisions} recorded{(section.DecisionsStaged > 0 ? $", {section.DecisionsStaged} staged" : "")}";
                 text.AppendLine(section.Claims == 0
                     ? $"  {section.Gdr}{title}  {section.Status}{decision}"
                     : $"  {section.Gdr}{title}  {section.Status}  claims {section.ClaimsRun} of {section.Claims} ran; types {section.Words:N0}, tokens {section.Tokens:N0}: fit {section.Fits:N0}, " +

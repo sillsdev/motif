@@ -13,8 +13,8 @@ public sealed class GuideCheckSectionRenderingTests
         {
             Sections =
             [
-                new GdrSectionCoverage("GDR-1", "Plurals", 1, 1, 0, 7, 25, 1, 2, 2, 1, 1, 0, GdrSectionStatus.Current, 2, 1, GdrSectionDecision.NotApplied),
-                new GdrSectionCoverage("GDR-2", "Verbs", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, GdrSectionStatus.Unclaimed, 1, 0, GdrSectionDecision.Applied),
+                new GdrSectionCoverage("GDR-1", "Plurals", 1, 1, 0, 7, 25, 1, 2, 2, 1, 1, 0, GdrSectionStatus.Current, 2, 1, GdrSectionDecision.Staged),
+                new GdrSectionCoverage("GDR-2", "Verbs", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, GdrSectionStatus.Unclaimed, 1, 0, GdrSectionDecision.Recorded),
             ],
             SectionsTotal = 5, NextCursor = "2", NextStep = "motif guide check --project p.fwdata --claims --cursor 2",
             Remainder = remainder,
@@ -26,8 +26,8 @@ public sealed class GuideCheckSectionRenderingTests
         var text = CommandTextRenderer.Render(CommandOutcome<GdrCheckResponse>.Success(Response(new GdrGuideRemainder(8, 33, 1, 8, 2, 0, true, null))), false).Output;
 
         Assert.Contains("5 Guide section(s):", text, StringComparison.Ordinal);
-        Assert.Contains("GDR-1 Plurals  current  claims 1 of 1 ran; types 7, tokens 25: fit 1, fit unverified 2, does not fit 2, unknown 2 (predicted 1); decisions 2 applied, 1 not applied", text, StringComparison.Ordinal);
-        Assert.Contains("GDR-2 Verbs  unclaimed; decisions 1 applied", text, StringComparison.Ordinal);
+        Assert.Contains("GDR-1 Plurals  current  claims 1 of 1 ran; types 7, tokens 25: fit 1, fit unverified 2, does not fit 2, unknown 2 (predicted 1); decisions 2 recorded, 1 staged", text, StringComparison.Ordinal);
+        Assert.Contains("GDR-2 Verbs  unclaimed; decisions 1 recorded", text, StringComparison.Ordinal);
         Assert.Contains("Words no section covers: 1 of 8 type(s), 8 of 33 token(s); 2 claim(s) counted.", text, StringComparison.Ordinal);
         Assert.Contains("Showing 2 of 5 rows. Next: motif guide check --project p.fwdata --claims --cursor 2", text, StringComparison.Ordinal);
     }
