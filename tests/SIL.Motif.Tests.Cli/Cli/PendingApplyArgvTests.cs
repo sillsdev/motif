@@ -122,7 +122,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [Trait("QuarantineOffLinux", "#1441")]
     public async Task CliApplyCanReopenWhileItsWorkerStartsIndexing(bool stallWorker)
     {
         const string gloss = "Gloss saved before Source indexing";
@@ -145,6 +144,9 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             "--project", path, "--force", "--json");
         apply.Environment.Remove(ProcessRunnerLauncher.SuppressVariable);
         apply.Environment["MOTIF_TEST_SOURCE_INDEX_READ_MARKER"] = marker;
+        // The startup gate's mutex lives under the native TMPDIR on macOS, so the child shares this process's.
+        foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
+            apply.Environment[name] = TestTempDirectory.OriginalTempPath;
 
         try
         {
