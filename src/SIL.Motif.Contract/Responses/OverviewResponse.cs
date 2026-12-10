@@ -12,7 +12,6 @@ public sealed record OverviewResponse(
     int SelectionAddedWordCount,
     int TextOccurrenceCount,
     int WordformCount,
-    int RuleCount,
     int LexemeCount,
     string? AssessmentId,
     DateTimeOffset? AssessedUtc,
@@ -26,6 +25,15 @@ public sealed record OverviewResponse(
 {
     /// <summary>"working set (N listed words)" when the numbers come from a working-set Trial, otherwise null.</summary>
     public string? TrialScope { get; init; }
+
+    /// <summary>Distinct affix allomorph forms in the project.</summary>
+    public int AffixFormCount { get; init; }
+
+    /// <summary>Compound rules in the project.</summary>
+    public int CompoundRuleCount { get; init; }
+
+    /// <summary>Phonological rules in the project.</summary>
+    public int PhonologicalRuleCount { get; init; }
 
     public IReadOnlyList<WritingSystemDisplay> WritingSystems { get; init; } = [];
 

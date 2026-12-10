@@ -459,7 +459,8 @@ public sealed class BaselineRepository
         {
             var summary = JsonSerializer.Deserialize<ProjectSummarySnapshot>(json, MotifJson.CreateOptions());
             if (summary is null || summary.WordCount < 0 || summary.OccurrenceCount < 0 ||
-                summary.WordformCount < 0 || summary.RuleCount < 0 || summary.LexemeCount < 0 ||
+                summary.WordformCount < 0 || summary.AffixFormCount < 0 || summary.CompoundRuleCount < 0 ||
+                summary.PhonologicalRuleCount < 0 || summary.LexemeCount < 0 ||
                 summary.Wordforms is null || summary.Texts is null || summary.WordWritingSystems is null ||
                 summary.Texts.Any(text => text is null || text.WordCount < 0 || text.OccurrenceCount < 0 ||
                     text.InterlinearizedWordCount < 0 || text.InterlinearizedWordCount > text.WordCount ||

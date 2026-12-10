@@ -235,7 +235,7 @@ public sealed class BaselineRepositoryTests : IDisposable
     [Theory]
     [InlineData("{")]
     [InlineData("null")]
-    [InlineData("{\"WordCount\":-1,\"OccurrenceCount\":0,\"WordformCount\":0,\"RuleCount\":0,\"LexemeCount\":0,\"Wordforms\":[],\"Texts\":[]}")]
+    [InlineData("{\"WordCount\":-1,\"OccurrenceCount\":0,\"WordformCount\":0,\"AffixFormCount\":0,\"CompoundRuleCount\":0,\"PhonologicalRuleCount\":0,\"LexemeCount\":0,\"Wordforms\":[],\"Texts\":[]}")]
     public void GetCurrentEvidenceRejectsMalformedOrInvalidSummaryJson(string summaryJson)
     {
         using var database = OpenDatabase("malformed-summary");
@@ -309,7 +309,7 @@ public sealed class BaselineRepositoryTests : IDisposable
     private MotifDatabase OpenDatabase(string name) => MotifDatabase.OpenOwned(
         Path.Combine(_root, name + ".motif.db"), Project(name), MotifSchema.CurrentSchema, new Version(1, 0));
 
-    private static ProjectSummarySnapshot Summary() => new(2, 3, 4, 5, 6, ["motifa", "motifb"],
+    private static ProjectSummarySnapshot Summary() => new(2, 3, 4, 6, ["motifa", "motifb"],
         [new ProjectTextSummary(Guid.NewGuid(), "Genesis", 2, 3,
             new Dictionary<string, int>(StringComparer.Ordinal) { ["motifa"] = 2, ["motifb"] = 1 }),
          new ProjectTextSummary(Guid.NewGuid(), "Exodus", 1, 0, new Dictionary<string, int>())]);

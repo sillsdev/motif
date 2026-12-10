@@ -877,10 +877,10 @@ public sealed class TrialsTests : IDisposable
                     ? new TextWordsProjection([new TextWordsProjectedText(_textId, "Text", [], [])], [])
                     : TestTextWords.Empty,
                 _includeSecondWord
-                    ? new ProjectSummarySnapshot(2, 4, 2, 0, 0, ["cat", "dog"],
+                    ? new ProjectSummarySnapshot(2, 4, 2, 0, ["cat", "dog"],
                         [new ProjectTextSummary(_textId, "Text", 2, 4,
                             new Dictionary<string, int>(StringComparer.Ordinal) { ["cat"] = 1, ["dog"] = 3 })])
-                    : new ProjectSummarySnapshot(2, 2, 2, 0, 0, ["cat"],
+                    : new ProjectSummarySnapshot(2, 2, 2, 0, ["cat"],
                         [new ProjectTextSummary(_textId, "Text", 1, 1,
                             new Dictionary<string, int>(StringComparer.Ordinal) { ["cat"] = 1 })]));
             return token;

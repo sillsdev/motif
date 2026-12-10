@@ -212,7 +212,7 @@ public sealed class CatalogTextRenderingTests
     {
         var response = new OverviewResponse(
             "Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), DateTimeOffset.Parse("2026-09-24T11:00:00Z"),
-            135, 1, 4, 555, 300, 12, 100, "assessment/1", DateTimeOffset.Parse("2026-09-24T11:30:00Z"),
+            135, 1, 4, 555, 300, 100, "assessment/1", DateTimeOffset.Parse("2026-09-24T11:30:00Z"),
             120, "sha256:grammar", "sha256:selection",
             new OverviewTextCoverage(43, 20, 71, 1, 555, 300)
             {
@@ -243,7 +243,7 @@ public sealed class CatalogTextRenderingTests
     {
         var response = new OverviewResponse(
             "Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), DateTimeOffset.Parse("2026-09-24T11:00:00Z"),
-            135, 1, 4, 555, 300, 12, 100, "assessment/1", DateTimeOffset.Parse("2026-09-24T11:30:00Z"),
+            135, 1, 4, 555, 300, 100, "assessment/1", DateTimeOffset.Parse("2026-09-24T11:30:00Z"),
             120, "sha256:grammar", "sha256:selection",
             new OverviewTextCoverage(43, 20, 71, 1, 555, 300),
             new OverviewAccuracy(33, 115, 18, 63, 2, 9, 4, 14),
@@ -271,7 +271,7 @@ public sealed class CatalogTextRenderingTests
         var baseline = new DateTimeOffset(2026, 9, 24, 11, 2, 0, TimeSpan.Zero);
         var saved = new DateTimeOffset(2026, 9, 24, 10, 58, 0, TimeSpan.Zero);
         var response = new OverviewResponse(
-            "Aweti", baseline, saved, 135, 1, 4, 555, 300, 12, 100, "assessment/1", baseline,
+            "Aweti", baseline, saved, 135, 1, 4, 555, 300, 100, "assessment/1", baseline,
             120, "sha256:grammar", "sha256:selection",
             new OverviewTextCoverage(43, 20, 71, 1, 555, 300),
             new OverviewAccuracy(33, 115, 18, 63, 2, 9, 4, 14),
@@ -302,7 +302,7 @@ public sealed class CatalogTextRenderingTests
     {
         var response = new OverviewResponse(
             "Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), DateTimeOffset.Parse("2026-09-24T11:00:00Z"),
-            0, 0, 0, 0, 300, 12, 100, null, null,
+            0, 0, 0, 0, 300, 100, null, null,
             null, "sha256:grammar", null,
             new OverviewTextCoverage(0, 0, 0, 0, 0, 0),
             new OverviewAccuracy(0, 0, 0, 0, 0, 0, 0, 0),
@@ -384,7 +384,7 @@ public sealed class CatalogTextRenderingTests
     {
         using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
         var response = new OverviewResponse(
-            "Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), null, 2, 1, 0, 2, 2, 0, 0, "assessment/1",
+            "Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), null, 2, 1, 0, 2, 2, 0, "assessment/1",
             DateTimeOffset.Parse("2026-09-24T11:30:00Z"), 0.8, null, null,
             new OverviewTextCoverage(2, 0, 0, 0, 2, 2), new OverviewAccuracy(0, 0, 0, 0, 0, 0, 0, 0),
             new OverviewTiming(400, 500, [new SlowWordTiming("Akjulule", 1007) { ParserWork = 7000 }], 0)
@@ -413,7 +413,7 @@ public sealed class CatalogTextRenderingTests
     {
         using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
         var response = new OverviewResponse(
-            "Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), null, 2, 1, 0, 2, 2, 0, 0, "assessment/1",
+            "Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), null, 2, 1, 0, 2, 2, 0, "assessment/1",
             DateTimeOffset.Parse("2026-09-24T11:30:00Z"), 0.8, null, null,
             new OverviewTextCoverage(2, 0, 0, 0, 2, 2), new OverviewAccuracy(0, 0, 0, 0, 0, 0, 0, 0),
             new OverviewTiming(400, 500, [new SlowWordTiming("Akjulule", 1007)], 0) { MeasuredWordCount = 1 },

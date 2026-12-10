@@ -87,9 +87,9 @@ public sealed class MotifStoreUpgradeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91 })]
-    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91 })]
-    [InlineData(78, new[] { 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91 })]
+    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92 })]
+    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92 })]
+    [InlineData(78, new[] { 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92 })]
     public void AStoreCrossesEveryStepNewerThanItself(int source, int[] crossed) =>
         Assert.Equal(crossed, StoreUpgradeSteps.PlanFor(source).Crossed.Select(step => step.To).ToArray());
 
@@ -688,7 +688,7 @@ public sealed class MotifStoreUpgradeTests : IDisposable
             var saved = DateTimeOffset.Parse("2026-09-24T10:00:00Z");
             new BaselineRepository(database).Record(key,
                 new BaselinePublication(Path.Combine(_root, "baseline"), Path.Combine(_root, "baseline", "b.fwdata"), token),
-                saved, saved, TestTextWords.Empty, new ProjectSummarySnapshot(1, 1, 1, 0, 0, ["1990"], []));
+                saved, saved, TestTextWords.Empty, new ProjectSummarySnapshot(1, 1, 1, 0, ["1990"], []));
             using var seed = database.OpenConnection();
             Execute(seed, """
                 INSERT INTO Proposals (ProposalId, Status) VALUES ('rej', 'rejected'), ('open', 'proposed');

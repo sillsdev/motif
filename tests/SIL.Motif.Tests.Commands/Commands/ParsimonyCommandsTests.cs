@@ -258,7 +258,7 @@ public sealed class ParsimonyCommandsTests : IDisposable
         new BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(project),
             new BaselinePublication(baselineRoot, Path.Combine(baselineRoot, "project.fwdata"), token),
             DateTimeOffset.Parse("2026-10-05T00:30:00Z"), DateTimeOffset.Parse("2026-10-05T00:00:00Z"),
-            TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, 0, [], []));
+            TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, [], []));
         return fwDataPath;
     }
 

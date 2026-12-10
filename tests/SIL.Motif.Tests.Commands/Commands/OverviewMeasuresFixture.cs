@@ -46,7 +46,7 @@ internal sealed class OverviewMeasuresFixture : IDisposable
             "2026-09-24T10:00:00Z", "sha256:" + new string('a', 64));
         _tokenJson = JsonSerializer.Serialize(Token, MotifJson.CreateOptions());
         var baselineRoot = Path.Combine(_root, "baseline");
-        var summary = new ProjectSummarySnapshot(textPlaces.Count, textPlaces.Values.Sum(), textPlaces.Count, 0, 0,
+        var summary = new ProjectSummarySnapshot(textPlaces.Count, textPlaces.Values.Sum(), textPlaces.Count, 0,
             [.. textPlaces.Keys],
             [new ProjectTextSummary(_textId, "Text", textPlaces.Count, textPlaces.Values.Sum(), textPlaces)
             {

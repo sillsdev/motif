@@ -195,6 +195,8 @@ internal static class StoreUpgradeSteps
             Authored: ["BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks"], Derived: [], Changes: []),
         new(91, "A Named Selection gains the Texts it keeps out, in a new column; an older row reads as none excluded, and the table is carried as it is.",
             Authored: [], Derived: [], Changes: []),
+        new(92, "A Baseline's project summary names its affix form, compound rule and phonological rule counts in place of one sum, so Baselines and the Assessments that measured them are dropped and rebuilt by capturing a new Baseline.",
+            Authored: [], Derived: [], Changes: [.. BaselineTables, .. AssessmentTables]),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

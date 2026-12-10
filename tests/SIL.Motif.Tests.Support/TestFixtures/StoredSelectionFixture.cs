@@ -61,7 +61,7 @@ public sealed partial class StoredSelectionFixture : IDisposable
         }).ToArray();
         var forms = texts.SelectMany(text => text.OccurrencesByWord.Keys).Distinct(StringComparer.Ordinal).ToArray();
         var summary = new ProjectSummarySnapshot(forms.Length, texts.Sum(text => text.OccurrenceCount),
-            projection.Wordforms.Count, 0, 0, forms, texts);
+            projection.Wordforms.Count, 0, forms, texts);
         new BaselineRepository(_database).Record(_projectKey,
             new BaselinePublication(_root, ProjectPath, token), DateTimeOffset.UtcNow,
             new DateTimeOffset(File.GetLastWriteTimeUtc(ProjectPath), TimeSpan.Zero), projection, summary);

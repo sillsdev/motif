@@ -1242,7 +1242,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(1, overview.Value.SelectionTextCount);
         Assert.Equal(0, overview.Value.SelectionAddedWordCount);
         Assert.Equal(2, overview.Value.TextOccurrenceCount);
-        Assert.Equal(0, overview.Value.RuleCount);
+        Assert.Equal((0, 0, 0), (overview.Value.AffixFormCount, overview.Value.CompoundRuleCount, overview.Value.PhonologicalRuleCount));
         Assert.Equal(1, overview.Value.TextCoverage.UnknownWords);
         Assert.Equal(1, overview.Value.Accuracy.UnknownWords);
         Assert.Equal(0, overview.Value.Accuracy.Violations);

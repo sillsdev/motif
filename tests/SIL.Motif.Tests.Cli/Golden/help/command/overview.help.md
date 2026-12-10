@@ -17,6 +17,8 @@ motif overview --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --proposal <p
 
 Human output shows the available project measurements and warnings. The **Work** line gives a percentage change only when an exact paired Trial and Baseline Assessment can be compared over the selected words. Otherwise it explains that the comparison is unavailable. Warnings give counts by level and, when a stored Assessment matches, how many words use a named object by identity; spelling candidates are shown separately and are not confirmed uses. JSON emits the same Overview in a structured response.
 
+The **Project** line names its three grammar counts instead of summing them. **Affix forms** counts each affix allomorph form, so one affix morpheme with two forms counts twice; stem allomorphs are not included. **Compound rules** counts the project's compound rules. **Phonological rules** counts its phonological rules, the rewrite rules and not the phonemes or natural classes. JSON carries them as `AffixFormCount`, `CompoundRuleCount` and `PhonologicalRuleCount`.
+
 The warning word headline counts exact uses only. Membership candidates and spelling candidates have separate counts; spelling candidates are not confirmed uses of the named item.
 
 ## Related commands

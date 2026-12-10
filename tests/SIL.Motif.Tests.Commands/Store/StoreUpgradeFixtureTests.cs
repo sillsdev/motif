@@ -212,95 +212,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         Assert.Equal(0, Scalar(connection, "SELECT COUNT(*) FROM pragma_table_info('Jobs') WHERE name IN ('InputJson', 'DryRunJson');"));
     }
 
-    [Fact]
-    public void KeptAssessmentsAreTheOnesWithNoProposalAndTrialMadeOnesAreDropped()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
-        Create(Source, Project, 79);
-        using (var db = Open(Source))
-        {
-            const string columns = "(AssessmentId, SelectionName, SelectionWordsJson, SelectionSha256, GrammarSourceSha256, SavedUtc, ProposalId, " +
-                "Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName, TokeniserVersion, BaselineToken, SubjectKind) VALUES ";
-            Execute(db, "INSERT INTO Assessments " + columns + "('a-free', 's', '[]', 'x', 'g', '2020', NULL, 'me', 'Baseline', '{}', 'd', 't', '1', 'tok', 'words'), " +
-                "('a-trial', 's', '[]', 'x', 'g', '2020', 'p-open', 'me', 'Trial', '{}', 'd', 't', '1', 'tok', 'words');");
-        }
-        SqliteConnection.ClearAllPools();
-        using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
-        var report = JsonSerializer.Deserialize<MotifStoreUpgrade.Report>(File.ReadAllText(Source + ".upgrade.json"))!;
-        Assert.Equal(1L, report.KeptComputed!["Assessments"]);
-        Assert.Equal(1L, report.DroppedCounts!["Assessments"]);
-        using var upgraded = Open(Source);
-        Assert.Equal(1, Scalar(upgraded, "SELECT COUNT(*) FROM Assessments WHERE AssessmentId = 'a-free';"));
-        Assert.Equal(0, Scalar(upgraded, "SELECT COUNT(*) FROM Assessments WHERE AssessmentId = 'a-trial';"));
-    }
-
-    [Fact]
-    public void KeptBaselineAndAssessmentsReadBackThroughTheirRepositoriesWithTheirWordsAndPayloads()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
-        // Rows the repository wrote, so the old store holds exactly what production wrote.
-        var donor = Path.Combine(_root, "donor", "donor.motif.db");
-        Directory.CreateDirectory(Path.GetDirectoryName(donor)!);
-        var selection = Selection.Create("fixture", ["kitabu", "mti"]);
-        const string token = "{\"token\":1}";
-        AssessedWord Word(string text) => new(text, "complete", [new ParsedAnalysis("cat", ["m1", "m2"], 0, "id-" + text)], 5)
-            { ReadingGrades = ["exact"], MissedApprovedCount = 0, OccurrenceCount = 3, ProjectStanding = "approved" };
-        using (var database = MotifDatabase.OpenOwned(donor, Project, MotifSchema.CurrentSchema, new Version(1, 0)))
-        {
-            var repository = new AssessmentRepository(database);
-            foreach (var id in new[] { "a-free", "a-trial" })
-                repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "ParseTime", "{}", "scope",
-                    new AssessmentSubject.Words(selection, "none", "1"), token, "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([Word("kitabu"), Word("mti")], null, null, []), "2020-01-01T00:00:00Z"));
-        }
-        SqliteConnection.ClearAllPools();
-        Create(Source, Project, 81);
-        using (var db = Open(Source))
-        {
-            Execute(db, $"ATTACH DATABASE '{donor.Replace("'", "''")}' AS donor;");
-            foreach (var table in new[] { "AssessmentWordPayloads", "Assessments", "AssessedWords", "ParsedAnalyses" })
-                Execute(db, $"INSERT INTO main.{table} SELECT * FROM donor.{table};");
-            Execute(db, "UPDATE Assessments SET ProposalId = 'p-open' WHERE AssessmentId = 'a-trial';");
-            var digest = "sha256:" + new string('a', 64);
-            var stamp = "2020-01-01T00:00:00.0000000+00:00";
-            Execute(db, "UPDATE Baselines SET FwDataPath = $path, SemanticSnapshotDigest = $digest, BundleDigest = $digest, CapturedUtc = '2020-01-01T00:00:00Z', " +
-                "PublishedUtc = $stamp, SourceLastWriteUtc = $stamp WHERE ProjectKey = 'k';",
-                ("$path", Project.FullFwDataPath), ("$digest", digest), ("$stamp", stamp));
-        }
-        SqliteConnection.ClearAllPools();
-
-        using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
-        using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
-        var assessments = new AssessmentRepository(upgraded);
-
-        var kept = assessments.Get("a-free");
-        Assert.Equal(["kitabu", "mti"], kept.Words!.Select(word => word.Word).ToArray());
-        Assert.All(kept.Words!, word =>
-        {
-            Assert.Equal(["exact"], word.ReadingGrades);
-            Assert.Equal("approved", word.ProjectStanding);
-            Assert.Equal(["m1", "m2"], Assert.Single(word.Analyses).MorphemeGuids);
-        });
-        Assert.Throws<KeyNotFoundException>(() => assessments.Get("a-trial"));
-        // The reuse lookup finds the kept Assessment by its Baseline token and Selection.
-        var reused = assessments.FindLatestBaselineAssessment("ParseTime", token, selection.Sha256, selection.Words);
-        Assert.Equal("a-free", reused?.AssessmentId);
-        Assert.Equal("k", new BaselineRepository(upgraded).GetCurrent("k")?.ProjectKey);
-    }
-
-    [Fact]
-    public void AKeptBaselineCanBeReadBackAfterTheUpgrade()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
-        Create(Source, Project, 79);
-        using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
-        using var upgraded = Open(Source);
-        Assert.Equal(1, Scalar(upgraded, "SELECT COUNT(*) FROM Baselines WHERE ProjectKey = 'k' AND FwDataPath = '/r/p.fwdata';"));
-    }
-
     [Theory]
     [MemberData(nameof(Schemas))]
     public void AnOldStoreUpgradesThroughTheRealOpen(int schema)
@@ -389,8 +300,8 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         Assert.Equal(0, Scalar(upgraded, "SELECT COUNT(*) FROM Jobs;"));
         if (schema >= 75)
         {
-            // The progress tables belong to the Baseline group: carried with it from schema 76, dropped below that.
-            var kept = schema >= 76;
+            // The progress tables belong to the Baseline group, which step 92 drops from every older store.
+            var kept = false;
             Assert.Equal(kept ? 0L : 1L, report.DroppedCounts.GetValueOrDefault("ProgressState"));
             Assert.Equal(kept ? 1 : 0, Scalar(upgraded, "SELECT COUNT(*) FROM ProgressState;"));
         }

@@ -227,7 +227,7 @@ public static class OverviewCommand
                 evidence.ProjectName, evidence.MotifStoreCreatedUtc, evidence.LastFieldWorksSaveUtc,
                 words.Count, selection?.TextCount ?? chosenTextIds?.Count ?? 0,
                 selection?.AddedWordCount ?? evidence.DefaultSelection?.AddedWords.Count ?? 0,
-                selection?.TotalOccurrences ?? 0, summary?.WordformCount ?? 0, summary?.RuleCount ?? 0,
+                selection?.TotalOccurrences ?? 0, summary?.WordformCount ?? 0,
                 summary?.LexemeCount ?? 0, assessment?.AssessmentId,
                 assessment is null ? null : DateTimeOffset.Parse(
                     assessment.SavedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
@@ -251,6 +251,8 @@ public static class OverviewCommand
                     YourWords = warningCounts.YourWords,
                 })
             {
+                AffixFormCount = summary?.AffixFormCount ?? 0, CompoundRuleCount = summary?.CompoundRuleCount ?? 0,
+                PhonologicalRuleCount = summary?.PhonologicalRuleCount ?? 0,
                 WritingSystems = summary?.WritingSystems ?? [],
                 LastParserRefusal = evidence.LastParserRefusal,
                 WordOrigins = assessedWords.Where(word => word.Origin is not null).ToDictionary(

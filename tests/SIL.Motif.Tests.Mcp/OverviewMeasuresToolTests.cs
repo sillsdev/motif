@@ -9,7 +9,7 @@ public sealed class OverviewMeasuresToolTests
 {
     private static OverviewResponse Overview(OverviewLookFirst lookFirst, OverviewTextCoverage coverage) =>
         new("Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), DateTimeOffset.Parse("2026-09-24T11:00:00Z"),
-            135, 1, 4, 555, 300, 12, 100, "assessment/1", DateTimeOffset.Parse("2026-09-24T11:30:00Z"),
+            135, 1, 4, 555, 300, 100, "assessment/1", DateTimeOffset.Parse("2026-09-24T11:30:00Z"),
             120, "sha256:grammar", "sha256:selection", coverage, new OverviewAccuracy(33, 115, 18, 63, 2, 9, 4, 14),
             new OverviewTiming(8, 400, [], 71), Warnings: null)
         {
