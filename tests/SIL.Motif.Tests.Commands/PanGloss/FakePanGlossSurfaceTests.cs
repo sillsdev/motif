@@ -141,7 +141,6 @@ public sealed class FakePanGlossSurfaceTests
     }
 
     [Fact]
-<<<<<<< HEAD
     public void APlainScreenRequestSendsNoQueriesFile()
     {
         var start = new ProcessStartInfo();
@@ -161,7 +160,9 @@ public sealed class FakePanGlossSurfaceTests
             .AddArguments(start, "scratch");
 
         Assert.DoesNotContain(start.ArgumentList, argument => argument.StartsWith("--guess", StringComparison.Ordinal));
-=======
+    }
+
+    [Fact]
     public void ScreenRequestPassesItsDeadlineOnlyWhenOneIsSet()
     {
         var start = new ProcessStartInfo();
@@ -170,7 +171,6 @@ public sealed class FakePanGlossSurfaceTests
             .AddArguments(start, "scratch");
 
         Assert.Equal(new[] { "--guess=false", "--deadline-ms", "90000" }, start.ArgumentList.TakeLast(3));
->>>>>>> 39c889dc9 (Motif pins PanGloss v0.39.27 (its `--describe` runs again) and passes the Affected budget's remaining time to screen --deadline-ms; the import catalog gains compound-rule.before-compounding-not-honoured (87 codes).)
     }
 
     [Fact]
