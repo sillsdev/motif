@@ -3780,6 +3780,20 @@ try
                 result = RenderCommand(ProjectCopyCommand.Copy(new ProjectCopyRequest(copyProject, copyTo)));
                 break;
             }
+            if (positionals is ["export"])
+            {
+                if (!flags.TryGetValue("project", out var exportProject) || !flags.TryGetValue("out", out var exportOut) ||
+                    exportOut is "true" or "" || flags.TryGetValue("comment", out var exportComment) && exportComment == "true" ||
+                    flags.Keys.Any(key => key is not ("project" or "out" or "comment" or "include-configuration" or
+                        "include-linked-files" or "include-supporting-files" or "include-spell-check" or
+                        "include-send-receive" or "force" or "json")))
+                    return Usage(UsageLineFor("project export"), asJson);
+                result = RenderCommand(ProjectExportCommand.ExportBackup(new ProjectExportRequest(exportProject, exportOut,
+                    flags.GetValueOrDefault("comment"), flags.ContainsKey("include-configuration"),
+                    flags.ContainsKey("include-linked-files"), flags.ContainsKey("include-supporting-files"),
+                    flags.ContainsKey("include-spell-check"), flags.ContainsKey("include-send-receive"), flags.ContainsKey("force"))));
+                break;
+            }
             if (positionals.Count != 1 || positionals[0] != "initialize" ||
                 !flags.TryGetValue("project", out var initializationProject))
                 return Usage(UsageLineFor("project initialize"), asJson);

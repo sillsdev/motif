@@ -133,6 +133,12 @@ public static class CliVerbCatalog
             new[] { "project tag --set <new-tag> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "project copy", "project copy",
             new[] { "project copy --project <fwdata> --to <new-fwdata> [--json]" }),
+        new CliVerbDescriptor("Project", "project export", "project export",
+            new[]
+            {
+                "project export --project <fwdata> --out <file.fwbackup|folder> [--comment <text>] [--include-configuration] " +
+                "[--include-linked-files] [--include-supporting-files] [--include-spell-check] [--include-send-receive] [--force] [--json]",
+            }),
         new CliVerbDescriptor("Project", "project initialize", "project initialize",
             new[]
             {

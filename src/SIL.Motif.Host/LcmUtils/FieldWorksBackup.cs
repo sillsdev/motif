@@ -74,4 +74,43 @@ public static class FieldWorksBackup
             if (!Directory.Exists(Path.Combine(root, candidate))) return candidate;
         }
     }
+
+    /// <summary>The optional parts of a backup, the same five FieldWorks's Backup dialog offers.</summary>
+    public sealed record Extras(
+        string? Comment = null, bool ConfigurationSettings = false, bool LinkedFiles = false, bool SupportingFiles = false,
+        bool SpellCheckAdditions = false, bool SendReceiveData = false) : IBackupInfo
+    {
+        string IBackupInfo.Comment => Comment ?? string.Empty;
+        bool IBackupInfo.IncludeConfigurationSettings => ConfigurationSettings;
+        bool IBackupInfo.IncludeLinkedFiles => LinkedFiles;
+        bool IBackupInfo.IncludeSupportingFiles => SupportingFiles;
+        bool IBackupInfo.IncludeSpellCheckAdditions => SpellCheckAdditions;
+        bool IBackupInfo.IncludeSendReceiveData => SendReceiveData;
+    }
+
+    /// <summary>A backup written into a folder, with the files FieldWorks's writer could not read.</summary>
+    public sealed record Created(string Path, IReadOnlyList<string> SkippedFiles);
+
+    /// <summary>
+    /// Writes the project's <c>.fwbackup</c> into <paramref name="folder"/> through LibLCM's own
+    /// <c>ProjectBackupService</c>, the writer FieldWorks's Backup runs (<c>ProjectBackupService.cs:105-412</c>), so the zip
+    /// layout, <c>BackupSettings.xml</c> and the file name (<c>BackupProjectSettings.cs:134-138</c>) are FieldWorks's own.
+    /// As FieldWorks does, it leaves the settings it backs up in the project's <c>BackupSettings</c> folder
+    /// (<c>ProjectBackupService.cs:90-103</c>).
+    /// </summary>
+    /// <exception cref="FwBackupException">The writer could not finish the zip.</exception>
+    public static Created Create(string fwDataPath, Extras extras, string folder, string fwVersion)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        FwDataProjectLoader.Init();
+        using var cache = new FwDataProjectLoader().LoadCache(Path.GetFullPath(fwDataPath));
+        var settings = new BackupProjectSettings(cache, extras, folder, fwVersion);
+        var service = new ProjectBackupService(cache, settings);
+        var progress = new LcmThreadedProgress();
+        service.BackupProject(progress, out var file);
+        if (file is null || !File.Exists(file))
+            throw new InvalidDataException("FieldWorks's backup writer produced no file.");
+        return new Created(file, service.FailedFiles.ToArray());
+    }
 }
