@@ -186,7 +186,6 @@ internal static class CatalogTools
     // Pages an agent should get smaller by default than the command's own default.
     private static readonly Dictionary<Type, (int Minimum, int Maximum, int Default)> PageLimits = new()
     {
-        [typeof(SourcePassageRequest)] = (1, 200, 100),
         [typeof(EvidenceExportRequest)] = (1, 500, 50),
     };
 
@@ -219,6 +218,13 @@ internal static class CatalogTools
             properties["min_stem"]!["minimum"] = 1;
             properties["min_stem"]!["default"] = WordGrouping.DefaultMinStem;
             properties["pattern"]!["maxLength"] = WordGrouping.MaxPatternLength;
+        }
+        if (command.RequestType == typeof(SourcePassageRequest))
+        {
+            var properties = schema["properties"]!.AsObject();
+            properties["limit"]!["minimum"] = 1;
+            properties["limit"]!["maximum"] = ResultPaging.MaxLimit;
+            properties["limit"]!["description"] = "Leave it out and the page fills the 8 KB read budget and names the total.";
         }
         if (command.RequestType == typeof(ListDispositionsRequest))
         {

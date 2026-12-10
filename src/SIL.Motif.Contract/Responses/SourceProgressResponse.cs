@@ -32,6 +32,9 @@ public sealed record SourceProgressResponse(string Source, string EvidenceRevisi
     /// </summary>
     public string ApprovedState { get; init; } = "available";
 
+    /// <summary>The indexed Passages when Passages were asked for, so a page that stops at the read budget says how many it leaves.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Total { get; init; }
+
     /// <summary>The Passages, or item names, whose stored approvals could not be read.</summary>
     public IReadOnlyList<string> UnreadableApprovals { get; init; } = [];
 

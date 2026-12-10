@@ -23,8 +23,9 @@ public sealed class PhonologyAssessmentRepository(MotifDatabase database)
         return ReadHeader(connection, assessmentId);
     }
 
-    public PhonologyResultsPageResponse ReadPage(string assessmentId, int pageSize, PhonologyPageCursor? continuation)
+    public PhonologyResultsPageResponse ReadPage(string assessmentId, int? limit, PhonologyPageCursor? continuation)
     {
+        var pageSize = limit ?? PhonologyExampleValidation.MaxPageSize;
         PhonologyExampleValidation.ValidatePageSize(pageSize);
         if (continuation is not null && (continuation.OwnerId != assessmentId || continuation.AfterOrdinal < 0))
             throw new ArgumentException("The result cursor belongs to another Assessment or is invalid.");
@@ -52,6 +53,15 @@ public sealed class PhonologyAssessmentRepository(MotifDatabase database)
         var hasMore = next < header.ExampleSet.Revision.ExampleCount || rows.Count > items.Count;
         if (items.Count == 0 && next < header.ExampleSet.Revision.ExampleCount)
             throw new InvalidDataException("The Assessment is missing result rows.");
+        // With no limit the page holds as many summaries as fit the 8 KB read budget; a limit given is exact.
+        if (limit is null)
+            return SIL.Motif.Contract.Query.Subjects.ReadBudget.Fit(Math.Max(1, items.Count), count =>
+            {
+                var shown = items.Take(count).ToList();
+                var more = hasMore || items.Count > shown.Count;
+                return new PhonologyResultsPageResponse(header, shown.ToArray(),
+                    PhonologyCursorCodec.Encode(more && shown.Count > 0 ? new PhonologyPageCursor(assessmentId, shown[^1].Ordinal) : null));
+            }, reserve: SIL.Motif.Contract.Query.Subjects.ReadBudget.EnvelopeReserve);
         while (true)
         {
             var cursor = hasMore && items.Count > 0 ? new PhonologyPageCursor(assessmentId, items[^1].Ordinal) : null;

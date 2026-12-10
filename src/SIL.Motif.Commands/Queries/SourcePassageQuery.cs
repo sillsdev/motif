@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Sources;
 using SIL.Motif.Runner.Operations;
@@ -23,7 +24,7 @@ public static class SourcePassageQuery
         var named = SourceProviders.Paratext.TryPassageId(request.Ref, out var passage) ||
             SourceProviders.FieldWorksTexts.TryPassageId(request.Ref, out passage);
         if (!named) return InvalidRef();
-        if (request.Limit is < 1 or > 200)
+        if (request.Limit is < 1 or > ResultPaging.MaxLimit)
             return Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, "Choose a limit from 1 to 200.");
         var source = request.Source.Trim().ToUpperInvariant();
         Cursor? cursor = null;
@@ -71,20 +72,29 @@ public static class SourcePassageQuery
                 if (stored is null) return Refused(RefusalCodes.SourceChapterNotInSource, FailureReason.InvalidArgument,
                     "The Source has no indexed Passage with this reference.");
                 if (cursor is not null && cursor.After >= stored.TotalPlaces) return InvalidCursor();
-                var page = SourceIndexRepository.ReadPage(connection, transaction, source, passage, cursor?.After ?? 0, request.Limit + 1);
+                var page = SourceIndexRepository.ReadPage(connection, transaction, source, passage, cursor?.After ?? 0, (request.Limit ?? ResultPaging.MaxLimit) + 1);
                 if (!identity.Current(project.FullFwDataPath, folder)) return Stale();
-                var rows = page.Take(request.Limit).Select(row => new SourcePassagePlace(row.Place.Anchor, row.Place.Verse,
+                var places = page.Select(row => new SourcePassagePlace(row.Place.Anchor, row.Place.Verse,
                     row.Place.Ordinal, row.Place.Surface, row.Wordform.WritingSystem, row.Place.WordformKey,
                     row.Wordform.FieldWorksId, row.Place.ReadingKey, row.Place.Signature, row.Place.State)).ToArray();
-                var next = page.Count <= request.Limit ? null : Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
-                    new Cursor(key, source, passage, state.Generation, rows[^1].Ordinal)));
-                return CommandOutcome<SourcePassageResponse>.Success(new(state.SourceId, state.Generation, stored.Locator,
-                    stored.ContentHash, state.TokenizerVersion, state.AnchorVersion, rows, next)
+                var hasMore = page.Count > (request.Limit ?? ResultPaging.MaxLimit);
+                var approvedState = !provider.MeasuresApprovals ? "unavailable"
+                    : identity.UnreadableApprovals?.Any(label => !ScriptureApprovalDocument.IsPassage(label) ||
+                        label == stored.Locator) == true ? "unreadable" : "available";
+                SourcePassageResponse Cut(int rows)
                 {
-                    ApprovedState = !provider.MeasuresApprovals ? "unavailable"
-                        : identity.UnreadableApprovals?.Any(label => !ScriptureApprovalDocument.IsPassage(label) ||
-                            label == stored.Locator) == true ? "unreadable" : "available",
-                });
+                    var shown = places.Take(rows).ToArray();
+                    var next = hasMore || places.Length > shown.Length ? Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
+                        new Cursor(key, source, passage, state.Generation, shown[^1].Ordinal))) : null;
+                    return new(state.SourceId, state.Generation, stored.Locator,
+                        stored.ContentHash, state.TokenizerVersion, state.AnchorVersion, shown, next)
+                    {
+                        ApprovedState = approvedState,
+                        Total = stored.TotalPlaces,
+                    };
+                }
+                // With no limit the page holds as many places as fit the 8 KB read budget; a limit given is exact.
+                return CommandOutcome<SourcePassageResponse>.Success(request.Limit is { } asked ? Cut(asked) : ReadBudget.Fit(ResultPaging.MaxLimit, Cut, reserve: ReadBudget.EnvelopeReserve));
             });
     }
 

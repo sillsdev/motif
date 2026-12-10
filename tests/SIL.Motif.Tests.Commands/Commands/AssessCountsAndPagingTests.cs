@@ -112,6 +112,54 @@ public sealed class AssessCountsAndPagingTests
         Measurements = [new ProducedAssessmentReference("a-1", "ParseTime", "inv")],
     };
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AssessWithNoLimitFillsTheReadBudgetAndPagesToEveryWord(bool detailed)
+    {
+        const int words = 1000;
+        var response = Big(words);
+        var seen = new List<string>();
+        var offset = 0;
+        var pages = 0;
+        while (true)
+        {
+            var page = AssessSummary.Page(response, offset, null, detailed);
+            Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(page) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes,
+                "an assess page with no limit must fit the 8 KB read budget");
+            Assert.Equal(words, page["total"]!.GetValue<int>());
+            var rows = page["words"]!.AsArray();
+            Assert.NotEmpty(rows);
+            seen.AddRange(rows.Select(row => row!["word"]!.GetValue<string>()));
+            pages++;
+            if (page["nextCursor"] is not { } next) break;
+            Assert.True(SIL.Motif.Contract.Responses.ResultPaging.TryOffset(next.GetValue<string>(), out offset));
+        }
+
+        Assert.True(pages > 1, "a thousand words must not fit one 8 KB page");
+        Assert.Equal(Enumerable.Range(0, words).Select(index => "w" + index), seen);
+        Assert.Equal(7, AssessSummary.Page(response, 0, 7, detailed)["words"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public void AStoredAssessmentWithNoLimitFillsTheReadBudgetAndPagesToEveryWord()
+    {
+        var recorded = Enumerable.Range(0, 800).Select(index => new AssessedWord("stored" + index, "no-analysis", [])).ToArray();
+        var seen = 0;
+        var offset = 0;
+        while (true)
+        {
+            var page = AssessSummary.PageStored("a-1", recorded, offset, null, detailed: false);
+            Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(page) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
+            seen += page["words"]!.AsArray().Count;
+            if (page["nextCursor"] is not { } next) break;
+            Assert.True(SIL.Motif.Contract.Responses.ResultPaging.TryOffset(next.GetValue<string>(), out offset));
+        }
+
+        Assert.Equal(800, seen);
+        Assert.True(offset > 0);
+    }
+
     [Fact]
     public void AConcisePageSaysShowingXOfNAndHowToReadTheRest()
     {

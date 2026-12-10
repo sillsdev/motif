@@ -29,7 +29,7 @@
       },
       "detail": {
         "type": "string",
-        "description": "\u0027concise\u0027 (default) drops empty fields and long lists; \u0027detailed\u0027 returns everything.",
+        "description": "\u0027concise\u0027 (default) gives each word\u0027s outcome; \u0027detailed\u0027 adds its readings.",
         "enum": [
           "concise",
           "detailed"
@@ -37,7 +37,7 @@
       },
       "limit": {
         "type": "integer",
-        "description": "Page size for paged reads (findings, operations: default 10; proposals list: default 25), and the most list items in concise mode elsewhere (default 25).",
+        "description": "Words in a page. Leave it out and the page fills the 8 KB read budget and names the total.",
         "minimum": 1,
         "maximum": 200
       },

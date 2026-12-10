@@ -80,24 +80,37 @@ public static class AssessSummary
         return result;
     }
 
-    /// <summary>The page of a just-finished run.</summary>
-    public static JsonObject Page(AssessCommandResponse response, int offset, int limit, bool detailed)
+    /// <summary>
+    /// The page of a just-finished run. With no <paramref name="limit"/> the page holds as many words as fit the 8 KB read budget;
+    /// a limit given is exact.
+    /// </summary>
+    public static JsonObject Page(AssessCommandResponse response, int offset, int? limit, bool detailed)
     {
         var measured = response.Measurements.FirstOrDefault(m => m.Kind == "ParseTime")?.AssessmentId
             ?? response.AssessmentIds.FirstOrDefault();
-        var page = Build(measured, response.Words, response.InvocationId, offset, limit, detailed);
-        if (Scope(response) is { } scope) page["scope"] = scope;
-        if (response.PerWordTimeLimitMs is { } timeLimitMs) page["perWordTimeLimitMs"] = timeLimitMs;
-        page["perWordParserWorkLimit"] = ProjectionJson.ToNode(response.PerWordParserWorkLimit);
-        if (response.Population is { } population) page["population"] = ProjectionJson.ToNode(population);
-        if (response.CorpusWritingSystemWarning is { } warning) page["corpusWritingSystemWarning"] = warning;
-        return page;
+        var build = Builder(measured, response.Words, response.InvocationId, offset, detailed);
+        return Fit(limit, rows =>
+        {
+            var page = build(rows);
+            if (Scope(response) is { } scope) page["scope"] = scope;
+            if (response.PerWordTimeLimitMs is { } timeLimitMs) page["perWordTimeLimitMs"] = timeLimitMs;
+            page["perWordParserWorkLimit"] = ProjectionJson.ToNode(response.PerWordParserWorkLimit);
+            if (response.Population is { } population) page["population"] = ProjectionJson.ToNode(population);
+            if (response.CorpusWritingSystemWarning is { } warning) page["corpusWritingSystemWarning"] = warning;
+            return page;
+        });
     }
 
-    /// <summary>The page of a stored Assessment's words, read back by its id.</summary>
+    /// <summary>The page of a stored Assessment's words, read back by its id; with no <paramref name="limit"/> it fills the 8 KB read budget.</summary>
     public static JsonObject PageStored(string assessmentId, IReadOnlyList<AssessedWord> words, int offset,
-        int limit, bool detailed) =>
-        Build(assessmentId, words.Select(AssessmentWordRows.FromRecorded).ToArray(), null, offset, limit, detailed);
+        int? limit, bool detailed)
+    {
+        var build = Builder(assessmentId, words.Select(AssessmentWordRows.FromRecorded).ToArray(), null, offset, detailed);
+        return Fit(limit, build);
+    }
+
+    private static JsonObject Fit(int? limit, Func<int, JsonObject> page) =>
+        limit is { } rows ? page(rows) : SIL.Motif.Contract.Query.Subjects.ReadBudget.Fit(SIL.Motif.Contract.Responses.ResultPaging.MaxLimit, page, reserve: SIL.Motif.Contract.Query.Subjects.ReadBudget.EnvelopeReserve);
 
     /// <summary>Counts recorded words using the same outcome categories as an Assessment response.</summary>
     public static AssessmentCounts Counts(IReadOnlyList<AssessedWord> words) =>
@@ -111,31 +124,38 @@ public static class AssessSummary
         return result;
     }
 
-    private static JsonObject Build(string? assessmentId, IReadOnlyList<AssessmentWordResult> words,
-        string? invocationId, int offset, int limit, bool detailed)
+    // The counts and work shares are read once; each call cuts a page.
+    private static Func<int, JsonObject> Builder(string? assessmentId, IReadOnlyList<AssessmentWordResult> words,
+        string? invocationId, int offset, bool detailed)
     {
         offset = Math.Max(0, offset);
-        limit = Math.Max(1, limit);
-        var page = words.Skip(offset).Take(limit).ToArray();
-        var end = offset + page.Length;
-        var result = new JsonObject
-        {
-            ["counts"] = ProjectionJson.ToNode(AssessmentCounts.Of(words)),
-            ["assessment"] = assessmentId,
-            ["showing"] = page.Length == 0 ? $"showing 0 of {words.Count}" : $"showing {offset + 1}-{end} of {words.Count}",
-            ["offset"] = offset,
-            ["total"] = words.Count,
-            ["inputWords"] = words.Count(row => row.LowercaseOf is null),
-            ["lowercaseWords"] = words.Count(row => row.LowercaseOf is not null),
-            ["nextCursor"] = SIL.Motif.Contract.Responses.ResultPaging.NextCursor(offset, page.Length, words.Count),
-            ["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." },
-        };
-        if (!string.IsNullOrEmpty(invocationId)) result["invocation"] = invocationId;
-        if (StoppedNode(words) is { } stopped) result["stoppedWords"] = stopped;
+        var counts = ProjectionJson.ToNode(AssessmentCounts.Of(words));
+        var inputWords = words.Count(row => row.LowercaseOf is null);
+        var lowercaseWords = words.Count(row => row.LowercaseOf is not null);
+        var stopped = StoppedNode(words);
         var shares = WorkShares(words);
-        result["words"] = new JsonArray(page.Select((row, index) =>
-            detailed ? Detailed(row, shares.After[offset + index]) : Concise(row, shares.After[offset + index])).ToArray());
-        return result;
+        return limit =>
+        {
+            var page = words.Skip(offset).Take(Math.Max(1, limit)).ToArray();
+            var end = offset + page.Length;
+            var result = new JsonObject
+            {
+                ["counts"] = counts?.DeepClone(),
+                ["assessment"] = assessmentId,
+                ["showing"] = page.Length == 0 ? $"showing 0 of {words.Count}" : $"showing {offset + 1}-{end} of {words.Count}",
+                ["offset"] = offset,
+                ["total"] = words.Count,
+                ["inputWords"] = inputWords,
+                ["lowercaseWords"] = lowercaseWords,
+                ["nextCursor"] = SIL.Motif.Contract.Responses.ResultPaging.NextCursor(offset, page.Length, words.Count),
+                ["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." },
+            };
+            if (!string.IsNullOrEmpty(invocationId)) result["invocation"] = invocationId;
+            if (stopped is not null) result["stoppedWords"] = stopped.DeepClone();
+            result["words"] = new JsonArray(page.Select((row, index) =>
+                detailed ? Detailed(row, shares.After[offset + index]) : Concise(row, shares.After[offset + index])).ToArray());
+            return result;
+        };
     }
 
     /// <summary>The detailed rows, each with its percentage of the run's parser work.</summary>

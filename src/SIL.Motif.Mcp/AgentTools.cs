@@ -165,7 +165,7 @@ internal static class AgentTools
                     ("texts", ProgressTextIds(), false),
                     ("source", Schema.String("Source identifier for Source progress."), false)), true),
                 ("detail", Schema.String("Return the summary or a page of Passages.", "summary", "passages"), false),
-                ("limit", Schema.Integer("Maximum Passage rows in a page; default 50.", 1, 200), false),
+                ("limit", Schema.Integer("Maximum Passage rows in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
                 ("cursor", Schema.String("Continuation from the same Progress revision and scope."), false),
                 ("since_revision", Schema.String("Optional changed-reading checkpoint."), false)),
             true, true, false, true,
@@ -1064,9 +1064,10 @@ internal static class AgentTools
                     "A stored Assessment id from an earlier result: page its words instead of measuring again."), false),
                 ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
                 ("no_background", Schema.Boolean("True runs any Baseline recapture in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the tool returns."), false),
-                ..Schema.Verbosity()]), false, false, true, true,
+                ("detail", Schema.String("'concise' (default) gives each word's outcome; 'detailed' adds its readings.", "concise", "detailed"), false),
+                ("limit", Schema.Integer("Words in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false)]), false, false, true, true,
             (c, a, ct) => Task.Run(() => AssessWords(c, a, ct), ct))
-            { Requests = [typeof(AssessRequest)],
+            { Requests = [typeof(AssessRequest)], BudgetPaged = true,
                 FieldNames = new Dictionary<string, string?>
                 {
                     ["Selection"] = null, ["PerWordLimitMs"] = null, ["PerWordParserWorkLimit"] = null,
@@ -1123,9 +1124,9 @@ internal static class AgentTools
         if (scope is null) throw new ToolArgumentException("tool.invalid-argument", "A Progress scope is required.");
         if (scope.Kind == "source" && scope.Source is not null && scope.Texts is null && arguments.Optional("since_revision") is null)
             return ToolOutcome.From(SourceProgressQuery.Query(project, scope.Source, arguments.Optional("detail") ?? "summary",
-                arguments.Int("limit", 50), arguments.Optional("cursor")));
+                arguments.OptionalInt("limit"), arguments.Optional("cursor")));
         return ToolOutcome.From(ProgressQuery.Query(new ProgressRequest(project, scope,
-            arguments.Optional("detail") ?? "summary", arguments.Int("limit", 50), arguments.Optional("cursor"),
+            arguments.Optional("detail") ?? "summary", arguments.OptionalInt("limit"), arguments.Optional("cursor"),
             arguments.Optional("since_revision"))));
     }
 
@@ -1724,7 +1725,7 @@ internal static class AgentTools
     {
         var detailed = args.Optional("detail") == "detailed";
         var offset = args.Offset();
-        var limit = args.Int("limit", 25);
+        var limit = args.OptionalInt("limit");
         var stored = args.Optional("assessment");
         var named = WordListFile.Resolve(args.List("words"), args.Optional("words_file"));
         if (!named.Succeeded) return ToolOutcome.Refused(named.Refusal!);
@@ -1748,7 +1749,7 @@ internal static class AgentTools
                     throw new ToolArgumentException("tool.invalid-argument", $"'{stored}' holds no word results.");
                 return CommandOutcome<JsonObject>.Success(
                     AssessSummary.PageStored(stored, record.Words, offset, limit, detailed));
-            }), AssessNext(stored, offset, limit));
+            }), AssessNext(stored));
         }
         var outcome = TrialResults.Assess(context, named.Value!, cancellation, args.Flag("no_background"));
         if (!outcome.Succeeded) return ToolOutcome.Refused(outcome.Refusal!);
@@ -1762,15 +1763,15 @@ internal static class AgentTools
                 var reusedPage = AssessSummary.PageStored(reused, record.Words ?? [], offset, limit, detailed);
                 if (record.Invocation is { } invocation) reusedPage["invocation"] = invocation.InvocationId;
                 return CommandOutcome<JsonObject>.Success(reusedPage);
-            }), AssessNext(reused, offset, limit));
+            }), AssessNext(reused));
         }
         var page = AssessSummary.Page(outcome.Value!, offset, limit, detailed);
-        return ToolOutcome.Ok(page, AssessNext(page["assessment"]?.GetValue<string>(), offset, limit));
+        return ToolOutcome.Ok(page, AssessNext(page["assessment"]?.GetValue<string>()));
     }
 
-    private static string AssessNext(string? assessment, int offset, int limit) => assessment is null
+    private static string AssessNext(string? assessment) => assessment is null
         ? "Read the counts first; narrow the word list to see the rest."
-        : $"Read more words with motif_assess assessment={assessment} cursor={SIL.Motif.Contract.Responses.ResultPaging.Cursor(offset + limit)} limit={limit}; " +
+        : $"Read more words with motif_assess assessment={assessment} and the nextCursor of this page as cursor; " +
           "detail=detailed adds each word's readings for that page.";
 
     private static async Task<ToolOutcome> Trial(ServerContext context, ToolArgs args, CancellationToken cancellation)

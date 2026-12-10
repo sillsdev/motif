@@ -24,6 +24,16 @@ internal static class PagingFlags
 
     internal static string LimitMessage => $"--limit must be a whole number from 1 to {ResultPaging.MaxLimit}.";
 
+    /// <summary>Reads <c>--limit</c> as a whole number, or null when it is absent so the read fills its byte budget; false when it is not a number.</summary>
+    internal static bool TryOptionalLimit(IReadOnlyDictionary<string, string> flags, out int? limit)
+    {
+        limit = null;
+        if (!flags.ContainsKey("limit")) return true;
+        if (!TryLimit(flags, 0, out var number)) return false;
+        limit = number;
+        return true;
+    }
+
     /// <summary>Reads <c>--limit</c> as a whole number, or the default when it is absent; false when it is not a number.</summary>
     internal static bool TryLimit(IReadOnlyDictionary<string, string> flags, int defaultLimit, out int limit)
     {

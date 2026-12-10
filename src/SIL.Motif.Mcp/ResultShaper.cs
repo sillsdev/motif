@@ -9,20 +9,24 @@ namespace SIL.Motif.Mcp;
 /// </summary>
 internal static class ResultShaper
 {
-    public static JsonNode? Concise(JsonNode? node, int limit) => node switch
+    /// <summary>
+    /// With <paramref name="pagedByServer"/> the caller gave no <c>limit</c>, so the read chose its own page (rows that fit the byte budget)
+    /// and the cursor already points past it: the page's own lists are never cut again, or the rows between would be lost.
+    /// </summary>
+    public static JsonNode? Concise(JsonNode? node, int limit, bool pagedByServer = false) => node switch
     {
-        JsonObject obj => ConciseObject(obj, limit),
+        JsonObject obj => ConciseObject(obj, limit, pagedByServer),
         JsonArray array => ConciseArray(array, limit),
         _ => node?.DeepClone(),
     };
 
-    private static JsonNode ConciseObject(JsonObject obj, int limit)
+    private static JsonNode ConciseObject(JsonObject obj, int limit, bool pagedByServer)
     {
         var result = new JsonObject();
         foreach (var (key, value) in obj)
         {
             if (value is null || value is JsonValue v && v.TryGetValue<string>(out var s) && s.Length == 0) continue;
-            var shaped = value is JsonArray whole && CompleteLists.Contains(key)
+            var shaped = value is JsonArray whole && (pagedByServer || CompleteLists.Contains(key))
                 ? ConciseWholeArray(whole, limit) : Concise(value, limit);
             if (shaped is JsonObject { Count: 0 }) continue;
             result[key] = shaped;

@@ -2689,7 +2689,7 @@ try
                     flags.TryGetValue("ref", out var passageRef):
                     if (flags.Keys.Any(key => key is not ("project" or "source" or "ref" or "limit" or "cursor" or "json")))
                         return Usage(UsageLineFor("source passage"), asJson);
-                    if (!PagingFlags.TryLimit(flags, 100, out var passageLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                    if (!PagingFlags.TryOptionalLimit(flags, out var passageLimit)) return PagingUsage(PagingFlags.LimitMessage);
                     result = RenderCommand(SourcePassageQuery.Query(new SourcePassageRequest(sourceProject, passageSource,
                         passageRef, passageLimit,
                         flags.GetValueOrDefault("cursor"))));
@@ -2927,7 +2927,7 @@ try
                     UsageLineFor("phonology-examples show") + " OR " +
                     UsageLineFor("phonology-examples check") + " OR " +
                     UsageLineFor("phonology-examples results"), asJson);
-            if (!PagingFlags.TryLimit(flags, 20, out var phonologyLimit)) return PagingUsage(PagingFlags.LimitMessage);
+            if (!PagingFlags.TryOptionalLimit(flags, out var phonologyLimit)) return PagingUsage(PagingFlags.LimitMessage);
             var phonologyCursor = flags.GetValueOrDefault("cursor");
             switch (positionals[0])
             {
@@ -3796,7 +3796,7 @@ try
                     if (!TryObjectGuid(value, out var parsedText)) return Usage(UsageLineFor("progress"), asJson);
                     progressIds.Add(parsedText);
                 }
-            if (!PagingFlags.TryLimit(flags, 50, out var progressLimit)) return PagingUsage(PagingFlags.LimitMessage);
+            if (!PagingFlags.TryOptionalLimit(flags, out var progressLimit)) return PagingUsage(PagingFlags.LimitMessage);
             if (flags.TryGetValue("source", out var progressSource))
             {
                 if (flags.ContainsKey("texts") || flags.ContainsKey("since-revision")) return Usage(UsageLineFor("progress"), asJson);
@@ -3912,13 +3912,13 @@ try
             var assessWords = assessWordList.Value!;
             var assessSummary = flags.ContainsKey("summary");
             var assessPageOffset = 0;
-            int assessPageLimit;
+            int? assessPageLimit;
             if ((flags.ContainsKey("cursor") || flags.ContainsKey("limit")) && !assessSummary)
                 return Usage(AssessUsage(), asJson);
             if (flags.TryGetValue("cursor", out var assessCursorRaw) &&
                     (assessCursorRaw == "true" || !ResultPaging.TryOffset(assessCursorRaw, out assessPageOffset)))
                 return PagingUsage(PagingFlags.CursorMessage);
-            if (!PagingFlags.TryLimit(flags, 25, out assessPageLimit) || assessPageLimit < 1)
+            if (!PagingFlags.TryOptionalLimit(flags, out assessPageLimit) || assessPageLimit < 1)
                 return PagingUsage(PagingFlags.LimitMessage);
             long? assessRetryWorkOver = null;
             if (hasAssessRetryWorkOver)

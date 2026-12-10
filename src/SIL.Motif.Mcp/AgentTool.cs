@@ -243,6 +243,12 @@ internal sealed record AgentTool(
 {
     public IReadOnlyList<Type> Requests { get; init; } = [];
 
+    /// <summary>Set by a tool whose page is cut by the budget though no request type carries the limit.</summary>
+    public bool BudgetPaged { get; init; }
+
+    /// <summary>True when a request of the tool takes an optional <c>Limit</c> (<c>int?</c>): left out, the read fills the 8 KB budget itself and its cursor names the rows it showed.</summary>
+    public bool PagesByBudget => BudgetPaged || Requests.Any(request => request.GetProperty("Limit")?.PropertyType == typeof(int?));
+
     public JsonObject? OutputSchema { get; init; }
 
     /// <summary>

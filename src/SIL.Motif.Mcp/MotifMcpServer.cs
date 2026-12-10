@@ -252,13 +252,14 @@ public static class MotifMcpServer
         }
     }
 
-    private static CallToolResult Success(ExposedTool tool, ToolOutcome outcome, JsonObject args)
+    internal static CallToolResult Success(ExposedTool tool, ToolOutcome outcome, JsonObject args)
     {
         var detailed = (args["detail"] is JsonValue detailValue && detailValue.TryGetValue<string>(out var chosen) ? chosen : tool.DefaultDetail) == "detailed";
         var limit = args["limit"]?.GetValue<int>() ?? 25;
         var isDryRun = tool.Tool.Name == "motif_dry_run";
         var value = tool.Tool.HasDetail && !detailed && !isDryRun
-            ? ResultShaper.Concise(outcome.Value, limit) : outcome.Value;
+            ? ResultShaper.Concise(outcome.Value, limit, pagedByServer: args["limit"] is null && tool.Tool.PagesByBudget)
+            : outcome.Value;
         var envelope = new JsonObject { ["ok"] = true, ["result"] = value?.DeepClone() };
         if (outcome.Next is not null) envelope["next"] = outcome.Next;
         OutputText.NfcTree(envelope);

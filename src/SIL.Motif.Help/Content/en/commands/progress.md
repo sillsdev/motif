@@ -10,7 +10,7 @@ motif progress --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
 
 ## What it prints
 
-Choose Texts with `--texts` or a Source with `--source`. `--detail summary|passages` picks counts or places, and `--limit` and `--cursor` page through the places. A missing count is never read as zero, and Motif does not turn parse completion into a percentage of approved places.
+Choose Texts with `--texts` or a Source with `--source`. `--detail summary|passages` picks counts or places, and `--cursor` pages through the places, a page holding as many as fit the 8 KB read budget, or exactly `--limit` (from 1 to 200) when given; `total` says how many there are. A missing count is never read as zero, and Motif does not turn parse completion into a percentage of approved places.
 
 ## Related commands
 

@@ -20,24 +20,24 @@ public sealed record SavePhonologyExamplesRequest(
 
 /// <summary>Lists phonology Example Set headers in a project.</summary>
 /// <param name="ProjectPath">The path to the project containing the sets.</param>
-/// <param name="Limit">The maximum number of set headers to return, from 1 through 100.</param>
+/// <param name="Limit">The maximum number of set headers to return, from 1 through 100; leave it out and the page fills the 8 KB read budget.</param>
 /// <param name="Cursor">The previous page's nextCursor, or null for the first page.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ListPhonologyExamplesRequest(
     [property: JsonPropertyName("projectPath")] string ProjectPath,
-    [property: JsonPropertyName("limit")] int Limit = 20,
+    [property: JsonPropertyName("limit")] int? Limit = null,
     [property: JsonPropertyName("cursor")] string? Cursor = null);
 
 /// <summary>Reads one phonology Example Set revision and a page of its examples.</summary>
 /// <param name="ProjectPath">The path to the project containing the revision.</param>
 /// <param name="RevisionId">The canonical id of the immutable revision to read.</param>
-/// <param name="Limit">The maximum number of examples to return, from 1 through 100.</param>
+/// <param name="Limit">The maximum number of examples to return, from 1 through 100; leave it out and the page fills the 8 KB read budget.</param>
 /// <param name="Cursor">The previous page's nextCursor for this exact revision, or null for the first page.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ShowPhonologyExamplesRequest(
     [property: JsonPropertyName("projectPath")] string ProjectPath,
     [property: JsonPropertyName("revisionId")] string RevisionId,
-    [property: JsonPropertyName("limit")] int Limit = 20,
+    [property: JsonPropertyName("limit")] int? Limit = null,
     [property: JsonPropertyName("cursor")] string? Cursor = null);
 
 /// <summary>Queues a check of a stored phonology Example Set revision against a captured Baseline.</summary>
@@ -72,11 +72,11 @@ public abstract record PhonologyResultsRead
     private PhonologyResultsRead() { }
 
     /// <summary>Returns a bounded page of example summaries in authored order.</summary>
-    /// <param name="Limit">The maximum number of summaries to return, from 1 through 100.</param>
+    /// <param name="Limit">The maximum number of summaries to return, from 1 through 100; leave it out and the page fills the 8 KB read budget.</param>
     /// <param name="Cursor">The previous page's nextCursor for this exact assessment, or null for the first page.</param>
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record Page(
-        [property: JsonPropertyName("limit")] int Limit = 20,
+        [property: JsonPropertyName("limit")] int? Limit = null,
         [property: JsonPropertyName("cursor")] string? Cursor = null) : PhonologyResultsRead;
 
     /// <summary>Returns the complete retained detail of one example.</summary>
