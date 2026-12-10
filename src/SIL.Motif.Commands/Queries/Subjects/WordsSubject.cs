@@ -378,14 +378,14 @@ internal static class WordsSubject
                 }
                 return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit, limit is null ? rowsWanted : null)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label);
             }
-            CommandOutcome<JsonObject> read = Attempt(chunks[0]);
-            for (var step = 1; step < chunks.Length && read.Succeeded && read.Value!["nextCursor"] is not null; step++)
+            CommandOutcome<JsonObject> page = Attempt(chunks[0]);
+            for (var step = 1; step < chunks.Length && page.Succeeded && page.Value!["nextCursor"] is not null; step++)
             {
-                var shown = (read.Value["rows"] as JsonArray)?.Count ?? 0;
+                var shown = (page.Value["rows"] as JsonArray)?.Count ?? 0;
                 if (shown < chunks[step - 1]) break;
-                read = Attempt(chunks[step]);
+                page = Attempt(chunks[step]);
             }
-            return read;
+            return page;
         }
         finally
         {

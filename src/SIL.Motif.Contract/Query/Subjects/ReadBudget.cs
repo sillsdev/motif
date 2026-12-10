@@ -11,25 +11,6 @@ public static class ReadBudget
     public const int Bytes = 8 * 1024;
 
     /// <summary>
-    /// How many of <paramref name="items"/> fit beside <paramref name="header"/>. The header is never cut, and the first item is
-    /// kept whatever its size so a page always moves.
-    /// </summary>
-    /// <param name="header">The answer without its items.</param>
-    /// <param name="items">The items in order, as the answer will carry them.</param>
-    public static int Fit(JsonObject header, IReadOnlyList<JsonNode?> items)
-    {
-        var used = Encoding.UTF8.GetByteCount(header.ToJsonString()) + 64;
-        var fitted = 0;
-        foreach (var item in items)
-        {
-            used += Encoding.UTF8.GetByteCount(item?.ToJsonString() ?? "null") + 1;
-            if (used > Bytes && fitted > 0) break;
-            fitted++;
-        }
-        return fitted;
-    }
-
-    /// <summary>
     /// The page of the most rows, up to <paramref name="limit"/>, whose emitted answer fits the budget; never fewer than one row so a page
     /// always moves. <paramref name="finish"/> adds what the caller attaches after paging (a next-step command, an out receipt), so the
     /// measure is of the bytes the CLI writes: the indented JSON and its trailing line break.
