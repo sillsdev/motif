@@ -39,9 +39,7 @@ public static class ProjectSummaryReader
             .Distinct(StringComparer.Ordinal).OrderBy(word => word, StringComparer.Ordinal).ToArray();
         return new ProjectSummarySnapshot(words, texts.Sum(text => text.OccurrenceCount), wordformCount,
             inventory.LexemeCount, wordforms, texts)
-        { AffixFormCount = inventory.AffixFormCount, CompoundRuleCount = inventory.CompoundRuleCount,
-            PhonologicalRuleCount = inventory.PhonologicalRuleCount,
-            WritingSystems = WritingSystemDisplayReader.Read(cache), WordWritingSystems = ReadWordWritingSystems(cache),
+        { WritingSystems = WritingSystemDisplayReader.Read(cache), WordWritingSystems = ReadWordWritingSystems(cache),
             StemsWithoutInflectionClass = UntaggedStemReader.Read(cache),
             ScriptWords = ScriptWordIndex.Read(cache) is { IsEmpty: false } scriptWords ? scriptWords : null,
             OtherWritingSystemOccurrencesByTag = elsewhere.OrderBy(pair => pair.Key, StringComparer.Ordinal)

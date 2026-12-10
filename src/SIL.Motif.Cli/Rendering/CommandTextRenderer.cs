@@ -2769,10 +2769,9 @@ public static class CommandTextRenderer
         : "not recorded";
 
     private static string OverviewGrammarCounts(OverviewResponse response) =>
-        response.AffixFormCount is { } affixForms && response.CompoundRuleCount is { } compound &&
-        response.PhonologicalRuleCount is { } phonological
-            ? $"{affixForms:N0} affix forms, {compound:N0} compound rules, {phonological:N0} phonological rules"
-            : "rule counts not recorded in this Baseline";
+        response.GrammarCounts is { } counts
+            ? $"{counts.AffixForms:N0} affix forms, {counts.CompoundRules:N0} compound rules, {counts.PhonologicalRules:N0} phonological rules"
+            : response.BaselineCapturedUtc is null ? "grammar counts: no Baseline yet" : "grammar counts: unavailable";
 
     private static string ShortHash(string? value) => value is null ? "unknown" : value[..Math.Min(8, value.Length)] + "…";
 

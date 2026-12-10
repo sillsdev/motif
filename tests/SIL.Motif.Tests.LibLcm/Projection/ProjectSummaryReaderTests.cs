@@ -124,4 +124,41 @@ public sealed class ProjectSummaryReaderTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void TheStreamedGrammarCountsNameEachKindAndNeverSumThem()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "counts-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        try
+        {
+            File.WriteAllText(path, """
+                <?xml version="1.0" encoding="utf-8"?>
+                <languageproject version="7000072">
+                <rt class="MoAffixAllomorph" guid="a" />
+                <rt class="MoAffixAllomorph" guid="b" />
+                <rt class="MoStemAllomorph" guid="c" />
+                <rt class="MoEndoCompound" guid="d" />
+                <rt class="MoExoCompound" guid="e" />
+                <rt class="PhRegularRule" guid="f" />
+                <rt class="PhMetathesisRule" guid="g" />
+                <rt class="PhReduplicationRule" guid="h" />
+                <rt class="PhPhoneme" guid="i" />
+                </languageproject>
+                """);
+
+            Assert.Equal(new OverviewGrammarCounts(2, 2, 3), FwDataGrammarCountsReader.Read(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void TheStreamedGrammarCountsEqualTheLoadedProjectsInventory()
+    {
+        using var cache = _pristine.NewScratch();
+        var inventory = SIL.Motif.Host.Texts.ProjectGrammarInventoryReader.Read(cache);
+
+        var streamed = FwDataGrammarCountsReader.Read(cache.ProjectId.Path);
+
+        Assert.Equal(new OverviewGrammarCounts(inventory.AffixFormCount, inventory.CompoundRuleCount, inventory.PhonologicalRuleCount), streamed);
+    }
 }

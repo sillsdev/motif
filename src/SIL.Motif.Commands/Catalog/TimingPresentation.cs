@@ -23,8 +23,7 @@ public static class TimingPresentation
     {
         response.ProjectName, response.MotifStoreCreatedUtc, response.LastFieldWorksSaveUtc,
         response.SelectionWordCount, response.SelectionTextCount, response.SelectionAddedWordCount,
-        response.TextOccurrenceCount, response.WordformCount, response.AffixFormCount, response.CompoundRuleCount,
-        response.PhonologicalRuleCount, response.LexemeCount,
+        response.TextOccurrenceCount, response.WordformCount, response.GrammarCounts, response.LexemeCount,
         response.AssessmentId, response.AssessedUtc, response.GrammarFingerprint, response.SelectionFingerprint,
         response.TextCoverage, response.Accuracy,
         Timing = new { response.Timing.ParserWorkLimitedWordCount, response.Timing.ObjectTimingDetail,

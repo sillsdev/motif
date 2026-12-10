@@ -11,18 +11,6 @@ public sealed record ProjectSummarySnapshot(
     IReadOnlyList<string> Wordforms,
     IReadOnlyList<ProjectTextSummary> Texts)
 {
-    /// <summary>Distinct affix allomorph forms.</summary>
-    [System.Text.Json.Serialization.JsonRequired]
-    public int AffixFormCount { get; init; }
-
-    /// <summary>Compound rules.</summary>
-    [System.Text.Json.Serialization.JsonRequired]
-    public int CompoundRuleCount { get; init; }
-
-    /// <summary>Phonological rules.</summary>
-    [System.Text.Json.Serialization.JsonRequired]
-    public int PhonologicalRuleCount { get; init; }
-
     /// <summary>How spellings in the non-default vernacular writing systems map back to wordform default spellings; null when the project has nothing to resolve.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ScriptWordIndex? ScriptWords { get; init; }

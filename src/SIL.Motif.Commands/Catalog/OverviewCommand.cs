@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Worker.Store;
@@ -103,6 +104,13 @@ public static class OverviewCommand
             try { return repository.Get(id); }
             catch (KeyNotFoundException) { return null; }
         }
+    }
+
+    // Read from the saved project file; an unreadable project shows none rather than zeros.
+    private static OverviewGrammarCounts? ReadGrammarCounts(string fwDataPath)
+    {
+        try { return FwDataGrammarCountsReader.Read(fwDataPath); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Xml.XmlException) { return null; }
     }
 
     internal static CommandOutcome<CurrentEvidenceSnapshot> ReadCurrentForOverview(MotifDatabase database,
@@ -251,8 +259,7 @@ public static class OverviewCommand
                     YourWords = warningCounts.YourWords,
                 })
             {
-                AffixFormCount = summary?.AffixFormCount ?? 0, CompoundRuleCount = summary?.CompoundRuleCount ?? 0,
-                PhonologicalRuleCount = summary?.PhonologicalRuleCount ?? 0,
+                GrammarCounts = evidence.Baseline is null ? null : ReadGrammarCounts(project.FullFwDataPath),
                 WritingSystems = summary?.WritingSystems ?? [],
                 LastParserRefusal = evidence.LastParserRefusal,
                 WordOrigins = assessedWords.Where(word => word.Origin is not null).ToDictionary(

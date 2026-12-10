@@ -27,7 +27,7 @@ public sealed class OverviewMeasuresTextTests
     [Fact]
     public void ProjectLineNamesEachGrammarCountInsteadOfSumming()
     {
-        var text = Text(Overview() with { AffixFormCount = 28, CompoundRuleCount = 0, PhonologicalRuleCount = 3 });
+        var text = Text(Overview() with { GrammarCounts = new OverviewGrammarCounts(28, 0, 3) });
 
         Assert.Contains("300 wordforms  28 affix forms, 0 compound rules, 3 phonological rules  100 lexemes", text,
             StringComparison.Ordinal);
@@ -35,14 +35,24 @@ public sealed class OverviewMeasuresTextTests
     }
 
     [Fact]
-    public void JsonCarriesTheThreeCountsAndNoSum()
+    public void ProjectLineSaysThereIsNoBaselineInsteadOfPrintingZeros()
     {
-        var response = Overview() with { AffixFormCount = 28, CompoundRuleCount = 1, PhonologicalRuleCount = 2 };
+        var text = Text(Overview());
+
+        Assert.Contains("300 wordforms  grammar counts: no Baseline yet  100 lexemes", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("0 affix forms", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void JsonCarriesTheThreeCountsByNameAndNoSum()
+    {
+        var response = Overview() with { GrammarCounts = new OverviewGrammarCounts(28, 1, 2) };
         using var json = JsonDocument.Parse(SIL.Motif.Commands.Catalog.TimingPresentation.Overview(response).ToJsonString());
 
-        Assert.Equal(28, json.RootElement.GetProperty("affixFormCount").GetInt32());
-        Assert.Equal(1, json.RootElement.GetProperty("compoundRuleCount").GetInt32());
-        Assert.Equal(2, json.RootElement.GetProperty("phonologicalRuleCount").GetInt32());
+        var counts = json.RootElement.GetProperty("grammarCounts");
+        Assert.Equal(28, counts.GetProperty("affixForms").GetInt32());
+        Assert.Equal(1, counts.GetProperty("compoundRules").GetInt32());
+        Assert.Equal(2, counts.GetProperty("phonologicalRules").GetInt32());
         Assert.False(json.RootElement.TryGetProperty("ruleCount", out _));
     }
 
