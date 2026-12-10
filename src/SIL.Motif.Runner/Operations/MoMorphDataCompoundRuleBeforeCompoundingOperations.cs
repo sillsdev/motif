@@ -137,7 +137,7 @@ public static class CompoundRuleBeforeCompoundingParserParameters
                 group.Add(existing = new XElement(Item, new XAttribute("guid", rule.ToString())));
             }
             existing.SetAttributeValue(attribute, "true");
-            // FieldWorks' HCLoader parses maxApps of every CompoundRule element and throws on a missing one; 1 is the default it writes no entry for.
+            // FieldWorks' HCLoader throws on a CompoundRule element without maxApps.
             if (existing.Attribute(MaxApps) is null) existing.SetAttributeValue(MaxApps, "1");
         }
         return Serialize(root, parserParameters?.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n");
