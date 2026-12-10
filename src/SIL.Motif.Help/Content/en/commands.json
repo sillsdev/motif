@@ -2008,6 +2008,26 @@
     ],
     "redirect": "Use only if main forms should hold the underlying form that rules start from; otherwise edit one listed form with compose-edit-allomorph-form. Keep one entry per morpheme (guide conditioned-allomorphs)."
   },
+  "compose-set-active-parser": {
+    "title": "Set the active parser",
+    "description": "Stages one explicit change to which parser engine FieldWorks runs for the project, XAmple or HC (HermitCrab). It changes FieldWorks's own parsing; Motif's Trials parse with PanGloss's HermitCrab engine whichever is set. Only a person can Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "expectedActiveParser": "Optional staging guard; omit it to skip the check (Apply still refuses a changed target). The parser the project holds now: XAmple (also when the project never set one) or HC.",
+      "activeParser": "The parser FieldWorks should run: XAmple or HC."
+    },
+    "goals": [
+      "Switch a project from XAmple to HermitCrab",
+      "Switch a project from HermitCrab back to XAmple",
+      "Make FieldWorks parse with the engine the grammar was built for"
+    ],
+    "guides": [
+      "workflow",
+      "ask-the-linguist"
+    ],
+    "redirect": "Use only when FieldWorks must run the other parser engine; otherwise keep the one the grammar was built for. Ask the linguist first (guide workflow)."
+  },
   "compose-set-affix-max-apps": {
     "title": "Set an affix's repeat count",
     "description": "Stages one explicit change to how many times one affix may apply to a word, for an affix the language stacks (a verb extension said twice, a repeated converb suffix). The parser applies each affix once unless the project says otherwise; the expected value guards against stale evidence, and only a person can Apply.",

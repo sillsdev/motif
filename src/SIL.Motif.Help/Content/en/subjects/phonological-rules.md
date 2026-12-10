@@ -16,6 +16,7 @@ A phonological rule says how a sound changes next to other sounds, and the envir
 4. `compose-author-metathesis-rule` creates a rule in which two neighbouring sounds trade places.
 5. `compose-relink-natural-class` moves rules and environments to a corrected class.
 6. `compose-set-not-on-clitics` chooses whether the project's rules also run on a word with its clitic attached; by default they run before the clitic attaches.
+7. `compose-set-active-parser` chooses whether FieldWorks parses with XAmple or HermitCrab; phonological rules only run under HermitCrab, and Motif's own Trials always use HermitCrab.
 
 ## Pitfalls
 

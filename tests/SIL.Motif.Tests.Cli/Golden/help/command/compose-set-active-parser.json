@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "compose-set-active-parser",
+  "slug": "compose-set-active-parser",
+  "title": "Set the active parser",
+  "description": "Stages one explicit change to which parser engine FieldWorks runs for the project, XAmple or HC (HermitCrab). It changes FieldWorks\u0027s own parsing; Motif\u0027s Trials parse with PanGloss\u0027s HermitCrab engine whichever is set. Only a person can Apply.",
+  "usage": [
+    "Usage: motif compose-set-active-parser --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--guide \u003CGDR-n\u003E[,\u003CGDR-n\u003E...]] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/compose-set-active-parser/"
+}

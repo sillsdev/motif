@@ -110,6 +110,9 @@ public static partial class SnapshotFields
     /// <summary>How many times one affix rule may apply to a word, keyed by its affix MSA, as ParserParameters holds it under HC/AffixRules; never the rest of that XML.</summary>
     public const string MoMorphDataAffixMaxApps = "grammar/moMorphData/affixMaxApps";
 
+    /// <summary>Which parser engine FieldWorks runs for the project, XAmple or HC, as ParserParameters holds it; never the rest of that XML.</summary>
+    public const string MoMorphDataActiveParser = "grammar/moMorphData/activeParser";
+
     /// <summary>Whether the parser's phonological rules stay off the clitic stratum, as ParserParameters holds it; never the rest of that XML.</summary>
     public const string MoMorphDataNotOnClitics = "grammar/moMorphData/notOnClitics";
 

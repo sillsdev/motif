@@ -68,6 +68,7 @@ internal static class ComposerDefinitions
         new EditStemNameDefinition(),
         new EditStemInflectionClassDefinition(),
         new SetNoDefaultCompoundingDefinition(),
+        new SetActiveParserDefinition(),
         new SetAffixMaxAppsDefinition(),
         new SetNotOnCliticsDefinition(),
         new SetCharacterClassDefinition(),
