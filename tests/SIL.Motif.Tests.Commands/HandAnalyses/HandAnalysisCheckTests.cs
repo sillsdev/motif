@@ -570,6 +570,103 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
         Assert.Equal(20, nextStep.Split(" = ").Length - 1);
     }
 
+    [Fact]
+    public void AStemMsaExceptionFeaturesRoundTripAndAFeatureOutsideTheExceptionListIsRefused()
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        Guid feature = default, other = default, category = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var list = cache.LangProject.MorphologicalDataOA.ProdRestrictOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var restriction = services.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(restriction);
+            restriction.Name.set_String(cache.DefaultAnalWs, "zzNoPlural");
+            feature = restriction.Guid;
+            var pos = services.GetInstance<IPartOfSpeechFactory>().Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
+            category = pos.Guid;
+            other = pos.Guid;
+        });
+        HandAnalysisEntryCreation Entry(string kind, params Guid[] features) =>
+            new("entry", "form", "sense", "msa", new Dictionary<string, string> { ["fr"] = "typed" },
+                kind == "stem" ? MoMorphTypeTags.kguidMorphStem : MoMorphTypeTags.kguidMorphSuffix,
+                new Dictionary<string, string>(), new(kind, category, null, features));
+        var input = HandAnalysisTestInput.Create(cache.LangProject.Guid);
+
+        var parsed = HandAnalysisJson.Parse(HandAnalysisJson.Serialize(input with { Creations = [Entry("stem", feature)] }));
+        Assert.Empty(parsed.Errors);
+        Assert.Equal([feature], parsed.Input!.Creations.Cast<HandAnalysisEntryCreation>().Single().Msa.ExceptionFeatureIds);
+        Assert.True(HandAnalysisCommands.Check(cache, input with { Creations = [Entry("stem", feature)] }).Succeeded);
+
+        var wrong = HandAnalysisCommands.Check(cache, input with { Creations = [Entry("stem", other)] });
+        Assert.Equal(RefusalCodes.HandAnalysisInvalidLink, wrong.Refusal!.Code);
+        Assert.Equal("/creations/0/msa/exceptionFeatureIds/0", wrong.Refusal.Facts["pointer"]);
+        Assert.Contains(feature.ToString(), wrong.Refusal.Facts["nextStep"]);
+
+        var affix = HandAnalysisCommands.Check(cache, input with { Creations = [Entry("unclassified-affix", feature)] });
+        Assert.Equal(RefusalCodes.HandAnalysisTypeMismatch, affix.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ExceptionFeaturesAcceptNestedOnesBoundTheNextStepAndComposeWithAnInflectionClass()
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        Guid nested = default, noun = default, nounClass = default, stranger = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var list = cache.LangProject.MorphologicalDataOA.ProdRestrictOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            ICmPossibility Feature(string name, ICmPossibility? parent = null)
+            {
+                var made = services.GetInstance<ICmPossibilityFactory>().Create();
+                if (parent is null) list.PossibilitiesOS.Add(made); else parent.SubPossibilitiesOS.Add(made);
+                made.Name.set_String(cache.DefaultAnalWs, name);
+                return made;
+            }
+            nested = Feature("zzChild", Feature("zzParent")).Guid;
+            for (var index = 0; index < 25; index++) Feature("zzMany" + index);
+            var pos = services.GetInstance<IPartOfSpeechFactory>().Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
+            noun = pos.Guid;
+            var made = services.GetInstance<IMoInflClassFactory>().Create();
+            pos.InflectionClassesOC.Add(made);
+            nounClass = made.Guid;
+            stranger = services.GetInstance<IPartOfSpeechFactory>().Create().Guid;
+        });
+        HandAnalysisEntryCreation Entry(Guid? cls, params Guid[] features) =>
+            new("entry", "form", "sense", "msa", new Dictionary<string, string> { ["fr"] = "typed" },
+                MoMorphTypeTags.kguidMorphStem, new Dictionary<string, string>(), new("stem", noun, cls, features));
+        var input = HandAnalysisTestInput.Create(cache.LangProject.Guid);
+
+        Assert.True(HandAnalysisCommands.Check(cache, input with { Creations = [Entry(null, nested)] }).Succeeded);
+        Assert.True(HandAnalysisCommands.Check(cache, input with { Creations = [Entry(nounClass, nested)] }).Succeeded);
+        Assert.True(HandAnalysisCommands.Check(cache, input with { Creations = [Entry(null)] }).Succeeded);
+
+        var wrong = HandAnalysisCommands.Check(cache, input with { Creations = [Entry(nounClass, nested, noun)] });
+        Assert.Equal("/creations/0/msa/exceptionFeatureIds/1", wrong.Refusal!.Facts["pointer"]);
+        var nextStep = wrong.Refusal.Facts["nextStep"];
+        Assert.Contains("27 exception features (first 20)", nextStep);
+        Assert.Equal(20, nextStep.Split(" = ").Length - 1);
+    }
+
+    [Fact]
+    public void AProjectWithNoExceptionFeaturesNamesThatInTheNextStep()
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        Guid pos = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var made = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(made);
+            pos = made.Guid;
+        });
+        var entry = new HandAnalysisEntryCreation("entry", "form", "sense", "msa", new Dictionary<string, string> { ["fr"] = "typed" },
+            MoMorphTypeTags.kguidMorphStem, new Dictionary<string, string>(), new("stem", pos, null, [pos]));
+        var outcome = HandAnalysisCommands.Check(cache, HandAnalysisTestInput.Create(cache.LangProject.Guid) with { Creations = [entry] });
+        Assert.Contains("no exception features", outcome.Refusal!.Facts["nextStep"]);
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]

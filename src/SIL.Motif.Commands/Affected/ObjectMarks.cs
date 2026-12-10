@@ -420,7 +420,7 @@ internal static class ObjectMarks
         else found.Add(MarkKind.Feature, feature.Guid);
     }
 
-    private static bool IsExceptionFeature(LcmCache cache, ICmPossibility possibility) =>
+    internal static bool IsExceptionFeature(LcmCache cache, ICmPossibility possibility) =>
         cache.LangProject.MorphologicalDataOA?.ProdRestrictOA is { } list && possibility.OwnerOfClass<ICmPossibilityList>()?.Guid == list.Guid;
 
     // An exception feature reaches its holders and testers, and its own id is marked too.

@@ -411,6 +411,21 @@
               "type": "null"
             }
           ]
+        },
+        "exceptionFeatureIds": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 0,
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
