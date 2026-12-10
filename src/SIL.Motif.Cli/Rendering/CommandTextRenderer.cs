@@ -167,6 +167,7 @@ public static class CommandTextRenderer
             WritingSystemsResponse r => RenderWritingSystems(r),
             RecordImportResponse r => RenderRecordImport(r),
             RecordExportResponse r => RenderRecordExport(r),
+            LexiconDocumentImportResponse r => RenderLexiconDocumentImport(r),
             GdrListResponse r => RenderGdrList(r),
             GdrShowResponse r => RenderGdrShow(r),
             GdrCheckResponse r => RenderGdrCheck(r),
@@ -1778,6 +1779,24 @@ public static class CommandTextRenderer
             if (CandidateLine(touched.ByMembershipOnly, touched.BySpellingOnly) is { } candidates)
                 text.AppendLine($"           Not counted: {candidates}");
         }
+        return text.ToString();
+    }
+
+    private static string RenderLexiconDocumentImport(LexiconDocumentImportResponse r)
+    {
+        var text = new StringBuilder();
+        text.AppendLine(r.Mode == "staged"
+            ? $"Staged {r.Staged:N0} new entr(ies) from lexicon '{r.GrammarName}' in Draft {r.DraftName} ({r.ProposalId}). Nothing was applied."
+            : $"Dry run of lexicon '{r.GrammarName}': {r.Staged:N0} of {r.Entries:N0} entr(ies) would be staged. Nothing was written.");
+        text.AppendLine($"  already in the project: {r.SkippedIdentical:N0}; superseded: {r.SkippedSuperseded:N0}; cannot be mapped: {r.UnmappedCount:N0}");
+        text.AppendLine($"  source grammar fingerprint: {r.SourceGrammarFingerprint} (Motif does not compare it)");
+        foreach (var item in r.Unmapped)
+            text.AppendLine($"  unmapped {item.Id}  {item.Stem}: {item.Reason}");
+        if (r.NextCursor is { } next)
+            text.AppendLine($"  More unmapped stems: --cursor {next} (and --limit <n>).");
+        text.AppendLine(r.Mode == "staged"
+            ? "  Next: review the Proposal, then a person applies it."
+            : "  Next: repeat with --draft <name> to stage the entries in a Draft.");
         return text.ToString();
     }
 
