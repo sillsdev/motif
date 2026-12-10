@@ -415,8 +415,12 @@ _Avoid_: rejected, grade, verdict, no opinion, status
 The Motif assistant's approving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a word FieldWorks does not hold, it is kept in the Motif store. It is never protected as approved: losing an attested reading is an Alert, not a regression, until a person Promotes it. "Attested" names only this tier; a person's Approved analysis is an **approved** word, never an attested one.
 _Avoid_: Assistant Opinion, agent approval, AI opinion, draft opinion
 
+**Objection**:
+The Motif assistant's disapproving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent. It is the counterpart of an **Attestation**. It is never protected as a person's Disapproved: losing an objected reading is an Alert, not a regression, until a person Promotes it. While it stands, an Ambiguity Pattern cannot excuse the word.
+_Avoid_: Assistant Disapproval, agent rejection, AI veto, flag
+
 **Promote**:
-A person adopts Attestations as their own Opinions, one at a time or a signature group at a time. Each becomes a person's Opinion in FieldWorks, and a word FieldWorks does not hold enters its Source's Decisions Text.
+A person adopts Attestations or Objections as their own Opinions (Approved or Disapproved), one at a time or a signature group at a time. Each becomes a person's Opinion in FieldWorks, and a word FieldWorks does not hold enters its Source's Decisions Text.
 _Avoid_: Endorse, accept, ratify
 
 **Approve** (an Occurrence):
@@ -560,15 +564,37 @@ _Avoid_: lost grammar, silent drop, dirty Trial
 
 **Ambiguity Pattern**:
 A Guide item, owned by the section that explains an ambiguity, that names two or more Concurrent Forms: the alternative
-morpheme sequences a word's readings differ by once the shared morphs are stripped. It is stored in the Grammar Guide
-with links to the exact analyses, is immutable, and is retired by a mark, never deleted by Motif
+morpheme sequences a word's readings differ by once the shared morphs are stripped. It is an "accept these doublings"
+signal from a person or the assistant, not a claim about how the language works, and it never reaches the grammar or
+the parser. It is stored in the Grammar Guide with links to the exact analyses, is immutable, and is retired by a mark,
+never deleted by Motif
 ([ADR 0044](docs/adr/0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md)).
 _Avoid_: ambiguity rule, ambiguity class, homophony set
+
+**Doubled word**:
+A word with two or more readings.
+_Avoid_: ambiguous word, homograph, duplicate
+
+**Accounted-for** / **Unaccounted** (doubled word):
+A doubled word is accounted for when all its readings are approved or attested, or when an applied Ambiguity Pattern covers its variation. A person's Disapproved Opinion, or an Objection, on one of its readings stops a pattern excusing it. Any other doubled word is unaccounted.
+_Avoid_: resolved, disputed, contested, explained
+
+**Pattern-only word**:
+A word that has one of an Ambiguity Pattern's forms but parses only one way, so the pattern does not double it. It is information, never a warning.
+_Avoid_: orphan word, half match
 
 **Concurrent Form**:
 One alternative of an Ambiguity Pattern: a child item whose line is the links of its analyses in surface order joined
 by `+`, or `(none)` for the alternative that is only the shared morphs.
 _Avoid_: reading (a reading is one parse of a word), variant
+
+**Grammar Guide evidence genre**:
+The Genre "Motif: Grammar Guide evidence", which marks a Text the assistant built as evidence for a Grammar Guide section. Its words are left out of corpus counts.
+_Avoid_: evidence text marker, evidence prefix
+
+**Harvest genre**:
+The Genre "Motif: Harvest", which marks a harvested Text. Its words still count in corpus counts.
+_Avoid_: harvest marker, harvest prefix
 
 **Evidence set**:
 One named body of measured evidence a page or command reads: the Baseline it was measured against, its
