@@ -24,7 +24,7 @@ public sealed record GrammarCheckResponse(IReadOnlyList<GrammarWarning> Findings
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public int? CheckedLexemeCount { get; init; }
 
-    /// <summary>The number of grammar rules in the Baseline checked by PanGloss, or null when its inventory is unknown.</summary>
+    /// <summary>The sum of affix forms, compound rules and phonological rules in the Baseline checked by PanGloss (not a count of rules alone; overview names the three), or null when its inventory is unknown.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public int? CheckedRuleCount { get; init; }
 

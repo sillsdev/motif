@@ -2762,7 +2762,7 @@ public static class CommandTextRenderer
         : "unknown";
 
     private static string CheckedInventory(int? lexemeCount, int? ruleCount) =>
-        $"Checked {CountLabel(lexemeCount, "lexeme", "lexemes")} and {CountLabel(ruleCount, "rule", "rules")}";
+        $"Checked {CountLabel(lexemeCount, "lexeme", "lexemes")} and {CountLabel(ruleCount, "rule", "rules")} (affix forms + compound rules + phonological rules)";
 
     private static string FormatPercent(double? value) => value is { } percent
         ? percent.ToString("N0", CultureInfo.CurrentCulture) + "%"
