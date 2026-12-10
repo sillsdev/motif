@@ -30,7 +30,8 @@ internal sealed record WordsStanding(bool InFieldWorks, string? WordLink, string
 /// <summary>The current Baseline's Guide as the words subject joins it: the index, and the sections that cite each word type.</summary>
 /// <param name="Index">The Guide's link index; it holds no project object, so it outlives the open copy.</param>
 /// <param name="ByWord">The sections that cite each word type, keyed by <c>WordTypeKey.Of</c>, in outline order.</param>
-internal sealed record WordsGuides(SIL.Motif.Host.Gdr.GuideLinkIndex Index, IReadOnlyDictionary<string, IReadOnlyList<GuideRef>> ByWord);
+/// <param name="Patterns">The matcher of the Guide's ambiguity patterns, which also read the project copy's narrowing; the pattern column calls it.</param>
+internal sealed record WordsGuides(SIL.Motif.Host.Gdr.GuideLinkIndex Index, IReadOnlyDictionary<string, IReadOnlyList<GuideRef>> ByWord, SIL.Motif.Host.Gdr.GuidePatternMatcher Patterns);
 
 /// <summary>What <c>+analyses</c> and <c>+positions</c> ask the store for.</summary>
 /// <param name="Positions">Whether to read where Texts use each analysis.</param>
@@ -71,7 +72,7 @@ internal sealed record WordsStore(
     internal Func<string, string?, CancellationToken, CommandOutcome<WordsGuides>> Guides { get; init; } = ReadGuides;
 
     private static CommandOutcome<WordsGuides> ReadGuides(string project, string? at, CancellationToken cancellationToken) =>
-        GuideSubject.ReadAt(project, at, "words", (index, _) =>
+        GuideSubject.ReadAt(project, at, "words", (index, cache) =>
         {
             var byWord = new Dictionary<string, List<GuideRef>>(StringComparer.Ordinal);
             foreach (var section in index.Sections)
@@ -82,7 +83,8 @@ internal sealed record WordsStore(
                     var cell = new GuideRef(section.CanonicalIdText, section.Number.Length > 0 ? section.Number : section.Title, section.Title);
                     if (!list.Contains(cell)) list.Add(cell);
                 }
-            return CommandOutcome<WordsGuides>.Success(new WordsGuides(index, byWord.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<GuideRef>)pair.Value, StringComparer.Ordinal)));
+            return CommandOutcome<WordsGuides>.Success(new WordsGuides(index, byWord.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<GuideRef>)pair.Value, StringComparer.Ordinal),
+                SIL.Motif.Host.Gdr.GuidePatternMatcher.Build(cache, index)));
         }, cancellationToken);
 
     private static CommandOutcome<IReadOnlyDictionary<string, string>> ReadDispositions(string project) =>
@@ -155,6 +157,9 @@ internal sealed record WordsStore(
 /// <summary>The <c>words</c> subject: one row per word type of a corpus, a word list or the project's Texts, read by the corpus forms engine.</summary>
 internal static class WordsSubject
 {
+    /// <summary>The column that names the approved ambiguity patterns covering a word (#1467).</summary>
+    internal const string PatternColumn = "pattern";
+
     private static readonly string[] Sources = ["corpus", "corpus:<paths>", "file:<words>", "texts", "texts:<guids>"];
 
     /// <summary>Reads the pairs of the words' source (<c>--pair</c>), paged as words are.</summary>
@@ -225,6 +230,13 @@ internal static class WordsSubject
         if (wantsDisposition && string.IsNullOrWhiteSpace(request.ProjectPath))
             return Refuse("disposition reads the project's standing word type dispositions: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'disposition exists'");
         var wantsGuide = new[] { request.Where, request.Select, request.Sort }.Any(text => WordsAnswer.Names(text, "guide"));
+        var wantsPattern = WordsAnswer.Names(plainSelect, PatternColumn);
+        var patternNext = next + " --project <fwdata> --at baseline --select form,pattern";
+        if (new[] { request.Where, request.Sort, request.Group, request.Having }.Any(text => WordsAnswer.Names(text, PatternColumn)))
+            return Refuse("pattern is a column of rows: it names the approved ambiguity patterns that cover the word, so select it; filter with --where 'ambiguity exists' and read the pattern column of those rows.", "select", [], patternNext);
+        if (wantsPattern && (string.IsNullOrWhiteSpace(request.ProjectPath) || request.At is null))
+            return Refuse("pattern reads the project's Guide and the readings of the grammar at a state: give --project <fwdata> and --at (baseline, a Proposal id or trial:<jobId>).", string.IsNullOrWhiteSpace(request.ProjectPath) ? "project" : "at", [], patternNext);
+        wantsGuide |= wantsPattern;
         if (wantsGuide && string.IsNullOrWhiteSpace(request.ProjectPath))
             return Refuse("guide reads the project's Grammar Guide: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'guide exists'");
         if (WordsAnswer.Names(request.Group, "guide"))
@@ -288,7 +300,8 @@ internal static class WordsSubject
                 GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
                 Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
             {
-                ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, Signature = request.Signature, ReadParse = request.At is not null && (withParses || NamesParse(request)), WithParses = withParses, Dispositions = dispositions, Guides = guides?.ByWord,
+                ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, Signature = request.Signature, ReadParse = request.At is not null && (withParses || wantsPattern || NamesParse(request)), WithParses = withParses, Dispositions = dispositions, Guides = guides?.ByWord,
+                PatternOf = wantsPattern ? readingsOf => [.. guides!.Patterns.Cover(readingsOf.Readings).Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)] : null,
                 WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                 WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
                 WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
@@ -311,6 +324,9 @@ internal static class WordsSubject
                     if (forRow.AmbiguityIds is not null) readingRows[index]!["ambiguityIds"] = JsonSerializer.SerializeToNode(forRow.AmbiguityIds);
                     if (forRow.MorphSeq is not null) readingRows[index]!["morphSeq"] = JsonSerializer.SerializeToNode(forRow.MorphSeq);
                 }
+            if (wantsPattern && response["rows"] is JsonArray patternRows && patternRows.Count == outcome.Value!.Rows.Count)
+                for (var index = 0; index < patternRows.Count; index++)
+                    patternRows[index]![PatternColumn] = new JsonArray([.. SIL.Motif.Host.Gdr.GuidePatternRules.Cell(outcome.Value.Rows[index].Pattern ?? []).Select(id => (JsonNode)id)]);
             if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = "texts";
             var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
             if (textSet is not null) header["texts"] = textSet.Header();
@@ -327,6 +343,11 @@ internal static class WordsSubject
             {
                 var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit : request.Limit ?? int.MaxValue, output is null);
                 if (!joined.Succeeded) return joined;
+            }
+            if (wantsPattern && group.Count == 0)
+            {
+                var disputed = FlagDisputed(answer, request.ProjectPath!, store, offset, output is null ? limit : request.Limit ?? int.MaxValue);
+                if (!disputed.Succeeded) return disputed;
             }
             return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label);
         }
@@ -377,6 +398,21 @@ internal static class WordsSubject
         if (value.Note is { } note) answer["analysesNote"] = note;
         if (value.Source is { } source) answer["baseline"] = source.DeepClone();
         if (value.IsStale is { } stale) answer["isStale"] = stale;
+        return CommandOutcome<JsonObject>.Success(answer);
+    }
+
+    // patternDisputed: a person disapproved a stored analysis of the word (GuidePatternRules.IsDisputed).
+    private static CommandOutcome<JsonObject> FlagDisputed(JsonObject answer, string project, WordsStore store, int offset, int count)
+    {
+        var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(count).Select(row => row!.AsObject()).ToList();
+        var covered = rows.Where(row => row[PatternColumn] is JsonArray { Count: > 0 }).Select(row => row["form"]!.GetValue<string>()).Distinct(StringComparer.Ordinal).ToList();
+        var read = covered.Count == 0 ? CommandOutcome<WordsStoredAnalyses>.Success(new(new Dictionary<string, JsonArray>(), null))
+            : store.Analyses(project, covered, new WordsAnalysesAsk(false, 0));
+        if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
+        foreach (var row in rows)
+            row["patternDisputed"] = read.Value!.ByForm.TryGetValue(row["form"]!.GetValue<string>(), out var analyses) &&
+                analyses.Any(analysis => SIL.Motif.Host.Gdr.GuidePatternRules.IsDisputed(analysis?["opinion"]?.GetValue<string>()));
+        if (read.Value!.Note is { } note) answer["analysesNote"] = note;
         return CommandOutcome<JsonObject>.Success(answer);
     }
 
