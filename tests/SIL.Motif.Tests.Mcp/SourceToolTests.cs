@@ -170,7 +170,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         var tool = Tool("motif_source_passage");
         Assert.True(tool.ReadOnly);
         Assert.True(tool.Idempotent);
-        Assert.Equal(100, tool.InputSchema["properties"]!["limit"]!["default"]!.GetValue<int>());
+        Assert.Null(tool.InputSchema["properties"]!["limit"]!["default"]);
         Assert.Equal(200, tool.InputSchema["properties"]!["limit"]!["maximum"]!.GetValue<int>());
         Assert.Contains(MotifMcpServer.Expose(ToolProfile.Load("full")), exposed => exposed.Name == tool.Name);
         var path = ProjectWithSources();

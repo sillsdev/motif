@@ -46,7 +46,7 @@ public sealed class SourcePassageQueryTests(ITestOutputHelper output) : IDisposa
         ProgressSourceIdentity.BeforeHash.Value = () => throw new InvalidOperationException("Read hashed project content.");
         try
         {
-            var first = Query(project);
+            var first = Query(project, 100);
             Assert.True(first.Succeeded, first.Refusal?.Message);
             Assert.Equal(100, first.Value!.Places.Count);
             Assert.Equal("MAT 1:1#1", first.Value.Places[0].Anchor);
@@ -77,6 +77,67 @@ public sealed class SourcePassageQueryTests(ITestOutputHelper output) : IDisposa
         }
         finally { SourceIndexRepository.RowsRead.Value = null; ProgressSourceIdentity.BeforeHash.Value = null; }
         Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(project.FullFwDataPath)));
+    }
+
+    [Fact]
+    public void PassagePlacesWithNoLimitFitTheBudgetNameTheTotalAndPageToEveryPlace()
+    {
+        var project = Project();
+        using var database = Open(project);
+        Publish(database, 501);
+        var ordinals = new List<int>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var page = SourcePassageQuery.Query(new(project.FullFwDataPath, "WEB", "MAT 1", Cursor: cursor));
+            Assert.True(page.Succeeded, page.Refusal?.Message);
+            Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(page.Value!) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes,
+                "a Passage page with no limit must fit 8 KB");
+            Assert.Equal(501, page.Value!.Total);
+            ordinals.AddRange(page.Value.Places.Select(place => place.Ordinal));
+            cursor = page.Value.NextCursor;
+            pages++;
+        }
+        while (cursor is not null);
+
+        Assert.True(pages > 1, "501 places must not fit one 8 KB page");
+        Assert.Equal(Enumerable.Range(1, 501), ordinals);
+        Assert.Equal(13, Query(project, 13).Value!.Places.Count);
+    }
+
+    [Fact]
+    public void SourceProgressPassagesWithNoLimitFitTheBudgetNameTheTotalAndPageToEveryPassage()
+    {
+        var project = Project();
+        using var database = Open(project);
+        Publish(database, 1);
+        using (var connection = database.OpenConnection())
+        using (var insert = connection.CreateCommand())
+        {
+            insert.CommandText = "WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i+1 FROM n WHERE i<400) " +
+                "INSERT INTO SourcePassages SELECT 'WEB','PASSAGE ' || printf('%04d', i),'PASSAGE ' || printf('%04d', i) || ' of the long locator','hash',7,5 FROM n;";
+            insert.ExecuteNonQuery();
+        }
+        var seen = new List<string>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var page = SourceProgressQuery.Query(project.FullFwDataPath, "WEB", "passages", null, cursor);
+            Assert.True(page.Succeeded, page.Refusal?.Message);
+            Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(page.Value!) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes,
+                "a Source progress page with no limit must fit 8 KB");
+            Assert.Equal(400, page.Value!.Total);
+            seen.AddRange(page.Value.Passages.Select(passage => passage.Id));
+            cursor = page.Value.NextCursor;
+            pages++;
+        }
+        while (cursor is not null);
+
+        Assert.True(pages > 1, "400 Passages must not fit one 8 KB page");
+        Assert.Equal(400, seen.Distinct().Count());
+        Assert.Equal(4, SourceProgressQuery.Query(project.FullFwDataPath, "WEB", "passages", 4).Value!.Passages.Count);
     }
 
     [Fact]
@@ -364,8 +425,8 @@ public sealed class SourcePassageQueryTests(ITestOutputHelper output) : IDisposa
         ProjectDatabaseCatalog.DatabasePathFor(project), project, MotifSchema.CurrentSchema, MotifProductVersion.Current);
     private static string Folder(ProjectLocator project) => Path.Combine(Path.GetDirectoryName(project.FullFwDataPath)!,
         project.FieldWorksProjectIdentity + "-source");
-    private static CommandOutcome<SIL.Motif.Contract.Responses.SourcePassageResponse> Query(ProjectLocator project) =>
-        SourcePassageQuery.Query(new(project.FullFwDataPath, "WEB", "MAT 1"));
+    private static CommandOutcome<SIL.Motif.Contract.Responses.SourcePassageResponse> Query(ProjectLocator project, int? limit = null) =>
+        SourcePassageQuery.Query(new(project.FullFwDataPath, "WEB", "MAT 1", limit));
 
     private static void Publish(MotifDatabase database, int count, string status = "Active", string kind = "Paratext",
         string? tokenizer = null, string sourceId = "WEB")

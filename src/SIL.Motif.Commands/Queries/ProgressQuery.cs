@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -27,7 +28,7 @@ public static class ProgressQuery
             request.Detail == "summary" && request.Cursor is not null)
             return Refused(RefusalCodes.ProgressInvalidRequest, FailureReason.InvalidArgument,
                 "Choose Texts and summary or passages; a summary has no cursor.");
-        if (request.Limit is < 1 or > 200)
+        if (request.Limit is < 1 or > ResultPaging.MaxLimit)
             return Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, "The limit must be from 1 to 200.");
         var ids = request.Scope.Texts?.Distinct().OrderBy(id => id.ToString("D"), StringComparer.Ordinal).ToArray() ?? [];
         if (ids.Any(id => id == Guid.Empty))
@@ -84,14 +85,12 @@ public static class ProgressQuery
             var counts = aggregate.Counts;
             var excluded = aggregate.Excluded;
             var passages = aggregate.Passages;
+            var window = request.Limit ?? ResultPaging.MaxLimit;
             var page = request.Detail == "passages"
-                ? ProgressRepository.ReadTexts(connection, transaction, selected, cursor?.LastText, request.Limit + 1, false)
+                ? ProgressRepository.ReadTexts(connection, transaction, selected, cursor?.LastText, window + 1, false)
                 : [];
-            var next = page.Count > request.Limit
-                ? EncodeCursor(new Cursor(state.Revision, digest, page[request.Limit - 1].Text.Id.ToString("D"),
-                    request.SinceRevision)) : null;
             var changed = new ProgressChangedSince(request.SinceRevision);
-            var rows = page.Take(request.Limit).Select(row => new ProgressPassage(row.Text.Id, row.Text.Title,
+            var passageRows = page.Take(window).Select(row => new ProgressPassage(row.Text.Id, row.Text.Title,
                 ToWire(row.Counts.Tokens), ToWire(row.Counts.Types), changed)).ToArray();
             // Identical lengths and write times can conceal byte changes until Apply or refresh hashes the inputs.
             var current = ProgressSourceIdentity.Parse(state.SourceIdentityJson)?.Current(project.FullFwDataPath) == true;
@@ -99,11 +98,19 @@ public static class ProgressQuery
             if (!current) limitations.Add("judgements-stale");
             var coverage = new ProgressCoverage("fieldworks-segments-v1", "ws-valid-characters-v1",
                 "least-complete-place-v1", counts.Tokens.Unmeasured == 0, excluded.Values.Sum(), excluded);
-            return CommandOutcome<ProgressResponse>.Success(new ProgressResponse(state.Revision, digest, coverage,
-                new ProgressFreshness(state.ContentRevision, state.JudgementRevision, current),
-                request.Detail == "summary" ? new SIL.Motif.Contract.Responses.ProgressCounts(passages,
-                    ToWire(counts.Tokens), ToWire(counts.Types)) : null,
-                rows, next, limitations, changed));
+            var totals = request.Detail == "summary" ? new SIL.Motif.Contract.Responses.ProgressCounts(passages,
+                ToWire(counts.Tokens), ToWire(counts.Types)) : null;
+            ProgressResponse Cut(int rows)
+            {
+                var shown = passageRows.Take(rows).ToArray();
+                var next = page.Count > shown.Length
+                    ? EncodeCursor(new Cursor(state.Revision, digest, shown[^1].Id.ToString("D"), request.SinceRevision)) : null;
+                return new ProgressResponse(state.Revision, digest, coverage,
+                    new ProgressFreshness(state.ContentRevision, state.JudgementRevision, current), totals,
+                    shown, next, limitations, changed) { Total = request.Detail == "passages" ? passages : null };
+            }
+            // With no limit the page holds as many Passages as fit the 8 KB read budget; a limit given is exact.
+            return CommandOutcome<ProgressResponse>.Success(request.Limit is { } asked ? Cut(asked) : ReadBudget.Fit(ResultPaging.MaxLimit, Cut, reserve: ReadBudget.EnvelopeReserve));
         });
     }
 

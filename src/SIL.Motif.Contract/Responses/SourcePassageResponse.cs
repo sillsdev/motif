@@ -15,4 +15,7 @@ public sealed record SourcePassageResponse(string Source, string Generation, str
     public int SchemaVersion { get; init; } = 1;
     public string IndexState { get; init; } = "ready";
     public string ApprovedState { get; init; } = "available";
+
+    /// <summary>The places in the whole Passage, so a page that stops at the budget says how many it leaves.</summary>
+    public int Total { get; init; }
 }

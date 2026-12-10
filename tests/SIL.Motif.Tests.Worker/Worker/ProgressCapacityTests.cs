@@ -81,13 +81,17 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
                 watch.Stop();
                 Assert.True(result.Succeeded, result.Refusal?.Message);
                 Assert.Equal(detail == "summary" ? 0 : 1, queries);
-                Assert.Equal(detail == "summary" ? 0 : 51, rowsRead);
+                Assert.Equal(detail == "summary" ? 0 : 201, rowsRead);
                 if (detail == "summary")
                 {
                     Assert.Equal(large ? 62000 : 21500, result.Value!.Totals!.Types.Total);
                     Assert.Equal(large ? 2238000 : 780000, result.Value.Totals.Tokens.Total);
                 }
-                else Assert.Equal(50, result.Value!.Rows.Count);
+                else
+                {
+                    Assert.NotEmpty(result.Value!.Rows);
+                    Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(result.Value) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
+                }
                 output.WriteLine($"{detail} in-process: {watch.Elapsed.TotalMilliseconds:F1} ms");
                 if (enforceTimeLimit && !large)
                     Assert.True(watch.ElapsedMilliseconds <= 1000, $"{detail} in-process took {watch.ElapsedMilliseconds} ms");

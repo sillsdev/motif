@@ -34,7 +34,7 @@ public static class ReadBudget
     /// always moves. <paramref name="finish"/> adds what the caller attaches after paging (a next-step command, an out receipt), so the
     /// measure is of the bytes the CLI writes: the indented JSON and its trailing line break.
     /// </summary>
-    public static T Fit<T>(int limit, Func<int, T> page, Func<T, T>? finish = null) where T : class
+    public static T Fit<T>(int limit, Func<int, T> page, Func<T, T>? finish = null, int reserve = 0) where T : class
     {
         var low = 1;
         var high = limit;
@@ -43,7 +43,7 @@ public static class ReadBudget
         {
             var middle = (low + high + 1) / 2;
             var candidate = page(middle);
-            if (EmittedBytes(finish is null ? candidate : finish(candidate)) <= Bytes)
+            if (EmittedBytes(finish is null ? candidate : finish(candidate)) + reserve <= Bytes)
             {
                 best = candidate;
                 low = middle;
@@ -52,6 +52,9 @@ public static class ReadBudget
         }
         return best;
     }
+
+    /// <summary>Bytes held back for what an MCP call or the CLI wraps around the page: the ok envelope, the next-step field and its text line.</summary>
+    public const int EnvelopeReserve = 640;
 
     /// <summary>The bytes the answer takes on stdout, as measured against the read budget.</summary>
     public static int EmittedBytes<T>(T answer) =>

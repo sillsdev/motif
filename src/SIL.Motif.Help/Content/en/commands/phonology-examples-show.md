@@ -14,7 +14,7 @@ motif phonology-examples show --project "C:\FieldWorks\Projects\Koro\Koro.fwdata
 
 ## What it prints
 
-Each example includes its underlying form, expected forms, generation context, and optional citation. A `nextCursor` marks another page; pass it back with `--cursor`, and `--limit <n>` sets the page size, from 1 to 100.
+Each example includes its underlying form, expected forms, generation context, and optional citation. A `nextCursor` marks another page; pass it back with `--cursor`, and a page holds as many examples as fit the 8 KB read budget, or exactly `--limit <n>` (from 1 to 100) when given; the header names the example count.
 
 ## Related commands
 

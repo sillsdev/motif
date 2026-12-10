@@ -200,7 +200,7 @@ public static class PhonologyExampleCommands
         });
     }
 
-    private static Refusal? PagingRefusal<T>(int limit, string? text, out T? cursor, string? ownerId = null) where T : class
+    private static Refusal? PagingRefusal<T>(int? limit, string? text, out T? cursor, string? ownerId = null) where T : class
     {
         cursor = null;
         if (limit is < 1 or > PhonologyExampleValidation.MaxPageSize)

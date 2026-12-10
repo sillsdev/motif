@@ -14,7 +14,7 @@ motif phonology-examples list --project "C:\FieldWorks\Projects\Koro\Koro.fwdata
 
 ## What it prints
 
-Each item gives the set name, current revision id, and example count. A response with a `nextCursor` has another page; pass it back with `--cursor`, and `--limit <n>` sets the page size, from 1 to 100.
+Each item gives the set name, current revision id, and example count. A response with a `nextCursor` has another page; pass it back with `--cursor`, and a page holds as many sets as fit the 8 KB read budget, or exactly `--limit <n>` (from 1 to 100) when given, and `total` says how many sets there are.
 
 ## Related commands
 

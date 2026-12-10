@@ -58,4 +58,7 @@ public sealed record ProgressResponse(string Revision, string ScopeDigest, Progr
     public int SchemaVersion => 1;
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)] public bool? Checked => null;
     public IReadOnlyList<object> Groups => [];
+
+    /// <summary>The Texts in scope when Passages were asked for.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Total { get; init; }
 }

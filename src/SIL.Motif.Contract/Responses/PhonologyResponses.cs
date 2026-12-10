@@ -16,10 +16,12 @@ public sealed record PhonologyExamplesSavedResponse(
 /// <summary>Returns a page of Example Set headers in a project.</summary>
 /// <param name="Items">The headers in this page.</param>
 /// <param name="NextCursor">The cursor for the next page, or null when the list is complete.</param>
+/// <param name="Total">How many Example Sets the project holds, so a page that stops at the read budget says how many it leaves.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PhonologyExamplesListResponse(
     [property: JsonPropertyName("items")] IReadOnlyList<PhonologyExampleSetHeader> Items,
-    [property: JsonPropertyName("nextCursor")] string? NextCursor);
+    [property: JsonPropertyName("nextCursor")] string? NextCursor,
+    [property: JsonPropertyName("total")] int Total = 0);
 
 /// <summary>Returns a page of examples from one immutable revision.</summary>
 /// <param name="ExampleSet">The header for the revision containing these examples.</param>

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Phonology;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
 
@@ -93,8 +94,9 @@ public sealed class PhonologyExampleSetRepository
     }
 
     /// <summary>Lists current Example Set headers in immutable SetId order.</summary>
-    public PhonologyExamplesListResponse List(int pageSize, PhonologySetListCursor? continuation)
+    public PhonologyExamplesListResponse List(int? limit, PhonologySetListCursor? continuation)
     {
+        var pageSize = limit ?? PhonologyExampleValidation.MaxPageSize;
         PhonologyExampleValidation.ValidatePageSize(pageSize);
         using var connection = _database.OpenConnection();
         var projectIdentity = ReadProjectIdentity(connection);
@@ -120,12 +122,27 @@ public sealed class PhonologyExampleSetRepository
 
         var items = rows.Take(pageSize).ToList();
         var hasMore = rows.Count > items.Count;
+        int total;
+        using (var countSets = connection.CreateCommand())
+        {
+            countSets.CommandText = "SELECT COUNT(*) FROM PhonologyExampleSets;";
+            total = Convert.ToInt32(countSets.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+        // With no limit the page holds as many headers as fit the 8 KB read budget; a limit given is exact.
+        if (limit is null)
+            return ReadBudget.Fit(Math.Max(1, items.Count), count =>
+            {
+                var shown = items.Take(count).ToList();
+                var more = hasMore || items.Count > shown.Count;
+                return new PhonologyExamplesListResponse(shown.AsReadOnly(), PhonologyCursorCodec.Encode(more && shown.Count > 0
+                    ? new PhonologySetListCursor(projectIdentity, shown[^1].Revision.SetId) : null), total);
+            }, reserve: SIL.Motif.Contract.Query.Subjects.ReadBudget.EnvelopeReserve);
         while (true)
         {
             var cursor = hasMore && items.Count > 0
                 ? new PhonologySetListCursor(projectIdentity, items[^1].Revision.SetId)
                 : null;
-            var response = new PhonologyExamplesListResponse(items.AsReadOnly(), PhonologyCursorCodec.Encode(cursor));
+            var response = new PhonologyExamplesListResponse(items.AsReadOnly(), PhonologyCursorCodec.Encode(cursor), total);
             if (SerializedSize(response) <= PhonologyExampleValidation.MaxSerializedPageUtf8Bytes)
                 return response;
             if (items.Count == 0)
@@ -136,8 +153,9 @@ public sealed class PhonologyExampleSetRepository
     }
 
     /// <summary>Reads one exact historical revision and a bounded page of its authored examples.</summary>
-    public PhonologyExamplesPageResponse Read(string revisionId, int pageSize, PhonologyPageCursor? continuation)
+    public PhonologyExamplesPageResponse Read(string revisionId, int? limit, PhonologyPageCursor? continuation)
     {
+        var pageSize = limit ?? PhonologyExampleValidation.MaxPageSize;
         PhonologyExampleValidation.ValidateRevisionId(revisionId);
         PhonologyExampleValidation.ValidatePageSize(pageSize);
         PhonologyExampleValidation.ValidatePageCursor(continuation, revisionId);
@@ -171,6 +189,15 @@ public sealed class PhonologyExampleSetRepository
 
         var page = examples.Take(pageSize).ToList();
         var hasMore = examples.Count > page.Count;
+        // With no limit the page holds as many examples as fit the 8 KB read budget; a limit given is exact.
+        if (limit is null)
+            return ReadBudget.Fit(Math.Max(1, page.Count), count =>
+            {
+                var shown = page.Take(count).ToList();
+                var more = hasMore || page.Count > shown.Count;
+                return new PhonologyExamplesPageResponse(header, shown.Select(row => row.Example).ToArray(),
+                    PhonologyCursorCodec.Encode(more && shown.Count > 0 ? new PhonologyPageCursor(revisionId, shown[^1].Ordinal) : null));
+            }, reserve: SIL.Motif.Contract.Query.Subjects.ReadBudget.EnvelopeReserve);
         while (true)
         {
             var cursor = hasMore && page.Count > 0

@@ -316,6 +316,10 @@
             "$ref": "#/$defs/Passage"
           }
         },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
         "nextCursor": {
           "type": [
             "string",
@@ -467,6 +471,10 @@
           "items": {
             "$ref": "#/$defs/SourcePassage"
           }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
         },
         "nextCursor": {
           "type": [

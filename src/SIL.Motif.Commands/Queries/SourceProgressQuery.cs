@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Sources;
 using SIL.Motif.Scripture;
@@ -16,11 +17,11 @@ public static class SourceProgressQuery
     private sealed record Cursor(string Project, string Source, string Generation, string Last);
     /// <summary>Reads a Source total and an optional bounded page of Passages.</summary>
     public static CommandOutcome<SourceProgressResponse> Query(string projectPath, string sourceId,
-        string detail = "summary", int limit = 50, string? cursor = null)
+        string detail = "summary", int? limit = null, string? cursor = null)
     {
         if (string.IsNullOrWhiteSpace(sourceId) || detail is not ("summary" or "passages") || detail == "summary" && cursor is not null)
             return Refuse(RefusalCodes.ProgressInvalidRequest, FailureReason.InvalidArgument, "Choose a Source and a valid detail; a summary has no cursor.");
-        if (limit is < 1 or > 200)
+        if (limit is < 1 or > ResultPaging.MaxLimit)
             return Refuse(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, "The limit must be from 1 to 200.");
         var source = sourceId.Trim().ToUpperInvariant();
         Cursor? continuation = null;
@@ -72,21 +73,38 @@ public static class SourceProgressQuery
                         "FROM SourcePassages p WHERE p.SourceId=$source AND p.PassageId>$after ORDER BY p.PassageId LIMIT $limit;";
                     page.Parameters.AddWithValue("$source", source);
                     page.Parameters.AddWithValue("$after", continuation?.Last ?? "");
-                    page.Parameters.AddWithValue("$limit", limit + 1);
+                    page.Parameters.AddWithValue("$limit", (limit ?? ResultPaging.MaxLimit) + 1);
                     using var reader = page.ExecuteReader();
                     while (reader.Read()) rows.Add(new(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), measured ? reader.GetInt32(3) : null));
                 }
                 ReadWork.Value?.Invoke(detail == "passages" ? 2 : 1, rows.Count);
                 if (!Current()) return Refuse(RefusalCodes.SourceIndexStale, FailureReason.Refused, "The Source index changed during the read.");
-                var next = rows.Count > limit ? Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
-                    new Cursor(key, source, state.Generation, rows[limit - 1].Id))) : null;
-                return CommandOutcome<SourceProgressResponse>.Success(new(source, state.Generation, eligible, approved, rows.Take(limit).ToArray(), next)
+                var window = limit ?? ResultPaging.MaxLimit;
+                var totalPassages = 0;
+                if (detail == "passages")
                 {
-                    ApprovedState = !measured ? "unavailable" : identity!.UnreadableApprovals is { Length: > 0 } ? "unreadable" : "available",
-                    UnreadableApprovals = identity!.UnreadableApprovals ?? [],
-                    OrphanedApprovals = identity.OrphanedApprovals ?? [],
-                    ConflictedApprovals = identity.ConflictedApprovals ?? [],
-                });
+                    using var passageTotal = connection.CreateCommand();
+                    passageTotal.Transaction = transaction;
+                    passageTotal.CommandText = "SELECT COUNT(*) FROM SourcePassages WHERE SourceId=$source;";
+                    passageTotal.Parameters.AddWithValue("$source", source);
+                    totalPassages = Convert.ToInt32(passageTotal.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+                }
+                SourceProgressResponse Cut(int count)
+                {
+                    var shown = rows.Take(count).ToArray();
+                    var next = rows.Count > shown.Length ? Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
+                        new Cursor(key, source, state.Generation, shown[^1].Id))) : null;
+                    return new(source, state.Generation, eligible, approved, shown, next)
+                    {
+                        ApprovedState = !measured ? "unavailable" : identity!.UnreadableApprovals is { Length: > 0 } ? "unreadable" : "available",
+                        UnreadableApprovals = identity!.UnreadableApprovals ?? [],
+                        OrphanedApprovals = identity.OrphanedApprovals ?? [],
+                        ConflictedApprovals = identity.ConflictedApprovals ?? [],
+                        Total = detail == "passages" ? totalPassages : null,
+                    };
+                }
+                // With no limit the page holds as many Passages as fit the 8 KB read budget; a limit given is exact.
+                return CommandOutcome<SourceProgressResponse>.Success(limit is { } asked ? Cut(asked) : ReadBudget.Fit(window, Cut, reserve: ReadBudget.EnvelopeReserve));
             });
     }
     private static CommandOutcome<SourceProgressResponse> Refuse(string code, FailureReason reason, string message) =>
