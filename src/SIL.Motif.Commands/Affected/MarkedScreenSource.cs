@@ -152,7 +152,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
                 return new Side(null, [], budget.Exceeded ? AffectedBudget.TotalReason : $"{AffectedFallbacks.ScreenUnavailable}:{side}-stopped")
                     { Detail = $"The {side} screen stopped early ({stopReason})." };
             }
-            // A stopped build also carries stopReason, so it was labelled above; only refused and unknown statuses reach here.
+            // A stopped build carries stopReason too, so it was labelled above.
             if (root.TryGetProperty("build", out var build) && build.ValueKind == JsonValueKind.Object && build.TryGetProperty("status", out var status)
                 && BuildFallback(side, status, build) is { } buildFallback)
                 return new Side(null, [], buildFallback);
