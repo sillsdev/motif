@@ -15,3 +15,5 @@ The same decision is never staged twice. Two rulings are the same decision when 
 - If the saved project already holds this decision as its current judgment, the command succeeds and stages nothing. It prints `This decision is already recorded; nothing was staged in draft '<name>'.`, and with `--json` the response's `outcome` is `already-recorded` and its operation list is empty.
 - If the Draft already stages this decision, the command is refused with `parsimony.decision-already-staged`: `This decision is already staged in Draft '<name>'.`
 - If the finding ID names more than one finding in the Report, the command is refused with `parsimony.finding-ambiguous` and stages nothing, because no single finding can be disposed.
+
+It stages a Notebook judgment, not a grammar change, so no Guide citation is needed.

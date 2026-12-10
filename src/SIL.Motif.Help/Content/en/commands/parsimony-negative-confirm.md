@@ -22,3 +22,5 @@ Example surface target:
 ```
 
 The command appends the existing Notebook create, description, and reserved-field operations to the Draft. Review the Draft with `dry-run`, then a person uses `apply` to save the judgment in FieldWorks. Until Apply succeeds, the negative is not part of the saved project. Run `parsimony expectations` to read it back.
+
+It stages a Notebook judgment, not a grammar change, so no Guide citation is needed.
