@@ -856,19 +856,24 @@ public sealed class CoverageCommandsTests : IDisposable
         var revision = Succeeded(LiveForms(request, "audit", GoldAnswers(), GoldWords)).Measured.GrammarRevision;
         var frequency = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(request.FrequencyPath))).ToLowerInvariant();
         var ids = Enumerable.Range(0, DoneVerdict.MinimumSample + 500).Select(n => "occ-" + n).ToArray();
-        var outcomes = ids.Select((id, n) => new AuditOutcome(id, n < 1960 ? "right" : n < 1980 ? "wrong-only" : n < 1990 ? "miss" : "unmeasured"))
+        var outcomes = ids.Select((id, n) => new AuditOutcome(id, n < 1950 ? "right" : n < 1960 ? "partly-right" : n < 1980 ? "wrong-only" : n < 1990 ? "miss" : "unmeasured"))
             .Where(item => item.Outcome != "unmeasured").ToArray();
         var directory = Path.Combine(_root, "audit");
         AuditSampleWriter.Write(directory, new("members", frequency, Pin, "seeded-shuffle", 42, "scorer", "1", "ref-rev", "ref-digest", ["s1"]),
-            ids, revision, outcomes);
+            ids, ids.Select((id, n) => (id, n)).ToDictionary(item => item.id, item => "word-" + item.n / 2, StringComparer.Ordinal), revision, outcomes);
 
         var report = Succeeded(LiveForms(request with { AuditDirectory = directory }, "audit", GoldAnswers(), GoldWords));
 
         Assert.NotNull(report.Gold.Audit);
         var audit = report.Gold.Audit!.Occurrences;
         Assert.Equal(2000, audit.Total);
-        Assert.Equal((1960, 20, 10, 10), (audit.Right, audit.WrongOnly, audit.Miss, audit.Unmeasured));
-        Assert.Equal(0.98, audit.RightShare, 6);
+        Assert.Equal((1950, 10, 20, 10, 10), (audit.Right, audit.PartlyRight, audit.WrongOnly, audit.Miss, audit.Unmeasured));
+        Assert.Equal(0.975, audit.RightShare, 6);
+        Assert.Equal(0.005, audit.PartlyRightShare, 6);
+        var types = report.Gold.Audit.Types!;
+        Assert.Equal((1000, 975, 5, 10, 5, 5), (types.Total, types.Right, types.PartlyRight, types.WrongOnly, types.Miss, types.Unmeasured));
+        Assert.Equal(0.005, types.PartlyRightShare, 6);
+        Assert.Null(report.Gold.Audit.TypesUnavailable);
         Assert.Equal(0.01, audit.WrongOnlyShare, 6);
         Assert.Equal(0.005, audit.UnmeasuredShare, 6);
         Assert.Equal(revision, report.Gold.GrammarRevision);

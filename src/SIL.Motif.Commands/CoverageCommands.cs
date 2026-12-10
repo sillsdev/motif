@@ -317,8 +317,17 @@ public static class CoverageCommands
         if (counts.TryGetValue("size", out var size) && size > 0)
         {
             double Ratio(string name) => (double)counts.GetValueOrDefault(name) / size;
-            audit = new(new(size, counts.GetValueOrDefault("right"), counts.GetValueOrDefault("wrongOnly"), counts.GetValueOrDefault("miss"),
-                counts.GetValueOrDefault("unmeasured"), Ratio("right"), Ratio("wrongOnly"), Ratio("miss"), Ratio("unmeasured")));
+            CoverageAuditTypes? types = null;
+            if (counts.TryGetValue("typeSize", out var typeSize) && typeSize > 0)
+            {
+                double TypeRatio(string name) => (double)counts.GetValueOrDefault(name) / typeSize;
+                types = new(typeSize, counts.GetValueOrDefault("typeRight"), counts.GetValueOrDefault("typePartlyRight"),
+                    counts.GetValueOrDefault("typeWrongOnly"), counts.GetValueOrDefault("typeMiss"), counts.GetValueOrDefault("typeUnmeasured"),
+                    TypeRatio("typeRight"), TypeRatio("typePartlyRight"), TypeRatio("typeWrongOnly"), TypeRatio("typeMiss"), TypeRatio("typeUnmeasured"));
+            }
+            audit = new(new(size, counts.GetValueOrDefault("right"), counts.GetValueOrDefault("partlyRight"), counts.GetValueOrDefault("wrongOnly"),
+                counts.GetValueOrDefault("miss"), counts.GetValueOrDefault("unmeasured"), Ratio("right"), Ratio("partlyRight"), Ratio("wrongOnly"),
+                Ratio("miss"), Ratio("unmeasured")), types, types is null ? "audit-sample-has-no-words" : null);
         }
         return new(revision, "ledger types with expected Readings", set, audit);
     }

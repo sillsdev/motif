@@ -70,8 +70,14 @@ internal static class CoverageRenderer
             text.AppendLine("Audit sample: not measured (see done.correct reasons).");
             return;
         }
-        text.AppendLine($"Audit sample (occurrences, not types), over {N(audit.Total)} occurrences (running words): right {N(audit.Right)} ({R(audit.RightShare)}), " +
-            $"wrong only {N(audit.WrongOnly)} ({R(audit.WrongOnlyShare)}), miss {N(audit.Miss)} ({R(audit.MissShare)}), unmeasured {N(audit.Unmeasured)} ({R(audit.UnmeasuredShare)}).");
+        text.AppendLine($"Audit sample, by occurrences (running words), over {N(audit.Total)}: right {N(audit.Right)} ({R(audit.RightShare)}), " +
+            $"partly right {N(audit.PartlyRight)} ({R(audit.PartlyRightShare)}), wrong only {N(audit.WrongOnly)} ({R(audit.WrongOnlyShare)}), " +
+            $"miss {N(audit.Miss)} ({R(audit.MissShare)}), unmeasured {N(audit.Unmeasured)} ({R(audit.UnmeasuredShare)}).");
+        if (gold.Audit!.Types is { } types)
+            text.AppendLine($"Audit sample, by types, over {N(types.Total)}: right {N(types.Right)} ({R(types.RightShare)}), " +
+                $"partly right {N(types.PartlyRight)} ({R(types.PartlyRightShare)}), wrong only {N(types.WrongOnly)} ({R(types.WrongOnlyShare)}), " +
+                $"miss {N(types.Miss)} ({R(types.MissShare)}), unmeasured {N(types.Unmeasured)} ({R(types.UnmeasuredShare)}).");
+        else text.AppendLine($"Audit sample, by types: unavailable ({gold.Audit.TypesUnavailable}).");
     }
 
     private static string R(double? share) => share is { } value ? value.ToString("0.000", CultureInfo.InvariantCulture) : "n/a";

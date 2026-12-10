@@ -97,10 +97,15 @@ internal static class DoneVerdict
             return DoneTest.Unmeasured("audit-pins-mismatch");
 
         var selected = new List<string>();
+        var wordOf = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var line in File.ReadLines(Path.Combine(directory, "selection.jsonl")).Where(line => line.Length > 0))
         {
             using var document = JsonDocument.Parse(line);
-            selected.Add(document.RootElement.GetProperty("occurrenceId").GetString()!);
+            var id = document.RootElement.GetProperty("occurrenceId").GetString()!;
+            selected.Add(id);
+            if (document.RootElement.TryGetProperty("word", out var word) && word.ValueKind == JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(word.GetString()))
+                wordOf[id] = word.GetString()!;
         }
         var digest = LedgerArtifactDigests.Selection(selected);
         if (selected.Count != selected.Distinct(StringComparer.Ordinal).Count() ||
@@ -124,27 +129,55 @@ internal static class DoneVerdict
             var outcome = bound ? row.GetProperty("outcome").GetString()! : "unmeasured";
             if (!outcomes.TryAdd(id, outcome)) conflicting.Add(id);
         }
-        long right = 0, wrongOnly = 0, miss = 0;
+        long right = 0, wrongOnly = 0, miss = 0, partlyRight = 0;
+        var byType = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var id in selected)
-            switch (conflicting.Contains(id) ? "unmeasured" : outcomes.GetValueOrDefault(id, "unmeasured"))
+        {
+            var outcome = conflicting.Contains(id) ? "unmeasured" : outcomes.GetValueOrDefault(id, "unmeasured");
+            switch (outcome)
             {
                 case "right": right++; break;
+                case "partly-right": partlyRight++; break;
                 case "wrong-only": wrongOnly++; break;
                 case "miss": miss++; break;
+                default: outcome = "unmeasured"; break;
             }
+            if (wordOf.TryGetValue(id, out var word))
+            {
+                var key = LedgerJoiner.Key(word);
+                byType[key] = byType.TryGetValue(key, out var seen) && TypeRank(seen) > TypeRank(outcome) ? seen : outcome;
+            }
+        }
         var size = (long)selected.Count;
-        var unmeasured = size - right - wrongOnly - miss;
+        var unmeasured = size - right - partlyRight - wrongOnly - miss;
         var counts = new Dictionary<string, long>
         {
-            ["size"] = size, ["right"] = right, ["wrongOnly"] = wrongOnly, ["miss"] = miss, ["unmeasured"] = unmeasured,
-            ["extraOutcomes"] = extra,
+            ["size"] = size, ["right"] = right, ["partlyRight"] = partlyRight, ["wrongOnly"] = wrongOnly, ["miss"] = miss,
+            ["unmeasured"] = unmeasured, ["extraOutcomes"] = extra,
         };
+        // Types count only occurrences whose row names a word; none named means no types.
+        if (wordOf.Count > 0)
+        {
+            long TypesOf(string outcome) => byType.Values.Count(value => value == outcome);
+            counts["typeSize"] = byType.Count;
+            counts["typeRight"] = TypesOf("right");
+            counts["typePartlyRight"] = TypesOf("partly-right");
+            counts["typeWrongOnly"] = TypesOf("wrong-only");
+            counts["typeMiss"] = TypesOf("miss");
+            counts["typeUnmeasured"] = TypesOf("unmeasured");
+        }
         if (wrongOnly * 100 > size) return new(DoneVerdictKind.Fail, ["wrong-only-above-1-percent"], counts);
         if ((right + unmeasured) * 100 < size * 98) return new(DoneVerdictKind.Fail, ["right-below-98-percent"], counts);
         if (extra > 0) return new(DoneVerdictKind.Unmeasured, ["extra-outcomes-residual"], counts);
         return right * 100 >= size * 98 ? new(DoneVerdictKind.Pass, [], counts)
             : new(DoneVerdictKind.Unmeasured, ["unmeasured-outcomes"], counts);
     }
+
+    // A type with differing outcomes takes the worst: miss, wrong-only, partly right, unmeasured, right.
+    private static int TypeRank(string outcome) => outcome switch
+    {
+        "miss" => 4, "wrong-only" => 3, "partly-right" => 2, "unmeasured" => 1, _ => 0,
+    };
 
     /// <summary>The ledger keys of the protected set's types, so a parse knows whose Readings to read; empty when the set is absent or unreadable.</summary>
     public static IReadOnlyCollection<string> ProtectedTypes(string? path) => [.. ProtectedPairs(path).Select(pair => pair.Type)];

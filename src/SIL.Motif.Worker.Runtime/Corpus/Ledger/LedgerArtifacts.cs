@@ -31,20 +31,22 @@ internal sealed record AuditOutcome(string OccurrenceId, string Outcome);
 /// <summary>Writes the audit sample files <see cref="DoneVerdict"/> reads, with the same bytes for the same inputs.</summary>
 internal static class AuditSampleWriter
 {
-    /// <summary>Writes manifest.json, selection.jsonl and outcomes.jsonl into the directory and returns the selection digest.</summary>
+    /// <summary>Writes manifest.json, selection.jsonl (each row names its occurrence and the word) and outcomes.jsonl into the directory and returns the selection digest.</summary>
     public static string Write(string directory, AuditManifest manifest, IReadOnlyList<string> selection,
-        string grammarRevision, IReadOnlyList<AuditOutcome> outcomes)
+        IReadOnlyDictionary<string, string> words, string grammarRevision, IReadOnlyList<AuditOutcome> outcomes)
     {
         if (selection.Count != selection.Distinct(StringComparer.Ordinal).Count() || selection.Any(string.IsNullOrEmpty))
             throw new ArgumentException("The selection must hold distinct, non-empty occurrence ids.", nameof(selection));
         if (manifest.Sources.Count == 0) throw new ArgumentException("The manifest needs at least one source.", nameof(manifest));
+        if (selection.Any(id => !words.TryGetValue(id, out var word) || string.IsNullOrWhiteSpace(word)))
+            throw new ArgumentException("Every occurrence in the selection needs its word.", nameof(words));
         var chosen = selection.ToHashSet(StringComparer.Ordinal);
         if (outcomes.Any(item => !chosen.Contains(item.OccurrenceId)))
             throw new ArgumentException("An outcome names an occurrence outside the selection.", nameof(outcomes));
         var digest = LedgerArtifactDigests.Selection(selection);
         Directory.CreateDirectory(directory);
         WriteAtomically(Path.Combine(directory, "selection.jsonl"),
-            Lines(selection.Select(id => new Dictionary<string, object> { ["occurrenceId"] = id })));
+            Lines(selection.Select(id => new Dictionary<string, object> { ["occurrenceId"] = id, ["word"] = words[id] })));
         WriteAtomically(Path.Combine(directory, "outcomes.jsonl"), Lines(outcomes.Select(item => new Dictionary<string, object>
         {
             ["occurrenceId"] = item.OccurrenceId, ["selectionDigest"] = digest, ["referenceDigest"] = manifest.ReferenceDigest,

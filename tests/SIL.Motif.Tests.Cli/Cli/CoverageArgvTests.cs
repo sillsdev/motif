@@ -100,7 +100,8 @@ public sealed class CoverageArgvTests : IDisposable
         var set = new CoverageGoldSet(T(10, 40), T(5, 24), T(2, 8), T(1, 4), T(1, 2), T(1, 2),
             S(0.5, 0.6), S(0.2, 0.2), S(0.1, 0.1), S(0.1, 0.05), S(0.1, 0.05));
         return new("sha256:" + new string('a', 64), "ledger types with expected Readings", set,
-            new CoverageAuditAccuracy(new(2000, 1960, 20, 10, 10, 0.98, 0.01, 0.005, 0.005)));
+            new CoverageAuditAccuracy(new(2000, 1950, 10, 20, 10, 10, 0.975, 0.005, 0.01, 0.005, 0.005),
+                new CoverageAuditTypes(1000, 960, 10, 15, 5, 10, 0.96, 0.01, 0.015, 0.005, 0.01)));
     }
 
     [Fact]

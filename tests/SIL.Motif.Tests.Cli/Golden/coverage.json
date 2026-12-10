@@ -273,14 +273,29 @@
     "audit": {
       "occurrences": {
         "total": 2000,
-        "right": 1960,
+        "right": 1950,
+        "partlyRight": 10,
         "wrongOnly": 20,
         "miss": 10,
         "unmeasured": 10,
-        "rightShare": 0.98,
+        "rightShare": 0.975,
+        "partlyRightShare": 0.005,
         "wrongOnlyShare": 0.01,
         "missShare": 0.005,
         "unmeasuredShare": 0.005
+      },
+      "types": {
+        "total": 1000,
+        "right": 960,
+        "partlyRight": 10,
+        "wrongOnly": 15,
+        "miss": 5,
+        "unmeasured": 10,
+        "rightShare": 0.96,
+        "partlyRightShare": 0.01,
+        "wrongOnlyShare": 0.015,
+        "missShare": 0.005,
+        "unmeasuredShare": 0.01
       }
     }
   }
