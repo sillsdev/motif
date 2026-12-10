@@ -860,7 +860,7 @@ public sealed class CoverageCommandsTests : IDisposable
             .Where(item => item.Outcome != "unmeasured").ToArray();
         var directory = Path.Combine(_root, "audit");
         AuditSampleWriter.Write(directory, new("members", frequency, Pin, "seeded-shuffle", 42, "scorer", "1", "ref-rev", "ref-digest", ["s1"]),
-            ids, ids.ToDictionary(id => id, id => "word-" + id, StringComparer.Ordinal), revision, outcomes);
+            ids, ids.Select((id, n) => (id, n)).ToDictionary(item => item.id, item => "word-" + item.n / 2, StringComparer.Ordinal), revision, outcomes);
 
         var report = Succeeded(LiveForms(request with { AuditDirectory = directory }, "audit", GoldAnswers(), GoldWords));
 
@@ -871,7 +871,7 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.Equal(0.975, audit.RightShare, 6);
         Assert.Equal(0.005, audit.PartlyRightShare, 6);
         var types = report.Gold.Audit.Types!;
-        Assert.Equal((2000, 1950, 10, 20, 10, 10), (types.Total, types.Right, types.PartlyRight, types.WrongOnly, types.Miss, types.Unmeasured));
+        Assert.Equal((1000, 975, 5, 10, 5, 5), (types.Total, types.Right, types.PartlyRight, types.WrongOnly, types.Miss, types.Unmeasured));
         Assert.Equal(0.005, types.PartlyRightShare, 6);
         Assert.Null(report.Gold.Audit.TypesUnavailable);
         Assert.Equal(0.01, audit.WrongOnlyShare, 6);

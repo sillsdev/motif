@@ -155,8 +155,8 @@ internal static class DoneVerdict
             ["size"] = size, ["right"] = right, ["partlyRight"] = partlyRight, ["wrongOnly"] = wrongOnly, ["miss"] = miss,
             ["unmeasured"] = unmeasured, ["extraOutcomes"] = extra,
         };
-        // Types need every occurrence to name its word; a sample that does not has none, never guessed.
-        if (wordOf.Count == selected.Count)
+        // Types count only occurrences whose row names a word; none named means no types.
+        if (wordOf.Count > 0)
         {
             long TypesOf(string outcome) => byType.Values.Count(value => value == outcome);
             counts["typeSize"] = byType.Count;

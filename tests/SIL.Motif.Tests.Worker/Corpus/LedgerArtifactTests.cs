@@ -78,6 +78,40 @@ public sealed class LedgerArtifactTests : IDisposable
     }
 
     [Fact]
+    public void MoreThanTwoPercentPartlyRightFailsRightBelow98Percent()
+    {
+        var ids = Ids();
+        var limit = DoneVerdict.MinimumSample * 2 / 100;
+        var directory = Path.Combine(_root, "partly");
+        AuditSampleWriter.Write(directory, Manifest(), ids, Words(ids), Revision,
+            ids.Select((id, n) => new AuditOutcome(id, n <= limit ? "partly-right" : "right")).ToArray());
+        var report = Report([Row("a", 5, "Unverified")], [("a", 5)]);
+
+        var correct = DoneVerdict.Correct(report with { Stamp = report.Stamp with { FrequencySha256 = Frequency().Digest, TokenizerSha256 = Pin } },
+            directory, Revision);
+
+        Assert.Equal(DoneVerdictKind.Fail, correct.Verdict);
+        Assert.Contains("right-below-98-percent", correct.Reasons);
+    }
+
+    [Fact]
+    public void TypesCountOnlyTheOccurrencesWhoseRowNamesAWord()
+    {
+        var ids = Ids();
+        var directory = Path.Combine(_root, "blank");
+        AuditSampleWriter.Write(directory, Manifest(), ids, Words(ids), Revision, ids.Select(id => new AuditOutcome(id, "right")).ToArray());
+        File.WriteAllLines(Path.Combine(directory, "selection.jsonl"),
+            ids.Select((id, n) => n == 0 ? "{\"occurrenceId\":\"" + id + "\",\"word\":\" \"}" : "{\"occurrenceId\":\"" + id + "\",\"word\":\"w" + id + "\"}"));
+        var report = Report([Row("a", 5, "Unverified")], [("a", 5)]);
+
+        var correct = DoneVerdict.Correct(report with { Stamp = report.Stamp with { FrequencySha256 = Frequency().Digest, TokenizerSha256 = Pin } },
+            directory, Revision);
+
+        Assert.Equal(DoneVerdict.MinimumSample - 1, correct.Counts["typeSize"]);
+        Assert.Equal(DoneVerdict.MinimumSample, correct.Counts["size"]);
+    }
+
+    [Fact]
     public void ASampleWhoseSelectionNamesNoWordsGivesNoTypeCounts()
     {
         var ids = Ids();
