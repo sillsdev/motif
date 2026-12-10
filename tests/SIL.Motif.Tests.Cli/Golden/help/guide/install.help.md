@@ -2,7 +2,7 @@
 
 Motif ships as a command-line package with no window. Download **Motif-cli-<version>-win-x64.zip** or **Motif-cli-<version>-linux-x64.tar.gz** from the [Motif Releases page](https://github.com/sillsdev/motif/releases), and extract it to a folder you keep. Beta downloads are marked as prereleases. The folder holds `motif`, the Worker, the PanGloss parser, the language library Motif needs and the assistant plugin. You do not need FieldWorks installed to run it, and nothing else to download.
 
-Put that folder on your PATH, then check it with `motif --version`. To let an assistant use Motif, run `motif mcp install --client vscode`, `--client claude-code` or `--client claude-desktop`; add `--preview` to see the file and the change first. See [Connect an assistant](guide:ai-assistants). Open a project with `motif open <project.fwdata>`. Motif reads your project. It changes nothing in it until a person applies a Proposal. Motif is a tech demo, so keep a FieldWorks backup and try it on a copy of your project first.
+Put that folder on your PATH, then check it with `motif --version`. To let an assistant use Motif, run `motif mcp install --client vscode`, `--client claude-code` or `--client claude-desktop`; add `--preview` to see the file and the change first. The Microsoft Store edition of Claude Desktop keeps its configuration elsewhere; name that file with `--config`. See [Connect an assistant](guide:ai-assistants). Open a project with `motif open <project.fwdata>`. Motif reads your project. It changes nothing in it until a person applies a Proposal. Motif is a tech demo, so keep a FieldWorks backup and try it on a copy of your project first.
 
 The package includes the matching PanGloss parser. You do not need to download PanGloss separately.
 
@@ -24,4 +24,4 @@ Motif reads writing systems from the project's own files and the shared writing-
 
 **Report a problem** lets you review a report before you send it. By default the report leaves out project and language data. Optional local details can contain private data, so review them before you share them.
 
-There are no automatic updates. Download a newer package and extract it over a new folder. To remove Motif, delete its folder; `motif uninstall` first removes the assistant registration it made. Your FieldWorks project and Motif data stay in place.
+There are no automatic updates. Download a newer package and extract it over a new folder. To remove Motif, delete its folder and remove the `motif` entry that `motif mcp install` added to your assistant's configuration. Your FieldWorks project and Motif data stay in place.
