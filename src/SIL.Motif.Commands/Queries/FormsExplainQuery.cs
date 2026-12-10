@@ -55,14 +55,19 @@ internal interface IFormsGenerator
     /// <summary>The version of the PanGloss that answers, or <c>unknown</c>.</summary>
     string ParserVersion { get; }
 
+    /// <summary>Why the version is unknown (a probe timeout), or null; the answer carries it as a warning.</summary>
+    string? VersionWarning => null;
+
     Task<WarmGenerateResult> GenerateAsync(ServeGenerateRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>Sends each request to one resident <c>pangloss serve</c> that holds the grammar.</summary>
 internal sealed class ResidentFormsGenerator(
-    WarmPanGlossPool pool, string grammarPath, string stateToken, string parserVersion) : IFormsGenerator
+    WarmPanGlossPool pool, string grammarPath, string stateToken, string parserVersion, string? versionWarning = null) : IFormsGenerator
 {
     public string ParserVersion { get; } = parserVersion;
+
+    public string? VersionWarning { get; } = versionWarning;
 
     public Task<WarmGenerateResult> GenerateAsync(ServeGenerateRequest request, CancellationToken cancellationToken) =>
         pool.TryGenerateAsync(grammarPath, stateToken, grammarPath, request, cancellationToken);
@@ -134,10 +139,9 @@ public static class FormsExplainQuery
             }
 
             var grammarHash = BatchInvocationEvidence.DigestSource(grammarPath);
-            var (version, unknown) = ParserVersionRefusal.Read(parserPath);
-            if (unknown is not null) return CommandOutcome<FormsExplainResponse>.Refused(unknown);
+            var (version, versionWarning) = ParserVersionNote.Read(parserPath);
             using var pool = new WarmPanGlossPool(parserPath);
-            var generator = new ResidentFormsGenerator(pool, grammarPath, grammarHash, version);
+            var generator = new ResidentFormsGenerator(pool, grammarPath, grammarHash, version, versionWarning);
             return Run(generator, plan, grammarHash, traced.Described, cancellationToken,
                 request.TimeoutMs ?? DefaultTimeoutMs, request.MaxWork);
         });
@@ -286,7 +290,8 @@ public static class FormsExplainQuery
             FormsExplainSchema.Id, plan.Morpheme, plan.Word, contexts, complete,
             anyRejected ? ContextRejected
                 : contexts.Select(context => context.StopReason).FirstOrDefault(reason => reason is not null),
-            grammarHash, generator.ParserVersion, tracedAgainst, skipped.Count == 0 ? null : skipped));
+            grammarHash, generator.ParserVersion, tracedAgainst, skipped.Count == 0 ? null : skipped,
+            generator.VersionWarning is { } warning ? [warning] : null));
     }
 
     private static string ReadingOf(FormsContextPlan context) =>

@@ -38,8 +38,11 @@ public static partial class ParserExecutableIdentity
     /// <remarks>Generous because the answer is cached per binary, so a slow first start (cold disk, antivirus scan, a loaded machine) is paid once.</remarks>
     internal static readonly TimeSpan ProbeCap = TimeSpan.FromSeconds(30);
 
-    /// <summary>How long a probe timeout is remembered for one binary identity, so repeated callers do not each wait out the cap.</summary>
+    /// <summary>How long a probe timeout is remembered for one binary identity, so repeated callers do not each wait out the full cap.</summary>
     internal static readonly TimeSpan TimeoutWindow = TimeSpan.FromSeconds(60);
+
+    /// <summary>The short probe a caller inside <see cref="TimeoutWindow"/> makes, so a parser that has warmed up is seen promptly.</summary>
+    internal static readonly TimeSpan RetryCap = TimeSpan.FromSeconds(3);
 
     /// <summary>Reads and caches the version with a caller-chosen probe cap, for a caller whose parser may start slowly.</summary>
     internal static string ReadVersion(string path, TimeSpan probeCap) => CheckVersion(path, probeCap).Version;
@@ -98,8 +101,9 @@ public static partial class ParserExecutableIdentity
             clock ??= TimeProvider.System;
             if (!fresh && Timeouts.TryGetValue(key, out var timedOutBefore))
             {
-                if (clock.GetElapsedTime(timedOutBefore.At) < TimeoutWindow) return new("unavailable", null, timedOutBefore.Reason);
-                Timeouts.TryRemove(key, out _);
+                if (clock.GetElapsedTime(timedOutBefore.At) < TimeoutWindow)
+                    probeCap = probeCap is { } asked && asked < RetryCap ? asked : RetryCap;
+                else Timeouts.TryRemove(key, out _);
             }
             var outcome = await PanGlossProbe.RunAsync(file.FullName, "--version", containment,
                 probeCap ?? ProbeCap, cancellationToken).ConfigureAwait(false);

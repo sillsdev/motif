@@ -129,6 +129,9 @@ public interface IPhonMatcher
     /// <summary>The version of the matcher that answers, or null when unknown.</summary>
     string? ParserVersion { get; }
 
+    /// <summary>Why the version is unknown (a probe timeout), or null; the report carries it as a warning.</summary>
+    string? VersionWarning => null;
+
     /// <summary>The grammar's classes and features from PanGloss's <c>inventory</c> op, or null when unavailable.</summary>
     PhonInventory? Inventory(CancellationToken cancellationToken) => null;
 

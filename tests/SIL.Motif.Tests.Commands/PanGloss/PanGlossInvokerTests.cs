@@ -1853,20 +1853,18 @@ public sealed class PanGlossInvokerTests : IDisposable
             ParserExecutableIdentity.ReuseOff(check.Reason!, "Assessment"));
         Assert.Null(ParserExecutableIdentity.CachedVersion(parser));
 
-        // Inside the window the timeout is remembered, though the parser is now fast.
-        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 0 });
-        clock.Advance(TimeSpan.FromSeconds(59));
-        var again = ParserExecutableIdentity.CheckVersion(parser, TimeSpan.FromMinutes(2), clock);
-        Assert.Equal("unavailable", again.Version);
-        Assert.Equal(check.Reason, again.Reason);
-        Assert.Null(ParserExecutableIdentity.CachedVersion(parser));
+        // Inside the window a caller re-probes briefly, so a parser still stalled stays unavailable with the reason.
+        clock.Advance(TimeSpan.FromSeconds(10));
+        var still = ParserExecutableIdentity.CheckVersion(parser, TimeSpan.FromMilliseconds(300), clock);
+        Assert.Equal("unavailable", still.Version);
+        Assert.NotNull(still.Reason);
 
-        // After the window it probes again and the real version is cached.
-        clock.Advance(TimeSpan.FromSeconds(2));
-        var recovered = ParserExecutableIdentity.CheckVersion(parser, TimeSpan.FromMinutes(2), clock);
-        Assert.NotEqual("unavailable", recovered.Version);
-        Assert.Null(recovered.Reason);
-        Assert.Equal(recovered.Version, ParserExecutableIdentity.CachedVersion(parser));
+        // A parser that has warmed up is seen at once, though the window has not passed.
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 0 });
+        clock.Advance(TimeSpan.FromSeconds(10));
+        var warmed = ParserExecutableIdentity.CheckVersion(parser, TimeSpan.FromMinutes(2), clock);
+        Assert.NotEqual("unavailable", warmed.Version);
+        Assert.Equal(warmed.Version, ParserExecutableIdentity.CachedVersion(parser));
     }
 
     private sealed class MovableClock : TimeProvider

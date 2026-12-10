@@ -40,7 +40,8 @@ public sealed class PhonSession(IPhonMatcher matcher, int batchSize = PhonSessio
         {
             var identity = _leaves.Values.Any(IsIdentityTested);
             var warnings = _negated.Where(IsIdentityTested).Select(leaf => leaf.Source).Distinct(StringComparer.Ordinal)
-                .Select(source => $"not over {source}: absence is not proven, because --segment-test identity tests its literals and segment-list classes by exact members and a form that has no span may still hold a segment a rule treats as the same.").ToArray();
+                .Select(source => $"not over {source}: absence is not proven, because --segment-test identity tests its literals and segment-list classes by exact members and a form that has no span may still hold a segment a rule treats as the same.")
+                .Concat(matcher.VersionWarning is { } versionWarning ? [versionWarning] : []).ToArray();
             return new PhonReport(_candidates.Count, _unsegmentable.Count, [.. _unsegmentable.Values.Take(SampleSize)],
                 _incomplete.Count, [.. _incomplete.Values.Take(SampleSize)], _complete, _stopReason, matcher.ParserVersion, _requests,
                 segmentTest, identity ? PhonSegmentTest.IdentityLabel : null, identity, warnings.Length == 0 ? null : warnings);

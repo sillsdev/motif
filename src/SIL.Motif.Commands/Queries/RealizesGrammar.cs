@@ -44,10 +44,9 @@ internal sealed class ResidentRealizesGrammar : IRealizesGrammar
                 $"The grammar '{grammarPath}' is not a file."));
         _grammarPath = Path.GetFullPath(grammarPath);
         _stateToken = BatchInvocationEvidence.DigestSource(_grammarPath);
-        var (version, unknown) = ParserVersionRefusal.Read(executable);
-        if (unknown is not null) throw new QueryRefusalException(unknown);
+        var (version, versionWarning) = ParserVersionNote.Read(executable);
         _pool = TryWordSessions.PoolFor(executable);
-        _matcher = new ResidentPhonMatcher(_pool, _grammarPath, _stateToken, _grammarPath, version);
+        _matcher = new ResidentPhonMatcher(_pool, _grammarPath, _stateToken, _grammarPath, version, versionWarning);
     }
 
     public EffectsResult Effects(ServeEffectsRequest request, CancellationToken cancellationToken)
