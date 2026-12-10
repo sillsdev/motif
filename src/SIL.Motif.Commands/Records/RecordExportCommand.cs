@@ -17,6 +17,7 @@ public static class RecordExportCommand
 {
     private const string DefaultKind = "lexicon/entry";
     private const int ReasonLength = 200;
+    private const int NamedTargets = 10;
 
     /// <summary>Runs the export described by <paramref name="request"/>.</summary>
     public static CommandOutcome<RecordExportResponse> Run(RecordExportRequest request)
@@ -83,11 +84,10 @@ public static class RecordExportCommand
         var targets = record is null
             ? written.Select(export => (Export: export, Path: Path.Combine(request.OutPath, export.Guid.ToString("D") + ".md"))).ToList()
             : written.Select(export => (Export: export, Path: request.OutPath)).ToList();
-        if (!request.Force && targets.FirstOrDefault(target => File.Exists(target.Path)) is { Path: { } existing })
-            return Refused(RefusalCodes.RecordExportOutputUnwritable, FailureReason.InvalidArgument,
-                "A file is already at the output path, so nothing was written. Pass force to replace it.", ("file", System.IO.Path.GetFileName(existing)));
         if (record is null && OutFileGuard.CheckDirectory(request.OutPath, request.ProjectPath) is { } confined)
             return CommandOutcome<RecordExportResponse>.Refused(confined);
+        if (BlockedTargets(targets.Select(target => target.Path).ToList(), request.Force, request.ProjectPath) is { } blocked)
+            return blocked;
         try
         {
             if (WriteAll(targets.Select(target => (target.Path, target.Export.Text!)).ToList(), request.Force, request.ProjectPath) is { } refusal)
@@ -110,6 +110,23 @@ public static class RecordExportCommand
         return CommandOutcome<RecordExportResponse>.Success(new(kindName, exports.Count, written.Count, exports.Count - written.Count,
             groups.Sum(group => group.Count), groups, request.OutPath,
             "Edit the file, then run import --file to plan it. If the project changes first, export again and redo the edits."));
+    }
+
+    /// <summary>Asks the guard about every target before any is written, and names each blocking one.</summary>
+    private static CommandOutcome<RecordExportResponse>? BlockedTargets(IReadOnlyList<string> paths, bool force, string project)
+    {
+        var blocked = paths.Select(path => (Path: path, Refusal: OutFileGuard.Prepare(path, force, project).Refusal))
+            .Where(target => target.Refusal is not null).ToList();
+        if (blocked.Count == 0) return null;
+        var first = blocked[0].Refusal!;
+        var exists = first.Code == RefusalCodes.PagingInvalid;
+        var names = blocked.Select(target => System.IO.Path.GetFileName(target.Path)).Take(NamedTargets).ToList();
+        var message = exists
+            ? "A file is already at the output path, so nothing was written. Pass force to replace it."
+            : "The guard refuses " + blocked.Count + " of " + paths.Count + " files, so nothing was written: " + first.Message;
+        return Refused(exists ? RefusalCodes.RecordExportOutputUnwritable : first.Code,
+            exists ? FailureReason.InvalidArgument : first.Reason, message,
+            ("file", names[0]), ("blocked", string.Join(";", names)), ("blockedCount", blocked.Count.ToString()));
     }
 
     /// <summary>Writes every file through the one <c>--out</c> write path: temporaries first, then moves.</summary>
