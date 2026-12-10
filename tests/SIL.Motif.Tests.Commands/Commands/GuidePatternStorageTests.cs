@@ -1015,7 +1015,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
             [new SIL.Motif.Contract.Review.ReadingCopy(single.Id, single), new SIL.Motif.Contract.Review.ReadingCopy(pair.Id, pair)])]).Single();
     }
 
-    // #1456: a doubled word that fits a Baseline pattern is excused unless a stored person opinion disputes it.
+    // #1456: a doubled word that fits a Baseline pattern is excused unless a person has disapproved a reading of it.
     [Fact]
     public void ADoubledWordFittingAnApprovedPatternInTheBaselineIsExcusedUnlessAPersonDisapprovedAnAnalysisOfItEvenUnderAnotherCase()
     {

@@ -279,7 +279,7 @@ public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCo
 /// <param name="Contested">Whether a person disapproved an analysis of this word: the word is taken out of the pattern, which stays.</param>
 public sealed record ReadingPatternCover(string PatternId, string Name, string Section, bool Contested = false)
 {
-    /// <summary>Whether the pattern excuses the word: it fits and nobody disputes the word.</summary>
+    /// <summary>Whether the pattern excuses the word: it fits and no person has disapproved a reading of the word.</summary>
     public bool Accepts => !Contested;
 }
 

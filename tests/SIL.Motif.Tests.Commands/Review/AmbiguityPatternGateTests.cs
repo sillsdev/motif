@@ -272,7 +272,7 @@ public sealed class AmbiguityPatternGateTests
     }
 
     [Fact]
-    public void ADisputedWordInAPatternStillRaisesItsAlert()
+    public void AWordWithAPersonsDisapprovedReadingStillRaisesItsAlertInsideAPattern()
     {
         var pattern = Pattern(7, forms: [[10], [20, 30]]);
         var covered = Mark([Doubled("fits", Reading(10), Reading(10), Reading(20, 30))], [pattern], new HashSet<string> { "fits" });
