@@ -112,7 +112,7 @@ internal static class BeforeAssessmentReuse
         try
         {
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
-            var check = ParserExecutableIdentity.CheckVersion(parserPath);
+            var check = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true);
             var version = check.Version;
             if (version == "unavailable") return new(null, check.Reason is { } why
                 ? ParserExecutableIdentity.ReuseOff(why, "Assessment") : "the parser version is unavailable");
@@ -239,7 +239,7 @@ internal static class BeforeAssessmentReuse
         try
         {
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
-            var version = ParserExecutableIdentity.ReadVersion(parserPath);
+            var version = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
             if (version == "unavailable") return null;
             var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,
                 AssessmentKind.ParseTime.ToStoredKind());

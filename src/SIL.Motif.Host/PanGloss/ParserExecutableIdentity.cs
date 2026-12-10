@@ -47,16 +47,20 @@ public static partial class ParserExecutableIdentity
     /// <summary>Reads and caches the version with a caller-chosen probe cap, for a caller whose parser may start slowly.</summary>
     internal static string ReadVersion(string path, TimeSpan probeCap) => CheckVersion(path, probeCap).Version;
 
-    /// <summary>The cached version read, which also says why the version is "unavailable" (for example a probe timeout).</summary>
+    /// <summary>The version read, which also says why the version is "unavailable" (for example a probe timeout).</summary>
+    /// <param name="path">The parser executable.</param>
+    /// <param name="probeCap">The probe cap, or null for <see cref="ProbeCap"/>.</param>
+    /// <param name="clock">The clock the timeout memo uses; tests substitute one.</param>
+    /// <param name="fresh">Reads the version without using or storing the remembered version, as a check of the binary's current identity needs; a remembered timeout still shortens the probe.</param>
     /// <exception cref="AssessorUnavailableException">The probe was killed or exhausted memory.</exception>
-    internal static ParserVersionCheck CheckVersion(string path, TimeSpan? probeCap = null, TimeProvider? clock = null)
+    internal static ParserVersionCheck CheckVersion(string path, TimeSpan? probeCap = null, TimeProvider? clock = null, bool fresh = false)
     {
         try
         {
             if (!File.Exists(path)) return new("unavailable");
-            if (CachedVersion(path) is { } cached) return new(cached);
+            if (!fresh && CachedVersion(path) is { } cached) return new(cached);
             using var containment = PanGlossContainment.CreateJob();
-            var check = ReadVersionAsync(path, containment, CancellationToken.None, false, probeCap, clock)
+            var check = ReadVersionAsync(path, containment, CancellationToken.None, fresh, probeCap, clock)
                 .GetAwaiter().GetResult();
             return check.Failure switch
             {
@@ -99,7 +103,7 @@ public static partial class ParserExecutableIdentity
             var key = (file.FullName, file.LastWriteTimeUtc.Ticks, file.Length);
             if (!fresh && Versions.TryGetValue(key, out var known)) return new(known);
             clock ??= TimeProvider.System;
-            if (!fresh && Timeouts.TryGetValue(key, out var timedOutBefore))
+            if (Timeouts.TryGetValue(key, out var timedOutBefore))
             {
                 if (clock.GetElapsedTime(timedOutBefore.At) < TimeoutWindow)
                     probeCap = probeCap is { } asked && asked < RetryCap ? asked : RetryCap;
@@ -111,7 +115,7 @@ public static partial class ParserExecutableIdentity
             if (outcome is PanGlossOutcome.TimedOut timedOut)
             {
                 var reason = ProbeTimeoutReason(file.Name, timedOut.Cap);
-                if (!fresh) Timeouts[key] = (clock.GetTimestamp(), reason);
+                Timeouts[key] = (clock.GetTimestamp(), reason);
                 return new("unavailable", null, reason);
             }
             if (outcome is not PanGlossOutcome.Completed completed) return new("unavailable");
