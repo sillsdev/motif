@@ -201,8 +201,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         }
         finally
         {
-            // A side's rows can be tens of gigabytes; they go once read, before the other side runs.
-            foreach (var path in new[] { rowsPath, summaryPath, queriesPath })
+            // Rows can be tens of gigabytes: they go once read. Kept scratch keeps the inputs.
+            foreach (var path in keep ? new[] { rowsPath, summaryPath } : new[] { rowsPath, summaryPath, queriesPath })
                 try { File.Delete(path); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
     }

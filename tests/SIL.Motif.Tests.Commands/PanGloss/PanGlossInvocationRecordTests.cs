@@ -56,6 +56,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
         using (PanGlossInvocationStore.BeginScope("job-1"))
             outcome = await invoker.RunAsync(new PanGlossRequest.Import(project, Path.Combine(_root, "g.json")), "import-label", CancellationToken.None);
 
+
         var page = PanGlossInvocationStore.Read("job-1", 0, null)!;
         var run = Assert.Single(page.Items);
         Assert.Equal(1, page.Total);
@@ -67,7 +68,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
         var input = Assert.Single(run.Inputs);
         Assert.Equal(project, input.Path);
         Assert.Equal(new FileInfo(project).Length, input.Bytes);
-        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(project))), input.Sha256);
+        Assert.Equal("sha256:" + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(project))), input.Sha256);
         Assert.Equal("completed", run.Status);
         Assert.IsType<PanGlossOutcome.Completed>(outcome);
         Assert.True(run.WallSeconds >= 0);

@@ -70,6 +70,22 @@ public static class PanGlossInvocationStore
         public void Dispose() => Ambient.Value = previous;
     }
 
+    /// <summary>The scope and folder of the caller, kept for a queue lane that runs the request in another async flow.</summary>
+    internal sealed class Frame(string scope, string? directory)
+    {
+        /// <summary>Appends the record under the captured scope and folder.</summary>
+        public void Append(PanGlossInvocation record)
+        {
+            var (priorScope, priorDirectory) = (Ambient.Value, Relocated.Value);
+            (Ambient.Value, Relocated.Value) = (scope, directory);
+            try { PanGlossInvocationStore.Append(record); }
+            finally { (Ambient.Value, Relocated.Value) = (priorScope, priorDirectory); }
+        }
+    }
+
+    /// <summary>Captures the caller's scope and folder.</summary>
+    internal static Frame Capture() => new(CurrentScope, Relocated.Value);
+
     /// <summary>The scope a run made now is filed under.</summary>
     public static string CurrentScope => Ambient.Value ?? Unscoped;
 

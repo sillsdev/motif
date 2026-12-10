@@ -89,10 +89,11 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         var early = Prepare(ref request, label, wallClockCap, out var cap);
         if (early is not null) return early;
         var cleanup = PanGlossCleanupScope.Current;
+        var frame = PanGlossInvocationStore.Capture();
         try
         {
             return await _queue.RunAsync(label,
-                (containment, token) => ExecuteAsync(request, label, cleanup, containment, cap, token),
+                (containment, token) => ExecuteAsync(request, label, cleanup, frame, containment, cap, token),
                 cancellationToken, request.OnAdmissionWait, JobClassFor(request),
                 (request as PanGlossRequest.Batch)?.Words.Count ?? 0).ConfigureAwait(false);
         }
@@ -127,6 +128,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         }
         var labels = requests.Select(item => item.Label).ToArray();
         var cleanup = PanGlossCleanupScope.Current;
+        var frame = PanGlossInvocationStore.Capture();
         try
         {
             return await _queue.RunAsync(string.Join("+", requests.Select(item => item.Label)),
@@ -136,7 +138,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     for (var index = 0; index < prepared.Count; index++)
                     {
                         var (request, cap) = prepared[index];
-                        var outcome = await ExecuteAsync(request, labels[index], cleanup, containment, cap, token).ConfigureAwait(false);
+                        var outcome = await ExecuteAsync(request, labels[index], cleanup, frame, containment, cap, token).ConfigureAwait(false);
                         outcomes.Add(outcome);
                         if (outcome is not PanGlossOutcome.Completed) break;
                     }
@@ -175,17 +177,17 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
     /// <summary>Runs one request and leaves one invocation record, whatever its subcommand.</summary>
     private async Task<PanGlossOutcome> ExecuteAsync(PanGlossRequest request, string label, PanGlossCleanupScope? cleanup,
-        PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token)
+        PanGlossInvocationStore.Frame frame, PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token)
     {
         var note = new PanGlossInvocationNote();
         PanGlossOutcome outcome;
         try { outcome = await ExecuteCoreAsync(request, cleanup, containment, cap, token, note).ConfigureAwait(false); }
         catch (OperationCanceledException)
         {
-            PanGlossInvocationStore.Append(note.ToRecord(label, request, new PanGlossOutcome.Cancelled()));
+            frame.Append(note.ToRecord(label, request, new PanGlossOutcome.Cancelled()));
             throw;
         }
-        PanGlossInvocationStore.Append(note.ToRecord(label, request, outcome));
+        frame.Append(note.ToRecord(label, request, outcome));
         return outcome;
     }
 
