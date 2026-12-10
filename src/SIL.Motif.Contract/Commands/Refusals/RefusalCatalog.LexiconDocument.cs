@@ -10,5 +10,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.LexiconDocumentSchemaUnsupported, FailureReason.InvalidArgument),
         Spec(RefusalCodes.LexiconDocumentInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.LexiconDocumentNothingToStage, FailureReason.Refused),
+        Spec(RefusalCodes.LexiconDocumentChangedSincePreview, FailureReason.Refused),
+        Spec(RefusalCodes.LexiconDocumentGuidTaken, FailureReason.Refused),
     ];
 }

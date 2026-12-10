@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Commands.Records;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Host;
 using SIL.Motif.Runner.Composers;
@@ -23,12 +24,14 @@ namespace SIL.Motif.Commands.Lexicon;
 /// </summary>
 public static class LexiconDocumentImport
 {
-    private const int ListedUnmapped = 50;
     private const string Composer = "ImportLexiconDocument";
 
     private sealed record Planned(Guid Guid, AuthorLexicalEntryIntent Intent);
 
-    private sealed record Plan(IReadOnlyList<Planned> Entries, int Identical, int Superseded, IReadOnlyList<LexiconDocumentUnmapped> Unmapped);
+    private sealed record Plan(IReadOnlyList<Planned> Entries, int Identical, int Superseded, IReadOnlyList<LexiconDocumentUnmapped> Unmapped,
+        (string Id, string Class)? Taken = null);
+
+    private const int PageSize = 25;
 
     /// <summary>Reads the document and reports, or with a Draft name stages, one entry creation per stem.</summary>
     public static CommandOutcome<LexiconDocumentImportResponse> Run(LexiconDocumentImportRequest request)
@@ -51,13 +54,22 @@ public static class LexiconDocumentImport
             return Refused(RefusalCodes.LexiconDocumentFileUnreadable, FailureReason.InvalidArgument,
                 "The lexicon document could not be read: " + exception.GetType().Name + ".", ("file", Path.GetFileName(request.FilePath)));
         }
+        var offset = ResultPaging.OffsetOrInvalid(request.Cursor);
+        var limit = request.Limit ?? PageSize;
+        if (offset < 0 || !ResultPaging.IsValid(offset, limit))
+            return Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                $"The cursor must be a nextCursor this command returned, and the limit a whole number from 1 to {ResultPaging.MaxLimit}.");
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
         if (!located.Succeeded) return CommandOutcome<LexiconDocumentImportResponse>.Refused(located.Refusal!);
         var read = ProjectStoreCommand.RunOperation(request.ProjectPath, () =>
             ProjectReadCache.ReadSaved(located.Value!, (_, cache) => CommandOutcome<Plan>.Success(PlanFor(cache, document))));
         if (!read.Succeeded) return CommandOutcome<LexiconDocumentImportResponse>.Refused(read.Refusal!);
         var plan = read.Value!;
-        if (request.DraftName is null) return CommandOutcome<LexiconDocumentImportResponse>.Success(Summary(document, plan, "dry-run", null));
+        if (plan.Taken is { } taken)
+            return Refused(RefusalCodes.LexiconDocumentGuidTaken, FailureReason.Refused,
+                $"The entry id {taken.Id} is already the id of a {taken.Class} in the project, not a lexical entry, so nothing was staged.",
+                ("id", taken.Id), ("class", taken.Class));
+        if (request.DraftName is null) return CommandOutcome<LexiconDocumentImportResponse>.Success(Summary(document, plan, "dry-run", null, offset, limit));
         if (plan.Entries.Count == 0)
             return Refused(RefusalCodes.LexiconDocumentNothingToStage, FailureReason.Refused,
                 "No stem is left to stage: each is already in the project, superseded or cannot be mapped, so no Draft was made.",
@@ -66,26 +78,46 @@ public static class LexiconDocumentImport
 
         var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, "Lexicon document import"));
         if (!created.Succeeded) return CommandOutcome<LexiconDocumentImportResponse>.Refused(created.Refusal!);
+        BeforeStage.Value?.Invoke();
+        var changed = false;
         var staged = ProposalCommands.StageLexiconDocument(request.ProjectPath, request.DraftName, Path.GetFileName(request.FilePath),
             plan.Entries.Count, cache =>
             {
                 var again = PlanFor(cache, document);
-                if (again.Entries.Count != plan.Entries.Count) throw new InvalidOperationException("The project changed since the preview.");
+                if (again.Taken is not null || again.Entries.Count != plan.Entries.Count || !again.Entries.Select(entry => entry.Guid).SequenceEqual(plan.Entries.Select(entry => entry.Guid)))
+                {
+                    changed = true;
+                    throw new InvalidOperationException("The project changed since the preview.");
+                }
                 return again.Entries.SelectMany(entry => AuthorLexicalEntryComposer.Build(cache, entry.Intent,
                     new NewEntryIds(CanonicalId.FromGuid(entry.Guid), CanonicalId.Mint(), CanonicalId.Mint(), CanonicalId.Mint()),
                     () => CanonicalId.Mint())).ToList();
             }, request.Autonomous);
         if (!staged.Succeeded)
         {
-            ProposalCommands.DiscardNamedDraft(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, null));
-            return CommandOutcome<LexiconDocumentImportResponse>.Refused(staged.Refusal!);
+            // A Draft this command made and could not fill is not left behind.
+            var discarded = ProposalCommands.DiscardNamedDraft(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, null));
+            var leftover = discarded.Succeeded ? " The empty Draft was discarded." : $" The empty Draft '{request.DraftName}' could not be discarded; discard it with discard-draft.";
+            return changed
+                ? Refused(RefusalCodes.LexiconDocumentChangedSincePreview, FailureReason.Refused,
+                    "The project changed between the preview and the stage, so no entries were staged; run the import again." + leftover,
+                    ("draftName", request.DraftName))
+                : CommandOutcome<LexiconDocumentImportResponse>.Refused(staged.Refusal!);
         }
-        return CommandOutcome<LexiconDocumentImportResponse>.Success(Summary(document, plan, "staged", created.Value));
+        return CommandOutcome<LexiconDocumentImportResponse>.Success(Summary(document, plan, "staged", created.Value, offset, limit));
     }
 
-    private static LexiconDocumentImportResponse Summary(LexiconDocument document, Plan plan, string mode, DraftCreatedResponse? draft) =>
-        new(mode, document.GrammarName, document.Entries.Count, plan.Entries.Count, plan.Identical, plan.Superseded,
-            plan.Unmapped.Count, plan.Unmapped.Take(ListedUnmapped).ToList(), draft?.DraftName, draft?.ProposalId);
+    private static LexiconDocumentImportResponse Summary(LexiconDocument document, Plan plan, string mode, DraftCreatedResponse? draft,
+        int offset, int limit)
+    {
+        var page = plan.Unmapped.Skip(offset).Take(limit).ToList();
+        return new(mode, document.GrammarName, document.Entries.Count, plan.Entries.Count, plan.Identical, plan.Superseded,
+            plan.Unmapped.Count, page, document.SourceGrammarFingerprint, ResultPaging.NextCursor(offset, page.Count, plan.Unmapped.Count),
+            draft?.DraftName, draft?.ProposalId);
+    }
+
+    /// <summary>Runs between the preview and the stage; a test changes the project here.</summary>
+    internal static readonly TestHook<Action> BeforeStage = new();
 
     private static Plan PlanFor(LcmCache cache, LexiconDocument document)
     {
@@ -95,7 +127,7 @@ public static class LexiconDocumentImport
             ? services.WritingSystems.DefaultAnalysisWritingSystem
             : services.WritingSystems.AnalysisWritingSystems.FirstOrDefault(ws => ws.Id == document.GlossLanguage);
         var signatures = document.Signatures.ToDictionary(signature => signature.Id, StringComparer.Ordinal);
-        var known = KnownEntries(cache);
+        var known = analysis is null ? new HashSet<(string, Guid, string)>() : KnownEntries(cache, analysis.Handle);
         var stem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem);
         var entries = new List<Planned>();
         var unmapped = new List<LexiconDocumentUnmapped>();
@@ -111,7 +143,12 @@ public static class LexiconDocumentImport
                 continue;
             }
             var guid = LexiconDocumentReader.EntryGuid(entry.Id);
-            if (services.GetInstance<ICmObjectRepository>().TryGetObject(guid, out _)) { identical++; continue; }
+            if (services.GetInstance<ICmObjectRepository>().TryGetObject(guid, out var existing))
+            {
+                if (existing is ILexEntry) { identical++; continue; }
+                return new(entries, identical, superseded, unmapped, (entry.Id, existing.ClassName));
+            }
+            if (entry.Stem.Length == 0) { Skip("The stem is empty."); continue; }
             if (entry.Gloss.Length == 0) { Skip("The stem has no gloss, and a new entry needs one."); continue; }
             if (analysis is null) { Skip($"The gloss language '{document.GlossLanguage}' is not an analysis writing system of the project."); continue; }
             if (entry.Signatures.Count != 1 || !signatures.TryGetValue(entry.Signatures[0], out var signature))
@@ -130,10 +167,9 @@ public static class LexiconDocumentImport
 
     private static string Nfd(string text) => text.Normalize(NormalizationForm.FormD);
 
-    private static HashSet<(string, Guid, string)> KnownEntries(LcmCache cache)
+    private static HashSet<(string, Guid, string)> KnownEntries(LcmCache cache, int analysis)
     {
         var vernacular = cache.DefaultVernWs;
-        var analysis = cache.DefaultAnalWs;
         var known = new HashSet<(string, Guid, string)>();
         foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
         {
@@ -165,7 +201,7 @@ public static class LexiconDocumentImport
         if (!Guid.TryParse(signature.Pos.Id, out var posGuid) || !objects.TryGetObject(posGuid, out var found) || found is not IPartOfSpeech pos)
         { reason = $"The class's part of speech '{signature.Pos.Label}' ({signature.Pos.Id}) is not a part of speech of the project."; return null; }
         if (signature.Features.FirstOrDefault(feature => feature.Feature.Id != "__pos__") is { } extra)
-        { reason = $"The class carries the feature '{extra.Feature.Label}', which a stem analysis cannot hold."; return null; }
+        { reason = $"The class carries the feature '{extra.Feature.Label}', which Motif does not import yet."; return null; }
         CanonicalId? inflectionClass = null;
         var exceptions = new List<CanonicalId>();
         foreach (var mpr in signature.Mpr)

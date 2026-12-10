@@ -10,4 +10,9 @@ public static partial class RefusalCodes
     public const string LexiconDocumentInvalid = "lexicon-document.invalid";
     /// <summary>The lexicon document has no stem to stage: every entry is already in the project or cannot be mapped.</summary>
     public const string LexiconDocumentNothingToStage = "lexicon-document.nothing-to-stage";
+
+    /// <summary>The project changed between the preview and the stage, so no Draft was made.</summary>
+    public const string LexiconDocumentChangedSincePreview = "lexicon-document.changed-since-preview";
+    /// <summary>An entry id of the document is already the id of an object of another class in the project.</summary>
+    public const string LexiconDocumentGuidTaken = "lexicon-document.guid-taken";
 }

@@ -573,11 +573,18 @@ try
         case "import" when positionals is ["lexicon-document"]:
             if (!flags.TryGetValue("project", out var lexiconProject) || !flags.TryGetValue("file", out var lexiconFile) ||
                 lexiconFile is "true" or "" ||
-                flags.Keys.Any(key => key is not ("project" or "file" or "draft" or "json" or "guide")) ||
+                flags.Keys.Any(key => key is not ("project" or "file" or "draft" or "cursor" or "limit" or "json" or "guide")) ||
                 flags.TryGetValue("draft", out var lexiconDraft) && lexiconDraft is "true" or "")
                 return Usage(UsageLineFor("import lexicon-document"), asJson);
+            var (lexiconWindow, lexiconPaging) = PagingFlags.Read(flags, 25);
+            if (lexiconPaging is not null)
+            {
+                result = RenderCommand(CommandOutcome<LexiconDocumentImportResponse>.Refused(lexiconPaging));
+                break;
+            }
             result = RenderCommand(SIL.Motif.Commands.Lexicon.LexiconDocumentImport.Run(new LexiconDocumentImportRequest(
-                lexiconProject, lexiconFile, flags.GetValueOrDefault("draft"), commandPolicy.AutonomousEnabled)));
+                lexiconProject, lexiconFile, flags.GetValueOrDefault("draft"), flags.GetValueOrDefault("cursor"),
+                flags.ContainsKey("limit") ? lexiconWindow.Limit : null, commandPolicy.AutonomousEnabled)));
             break;
 
         case "record":

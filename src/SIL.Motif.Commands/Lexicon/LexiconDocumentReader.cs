@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -21,12 +22,13 @@ internal static partial class LexiconDocumentReader
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        RespectNullableAnnotations = true,
     };
 
-    [GeneratedRegex("^sig_[0-9a-f]{64}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\Asig_[0-9a-f]{64}\z", RegexOptions.CultureInvariant)]
     private static partial Regex SignatureId();
 
-    [GeneratedRegex("^pgl_[A-Za-z0-9_-]{22}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\Apgl_[A-Za-z0-9_-]{22}\z", RegexOptions.CultureInvariant)]
     private static partial Regex EntryId();
 
     /// <summary>Reads <paramref name="text"/>, or throws a <see cref="LexiconDocumentException"/> naming what is wrong.</summary>
@@ -43,6 +45,7 @@ internal static partial class LexiconDocumentReader
             if (version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) || number != Version)
                 throw new LexiconDocumentException(Contract.Commands.RefusalCodes.LexiconDocumentSchemaUnsupported,
                     $"The document's schemaVersion is {version.GetRawText()}; Motif reads only schemaVersion {Version}. Export the lexicon again from a current PanGloss.");
+            RejectDuplicateKeys(parsed.RootElement, "the document");
             LexiconDocument document;
             try { document = parsed.RootElement.Deserialize<LexiconDocument>(Options)!; }
             catch (JsonException exception) { throw Invalid(exception.Message); }
@@ -74,8 +77,10 @@ internal static partial class LexiconDocumentReader
 
     private static void Check(LexiconDocument document)
     {
+        var signatureIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var signature in document.Signatures)
         {
+            if (!signatureIds.Add(signature.Id)) throw Invalid($"Signature id '{signature.Id}' occurs twice.");
             if (!SignatureId().IsMatch(signature.Id)) throw Invalid($"Signature id '{signature.Id}' is not sig_ and 64 lowercase hex digits.");
             foreach (var feature in signature.Features) CheckFeature(feature, signature.Id);
         }
@@ -87,6 +92,8 @@ internal static partial class LexiconDocumentReader
                 throw Invalid($"Entry id '{entry.Id}' is not pgl_ and a canonical 22-character base64url id.");
             if (entry.Signatures.Any(id => !SignatureId().IsMatch(id)))
                 throw Invalid($"Entry '{entry.Id}' names a signature id that is not sig_ and 64 lowercase hex digits.");
+            CheckDate(entry.DateCreated, "dateCreated", entry.Id);
+            CheckDate(entry.DateModified, "dateModified", entry.Id);
             CheckAuthority(entry.Authority, entry.Id);
             CheckState(entry.State, entry.Id);
         }
@@ -129,6 +136,8 @@ internal static partial class LexiconDocumentReader
         }
         var (_, body) = OneKey(authority, "authority", at, "suppliedOverride");
         CheckFields(body, at, "the suppliedOverride authority", ["officialEntryId"], ["note"]);
+        CheckText(body, "officialEntryId", at, nullable: false);
+        CheckText(body, "note", at, nullable: true);
     }
 
     private static void CheckState(JsonElement state, string at)
@@ -139,8 +148,48 @@ internal static partial class LexiconDocumentReader
             return;
         }
         var (tag, body) = OneKey(state, "state", at, "inactive", "superseded");
-        if (tag == "inactive") CheckFields(body, at, "the inactive state", ["diagnostics"], []);
-        else CheckFields(body, at, "the superseded state", ["officialEntryId"], []);
+        if (tag == "inactive")
+        {
+            CheckFields(body, at, "the inactive state", ["diagnostics"], []);
+            var diagnostics = body.GetProperty("diagnostics");
+            if (diagnostics.ValueKind != JsonValueKind.Array || diagnostics.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String))
+                throw Invalid($"'{at}': the inactive state's diagnostics must be an array of strings.");
+        }
+        else
+        {
+            CheckFields(body, at, "the superseded state", ["officialEntryId"], []);
+            CheckText(body, "officialEntryId", at, nullable: false);
+        }
+    }
+
+    private static void CheckText(JsonElement body, string name, string at, bool nullable)
+    {
+        if (!body.TryGetProperty(name, out var value)) { if (nullable) return; throw Invalid($"'{at}': '{name}' is missing."); }
+        if (value.ValueKind == JsonValueKind.String || nullable && value.ValueKind == JsonValueKind.Null) return;
+        throw Invalid($"'{at}': '{name}' must be a string.");
+    }
+
+    // The date shape is exactly yyyy-MM-dd HH:mm:ss.fff, UTC.
+    private static void CheckDate(string value, string name, string at)
+    {
+        if (value.Length != 23 || !DateTime.TryParseExact(value, "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            throw Invalid($"Entry '{at}': {name} '{value}' is not a UTC yyyy-MM-dd HH:mm:ss.fff date.");
+    }
+
+    // A repeated key is refused; JsonDocument keeps every occurrence.
+    private static void RejectDuplicateKeys(JsonElement element, string at)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+            foreach (var item in element.EnumerateArray()) RejectDuplicateKeys(item, at);
+        else if (element.ValueKind == JsonValueKind.Object)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in element.EnumerateObject())
+            {
+                if (!seen.Add(property.Name)) throw Invalid($"The key '{property.Name}' occurs twice in an object of {at}.");
+                RejectDuplicateKeys(property.Value, at);
+            }
+        }
     }
 
     private static (string Tag, JsonElement Body) OneKey(JsonElement value, string what, string at, params string[] allowed)
