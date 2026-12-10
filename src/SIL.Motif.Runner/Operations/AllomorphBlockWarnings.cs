@@ -2,6 +2,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Phonology;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Model.Effects;
 
 namespace SIL.Motif.Runner.Operations;
@@ -66,11 +67,14 @@ internal static class AllomorphBlockWarnings
                         System.Text.Json.JsonSerializer.SerializeToElement(new
                         {
                             warning = twin,
-                            code = TwinCode,
+                            code = DryRunWarningMarkers.AlternateFormBlocked,
+                            entry = CanonicalId.FromGuid(entry.Guid).Value,
                             blocked = Text(blocked.Form),
+                            blockedId = CanonicalId.FromGuid(blocked.Form.Guid).Value,
                             blockedBy = Text(blocker.Form),
+                            blockedById = CanonicalId.FromGuid(blocker.Form.Guid).Value,
                             cause = TwinCause,
-                            nextSteps = TwinNextSteps(blocker, blocked),
+                            nextSteps = TwinNextSteps(entry, blocked),
                         })));
                     continue;
                 }
@@ -82,12 +86,9 @@ internal static class AllomorphBlockWarnings
         }
     }
 
-    /// <summary>The code carried in the structured payload of the two-forms-cannot-free-fluctuate warning.</summary>
-    internal const string TwinCode = "alternate-form-blocked-by-multi-environment-twin";
-
     private const string TwinCause =
         "HermitCrab free variation needs every adjacent pair of allomorphs between the two forms to have equal constraints, and the " +
-        "loader writes one allomorph per environment, so a form with two or more environments is never adjacent to its twin.";
+        "loader writes one allomorph per environment, so not every allomorph of the later form is adjacent to its match.";
 
     // Affix forms only; stem forms never warn (fpc fc46a78 cell 'me', class summary).
     private static bool SameConstraintsOverSeveralEnvironments(IReadOnlyList<Hc> all, IMoForm first, IMoForm later)
@@ -98,18 +99,20 @@ internal static class AllomorphBlockWarnings
         return a.All(left => b.Any(right => left.ConstraintsEqual(right))) && b.All(right => a.Any(left => left.ConstraintsEqual(right)));
     }
 
-    private static string[] TwinNextSteps(Hc blocker, Hc blocked) =>
+    // Runnable steps: list the entry's forms, then edit the blocked form's environments.
+    private static string[] TwinNextSteps(ILexEntry entry, Hc blocked) =>
     [
-        $"Keep '{Text(blocker.Form)}' and '{Text(blocked.Form)}' as separate entries, each with its own morphosyntactic analysis.",
-        $"Or give '{Text(blocker.Form)}' and '{Text(blocked.Form)}' one environment each, so the two forms sit next to each other with equal constraints.",
+        $"motif query forms --project <fwdata> --at baseline --where entry={CanonicalId.FromGuid(entry.Guid).Value}",
+        "motif compose-edit-allomorph-condition --project <fwdata> --draft <name> --intent " +
+            $"'{{\"target\":\"{CanonicalId.FromGuid(blocked.Form.Guid).Value}\",\"field\":\"phoneEnv\",\"expectedEnvironments\":[\"<id>\",\"<id>\"],\"environments\":[\"<id>\"]}}'",
     ];
 
-    // Grounded in the PanGloss tam free-fluctuation report: hc.dll and PanGloss give identical rows on its fixture.
+    // fpc fc46a78 cell 'me' (rFw, rLEq): blocked in at least one environment, not all.
     private static string TwinWarning(LcmCache cache, ILexEntry entry, Hc blocker, Hc blocked) =>
-        $"Entry '{entry.HeadWord?.Text}': '{Text(blocked.Form)}' will be blocked by '{Text(blocker.Form)}' in at least one environment; '{Text(blocker.Form)}' is listed first. " +
+        $"{DryRunWarningMarkers.AlternateFormBlocked}: Entry '{entry.HeadWord?.Text}': '{Text(blocked.Form)}' will be blocked by '{Text(blocker.Form)}' in at least one environment; '{Text(blocker.Form)}' is listed first. " +
         $"The two forms have the same constraints but each has several environments, and {TwinCause} " +
-        $"So Hermit Crab uses '{Text(blocker.Form)}' wherever it fits and words that need '{Text(blocked.Form)}' lose their parse " +
-        "(a Trial counts them). " + string.Join(" ", TwinNextSteps(blocker, blocked));
+        $"So words that need '{Text(blocked.Form)}' in those environments lose their parse " +
+        "(a Trial counts them). Next: " + string.Join(" Then: ", TwinNextSteps(entry, blocked));
 
     internal static PhonEnvRecognizer? Recognizer(LcmCache cache)
     {

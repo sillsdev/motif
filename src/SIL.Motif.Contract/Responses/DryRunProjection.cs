@@ -66,4 +66,11 @@ public static class DryRunWarningMarkers
     /// <c>dry-run.*</c> codes mirror the <c>compose.*</c> advisory codes, so a later coded warning follows this family.
     /// </summary>
     public const string KeptApart = "dry-run.kept-apart";
+
+    /// <summary>
+    /// Opens the warning for two alternate forms of one affix entry with equal constraints and several environments each, where
+    /// the later form is blocked in at least one environment. The effect's payload carries this code with <c>entry</c>, <c>blocked</c>,
+    /// <c>blockedId</c>, <c>blockedBy</c>, <c>blockedById</c>, <c>cause</c> and <c>nextSteps</c> (runnable commands).
+    /// </summary>
+    public const string AlternateFormBlocked = "dry-run.alternate-form-blocked";
 }
