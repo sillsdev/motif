@@ -448,6 +448,8 @@ public static class CorpusQueryCommand
             if (seqPlan is not null) lowered = OnlyViaLowering.Lower(seqPlan.Lowered);
             var rows = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParses, request.WithCause, request.WithMorphSeq, request.WithAmbiguity);
             if (realizes is not null) rows = [.. rows.Select(row => row with { Realizes = realizes.HitsFor(row.Form) })];
+            if (request.PatternOf is { } patternOf && readings is not null)
+                rows = [.. rows.Select(row => readings.Get(row.Form) is { } word && patternOf(word) is { Count: > 0 } covering ? row with { Pattern = covering } : row)];
             var summary = new CorpusSummary(sources.Count > 1 ? string.Join(",", sources.Select(source => source.Path)) : corpusPath, corpus.TypeCount, corpus.TokenCount,
                 phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin);
             var matched = rows.Count;

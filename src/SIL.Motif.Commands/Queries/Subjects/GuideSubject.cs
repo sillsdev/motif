@@ -125,6 +125,19 @@ internal static class GuideSubject
         }
     }
 
+    /// <summary>
+    /// The ambiguity patterns of the whole Guide by state, as {total, ok, dangling, retired, unreadable} and {counting}: the patterns that cover words now
+    /// (<c>GuidePatternRules.Counts</c>). It is the answer's header, so a lane sees how much coverage the Guide holds before it reads rows.
+    /// </summary>
+    internal static JsonObject PatternCounts(GuideLinkIndex index)
+    {
+        var all = index.Sections.SelectMany(section => section.Patterns).ToList();
+        var counts = new JsonObject { ["total"] = all.Count, ["counting"] = all.Count(GuidePatternRules.Counts) };
+        foreach (var state in new[] { GdrPattern.Ok, GdrPattern.DanglingState, GdrPattern.Retired, GdrPattern.Unreadable })
+            counts[state] = all.Count(pattern => pattern.State == state);
+        return counts;
+    }
+
     // The bytes of patterns one row shows before it points at the rest, so the row stays inside the read budget.
     private const int PatternBytes = 5000;
 

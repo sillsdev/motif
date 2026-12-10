@@ -92,6 +92,8 @@ public static class SubjectRunner
         if (attested is not null && subject.Name == ReadSubjects.Entries.Name) header["attested"] = attested.Header.DeepClone();
         if (subject.Name is "entries" or "senses" && cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem is { } analysis)
             header["glossWs"] = analysis.Id;
+        if (subject.Name == ReadSubjects.Guide.Name && plan.Needed.Any(column => column.StartsWith("pattern", StringComparison.Ordinal)))
+            header["patterns"] = GuideSubject.PatternCounts(GuideSubject.IndexOf(cache));
         if (SubjectValueCheck.Warnings(cache, subject.Name, query.Where, query.FoldCase) is { Count: > 0 } warnings)
             header["warnings"] = new JsonArray([.. warnings.Select(warning => (JsonNode)warning)]);
         if (output is null)
