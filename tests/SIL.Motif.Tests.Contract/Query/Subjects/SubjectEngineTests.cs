@@ -112,13 +112,14 @@ public sealed class SubjectEngineTests
     public void TheBudgetCutsRowsAndKeepsTheHeaderAndTotal()
     {
         var many = Enumerable.Range(0, 200).Select(i => Row($"id{i:000}", new string('n', 100), i, [])).ToArray();
-        var plan = SubjectEngine.Plan(Things, new SubjectQuery("things", Limit: 200)).Value!;
+        var plan = SubjectEngine.Plan(Things, new SubjectQuery("things")).Value!;
         var result = SubjectEngine.Run(plan, many).Value!;
         var answer = SubjectEngine.Page(plan, result, new JsonObject { ["state"] = "baseline" });
         Assert.Equal("baseline", (string)answer["state"]!);
         Assert.Equal(200, (int)answer["total"]!);
-        Assert.True(answer.ToJsonString().Length <= ReadBudget.Bytes + 200);
-        Assert.NotNull(answer["truncated"]);
-        Assert.Equal(answer["truncated"]!["nextCursor"]!.ToString(), answer["nextCursor"]!.ToString());
+        Assert.True(ReadBudget.EmittedBytes(answer) + ReadBudget.EnvelopeReserve <= ReadBudget.Bytes);
+        Assert.InRange(answer["rows"]!.AsArray().Count, 1, 199);
+        Assert.Null(answer["truncated"]);
+        Assert.Equal(SIL.Motif.Contract.Responses.ResultPaging.Cursor(answer["rows"]!.AsArray().Count), answer["nextCursor"]!.ToString());
     }
 }
