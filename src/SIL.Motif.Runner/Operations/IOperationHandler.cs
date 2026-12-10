@@ -61,7 +61,7 @@ internal static class OperationEffectCapture
     public static IReadOnlyList<ExpectedEffect> Apply(
         IOperationHandler handler, LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
     {
-        var guard = GdrSectionSupport.EvidenceWriteGuard.Begin(cache, operation.Kind);
+        var guard = GdrSectionSupport.PatternWriteGuard.Begin(cache, operation.Kind);
         var effects = handler is ICompoundOperationHandler compound
             ? compound.ApplyAndCaptureEffects(cache, operation, touchedTargets)
             : [handler.ApplyAndCaptureEffect(cache, operation, touchedTargets)];

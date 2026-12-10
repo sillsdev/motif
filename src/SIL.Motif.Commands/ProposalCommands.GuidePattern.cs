@@ -50,7 +50,7 @@ public static partial class ProposalCommands
                     new(null, "AddGuidePattern", (cache, _) =>
                     {
                         ResolveGuideCitation(cache, [request.Section], IsAgentCall);
-                        var section = GdrEvidenceReader.FindSection(cache, request.Section) ??
+                        var section = GdrSectionLookup.FindSection(cache, request.Section) ??
                             throw new GuidePatternRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{request.Section}'.");
                         var morphemes = request.Forms.Select(form => PatternMorphemes(cache, form)).ToList();
                         for (var at = 0; at < morphemes.Count; at++)
@@ -203,7 +203,7 @@ public static partial class ProposalCommands
                     {
                         ICmPossibility? scope = null;
                         if (section is not null)
-                            scope = GdrEvidenceReader.FindSection(cache, section) ??
+                            scope = GdrSectionLookup.FindSection(cache, section) ??
                                 throw new GuidePatternRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{section}'.");
                         var repository = cache.ServiceLocator.ObjectRepository;
                         var touched = scope is null ? ApplyStaleLinks.Broken(inSavedProject, cache).Select(pattern => pattern.Id).ToHashSet() : null;

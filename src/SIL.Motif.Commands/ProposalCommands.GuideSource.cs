@@ -52,7 +52,7 @@ public static partial class ProposalCommands
                         kindCreated = list is null || !list.PossibilitiesOS.Any(item => GdrSectionSupport.HasName(item.Name, kind.Label));
                         var now = DateTimeOffset.UtcNow;
                         var block = new GuideSourceBlock(CallerIdentity.Creator,
-                            CallerIdentity.IsAgent ? GuideEvidenceBlock.AgentClass : GuideEvidenceBlock.PersonClass,
+                            CallerIdentity.IsAgent ? GuidePatternBlock.AgentClass : GuidePatternBlock.PersonClass,
                             new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero), fields);
                         var entity = CanonicalId.Mint();
                         id = entity.Value;
@@ -104,7 +104,7 @@ public static partial class ProposalCommands
                 {
                     new(null, "LinkGuideSource", (cache, _) =>
                     {
-                        var found = GdrEvidenceReader.FindSection(cache, section) ??
+                        var found = GdrSectionLookup.FindSection(cache, section) ??
                             throw new GuideSourceRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{section}'.");
                         var chosen = GdrSourceReader.Find(GdrSourceReader.Scan(cache), source, out var ambiguous);
                         if (chosen is null)

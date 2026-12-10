@@ -65,7 +65,7 @@ public static class GuideSourceCommands
             : CommandOutcome<GuideSourceAddResponse>.Refused(staged.Refusal!);
     }
 
-    /// <summary>Stages a citation from a section to a source, in the form <c>wordform expect</c> looks for.</summary>
+    /// <summary>Stages a citation from a section to a source, as a last paragraph of its Discussion.</summary>
     public static CommandOutcome<GuideSourceLinkResponse> Link(GuideSourceLinkRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -76,7 +76,7 @@ public static class GuideSourceCommands
         if (at is { Length: > GuideSourceBlock.MaxField } || at?.Contains('\n') == true || at?.Contains('\r') == true)
             return Refuse<GuideSourceLinkResponse>(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument,
                 $"--at must be one line of at most {GuideSourceBlock.MaxField} characters.");
-        var guard = ExpectCommands.Guard<GuideSourceLinkResponse>(request.ProjectPath, "cite a source");
+        var guard = GuideBaseline.Guard<GuideSourceLinkResponse>(request.ProjectPath, "cite a source");
         if (guard is not null) return guard;
         var staged = ProposalCommands.StageGuideLink(request.ProjectPath, request.Section.Trim(), request.Source.Trim(),
             string.IsNullOrEmpty(at) ? null : at, string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
@@ -99,7 +99,7 @@ public static class GuideSourceCommands
             return Refuse<GuideSourceListResponse>(RefusalCodes.GuideSourceKindUnknown, FailureReason.InvalidArgument,
                 $"'{request.Kind}' is not a kind of source. Use one of: {string.Join(", ", GuideSourceKind.All.Select(k => k.Id))}.");
         Refusal? problem = null;
-        var read = ExpectCommands.ReadBaseline(request.ProjectPath, (cache, _) =>
+        var read = GuideBaseline.ReadBaseline(request.ProjectPath, (cache, _) =>
         {
             var listWarnings = GdrReader.ListWarnings(cache);
             var sources = GdrSourceReader.Scan(cache);
@@ -107,7 +107,7 @@ public static class GuideSourceCommands
             Guid? sectionFilter = null;
             if (request.Section is { Length: > 0 })
             {
-                sectionFilter = GdrEvidenceReader.FindSection(cache, request.Section)?.Guid;
+                sectionFilter = GdrSectionLookup.FindSection(cache, request.Section)?.Guid;
                 if (sectionFilter is null)
                 {
                     problem = new Refusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{request.Section}'.");

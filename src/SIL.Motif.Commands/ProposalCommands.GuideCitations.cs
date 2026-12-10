@@ -54,13 +54,13 @@ public static partial class ProposalCommands
         foreach (var id in named)
         {
             // A section the same Draft stages counts: a lane writes the Guide section and the rule together.
-            if (GdrEvidenceReader.FindSection(cache, id) is null && stagedSections is not null &&
+            if (GdrSectionLookup.FindSection(cache, id) is null && stagedSections is not null &&
                 stagedSections.TryGetValue(id.Trim(), out var stagedGuid))
             {
                 if (!sections.Contains(stagedGuid)) sections.Add(stagedGuid);
                 continue;
             }
-            var section = GdrEvidenceReader.FindSection(cache, id) ??
+            var section = GdrSectionLookup.FindSection(cache, id) ??
                 throw new AnswerRefusal(RefusalCodes.GuideCiteRequired, FailureReason.InvalidArgument,
                     $"No Grammar Guide section is named '{id}', so the change cites no section that resolves. " +
                     "Cite a section that exists: list them with `guide list --project <fwdata>` (MCP: motif_guide_show without id), " +
@@ -108,7 +108,7 @@ public static partial class ProposalCommands
             .Select(operation => operation.EntityId!.Value.ToGuid()).ToHashSet();
         var missing = ProjectReadCache.ReadSaved(project, (_, cache) =>
             cited.Where(guid => !created.Contains(guid) &&
-                    GdrEvidenceReader.FindSection(cache, CanonicalId.FromGuid(guid).Value) is null)
+                    GdrSectionLookup.FindSection(cache, CanonicalId.FromGuid(guid).Value) is null)
                 .Select(guid => CanonicalId.FromGuid(guid).Value).ToArray());
         if (missing.Length == 0) return null;
         var id = NormalizeId(proposalId);

@@ -1,6 +1,6 @@
 # 0041. Expected ambiguity is evidence kept in FieldWorks beside the Guide section that says so
 
-**Status:** Accepted, 2026-12-05. First slice (S1) of issue #1274; the shape follows the plan on #1275.
+**Status:** Partly superseded by [ADR 0044](0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md) (#1464): the per-word `role: expected` rows, `wordform expect` and `guide/evidence/*` are gone. Accepted, 2026-12-05. First slice (S1) of issue #1274; the shape follows the plan on #1275.
 
 Some words legitimately have more than one reading, and a linguist's Grammar Guide section can say so. Motif now keeps that statement inside the FieldWorks project, next to the section it comes from, so a person can see it, edit it and carry it with the project, and an assistant can add to it without approving anything.
 

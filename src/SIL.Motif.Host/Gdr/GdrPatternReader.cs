@@ -63,7 +63,6 @@ public static class GdrPatternReader
         foreach (var item in items)
         {
             if (GdrSectionSupport.IsPatternItem(item)) { found.Add(Read(cache, item)); continue; }
-            if (GdrSectionSupport.IsEvidenceItem(item)) continue;
             Walk(cache, item.SubPossibilitiesOS, found);
         }
     }

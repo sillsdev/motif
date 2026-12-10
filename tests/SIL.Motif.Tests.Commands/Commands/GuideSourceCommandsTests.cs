@@ -62,7 +62,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(("Smith 1998", "https://example.org/koro", "Smith", "2", "CC-BY"),
             (source.Citation, source.Url, source.Author, source.Edition, source.License));
         Assert.Equal(CallerIdentity.Creator, source.By);
-        Assert.Equal(GuideEvidenceBlock.PersonClass, source.Class);
+        Assert.Equal(GuidePatternBlock.PersonClass, source.Class);
         Assert.Null(source.Problem);
 
         using var reader = BaselineReadCache.Open(BaselineFile(path));
@@ -93,11 +93,9 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void LinkingASectionToASourceMakesItTypedForS1AndEvidenceStagingNowAcceptsIt()
+    public void LinkingASectionToASourceCitesItFromTheSection()
     {
         var path = Project();
-        Assert.Equal(RefusalCodes.EvidenceSourceMissing, ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"])).Refusal!.Code);
-
         var added = Staged(GuideSourceCommands.Add(Grammar(path)));
         // The source is only staged, and the link in the same pending changes already finds it by title.
         var linked = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214")));
@@ -108,9 +106,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
 
         using (var reader = BaselineReadCache.Open(BaselineFile(path)))
         {
-            var section = GdrEvidenceReader.FindSection(reader.Cache, "GDR-2")!;
-            Assert.True(GdrEvidenceReader.HasTypedSource(reader.Cache, section));
-            Assert.False(GdrEvidenceReader.HasTypedSource(reader.Cache, GdrEvidenceReader.FindSection(reader.Cache, "GDR-1")!));
+            var section = GdrSectionLookup.FindSection(reader.Cache, "GDR-2")!;
             Assert.Contains("Source: A Grammar of Koro, at: p. 214",
                 section.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text));
         }
@@ -118,8 +114,6 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         var citedBy = Assert.Single(listed.CitedBy);
         Assert.Equal(("GDR-2", "p. 214"), (citedBy.Abbreviation, citedBy.At));
         Assert.Empty(Staged(GuideSourceCommands.List(new GuideSourceListRequest(path, Section: "GDR-1"))).Items);
-
-        Assert.True(ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"])).Succeeded);
     }
 
     [Fact]
@@ -194,7 +188,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         }
         Applied(path);
         var source = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single();
-        Assert.Equal(GuideEvidenceBlock.AgentClass, source.Class);
+        Assert.Equal(GuidePatternBlock.AgentClass, source.Class);
         Assert.Contains("agent-a", source.By);
         Assert.Single(source.CitedBy);
     }
@@ -221,7 +215,6 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Assert.NotNull(item.Problem);
         Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Hand-made")));
         Applied(path);
-        Assert.True(ExpectCommands.Stage(new ExpectStageRequest(path, ["kitabu"], ["GDR-2"])).Succeeded);
     }
 
     [Fact]
@@ -384,7 +377,6 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
 
         var refusal = GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Held")).Refusal;
         Assert.Equal(RefusalCodes.GdrAmbiguous, refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrAmbiguous, SIL.Motif.Commands.ExpectCommands.List(new ExpectListRequest(path, Guide: "GDR-2")).Refusal!.Code);
     }
 
     [Fact]

@@ -137,31 +137,47 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ASectionTheProposalCreatesIsListedInItsOwnRightAndEvidenceUnderItOrUnderABaselineSectionCounts()
+    public void AnEvidenceItemLeftOverFromTheRetiredPerWordRowsReadsAsAnOrdinaryGuideSection()
+    {
+        var (_, cache) = Seeded();
+        using var owned = cache;
+        var stray = SeededStrayItem.Add(cache, "GDR-1", "Evidence: expected, 1 word(s)", SeededStrayItem.OldEvidenceLines);
+
+        var index = GuideLinkIndex.Build(cache);
+
+        Assert.False(SIL.Motif.Runner.Operations.GdrSectionSupport.IsGuideData(stray));
+        var section = Assert.Single(index.Sections, candidate => candidate.Id == stray.Guid);
+        Assert.Equal("Evidence: expected, 1 word(s)", section.Title);
+        Assert.Equal(index.Sections.Single(candidate => candidate.Number == "GDR-1").Id, section.Parent);
+        Assert.Empty(section.Patterns);
+    }
+
+    [Fact]
+    public void ASectionTheProposalCreatesIsListedInItsOwnRightAndAPatternUnderItOrUnderABaselineSectionCounts()
     {
         var (_, cache) = Seeded();
         using var owned = cache;
         var index = GuideLinkIndex.Build(cache);
         var existing = Assert.Single(index.Sections, candidate => candidate.Number == "GDR-1");
         var fresh = Guid.NewGuid();
-        var evidenceUnderFresh = Guid.NewGuid();
-        var evidenceUnderExisting = Guid.NewGuid();
+        var patternUnderFresh = Guid.NewGuid();
+        var patternUnderExisting = Guid.NewGuid();
 
         var hits = ProposalGuideSections.Compute(index, cache,
         [
             Operation(target: cache.LangProject.Guid, created: fresh, kind: "guide/section/create",
                 after: $"{{\"id\":\"GDR-99\",\"title\":\"New part\",\"parent\":\"{existing.CanonicalIdText}\"}}"),
-            Operation(created: evidenceUnderFresh, kind: "guide/evidence/create", after: $"{{\"parent\":\"{Id(fresh)}\"}}"),
-            Operation(created: evidenceUnderExisting, kind: "guide/evidence/create", after: $"{{\"parent\":\"{existing.CanonicalIdText}\"}}"),
+            Operation(created: patternUnderFresh, kind: "guide/pattern/create", after: $"{{\"parent\":\"{Id(fresh)}\"}}"),
+            Operation(created: patternUnderExisting, kind: "guide/pattern/create", after: $"{{\"parent\":\"{existing.CanonicalIdText}\"}}"),
         ]);
 
         var baseline = Assert.Single(hits, hit => hit.Id == existing.CanonicalIdText);
         Assert.Equal("changed", baseline.Reason);
-        Assert.Equal([Id(evidenceUnderExisting)], baseline.Via);
+        Assert.Equal([Id(patternUnderExisting)], baseline.Via);
         var made = Assert.Single(hits, hit => hit.Created);
         Assert.Equal(Id(fresh), made.Id);
         Assert.Equal(("GDR-99", "New part", "created"), (made.Number, made.Title, made.Reason));
-        Assert.Contains(Id(evidenceUnderFresh), made.Via);
+        Assert.Contains(Id(patternUnderFresh), made.Via);
         Assert.Equal(2, hits.Count);
         Assert.Equal(made, hits[^1]);
     }

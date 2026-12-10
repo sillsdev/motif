@@ -67,11 +67,11 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
     {
         var loader = new FwDataProjectLoader();
         using var cache = loader.LoadCache(_fwDataPath);
-        var section = GdrEvidenceReader.FindSection(cache, id)!;
+        var section = GdrSectionLookup.FindSection(cache, id)!;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.DomainDataByFlid.DeleteObj(section.Hvo));
         loader.Save(cache);
         using var verify = loader.LoadCache(_fwDataPath);
-        Assert.Null(GdrEvidenceReader.FindSection(verify, id));
+        Assert.Null(GdrSectionLookup.FindSection(verify, id));
     }
 
     private string FinalizedProposal(Defect defect)

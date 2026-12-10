@@ -65,13 +65,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ("find-composer", "find-composer --goal rule"),
     ];
 
-    // Measured on a project whose Guide holds evidence (see TheExpectedEvidenceReadsFitTheBudgetAndPageToTheEnd).
-    private static readonly (string Verb, string Arguments)[] MeasuredOnEvidenceProject =
-    [
-        ("wordform expect list", "wordform expect list --project {p}"),
-        ("wordform expect show", "wordform expect show kitabu --project {p}"),
-    ];
-
     // Read-class verbs this project cannot reach, each with why.
     private static readonly Dictionary<string, string> NotMeasured = new()
     {
@@ -135,7 +128,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     {
         var read = CommandCatalog.All.Where(command => command.Agent == AgentClass.Read).Select(command => command.Name)
             .Append("grammar check").ToHashSet(StringComparer.Ordinal);
-        var named = Measured.Concat(MeasuredOnEvidenceProject).Select(entry => entry.Verb).Concat(NotMeasured.Keys).ToList();
+        var named = Measured.Select(entry => entry.Verb).Concat(NotMeasured.Keys).ToList();
 
         Assert.Empty(named.GroupBy(verb => verb).Where(group => group.Count() > 1).Select(group => group.Key));
         Assert.Empty(read.Except(named));
@@ -401,66 +394,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         Assert.Equal(0, Run("guide", "show", "GDR-LONG", "--project", path, "--format", "fw-md", "--out", markdownFile, "--force").ExitCode);
         Assert.Equal(0, Run("guide", "show", "GDR-1", "--project", path, "--format", "fw-md").ExitCode);
         Assert.Equal(60, JsonNode.Parse(Run("guide", "show", "GDR-LONG", "--project", path, "--limit", "200", "--json").Output)!["discussion"]!.AsArray().Count);
-    }
-
-    [Fact]
-    public void TheExpectedEvidenceReadsFitTheBudgetAndPageToTheEnd()
-    {
-        Directory.CreateDirectory(_root);
-        string path;
-        using (var cache = pristine.NewScratch())
-        {
-            SeededGdrs.Seed(cache);
-            var guide = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
-                .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2").Guid;
-            var note = new string('n', GuideEvidenceBlock.MaxNote);
-            var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-            SeededEvidence.Add(cache, "GDR-2", new GuideEvidenceBlock(GuideEvidenceBlock.Expected, "cli:person", GuideEvidenceBlock.PersonClass,
-                start, [guide], note, Enumerable.Range(0, 80).Select(i => new GuideEvidenceRow("w" + i.ToString("D3"), null, [])).ToArray()));
-            for (var older = 0; older < 30; older++)
-                SeededEvidence.Add(cache, "GDR-2", new GuideEvidenceBlock(GuideEvidenceBlock.Expected, "cli:person", GuideEvidenceBlock.PersonClass,
-                    start.AddDays(older + 1), [guide], note, [new GuideEvidenceRow("kitabu", null, [])]));
-            new FwDataProjectLoader().Save(cache);
-            path = cache.ProjectId.Path;
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), MachineRoot).Succeeded);
-
-        foreach (var (verb, template) in MeasuredOnEvidenceProject)
-            foreach (var json in new[] { false, true })
-            {
-                var arguments = Split(template.Replace("{p}", path, StringComparison.Ordinal));
-                var result = Run(json ? [.. arguments, "--json"] : arguments);
-                var bytes = Encoding.UTF8.GetByteCount(result.Output) + Encoding.UTF8.GetByteCount(result.Error);
-                Assert.True(result.ExitCode == 0, result.Output + result.Error);
-                Assert.True(bytes <= Budget, $"{verb} [{(json ? "json" : "text")}] printed {bytes} bytes; budget is {Budget}.");
-                Assert.Contains(json ? "nextCursor" : "--cursor", result.Output, StringComparison.Ordinal);
-            }
-
-        var rows = 0;
-        string? cursor = null;
-        do
-        {
-            var arguments = new List<string> { "wordform", "expect", "list", "--project", path, "--json" };
-            if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
-            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
-            rows += page["items"]!.AsArray().Count;
-            cursor = page["nextCursor"]?.GetValue<string>();
-        }
-        while (cursor is not null);
-        Assert.Equal(81, rows);
-
-        var older2 = 0;
-        cursor = null;
-        do
-        {
-            var arguments = new List<string> { "wordform", "expect", "show", "kitabu", "--project", path, "--json" };
-            if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
-            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
-            older2 += page["superseded"]!.AsArray().Count;
-            cursor = page["nextCursor"]?.GetValue<string>();
-        }
-        while (cursor is not null);
-        Assert.Equal(29, older2);
     }
 
     [Fact]

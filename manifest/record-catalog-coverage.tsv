@@ -1726,8 +1726,6 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/phTerminalUnit/createCodes	PhTerminalUnit	Codes	AddObject	RequiredWhenNonempty	-	PhCode	Unspecified	False
 # Handler	grammar/phTerminalUnit/deleteCodes	PhTerminalUnit	Codes	RemoveObject	Forbidden	PhPhoneme	PhCode	Unspecified	False
 # Handler	grammar/phTerminalUnit/setName	PhTerminalUnit	Name	SetAlternative	Forbidden	-		Unspecified	False
-# Handler	guide/evidence/create	(no direct field edit)
-# Handler	guide/evidence/removeWords	(no direct field edit)
 # Handler	guide/pattern/create	(no direct field edit)
 # Handler	guide/pattern/reaffirm	(no direct field edit)
 # Handler	guide/pattern/retire	(no direct field edit)

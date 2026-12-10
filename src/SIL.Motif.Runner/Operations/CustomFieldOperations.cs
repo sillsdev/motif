@@ -156,7 +156,7 @@ internal sealed class CustomFieldHandler(string kind, string[] allowed, CellarPr
         var name = ClosedPayloadParsing.GetRequiredString(after, "field", kind);
 
         var instance = CanonicalIdResolver.Resolve(cache, target);
-        GdrSectionSupport.RequireNotEvidence(instance, kind);
+        GdrSectionSupport.RequireNotGuideData(instance, kind);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         if (!metadata.FieldExists(instance.ClassID, name, true))
             throw new CustomFieldRefusal(RefusalCodes.CustomFieldMissing, kind, name,

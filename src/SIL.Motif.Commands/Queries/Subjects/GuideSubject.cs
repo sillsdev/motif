@@ -99,12 +99,6 @@ internal static class GuideSubject
                 values["patterns"] = PatternPage(section, patternIds);
             if (needed.Contains("cited"))
                 values["cited"] = new JsonArray([.. section.Links.Select(link => (JsonNode)Cited(repository, link))]);
-            if (needed.Contains("evidence"))
-                values["evidence"] = new JsonArray([.. section.Words.Select(word => (JsonNode)new JsonObject
-                {
-                    ["form"] = word.Form, ["wordId"] = word.WordId is { } wordId ? CanonicalId.FromGuid(wordId).Value : null,
-                    ["readings"] = new JsonArray([.. word.Readings.Select(reading => (JsonNode)reading)]),
-                })]);
             yield return new SubjectRow(section.CanonicalIdText, values, flats);
         }
         foreach (var hit in affected?.Values.Where(hit => hit.Created) ?? [])
@@ -120,7 +114,6 @@ internal static class GuideSubject
             if (needed.Contains("cites")) values["cites"] = new JsonArray();
             if (needed.Contains("word")) values["word"] = new JsonArray();
             if (needed.Contains("cited")) values["cited"] = new JsonArray();
-            if (needed.Contains("evidence")) values["evidence"] = new JsonArray();
             yield return new SubjectRow(hit.Id, values, new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
         }
     }
@@ -300,7 +293,7 @@ internal static class GuideSubject
         var id = first["id"]?.GetValue<string>() ?? "";
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         return new Refusal(RefusalCodes.GuideRowOverBudget, FailureReason.Refused,
-            $"The row of section {id} is {bytes:N0} bytes, over the {ReadBudget.Bytes:N0}-byte read budget. Drop +evidence, +cited, word or via from --select, " +
+            $"The row of section {id} is {bytes:N0} bytes, over the {ReadBudget.Bytes:N0}-byte read budget. Drop +cited, word or via from --select, " +
             "or write every row to a file with --out <file> (MCP: out).",
             new Dictionary<string, string>
             {
