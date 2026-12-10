@@ -81,6 +81,26 @@ public sealed class AmbiguityPatternGateTests
         Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARepeatedCopyOfACoveredReadingIsStillADoubleNoPatternExcuses(bool beforeHasBoth)
+    {
+        var pattern = Pattern(7, forms: [[10], [20, 30]]);
+        ReadingCopy Copy(ReadingSignature reading) => new(reading.Id, reading);
+        var one = Reading(10);
+        var two = Reading(20, 30);
+        ReadingCopy[] before = beforeHasBoth ? [Copy(one), Copy(two)] : [Copy(one)];
+        var word = ReadingDeltaBuilder.Compute([new ReadingDeltaInput("w", "w", false, before, [Copy(one), Copy(one), Copy(two)])]).Single();
+
+        var forms = Mark([word], [pattern]);
+        var held = Gate(forms, new TrialExpectations(MaxDoubled: 0, MaxDoubledFrac: 0), "w");
+
+        Assert.Null(forms[0].Pattern);
+        Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
+        Assert.Equal(0, held.DoubledPatterned);
+    }
+
     [Fact]
     public void AWordAPatternAcceptsIsNeitherFlaggedNorCountedAgainstTheCapsAndStillShowsOnTheReport()
     {
@@ -280,7 +300,9 @@ public sealed class AmbiguityPatternGateTests
     {
         var pattern = Pattern(7, forms: [[10], [20]]);
         // "old" was parsed both ways before, so the pattern covered it; "fresh" had one reading.
-        var old = Doubled("old", Reading(10), Reading(10), Reading(20)) with { BeforeReadings = [Reading(10), Reading(20)] };
+        ReadingCopy Copy(ReadingSignature reading) => new(reading.Id, reading);
+        var old = ReadingDeltaBuilder.Compute([new ReadingDeltaInput("old", "old", false, [Copy(Reading(10)), Copy(Reading(20))],
+            [Copy(Reading(10)), Copy(Reading(20))])]).Single() with { Classes = new HashSet<string> { ReadingDeltaClasses.Doubled } };
         var fresh = Doubled("fresh", Reading(10), Reading(10), Reading(20));
 
         var held = Gate(Mark([old, fresh], [pattern]), new TrialExpectations(MaxDoubled: 5));

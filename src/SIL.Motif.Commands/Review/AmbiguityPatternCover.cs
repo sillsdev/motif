@@ -34,16 +34,16 @@ internal static class AmbiguityPatternCover
         if (candidates.Length == 0) return new Marked(forms, null);
         try
         {
-            // A project with no Baseline copy has no patterns to read; that is not a failure to read them.
-            if (new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(projectKey) is not { } baseline ||
-                (!File.Exists(baseline.FwDataPath) && !Directory.Exists(baseline.FwDataPath)))
-                return new Marked(forms, null);
+            // No Baseline record means no patterns to read; a record whose copy is gone is a failed read.
+            if (new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(projectKey) is not { } baseline) return new Marked(forms, null);
+            if (!File.Exists(baseline.FwDataPath) && !Directory.Exists(baseline.FwDataPath)) return new Marked(forms, PatternsUnavailable);
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             var patterns = GuidePatternMatcher.Build(reader.Cache, SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf(reader.Cache));
             if (patterns.Counting == 0) return new Marked(forms, null);
             var words = candidates.Select(form => form.Word).ToArray();
-            var disapproved = ApprovedMorphologyReader.ReadDisapproved(reader.Cache, ApprovedMorphologyReader.FormsOf(words));
-            var contested = words.Where(word => disapproved.TryGetValue(word.Normalize(System.Text.NormalizationForm.FormD), out var rows) && rows.Count > 0)
+            var nfd = words.SelectMany(Spellings).Distinct(StringComparer.Ordinal).ToArray();
+            var opinions = TrialAlertReader.OpinionsOf(database, database.Project, nfd);
+            var contested = words.Where(word => Spellings(word).Any(spelling => !opinions(spelling).HumanDisapproved.IsDefaultOrEmpty))
                 .ToHashSet(StringComparer.Ordinal);
             return new Marked(Mark(forms, patterns, contested), null);
         }
@@ -54,6 +54,13 @@ internal static class AmbiguityPatternCover
         }
     }
 
+    // A case-expanded word is also held to a disapproval stored on its lower-case spelling.
+    private static IEnumerable<string> Spellings(string word)
+    {
+        yield return word.Normalize(System.Text.NormalizationForm.FormD);
+        yield return word.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+    }
+
     /// <summary>The same marking over a matcher already built: the pure rule the gate tests hold. The cover rule is <see cref="GuidePatternMatcher"/>, shared with the read side (#1467).</summary>
     /// <param name="forms">The Trial's deltas.</param>
     /// <param name="patterns">The matcher of the Guide's patterns.</param>
@@ -62,9 +69,10 @@ internal static class AmbiguityPatternCover
         [.. forms.Select(form =>
         {
             // The pattern that covered the Baseline's readings: a report says which words are new to a pattern.
-            var before = form.BeforeReadings.Count < 2 ? null : Cover(patterns, form.BeforeReadings);
+            var before = form.BeforeReadings.Count < 2 || form.BeforeCount != form.BeforeReadings.Count ? null : Cover(patterns, form.BeforeReadings);
             var marked = before is null ? form : form with { PatternBefore = CanonicalId.FromGuid(before.Id).Value };
-            if (!IsCandidate(form) || form.AfterReadings.Count < 2) return marked;
+            // A repeated copy of a reading is a double no pattern names: cover only a word whose readings each occur once.
+            if (!IsCandidate(form) || form.AfterReadings.Count < 2 || form.AfterCount != form.AfterReadings.Count) return marked;
             return Cover(patterns, form.AfterReadings) is not { } found ? marked
                 : marked with { Pattern = new ReadingPatternCover(CanonicalId.FromGuid(found.Id).Value, found.Name,
                     CanonicalId.FromGuid(found.Section).Value, contested.Contains(form.Word)) };

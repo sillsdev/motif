@@ -36,12 +36,9 @@ internal static class TrialAlertReader
                 return new(ReadingAlertTable.Evaluate(forms, parsedBefore, _ => WordOpinions.None, _ => false, slop, canaryWords: canary), null);
             var marked = new WordTypeDispositionRepository(database)
                 .MisspelledKeys(changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)));
-            using var reader = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, CancellationToken.None);
-            var opinions = AnalysisOpinionSet.Read(reader.Cache);
+            var opinionsOf = OpinionsOf(database, project, changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)).ToArray());
             var answeredWords = OpenAnswerWords(database, jobId);
-            var kept = new CorpusWordOpinionRepository(database)
-                .Standing(changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)));
-            return new(ReadingAlertTable.Evaluate(forms, parsedBefore, word => WithStored(opinions.For(word), kept.GetValueOrDefault(word)), marked.Contains, slop, answeredWords: answeredWords, canaryWords: canary), null);
+            return new(ReadingAlertTable.Evaluate(forms, parsedBefore, opinionsOf, marked.Contains, slop, answeredWords: answeredWords, canaryWords: canary), null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -56,6 +53,18 @@ internal static class TrialAlertReader
         var list = job is null ? null : TrialJobInput.Parse(job.InputJson).CanaryList;
         return list is null ? new HashSet<string>() : JobWordLists.Read(database, list)
             .Select(word => word.Normalize(NormalizationForm.FormD)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// What people and the assistant have said about each word, from the project as it stands now plus the Answers stored for words it does not hold.
+    /// The Alerts and the pattern cover read opinions here, so the gate and a <see cref="ReadingAlertKinds.DisapprovedGained"/> Alert cannot disagree.
+    /// </summary>
+    internal static Func<string, WordOpinions> OpinionsOf(MotifDatabase database, ProjectLocator project, IReadOnlyCollection<string> wordsNfd)
+    {
+        using var reader = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, CancellationToken.None);
+        var opinions = AnalysisOpinionSet.Read(reader.Cache);
+        var kept = new CorpusWordOpinionRepository(database).Standing(wordsNfd);
+        return word => WithStored(opinions.For(word), kept.GetValueOrDefault(word));
     }
 
     // The words the Trial's Proposal now holds an Answer about, however recorded since the Trial.
