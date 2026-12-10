@@ -4,6 +4,10 @@ public static partial class RefusalCodes
 {
     /// <summary>The project changed after the Trial ran, so its recorded decisions may differ.</summary>
     public const string DifferenceBaselineChanged = "difference.baseline-changed";
+    /// <summary>The Difference a paged read began with has since been made again, so the page position no longer names the same rows.</summary>
+    public const string DifferenceSuperseded = "difference.superseded";
+    /// <summary>The word asked for is not in the Difference.</summary>
+    public const string DifferenceWordNotFound = "difference.word-not-found";
     /// <summary>Making a Difference was cancelled before anything was saved.</summary>
     public const string DifferenceCancelled = "difference.cancelled";
     /// <summary>One side of a Difference holds several different parses for a word.</summary>

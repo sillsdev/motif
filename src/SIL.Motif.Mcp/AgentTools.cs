@@ -27,8 +27,8 @@ namespace SIL.Motif.Mcp;
 internal static class AgentTools
 {
     /// <summary>What the source-validated produce tool calls; a test replaces it to see the reference passed.</summary>
-    internal static Func<ProposalDifferenceProduceRequest, string, CommandOutcome<ProposalDifferenceResponse>>
-        ProduceDifference { get; set; } = ProposalDifferenceCommands.Produce;
+    internal static Func<ProposalDifferenceProduceRequest, string, CommandOutcome<ProposalDifferenceProduceResponse>>
+        ProduceDifference { get; set; } = (request, reference) => ProposalDifferenceCommands.ProduceRead(request, reference);
 
     private static readonly (string, JsonObject, bool)[] NoArguments = [];
     private static readonly string[] BatchComposerVerbs =
@@ -1080,11 +1080,15 @@ internal static class AgentTools
                 ("job", Schema.String("Completed Trial job id; omit for the newest completed Trial."), false),
                 ("reference", Schema.String("Decisions to compare against: human (default) or those a program staged from cited sources.",
                     [SIL.Motif.Contract.Requests.ProposalDifferenceReferences.Human,
-                     SIL.Motif.Contract.Requests.ProposalDifferenceReferences.SourceValidated]), false)),
+                     SIL.Motif.Contract.Requests.ProposalDifferenceReferences.SourceValidated]), false),
+                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page of words."), false),
+                ("limit", Schema.Integer("Words in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
+                ("word", Schema.String("One exact word: its full detail (parse facts and Text places) is returned instead of the word list."), false),
+                ("saved", Schema.Boolean("List the Proposal's saved Differences, a page at a time, instead of the word list."), false)),
             false, false, false, true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProduceDifference(
                 new ProposalDifferenceProduceRequest(c.ProjectPath, a.Required("proposal"), a.Required("text"),
-                    a.Optional("job")),
+                    a.Optional("job"), a.Optional("cursor"), a.OptionalInt("limit"), a.Optional("word"), a.Flag("saved")),
                 a.Optional("reference") ?? SIL.Motif.Contract.Requests.ProposalDifferenceReferences.Human))))
             { Requests = [typeof(ProposalDifferenceProduceRequest)] },
         new("motif_decision_evidence", string.Empty, AgentClass.Read,

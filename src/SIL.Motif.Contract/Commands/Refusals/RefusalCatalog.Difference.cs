@@ -8,6 +8,10 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.DifferenceBaselineChanged, FailureReason.Refused),
         Spec(RefusalCodes.DifferenceCancelled, FailureReason.Cancelled),
+        Spec(RefusalCodes.DifferenceSuperseded, FailureReason.Refused,
+            Command("difference produce", Caller("project"), Caller("proposal"), Caller("text"))),
+        Spec(RefusalCodes.DifferenceWordNotFound, FailureReason.NotFound,
+            Command("difference produce", Caller("project"), Caller("proposal"), Caller("text"))),
         Spec(RefusalCodes.DifferenceDuplicateParseRows, FailureReason.StoreInconsistent),
         Spec(RefusalCodes.DifferenceInvalidBucket, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DifferenceInvalidLimitation, FailureReason.InvalidArgument),

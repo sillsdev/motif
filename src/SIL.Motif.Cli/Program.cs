@@ -3498,8 +3498,13 @@ try
                     !flags.TryGetValue("proposal", out var differenceProposal) ||
                     !flags.TryGetValue("text", out var differenceText))
                     return Usage(UsageLineFor("difference produce"), asJson);
-                result = RenderCommand(ProposalDifferenceCommands.Produce(new ProposalDifferenceProduceRequest(
-                    differenceProject, differenceProposal, differenceText, flags.GetValueOrDefault("job")),
+                if (!PagingFlags.TryOptionalLimit(flags, out var differenceLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                if (flags.TryGetValue("cursor", out var differenceCursor) &&
+                    (differenceCursor == "true" || !ResultPaging.TryStamped(differenceCursor, out _, out var differenceStamp) || differenceStamp is null))
+                    return PagingUsage(PagingFlags.CursorMessage);
+                result = RenderCommand(ProposalDifferenceCommands.ProduceRead(new ProposalDifferenceProduceRequest(
+                    differenceProject, differenceProposal, differenceText, flags.GetValueOrDefault("job"),
+                    flags.GetValueOrDefault("cursor"), differenceLimit, flags.GetValueOrDefault("word"), flags.ContainsKey("saved")),
                     flags.GetValueOrDefault("reference") ?? ProposalDifferenceReferences.Human), asJson);
                 break;
             }
