@@ -124,4 +124,30 @@ public sealed class WordsPatternColumnTests
         Assert.Equal(2, Covered(answer)["pendwa"].Length);
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(answer.ToJsonString()) < 8192);
     }
+
+    private static SIL.Motif.Contract.Query.Readings.WordReading Reading(params (string Msa, bool Stem, int Start, int End)[] morphs) =>
+        new([.. morphs.Select(morph => new SIL.Motif.Contract.Query.Readings.ReadingMorph(morph.Msa, morph.Msa, "", morph.Start, morph.End, null, morph.Stem ? "e-" + morph.Msa : null,
+            morph.Stem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix"))]);
+
+    [Fact]
+    public void ASharedStemAfterAPrefixOfOneReadingCoversTheSameWordWhateverTheSpans()
+    {
+        var stem = Guid.NewGuid().ToString();
+        var prefix = Guid.NewGuid();
+        var suffix = Guid.NewGuid();
+        var matcher = GuidePatternMatcher.Of([Pattern(1, forms: [[prefix], [suffix]])]);
+        // The stem sits at different spans in the two readings, as real and as index spans.
+        var real = new[] { Reading((prefix.ToString(), false, 0, 2), (stem, true, 2, 5)), Reading((stem, true, 0, 3), (suffix.ToString(), false, 3, 5)) };
+        var byIndex = new[] { Reading((prefix.ToString(), false, 0, 1), (stem, true, 1, 2)), Reading((stem, true, 0, 1), (suffix.ToString(), false, 1, 2)) };
+        Assert.Single(matcher.Cover(real));
+        Assert.Single(matcher.Cover(byIndex));
+    }
+
+    [Fact]
+    public void ThePatternCellNamesThreePatternsAndCountsTheRest()
+    {
+        var ids = Enumerable.Range(1, 5).Select(n => "p" + n).ToList();
+        Assert.Equal(["p1", "p2", "p3"], GuidePatternRules.Cell(ids.Take(3).ToList()));
+        Assert.Equal(["p1", "p2", "p3", "+2 more"], GuidePatternRules.Cell(ids));
+    }
 }

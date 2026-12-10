@@ -531,4 +531,43 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         });
         return item!;
     }
+
+    [Fact]
+    public void AnAppliedPatternCoversAWordThroughTheRealGuideAndItsNarrowingCarriers()
+    {
+        var project = Project();
+        Assert.True(GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos)).Succeeded);
+        Applied(project.Path);
+        using var cache = new FwDataProjectLoader().LoadCache(project.Path);
+        SIL.Motif.Contract.Query.Readings.WordReading Reading(params string[] msas) => new([.. msas.Select((msa, at) =>
+            new SIL.Motif.Contract.Query.Readings.ReadingMorph(msa, msa, "", at, at + 1, null, null, at == 0 ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix"))]);
+        // The stem analysis of the word is Msas[5]; the first form is Msas[0]+Msas[1] after it, the second Msas[2].
+        var word = new[] { Reading(project.Msas[5], project.Msas[0], project.Msas[1]), Reading(project.Msas[5], project.Msas[2]) };
+
+        var uncarried = GuidePatternMatcher.Build(cache, GuideLinkIndex.Build(cache));
+        Assert.Equal((1, 1), (uncarried.Total, uncarried.Counting));
+        Assert.Empty(uncarried.Cover(word));
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            ((IMoStemMsa)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.TryParse(project.Msas[5], out var id) ? id.ToGuid() : Guid.Empty)).PartOfSpeechRA =
+                (IPartOfSpeech)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.TryParse(project.Pos, out var category) ? category.ToGuid() : Guid.Empty));
+        var carried = GuidePatternMatcher.Build(cache, GuideLinkIndex.Build(cache));
+        var covering = Assert.Single(carried.Cover(word));
+        Assert.Equal(CanonicalId.FromGuid(covering.Id).Value, Guide(project.Path, select: "id,pattern-count,+patterns")["rows"]!.AsArray().Single()!["patterns"]!.AsArray().Single()!["id"]!.GetValue<string>());
+        Assert.Empty(carried.Cover([word[0]]));
+    }
+
+    [Fact]
+    public void TheGuideAnswerHeaderCountsPatternsByStateWhenAPatternColumnIsSelected()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var header = Guide(project.Path, select: "id,pattern-count")["patterns"]!.AsObject();
+        Assert.Equal(1, header["total"]!.GetValue<int>());
+        Assert.Equal(1, header["counting"]!.GetValue<int>());
+        Assert.Equal(1, header["ok"]!.GetValue<int>());
+        Assert.Equal(0, header["retired"]!.GetValue<int>());
+        Assert.Null(Guide(project.Path, select: "id,number")["patterns"]);
+    }
 }

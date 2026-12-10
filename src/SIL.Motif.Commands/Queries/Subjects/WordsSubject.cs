@@ -326,7 +326,7 @@ internal static class WordsSubject
                 }
             if (wantsPattern && response["rows"] is JsonArray patternRows && patternRows.Count == outcome.Value!.Rows.Count)
                 for (var index = 0; index < patternRows.Count; index++)
-                    patternRows[index]![PatternColumn] = new JsonArray([.. (outcome.Value.Rows[index].Pattern ?? []).Select(id => (JsonNode)id)]);
+                    patternRows[index]![PatternColumn] = new JsonArray([.. SIL.Motif.Host.Gdr.GuidePatternRules.Cell(outcome.Value.Rows[index].Pattern ?? []).Select(id => (JsonNode)id)]);
             if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = "texts";
             var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
             if (textSet is not null) header["texts"] = textSet.Header();

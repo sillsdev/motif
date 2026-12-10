@@ -18,4 +18,11 @@ public static class GuidePatternRules
     /// disapproved one of its stored analyses (the lane's oracle is not read here); the read reports it per word, and a pattern covering any is not approvable.
     /// </summary>
     public static bool IsDisputed(string? opinion) => string.Equals(opinion, "disapproved", StringComparison.Ordinal);
+
+    /// <summary>How many pattern names one cell shows before it counts the rest.</summary>
+    public const int CellNames = 3;
+
+    /// <summary>The names a cell shows: the first <see cref="CellNames"/> and, when there are more, "+N more", so one word cannot blow a row.</summary>
+    public static IReadOnlyList<string> Cell(IReadOnlyList<string> names) =>
+        names.Count <= CellNames ? names : [.. names.Take(CellNames), $"+{names.Count - CellNames} more"];
 }

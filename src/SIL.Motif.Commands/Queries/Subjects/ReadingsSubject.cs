@@ -102,7 +102,7 @@ internal static class ReadingsSubject
     /// <summary>The column that names the approved ambiguity patterns covering a Reading's word (#1467).</summary>
     internal const string PatternColumn = "pattern";
 
-    // Each Reading becomes a WordReading, a morph's position being its span, so the one matcher applies.
+    // Each Reading becomes a WordReading for the one matcher.
     private static IReadOnlyList<string> PatternsOf(SIL.Motif.Host.Gdr.GuidePatternMatcher matcher, IReadOnlyList<SIL.Motif.Contract.HandAnalysis.ReadingSignature> readings) =>
         [.. matcher.Cover([.. readings.Select(reading => new SIL.Motif.Contract.Query.Readings.WordReading([.. reading.Morphemes.Select((morph, at) =>
             new SIL.Motif.Contract.Query.Readings.ReadingMorph(morph.AllomorphId ?? "", morph.MsaId ?? "", "", at, at + 1, morph.InflectionTypeId, morph.EntryId,
@@ -210,7 +210,7 @@ internal static class ReadingsSubject
         }
         if (patternOf is not null)
         {
-            var patterns = patternOf(form, side == "retired");
+            var patterns = SIL.Motif.Host.Gdr.GuidePatternRules.Cell(patternOf(form, side == "retired"));
             values[PatternColumn] = new JsonArray([.. patterns.Select(id => (JsonNode)id)]);
             flats[PatternColumn] = patterns;
         }
