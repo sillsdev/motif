@@ -45,25 +45,26 @@ public static class ProjectExportCommand
         try
         {
             FieldWorksBackup.Created created;
-            try
+            // LibLCM's writer saves and writes into the project (ProjectBackupService.cs:54-103): no read-only open.
+            var opened = ProjectStoreCommand.RunOperation(source, () =>
             {
-                created = FieldWorksBackup.Create(source, new FieldWorksBackup.Extras(request.Comment,
-                    request.IncludeConfigurationSettings, request.IncludeLinkedFiles, request.IncludeSupportingFiles,
-                    request.IncludeSpellCheckAdditions, request.IncludeSendReceiveData), staging,
-                    "Motif " + MotifProductVersion.CurrentText);
-            }
-            catch (LcmFileLockedException)
-            {
-                return Refused(RefusalCodes.ProjectInUse, FailureReason.Busy,
-                    ProjectStoreCommand.ProjectInUseMessage(source, "export a backup"), ("projectPath", source));
-            }
-            catch (Exception exception) when (exception is FwBackupException or InvalidDataException or IOException or
-                UnauthorizedAccessException or LcmInitializationException)
-            {
-                return Refused(RefusalCodes.ProjectBackupFailed, FailureReason.Refused,
-                    "FieldWorks's backup writer could not finish, so no .fwbackup was written. " + exception.Message,
-                    ("projectPath", source));
-            }
+                try
+                {
+                    return CommandOutcome<FieldWorksBackup.Created>.Success(FieldWorksBackup.Create(source,
+                        new FieldWorksBackup.Extras(request.Comment, request.IncludeConfigurationSettings,
+                            request.IncludeLinkedFiles, request.IncludeSupportingFiles, request.IncludeSpellCheckAdditions,
+                            request.IncludeSendReceiveData), staging, "Motif " + MotifProductVersion.CurrentText));
+                }
+                catch (Exception exception) when (exception is FwBackupException or InvalidDataException or IOException or
+                UnauthorizedAccessException)
+                {
+                    return CommandOutcome<FieldWorksBackup.Created>.Refused(new Refusal(RefusalCodes.ProjectBackupFailed,
+                        FailureReason.Refused, "FieldWorks's backup writer could not finish, so no .fwbackup was written. " +
+                        exception.Message, new Dictionary<string, string> { ["projectPath"] = source }));
+                }
+            });
+            if (!opened.Succeeded) return CommandOutcome<ProjectExportedResponse>.Refused(opened.Refusal!);
+            created = opened.Value!;
 
             var final = intoFolder ? Path.Combine(target, Path.GetFileName(created.Path)) : target;
             var refusal = OutFileGuard.WriteWith(final, request.Force, source, temporary => File.Copy(created.Path, temporary, true));

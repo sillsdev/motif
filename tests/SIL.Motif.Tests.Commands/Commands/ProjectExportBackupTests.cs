@@ -141,4 +141,30 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         Assert.StartsWith("read.out", result.Refusal!.Code);
         Assert.False(File.Exists(path));
     }
+
+    [Fact]
+    public void TheProjectFwdataIsByteIdenticalAfterTheExport()
+    {
+        var project = NewProject();
+        var before = File.ReadAllBytes(project);
+
+        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, Path.Combine(NewOutFolder(), "x.fwbackup")));
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(before, File.ReadAllBytes(project));
+    }
+
+    [Fact]
+    public void AProjectAnotherProcessHasOpenRefusesInUseAndWritesNothing()
+    {
+        var project = NewProject();
+        var backup = Path.Combine(NewOutFolder(), "x.fwbackup");
+
+        CommandOutcome<SIL.Motif.Contract.Responses.ProjectExportedResponse> result;
+        using (new FileStream(project + ".lock", FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup));
+
+        Assert.Equal(RefusalCodes.ProjectInUse, result.Refusal?.Code);
+        Assert.False(File.Exists(backup));
+    }
 }
