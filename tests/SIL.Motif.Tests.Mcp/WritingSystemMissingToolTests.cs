@@ -113,7 +113,6 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
             {
                 ["project"] = JsonSerializer.SerializeToElement(path),
                 ["proposal"] = JsonSerializer.SerializeToElement(proposalId),
-                ["words"] = JsonSerializer.SerializeToElement(new[] { "word" }),
                 ["wait_seconds"] = JsonSerializer.SerializeToElement(5),
             }, CancellationToken.None);
         }

@@ -4,7 +4,7 @@ namespace SIL.Motif.Commands.Affected;
 /// <param name="BaselinePath">The Baseline project file the before queries screen.</param>
 /// <param name="AfterPath">The after-grammar project file the after queries screen.</param>
 /// <param name="Marks">The marks whose queries are sent.</param>
-/// <param name="Words">The words to answer for, NFD, in ordinal order.</param>
+/// <param name="Words">The words to answer for, NFC, in ordinal order.</param>
 /// <param name="Project">The project, named in the notices a waiting query hears.</param>
 internal sealed record MarkedScreenInput(string BaselinePath, string AfterPath, AffectedMarks Marks, IReadOnlyList<string> Words, string? Project)
 {
@@ -13,7 +13,7 @@ internal sealed record MarkedScreenInput(string BaselinePath, string AfterPath, 
 }
 
 /// <summary>The answer for one word: <c>maybe</c> (some marked query reaches it), <c>no</c> (none does) or <c>undecided</c>.</summary>
-/// <param name="Form">The word, NFD.</param>
+/// <param name="Form">The word, NFC.</param>
 /// <param name="Verdict">maybe, no or undecided.</param>
 /// <param name="Objects">The names of the queries that reach the word.</param>
 /// <param name="Reason">Why the word is undecided; null otherwise.</param>

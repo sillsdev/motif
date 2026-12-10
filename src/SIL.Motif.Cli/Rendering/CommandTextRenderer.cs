@@ -118,7 +118,7 @@ public static class CommandTextRenderer
             ReviewNumbersResponse r => RenderReviewNumbers(r),
             MeasurePendingResult r => RenderReviewNumbers(r.Numbers),
             CompareResponse r => RenderCompare(r),
-            JobEnqueuedResponse r => r.JobId + Environment.NewLine + (r.Touched is { } touched ? RenderTouched(touched) : ""),
+            JobEnqueuedResponse r => r.JobId + Environment.NewLine,
             JobStatusResponse r => RenderJobStatus(r),
             JobQueueListResponse r => RenderJobQueueList(r),
             JobAssessmentsResponse r => RenderJobAssessments(r),
@@ -126,10 +126,6 @@ public static class CommandTextRenderer
             AssessCommandResponse r => RenderAssessed(r),
             StatsCommandResponse r => RenderStats(r),
             DefaultSelectionResponse r => RenderDefaultSelection(r),
-            RegressionSelectionResponse r => RenderRegressionSelection(r),
-            RegressionEditResponse r => RenderRegressionEdit(r),
-            RegressionLimitResponse r => RenderRegressionLimit(r),
-            ProposalRegressionResponse r => RenderProposalRegression(r),
             ProjectInitializationResponse r => RenderProjectInitialization(r),
             ProjectTagResponse r => "Project tag: " + r.Tag + Environment.NewLine,
             ProjectCreatedResponse r => RenderProjectCreated(r),
@@ -1502,20 +1498,6 @@ public static class CommandTextRenderer
         return text.ToString();
     }
 
-    /// <summary>The touched words of a Trial as their own section: the counts, then one line per edited object.</summary>
-    internal static string RenderTouched(TouchedReport touched, bool header = true)
-    {
-        var text = new StringBuilder();
-        if (header) text.AppendLine($"touched words: added {touched.Added:N0} of {touched.Matched:N0} matched (cap {touched.Cap:N0}), " +
-            $"from {touched.BaselineWords:N0} Baseline word(s)" + (touched.AttestedWords is { } attested && touched.BaselineWords < attested ? $" of {attested:N0} attested" : ""));
-        foreach (var edited in touched.Objects)
-            text.AppendLine("  " + edited.Kind + " " + (edited.Name is { Length: > 0 } name ? name + " " : "") + edited.Id + ": " +
-                (!edited.Traced ? "not traced to words"
-                : $"{edited.Words:N0} word(s)" + (edited.NotAdded > 0 ? $" ({edited.NotAdded:N0} not added)" : "") + (edited.Words == 0 ? "" : " e.g. " + string.Join(", ", edited.Examples) + (edited.Words > edited.Examples.Count ? ", ..." : ""))));
-        if (header && touched.NotTraced.Length > 0) text.AppendLine("  " + touched.NotTraced);
-        return text.ToString();
-    }
-
     private static string RenderJobStatus(JobStatusResponse response)
     {
         var text = new StringBuilder();
@@ -1650,132 +1632,6 @@ public static class CommandTextRenderer
     // Human-mode dispatch always asks for text output, so response.Text is always populated here.
     private static string RenderStats(StatsCommandResponse response) =>
         (response.TrialScope is { } scope ? $"Scope: {scope}\n" : string.Empty) + (response.Text ?? string.Empty);
-
-    private static string RenderRegressionEdit(RegressionEditResponse response)
-    {
-        var text = new System.Text.StringBuilder();
-        if (response.Created) text.Append("Created the Regression Selection." + Environment.NewLine);
-        var verb = response.Action switch
-        {
-            "add" => "Added",
-            "set-aside" => "Set aside",
-            "restore" => "Restored",
-            _ => "Removed",
-        };
-        text.Append(CultureInfo.InvariantCulture, $"{verb} {response.Changed.Count:N0} word(s) by {response.By} ({response.Source}) at {response.Utc}");
-        if (response.Reason is not null) text.Append(CultureInfo.InvariantCulture, $": {response.Reason}");
-        text.Append('.').Append(Environment.NewLine);
-        foreach (var word in response.Changed) text.Append("  ").Append(word).Append(Environment.NewLine);
-        if (response.Unchanged.Count > 0)
-        {
-            text.Append(CultureInfo.InvariantCulture, $"Already in the Selection, left as they were ({response.Unchanged.Count:N0}):{Environment.NewLine}");
-            foreach (var word in response.Unchanged) text.Append("  ").Append(word).Append(Environment.NewLine);
-        }
-        if (response.LimitRaisedFrom is { } from)
-            text.Append(CultureInfo.InvariantCulture, $"Raised the word limit from {from:N0} to {response.Limit:N0}.{Environment.NewLine}");
-        if (response.SetAside is { Count: > 0 } setAside)
-        {
-            text.Append(CultureInfo.InvariantCulture, $"Set aside to stay within the limit ({setAside.Count:N0}):{Environment.NewLine}");
-            foreach (var word in setAside) text.Append("  ").Append(word).Append(Environment.NewLine);
-        }
-        text.Append(CultureInfo.InvariantCulture,
-            $"Regression Selection: {response.ActiveCount:N0} Active, {response.DormantCount:N0} Dormant; limit {response.Limit:N0}, headroom {response.Headroom:N0}.{Environment.NewLine}");
-        if (response.Cost is { } cost) text.Append(RenderRegressionCost(cost));
-        return text.ToString();
-    }
-
-    private static string RenderRegressionCost(RegressionCostProjection cost) =>
-        cost.MeanMilliseconds is { } mean && cost.EstimatedSeconds is { } seconds
-            ? string.Create(CultureInfo.InvariantCulture,
-                $"Parse cost at {cost.Words:N0} Active words: about {seconds:N1} s, from {cost.MeasuredWords:N0} timed words at a mean of {mean:N1} ms.{Environment.NewLine}")
-            : "Parse cost: no Active word has a recorded parse time yet, so none is stated." + Environment.NewLine;
-
-    private static string RenderProposalRegression(ProposalRegressionResponse response)
-    {
-        var text = new System.Text.StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"Proposal {response.ProposalId}: listed {response.Listed.Count:N0}, dropped {response.Dropped.Count:N0}.{Environment.NewLine}");
-        text.Append("Nothing reaches the Regression Selection until the Proposal is applied." + Environment.NewLine);
-        foreach (var (title, words) in new[] { ("Add", response.Lists.Add), ("Set aside", response.Lists.SetAside),
-            ("Remove", response.Lists.Remove), ("Measure only", response.Lists.Measure) })
-        {
-            if (words.Count == 0) continue;
-            text.Append(CultureInfo.InvariantCulture, $"{title} ({words.Count:N0}):{Environment.NewLine}");
-            foreach (var word in words)
-                text.Append("  ").Append(word.Word).Append(word.Reason is null ? "" : ": " + word.Reason)
-                    .Append(word.AppliedUtc is null ? "" : " (applied)").Append(Environment.NewLine);
-        }
-        return text.ToString();
-    }
-
-    private static string RenderRegressionLimit(RegressionLimitResponse response)
-    {
-        var text = new System.Text.StringBuilder();
-        if (response.PreviousLimit is { } previous)
-            text.Append(CultureInfo.InvariantCulture, $"Set the word limit from {previous:N0} to {response.Limit:N0}.{Environment.NewLine}");
-        if (!response.Exists)
-            text.Append("This project has no Regression Selection yet; the limit shown is the default a new one starts with." + Environment.NewLine);
-        text.Append(CultureInfo.InvariantCulture,
-            $"Regression Selection word limit {response.Limit:N0}: {response.ActiveCount:N0} Active, {response.DormantCount:N0} Dormant, headroom {response.Headroom:N0}.{Environment.NewLine}");
-        text.Append(RenderRegressionCost(response.Cost));
-        if (response.History.Count > 0)
-        {
-            text.Append(CultureInfo.InvariantCulture, $"Limit changes ({response.History.Count:N0}):{Environment.NewLine}");
-            foreach (var change in response.History)
-            {
-                text.Append(CultureInfo.InvariantCulture, $"  {change.Utc}  {change.OldLimit:N0} to {change.NewLimit:N0}  by {change.Kind} {change.ChangedBy}");
-                if (change.Reason is not null) text.Append(CultureInfo.InvariantCulture, $": {change.Reason}");
-                text.Append(Environment.NewLine);
-            }
-        }
-        return text.ToString();
-    }
-
-    private static string RenderRegressionSelection(RegressionSelectionResponse response)
-    {
-        if (!response.Exists) return response.Note + Environment.NewLine;
-        var text = new System.Text.StringBuilder();
-        text.Append(CultureInfo.InvariantCulture,
-            $"Regression Selection: {response.ActiveCount:N0} Active, {response.DormantCount:N0} Dormant; limit {response.Limit:N0}, headroom {response.Headroom:N0}.{Environment.NewLine}");
-        if (response.StateFilter is { } filter)
-            text.Append(CultureInfo.InvariantCulture, $"Showing the {filter} words ({response.Words.Count:N0}).{Environment.NewLine}");
-        foreach (var word in response.Words)
-        {
-            text.Append(CultureInfo.InvariantCulture,
-                $"  {word.Word}  {word.State}  added {word.AddedUtc} by {word.AddedSource} {word.AddedBy}: {word.AddedReason}");
-            if (word.SetAsideUtc is not null)
-                text.Append(CultureInfo.InvariantCulture, $"; set aside {word.SetAsideUtc}: {word.SetAsideReason}");
-            text.Append(Environment.NewLine);
-            if (word.GrammarObjects is null) continue;
-            var objects = word.ParseState switch
-            {
-                "not-measured" => "not measured yet",
-                "no-parse" => "measured, no parse, no objects recorded",
-                _ => string.Join(", ", word.GrammarObjects),
-            };
-            text.Append(CultureInfo.InvariantCulture, $"    objects ({word.ParseState}): {objects}");
-            if (word.ResultChangedUtc is not null)
-                text.Append(CultureInfo.InvariantCulture, $"; analyses last changed {word.ResultChangedUtc}");
-            text.Append(Environment.NewLine);
-            if (word.Unresolved is { Count: > 0 } unresolved)
-                text.Append(CultureInfo.InvariantCulture,
-                    $"    unresolved: {string.Join(", ", unresolved.Select(item => $"{item.Object} (first failed at publish {item.FirstFailedPublish})"))}{Environment.NewLine}");
-        }
-        if (response.UnavailableKinds is { } unavailable)
-            text.Append(CultureInfo.InvariantCulture,
-                $"The parser does not report these per analysis, so they are never recorded or guessed (sillsdev/PanGloss#672): {string.Join(", ", unavailable)}.{Environment.NewLine}");
-        if (response.ObjectsNote is { } objectsNote) text.Append(objectsNote).Append(Environment.NewLine);
-        if (response.History is { } history)
-        {
-            text.Append(CultureInfo.InvariantCulture, $"History ({history.Count:N0} edit(s)):{Environment.NewLine}");
-            foreach (var edit in history)
-            {
-                text.Append(CultureInfo.InvariantCulture, $"  {edit.Utc}  {edit.Operation}  {edit.Word}  by {edit.Kind} {edit.EditedBy}");
-                if (edit.Reason is not null) text.Append(CultureInfo.InvariantCulture, $": {edit.Reason}");
-                text.Append(Environment.NewLine);
-            }
-        }
-        return text.ToString();
-    }
 
     private static string RenderDefaultSelection(DefaultSelectionResponse response) =>
         RenderDefaultOnly(response) + RenderParsimonySelection(response.ParsimonySelection);

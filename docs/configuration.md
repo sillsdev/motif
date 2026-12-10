@@ -31,6 +31,16 @@ The documentation site consumes the Help export. With Node 22.12 or later, expor
 
 A project's corpus is its Sources of kind corpus or word-list (the "Motif Sources" list in the project, ADR 0024 D3), registered with `motif source add <id> --kind corpus --path <folder|file> [--origin <text>] [--licence <text>]` and applied. `grammar progress` measures them, and `query words` (also with `--pair`) and the `trial` siblings read them when `--in` (`--corpus-types` for siblings) is left out; `--in corpus:<path>` or `--in file:<words>` reads an unregistered file. A Source's path is relative to the project's `corpora` folder. With no Source and no flag, the refusal is `corpus.no-source` and its next step is `source add`. A `[corpus]` table in `<project>.motif.toml` is refused as unknown, with the same advice. Progress reads the parse index that `query corpus forms` stored for the current grammar and builds none. Its gold and negatives are the review word sets of `[gate] word-sets`, below.
 
+
+## Trial canary
+
+`[trial] canary = 200` sets how many words from outside the Affected Set a Trial also parses, chosen by a seed from the Proposal's revision and the Baseline. Any change in one is a `canary-changed` Alert, shown in the receipt and the Trial's alerts; it blocks an autonomous Apply only once the autonomous gate reads the alert table. `0` measures none; a negative value is refused.
+
+```toml
+[trial]
+canary = 200
+```
+
 ## Project-declared Autonomous Apply gate
 
 `<project>.motif.toml` beside the project declares the word sets that must be completely measured by a Trial before Autonomous Apply:
@@ -46,7 +56,7 @@ role = "regression"
 selection = "Gold words"
 ```
 
-Save the named Selection first. A review word-set JSONL manifest is an alternative: replace `selection` with `manifest = "gold.jsonl"`, resolved relative to the TOML file. A gate needs at least one distinct declared set. No declaration means `apply.gate-undeclared`, with the exact TOML to add in the refusal. Required sets cannot be omitted with `--review-set none`.
+Save the named Selection first. A review word-set JSONL manifest is an alternative: replace `selection` with `manifest = "gold.jsonl"`, resolved relative to the TOML file. A gate needs at least one distinct declared set. No declaration means `apply.gate-undeclared`, with the exact TOML to add in the refusal. 
 
 This reuses the existing `[gain-gate] mode` (`off`, `advisory`, `hold`) and `min-attested-per-object` (default 1.5), plus `[parsimony] block-on` (default empty). These policies are frozen alongside the declaration and required sets' membership, expectation and source digests. A held gain, opted-in Parsimony hold, new second reading on an approved word, missing required evidence, or unexpected loss prevents green. A fresh Trial after independent approval resolves a second-reading hold; `--expect-loss` only excuses named intended losses. Ordinary Readiness and a person's Apply retain their separate contracts (ADR 0021 and ADR 0022).
 

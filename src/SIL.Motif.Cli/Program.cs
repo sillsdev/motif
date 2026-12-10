@@ -1300,33 +1300,16 @@ try
                         cancellationToken, pendingWaitTimeout, waitForTerminal: waitForTerminal).GetAwaiter().GetResult()));
                 break;
             }
+            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope affected|all] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--json]";
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var trialProject))
-            {
-                return Usage(
-                    "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings [--corpus-types <file>] [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--json]", asJson);
-            }
+                return Usage(TrialUsage, asJson);
+            if (flags.ContainsKey("words"))
+                return Usage("motif trial has no flag --words outside --pending: a Trial measures the Affected Set and a canary. " +
+                    "Use --scope all to parse every word of the Texts and the corpus, or `motif assess --words` to measure named words. " + TrialUsage, asJson);
+            if (flags.TryGetValue("scope", out var trialScope) && !SIL.Motif.Contract.Responses.TrialUniverse.Scopes.Contains(trialScope))
+                return Usage("--scope takes 'affected' (the default: the words the Proposal can change, plus a canary) or 'all' (every word of the Texts and the corpus). " + TrialUsage, asJson);
             if (!TrialCostCli.TryRead(flags, out var trialCostTop))
                 return Usage(TrialCostCli.Problem, asJson);
-            IReadOnlyList<string>? trialWords = null;
-            IReadOnlyList<string>? reviewSets = null;
-            if (flags.TryGetValue("review-set", out var reviewSetText))
-            {
-                reviewSets = reviewSetText == "none" ? [] : reviewSetText.Split(',', StringSplitOptions.TrimEntries);
-                if (reviewSets.Any(string.IsNullOrWhiteSpace)) return Usage("Invalid review set selection.", asJson);
-            }
-            if (flags.TryGetValue("words", out var trialWordsPath))
-            {
-                if (flags.ContainsKey("all-words"))
-                    return Usage("Use either --words <file> or --all-words, not both.", asJson);
-                var trialWordList = WordListFile.Resolve(null, trialWordsPath);
-                if (!trialWordList.Succeeded)
-                {
-                    result = RenderCommand(trialWordList);
-                    break;
-                }
-                trialWords = trialWordList.Value!;
-            }
             IReadOnlyList<string>? expectedLosses = null;
             if (flags.TryGetValue("expect-loss", out var expectLossPath))
             {
@@ -1382,16 +1365,9 @@ try
                     "returns only once it has ended.", asJson);
             var trialWaitTimeout = JobCommands.DefaultWaitTimeout;
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
-                "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                "[--words <file>|--all-words] [--touched|--no-touched] [--siblings [--corpus-types <file>] [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] " +
+                "Usage: motif trial --project <fwdata> <proposalId> [--scope affected|all] " +
                 "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
-            var siblingsRequest = TrialSiblingsCli.Read(flags, out var siblingsRefusal);
-            if (siblingsRefusal is not null)
-            {
-                result = RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(siblingsRefusal), successAsJson: false);
-                break;
-            }
             var trialResultExit = 0;
             var trialWarnings = RunnerWarnings.Once(error.WriteLine);
             result = RunWithConsoleCancellation(cancellationToken =>
@@ -1401,24 +1377,16 @@ try
                 var queued = TrialWorkflow.Enqueue(
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), positionals[0], flags.GetValueOrDefault("scope"),
-                        Words: trialWords, AllWords: flags.ContainsKey("all-words"),
-                        NoBackground: flags.ContainsKey("no-background"),
-                        NoBaseSample: flags.ContainsKey("no-base-sample"))
-                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, Touched = flags.ContainsKey("touched"), NoTouched = flags.ContainsKey("no-touched"), Siblings = siblingsRequest },
+                        NoBackground: flags.ContainsKey("no-background"))
+                    { ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain },
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken,
                     // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
                     onAdmitted: flags.ContainsKey("wait") ? () => startRunner(trialProject, trialWarnings) : null,
                     onProgress: error.WriteLine);
                 if (!queued.Succeeded)
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);
-                if (queued.Value!.Touched is { } touched)
-                    error.WriteLine(touched.Describe());
-                if (queued.Value!.Touched is { } touchedSection && flags.ContainsKey("wait") && !asJson)
-                    error.Write(CommandTextRenderer.RenderTouched(touchedSection.Report(), header: false));
-                if (queued.Value!.TouchedSkipped is { } touchedSkipped && flags.ContainsKey("verbose") && !asJson)
-                    error.WriteLine(touchedSkipped);
-                if (queued.Value!.Siblings is { } siblingsNote)
-                    error.WriteLine(siblingsNote);
+                if (queued.Value!.AffectedNote is { } affectedNote)
+                    error.WriteLine(affectedNote);
                 if (queued.Value!.BaselineWarning is { } reason)
                     error.WriteLine(
                         "warning: the Trial has no Baseline Assessment, so `difference produce` will refuse it: " + reason);
@@ -1467,14 +1435,6 @@ try
         case "apply":
             var applyAttribution = ApplyAttributionFromFlags(flags, environment);
             var applyNoBackground = flags.ContainsKey("no-background");
-            int? applyRaise = null;
-            if (flags.TryGetValue("raise-limit", out var applyRaiseText))
-            {
-                if (!int.TryParse(applyRaiseText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedApplyRaise))
-                    return Usage("--raise-limit takes a whole number above the current word limit. " + UsageLineFor("apply --proposal"), asJson);
-                applyRaise = parsedApplyRaise;
-            }
-            var applySetAside = flags.GetValueOrDefault("set-aside")?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             if (ApplyAttributionCheck.Refusal(applyAttribution, flags.ContainsKey("force")) is { } applyAttributionRefusal)
             {
                 result = RenderProposal(CommandOutcome<ApplyPendingResult>.Refused(applyAttributionRefusal));
@@ -1492,9 +1452,6 @@ try
             }
             if (flags.ContainsKey("all-pending"))
             {
-                if (flags.ContainsKey("raise-limit") || flags.ContainsKey("set-aside"))
-                    return Usage("--raise-limit and --set-aside name words for one Proposal, so they do not go with --all-pending. " +
-                        UsageLineFor("apply --proposal"), asJson);
                 if (positionals.Count != 0 || flags.ContainsKey("user") ||
                     !flags.TryGetValue("project", out var pendingApplyProject))
                     return Usage(
@@ -1519,7 +1476,7 @@ try
                     string.IsNullOrWhiteSpace(flags["proposal"]))
                     return Usage(UsageLineFor("apply --proposal"), asJson);
                 var proposalRequest = new ApplyProposalRequest(proposalApplyProject, flags["proposal"],
-                    flags.GetValueOrDefault("revision"), applyAttribution, applyNoBackground, applyRaise, applySetAside,
+                    flags.GetValueOrDefault("revision"), applyAttribution, applyNoBackground,
                     Force: flags.ContainsKey("force"), NoTrial: flags.ContainsKey("no-trial"), LockWait: applyLockWait);
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(proposalRequest, cancellationToken),
@@ -2335,21 +2292,6 @@ try
                 result = RenderCommand(ProposalTexts.SetRationale(new SetRationaleRequest(
                     textProject, CliProductVersion(), positionals[1], textBody, rationaleAuthor,
                     rationaleAuthor is null ? null : flags.GetValueOrDefault("person") ?? Environment.UserName)));
-                break;
-            }
-            if (positionals.Count == 2 && positionals[0] == "regression")
-            {
-                var regressionProposalUsage = UsageLineFor("proposal regression");
-                if (!flags.TryGetValue("project", out var regressionProposalProject) || regressionProposalProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "add" or "set-aside" or "remove" or "measure" or "drop" or "reason" or "by" or "json" or "autonomous")) ||
-                    new[] { "add", "set-aside", "remove", "measure", "drop", "reason", "by" }.Any(flag => flags.GetValueOrDefault(flag) == "true"))
-                    return Usage(regressionProposalUsage, asJson);
-                string[]? Listed(string flag) => flags.GetValueOrDefault(flag)?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-                var (regressionProposalCaller, regressionProposalBy) = RegressionSelectionCommands.Identify(name => environment.GetValueOrDefault(name),
-                    commandPolicy.AutonomousEnabled, flags.GetValueOrDefault("by"));
-                result = RenderCommand(ProposalRegressionCommands.Edit(new ProposalRegressionRequest(regressionProposalProject, positionals[1],
-                    Listed("add"), Listed("set-aside"), Listed("remove"), Listed("measure"), Listed("drop"), flags.GetValueOrDefault("reason"),
-                    regressionProposalBy), regressionProposalCaller));
                 break;
             }
             if (positionals.Count == 1 && positionals[0] == "looked-at")
@@ -3612,75 +3554,8 @@ try
         }
 
         case "selection":
-            if (positionals is ["regression", "limit"])
-            {
-                if (!flags.TryGetValue("project", out var limitProject) || limitProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "set" or "reason" or "by" or "json" or "autonomous")) ||
-                    flags.GetValueOrDefault("by") == "true" || flags.GetValueOrDefault("reason") == "true")
-                    return Usage(UsageLineFor("selection regression limit"), asJson);
-                int? limitSet = null;
-                if (flags.TryGetValue("set", out var limitText))
-                {
-                    if (!int.TryParse(limitText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedLimit))
-                        return Usage(UsageLineFor("selection regression limit"), asJson);
-                    limitSet = parsedLimit;
-                }
-                var (limitCaller, limitBy) = RegressionSelectionCommands.Identify(name => environment.GetValueOrDefault(name),
-                    commandPolicy.AutonomousEnabled, flags.GetValueOrDefault("by"));
-                result = RenderCommand(RegressionSelectionCommands.Limit(
-                    new RegressionLimitRequest(limitProject, limitSet, flags.GetValueOrDefault("reason"), limitBy), limitCaller));
-                break;
-            }
-            if (positionals is ["regression", "add" or "set-aside" or "restore" or "remove", ..])
-            {
-                var regressionVerb = positionals[1];
-                var needsReason = regressionVerb != "restore";
-                var regressionUsage = UsageLineFor("selection regression " + regressionVerb);
-                if (positionals.Count < 3 || !flags.TryGetValue("project", out var editProject) || editProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "reason" or "by" or "json" or "autonomous" or "raise-limit" or "set-aside")) ||
-                    !needsReason && flags.ContainsKey("reason") || flags.GetValueOrDefault("by") == "true" ||
-                    regressionVerb is not ("add" or "restore") && (flags.ContainsKey("raise-limit") || flags.ContainsKey("set-aside")) ||
-                    flags.GetValueOrDefault("set-aside") == "true")
-                    return Usage(regressionUsage, asJson);
-                int? editRaise = null;
-                if (flags.TryGetValue("raise-limit", out var raiseText))
-                {
-                    if (!int.TryParse(raiseText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedRaise))
-                        return Usage(regressionUsage, asJson);
-                    editRaise = parsedRaise;
-                }
-                var editSetAside = flags.GetValueOrDefault("set-aside")?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-                var editWords = positionals.Skip(2).ToArray();
-                var editReason = flags.GetValueOrDefault("reason") is { } given && given != "true" ? given : "";
-                var (editCaller, editBy) = RegressionSelectionCommands.Identify(name => environment.GetValueOrDefault(name),
-                    commandPolicy.AutonomousEnabled, flags.GetValueOrDefault("by"));
-                result = regressionVerb switch
-                {
-                    "add" => RenderCommand(RegressionSelectionCommands.Add(
-                        new AddRegressionWordsRequest(editProject, editWords, editReason, editBy, editRaise, editSetAside), editCaller)),
-                    "set-aside" => RenderCommand(RegressionSelectionCommands.SetAside(
-                        new SetAsideRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
-                    "restore" => RenderCommand(RegressionSelectionCommands.Restore(
-                        new RestoreRegressionWordsRequest(editProject, editWords, editBy, editRaise, editSetAside), editCaller)),
-                    _ => RenderCommand(RegressionSelectionCommands.Remove(
-                        new RemoveRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
-                };
-                break;
-            }
-            if (positionals is ["regression", "show"])
-            {
-                if (!flags.TryGetValue("project", out var regressionProject) || regressionProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "state" or "history" or "objects" or "json" or "autonomous")) ||
-                    flags.TryGetValue("state", out var regressionStateCheck) && regressionStateCheck == "true")
-                    return Usage(UsageLineFor("selection regression show"), asJson);
-                var historyWord = flags.GetValueOrDefault("history");
-                result = RenderCommand(SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(
-                    regressionProject, flags.GetValueOrDefault("state"), flags.ContainsKey("history"),
-                    historyWord is null or "true" ? null : historyWord, flags.ContainsKey("objects"))));
-                break;
-            }
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var selectionProject))
-                return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection regression add") + " OR " + UsageLineFor("selection set-default") +
+                return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection set-default") +
                     " OR " + UsageLineFor("selection set-parsimony") + " OR " + UsageLineFor("selection set-limits"), asJson);
             switch (positionals[0])
             {
@@ -3735,7 +3610,7 @@ try
                         selectionProject, limitSelectionName, expectedRevision, limitsForSelection)));
                     break;
                 default:
-                    return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection regression add") + " OR " + UsageLineFor("selection set-default") +
+                    return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection set-default") +
                         " OR " + UsageLineFor("selection set-parsimony") + " OR " + UsageLineFor("selection set-limits"), asJson);
             }
             break;
@@ -4570,7 +4445,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            if (name is "latest" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
                 flags[name] = "true";
                 continue;

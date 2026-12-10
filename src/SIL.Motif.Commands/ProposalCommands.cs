@@ -1535,7 +1535,6 @@ public static partial class ProposalCommands
             if (!result.Succeeded) return result;
             var detail = result.Value!;
             if (request.Select is not null && content is not null) return ShowIntents(request, detail, content);
-            detail = detail with { RegressionWords = ProposalRegressionCommands.Read(database, detail.ProposalId) };
             var meta = BacklogCommands.ProposalMetaReader(database)(detail.ProposalId);
             detail = detail with
             {
@@ -1567,7 +1566,7 @@ public static partial class ProposalCommands
         return CommandOutcome<ProposalDetailProjection>.Success(detail with
         {
             Rationale = null, Comments = null, Operations = [], ExtensionsJson = null, AppliedRecord = null,
-            RegressionWords = null, CommentsChanged = false, OperationTotal = detail.Operations.Count, Out = written.Receipt,
+            CommentsChanged = false, OperationTotal = detail.Operations.Count, Out = written.Receipt,
         });
     }
 
@@ -1714,7 +1713,7 @@ public static partial class ProposalCommands
     internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             BuildApplyProjection(database, project, request.ProposalId, request.Force, request.Attribution,
-                request.NoBackground, request.RaiseLimit, request.SetAside));
+                request.NoBackground));
 
     /// <summary>Lets a test give the calling flow its own loader to control the save; other flows are unaffected.</summary>
     internal static AsyncLocal<Func<FwDataProjectLoader>?> ApplyLoaderOverride { get; } = new();
@@ -2233,8 +2232,7 @@ public static partial class ProposalCommands
 
     internal static CommandOutcome<ApplyProjection> BuildApplyProjection(
         MotifDatabase database, ProjectLocator project, string proposalId, bool force = false,
-        ApplyAttribution? attribution = null, bool noBackground = false, int? raiseLimit = null,
-        IReadOnlyList<string>? setAside = null)
+        ApplyAttribution? attribution = null, bool noBackground = false)
     {
         LcmCache? cache = null;
         var receiptRecorded = false;
@@ -2345,11 +2343,6 @@ public static partial class ProposalCommands
                         ? Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId), ("next", Readiness.RetireNext))
                         : Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId))));
             }
-
-            // Judge the word limit before the project changes.
-            if (record.Status != ManifestStatus.Applied &&
-                ProposalRegressionCommands.Check(database, canonicalId.Value, raiseLimit, setAside) is { } regressionRefusal)
-                return CommandOutcome<ApplyProjection>.Refused(regressionRefusal);
 
             var loader = ApplyLoaderFactory();
             if (IsTestTarget("MOTIF_TEST_FAIL_LIVE_APPLY_WRITING_SYSTEM_FOR", project.FullFwDataPath))
@@ -2487,12 +2480,6 @@ public static partial class ProposalCommands
                     "project may measure its Before state again.";
                 var cleanupNext = "Older Assessments of this Proposal were not removed; they are harmless and may stay.";
 
-                TryPostApplyStep("the Regression Selection edit",
-                    $"Run `motif apply --proposal {canonicalId.Value} --project <fwdata>` again to carry the Proposal's Regression Selection words; add --raise-limit or --set-aside when it is over the word limit.", () =>
-                {
-                    if (ProposalRegressionCommands.Carry(database, canonicalId.Value, raiseLimit, setAside) is { } failure)
-                        throw new InvalidOperationException(failure);
-                });
                 TryPostApplyStep("keeping the Answers about words the project does not hold",
                     $"Run `motif apply --proposal {canonicalId.Value} --project <fwdata>` again to keep them.", () =>
                     SIL.Motif.Commands.Answers.AnswerStoreWriter.Carry(database, canonicalId.Value, envelope));

@@ -67,101 +67,41 @@ internal static class AffectedSubject
             {
                 // One budget for everything below: the slot wait, both screen sides and the read of their rows.
                 using var budget = AffectedBudget.Resolve(request.BudgetMs, new ProjectConfigurationReader().Read(project).AffectedBudgetMs);
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
-                // Every Active corpus, word-list and non-word Source joins the universe.
-                var sourceWords = new List<SourceWords>();
-                if (ProjectSources.Declares(request.ProjectPath, null, universe: true))
-                {
-                    var declared = ProjectSources.ResolveUniverse(request.ProjectPath);
-                    if (!declared.Succeeded) return CommandOutcome<JsonObject>.Refused(declared.Refusal!);
-                    foreach (var part in declared.Value!.Parts!)
-                    {
-                        try
-                        {
-                            var forms = CorpusWordList.LoadMany(CorpusWordList.SplitSources(part.Path), new CorpusOptions(), out _).Words.Select(word => word.Form).ToArray();
-                            sourceWords.Add(new SourceWords(part.Id, part.Kind == SourceKind.NonWord ? AffectedSet.NonWord : AffectedSet.Corpus, forms));
-                        }
-                        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
-                        {
-                            return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument,
-                                $"Source '{part.Id}': {exception.Message}"));
-                        }
-                    }
-                }
+                // Every Active corpus, word-list and non-word Source joins the universe; a row names its Sources.
+                var sourcesRead = AffectedRunner.SourcesOf(request.ProjectPath);
+                if (!sourcesRead.Succeeded) return CommandOutcome<JsonObject>.Refused(sourcesRead.Refusal!);
+                var corpus = sourcesRead.Value!;
 
                 var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
                 if (baseline is null || !File.Exists(baseline.FwDataPath))
                     return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                         BaselineAdvice.Missing("The project has no usable Baseline yet.", project.FullFwDataPath)));
-                CommandOutcome<ProposalAfterGrammar> resolved;
-                try { resolved = ProposalAfterGrammar.Resolve(database, project, baseline, state.Value, linked.Token); }
-                catch (OperationCanceledException) when (budget.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-                {
-                    return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                        $"The time budget ({budget.Total}) ran out building the after grammar; raise --budget-ms or set affected-budget-ms."));
-                }
-                if (!resolved.Succeeded) return CommandOutcome<JsonObject>.Refused(resolved.Refusal!);
-                using var after = resolved.Value!;
-                using var before = BaselineReadCache.Open(baseline.FwDataPath);
-                using var afterCache = BaselineReadCache.Open(after.FwDataPath);
-                var operations = OperationsOf(database, state.Value, before.Cache);
-                if (!operations.Succeeded) return CommandOutcome<JsonObject>.Refused(operations.Refusal!);
-                var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache.Cache);
-                var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), sourceWords);
-                MarkedScreenRun? screen = null;
-                if (marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
-                {
-                    ProjectParseLease? parseLease = null;
-                    try
-                    {
-                        if (!budget.Exhausted) parseLease = ProjectParseLease.TryAcquireQueued(database, linked.Token);
-                    }
-                    catch (OperationCanceledException) when (budget.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
-                    using var heldLease = parseLease;
-                    var spent = budget.Exhausted || budget.Token.IsCancellationRequested;
-                    if (parseLease is null && !spent) return CommandOutcome<JsonObject>.Refused(ProjectParseLease.BusyRefusal());
-                    if (parseLease is null)
-                    {
-                        budget.MarkExceeded("setup");
-                        screen = new MarkedScreenRun([], [], AffectedBudget.TotalReason, "none (time budget)", 0);
-                    }
-                    var backend = parseLease is null ? null : Source();
-                    try
-                    {
-                        if (backend is not null) screen = backend.Screen(new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
-                            [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget }, _ => { }, cancellationToken);
-                    }
-                    catch (AffectedScratchException exception)
-                    {
-                        return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused, exception.Message));
-                    }
-                    finally { (backend as IDisposable)?.Dispose(); }
-                }
-                var set = AffectedSet.Compute(universe, marks, screen, screen is null ? null : BaselineBudgetOf(database, project, baseline.Token), screen is null ? null : LowercaseOf(before.Cache));
+                var limits = JobCommands.ResolveTrialLimits(database, project, null, null)?.Limits;
+                var computed = AffectedRunner.Compute(database, project, baseline, state.Value, corpus, limits, budget, false, false, cancellationToken);
+                if (!computed.Succeeded) return CommandOutcome<JsonObject>.Refused(computed.Refusal!);
+                var (set, universe, screen) = (computed.Value!.Set, computed.Value.Universe, computed.Value.Screen);
                 var rows = set.Rows.Select(Row).ToList();
                 var result = SubjectEngine.Run(plan.Value, rows);
                 if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
-                var header = Header(set, universe, screen, after, Estimate(database, set.Rows.Count), budget);
+                var header = Header(set, universe, screen, computed.Value.TracedAgainst, computed.Value.BuiltFrom, Estimate(database, set.Rows.Count), budget);
+                header["trial"] = FrozenBy(database, project, state.Value, AffectedSet.Digest(set.Rows.Select(row => row.Form)));
                 return output is null
                     ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header))
                     : SubjectRunner.WriteOut(plan.Value, result.Value!, output, header);
             });
     }
 
-    // The kinds a Baseline parse is saved under, measured against the limits a Trial runs under.
-    internal static IReadOnlyDictionary<string, BaselineWordBudget> BaselineBudgetOf(MotifDatabase database, ProjectLocator project,
-        SIL.Motif.Contract.Baselines.BaselineToken token)
+    // What the newest Trial of this Proposal froze, and whether the set read now is the one it measured.
+    private static JsonNode? FrozenBy(MotifDatabase database, ProjectLocator project, string proposalId, string liveDigest)
     {
-        var repository = new AssessmentRepository(database);
-        var limits = JobCommands.ResolveTrialLimits(database, project, null, null)?.Limits;
-        return BaselineBudget.Read(
-            new[] { AssessmentKind.ParseTime, AssessmentKind.Correctness }.SelectMany(kind => repository.ListBaselineAssessments(kind.ToStoredKind())),
-            limits is null ? null : new TrialBudget(limits.PerWordParserWorkLimit.Work, limits.PerWordLimit?.TotalMilliseconds),
-            System.Text.Json.JsonSerializer.Serialize(token, SIL.Motif.Contract.MotifJson.CreateOptions()));
+        var trial = Trials.LatestFor(database, project, proposalId);
+        if (trial?.Affected is not { } frozen) return null;
+        return new JsonObject
+        {
+            ["jobId"] = trial.JobId, ["universe"] = frozen.Universe, ["words"] = frozen.Count, ["digest"] = frozen.Digest,
+            ["agrees"] = string.Equals(frozen.Digest, liveDigest, StringComparison.Ordinal),
+        };
     }
-
-    // A Trial that asks for a word also asks for its lowercase form, so that form's parse answers for it too.
-    private static Func<string, string?> LowercaseOf(LcmCache cache) => LowercasePass.ForCache(cache).LowercaseOf;
 
     /// <summary>What the time budget was and spent; <c>exceeded</c> names where it ran out (before, after, rows or slots) or is false.</summary>
     internal static JsonObject BudgetFacts(AffectedBudget budget) => new()
@@ -191,7 +131,7 @@ internal static class AffectedSubject
     });
 
     private static JsonObject Header(AffectedSetResult set, IReadOnlyList<UniverseWord> universe, MarkedScreenRun? screen,
-        ProposalAfterGrammar after, JsonObject estimate, AffectedBudget budget)
+        string tracedAgainst, string builtFrom, JsonObject estimate, AffectedBudget budget)
     {
         var operations = new JsonArray([.. set.Operations.Take(OperationsShown).Select(item => (JsonNode)new JsonObject
         {
@@ -201,8 +141,8 @@ internal static class AffectedSubject
             { ["query"] = item.Query, ["side"] = item.Side, ["code"] = item.Code })]);
         var header = new JsonObject
         {
-            ["at"] = after.TracedAgainst,
-            ["atLabel"] = after.BuiltFrom,
+            ["at"] = tracedAgainst,
+            ["atLabel"] = builtFrom,
             ["universe"] = new JsonObject
             {
                 ["words"] = universe.Count,
@@ -254,27 +194,5 @@ internal static class AffectedSubject
             estimate["seconds"] = Math.Round((double)(each * affected / 1000m), 1);
         }
         return estimate;
-    }
-
-    // Unapplied prerequisites first, then the Proposal, in run order.
-    internal static CommandOutcome<IReadOnlyList<OperationEnvelope>> OperationsOf(MotifDatabase database, string proposalId, LcmCache baseline)
-    {
-        try
-        {
-            var repository = new ProposalRepository(database);
-            var normalized = ProposalCommands.NormalizeId(proposalId);
-            var record = repository.Get(CanonicalId.Parse(normalized));
-            if (record.DraftName is null) (record, _) = repository.GetFinalized(CanonicalId.Parse(normalized));
-            var proposal = ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record));
-            var applied = ProjectAppliedLog.ReadAll(baseline).Select(entry => entry.ProposalId).ToArray();
-            var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
-                repository.FreezePrerequisites(proposal).Select(item => item.Validate()).ToArray(), applied);
-            return CommandOutcome<IReadOnlyList<OperationEnvelope>>.Success(
-                [.. plan.Prerequisites.SelectMany(item => item.Operations), .. plan.Requested.Operations]);
-        }
-        catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException and not OperationCanceledException)
-        {
-            return CommandOutcome<IReadOnlyList<OperationEnvelope>>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
-        }
     }
 }

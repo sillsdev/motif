@@ -618,12 +618,6 @@
           "helpTopic": "motif help proposal rationale"
         },
         {
-          "name": "proposal regression",
-          "summary": "Use only when a Proposal should add, set aside or remove Regression Selection words when it is ap...",
-          "gate": "Released",
-          "helpTopic": "motif help proposal regression"
-        },
-        {
           "name": "proposal review",
           "summary": "Lists every change in one Proposal in the order to read them: grammar changes first, then word ch...",
           "gate": "Released",
@@ -703,42 +697,6 @@
     {
       "group": "selection",
       "verbs": [
-        {
-          "name": "selection regression add",
-          "summary": "Use only when words should be measured by every Trial from now on, such as readings a change must...",
-          "gate": "Released",
-          "helpTopic": "motif help selection regression add"
-        },
-        {
-          "name": "selection regression limit",
-          "summary": "Use only when you need the Regression Selection\u0027s word limit (default 5,000, set per project) wit...",
-          "gate": "Released",
-          "helpTopic": "motif help selection regression limit"
-        },
-        {
-          "name": "selection regression remove",
-          "summary": "Use only when a word never belonged, such as a non-word or a typo, and its record should go with...",
-          "gate": "Released",
-          "helpTopic": "motif help selection regression remove"
-        },
-        {
-          "name": "selection regression restore",
-          "summary": "Use only when a Dormant word should be measured by every Trial again; otherwise leave it set aside.",
-          "gate": "Released",
-          "helpTopic": "motif help selection regression restore"
-        },
-        {
-          "name": "selection regression set-aside",
-          "summary": "Use only when an Active word should stop being measured by every Trial but its record should stay...",
-          "gate": "Released",
-          "helpTopic": "motif help selection regression set-aside"
-        },
-        {
-          "name": "selection regression show",
-          "summary": "Use only when you need the words every Trial measures whole, with each word\u0027s state (Active or Do...",
-          "gate": "Released",
-          "helpTopic": "motif help selection regression show"
-        },
         {
           "name": "selection set-default",
           "summary": "Saves which project Texts and words Motif should measure by default.",

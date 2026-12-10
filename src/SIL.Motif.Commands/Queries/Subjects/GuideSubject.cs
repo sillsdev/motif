@@ -344,7 +344,7 @@ internal static class GuideSubject
                 {
                     return ProjectReadCache.ReadCurrent(project, baseline, File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks, (cache, _) =>
                     {
-                        var operations = AffectedSubject.OperationsOf(database, proposal, cache);
+                        var operations = SIL.Motif.Commands.Affected.AffectedRunner.OperationsOf(database, proposal, cache);
                         if (!operations.Succeeded) return CommandOutcome<JsonObject>.Refused(operations.Refusal!);
                         var index = IndexOf(cache);
                         var hits = ProposalGuideSections.Compute(index, cache, operations.Value!).ToDictionary(hit => hit.Id, StringComparer.Ordinal);

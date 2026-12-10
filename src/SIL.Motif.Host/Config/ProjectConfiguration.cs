@@ -169,6 +169,12 @@ public sealed record ProjectConfiguration
     /// </summary>
     public bool MayRemoveUnknownAuthor { get; init; }
 
+    /// <summary>The words a Trial measures from outside its Affected Set, drawn by seed; 0 draws none. <c>[trial] canary</c>.</summary>
+    public int TrialCanary { get; init; } = DefaultTrialCanary;
+
+    /// <summary>The canary size a project that declares none gets.</summary>
+    public const int DefaultTrialCanary = 200;
+
     /// <summary>Whether a regression blocks <c>apply</c> (ADR 0020 decision 5). Off by default.</summary>
     public bool GateOnRegression { get; }
 

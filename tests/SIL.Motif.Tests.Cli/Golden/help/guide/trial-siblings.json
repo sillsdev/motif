@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "trial-siblings",
-  "slug": "trial-siblings",
-  "title": "Check a Proposal against corpus siblings",
-  "description": "A short list of test words can pass a Proposal that breaks other forms of the same root. A sibling is a corpus word that shares a form the Proposal touches. trial --siblings adds siblings to the Trial, so the Trial measures them too.",
-  "url": "https://motif-docs.pages.dev/guide/trial-siblings/"
-}

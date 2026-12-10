@@ -20,10 +20,8 @@ internal static class CliCommandNames
         if (verb == "proposal" && positionals.Count >= 2 && positionals[0] == "label" && positionals[1] is "add" or "remove")
             return "proposal label " + positionals[1];
         if (verb == "proposal" && positionals.FirstOrDefault() is "link" or "unlink") return "proposal " + positionals[0];
-        if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note" or "regression")
+        if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note")
             return "proposal " + positionals[0];
-        if (verb == "selection" && positionals is ["regression", "show" or "add" or "set-aside" or "restore" or "remove" or "limit", ..])
-            return "selection regression " + positionals[1];
         if (verb == "query" && SubjectQueryCli.Handles(positionals)) return "query subject";
         if (verb == "query" && positionals.FirstOrDefault() == "timing") return "query timing";
         if (verb == "forms" && positionals.FirstOrDefault() == "transduce") return "forms transduce";

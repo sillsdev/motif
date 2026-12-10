@@ -107,31 +107,18 @@ public sealed class ChangeVocabularyTests
     }
 
     [Fact]
-    public void AGrammarChangeOrAWordChangeNamingNoWordIsTriedOnTheDefaultSelection()
-    {
-        Assert.Null(JobCommands.DerivedTrialWords(Proposal(Operation("grammar/phPhonData/createPhonRules"))));
-        Assert.Null(JobCommands.DerivedTrialWords(Proposal(Operation(WfiAnalysisOperationKinds.DeleteAnalysis))));
-    }
-
-    [Fact]
-    public void ANotesOnlyProposalChangesNoGrammarAndIsTriedOnlyOnTheWordsItNames()
+    public void ANotesOnlyProposalChangesNoGrammar()
     {
         Assert.False(ChangeVocabulary.Of("texts/segment/setNotes").ChangesGrammar);
-        var op = new OperationEnvelope(CanonicalId.Mint(), "texts/segment/setNotes",
-            extensions: JsonSerializer.SerializeToElement(new { trialWords = new[] { "alpha", "beta" } }));
-        var proposal = Proposal(op);
-        Assert.False(ChangeVocabulary.ChangesGrammar(proposal));
-        Assert.Equal(["alpha", "beta"], JobCommands.DerivedTrialWords(proposal)!.OrderBy(w => w, StringComparer.Ordinal));
     }
 
     [Fact]
-    public void TrialWordsSelectTrialScopeOnlyAndNeverBecomeChangedWordsOfAMixedProposal()
+    public void TrialWordsNeverBecomeChangedWordsOfAMixedProposal()
     {
         var notes = new OperationEnvelope(CanonicalId.Mint(), "texts/segment/setNotes",
             extensions: JsonSerializer.SerializeToElement(new { trialWords = new[] { "alpha" } }));
         var mixed = Proposal(Operation("grammar/phPhonData/createPhonRules"), notes);
         Assert.Empty(ProposalCommands.ChangedWords(mixed));
-        Assert.Null(JobCommands.DerivedTrialWords(mixed));
         Assert.Equal(["alpha"], ProposalCommands.TrialScopeWords(Proposal(notes)));
     }
 

@@ -1,0 +1,167 @@
+using SIL.LCModel;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.DryRun;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Projection;
+using SIL.Motif.Runner.AppliedLog;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Store;
+
+namespace SIL.Motif.Commands.Affected;
+
+/// <summary>What one computation of a Proposal's Affected Set made of the universe, for a read and for a Trial alike.</summary>
+/// <param name="Set">The set.</param>
+/// <param name="Universe">Every word of the Texts and the corpus, NFC.</param>
+/// <param name="Screen">The screen's answer; null when the marks sent no query or the set is the whole corpus by another reason.</param>
+/// <param name="MarksSent">The marked queries sent, once per side.</param>
+/// <param name="TracedAgainst">The grammar the after side was read from.</param>
+/// <param name="BuiltFrom">How that grammar was built.</param>
+internal sealed record AffectedRun(AffectedSetResult Set, IReadOnlyList<UniverseWord> Universe, MarkedScreenRun? Screen, int MarksSent,
+    string TracedAgainst, string BuiltFrom);
+
+/// <summary>The one computation of an Affected Set: <c>query affected</c> reads it and a Trial freezes it.</summary>
+internal static class AffectedRunner
+{
+    /// <summary>The reason the set is the whole corpus when no saved Baseline parse exists to vouch for any word's budget.</summary>
+    internal const string BaselineRowsMissing = "baseline-rows-missing";
+
+    /// <summary>The words of every Active corpus, word-list and non-word Source, each under its Source id; none when the project declares none.</summary>
+    internal static CommandOutcome<IReadOnlyList<SourceWords>> SourcesOf(string projectPath)
+    {
+        var sourceWords = new List<SourceWords>();
+        if (!ProjectSources.Declares(projectPath, null, universe: true)) return CommandOutcome<IReadOnlyList<SourceWords>>.Success(sourceWords);
+        var declared = ProjectSources.ResolveUniverse(projectPath);
+        if (!declared.Succeeded) return CommandOutcome<IReadOnlyList<SourceWords>>.Refused(declared.Refusal!);
+        foreach (var part in declared.Value!.Parts!)
+        {
+            try
+            {
+                var forms = CorpusWordList.LoadMany(CorpusWordList.SplitSources(part.Path), new CorpusOptions(), out _).Words.Select(word => word.Form).ToArray();
+                sourceWords.Add(new SourceWords(part.Id, part.Kind == SIL.Motif.Scripture.SourceKind.NonWord ? AffectedSet.NonWord : AffectedSet.Corpus, forms));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
+            {
+                return CommandOutcome<IReadOnlyList<SourceWords>>.Refused(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument,
+                    $"Source '{part.Id}': {exception.Message}"));
+            }
+        }
+        return CommandOutcome<IReadOnlyList<SourceWords>>.Success(sourceWords);
+    }
+
+    /// <summary>The kinds a Baseline parse is saved under, measured against the limits a Trial runs under: the frozen ones of a Trial, never re-resolved.</summary>
+    internal static IReadOnlyDictionary<string, BaselineWordBudget> BaselineBudgetOf(MotifDatabase database,
+        SIL.Motif.Contract.Baselines.BaselineToken token, TrialLimits? limits)
+    {
+        var repository = new AssessmentRepository(database);
+        return BaselineBudget.Read(
+            new[] { AssessmentKind.ParseTime, AssessmentKind.Correctness }.SelectMany(kind => repository.ListBaselineAssessments(kind.ToStoredKind())),
+            limits is null ? null : new TrialBudget(limits.PerWordParserWorkLimit.Work, limits.PerWordLimit?.TotalMilliseconds),
+            System.Text.Json.JsonSerializer.Serialize(token, SIL.Motif.Contract.MotifJson.CreateOptions()));
+    }
+
+    /// <summary>
+    /// Computes the set of one Proposal against the current Baseline.
+    /// </summary>
+    /// <param name="database">The project store.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="baseline">The current Baseline.</param>
+    /// <param name="proposalId">The Proposal.</param>
+    /// <param name="corpus">The words of every Active Source.</param>
+    /// <param name="cancellationToken">Cancels the screens.</param>
+    /// <param name="budget">The one time budget of the computation: the slot wait, both screen sides and the read of their rows spend it.</param>
+    /// <param name="limits">The per-word limits the budget rules measure against: a Trial passes its frozen ones.</param>
+    /// <param name="parseLeaseHeld">True when the caller already holds the project's parse admission, as a queued Trial does.</param>
+    /// <param name="requireBaselineRows">True makes a project with no saved Baseline parse at all the whole corpus, since no word's budget can then be vouched for.</param>
+    internal static CommandOutcome<AffectedRun> Compute(MotifDatabase database, ProjectLocator project, BaselineRecord baseline,
+        string proposalId, IReadOnlyList<SourceWords> corpus, TrialLimits? limits, AffectedBudget budget, bool parseLeaseHeld, bool requireBaselineRows,
+        CancellationToken cancellationToken)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
+        CommandOutcome<ProposalAfterGrammar> resolved;
+        try { resolved = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, linked.Token); }
+        catch (OperationCanceledException) when (budget.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return CommandOutcome<AffectedRun>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                $"The time budget ({budget.Total}) ran out building the after grammar; raise --budget-ms or set affected-budget-ms."));
+        }
+        if (!resolved.Succeeded) return CommandOutcome<AffectedRun>.Refused(resolved.Refusal!);
+        using var after = resolved.Value!;
+        using var before = BaselineReadCache.Open(baseline.FwDataPath);
+        using var afterCache = BaselineReadCache.Open(after.FwDataPath);
+        var operations = OperationsOf(database, proposalId, before.Cache);
+        if (!operations.Succeeded) return CommandOutcome<AffectedRun>.Refused(operations.Refusal!);
+        var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache.Cache);
+        var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
+        MarkedScreenRun? screen = null;
+        if (marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
+        {
+            ProjectParseLease? parseLease = null;
+            try
+            {
+                if (!parseLeaseHeld && !budget.Exhausted) parseLease = ProjectParseLease.TryAcquireQueued(database, linked.Token);
+            }
+            catch (OperationCanceledException) when (budget.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
+            using var heldLease = parseLease;
+            var spent = budget.Exhausted || budget.Token.IsCancellationRequested;
+            if (!parseLeaseHeld && parseLease is null && !spent) return CommandOutcome<AffectedRun>.Refused(ProjectParseLease.BusyRefusal());
+            var noSlot = !parseLeaseHeld && parseLease is null;
+            if (noSlot)
+            {
+                budget.MarkExceeded("setup");
+                screen = new MarkedScreenRun([], [], AffectedBudget.TotalReason, "none (time budget)", 0);
+            }
+            var backend = noSlot ? null : AffectedSubject.Source();
+            try
+            {
+                if (backend is not null) screen = backend.Screen(new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
+                    [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget }, _ => { }, cancellationToken);
+            }
+            catch (AffectedScratchException exception)
+            {
+                return CommandOutcome<AffectedRun>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused, exception.Message));
+            }
+            finally { (backend as IDisposable)?.Dispose(); }
+        }
+        var baselineBudget = screen is null ? null : BaselineBudgetOf(database, baseline.Token, limits);
+        var forced = requireBaselineRows && baselineBudget is { Count: 0 } && screen is { WholeCorpusReason: null } && universe.Count > 0
+            ? BaselineRowsMissing : null;
+        var set = AffectedSet.Compute(universe, marks, screen, baselineBudget, screen is null ? null : LowercasePass.ForCache(before.Cache).LowercaseOf, forced);
+        return CommandOutcome<AffectedRun>.Success(new AffectedRun(set, universe, screen, marks.Queries.Count() * 2, after.TracedAgainst, after.BuiltFrom));
+    }
+
+    // Unapplied prerequisites first, then the Proposal, in run order.
+    internal static CommandOutcome<IReadOnlyList<OperationEnvelope>> OperationsOf(MotifDatabase database, string proposalId, LcmCache baseline)
+    {
+        try
+        {
+            var repository = new ProposalRepository(database);
+            var normalized = ProposalCommands.NormalizeId(proposalId);
+            var record = repository.Get(CanonicalId.Parse(normalized));
+            if (record.DraftName is null) (record, _) = repository.GetFinalized(CanonicalId.Parse(normalized));
+            var proposal = ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record));
+            var applied = ProjectAppliedLog.ReadAll(baseline).Select(entry => entry.ProposalId).ToArray();
+            var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
+                repository.FreezePrerequisites(proposal).Select(item => item.Validate()).ToArray(), applied);
+            return CommandOutcome<IReadOnlyList<OperationEnvelope>>.Success(
+                [.. plan.Prerequisites.SelectMany(item => item.Operations), .. plan.Requested.Operations]);
+        }
+        catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException and not OperationCanceledException)
+        {
+            return CommandOutcome<IReadOnlyList<OperationEnvelope>>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
+        }
+    }
+}

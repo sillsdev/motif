@@ -54,4 +54,3 @@ motif query words --in corpus:words.tsv --where 'form ~ ".*ing$"' --group parse.
 
 - [Read the grammar by subject](cmd:query%20subject) lists every option.
 - [Query blocks in the Grammar Guide](guide:guide-query-blocks) puts a query in a Guide section.
-- [Check a Proposal against corpus siblings](guide:trial-siblings) uses the same words in a Trial.

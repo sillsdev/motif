@@ -34,14 +34,8 @@ internal static class ReviewTrialCapture
             try
             {
                 var configuration = new ProjectConfigurationReader().Read(project);
-                var selected = request.NoBaseSample ? new HashSet<string>(StringComparer.Ordinal)
-                    : request.ReviewSetIds?.ToHashSet(StringComparer.Ordinal);
-                if (request.ReviewSetIds is { } ids && ids.Count != selected!.Count)
-                    throw new InvalidOperationException("Review set IDs cannot be repeated.");
-                if (selected is not null && selected.Except(configuration.ReviewWordSets.Select(set => set.Id),
-                        StringComparer.Ordinal).Any())
-                    throw new InvalidOperationException("A selected review set is not declared.");
-                if (!request.NoBaseSample) selected?.UnionWith(configuration.GateWordSets ?? []);
+                // Every Trial parses every review set's words.
+                var selected = new HashSet<string>(configuration.ReviewWordSets.Select(set => set.Id).Concat(configuration.GateWordSets ?? []), StringComparer.Ordinal);
                 var current = CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
                     includeResolvedReadings: false, includeWordContext: false);
                 if (!current.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(current.Refusal!);
@@ -68,11 +62,6 @@ internal static class ReviewTrialCapture
                 var configurationPath = ProjectConfigurationReader.PathFor(project);
                 foreach (var set in configuration.ReviewWordSets)
                 {
-                    if (selected is not null && !selected.Contains(set.Id))
-                    {
-                        sets.Add(new(set.Id, set.Name, set.Role, string.Empty, []));
-                        continue;
-                    }
                     if (set.Manifest is not null)
                     {
                         var path = set.ResolveManifestPath(configurationPath)!;
@@ -111,9 +100,8 @@ internal static class ReviewTrialCapture
                     var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(selectionBytes));
                     sets.Add(new(set.Id, set.Name, set.Role, digest, members));
                 }
-                var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, request.Scope, null)?.Limits;
-                var scope = configuration.Scopes.FirstOrDefault(item => item.Name ==
-                    (request.Scope ?? AssessmentScopeConfiguration.DefaultName)) ?? configuration.Scopes[0];
+                var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, null, null)?.Limits;
+                var scope = configuration.Scopes.FirstOrDefault(item => item.Name == AssessmentScopeConfiguration.DefaultName) ?? configuration.Scopes[0];
                 var ordinary = ordinaryWords ?? (request.AllWords
                     ? WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache).ToArray()
                     : evidence.Selection?.Selection.Words ?? WordQueryResolver.Resolve(scope.Query, cache).ToArray());
@@ -121,12 +109,11 @@ internal static class ReviewTrialCapture
                     ordinary = [.. TrialDeclaredWords.Merge(ordinary, declared.Select(word => word.Normalize(NormalizationForm.FormD)))];
                 var policyBytes = JsonSerializer.SerializeToUtf8Bytes(new
                 {
-                    request.Scope,
                     limits,
                     scope,
                 });
                 var policyDigest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(policyBytes));
-                IReadOnlyList<string>? selectedIds = selected?.Order(StringComparer.Ordinal).ToArray();
+                IReadOnlyList<string>? selectedIds = selected.Order(StringComparer.Ordinal).ToArray();
                 if (request.NegativeWords is { Count: > 0 } probes)
                 {
                     const string probeSetId = "$inline-negative-probes";
@@ -157,8 +144,18 @@ internal static class ReviewTrialCapture
                         RecordImport = request.ReviewProposal is { } stored &&
                             RecordImportProvenance.WritesEveryOperation(ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(stored))),
                     };
-                if (!request.NoBaseSample)
-                    inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs, GainWords(request.ExpectedGain)) };
+                inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs, GainWords(request.ExpectedGain)) };
+                var affected = request.Affected;
+                if (affected is not null)
+                {
+                    var held = ordinary.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
+                    affected = affected with
+                    {
+                        GateWords = sets.Where(set => selected.Contains(set.Id)).SelectMany(set => set.Members)
+                            .Select(member => member.Word.Normalize(NormalizationForm.FormC)).Where(word => !held.Contains(word))
+                            .Distinct(StringComparer.Ordinal).Count(),
+                    };
+                }
                 IReadOnlyList<ReviewBaselinePartition>? suppliedBaselines = null;
                 if (request.BaselineAssessmentIds is { } assessmentIds)
                 {
@@ -204,6 +201,7 @@ internal static class ReviewTrialCapture
                 {
                     Words = inputs.Cases.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(),
                     AllWords = false,
+                    Affected = affected,
                     Limits = limits,
                     ReviewInputs = reference,
                     ReviewSnapshot = inputs,

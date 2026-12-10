@@ -43,11 +43,6 @@ public static class ProposalCompareExports
         /// <summary>Gives the after side one retained reading whose signature is missing, as a damaged export would.</summary>
         public bool AfterReadingWithoutSignature { get; init; }
 
-        /// <summary>Marks the after side as the phoneme inventory rejecting the word: a finished side with no reading, as the parser reports an invalid shape.</summary>
-        public bool AfterInventoryRejected { get; init; }
-
-        /// <summary>Marks the before side as an invalid shape whose evidence was unusable: unfinished, with the <c>invalid-shape</c> cause.</summary>
-        public bool BeforeInvalidShape { get; init; }
     }
 
     /// <summary>Records the project's current Baseline as the one <see cref="AddTrial"/> measures with the same fill.</summary>
@@ -86,9 +81,9 @@ public static class ProposalCompareExports
         string? proposalId = null, char baseline = 'a', int minute = 0, bool completed = true,
         string? sample = null, string? wordListDigest = null, int second = 0, string? jobId = null,
         string? parserBefore = null, string? parserAfter = null, IReadOnlyList<object>? operations = null,
-        IReadOnlyList<string>? siblings = null, string siblingPattern = "per-form", IReadOnlyList<string>? expectedLosses = null,
+        IReadOnlyList<string>? expectedLosses = null,
         IReadOnlyList<string>? expectedGoldDoubled = null, IReadOnlyList<JsonElement>? entryMerges = null,
-        IReadOnlyList<string>? expectedGain = null)
+        IReadOnlyList<string>? expectedGain = null, bool frozenAffected = false)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -100,8 +95,7 @@ public static class ProposalCompareExports
         });
         var input = new TrialJobInput(proposalJson, null) {
             Sample = sample, WordListDigest = wordListDigest, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedGain = expectedGain,
-            Siblings = siblings is null ? null : new TrialSiblingsInput(JobWordLists.Store(database, siblings), siblingPattern, 42, 1000,
-                ["ish"], "abc", siblings.Count + 3, 2),
+            Affected = frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null, Canary = frozenAffected ? ReviewAcceptanceFixture.SampleCanary : null,
         };
         var created = new DateTimeOffset(2026, 1, 1, 0, minute, second, TimeSpan.Zero).ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ");
         new JobRepository(database).RecordInterrupted(jobId, key, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
@@ -126,7 +120,7 @@ public static class ProposalCompareExports
         var list = forms.ToList();
         var words = list.Select((spec, index) => new TrialExportWord("case/" + index, spec.WritingSystemId, spec.Form, [],
             [new TrialExportForm(spec.Form, "key/" + spec.Form, "submitted", TrialExportStatus.Accepted, "ok", [],
-                Side(spec, spec.Before, spec.BeforeSignatures, invalidShape: spec.BeforeInvalidShape), Side(spec, spec.After, spec.AfterSignatures, spec.AfterReadingWithoutSignature, inventoryRejected: spec.AfterInventoryRejected), [])],
+                Side(spec, spec.Before, spec.BeforeSignatures), Side(spec, spec.After, spec.AfterSignatures, spec.AfterReadingWithoutSignature), [])],
             TrialExportStatus.Accepted, "ok", [])).ToArray();
         var digest = BaselineDigest(baseline);
         var provenance = new TrialExportProvenance(null, proposalId, "revision-" + proposalId[^6..],
@@ -161,11 +155,8 @@ public static class ProposalCompareExports
     });
 
     private static TrialExportSide Side(FormSpec spec, int[] readings, IReadOnlyList<ReadingSignature>? signatures,
-        bool withoutSignature = false, bool inventoryRejected = false, bool invalidShape = false) =>
-        new("complete", spec.Dispatched, !invalidShape && spec.Complete,
-            inventoryRejected ? TrialExportStatus.Skipped : invalidShape ? TrialExportStatus.InvalidEvidence : TrialExportStatus.Accepted,
-            inventoryRejected ? "inventory-rejected" : invalidShape ? "invalid-evidence" : "ok",
-            invalidShape ? [new("invalid-evidence", ["The parser could not segment the word."]), new("invalid-shape", ["The parser could not segment the word."])] : [],
+        bool withoutSignature = false) =>
+        new("complete", spec.Dispatched, spec.Complete, TrialExportStatus.Accepted, "ok", [],
             (signatures ?? [.. (readings ?? []).Select(Signature)]).Select(signature => new TrialExportReading(signature.Id, signature,
                 ReadingAcceptance.LexiconBacked, []))
             .Concat(withoutSignature ? [new TrialExportReading(ReadingId(999), null!, ReadingAcceptance.LexiconBacked, [])] : [])

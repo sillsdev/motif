@@ -455,7 +455,7 @@ The Grammar Guide says what to work on, queries over a corpus harvest the eviden
 
 ### A Trial tests the change before anything is applied
 
-A Proposal is tried on a copy of the project. The Trial can pull in the corpus words that share a form the change touches (`trial --siblings`), report how they fared, and be held to the same expectations as the rest, so a change is measured on text it was not written from. The report has three levels (summary, failures, full) and names five red flags, among them new word failures and confirmed readings lost. It gives no verdict; a person reads the counts.
+A Proposal is tried on a copy of the project. The Trial parses the Proposal's Affected Set, the corpus words the change can reach, plus a seeded canary of words outside it, and reports how they fared, so a change is measured on text it was not written from. The report has three levels (summary, failures, full) and names five red flags, among them new word failures and confirmed readings lost. It gives no verdict; a person reads the counts.
 
 > **Still to come** Choosing the next phenomenon from corpus evidence, and showing the Trial through the Guide, is the redone window. Today these are command-line and Guide steps.
 

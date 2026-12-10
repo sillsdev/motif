@@ -32,10 +32,4 @@ public static partial class RefusalCodes
     public const string SelectionRetryWorkInvalid = "selection.retry-work-invalid";
     /// <summary>The saved Selection changed since the window last read it.</summary>
     public const string SelectionRevisionConflict = "selection.revision-conflict";
-    /// <summary>A Regression Selection edit named a word that is in the wrong state for it, such as setting aside a Dormant word.</summary>
-    public const string SelectionRegressionWordState = "selection.regression-word-state";
-    /// <summary>A Regression Selection edit named a word the Selection does not hold.</summary>
-    public const string SelectionRegressionWordNotFound = "selection.regression-word-not-found";
-    /// <summary>An add or restore would take the Regression Selection's Active words past the project's word limit, and neither raises the limit nor names words to set aside.</summary>
-    public const string SelectionRegressionOverLimit = "selection.regression-over-limit";
 }

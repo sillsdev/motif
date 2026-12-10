@@ -195,10 +195,13 @@ internal static class StoreUpgradeSteps
             Authored: ["BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks"], Derived: [], Changes: []),
         new(91, "A Named Selection gains the Texts it keeps out, in a new column; an older row reads as none excluded, and the table is carried as it is.",
             Authored: [], Derived: [], Changes: []),
+        new(92, "The Regression Selection and the Proposal word lists that edited it are gone: a Trial measures the Affected Set, so their four tables are dropped.",
+            Authored: [], Derived: ["RegressionWords", "RegressionEdits", "RegressionLimitEdits", "ProposalRegressionWords"], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>
-    internal static IEnumerable<string> AuthoredTables => All.SelectMany(step => step.Authored);
+    internal static IEnumerable<string> AuthoredTables => All.SelectMany(step => step.Authored)
+        .Except(All.SelectMany(step => step.Derived), StringComparer.Ordinal);
 
     /// <summary>Every table the upgrade drops.</summary>
     internal static IEnumerable<string> DerivedTables => All.SelectMany(step => step.Derived);

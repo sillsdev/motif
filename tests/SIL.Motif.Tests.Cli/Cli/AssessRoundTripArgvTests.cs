@@ -373,50 +373,6 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     }
 
     [Fact]
-    public async Task TrialWaitReportsBeforeBudgetStopAndLeavesOneJob()
-    {
-        var project = _pristine.CopyProjectFile();
-        await CaptureBaseline(project);
-        var draft = CliInProcess.Run(_workerRoot, null, true, "new", "--project", project, "--draft", "budget");
-        Assert.True(draft.ExitCode == 0, draft.FailureDetails);
-        var operation = CliInProcess.Run(_workerRoot, null, true, "add-set-gloss", "--project", project,
-            "--draft", "budget", "--target", "agent_AAECAwQFBgcICQoLDA0ODw", "--ws", "en", "--text", "hello");
-        Assert.True(operation.ExitCode == 0, operation.FailureDetails);
-        var label = CliInProcess.Run(_workerRoot, null, true, "label", "--project", project, "--draft", "budget", "Budget Trial");
-        Assert.True(label.ExitCode == 0, label.FailureDetails);
-        Assert.True(DraftRationale.Write(project, MotifProductVersion.CurrentText, "budget", "a rationale").Succeeded);
-        var finalized = CliInProcess.Run(_workerRoot, null, true, "finalize", "--project", project, "--draft", "budget");
-        Assert.True(finalized.ExitCode == 0, finalized.FailureDetails);
-        const string marker = "-> Proposal ";
-        var begin = finalized.Output.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
-        Assert.True(begin >= marker.Length, finalized.Output);
-        var proposal = finalized.Output[begin..finalized.Output.IndexOf(' ', begin)];
-        var wordsPath = Path.Combine(_root, "trial-budget-words.txt");
-        File.WriteAllText(wordsPath, "motifa" + Environment.NewLine);
-        var heartbeat = Path.Combine(_root, "trial-budget-heartbeat");
-        var parserIdPath = Path.Combine(_root, "trial-budget-parser-id");
-        var parser = CopyFakeParser(new { heartbeatPath = heartbeat, processIdPath = parserIdPath });
-        AssessCommand.BudgetDurationForTests.Value = TimeSpan.FromSeconds(8);
-        try
-        {
-            var result = await Task.Run(() => CliInProcess.Run(_workerRoot, parser, true,
-                "trial", "--project", project, proposal, "--words", wordsPath, "--wait", "--json"))
-                .WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
-            Assert.True(result.ExitCode == 5, result.FailureDetails);
-            var failure = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
-            Assert.Equal("assessment.stopped-by-budget", failure.Code);
-            Assert.Equal("1", failure.Detail!["wordsNotDone"]);
-            Assert.True(File.Exists(heartbeat), result.FailureDetails);
-            Assert.NotNull(TryReadProcessId(parserIdPath));
-            await AssertProcessStopped(TryReadProcessId(parserIdPath)!.Value);
-            // The Capture also queued the Baseline prebuild (a Parsimony report job); the Trial left one job of its own.
-            Assert.Equal(1L, ReadCount(project, "Jobs WHERE Kind = 'trial'"));
-            Assert.Equal(0L, ReadAssessmentCount(project));
-        }
-        finally { AssessCommand.BudgetDurationForTests.Value = null; }
-    }
-
-    [Fact]
     public async Task InterruptingAssessStopsTheParserAndStoresNothing()
     {
         var project = _pristine.CopyProjectFile();

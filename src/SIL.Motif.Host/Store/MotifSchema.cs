@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 91;
+    public const int CurrentSchema = 92;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -152,7 +152,7 @@ public static class MotifSchema
             "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
             "Receipts", "Reports", "Jobs", "JobPayloads", "Baselines", "RetainedInvocations",
-            "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "RegressionLimitEdits", "ProposalRegressionWords", "CorpusWordOpinions", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
+            "RetainedInvocationMembers", "NamedSelections", "CorpusWordOpinions", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
             "ReadOccurrences", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
             "ParsimonyFrozenViews", "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles",
@@ -337,7 +337,7 @@ public static class MotifSchema
             "AssessedWords" => "AUTOINCREMENT",
             "RetainedInvocationMembers" => "UNIQUE (AssessmentId)",
             "ReadOccurrences" => "CHECK (WordIndex >= 0)",
-            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" or "RegressionEdits" or "RegressionLimitEdits" or "BacklogLinks" => "AUTOINCREMENT",
+            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" or "BacklogLinks" => "AUTOINCREMENT",
             _ => null
         };
         using var command = connection.CreateCommand();
@@ -630,7 +630,7 @@ public static class MotifSchema
         "CurrentParsimonyBundles" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
         "JobPayloads" => [new("Jobs", "JobId", "JobId", "NO ACTION", "CASCADE", "NONE")],
         "ProposalRevisions" => [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
-        "ProposalRationaleRevisions" or "ProposalComments" or "ProposalRegressionWords" =>
+        "ProposalRationaleRevisions" or "ProposalComments" =>
             [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
         "ProposalPictures" => [new("ProposalComments", "CommentId", "CommentId", "NO ACTION", "NO ACTION", "NONE"),
             new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
@@ -703,21 +703,6 @@ public static class MotifSchema
             C("PerWordParserWorkLimit", "INTEGER"), C("Revision", "INTEGER", true), C("AssessBudgetSeconds", "INTEGER", true, defaultValue: "3600"),
             C("WordListJson", "TEXT"), C("ExcludedTextIdsJson", "TEXT", true, defaultValue: "'[]'"),
             C("Kind", "TEXT", true, defaultValue: "'named'"), C("RegressionWordLimit", "INTEGER")],
-        "RegressionWords" =>
-        [C("Word", "TEXT", false, 1), C("State", "TEXT", true), C("AddedSource", "TEXT", true), C("AddedBy", "TEXT", true),
-            C("AddedUtc", "TEXT", true), C("AddedReason", "TEXT", true), C("SetAsideUtc", "TEXT"), C("SetAsideReason", "TEXT"),
-            C("GrammarObjectsJson", "TEXT", true, defaultValue: "'[]'"), C("ResultChangedUtc", "TEXT"), C("AnalysesDigest", "TEXT"),
-            C("ParseState", "TEXT", true, defaultValue: "'not-measured'"),
-            C("DerivedObjectsJson", "TEXT", true, defaultValue: "'[]'")],
-        "RegressionEdits" =>
-        [C("EditId", "INTEGER", false, 1), C("Utc", "TEXT", true), C("EditedBy", "TEXT", true), C("Kind", "TEXT", true),
-            C("Operation", "TEXT", true), C("Word", "TEXT", true), C("Reason", "TEXT")],
-        "RegressionLimitEdits" =>
-        [C("EditId", "INTEGER", false, 1), C("Utc", "TEXT", true), C("EditedBy", "TEXT", true), C("Kind", "TEXT", true),
-            C("OldLimit", "INTEGER", true), C("NewLimit", "INTEGER", true), C("Reason", "TEXT")],
-        "ProposalRegressionWords" =>
-        [C("ProposalId", "TEXT", true, 1), C("Word", "TEXT", true, 2), C("Action", "TEXT", true), C("Reason", "TEXT"),
-            C("ListedBy", "TEXT", true), C("ListedUtc", "TEXT", true), C("AppliedUtc", "TEXT")],
         "CorpusWordOpinions" =>
         [C("FormKey", "TEXT", true, 1), C("Signature", "TEXT", true, 2), C("Agent", "TEXT", true, 3), C("ProposalId", "TEXT", true, 4),
             C("Form", "TEXT", true), C("Source", "TEXT", true), C("Decision", "TEXT", true), C("Rationale", "TEXT"),
@@ -1390,56 +1375,6 @@ public static class MotifSchema
             RegressionWordLimit INTEGER NULL CHECK (RegressionWordLimit IS NULL OR RegressionWordLimit > 0),
             CHECK ((Kind = 'regression') = (SelectionName = 'regression')),
             CHECK (Kind = 'regression' OR RegressionWordLimit IS NULL)
-        );
-
-        CREATE TABLE RegressionWords (
-            Word TEXT PRIMARY KEY CHECK (length(Word) > 0),
-            State TEXT NOT NULL CHECK (State IN ('Active', 'Dormant')),
-            AddedSource TEXT NOT NULL CHECK (AddedSource IN ('person', 'lane', 'proposal', 'trial')),
-            AddedBy TEXT NOT NULL,
-            AddedUtc TEXT NOT NULL,
-            AddedReason TEXT NOT NULL,
-            SetAsideUtc TEXT NULL,
-            SetAsideReason TEXT NULL,
-            GrammarObjectsJson TEXT NOT NULL DEFAULT '[]',
-            ResultChangedUtc TEXT NULL,
-            AnalysesDigest TEXT NULL,
-            ParseState TEXT NOT NULL DEFAULT 'not-measured' CHECK (ParseState IN ('not-measured', 'no-parse', 'parsed')),
-            DerivedObjectsJson TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(DerivedObjectsJson)),
-            CHECK ((ParseState = 'not-measured') = (AnalysesDigest IS NULL)),
-            CHECK ((State = 'Dormant') = (SetAsideUtc IS NOT NULL))
-        );
-
-        CREATE TABLE RegressionEdits (
-            EditId INTEGER PRIMARY KEY AUTOINCREMENT,
-            Utc TEXT NOT NULL,
-            EditedBy TEXT NOT NULL,
-            Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane', 'proposal')),
-            Operation TEXT NOT NULL CHECK (Operation IN ('add', 'set-aside', 'restore', 'remove')),
-            Word TEXT NOT NULL CHECK (length(Word) > 0),
-            Reason TEXT NULL
-        );
-
-        CREATE TABLE RegressionLimitEdits (
-            EditId INTEGER PRIMARY KEY AUTOINCREMENT,
-            Utc TEXT NOT NULL,
-            EditedBy TEXT NOT NULL,
-            Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane', 'proposal')),
-            OldLimit INTEGER NOT NULL CHECK (OldLimit > 0),
-            NewLimit INTEGER NOT NULL CHECK (NewLimit > 0),
-            Reason TEXT NULL
-        );
-
-        CREATE TABLE ProposalRegressionWords (
-            ProposalId TEXT NOT NULL REFERENCES Proposals(ProposalId),
-            Word TEXT NOT NULL CHECK (length(Word) > 0),
-            Action TEXT NOT NULL CHECK (Action IN ('add', 'set-aside', 'remove', 'measure')),
-            Reason TEXT NULL,
-            ListedBy TEXT NOT NULL,
-            ListedUtc TEXT NOT NULL,
-            AppliedUtc TEXT NULL,
-            CHECK ((Action = 'measure') = (Reason IS NULL)),
-            PRIMARY KEY (ProposalId, Word)
         );
 
         CREATE TABLE CorpusWordOpinions (

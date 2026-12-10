@@ -31,8 +31,9 @@ internal static class TrialAlertReader
         try
         {
             var slop = new ProjectConfigurationReader().Read(project).DoubledSlop;
+            var canary = CanaryWords(database, jobId);
             if (changed.Length == 0)
-                return new(ReadingAlertTable.Evaluate(forms, parsedBefore, _ => WordOpinions.None, _ => false, slop), null);
+                return new(ReadingAlertTable.Evaluate(forms, parsedBefore, _ => WordOpinions.None, _ => false, slop, canaryWords: canary), null);
             var marked = new WordTypeDispositionRepository(database)
                 .MisspelledKeys(changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)));
             using var reader = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, CancellationToken.None);
@@ -40,12 +41,21 @@ internal static class TrialAlertReader
             var answeredWords = OpenAnswerWords(database, jobId);
             var kept = new CorpusWordOpinionRepository(database)
                 .Standing(changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)));
-            return new(ReadingAlertTable.Evaluate(forms, parsedBefore, word => WithStored(opinions.For(word), kept.GetValueOrDefault(word)), marked.Contains, slop, answeredWords: answeredWords), null);
+            return new(ReadingAlertTable.Evaluate(forms, parsedBefore, word => WithStored(opinions.For(word), kept.GetValueOrDefault(word)), marked.Contains, slop, answeredWords: answeredWords, canaryWords: canary), null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return new(null, "The project's approvals, spelling marks or configuration could not be read (" + exception.Message + "), so the Alerts are not raised.");
         }
+    }
+
+    // The words the Trial measured only as its canary, in NFD; none for a Trial that froze no canary.
+    private static IReadOnlySet<string> CanaryWords(MotifDatabase database, string jobId)
+    {
+        var job = new JobRepository(database).Get(jobId);
+        var list = job is null ? null : TrialJobInput.Parse(job.InputJson).CanaryList;
+        return list is null ? new HashSet<string>() : JobWordLists.Read(database, list)
+            .Select(word => word.Normalize(NormalizationForm.FormD)).ToHashSet(StringComparer.Ordinal);
     }
 
     // The words the Trial's Proposal now holds an Answer about, however recorded since the Trial.

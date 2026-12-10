@@ -88,6 +88,9 @@ public sealed class AffectedMarks
 {
     private AffectedMarks(IReadOnlyList<OperationMarks> operations) => Operations = operations;
 
+    /// <summary>No operation and so no mark: the marks of a Trial that parses the whole corpus without asking a screen.</summary>
+    public static AffectedMarks None => new([]);
+
     /// <summary>Every operation's marks, in the Proposal's order.</summary>
     public IReadOnlyList<OperationMarks> Operations { get; }
 

@@ -41,6 +41,7 @@ public static class ProjectConfigurationFile
     private const string CorpusTable = "corpus";
     private const string AlertsTable = "alerts";
     private const string AgentsTable = "agents";
+    private const string TrialTable = "trial";
 
     private static readonly HashSet<string> RegressionKeys = new(StringComparer.Ordinal) { "gate" };
     private static readonly HashSet<string> ApplyKeys = new(StringComparer.Ordinal) { "purge-on-apply" };
@@ -76,6 +77,7 @@ public static class ProjectConfigurationFile
         int? affectedBudgetMs = null;
         double? doubledSlop = null;
         bool? mayRemoveUnknownAuthor = null;
+        int? trialCanary = null;
         var declaredGate = false;
         var scopes = new List<AssessmentScopeConfiguration>();
         var reviewSets = new List<ReviewWordSetConfiguration>();
@@ -114,7 +116,7 @@ public static class ProjectConfigurationFile
                     throw Malformed(path, lineNumber, "'scope' must be declared as '[[scope]]', not '[scope]'");
                 if (name == CorpusTable)
                     throw Malformed(path, lineNumber, "the [corpus] table is gone; register each corpus as a Source with: motif source add <id> --kind corpus --path <folder> (or --kind word-list|non-word)");
-                if (name != ParserTable && name != AlertsTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable && name != AgentsTable)
+                if (name != ParserTable && name != AlertsTable && name != TrialTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable && name != AgentsTable)
                     throw Malformed(path, lineNumber, $"unknown table '[{name}]'");
                 if (name == GateTable)
                 {
@@ -170,6 +172,11 @@ public static class ProjectConfigurationFile
                 case AlertsTable:
                     if (!AlertsKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[alerts]");
                     doubledSlop = ParseShare(path, lineNumber, key, rawValue);
+                    break;
+                case TrialTable:
+                    if (key != "canary") throw UnknownKey(path, lineNumber, key, "[trial]");
+                    if (trialCanary is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
+                    trialCanary = ParseNonNegativeInteger(path, lineNumber, key, rawValue);
                     break;
                 case GateTable:
                     if (key != "word-sets") throw UnknownKey(path, lineNumber, key, "[gate]");
@@ -233,7 +240,7 @@ public static class ProjectConfigurationFile
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
             blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, AffectedBudgetMs = affectedBudgetMs,
             DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop,
-            MayRemoveUnknownAuthor = mayRemoveUnknownAuthor ?? false };
+            MayRemoveUnknownAuthor = mayRemoveUnknownAuthor ?? false, TrialCanary = trialCanary ?? ProjectConfiguration.DefaultTrialCanary };
     }
 
     /// <summary>Renders a resolved configuration back to the same TOML shape <see cref="Parse"/> reads.</summary>
@@ -273,6 +280,13 @@ public static class ProjectConfigurationFile
             sb.AppendLine();
             sb.AppendLine($"[{AgentsTable}]");
             sb.AppendLine("may-remove-unknown-author = true");
+        }
+
+        if (configuration.TrialCanary != ProjectConfiguration.DefaultTrialCanary)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[{TrialTable}]");
+            sb.AppendLine($"canary = {configuration.TrialCanary.ToString(CultureInfo.InvariantCulture)}");
         }
 
         if (configuration.GateWordSets is { } gateSets)
@@ -449,6 +463,13 @@ public static class ProjectConfigurationFile
         if (!double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
             !(value > 0) || double.IsInfinity(value))
             throw Malformed(path, lineNumber, $"'{key}' must be a positive number, found '{rawValue}'");
+        return value;
+    }
+
+    private static int ParseNonNegativeInteger(string path, int lineNumber, string key, string rawValue)
+    {
+        if (!int.TryParse(rawValue, NumberStyles.None, CultureInfo.InvariantCulture, out var value))
+            throw Malformed(path, lineNumber, $"'{key}' must be a whole number, 0 or more, found '{rawValue}'");
         return value;
     }
 

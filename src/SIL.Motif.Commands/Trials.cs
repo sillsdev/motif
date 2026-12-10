@@ -44,7 +44,7 @@ public static class Trials
         ReadLatest(database, project, proposalId, includeWordResults: false, parserPath);
 
     /// <summary>
-    /// Reads the newest Trial that measured the Proposal's full base sample, skipping working-set Trials, for the
+    /// Reads the newest gating Trial, skipping working-set Trials, for the
     /// summaries that stand in for a gate; null when only working-set Trials exist.
     /// </summary>
     public static TrialRecord? LatestStratifiedFor(MotifDatabase database, ProjectLocator project, string proposalId,
@@ -188,7 +188,7 @@ public static class Trials
     private static Refusal WorkingSetNotAGate(string use) =>
         new(RefusalCodes.TrialWorkingSetNotAGate, FailureReason.Refused,
             "That Trial measured only a chosen word list (a working-set Trial), so it cannot be used to " + use +
-            ". Run a Trial without --no-base-sample.");
+            ". Run a Trial (`motif trial <id>`).");
 
     /// <summary>The working-set refusal for a Trial job, or null when it is an ordinary Trial.</summary>
     internal static Refusal? WorkingSetRefusal(JobRecord job, string use) =>
@@ -466,7 +466,10 @@ public static class Trials
             Label = label,
             AnswersDigest = SIL.Motif.Contract.Model.AnswerOperations.Records(proposal).Count > 0 ? SIL.Motif.Contract.Model.AnswerOperations.Digest(proposal) : null,
             FreshnessReasons = evidenceFreshness is { Reasons.Count: > 0 } ? evidenceFreshness.Reasons : null,
-            Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet : TrialSampleKind.Stratified,
+            Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet
+                : input.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
+            Affected = input.Affected,
+            Canary = input.Canary,
             SampleWords = input.SampleWords,
             WordListDigest = input.WordListDigest,
             GrammarCheckId = grammarCheckId,
