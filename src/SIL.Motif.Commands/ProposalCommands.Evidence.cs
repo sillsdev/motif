@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Projection;
 using System;
 using System.Collections.Generic;
@@ -45,12 +46,12 @@ public static partial class ProposalCommands
             return CommandOutcome<DecisionEvidenceListResponse>.Refused(new Refusal(
                 "evidence.unknown-tier", FailureReason.InvalidArgument,
                 $"'{request.Tier}' is not a tier. Use one of: {string.Join(", ", DecisionEvidence.Tiers)}."));
-        if (request.CursorOffset() < 0 || request.Limit < 1 || request.Limit > 500)
+        if (request.CursorOffset() < 0 || request.Limit is < 1 or > 500)
             return CommandOutcome<DecisionEvidenceListResponse>.Refused(new Refusal(
                 RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 "The cursor must be the nextCursor a previous page returned and the limit between 1 and 500."));
         return ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            CommandOutcome<DecisionEvidenceListResponse>.Success(new(0, 0, new Dictionary<string, int>(), request.Limit, [])),
+            CommandOutcome<DecisionEvidenceListResponse>.Success(new(0, 0, new Dictionary<string, int>(), [])),
             (database, locator) =>
         {
             try
@@ -59,10 +60,15 @@ public static partial class ProposalCommands
                 var matching = request.Tier is null ? all : all.Where(row => row.Tier == request.Tier).ToArray();
                 var counts = matching.GroupBy(row => row.Tier).OrderBy(group => group.Key, StringComparer.Ordinal)
                     .ToDictionary(group => group.Key, group => group.Count());
-                return CommandOutcome<DecisionEvidenceListResponse>.Success(new DecisionEvidenceListResponse(
-                    applied, matching.Length, counts, request.Limit,
-                    matching.Skip(request.CursorOffset()).Take(request.Limit).ToArray(),
-                    ResultPaging.NextCursor(request.CursorOffset(), Math.Min(request.Limit, Math.Max(0, matching.Length - request.CursorOffset())), matching.Length)));
+                var offset = request.CursorOffset();
+                DecisionEvidenceListResponse Cut(int rows)
+                {
+                    var page = matching.Skip(offset).Take(rows).ToArray();
+                    return new DecisionEvidenceListResponse(applied, matching.Length, counts, page,
+                        ResultPaging.NextCursor(offset, page.Length, matching.Length));
+                }
+                // With no limit the page holds as many rows as fit the 8 KB read budget; a limit given is exact.
+                return CommandOutcome<DecisionEvidenceListResponse>.Success(request.Limit is { } rows ? Cut(rows) : ReadBudget.Fit(500, Cut));
             }
             catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
             {

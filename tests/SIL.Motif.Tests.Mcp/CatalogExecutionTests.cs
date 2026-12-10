@@ -69,8 +69,9 @@ public sealed class CatalogExecutionTests
         var list = AgentTools.All.Single(tool => tool.Name == "motif_disposition_list").InputSchema["properties"]!;
         Assert.Equal(["name", "loan", "other-language", "abbreviation", "numeral", "non-word", "misspelling"],
             list["category"]!["enum"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray());
-        Assert.Equal((1, 200, 50), (list["limit"]!["minimum"]!.GetValue<int>(), list["limit"]!["maximum"]!.GetValue<int>(),
-            list["limit"]!["default"]!.GetValue<int>()));
+        Assert.Equal((1, 200), (list["limit"]!["minimum"]!.GetValue<int>(), list["limit"]!["maximum"]!.GetValue<int>()));
+        // One default, in the command: no limit means the page fills the read budget, over MCP as over the CLI.
+        Assert.Null(list["limit"]!["default"]);
         Assert.Equal(["motif_disposition_list", "motif_disposition_show"],
             AgentTools.All.Select(tool => tool.Name).Where(name => name.StartsWith("motif_disposition_", StringComparison.Ordinal)).Order().ToArray());
         foreach (var name in new[] { "wordform dispose", "wordform dispose --from-file", "wordform undispose" })

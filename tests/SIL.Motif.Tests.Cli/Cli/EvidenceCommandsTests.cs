@@ -136,6 +136,30 @@ public sealed class EvidenceCommandsTests : IDisposable
         Assert.Equal("undecided", Assert.Single(filtered.Rows).Tier);
     }
 
+    [Fact]
+    public void ListWithNoLimitFillsTheReadBudgetNamesTheTotalAndPagesToEveryRow()
+    {
+        var subjects = Enumerable.Range(0, 60).Select(_ => Stage("ill-formed").Subject.Value).ToList();
+
+        var seen = new List<string>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var page = ProposalCommands.EvidenceList(new EvidenceListRequest(_fwDataPath, Version, Cursor: cursor));
+            Assert.True(page.Succeeded, page.Refusal?.Message);
+            Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(page.Value!) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
+            Assert.Equal(60, page.Value!.Total);
+            seen.AddRange(page.Value.Rows.Select(row => row.Subject));
+            cursor = page.Value.NextCursor;
+            pages++;
+        }
+        while (cursor is not null);
+
+        Assert.True(pages > 1, "sixty evidence rows must not fit one 8 KB page");
+        Assert.Equal(subjects.Order(StringComparer.Ordinal), seen.Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [InlineData("gold", 0, 10, "evidence.unknown-tier")]
     [InlineData(null, -1, 10, "paging.invalid")]

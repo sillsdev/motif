@@ -9,7 +9,7 @@ motif list hypotheses --project <fwdata> --status passed
 motif list hypotheses --project <fwdata> --id H-12 --json
 ```
 
-Pages are `--limit` at a time (1 to 200, default 50). `--id` shows one hypothesis in full.
+A page holds as many hypotheses as fit the 8 KB read budget, or exactly `--limit` (1 to 200) when given; `total` says how many match and `nextCursor` reads on. `--id` shows one hypothesis in full.
 
 ## Related commands
 

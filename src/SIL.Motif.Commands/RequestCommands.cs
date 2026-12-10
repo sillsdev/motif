@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -96,10 +97,17 @@ public static class RequestCommands
             (database, _) =>
         {
             var repository = new RequestRepository(database);
-            var (page, total) = repository.List(request.Status, request.CursorOffset(), request.Limit);
-            return CommandOutcome<RequestListResponse>.Success(new RequestListResponse(
-                page.Select(Item).ToArray(), total, repository.OpenCount(), NoteNotice,
-                ResultPaging.NextCursor(request.CursorOffset(), page.Count, total)));
+            var offset = request.CursorOffset();
+            var (window, total) = repository.List(request.Status, offset, request.Limit ?? ResultPaging.MaxLimit);
+            var items = window.Select(Item).ToArray();
+            var open = repository.OpenCount();
+            RequestListResponse Cut(int rows)
+            {
+                var page = items.Take(rows).ToArray();
+                return new RequestListResponse(page, total, open, NoteNotice, ResultPaging.NextCursor(offset, page.Length, total));
+            }
+            // With no limit the page holds as many rows as fit the 8 KB read budget; a limit given is exact.
+            return CommandOutcome<RequestListResponse>.Success(request.Limit is { } rows ? Cut(rows) : ReadBudget.Fit(ResultPaging.MaxLimit, Cut));
         });
     }
 

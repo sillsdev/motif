@@ -1001,7 +1001,12 @@ try
             {
                 if (!flags.TryGetValue("project", out var listHypothesesProject))
                     return Usage(UsageLineFor("list hypotheses"), asJson);
-                if (!PagingFlags.TryLimit(flags, 50, out var hypothesesLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                int? hypothesesLimit = null;
+                if (flags.ContainsKey("limit"))
+                {
+                    if (!PagingFlags.TryLimit(flags, 0, out var hypothesesLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    hypothesesLimit = hypothesesLimitNumber;
+                }
                 result = RenderCommand(HypothesisCommands.List(new ListHypothesesRequest(listHypothesesProject,
                     CliProductVersion(), flags.GetValueOrDefault("status"), flags.GetValueOrDefault("id"),
                     flags.GetValueOrDefault("cursor"), hypothesesLimit)));
@@ -1011,7 +1016,12 @@ try
             {
                 if (!flags.TryGetValue("project", out var listRequestsProject))
                     return Usage(UsageLineFor("list requests"), asJson);
-                if (!PagingFlags.TryLimit(flags, 25, out var requestsLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                int? requestsLimit = null;
+                if (flags.ContainsKey("limit"))
+                {
+                    if (!PagingFlags.TryLimit(flags, 0, out var requestsLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    requestsLimit = requestsLimitNumber;
+                }
                 result = RenderCommand(RequestCommands.List(new ListRequestsRequest(listRequestsProject,
                     CliProductVersion(), flags.GetValueOrDefault("status"), flags.GetValueOrDefault("cursor"), requestsLimit)));
                 break;
@@ -1566,7 +1576,12 @@ try
             {
                 if (!flags.TryGetValue("project", out var evidenceListProject))
                     return Usage(UsageLineFor("evidence list"), asJson);
-                if (!PagingFlags.TryLimit(flags, 50, out var evidenceLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                int? evidenceLimit = null;
+                if (flags.ContainsKey("limit"))
+                {
+                    if (!PagingFlags.TryLimit(flags, 0, out var evidenceLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    evidenceLimit = evidenceLimitNumber;
+                }
                 result = RenderProposal(ProposalCommands.EvidenceList(new EvidenceListRequest(
                     evidenceListProject, CliProductVersion(), flags.GetValueOrDefault("tier"), flags.GetValueOrDefault("cursor"),
                     evidenceLimit)));
@@ -3410,8 +3425,12 @@ try
                 if (dispositionFormat is not ("table" or "json")) return Usage("--format must be table or json.", asJson);
                 if (dispositionFormat == "json") asJson = true;
             }
-            if (!PagingFlags.TryLimit(flags, WordTypeDispositionCommands.DefaultLimit, out var dispositionLimit))
-                return PagingUsage(PagingFlags.LimitMessage);
+            int? dispositionLimit = null;
+            if (flags.ContainsKey("limit"))
+            {
+                if (!PagingFlags.TryLimit(flags, 0, out var dispositionLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                dispositionLimit = dispositionLimitNumber;
+            }
             string? dispositionCursor = null;
             if (flags.TryGetValue("cursor", out var dispositionCursorText))
             {
