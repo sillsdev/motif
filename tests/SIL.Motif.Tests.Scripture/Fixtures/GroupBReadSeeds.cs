@@ -131,7 +131,7 @@ internal static class GroupBReadSeeds
     /// fits 8 KB, there is more than one, and the rows named by <paramref name="rowsKey"/> are exactly <paramref name="expected"/>, each once, in order.
     /// </summary>
     internal static void WalkEveryRowOnce(Func<string?, (int Bytes, System.Text.Json.Nodes.JsonNode Answer)> read, string rowsKey,
-        Func<System.Text.Json.Nodes.JsonNode, string> idOf, IReadOnlyList<string> expected)
+        Func<System.Text.Json.Nodes.JsonNode, string> idOf, IReadOnlyList<string> expected, int minimumPages = 2)
     {
         var seen = new List<string>();
         string? cursor = null;
@@ -139,7 +139,8 @@ internal static class GroupBReadSeeds
         do
         {
             var (bytes, answer) = read(cursor);
-            Xunit.Assert.True(bytes <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes, "page " + pages + " is " + bytes + " bytes");
+            Xunit.Assert.True(bytes <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes, "page " + pages + " is " + bytes + " bytes; "
+                + string.Join(", ", answer.AsObject().Select(property => property.Key + "=" + property.Value?.ToJsonString().Length)));
             var rows = answer[rowsKey]!.AsArray();
             Xunit.Assert.NotEmpty(rows);
             seen.AddRange(rows.Select(row => idOf(row!)));
@@ -148,7 +149,7 @@ internal static class GroupBReadSeeds
             Xunit.Assert.True(pages < expected.Count + 2, "paging does not end");
         }
         while (cursor is not null);
-        Xunit.Assert.True(pages > 1, expected.Count + " rows must not fit one 8 KB page");
+        Xunit.Assert.True(pages >= minimumPages, expected.Count + " rows must need " + minimumPages + " 8 KB pages, not " + pages);
         Xunit.Assert.Equal(expected, seen);
     }
 }

@@ -152,12 +152,21 @@ public sealed class ActivityQueryTests : IDisposable
             "{\"tool\":\"motif_overview\",\"outcome\":\"ok\"}",
         ]);
 
-        var summary = ActivityQuery.Read(new ActivityRequest(path), ["motif_overview", "motif_proposals"]).Value!;
+        var verbs = new List<string>();
+        var tools = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var page = ActivityQuery.Read(new ActivityRequest(path, 200, cursor), ["motif_overview", "motif_proposals"]).Value!;
+            verbs.AddRange(page.NeverCalledVerbs);
+            tools.AddRange(page.NeverCalledDefaultTools);
+            cursor = page.NextCursor;
+        } while (cursor is not null);
 
-        Assert.DoesNotContain("proposal trial export", summary.NeverCalledVerbs);
-        Assert.DoesNotContain("overview", summary.NeverCalledVerbs);
-        Assert.Contains("warnings", summary.NeverCalledVerbs);
-        Assert.Equal(["motif_proposals"], summary.NeverCalledDefaultTools);
+        Assert.DoesNotContain("proposal trial export", verbs);
+        Assert.DoesNotContain("overview", verbs);
+        Assert.Contains("warnings", verbs);
+        Assert.Equal(["motif_proposals"], tools);
     }
 
     [Fact]

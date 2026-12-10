@@ -1080,6 +1080,59 @@ public static class JobCommands
     /// <summary>Every active job across every Known project, in the order <see cref="JobClaims.Claim"/> takes it.</summary>
     public static CommandOutcome<JobQueueListResponse> ListAll(ListActiveJobsRequest request)
     {
+        var whole = ReadWholeQueue(request.ProductVersion);
+        if (!whole.Succeeded) return whole;
+        var all = whole.Value!;
+        if (!TryQueueStart(all.Jobs, request.Cursor, out var start))
+            return CommandOutcome<JobQueueListResponse>.Refused(ReadPaging.InvalidCursor());
+        return ReadPaging.FitAt(request.Limit, start, (offset, rows) =>
+        {
+            var page = all.Jobs.Skip(offset).Take(rows).ToArray();
+            return new JobQueueListResponse(page, all.Unreadable)
+                { Total = all.Jobs.Count, NextCursor = offset + page.Length < all.Jobs.Count ? QueueCursor(page[^1]) : null };
+        });
+    }
+
+    /// <summary>A cursor naming a page's last row by claim order, so a leaving job skips none.</summary>
+    private static string QueueCursor(JobQueueEntryResponse last) =>
+        System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("q" + last.QueueOrder.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "|" + last.JobId))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    /// <summary>The first row after the one the cursor names; false for a cursor not issued here.</summary>
+    private static bool TryQueueStart(IReadOnlyList<JobQueueEntryResponse> jobs, string? cursor, out int start)
+    {
+        start = 0;
+        if (string.IsNullOrEmpty(cursor)) return true;
+        try
+        {
+            var padded = cursor.Replace('-', '+').Replace('_', '/');
+            padded = padded.PadRight(padded.Length + (4 - padded.Length % 4) % 4, '=');
+            var text = System.Text.Encoding.UTF8.GetString(System.Convert.FromBase64String(padded));
+            var bar = text.IndexOf('|');
+            if (text.Length < 4 || text[0] != 'q' || bar < 2 ||
+                !double.TryParse(text.AsSpan(1, bar - 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var order))
+                return false;
+            var jobId = text[(bar + 1)..];
+            start = jobs.Count;
+            for (var index = 0; index < jobs.Count; index++)
+            {
+                var compared = jobs[index].QueueOrder.CompareTo(order);
+                if (compared == 0) compared = string.CompareOrdinal(jobs[index].JobId, jobId);
+                if (compared <= 0) continue;
+                start = index;
+                break;
+            }
+            return true;
+        }
+        catch (System.FormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Every active job in claim order, whole; the blocker of one job needs the queue up to it.</summary>
+    internal static CommandOutcome<JobQueueListResponse> ReadWholeQueue(string productVersion)
+    {
         var (entries, unreadable, storesRead) = ReadGlobalActiveQueueWithSkipped();
         if (storesRead == 0 && unreadable.Any(project => project.Unreadable == StoreBusyReason))
             return CommandOutcome<JobQueueListResponse>.Refused(new Refusal(RefusalCodes.ProjectBusy,

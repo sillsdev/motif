@@ -16,6 +16,10 @@ motif jobs list --json
 
 Human output shows jobs and their queue positions. JSON returns the queue as structured data, including each job's project and status.
 
+## Paging
+
+A page holds as many jobs as fit the 8 KB read budget, or exactly `--limit` (from 1 to 200) when given. `total` says how many there are, and `nextCursor` (human output: `--cursor`) continues the read; pass it back unchanged.
+
 ## Related commands
 
 - [Inspect a job](cmd:jobs%20show) reads one job's detail.

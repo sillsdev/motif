@@ -28,7 +28,7 @@ public static class SourceQuery
         {
             var rows = context.Entries.Where(entry => request.All || entry.Status == SourceStatus.Active)
                 .Select(entry => context.Summarize(entry, null)).ToArray();
-            return CommandOutcome<SourceListResponse>.Success(new(rows) { Baseline = baseline, IsStale = stale, Warnings = context.Warnings });
+            return ReadPaging.Fit(request.Limit, request.Cursor, new SourceListResponse(rows) { Baseline = baseline, IsStale = stale, Warnings = context.Warnings }.Window);
         });
     }
 
@@ -47,12 +47,19 @@ public static class SourceQuery
                 ? CorpusCommands.ShowCorpus(new SIL.Motif.Commands.Requests.ShowCorpusRequest(
                     request.ProjectPath, MotifProductVersion.CurrentText, entry.Id)).Value
                 : null;
-            return CommandOutcome<SourceShowResponse>.Success(new(summary, count) { Baseline = baseline, IsStale = stale, Corpus = corpus });
+            return ReadPaging.Fit(request.Limit, request.Cursor, new SourceShowResponse(summary, count) { Baseline = baseline, IsStale = stale, Corpus = corpus }.Window);
         });
     }
 
     /// <summary>Places a chapter in one Source, or in every Active Source.</summary>
     public static CommandOutcome<SourceWhereResponse> Where(SourceWhereRequest request)
+    {
+        var whole = WhereAll(request);
+        return whole.Succeeded ? ReadPaging.Fit(request.Limit, request.Cursor, whole.Value!.Window) : whole;
+    }
+
+    /// <summary>Places a chapter in every asked Source, whole, for a caller that merges the places into rows it already has.</summary>
+    public static CommandOutcome<SourceWhereResponse> WhereAll(SourceWhereRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!TryParseChapter(request.Ref, out var chapter))

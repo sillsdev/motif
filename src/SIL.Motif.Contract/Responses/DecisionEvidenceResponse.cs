@@ -43,7 +43,22 @@ public sealed record DecisionEvidenceRow(
 /// <summary>The <c>evidence show</c> result: every record about one wordform or analysis, in Proposal id order.</summary>
 /// <param name="Subject">The identity asked about.</param>
 /// <param name="Records">The records; empty when nothing was staged for it.</param>
-public sealed record DecisionEvidenceShowResponse(string Subject, IReadOnlyList<DecisionEvidenceRow> Records);
+public sealed record DecisionEvidenceShowResponse(string Subject, IReadOnlyList<DecisionEvidenceRow> Records)
+{
+    /// <summary>How many records the subject has, so a page that stops at the budget says how many it leaves.</summary>
+    public int Total { get; init; }
+
+    /// <summary>The cursor for the next page, or null at the end.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The page of <paramref name="rows"/> records from <paramref name="offset"/>.</summary>
+    public DecisionEvidenceShowResponse Window(int offset, int rows)
+    {
+        var page = Records.Skip(offset).Take(rows).ToArray();
+        return this with { Records = page, Total = Records.Count, NextCursor = ResultPaging.NextCursor(offset, page.Length, Records.Count) };
+    }
+}
 
 /// <summary>The <c>evidence list</c> result: counts first, then one page of rows.</summary>
 /// <param name="AppliedProposals">How many Applied Proposals were read.</param>

@@ -26,3 +26,7 @@ The response counts all calls, the calls that came back as errors, calls per too
 A line that is not a log entry is skipped. When the file or folder is missing or unreadable, the command refuses.
 
 The MCP tool `motif_activity` takes `log` and returns the same summary; without `log` it summarizes the calls of the running session, with its Proposals and jobs.
+
+## Paging
+
+A page holds as many rows, counted across the by-tool, refusal, lane, session, profile, surface, lane-tool and repeat-hour tables, then the repeats, then the never-called verbs and tools, in that order (the call totals stay whole) as fit the 8 KB read budget, or exactly `--limit` (from 1 to 200) when given. `total` says how many there are, and `nextCursor` (human output: `--cursor`) continues the read; pass it back unchanged.

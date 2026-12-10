@@ -12,6 +12,7 @@ internal static class SourceTextRenderer
         if (response.Sources.Count == 0) text.AppendLine("This project has no Sources.");
         foreach (var source in response.Sources) text.AppendLine(Row(source));
         foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
+        More(text, response.NextCursor, response.Sources.Count, response.Total, "Sources");
         return text.ToString();
     }
 
@@ -25,6 +26,7 @@ internal static class SourceTextRenderer
         text.AppendLine($"Context: {Or(source.Context, "none")} ({response.ChapterCount} chapters)");
         foreach (var range in source.ContextRanges) text.AppendLine($"  {range.Book}  {range.Chapters}");
         if (source.Error is not null) text.AppendLine($"Cannot be used: {source.Error}");
+        More(text, response.NextCursor, response.Corpus?.Documents.Count ?? 0, response.Total, "Documents");
         return text.ToString();
     }
 
@@ -34,6 +36,7 @@ internal static class SourceTextRenderer
         var text = new StringBuilder();
         foreach (var place in response.Places)
             text.AppendLine($"{place.Source}  {response.Ref}  {place.Place ?? place.Error ?? "unknown"}");
+        More(text, response.NextCursor, response.Places.Count, response.Total, "Sources");
         return text.ToString();
     }
 
@@ -85,6 +88,11 @@ internal static class SourceTextRenderer
         foreach (var place in response.Places) text.AppendLine($"{place.Anchor}  {place.Surface}  {place.State}");
         if (response.NextCursor is not null) text.AppendLine($"Next cursor: {response.NextCursor}");
         return text.ToString();
+    }
+
+    private static void More(StringBuilder text, string? nextCursor, int shown, int total, string noun)
+    {
+        if (nextCursor is not null) text.AppendLine($"Showing {shown:N0} of {total:N0} {noun}. Next page: --cursor {nextCursor}");
     }
 
     private static string Row(SourceSummary source) =>

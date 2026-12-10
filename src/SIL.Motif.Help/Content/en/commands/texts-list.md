@@ -16,6 +16,10 @@ motif texts list --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
 
 Human output lists each Text's title, interlinearization percentage, and GUID. JSON returns those details with a flag showing whether a Baseline was available; without a Baseline, human output asks you to capture one first.
 
+## Paging
+
+A page holds as many Texts as fit the 8 KB read budget, or exactly `--limit` (from 1 to 200) when given. `total` says how many there are, and `nextCursor` (human output: `--cursor`) continues the read; pass it back unchanged.
+
 ## Related commands
 
 - [Choose a Default Selection](cmd:selection%20set-default) stores Text GUIDs for later runs.

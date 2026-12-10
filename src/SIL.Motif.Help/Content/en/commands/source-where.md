@@ -10,6 +10,10 @@ motif source where --project Koro.fwdata "MAT 5" --source WEB --json
 
 When the Source has a folder on this machine, the Paratext text is opened and a chapter the text does not hold is reported as an error on that row. With no folder, the place comes from the Context and the Current chapter alone.
 
+## Paging
+
+A page holds as many places as fit the 8 KB read budget, or exactly `--limit` (from 1 to 200) when given. `total` says how many there are, and `nextCursor` (human output: `--cursor`) continues the read; pass it back unchanged.
+
 ## Related commands
 
 - [Read the Current chapters](cmd:current%20get) reads the Current chapters.

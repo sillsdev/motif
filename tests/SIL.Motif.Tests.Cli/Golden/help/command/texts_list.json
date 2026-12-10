@@ -5,7 +5,7 @@
   "title": "List project Texts",
   "description": "Lists Text records from the project\u0027s current Baseline with their identity and interlinearization data. Use it to find Text ids for a Default Selection or Assessment.",
   "usage": [
-    "Usage: motif texts list --project \u003Cfwdata\u003E [--json]"
+    "Usage: motif texts list --project \u003Cfwdata\u003E [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/texts-list/"

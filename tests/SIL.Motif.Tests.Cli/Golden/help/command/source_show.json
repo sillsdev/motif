@@ -5,7 +5,7 @@
   "title": "Show one Source",
   "description": "Reads one Source: its Context as book and chapter ranges, how many chapters that is, its folder on this machine and its status.",
   "usage": [
-    "Usage: motif source show --project \u003Cfwdata\u003E \u003Cid\u003E [--json]"
+    "Usage: motif source show --project \u003Cfwdata\u003E \u003Cid\u003E [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/source-show/"

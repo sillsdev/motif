@@ -9,3 +9,7 @@ The records come from Applied Proposals, as they were staged. If a person later 
 ```powershell
 motif evidence show <wordformOrAnalysisId> --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
 ```
+
+## Paging
+
+A page holds as many records as fit the 8 KB read budget, or exactly `--limit` (from 1 to 200) when given. `total` says how many there are, and `nextCursor` (human output: `--cursor`) continues the read; pass it back unchanged.

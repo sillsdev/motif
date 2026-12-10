@@ -13,7 +13,7 @@ internal static class SourceTools
 {
     private static readonly IReadOnlyDictionary<string, string?> SourcesFields = new Dictionary<string, string?>
     {
-        ["Id"] = "id", ["Ref"] = "ref", ["All"] = "all", ["Source"] = null, ["ExpectedBaseline"] = null,
+        ["Id"] = "id", ["Ref"] = "ref", ["All"] = "include_removed", ["Limit"] = "limit", ["Cursor"] = "cursor", ["Source"] = null, ["ExpectedBaseline"] = null,
     };
 
     private static readonly IReadOnlyDictionary<string, string?> CurrentFields = new Dictionary<string, string?>
@@ -26,9 +26,11 @@ internal static class SourceTools
         new("motif_sources", string.Empty, SIL.Motif.Commands.Catalog.AgentClass.Read,
             Schema.Object(("id", Schema.String("One Source id, such as WEB. Omit to list every Source."), false),
                 ("ref", Schema.String("A chapter such as MAT 5. Adds a place to each Source: InContext, Current or Later."), false),
-                ("all", Schema.Boolean("Also list Removed Sources."), false)),
+                ("include_removed", Schema.Boolean("Also list Removed Sources."), false),
+                ("limit", Schema.Integer("Sources in a page of the list, or Documents in a page of one Source's corpus. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
+                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false)),
             true, true, false, true,
-            (c, a, ct) => Task.FromResult(Sources(c.ProjectPath, a.Optional("id"), a.Optional("ref"), a.Flag("all"))))
+            (c, a, ct) => Task.FromResult(Sources(c.ProjectPath, a.Optional("id"), a.Optional("ref"), a.Flag("include_removed"), a.OptionalInt("limit"), a.Optional("cursor"))))
         { Requests = [typeof(SourceListRequest), typeof(SourceShowRequest), typeof(SourceWhereRequest)], FieldNames = SourcesFields },
 
         CatalogTools.Create(SIL.Motif.Commands.Catalog.CommandCatalog.All.Single(command => command.RequestType == typeof(SourcePassageRequest))),
@@ -41,13 +43,13 @@ internal static class SourceTools
     ];
 
     /// <summary>One list shape for every request: the Sources, each with a place when a chapter was asked.</summary>
-    internal static ToolOutcome Sources(string project, string? id, string? chapter, bool all)
+    internal static ToolOutcome Sources(string project, string? id, string? chapter, bool all, int? limit = null, string? cursor = null)
     {
         var read = id is null
-            ? SourceQuery.List(new SourceListRequest(project, all))
-            : Single(SourceQuery.Show(new SourceShowRequest(project, id)));
+            ? SourceQuery.List(new SourceListRequest(project, all, null, limit, cursor))
+            : Single(SourceQuery.Show(new SourceShowRequest(project, id, null, limit, cursor)));
         if (!read.Succeeded || chapter is null) return ToolOutcome.From(read);
-        var where = SourceQuery.Where(new SourceWhereRequest(project, chapter, id));
+        var where = SourceQuery.WhereAll(new SourceWhereRequest(project, chapter, id));
         if (!where.Succeeded) return ToolOutcome.Refused(where.Refusal!);
         var places = where.Value!.Places.ToDictionary(place => place.Source, StringComparer.OrdinalIgnoreCase);
         var rows = read.Value!.Sources.Select(row => places.TryGetValue(row.Id, out var place)
@@ -58,6 +60,7 @@ internal static class SourceTools
     private static CommandOutcome<SourceListResponse> Single(CommandOutcome<SourceShowResponse> shown) =>
         shown.Succeeded
             ? CommandOutcome<SourceListResponse>.Success(new([shown.Value!.Source])
-                { Baseline = shown.Value.Baseline, IsStale = shown.Value.IsStale })
+                { Baseline = shown.Value.Baseline, IsStale = shown.Value.IsStale, Corpus = shown.Value.Corpus,
+                  Total = shown.Value.Total, NextCursor = shown.Value.NextCursor })
             : CommandOutcome<SourceListResponse>.Refused(shown.Refusal!);
 }

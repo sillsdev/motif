@@ -617,7 +617,9 @@ public sealed record ComposeAuthorStemNameRequest(string FwDataPath, string Prod
 /// <param name="FwDataPath">The FieldWorks project.</param>
 /// <param name="ProductVersion">The running product version.</param>
 /// <param name="Subject">The wordform or analysis identity.</param>
-public sealed record EvidenceShowRequest(string FwDataPath, string ProductVersion, string Subject);
+/// <param name="Limit">The most records to return, from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.</param>
+/// <param name="Cursor">The previous page's nextCursor, or null for the first page.</param>
+public sealed record EvidenceShowRequest(string FwDataPath, string ProductVersion, string Subject, int? Limit = null, string? Cursor = null);
 
 /// <summary>Lists decision evidence, counts first and then one page.</summary>
 /// <param name="FwDataPath">The FieldWorks project.</param>

@@ -175,12 +175,15 @@ internal static class AgentTools
         new("motif_texts",
             string.Empty,
             AgentClass.Read,
-            Schema.Object(Schema.Verbosity()),
+            Schema.Object(("detail", Schema.String("'concise' (default) drops empty fields; 'detailed' returns everything.", "concise", "detailed"), false),
+                ("limit", Schema.Integer("Texts in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
+                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false)),
             true,
             true,
             true,
             true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(TextInventoryQuery.Query(new TextInventoryRequest(c.ProjectPath))))) { Requests = [typeof(TextInventoryRequest)] },
+            (c, a, ct) => Task.FromResult(ToolOutcome.From(TextInventoryQuery.Query(new TextInventoryRequest(c.ProjectPath, a.OptionalInt("limit"), a.Optional("cursor"))))))
+            { Requests = [typeof(TextInventoryRequest)], BudgetPaged = true },
 
         new("motif_writing_systems",
             string.Empty,
@@ -1034,15 +1037,17 @@ internal static class AgentTools
         new("motif_activity",
             string.Empty,
             AgentClass.Read,
-            Schema.Object(("log", Schema.String("A call-log file, or the folder of them, to summarize instead of this session."), false)),
+            Schema.Object(("log", Schema.String("A call-log file, or the folder of them, to summarize instead of this session."), false),
+                ("limit", Schema.Integer("With log: rows (the tables, then repeats, then the never-called lists) in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
+                ("cursor", Schema.String("With log: opaque cursor from a previous response's nextCursor; omit for the first page."), false)),
             true,
             true,
             false,
             false,
             (c, a, ct) => Task.FromResult(a.Optional("log") is { } log
-                ? ToolOutcome.From(ActivityQuery.Read(new ActivityRequest(log), ToolProfile.Builtin.Tools.Select(selection => selection.Tool)))
+                ? ToolOutcome.From(ActivityQuery.Read(new ActivityRequest(log, a.OptionalInt("limit"), a.Optional("cursor")), ToolProfile.Builtin.Tools.Select(selection => selection.Tool)))
                 : Activity(c)))
-            { Requests = [typeof(ActivityRequest)], FieldNames = new Dictionary<string, string?> { ["LogPath"] = "log" } },
+            { Requests = [typeof(ActivityRequest)], FieldNames = new Dictionary<string, string?> { ["LogPath"] = "log", ["Limit"] = "limit", ["Cursor"] = "cursor" } },
         new("motif_open", string.Empty, AgentClass.Draft,
             Schema.Object(("path", Schema.String("Path to an existing FieldWorks .fwdata project."), true)),
             false, true, false, true,
@@ -1092,9 +1097,9 @@ internal static class AgentTools
                 ("tier", Schema.String("When listing, only records of this tier.",
                     SIL.Motif.Contract.Model.DecisionEvidence.Tiers.ToArray()), false),
                 ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
-                ("limit", Schema.Integer("Page size when listing, maximum 500. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 500), false)), true, true, true, false,
+                ("limit", Schema.Integer("Page size, maximum 500 when listing and 200 for one subject. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 500), false)), true, true, true, false,
             (c, a, ct) => Task.FromResult(a.Optional("subject") is { } subject
-                ? ToolOutcome.From(ProposalCommands.EvidenceShow(new EvidenceShowRequest(c.ProjectPath, c.ProductVersion, subject)))
+                ? ToolOutcome.From(ProposalCommands.EvidenceShow(new EvidenceShowRequest(c.ProjectPath, c.ProductVersion, subject, a.OptionalInt("limit"), a.Optional("cursor"))))
                 : ToolOutcome.From(ProposalCommands.EvidenceList(new EvidenceListRequest(c.ProjectPath, c.ProductVersion,
                     a.Optional("tier"), a.Optional("cursor"), a.OptionalInt("limit"))))))
             { Requests = [typeof(EvidenceShowRequest), typeof(EvidenceListRequest)] },

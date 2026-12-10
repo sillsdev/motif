@@ -5,7 +5,7 @@
   "title": "List queued jobs",
   "description": "Lists jobs across Known projects in queue order. Use it to see which work will run next or find a job id for inspection.",
   "usage": [
-    "Usage: motif jobs list [--all] [--json]"
+    "Usage: motif jobs list [--all] [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/jobs-list/"
