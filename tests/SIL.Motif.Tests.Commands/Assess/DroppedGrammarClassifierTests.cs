@@ -293,7 +293,7 @@ public sealed class DroppedGrammarClassifierTests
 
         Assert.True(missing.Length == 0,
             "The pinned PanGloss release no longer has these dropped-grammar codes: " + string.Join(", ", missing));
-        Assert.Equal(46, DroppedGrammarClassifier.Codes.Count);
+        Assert.Equal(47, DroppedGrammarClassifier.Codes.Count);
     }
 
     private static GrammarWarning CompileFailure(string text) =>

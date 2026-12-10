@@ -137,6 +137,13 @@ public static class ComposeAdvisoryCodes
     /// <summary>A compound rule member's exception features that no stem of its category carries.</summary>
     public const string CompoundFeatureNoStem = "compose.compound-feature-no-stem";
 
+    /// <summary>
+    /// A compound-rule edit that turns inflectBeforeCompounding or deriveBeforeCompounding on, which the pinned PanGloss release
+    /// reads but does not act on: it compiles the rule with the option off and warns
+    /// grammar.compound-rule.before-compounding-not-honoured.
+    /// </summary>
+    public const string CompoundBeforeCompoundingNotHonoured = "compose.compound-before-compounding-not-honoured";
+
     /// <summary>An inflection class that a composed intent assigns and that then has exactly one stem.</summary>
     public const string OneStemInflectionClass = "compose.one-stem-inflection-class";
 

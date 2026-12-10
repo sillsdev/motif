@@ -321,6 +321,18 @@ public sealed class EditCompoundRuleComposerTests : IDisposable
             rule, BeforeCompoundingOption.DeriveBeforeCompounding));
     }
 
+    [Theory]
+    [InlineData("1")]
+    [InlineData("True")]
+    [InlineData(" true")]
+    public void OnlyTheExactTextTrueTurnsAnOptionOnAsPanGlossReadsIt(string text)
+    {
+        var rule = Guid.NewGuid();
+        Assert.Throws<FormatException>(() => CompoundRuleBeforeCompoundingParserParameters.Read(
+            $"<ParserParameters><CompoundRules><CompoundRule guid=\"{rule}\" deriveBeforeCompounding=\"{text}\" /></CompoundRules></ParserParameters>",
+            rule, BeforeCompoundingOption.DeriveBeforeCompounding));
+    }
+
     [Fact]
     public void BeforeCompoundingFlagsRefuseAnUnparsableValueInTheProjectAndTheIntentParserTakesBooleansOnly()
     {

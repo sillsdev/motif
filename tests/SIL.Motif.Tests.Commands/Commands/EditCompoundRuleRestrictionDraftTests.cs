@@ -49,6 +49,27 @@ public sealed class EditCompoundRuleRestrictionDraftTests(PristineProjectFixture
         Assert.Contains("carries any of the exception features", advisory.Message);
     }
 
+    [Theory]
+    [InlineData("inflectBeforeCompounding", true)]
+    [InlineData("deriveBeforeCompounding", true)]
+    [InlineData("deriveBeforeCompounding", false)]
+    public void TurningABeforeCompoundingOptionOnIsAdvisedAsNotHonouredByPanGloss(string option, bool value)
+    {
+        var (path, rule, _, _, _) = Project();
+        Assert.True(ProposalCommands.New(new(path, Version, "before", "Edit")).Succeeded);
+
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "before",
+            "{\"intents\":[{\"verb\":\"compose-edit-compound-rule\",\"intent\":{\"target\":\"" + rule + "\",\"" + option + "\":" +
+            (value ? "true" : "false") + "}}]}"));
+
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        var advisories = (batch.Value!.Advisories ?? []).Where(a => a.Code == ComposeAdvisoryCodes.CompoundBeforeCompoundingNotHonoured).ToArray();
+        if (!value) { Assert.Empty(advisories); return; }
+        var advisory = Assert.Single(advisories);
+        Assert.Contains(option, advisory.Message);
+        Assert.Contains("grammar.compound-rule.before-compounding-not-honoured", advisory.Message);
+    }
+
     private (string Path, string Rule, string First, string Second, string Third) Project()
     {
         using var cache = pristine.NewScratch();

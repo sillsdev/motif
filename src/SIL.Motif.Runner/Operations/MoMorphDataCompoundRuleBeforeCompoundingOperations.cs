@@ -86,14 +86,19 @@ public static class CompoundRuleBeforeCompoundingParserParameters
         option == BeforeCompoundingOption.InflectBeforeCompounding ? "inflectBeforeCompounding" : "deriveBeforeCompounding";
 
     /// <summary>
-    /// The option for <paramref name="rule"/>: false when absent. The text is read with <see cref="XmlConvert.ToBoolean(string)"/> after
-    /// trimming, so anything but 0, 1, true and false throws <see cref="FormatException"/>.
+    /// The option for <paramref name="rule"/>: false when absent. Only the exact text <c>true</c> and <c>false</c> are values, as PanGloss
+    /// reads them (it treats <c>1</c>, <c>True</c> or a padded value as false and warns); anything else throws <see cref="FormatException"/>.
     /// </summary>
     public static bool Read(string? parserParameters, Guid rule, BeforeCompoundingOption option)
     {
         if (string.IsNullOrWhiteSpace(parserParameters)) return false;
         var text = Find(XElement.Parse(parserParameters), rule)?.Attribute(Attribute(option))?.Value;
-        return text is not null && XmlConvert.ToBoolean(text.Trim());
+        return text switch
+        {
+            null or "false" => false,
+            "true" => true,
+            _ => throw new FormatException($"The compound rule's {Attribute(option)} is '{text}'; PanGloss reads only true or false."),
+        };
     }
 
     /// <summary>The XML with the option set, returned as given when it already holds that value.</summary>
