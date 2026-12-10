@@ -284,8 +284,8 @@ internal sealed class GuidePatternReaffirmHandler : IOperationHandler
             throw new InvalidOperationException($"'{Kind}': 'at' is not a time like 2026-12-09T10:30:00Z: {at}");
         if (!GuidePatternBlock.IsOneLine(reason) || reason.Length > GuidePatternBlock.MaxReasonLength)
             throw new InvalidOperationException($"'{Kind}': the reason is one non-empty line of at most {GuidePatternBlock.MaxReasonLength} characters.");
-        if (!GuidePatternBlock.IsOneLine(by) || by.Trim() != by || by.Contains(GuidePatternBlock.ReaffirmedSeparator, StringComparison.Ordinal))
-            throw new InvalidOperationException($"'{Kind}': 'by' is one line without leading or trailing space and without '{GuidePatternBlock.ReaffirmedSeparator}'.");
+        if (!GuidePatternBlock.IsOneLine(by) || by.Trim() != by || by.EndsWith('|') || by.Contains(GuidePatternBlock.ReaffirmedSeparator, StringComparison.Ordinal))
+            throw new InvalidOperationException($"'{Kind}': 'by' is one line without leading or trailing space, without '{GuidePatternBlock.ReaffirmedSeparator}' and not ending in '|'.");
         if (!GuidePatternBlock.IsTaggedHash(stamp) || !GuidePatternBlock.IsTaggedHash(morphemes))
             throw new InvalidOperationException($"'{Kind}': stamp and morphemes are tagged hashes like {GuidePatternBlock.HashTag}:0123456789abcdef.");
         return new ReaffirmPayload(new GuidePatternReaffirmation(by, time, reason), stamp, morphemes);

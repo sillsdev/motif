@@ -22,14 +22,18 @@ internal static class ApplyStaleLinks
     internal sealed record Observation(string State, string? Claim, string? Morphemes);
 
     /// <summary>Each pattern's observation in <paramref name="cache"/>, by the pattern item's guid.</summary>
-    internal static IReadOnlyDictionary<Guid, Observation> Snapshot(LcmCache cache)
+    internal static IReadOnlyDictionary<Guid, Observation> Snapshot(LcmCache cache) =>
+        Observe(cache, GdrPatternReader.Scan(cache)).ToDictionary(pair => pair.Pattern.Id, pair => pair.Observation);
+
+    private static List<(GdrPattern Pattern, Observation Observation)> Observe(LcmCache cache, IEnumerable<GdrPattern> patterns)
     {
         var repository = cache.ServiceLocator.ObjectRepository;
         var claims = new Dictionary<Guid, string?>();
-        var result = new Dictionary<Guid, Observation>();
-        foreach (var pattern in GdrPatternReader.Scan(cache))
+        var seen = new HashSet<Guid>();
+        var result = new List<(GdrPattern, Observation)>();
+        foreach (var pattern in patterns)
         {
-            if (result.ContainsKey(pattern.Id)) continue;
+            if (!seen.Add(pattern.Id)) continue;
             string? claim = null, morphemes = null;
             if (pattern.Block is not null && repository.TryGetObject(pattern.Section, out var owner) && owner is ICmPossibility section)
             {
@@ -37,19 +41,16 @@ internal static class ApplyStaleLinks
                 morphemes = GuideMorphemeStamp.Of(pattern.Forms.SelectMany(form => form.Morphemes).Distinct()
                     .Select(guid => repository.TryGetObject(guid, out var found) ? found : null).OfType<IMoMorphSynAnalysis>().ToList(), pattern.Block.GlossWs);
             }
-            result[pattern.Id] = new Observation(pattern.State, claim, morphemes);
+            result.Add((pattern, new Observation(pattern.State, claim, morphemes)));
         }
         return result;
     }
 
     /// <summary>The patterns that read stale, dangling or unreadable in <paramref name="after"/> that the Proposal broke or touched.</summary>
-    internal static IReadOnlyList<GdrPattern> Broken(IReadOnlyDictionary<Guid, Observation> before, LcmCache after)
-    {
-        var now = Snapshot(after);
-        return [.. GdrPatternReader.Scan(after).Where(pattern => pattern.State is GdrPattern.Stale or GdrPattern.DanglingState or GdrPattern.Unreadable &&
-            (!before.TryGetValue(pattern.Id, out var was) || was.State != pattern.State || was.Claim != now[pattern.Id].Claim || was.Morphemes != now[pattern.Id].Morphemes))
-            .GroupBy(pattern => pattern.Id).Select(group => group.First())];
-    }
+    internal static IReadOnlyList<GdrPattern> Broken(IReadOnlyDictionary<Guid, Observation> before, LcmCache after) =>
+        [.. Observe(after, GdrPatternReader.Scan(after)).Where(pair => pair.Pattern.State is GdrPattern.Stale or GdrPattern.DanglingState or GdrPattern.Unreadable &&
+            (!before.TryGetValue(pair.Pattern.Id, out var was) || was.State != pair.Observation.State || was.Claim != pair.Observation.Claim ||
+             was.Morphemes != pair.Observation.Morphemes)).Select(pair => pair.Pattern)];
 
     /// <summary>The check Apply runs after the operations and before the commit; throws <see cref="StaleLinksRefusal"/> when a pattern is broken.</summary>
     internal static void Verify(string proposalId, IReadOnlyDictionary<Guid, Observation> before, LcmCache after)
