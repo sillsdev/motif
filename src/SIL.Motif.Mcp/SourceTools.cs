@@ -61,6 +61,6 @@ internal static class SourceTools
         shown.Succeeded
             ? CommandOutcome<SourceListResponse>.Success(new([shown.Value!.Source])
                 { Baseline = shown.Value.Baseline, IsStale = shown.Value.IsStale, Corpus = shown.Value.Corpus,
-                  Total = shown.Value.Total, NextCursor = shown.Value.NextCursor })
+                  Total = shown.Value.Total, NextCursor = shown.Value.NextCursor, NotShown = shown.Value.NotShown, NextStep = shown.Value.NextStep })
             : CommandOutcome<SourceListResponse>.Refused(shown.Refusal!);
 }

@@ -180,6 +180,15 @@
         },
         "nextCursor": {
           "type": "string"
+        },
+        "notShown": {
+          "description": "With a row over the read budget, the items or characters of each field left out, by field name.",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "nextStep": {
+          "type": "string"
         }
       }
     },

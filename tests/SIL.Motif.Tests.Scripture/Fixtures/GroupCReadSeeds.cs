@@ -80,6 +80,44 @@ internal static class GroupCReadSeeds
         new JobRepository(database).Transition(jobId, SIL.Motif.Contract.Jobs.JobStatus.Cancelled);
     }
 
+    /// <summary>A project whose Source list holds a word-list Source with a 30 KB path and filter beside a small one, with a captured Baseline.</summary>
+    internal static string HugePathSourceProject(PristineProjectFixture pristine, string root)
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddList(cache,
+            [new SeededSourceList.Item("BIG", "Big", "", "word-list", null, null, new string('p', 30_000), "origin", "CC0", new string('f', 30_000)),
+             new SeededSourceList.Item("SMALL", "Small", "", "word-list", null, null, "small", "origin", "CC0", null)]);
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        Directory.CreateDirectory(root);
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
+        if (!captured.Succeeded) throw new InvalidOperationException(captured.Refusal?.Message);
+        return path;
+    }
+
+    /// <summary>A project whose corpus Source holds three Documents, the middle one titled with 30 KB of text, with a captured Baseline.</summary>
+    internal static (string Path, IReadOnlyList<string> DocumentIds) HugeRowSourceProject(PristineProjectFixture pristine, string root)
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddList(cache, [new SeededSourceList.Item("NOTES", "Notes", "", "corpus", null, null, "notes", "Field notes", "CC0", null)]);
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        Directory.CreateDirectory(root);
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
+        if (!captured.Succeeded) throw new InvalidOperationException(captured.Refusal?.Message);
+        var added = CorpusCommands.AddCorpus(new AddCorpusRequest(path, MotifProductVersion.CurrentText, "NOTES", "Corpus", null, null,
+            LicenceCapabilities.Unknown(), "whitespace-and-punctuation", "1", null));
+        if (!added.Succeeded) throw new InvalidOperationException(added.Refusal?.Message);
+        var documents = new[] { "doc1", "doc2", "doc3" };
+        foreach (var id in documents)
+        {
+            var pasted = CorpusCommands.PasteDocument(new PasteCorpusDocumentRequest(path, MotifProductVersion.CurrentText, "NOTES", id,
+                id == "doc2" ? new string('T', 30_000) : "Document " + id, "some text for " + id, null, null));
+            if (!pasted.Succeeded) throw new InvalidOperationException(pasted.Refusal?.Message);
+        }
+        return (path, documents);
+    }
+
     /// <summary>A project whose Source list holds a Corpus of <see cref="Documents"/> Documents and <see cref="Sources"/> more Sources, with a captured Baseline.</summary>
     internal static (string Path, IReadOnlyList<string> DocumentIds, IReadOnlyList<string> SourceIds) SourceProject(PristineProjectFixture pristine, string root)
     {
