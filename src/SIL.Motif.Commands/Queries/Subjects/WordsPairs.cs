@@ -50,13 +50,13 @@ internal static class WordsPairs
         if (output is not null && SubjectFiles.Guard(output.Path, output.Force, request.ProjectPath) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var source = WordsSubject.Source(request);
         if (!source.Succeeded) return CommandOutcome<JsonObject>.Refused(source.Refusal!);
-        var (corpusPath, label, needsTexts, textIds) = source.Value!;
+        var (corpusPath, label, needsTexts, textIds, examples) = source.Value!;
         string? textsFolder = null;
         try
         {
             if (needsTexts)
             {
-                var read = WordsSubject.ReadTexts(request.ProjectPath!, textIds, out textsFolder);
+                var read = WordsSubject.ReadProjectWords(request.ProjectPath!, textIds, examples, out textsFolder);
                 if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
                 corpusPath = read.Value!.Path;
             }

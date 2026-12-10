@@ -168,7 +168,7 @@
       },
       "in": {
         "type": "string",
-        "description": "readings: the Trial whose Reading changes are read, trial:\u003CjobId\u003E. words: the word source, corpus:\u003Cpaths\u003E, file:\u003Cwords\u003E or texts. entries: the same source, read once with at; with \u002Bforms each allomorph gains attested {types, tokens, onlyViaTypes, onlyViaTokens}, the word types and tokens whose readings use it and whose every reading does."
+        "description": "readings: the Trial whose Reading changes are read, trial:\u003CjobId\u003E. words: the word source, corpus:\u003Cpaths\u003E, file:\u003Cwords\u003E, texts or examples (the lexicon example sentences, split by the writing system rather than read as wordforms like texts, and in no Affected Set). entries: the same source, read once with at; with \u002Bforms each allomorph gains attested {types, tokens, onlyViaTypes, onlyViaTokens}, the word types and tokens whose readings use it and whose every reading does."
       },
       "twin": {
         "type": "array",

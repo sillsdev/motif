@@ -172,7 +172,7 @@ internal static class WordsSubject
     /// <summary>The column that names the approved ambiguity patterns covering a word (#1467).</summary>
     internal const string PatternColumn = "pattern";
 
-    private static readonly string[] Sources = ["corpus", "corpus:<paths>", "file:<words>", "texts", "texts:<guids>"];
+    private static readonly string[] Sources = ["corpus", "corpus:<paths>", "file:<words>", "texts", "texts:<guids>", "examples"];
 
     /// <summary>Reads the pairs of the words' source (<c>--pair</c>), paged as words are.</summary>
     internal static CommandOutcome<JsonObject> RunPairs(SubjectQueryRequest request, SubjectOut? output)
@@ -274,7 +274,7 @@ internal static class WordsSubject
             return Refuse("--sample is n or n:seed, whole numbers; n is at least 1.", "sample", [], next + " --sample 20:7");
         var source = Source(request);
         if (!source.Succeeded) return CommandOutcome<JsonObject>.Refused(source.Refusal!);
-        var (corpusPath, label, needsTexts, textIds) = source.Value!;
+        var (corpusPath, label, needsTexts, textIds, examples) = source.Value!;
         var estimate = request.At?.StartsWith("retire:", StringComparison.Ordinal) == true || request.At?.StartsWith("draft:", StringComparison.Ordinal) == true;
         var all = output is not null || estimate || request.Vs?.StartsWith("approved:", StringComparison.Ordinal) == true ||
             !string.IsNullOrWhiteSpace(request.Sort) && group.Count == 0;
@@ -283,14 +283,16 @@ internal static class WordsSubject
         var wanted = limit + offset;
         string? textsFolder = null;
         QueryTexts? textSet = null;
+        JsonObject? examplesHeader = null;
         try
         {
             if (needsTexts)
             {
-                var read = ReadTexts(request.ProjectPath!, textIds, out textsFolder);
+                var read = ReadProjectWords(request.ProjectPath!, textIds, examples, out textsFolder);
                 if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
                 corpusPath = read.Value!.Path;
                 textSet = read.Value.Set;
+                examplesHeader = read.Value.ExamplesHeader;
             }
             IReadOnlyDictionary<string, string>? dispositions = null;
             if (wantsDisposition)
@@ -339,9 +341,10 @@ internal static class WordsSubject
             if (wantsPattern && response["rows"] is JsonArray patternRows && patternRows.Count == outcome.Value!.Rows.Count)
                 for (var index = 0; index < patternRows.Count; index++)
                     patternRows[index]![PatternColumn] = new JsonArray([.. SIL.Motif.Host.Gdr.GuidePatternRules.Cell(outcome.Value.Rows[index].Pattern ?? []).Select(id => (JsonNode)id)]);
-            if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = "texts";
+            if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = examples ? "examples" : "texts";
             var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
             if (textSet is not null) header["texts"] = textSet.Header();
+            if (examplesHeader is not null) header["examples"] = examplesHeader;
             if (request.At is not null) header["at"] = request.At;
             if (request.Vs is not null) header["vs"] = request.Vs;
             if (outcome.Value!.VsExport is { } vsExport) header["vsExport"] = JsonSerializer.SerializeToNode(vsExport, new JsonSerializerOptions(JsonSerializerDefaults.Web));
@@ -493,9 +496,10 @@ internal static class WordsSubject
         return true;
     }
 
-    internal sealed record WordSource(string? CorpusPath, string Label, bool Texts, IReadOnlyList<Guid>? TextIds = null);
+    /// <summary>Where a words read gets its word list: a file, the project's Texts (<paramref name="Texts"/>), or its lexicon example sentences (<paramref name="Examples"/>, which also sets Texts: both read the project).</summary>
+    internal sealed record WordSource(string? CorpusPath, string Label, bool Texts, IReadOnlyList<Guid>? TextIds = null, bool Examples = false);
 
-    internal sealed record TextsRead(string Path, QueryTexts Set);
+    internal sealed record TextsRead(string Path, QueryTexts? Set, JsonObject? ExamplesHeader = null);
 
     internal static CommandOutcome<WordSource> Source(SubjectQueryRequest request, SubjectDescriptor? reader = null)
     {
@@ -506,8 +510,14 @@ internal static class WordsSubject
         if (string.IsNullOrEmpty(given))
         {
             if (string.IsNullOrWhiteSpace(project))
-                return Fail($"{reader.Name} reads a source: give --in corpus:<paths>, file:<words> or texts.", "in", next);
+                return Fail($"{reader.Name} reads a source: give --in corpus:<paths>, file:<words>, texts or examples.", "in", next);
             given = ProjectSources.Declares(project) ? "corpus" : "texts";
+        }
+        if (given == "examples")
+        {
+            if (string.IsNullOrWhiteSpace(project))
+                return Fail("--in examples reads the project's lexicon example sentences: give --project <fwdata>.", "project", next);
+            return CommandOutcome<WordSource>.Success(new WordSource(null, given, true, null, true));
         }
         if (given == "texts" || given.StartsWith("texts:", StringComparison.Ordinal))
         {
@@ -534,6 +544,9 @@ internal static class WordsSubject
         CommandOutcome<WordSource> Fail(string message, string argument, string next) =>
             CommandOutcome<WordSource>.Refused(SubjectEngine.RefusalFor(reader, message, argument, Sources, next));
     }
+
+    internal static CommandOutcome<TextsRead> ReadProjectWords(string projectPath, IReadOnlyList<Guid>? named, bool examples, out string folder) =>
+        examples ? ExampleWords.Read(projectPath, out folder) : ReadTexts(projectPath, named, out folder);
 
     // The word types of the chosen Texts with their token counts, as a word list the engine reads.
     internal static CommandOutcome<TextsRead> ReadTexts(string projectPath, IReadOnlyList<Guid>? named, out string folder)
