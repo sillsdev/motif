@@ -44,6 +44,25 @@ public sealed class DroppedGrammarClassifierTests
     }
 
     [Fact]
+    public void ABeforeCompoundingNotHonouredWarningIsAnImportWarningThatTheBaselineAlreadyHadAndStaysPreExisting()
+    {
+        var finding = Finding("grammar.compound-rule.before-compounding-not-honoured", Allomorph);
+        Assert.DoesNotContain(finding.Code, DroppedGrammarClassifier.Codes);
+
+        var untouched = DroppedGrammarClassifier.Classify(Check(finding), Check(finding), new HashSet<Guid>());
+        Assert.Empty(untouched.Introduced);
+        Assert.Equal(1, untouched.PreExisting);
+
+        var edited = DroppedGrammarClassifier.Classify(Check(finding), Check(finding), new HashSet<Guid> { Allomorph });
+        Assert.Empty(edited.Introduced);
+        Assert.Equal(1, edited.PreExisting);
+
+        var added = DroppedGrammarClassifier.Classify(Check(finding), Check(), new HashSet<Guid>());
+        var introduced = Assert.Single(added.Introduced);
+        Assert.False(introduced.Listed);
+    }
+
+    [Fact]
     public void AFindingTheBaselineAlreadyHadIsPreExistingAndNotIntroduced()
     {
         var finding = Finding("grammar.allomorph.unsegmentable", Allomorph);
@@ -293,7 +312,7 @@ public sealed class DroppedGrammarClassifierTests
 
         Assert.True(missing.Length == 0,
             "The pinned PanGloss release no longer has these dropped-grammar codes: " + string.Join(", ", missing));
-        Assert.Equal(47, DroppedGrammarClassifier.Codes.Count);
+        Assert.Equal(46, DroppedGrammarClassifier.Codes.Count);
     }
 
     private static GrammarWarning CompileFailure(string text) =>

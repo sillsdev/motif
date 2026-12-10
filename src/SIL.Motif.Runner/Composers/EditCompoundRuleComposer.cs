@@ -91,7 +91,7 @@ public static class EditCompoundRuleComposer
         catch (FormatException error)
         {
             throw new InvalidOperationException(
-                $"'{ConstructName}': the project's {name} for this rule is not 0, 1, true or false ({error.Message}); fix it in FieldWorks first.");
+                $"'{ConstructName}': the project's {name} for this rule is not true or false ({error.Message}); fix it in FieldWorks first.");
         }
         if (current == wanted) yield break;
         yield return new OperationEnvelope(CanonicalId.Mint(), MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.For(option),

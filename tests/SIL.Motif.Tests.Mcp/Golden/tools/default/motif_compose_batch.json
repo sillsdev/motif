@@ -9543,7 +9543,7 @@
                     },
                     "inflectBeforeCompounding": {
                       "type": "boolean",
-                      "description": "true to let the rule\u0027s non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false to stop; stored in the parser settings, which FieldWorks ignores. PanGloss refuses a grammar that sets it until its engine honours it."
+                      "description": "true to let the rule\u0027s non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false to stop; stored in the parser settings, which FieldWorks does not use. PanGloss reads it but does not act on it yet: it loads the rule with the option off and warns."
                     },
                     "deriveBeforeCompounding": {
                       "type": "boolean",

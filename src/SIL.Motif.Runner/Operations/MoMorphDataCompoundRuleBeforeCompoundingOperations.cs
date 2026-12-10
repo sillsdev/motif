@@ -25,7 +25,7 @@ public enum BeforeCompoundingOption
 /// <summary>
 /// Names the operation kinds that set one compound rule's <c>inflectBeforeCompounding</c> or <c>deriveBeforeCompounding</c>,
 /// stored as attributes of <c>ParserParameters/CompoundRules/CompoundRule[@guid]</c>, the element that already holds the rule's <c>maxApps</c>.
-/// FieldWorks stores neither option, so it ignores them.
+/// FieldWorks stores neither option and does not read them; its loader does require <c>maxApps</c> on every element, so a created element carries <c>maxApps="1"</c>.
 /// </summary>
 public static class MoMorphDataCompoundRuleBeforeCompoundingOperationKinds
 {
@@ -80,6 +80,7 @@ public static class CompoundRuleBeforeCompoundingParserParameters
 {
     private const string Group = "CompoundRules";
     private const string Item = "CompoundRule";
+    private const string MaxApps = "maxApps";
 
     /// <summary>The attribute name PanGloss reads for <paramref name="option"/>.</summary>
     public static string Attribute(BeforeCompoundingOption option) =>
@@ -107,7 +108,8 @@ public static class CompoundRuleBeforeCompoundingParserParameters
         AffixMaxAppsParserParameters.RequireRoot(parserParameters);
         var attribute = Attribute(option);
         if (Read(parserParameters, rule, option) == value &&
-            (!value || Find(XElement.Parse(parserParameters!), rule)?.Attribute(attribute) is not null))
+            (!value || Find(XElement.Parse(parserParameters!), rule) is { } held && held.Attribute(attribute) is not null &&
+                held.Attribute(MaxApps) is not null))
             return parserParameters ?? "";
 
         var root = string.IsNullOrWhiteSpace(parserParameters)
@@ -118,7 +120,8 @@ public static class CompoundRuleBeforeCompoundingParserParameters
         {
             if (existing is null) return parserParameters ?? "";
             existing.SetAttributeValue(attribute, null);
-            if (existing.Attributes().All(a => a.Name.LocalName == "guid") && !existing.HasElements && string.IsNullOrWhiteSpace(existing.Value))
+            if (existing.Attributes().All(a => a.Name.LocalName == "guid" || a.Name.LocalName == MaxApps && a.Value == "1") &&
+                !existing.HasElements && string.IsNullOrWhiteSpace(existing.Value))
             {
                 var group = existing.Parent!;
                 Remove(existing);
@@ -134,6 +137,8 @@ public static class CompoundRuleBeforeCompoundingParserParameters
                 group.Add(existing = new XElement(Item, new XAttribute("guid", rule.ToString())));
             }
             existing.SetAttributeValue(attribute, "true");
+            // FieldWorks' HCLoader parses maxApps of every CompoundRule element and throws on a missing one; 1 is the default it writes no entry for.
+            if (existing.Attribute(MaxApps) is null) existing.SetAttributeValue(MaxApps, "1");
         }
         return Serialize(root, parserParameters?.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n");
     }

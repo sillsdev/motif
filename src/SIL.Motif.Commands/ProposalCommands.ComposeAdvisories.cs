@@ -34,7 +34,8 @@ public static partial class ProposalCommands
                 advisories.Add(new(ComposeAdvisoryCodes.CompoundBeforeCompoundingNotHonoured,
                     $"Intent {index} sets {string.Join(" and ", options)}, which the pinned PanGloss release reads but does not act on yet: " +
                     "it parses the rule with the option off, so the Dry Run and a Trial show no change from it, and reports " +
-                    "grammar.compound-rule.before-compounding-not-honoured (PanGloss #905). FieldWorks ignores it too.", [index]));
+                    "grammar.compound-rule.before-compounding-not-honoured (PanGloss #905). FieldWorks' own Compound Rules dialog resets the flags when " +
+                    $"opened. Keep the change only if you accept no behaviour change for now; to undo it, compose compose-edit-compound-rule with the same target and the option set to false.", [index]));
             if (verb == "compose-author-environment" && SpellsWholeWord(intent))
                 advisories.Add(new(ComposeAdvisoryCodes.WholeWordEnvironment,
                     WholeWordEnvironmentMessage(Text(intent, "name")), [index]));

@@ -321,6 +321,39 @@ public sealed class EditCompoundRuleComposerTests : IDisposable
             rule, BeforeCompoundingOption.DeriveBeforeCompounding));
     }
 
+    [Fact]
+    public void ACreatedCompoundRuleElementLoadsThroughTheFieldWorksShapedReaderAndClearsToNothing()
+    {
+        var rule = Guid.NewGuid();
+        var written = CompoundRuleBeforeCompoundingParserParameters.Write(
+            "<ParserParameters><HC /></ParserParameters>", rule, BeforeCompoundingOption.InflectBeforeCompounding, true);
+
+        // HCLoader.cs: Int32.Parse(cRule.Attribute("maxApps").Value) for every CompoundRules child.
+        var lookup = new Dictionary<string, int>();
+        foreach (var element in System.Xml.Linq.XElement.Parse(written).Element("CompoundRules")!.Elements())
+            lookup[element.Attribute("guid")!.Value] = int.Parse(element.Attribute("maxApps")!.Value);
+        Assert.Equal(1, lookup[rule.ToString()]);
+
+        var both = CompoundRuleBeforeCompoundingParserParameters.Write(written, rule, BeforeCompoundingOption.DeriveBeforeCompounding, true);
+        var held = System.Xml.Linq.XElement.Parse(both).Element("CompoundRules")!.Elements().Single();
+        Assert.Equal("1", held.Attribute("maxApps")!.Value);
+
+        var cleared = CompoundRuleBeforeCompoundingParserParameters.Write(
+            CompoundRuleBeforeCompoundingParserParameters.Write(both, rule, BeforeCompoundingOption.InflectBeforeCompounding, false),
+            rule, BeforeCompoundingOption.DeriveBeforeCompounding, false);
+        Assert.DoesNotContain("CompoundRules", cleared, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnElementWithoutMaxAppsGainsItWhenAnOptionIsTurnedOn()
+    {
+        var rule = Guid.NewGuid();
+        var written = CompoundRuleBeforeCompoundingParserParameters.Write(
+            $"<ParserParameters><CompoundRules><CompoundRule guid=\"{rule}\" inflectBeforeCompounding=\"true\" /></CompoundRules></ParserParameters>",
+            rule, BeforeCompoundingOption.InflectBeforeCompounding, true);
+        Assert.Contains("maxApps=\"1\"", written, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("1")]
     [InlineData("True")]
