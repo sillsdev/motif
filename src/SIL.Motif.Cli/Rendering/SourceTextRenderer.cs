@@ -12,7 +12,7 @@ internal static class SourceTextRenderer
         if (response.Sources.Count == 0) text.AppendLine("This project has no Sources.");
         foreach (var source in response.Sources) text.AppendLine(Row(source));
         foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
-        if (SIL.Motif.Contract.Query.Subjects.ReadBudget.NotShownLine(response.NotShown) is { } cutList) text.AppendLine(cutList);
+        if (SIL.Motif.Contract.Query.Subjects.ReadBudget.NotShownLine(response.NotShown) is { } cutList) text.AppendLine(cutList + (response.NextStep is null ? "" : " " + response.NextStep));
         More(text, response.NextCursor, response.Sources.Count, response.Total, "Sources");
         return text.ToString();
     }
@@ -27,7 +27,7 @@ internal static class SourceTextRenderer
         text.AppendLine($"Context: {Or(source.Context, "none")} ({response.ChapterCount} chapters)");
         foreach (var range in source.ContextRanges) text.AppendLine($"  {range.Book}  {range.Chapters}");
         if (source.Error is not null) text.AppendLine($"Cannot be used: {source.Error}");
-        if (SIL.Motif.Contract.Query.Subjects.ReadBudget.NotShownLine(response.NotShown) is { } cutRow) text.AppendLine(cutRow);
+        if (SIL.Motif.Contract.Query.Subjects.ReadBudget.NotShownLine(response.NotShown) is { } cutRow) text.AppendLine(cutRow + (response.NextStep is null ? "" : " " + response.NextStep));
         More(text, response.NextCursor, response.Corpus?.Documents.Count ?? 0, response.Total, "Documents");
         return text.ToString();
     }

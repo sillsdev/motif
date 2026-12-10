@@ -57,6 +57,20 @@ public sealed class GroupCRowCapCliTests(PristineProjectFixture pristine) : IDis
         Assert.Empty(rows);
     }
 
+    [Fact]
+    public void SourceListCutsTheLongPathAndFilterOfOneHugeSourceAndNamesTheReadThatShowsItWhole()
+    {
+        var path = GroupCReadSeeds.HugePathSourceProject(pristine, Path.Combine(_root, "managed"));
+        var (rows, answers) = Walk(cursor => Run(With(["source", "list", "--project", path, "--json"], cursor)), "sources");
+        Assert.Equal(["BIG", "SMALL"], rows.Select(row => row["id"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+        var cut = Assert.Single(answers, answer => answer["notShown"] is not null);
+        Assert.True(cut["notShown"]!["path"]!.GetValue<int>() > 0);
+        Assert.True(cut["notShown"]!["filter"]!.GetValue<int>() > 0);
+        Assert.Contains("--limit 1", cut["nextStep"]!.GetValue<string>());
+        var whole = Run("source", "list", "--project", path, "--limit", "1", "--json").Answer;
+        Assert.Null(whole["notShown"]);
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_root)) Directory.Delete(_root, true); }

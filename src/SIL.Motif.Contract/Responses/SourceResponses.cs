@@ -37,8 +37,14 @@ public sealed record SourceSummary(
     /// <summary>This Source with its Context ranges and the long text fields cut by <paramref name="cut"/>.</summary>
     public SourceSummary Cut(RowCut cut) => this with
     {
+        Name = cut.Text(Name, "name")!,
         ContextRanges = cut.List(ContextRanges, "contextRanges")!,
         Context = cut.Text(Context, "context")!,
+        Folder = cut.Text(Folder, "folder"),
+        Error = cut.Text(Error, "error"),
+        Path = cut.Text(Path, "path")!,
+        Origin = cut.Text(Origin, "origin")!,
+        Licence = cut.Text(Licence, "licence")!,
         Filter = cut.Text(Filter, "filter")!,
     };
 }
@@ -68,11 +74,15 @@ public sealed record SourceListResponse(IReadOnlyList<SourceSummary> Sources)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, int>? NotShown { get; init; }
 
-    /// <summary>The one Source of a one-row page with its own lists and text cut by <paramref name="cut"/>.</summary>
-    public SourceListResponse Cut(RowCut cut)
+    /// <summary>With <see cref="NotShown"/>, the read that returns the row whole; null otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The one Source of a one-row page with its own lists and text cut by <paramref name="cut"/>; <paramref name="nextStep"/> names the read that shows it whole.</summary>
+    public SourceListResponse Cut(RowCut cut, string nextStep)
     {
         var rows = Sources.Select((row, index) => index == 0 ? row.Cut(cut) : row).ToArray();
-        return this with { Sources = rows, NotShown = cut.Left };
+        return this with { Sources = rows, NotShown = cut.Left, NextStep = cut.Left is null ? null : nextStep };
     }
 
     /// <summary>The page of <paramref name="rows"/> Sources from <paramref name="offset"/>.</summary>
@@ -106,8 +116,12 @@ public sealed record SourceShowResponse(SourceSummary Source, int ChapterCount)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, int>? NotShown { get; init; }
 
-    /// <summary>The page of one Document with the Source's own lists and the Document's text cut by <paramref name="cut"/>.</summary>
-    public SourceShowResponse Cut(RowCut cut) => this with
+    /// <summary>With <see cref="NotShown"/>, the read that returns the row whole; null otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The page of one Document with the Source's own lists and the Document's text cut by <paramref name="cut"/>; <paramref name="nextStep"/> names the read that shows it whole.</summary>
+    public SourceShowResponse Cut(RowCut cut, string nextStep) => this with
     {
         Source = Source.Cut(cut),
         Corpus = Corpus is null ? null : Corpus with
@@ -119,6 +133,7 @@ public sealed record SourceShowResponse(SourceSummary Source, int ChapterCount)
             })],
         },
         NotShown = cut.Left,
+        NextStep = cut.Left is null ? null : nextStep,
     };
 
     /// <summary>The page of <paramref name="rows"/> corpus Documents from <paramref name="offset"/>; the Source and the corpus facts stay whole.</summary>

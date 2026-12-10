@@ -30,9 +30,12 @@ public static class SourceQuery
             var rows = context.Entries.Where(entry => request.All || entry.Status == SourceStatus.Active)
                 .Select(entry => context.Summarize(entry, null)).ToArray();
             return ReadPaging.Fit(request.Limit, request.Cursor, new SourceListResponse(rows) { Baseline = baseline, IsStale = stale, Warnings = context.Warnings }.Window,
-                page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, page.Cut));
+                page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, cut => page.Cut(cut, WholeStep("source list", null, request.Cursor))));
         });
     }
+
+    private static string WholeStep(string verb, string? id, string? cursor) =>
+        $"Read the row whole: {verb}{(id is null ? "" : " " + id)}{(cursor is null ? "" : " --cursor " + cursor)} --limit 1 (an explicit limit is never cut).";
 
     /// <summary>Reads one Source, Removed or not.</summary>
     public static CommandOutcome<SourceShowResponse> Show(SourceShowRequest request)
@@ -50,7 +53,7 @@ public static class SourceQuery
                     request.ProjectPath, MotifProductVersion.CurrentText, entry.Id)).Value
                 : null;
             return ReadPaging.Fit(request.Limit, request.Cursor, new SourceShowResponse(summary, count) { Baseline = baseline, IsStale = stale, Corpus = corpus }.Window,
-                page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, page.Cut));
+                page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, cut => page.Cut(cut, WholeStep("source show", entry.Id, request.Cursor))));
         });
     }
 

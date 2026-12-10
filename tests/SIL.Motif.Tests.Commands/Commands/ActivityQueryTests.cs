@@ -146,7 +146,7 @@ public sealed class ActivityQueryTests : IDisposable
     public void OneLaneWhoseToolTableIsOverTheReadBudgetHasItsToolsCutAndCounted()
     {
         var path = Path.Combine(_root, "calls-2026-01-02.jsonl");
-        File.WriteAllLines(path, Enumerable.Range(0, 600).Select(index =>
+        File.WriteAllLines(path, Enumerable.Range(0, 600).Concat([599, 599]).Select(index =>
             "{\"tool\":\"motif_tool_with_a_long_name_" + index.ToString("D4") + "\",\"outcome\":\"ok\",\"lane\":\"swh\"}"));
 
         var pages = new List<ActivitySummary>();
@@ -160,7 +160,9 @@ public sealed class ActivityQueryTests : IDisposable
 
         var cut = Assert.Single(pages, page => page.NotShown is not null);
         Assert.Single(cut.ByLaneTool);
-        Assert.Equal(600, cut.ByLaneTool["swh"].Count + cut.NotShown!["ByLaneTool"]);
+        Assert.Contains("motif_tool_with_a_long_name_0599", cut.ByLaneTool["swh"].Keys);
+        Assert.Contains("--limit 1", cut.NextStep);
+        Assert.Equal(600, cut.ByLaneTool["swh"].Count + cut.NotShown!["byLaneTool"]);
         Assert.All(pages, page => Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(page) + SIL.Motif.Contract.Query.Subjects.ReadBudget.EnvelopeReserve <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes));
     }
 

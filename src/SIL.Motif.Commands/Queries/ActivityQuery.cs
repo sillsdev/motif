@@ -83,17 +83,21 @@ public sealed record ActivitySummary(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, int>? NotShown { get; init; }
 
+    /// <summary>With <see cref="NotShown"/>, the read that returns the lane's tools whole; null otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
     /// <summary>This page with each lane's tool table in <see cref="ByLaneTool"/> cut by <paramref name="cut"/>; the page is of one row when this is called.</summary>
-    public ActivitySummary Cut(RowCut cut)
+    public ActivitySummary Cut(RowCut cut, string nextStep)
     {
         var left = 0;
         var lanes = ByLaneTool.ToDictionary(lane => lane.Key, lane =>
         {
-            var kept = lane.Value.Take(cut.Keep).ToDictionary(tool => tool.Key, tool => tool.Value);
+            var kept = lane.Value.OrderByDescending(tool => tool.Value).ThenBy(tool => tool.Key, StringComparer.Ordinal).Take(cut.Keep).OrderBy(tool => tool.Key, StringComparer.Ordinal).ToDictionary(tool => tool.Key, tool => tool.Value);
             left += lane.Value.Count - kept.Count;
             return (IReadOnlyDictionary<string, int>)kept;
         });
-        return this with { ByLaneTool = lanes, NotShown = left == 0 ? null : new Dictionary<string, int> { [nameof(ByLaneTool)] = left } };
+        return this with { ByLaneTool = lanes, NotShown = left == 0 ? null : new Dictionary<string, int> { ["byLaneTool"] = left }, NextStep = left == 0 ? null : nextStep };
     }
 
     /// <summary>The cursor for the next page of rows, or null at the end.</summary>
@@ -248,7 +252,8 @@ public static class ActivityQuery
                 new Dictionary<string, string> { ["logPath"] = request.LogPath, ["exceptionDetail"] = exception.Message }));
         }
         return ReadPaging.Fit(request.Limit, request.Cursor, WithNeverCalled(Summarize(calls), defaultProfileTools ?? []).Window,
-            page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, page.Cut));
+            page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, cut => page.Cut(cut,
+                $"The busiest tools of the lane are kept. Read its tools whole: activity --log {request.LogPath}{(request.Cursor is null ? "" : " --cursor " + request.Cursor)} --limit 1 (an explicit limit is never cut).")));
     }
 
     private static string Text(JsonObject entry, string name) =>

@@ -1,5 +1,3 @@
-using SIL.Motif.Contract.Query.Subjects;
-using SIL.Motif.Host.Baselines;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands.Catalog;
