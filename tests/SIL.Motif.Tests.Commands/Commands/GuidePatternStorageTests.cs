@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
@@ -255,6 +256,180 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal(ids, after.Select(p => p!["id"]!.GetValue<string>()));
         Assert.All(after, pattern => Assert.Equal("retired", pattern!["state"]!.GetValue<string>()));
         Assert.All(after, pattern => Assert.Equal(2, pattern!["forms"]!.AsArray().Count));
+    }
+
+    [Fact]
+    public void AChangedClaimOrAChangedLinkedAnalysisReadsStaleAndAnUnrelatedEditDoesNot()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+
+        // Text outside How it works, Exceptions and Decisions is not part of the claim.
+        EditGuide(project.Path, cache =>
+        {
+            var section = Section(cache, "GDR-2");
+            section.DiscussionOA ??= cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            section.DiscussionOA.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("An unrelated note.", cache.DefaultAnalWs);
+        });
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+
+        EditGuide(project.Path, cache =>
+        {
+            var section = Section(cache, "GDR-2");
+            section.DiscussionOA ??= cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            if (!cache.LangProject.StylesOC.Any(style => style.Name == "Heading 2"))
+            {
+                var style = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
+                cache.LangProject.StylesOC.Add(style);
+                style.Name = "Heading 2";
+                style.Type = StyleType.kstParagraph;
+            }
+            foreach (var (text, heading) in new[] { ("How it works", true), ("The claim changed.", false) })
+            {
+                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                section.DiscussionOA.ParagraphsOS.Add(paragraph);
+                paragraph.Contents = TsStringUtils.MakeString(text, cache.DefaultAnalWs);
+                if (heading) paragraph.StyleName = "Heading 2";
+            }
+        });
+        var stale = OnlyPattern(project.Path);
+        Assert.Equal("stale", stale["state"]!.GetValue<string>());
+        Assert.Contains(stale["problems"]!.AsArray(), problem => problem!.GetValue<string>().StartsWith("stale-claim", StringComparison.Ordinal));
+        Assert.Equal(["stale"], Guide(project.Path, "pattern-state has stale")["rows"]!.AsArray().Single()!["patternState"]!.AsArray().Select(s => s!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void AGlossOnALinkedAnalysisStalesThePatternThatNamesIt()
+    {
+        var project = Project();
+        EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "first gloss", create: true));
+        Recapture(project.Path);
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+        EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "new gloss", create: false));
+        var stale = OnlyPattern(project.Path);
+        Assert.Equal("stale", stale["state"]!.GetValue<string>());
+        Assert.Contains(stale["problems"]!.AsArray(), problem => problem!.GetValue<string>().StartsWith("stale-morphemes", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ABlockWithNoStampLineIsUnreadableNotUnstamped()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var guid = CanonicalId.Parse(OnlyPattern(project.Path)["id"]!.GetValue<string>()).ToGuid();
+        EditGuide(project.Path, cache =>
+        {
+            var item = (ICmPossibility)cache.ServiceLocator.ObjectRepository.GetObject(guid);
+            var paragraph = item.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single(p => p.Contents.Text.StartsWith("stamp: ", StringComparison.Ordinal));
+            item.DiscussionOA.ParagraphsOS.Remove(paragraph);
+        });
+        var pattern = OnlyPattern(project.Path);
+        Assert.Equal("unreadable", pattern["state"]!.GetValue<string>());
+        Assert.Contains(pattern["problems"]!.AsArray(), problem => problem!.GetValue<string>().Contains("stamp", StringComparison.Ordinal));
+    }
+
+    private static void Recapture(string path) =>
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+
+    private static void SetClaim(LcmCache cache, string text)
+    {
+        var section = Section(cache, "GDR-2");
+        section.DiscussionOA ??= cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+        if (!cache.LangProject.StylesOC.Any(style => style.Name == "Heading 2"))
+        {
+            var style = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
+            cache.LangProject.StylesOC.Add(style);
+            style.Name = "Heading 2";
+            style.Type = StyleType.kstParagraph;
+        }
+        foreach (var (line, heading) in new[] { ("How it works", true), (text, false) })
+        {
+            var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            section.DiscussionOA.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString(line, cache.DefaultAnalWs);
+            if (heading) paragraph.StyleName = "Heading 2";
+        }
+    }
+
+    private static void SetGloss(LcmCache cache, string msa, int ws, string text, bool create)
+    {
+        var analysis = (IMoStemMsa)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(msa).ToGuid());
+        var entry = (ILexEntry)analysis.Owner;
+        ILexSense sense;
+        if (create)
+        {
+            sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.MorphoSyntaxAnalysisRA = analysis;
+        }
+        else sense = entry.SensesOS.Single();
+        sense.Gloss.set_String(ws, TsStringUtils.MakeString(text, ws));
+    }
+
+    [Fact]
+    public void ADanglingPatternWhoseClaimAlsoChangedReadsDanglingAndARetiredStaleOneReadsRetired()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        EditGuide(project.Path, cache => SetClaim(cache, "A new claim."));
+        Assert.Equal("stale", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+        EditGuide(project.Path, cache => ((ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(project.Msas[2]).ToGuid()).Owner).Delete());
+        var dangling = OnlyPattern(project.Path);
+        Assert.Equal("dangling", dangling["state"]!.GetValue<string>());
+        Assert.DoesNotContain(dangling["problems"]!.AsArray(), problem => problem!.GetValue<string>().StartsWith("stale", StringComparison.Ordinal));
+
+        var other = Project();
+        Assert.True(Add(other).Succeeded);
+        Applied(other.Path);
+        EditGuide(other.Path, cache => SetClaim(cache, "A new claim."));
+        Recapture(other.Path);
+        var id = OnlyPattern(other.Path)["id"]!.GetValue<string>();
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(other.Path, id)).Succeeded);
+        Applied(other.Path);
+        Assert.Equal("retired", OnlyPattern(other.Path)["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AGlossEditThatOnlyChangesWhitespaceOrAddsAWritingSystemDoesNotStaleAndARealChangeDoes()
+    {
+        var project = Project();
+        EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "dog", create: true));
+        Recapture(project.Path);
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+
+        EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "  dog  ", create: false));
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+
+        EditGuide(project.Path, cache =>
+        {
+            cache.ServiceLocator.WritingSystemManager.GetOrSet("fr", out var french);
+            SetGloss(cache, project.Msas[2], french.Handle, "chien", create: false);
+        });
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+
+        EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "cat", create: false));
+        Assert.Equal("stale", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+    }
+
+    private static ICmPossibility Section(LcmCache cache, string number) =>
+        cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
+            .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == number);
+
+    private static void EditGuide(string path, Action<LcmCache> edit)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => edit(cache));
+        new FwDataProjectLoader().Save(cache);
     }
 
     [Fact]

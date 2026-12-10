@@ -19,13 +19,19 @@ public sealed record GdrPatternForm(Guid Id, string Name, IReadOnlyList<Guid> Mo
 /// <param name="Name">The pattern item's name.</param>
 /// <param name="Block">The block, or null when it could not be read.</param>
 /// <param name="Forms">The concurrent forms, in the order the Guide holds them.</param>
-/// <param name="State"><c>ok</c>, <c>dangling</c>, <c>retired</c> or <c>unreadable</c>.</param>
+/// <param name="State"><c>ok</c>, <c>stale</c>, <c>dangling</c>, <c>retired</c> or <c>unreadable</c>.</param>
 /// <param name="Problems">Why the pattern is not <c>ok</c>; empty when it is.</param>
 public sealed record GdrPattern(Guid Id, Guid Section, string Name, GuidePatternBlock? Block, IReadOnlyList<GdrPatternForm> Forms, string State,
     IReadOnlyList<string> Problems)
 {
     /// <summary>The state of a pattern that reads and whose links all resolve.</summary>
     public const string Ok = "ok";
+
+    /// <summary>
+    /// The state of a pattern whose links all resolve but whose stamp no longer matches. ADR 0044 gives the precedence of the states. It keeps its loss protection and loses its waiver and coverage credit. A block with no stamp line is
+    /// <see cref="Unreadable"/>: there is no unstamped state to read.
+    /// </summary>
+    public const string Stale = "stale";
 
     /// <summary>The state of a pattern with a link that does not resolve or resolves to the wrong class.</summary>
     public const string DanglingState = "dangling";
@@ -101,9 +107,29 @@ public static class GdrPatternReader
                 Check<IMoInflAffixSlot>(cache, block.Slot, "an affix slot", SlotKey) })
                 if (reason is not null) { dangling = true; problems.Add(reason + "."); }
         }
+        var stale = false;
+        if (block is not null && !unreadable && !dangling && block.Retirement is null)
+        {
+            if (item.Owner is ICmPossibility section && Changed(GuideClaimStamp.Of(section), block.Stamp))
+            {
+                stale = true;
+                problems.Add($"stale-claim: the claim parts of section {Id(section.Guid)} changed since the pattern was stated; retire the pattern and stage a new one (guide pattern retire, guide pattern add).");
+            }
+            var analyses = forms.SelectMany(form => form.Morphemes).Distinct()
+                .Select(guid => cache.ServiceLocator.ObjectRepository.GetObject(guid)).OfType<IMoMorphSynAnalysis>().ToList();
+            if (Changed(GuideMorphemeStamp.Of(analyses, block.GlossWs), block.Morphemes))
+            {
+                stale = true;
+                problems.Add("stale-morphemes: a linked analysis changed its category, class, slots, features or gloss since the pattern was stated; retire the pattern and stage a new one (guide pattern retire, guide pattern add).");
+            }
+        }
         return new GdrPattern(item.Guid, (item.Owner as ICmPossibility)?.Guid ?? Guid.Empty, NameOf(item), block, forms,
-            unreadable ? GdrPattern.Unreadable : block?.Retirement is not null ? GdrPattern.Retired : dangling ? GdrPattern.DanglingState : GdrPattern.Ok, problems);
+            unreadable ? GdrPattern.Unreadable : block?.Retirement is not null ? GdrPattern.Retired : dangling ? GdrPattern.DanglingState : stale ? GdrPattern.Stale : GdrPattern.Ok, problems);
     }
+
+    // A stamp made by another algorithm (another tag) is told apart, never read as a change.
+    private static bool Changed(string current, string stored) =>
+        current.Split(':')[0] == stored.Split(':')[0] && current != stored;
 
     private const string PosKey = "pos";
     private const string InflKey = "inflclass";
