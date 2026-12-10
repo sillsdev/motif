@@ -45,11 +45,10 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDispo
     public void AStageThatMeetsAHeldWriteLockRetriesAndSucceedsOnceItIsReleased()
     {
         using var scratch = pristine.NewScratch();
-        var previous = Environment.GetEnvironmentVariable(TimeoutVariable);
         string storePath;
         using (var first = ProjectMotifDatabase.Open(scratch.ProjectId.Path)) storePath = first.FullPath;
         // The short timeout is read at open, so set it first (the store then waits about a second).
-        Environment.SetEnvironmentVariable(TimeoutVariable, storePath);
+        var shortTimeout = AmbientEnvironment.Push(new Dictionary<string, string?> { [TimeoutVariable] = storePath });
         using var database = ProjectMotifDatabase.Open(scratch.ProjectId.Path);
         var holder = HoldWriteLock(database);
         try
@@ -71,18 +70,17 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDispo
             Assert.True(released, "the first attempt must have met the held lock");
             Assert.Equal(2, calls);
         }
-        finally { Environment.SetEnvironmentVariable(TimeoutVariable, previous); }
+        finally { shortTimeout.Dispose(); }
     }
 
     [Fact]
     public void AStageThatOutlastsTheBoundSurfacesTheRealBusyError()
     {
         using var scratch = pristine.NewScratch();
-        var previous = Environment.GetEnvironmentVariable(TimeoutVariable);
         string storePath;
         using (var first = ProjectMotifDatabase.Open(scratch.ProjectId.Path)) storePath = first.FullPath;
         // The short timeout is read at open, so set it first (the store then waits about a second).
-        Environment.SetEnvironmentVariable(TimeoutVariable, storePath);
+        var shortTimeout = AmbientEnvironment.Push(new Dictionary<string, string?> { [TimeoutVariable] = storePath });
         using var database = ProjectMotifDatabase.Open(scratch.ProjectId.Path);
         var holder = HoldWriteLock(database);
         try
@@ -94,8 +92,8 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDispo
         }
         finally
         {
-            Environment.SetEnvironmentVariable(TimeoutVariable, previous);
             Release(holder);
+            shortTimeout.Dispose();
         }
     }
 
