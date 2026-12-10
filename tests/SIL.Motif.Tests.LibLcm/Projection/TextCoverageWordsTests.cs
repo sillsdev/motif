@@ -168,7 +168,7 @@ public sealed class TextCoverageWordsTests(PristineProjectFixture pristine)
     [Fact]
     public void ProjectSummaryRequiresTheTextCoverageCategoryCounts()
     {
-        var summary = new ProjectSummarySnapshot(0, 0, 0, 0, 0, [],
+        var summary = new ProjectSummarySnapshot(0, 0, 0, 0, [],
             [new ProjectTextSummary(Guid.NewGuid(), "Text", 0, 0, new Dictionary<string, int>())
             {
                 InterlinearizedWordCount = 0,

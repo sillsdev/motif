@@ -7,7 +7,6 @@ public sealed record ProjectSummarySnapshot(
     int WordCount,
     int OccurrenceCount,
     int WordformCount,
-    int RuleCount,
     int LexemeCount,
     IReadOnlyList<string> Wordforms,
     IReadOnlyList<ProjectTextSummary> Texts)
@@ -34,7 +33,7 @@ public sealed record ProjectSummarySnapshot(
         new Dictionary<string, int>();
 
     /// <summary>An empty summary for synthetic Baselines that have no readable project model.</summary>
-    public static ProjectSummarySnapshot Empty { get; } = new(0, 0, 0, 0, 0, [], []);
+    public static ProjectSummarySnapshot Empty { get; } = new(0, 0, 0, 0, [], []);
 }
 
 /// <summary>Word occurrences for one Text, keyed by the Text's exact FieldWorks identity.</summary>

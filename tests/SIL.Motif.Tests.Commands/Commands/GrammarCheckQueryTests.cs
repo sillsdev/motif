@@ -1494,7 +1494,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 ReplaceSummary(fwDataPath, JsonSerializer.Serialize(summary with
                 {
                     LexemeCount = 0,
-                    RuleCount = 17,
+                    WordformCount = 17,
                 }, MotifJson.CreateOptions()));
                 break;
             default:

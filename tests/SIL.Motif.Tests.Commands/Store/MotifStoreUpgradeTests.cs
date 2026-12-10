@@ -688,7 +688,7 @@ public sealed class MotifStoreUpgradeTests : IDisposable
             var saved = DateTimeOffset.Parse("2026-09-24T10:00:00Z");
             new BaselineRepository(database).Record(key,
                 new BaselinePublication(Path.Combine(_root, "baseline"), Path.Combine(_root, "baseline", "b.fwdata"), token),
-                saved, saved, TestTextWords.Empty, new ProjectSummarySnapshot(1, 1, 1, 0, 0, ["1990"], []));
+                saved, saved, TestTextWords.Empty, new ProjectSummarySnapshot(1, 1, 1, 0, ["1990"], []));
             using var seed = database.OpenConnection();
             Execute(seed, """
                 INSERT INTO Proposals (ProposalId, Status) VALUES ('rej', 'rejected'), ('open', 'proposed');

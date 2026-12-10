@@ -36,7 +36,7 @@ public sealed class TimingCostPresentationTests
     {
         var timing = new OverviewTiming(45, 67, [new SlowWordTiming("word", 34) { ParserWork = 765 }], 0)
         { Work = new WordWorkSummary(1, 765, 765, 765) };
-        var response = new OverviewResponse("project", DateTimeOffset.UtcNow, null, 1, 0, 1, 0, 1, 1, 1,
+        var response = new OverviewResponse("project", DateTimeOffset.UtcNow, null, 1, 0, 1, 0, 1, 1,
             "assessment", null, 88, null, null, null!, null!, timing, null);
         var json = TimingPresentation.Overview(response).ToJsonString();
         using var document = JsonDocument.Parse(json);

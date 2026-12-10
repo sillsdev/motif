@@ -12,7 +12,6 @@ public sealed record OverviewResponse(
     int SelectionAddedWordCount,
     int TextOccurrenceCount,
     int WordformCount,
-    int RuleCount,
     int LexemeCount,
     string? AssessmentId,
     DateTimeOffset? AssessedUtc,
@@ -26,6 +25,11 @@ public sealed record OverviewResponse(
 {
     /// <summary>"working set (N listed words)" when the numbers come from a working-set Trial, otherwise null.</summary>
     public string? TrialScope { get; init; }
+
+    /// <summary>
+    /// The project's grammar counts read when Overview runs; null when there is no Baseline or the project file cannot be read.
+    /// </summary>
+    public OverviewGrammarCounts? GrammarCounts { get; init; }
 
     public IReadOnlyList<WritingSystemDisplay> WritingSystems { get; init; } = [];
 
@@ -232,3 +236,9 @@ public sealed record OverviewWarningsSummary(int? Count, int? LeftOut, string? L
     /// </summary>
     public WarningWordsTouched? YourWords { get; init; }
 }
+
+/// <summary>What the project's grammar holds, counted by kind and never summed.</summary>
+/// <param name="AffixForms">Distinct affix allomorph forms; an affix morpheme with two forms counts twice, and stem allomorphs are not counted.</param>
+/// <param name="CompoundRules">Compound rules, endocentric and exocentric.</param>
+/// <param name="PhonologicalRules">Phonological rules of every kind: regular, metathesis and reduplication.</param>
+public sealed record OverviewGrammarCounts(int AffixForms, int CompoundRules, int PhonologicalRules);

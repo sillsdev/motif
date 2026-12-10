@@ -139,7 +139,7 @@ public sealed class EvidenceSetsTests : IDisposable
             new BaselineRepository(Database).Record(ProjectWorkspaceKey.Compute(Project),
                 new BaselinePublication(baselineRoot, Path.Combine(baselineRoot, "project.fwdata"), token),
                 DateTimeOffset.Parse("2026-09-24T10:30:00Z"), DateTimeOffset.Parse("2026-09-24T10:00:00Z"),
-                TestTextWords.Empty, new ProjectSummarySnapshot(2, 2, 2, 0, 0, ["cat", "dog"],
+                TestTextWords.Empty, new ProjectSummarySnapshot(2, 2, 2, 0, ["cat", "dog"],
                     [new ProjectTextSummary(_textId, "Text", 2, 2,
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["cat"] = 1, ["dog"] = 1 })]));
             new NamedSelectionRepository(Database).SetDefault("Default", [_textId], [],

@@ -124,7 +124,7 @@ public sealed class BaselineRecordWriteLockTests : IDisposable
             [new TextWordsProjectedWordform(wordform, [], [], 0, false, [])]);
     }
 
-    private static ProjectSummarySnapshot Summary(TextWordsProjection projection) => new(1, 1, 1, 0, 0,
+    private static ProjectSummarySnapshot Summary(TextWordsProjection projection) => new(1, 1, 1, 0,
         ["original"], [new ProjectTextSummary(projection.Texts[0].TextId, "Original Text", 1, 1,
             new Dictionary<string, int>(StringComparer.Ordinal) { ["original"] = 1 })]);
 

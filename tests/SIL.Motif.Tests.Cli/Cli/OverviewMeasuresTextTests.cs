@@ -10,7 +10,7 @@ public sealed class OverviewMeasuresTextTests
 {
     private static OverviewResponse Overview(OverviewTextCoverage? coverage = null, OverviewLookFirst? lookFirst = null) =>
         new("Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), DateTimeOffset.Parse("2026-09-24T11:00:00Z"),
-            135, 1, 4, 555, 300, 12, 100, "assessment/1", DateTimeOffset.Parse("2026-09-24T11:30:00Z"),
+            135, 1, 4, 555, 300, 100, "assessment/1", DateTimeOffset.Parse("2026-09-24T11:30:00Z"),
             120, "sha256:grammar", "sha256:selection",
             coverage ?? new OverviewTextCoverage(43, 20, 71, 1, 555, 300),
             new OverviewAccuracy(33, 115, 18, 63, 2, 9, 4, 14),
@@ -23,6 +23,38 @@ public sealed class OverviewMeasuresTextTests
 
     private static string Text(OverviewResponse response) =>
         CommandTextRenderer.Render(CommandOutcome<OverviewResponse>.Success(response), asJson: false).Output;
+
+    [Fact]
+    public void ProjectLineNamesEachGrammarCountInsteadOfSumming()
+    {
+        var text = Text(Overview() with { GrammarCounts = new OverviewGrammarCounts(28, 0, 3) });
+
+        Assert.Contains("300 wordforms  28 affix forms, 0 compound rules, 3 phonological rules  100 lexemes", text,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("31 rules", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProjectLineSaysThereIsNoBaselineInsteadOfPrintingZeros()
+    {
+        var text = Text(Overview());
+
+        Assert.Contains("300 wordforms  grammar counts: no Baseline yet  100 lexemes", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("0 affix forms", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void JsonCarriesTheThreeCountsByNameAndNoSum()
+    {
+        var response = Overview() with { GrammarCounts = new OverviewGrammarCounts(28, 1, 2) };
+        using var json = JsonDocument.Parse(SIL.Motif.Commands.Catalog.TimingPresentation.Overview(response).ToJsonString());
+
+        var counts = json.RootElement.GetProperty("grammarCounts");
+        Assert.Equal(28, counts.GetProperty("affixForms").GetInt32());
+        Assert.Equal(1, counts.GetProperty("compoundRules").GetInt32());
+        Assert.Equal(2, counts.GetProperty("phonologicalRules").GetInt32());
+        Assert.False(json.RootElement.TryGetProperty("ruleCount", out _));
+    }
 
     [Fact]
     public void UnparsedWordsReadAsCountsByRecordedReasonWithTheTopWordsAndTheTotal()

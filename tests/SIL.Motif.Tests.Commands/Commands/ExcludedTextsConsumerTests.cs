@@ -40,7 +40,7 @@ public sealed class ExcludedTextsConsumerTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var keptPlaces = new Dictionary<string, int> { ["alpha"] = 2, ["beta"] = 1 };
         var excludedPlaces = new Dictionary<string, int> { ["gamma"] = 4 };
-        _summary = new ProjectSummarySnapshot(3, 7, 3, 0, 0, ["alpha", "beta", "gamma"],
+        _summary = new ProjectSummarySnapshot(3, 7, 3, 0, ["alpha", "beta", "gamma"],
         [
             new ProjectTextSummary(_kept, "Kept", 2, 3, keptPlaces),
             new ProjectTextSummary(_excluded, "Excluded", 1, 4, excludedPlaces) { DigitOccurrenceCount = 7 },

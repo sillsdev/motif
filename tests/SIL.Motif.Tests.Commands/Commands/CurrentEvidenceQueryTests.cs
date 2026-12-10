@@ -41,7 +41,7 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
         File.SetLastWriteTimeUtc(fwDataPath, savedUtc.UtcDateTime);
         var project = new ProjectLocator(fwDataPath, "project");
         var textId = Guid.NewGuid();
-        var summary = new ProjectSummarySnapshot(2, 3, 4, 5, 6, ["motifa", "motifb"],
+        var summary = new ProjectSummarySnapshot(2, 3, 4, 6, ["motifa", "motifb"],
             [new ProjectTextSummary(textId, "Genesis", 2, 3,
                 new Dictionary<string, int>(StringComparer.Ordinal)
                 {
@@ -87,7 +87,7 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
                    MotifSchema.CurrentSchema, new Version(1, 0)))
         {
             var projection = new TextWordsProjection([new TextWordsProjectedText(textId, "Text", [], [])], []);
-            var summary = new ProjectSummarySnapshot(1, 1, 1, 0, 0, ["cat"],
+            var summary = new ProjectSummarySnapshot(1, 1, 1, 0, ["cat"],
                 [new ProjectTextSummary(textId, "Text", 1, 1,
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["cat"] = 1 })]);
             var baselineRoot = Path.Combine(_root, "damaged-baseline");
@@ -193,7 +193,7 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
         new BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(project),
             new BaselinePublication(root, Path.Combine(root, "project.fwdata"), token),
             DateTimeOffset.Parse("2026-09-24T10:30:00Z"), DateTimeOffset.Parse("2026-09-24T10:00:00Z"), TestTextWords.Empty,
-            new ProjectSummarySnapshot(0, 0, 0, 0, 0, [], []));
+            new ProjectSummarySnapshot(0, 0, 0, 0, [], []));
         new NamedSelectionRepository(database).SetDefault("Default", [], ["cat", "dog"],
             SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null);
         var tokenJson = JsonSerializer.Serialize(token, MotifJson.CreateOptions());
@@ -261,7 +261,7 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
         var root = Path.Combine(_root, "baseline");
         new BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(project),
             new BaselinePublication(root, Path.Combine(root, "timing.fwdata"), token),
-            savedUtc, savedUtc, TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, 0, [], []));
+            savedUtc, savedUtc, TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, [], []));
         new NamedSelectionRepository(database).SetDefault("Default", [], ["cat", "dog"],
             SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null);
         var tokenJson = JsonSerializer.Serialize(token, MotifJson.CreateOptions());
@@ -334,7 +334,7 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
         var root = Path.Combine(_root, "baseline");
         new BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(project),
             new BaselinePublication(root, Path.Combine(root, "historic.fwdata"), newToken),
-            savedUtc, savedUtc, TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, 0, [], []));
+            savedUtc, savedUtc, TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, [], []));
         new AssessmentRepository(database).Record(Record("old", ["cat"], [new AssessedWord("cat", "analysed", [], 1)],
             "2026-09-23T11:00:00Z", JsonSerializer.Serialize(oldToken, MotifJson.CreateOptions())));
         if (currentProjectSavedAgain) File.SetLastWriteTimeUtc(fwDataPath, savedUtc.UtcDateTime.AddMinutes(1));
@@ -366,7 +366,7 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
         var root = Path.Combine(_root, "baseline");
         new BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(project),
             new BaselinePublication(root, Path.Combine(root, "override.fwdata"), token),
-            savedUtc, savedUtc, TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, 0, [], []));
+            savedUtc, savedUtc, TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, [], []));
         new NamedSelectionRepository(database).SetDefault("Default", [], ["cat", "dog"],
             SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null);
         var tokenJson = JsonSerializer.Serialize(token, MotifJson.CreateOptions());

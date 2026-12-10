@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Worker.Store;
@@ -103,6 +104,13 @@ public static class OverviewCommand
             try { return repository.Get(id); }
             catch (KeyNotFoundException) { return null; }
         }
+    }
+
+    // Read from the saved project file; an unreadable project shows none rather than zeros.
+    private static OverviewGrammarCounts? ReadGrammarCounts(string fwDataPath)
+    {
+        try { return FwDataGrammarCountsReader.Read(fwDataPath); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Xml.XmlException) { return null; }
     }
 
     internal static CommandOutcome<CurrentEvidenceSnapshot> ReadCurrentForOverview(MotifDatabase database,
@@ -227,7 +235,7 @@ public static class OverviewCommand
                 evidence.ProjectName, evidence.MotifStoreCreatedUtc, evidence.LastFieldWorksSaveUtc,
                 words.Count, selection?.TextCount ?? chosenTextIds?.Count ?? 0,
                 selection?.AddedWordCount ?? evidence.DefaultSelection?.AddedWords.Count ?? 0,
-                selection?.TotalOccurrences ?? 0, summary?.WordformCount ?? 0, summary?.RuleCount ?? 0,
+                selection?.TotalOccurrences ?? 0, summary?.WordformCount ?? 0,
                 summary?.LexemeCount ?? 0, assessment?.AssessmentId,
                 assessment is null ? null : DateTimeOffset.Parse(
                     assessment.SavedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
@@ -251,6 +259,7 @@ public static class OverviewCommand
                     YourWords = warningCounts.YourWords,
                 })
             {
+                GrammarCounts = evidence.Baseline is null ? null : ReadGrammarCounts(project.FullFwDataPath),
                 WritingSystems = summary?.WritingSystems ?? [],
                 LastParserRefusal = evidence.LastParserRefusal,
                 WordOrigins = assessedWords.Where(word => word.Origin is not null).ToDictionary(

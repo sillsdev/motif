@@ -309,7 +309,7 @@ public sealed class BaselineRepositoryTests : IDisposable
     private MotifDatabase OpenDatabase(string name) => MotifDatabase.OpenOwned(
         Path.Combine(_root, name + ".motif.db"), Project(name), MotifSchema.CurrentSchema, new Version(1, 0));
 
-    private static ProjectSummarySnapshot Summary() => new(2, 3, 4, 5, 6, ["motifa", "motifb"],
+    private static ProjectSummarySnapshot Summary() => new(2, 3, 4, 6, ["motifa", "motifb"],
         [new ProjectTextSummary(Guid.NewGuid(), "Genesis", 2, 3,
             new Dictionary<string, int>(StringComparer.Ordinal) { ["motifa"] = 2, ["motifb"] = 1 }),
          new ProjectTextSummary(Guid.NewGuid(), "Exodus", 1, 0, new Dictionary<string, int>())]);

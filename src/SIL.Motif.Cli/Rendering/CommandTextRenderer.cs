@@ -1876,7 +1876,7 @@ public static class CommandTextRenderer
                 $"{response.TextOccurrenceCount:N0} occurrences");
         else
             text.AppendLine("Selection default: not resolved against this Baseline");
-        text.AppendLine($"Project    {response.WordformCount:N0} wordforms  {response.RuleCount:N0} rules  {response.LexemeCount:N0} lexemes");
+        text.AppendLine($"Project    {response.WordformCount:N0} wordforms  {OverviewGrammarCounts(response)}  {response.LexemeCount:N0} lexemes");
         text.AppendLine($"Fingerprints baseline {ShortHash(response.BaselineToken?.SemanticSnapshotDigest)}  " +
             $"grammar {ShortHash(response.GrammarFingerprint)}  Selection {ShortHash(response.SelectionFingerprint)}");
         var coverage = FormatPercent(response.WordCoveragePercent);
@@ -2767,6 +2767,11 @@ public static class CommandTextRenderer
     private static string FormatPercent(double? value) => value is { } percent
         ? percent.ToString("N0", CultureInfo.CurrentCulture) + "%"
         : "not recorded";
+
+    private static string OverviewGrammarCounts(OverviewResponse response) =>
+        response.GrammarCounts is { } counts
+            ? $"{counts.AffixForms:N0} affix forms, {counts.CompoundRules:N0} compound rules, {counts.PhonologicalRules:N0} phonological rules"
+            : response.BaselineCapturedUtc is null ? "grammar counts: no Baseline yet" : "grammar counts: unavailable";
 
     private static string ShortHash(string? value) => value is null ? "unknown" : value[..Math.Min(8, value.Length)] + "…";
 

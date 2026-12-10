@@ -677,7 +677,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
                         : Array.Empty<TextWordsProjectedWordform>(),
                     .. extraWordforms,
                 ]),
-                new ProjectSummarySnapshot(2 + _extraWords, (_ambiguousMutu ? 4 : 3) + _extraWords, 2 + _extraWords, 0, 0, ["sita", "mutu"],
+                new ProjectSummarySnapshot(2 + _extraWords, (_ambiguousMutu ? 4 : 3) + _extraWords, 2 + _extraWords, 0, ["sita", "mutu"],
                     [new ProjectTextSummary(TextId, "Hadithi", 2 + _extraWords, (_ambiguousMutu ? 4 : 3) + _extraWords,
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["sita"] = 2, ["mutu"] = _ambiguousMutu ? 2 : 1 })]));
         }
