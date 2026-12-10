@@ -31,6 +31,14 @@ public static class GuidePatternOperationKinds
     /// </summary>
     public const string Retire = "guide/pattern/retire";
 
+    /// <summary>
+    /// Reaffirms a pattern (#1459): the target is the pattern item and <c>after</c> is <c>{by, at, reason, stamp, morphemes}</c>. It rewrites the
+    /// <c>stamp</c> and <c>morphemes</c> lines to the values given, which the staging step read from the Proposal's after-state, sets the
+    /// block's version to the one that carries reaffirmations, and inserts one <c>reaffirmed: by time reason</c> line before the closing fence.
+    /// Apply recomputes every stamp from the real after-state, so a value that does not match leaves the pattern stale and Apply refused.
+    /// </summary>
+    public const string Reaffirm = "guide/pattern/reaffirm";
+
 #pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
     [ModuleInitializer]
     internal static void Register()
@@ -53,6 +61,11 @@ public static class GuidePatternOperationKinds
         OperationKindRegistry.Register(Retire);
         OperationHandlerRegistry.Register(Retire, GuidePatternRetireHandler.Instance);
         OperationSlotRegistry.Register(Retire, operation => new OperationSlot(OperationSlotRegistry.Target(operation), SnapshotFields.GuideSections, "retired"));
+        OperationKindRegistry.Register(Reaffirm);
+        OperationHandlerRegistry.Register(Reaffirm, GuidePatternReaffirmHandler.Instance);
+        // One slot per operation: a pattern edited again after a reaffirm is reaffirmed again in the same Proposal.
+        OperationSlotRegistry.Register(Reaffirm, operation => new OperationSlot(OperationSlotRegistry.Target(operation), SnapshotFields.GuideSections,
+            OperationSlotRegistry.MemberKey(operation.OperationId)));
     }
 #pragma warning restore CA2255
 }
@@ -198,6 +211,85 @@ internal sealed class GuidePatternRetireHandler : IOperationHandler
     }
 
     // The block's paragraph texts in order, so the effect shows exactly the line that was added.
+    private static Dictionary<string, string> Read(ICmPossibility item) => new(StringComparer.Ordinal)
+    {
+        ["block"] = string.Join("\n", item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph => paragraph.Contents?.Text ?? "") ?? []),
+    };
+
+    private static (CanonicalId Id, ICmPossibility Item) Resolve(LcmCache cache, OperationEnvelope operation)
+    {
+        var (id, item) = TargetResolution.Resolve<ICmPossibility>(cache, operation, Kind);
+        if (!GdrSectionSupport.IsPatternItem(item))
+            throw new InvalidOperationException($"'{Kind}': '{id.Value}' is not a Guide ambiguity pattern.");
+        return (id, item);
+    }
+}
+
+internal sealed class GuidePatternReaffirmHandler : IOperationHandler
+{
+    internal static readonly GuidePatternReaffirmHandler Instance = new();
+    private GuidePatternReaffirmHandler() { }
+
+    private const string Kind = GuidePatternOperationKinds.Reaffirm;
+
+    public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
+    {
+        var (id, item) = Resolve(cache, operation);
+        var payload = Payload(operation);
+        var before = Read(item);
+        var paragraphs = item.DiscussionOA!.ParagraphsOS.OfType<IStTxtPara>().ToList();
+        var closing = paragraphs.LastOrDefault(paragraph => (paragraph.Contents?.Text ?? "").Trim() == GuidePatternBlock.ClosingFence) ??
+            throw new InvalidOperationException($"'{Kind}': the pattern '{id.Value}' has no closing fence to reaffirm before.");
+        Replace(paragraphs, "version: ", "version: " + GuidePatternBlock.ReaffirmedVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), id);
+        Replace(paragraphs, "stamp: ", "stamp: " + payload.Stamp, id);
+        Replace(paragraphs, "morphemes: ", "morphemes: " + payload.Morphemes, id);
+        var ws = closing.Contents.get_WritingSystem(0);
+        var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+        item.DiscussionOA.ParagraphsOS.Insert(item.DiscussionOA.ParagraphsOS.IndexOf(closing), line);
+        line.StyleRules = closing.StyleRules;
+        line.Contents = TsStringUtils.MakeString(payload.Reaffirmation.Line(), ws);
+        touchedTargets.Add(id);
+        return new ExpectedEffect(id, SnapshotFields.GuideSections, before, Read(item));
+    }
+
+    public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
+    {
+        var (id, item) = Resolve(cache, operation);
+        var current = Read(item);
+        return new ExpectedEffect(id, SnapshotFields.GuideSections, current, current);
+    }
+
+    // The one paragraph that starts with the key is rewritten in place, keeping its style and writing system.
+    private static void Replace(List<IStTxtPara> paragraphs, string prefix, string text, CanonicalId id)
+    {
+        var paragraph = paragraphs.SingleOrDefault(candidate => (candidate.Contents?.Text ?? "").StartsWith(prefix, StringComparison.Ordinal)) ??
+            throw new InvalidOperationException($"'{Kind}': the pattern '{id.Value}' has no single '{prefix.Trim()}' line to rewrite.");
+        paragraph.Contents = TsStringUtils.MakeString(text, paragraph.Contents.get_WritingSystem(0));
+    }
+
+    private sealed record ReaffirmPayload(GuidePatternReaffirmation Reaffirmation, string Stamp, string Morphemes);
+
+    private static ReaffirmPayload Payload(OperationEnvelope operation)
+    {
+        var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
+        ClosedPayloadParsing.RequireObject(after, Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["by", "at", "reason", "stamp", "morphemes"], Kind);
+        var by = ClosedPayloadParsing.GetRequiredString(after, "by", Kind);
+        var at = ClosedPayloadParsing.GetRequiredString(after, "at", Kind);
+        var reason = ClosedPayloadParsing.GetRequiredString(after, "reason", Kind).Trim();
+        var stamp = ClosedPayloadParsing.GetRequiredString(after, "stamp", Kind);
+        var morphemes = ClosedPayloadParsing.GetRequiredString(after, "morphemes", Kind);
+        if (!DateTimeOffset.TryParseExact(at, GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var time))
+            throw new InvalidOperationException($"'{Kind}': 'at' is not a time like 2026-12-09T10:30:00Z: {at}");
+        if (reason.Length == 0 || reason.Length > GuidePatternBlock.MaxReasonLength || reason.Any(char.IsControl) || by.Any(char.IsWhiteSpace) || by.Length == 0)
+            throw new InvalidOperationException($"'{Kind}': the reason is one non-empty line of at most {GuidePatternBlock.MaxReasonLength} characters, and 'by' holds no space.");
+        if (!GuidePatternBlock.IsTaggedHash(stamp) || !GuidePatternBlock.IsTaggedHash(morphemes))
+            throw new InvalidOperationException($"'{Kind}': stamp and morphemes are tagged hashes like {GuidePatternBlock.HashTag}:0123456789abcdef.");
+        return new ReaffirmPayload(new GuidePatternReaffirmation(by, time, reason), stamp, morphemes);
+    }
+
+    // The block's paragraph texts in order, so the effect shows exactly the lines that changed.
     private static Dictionary<string, string> Read(ICmPossibility item) => new(StringComparer.Ordinal)
     {
         ["block"] = string.Join("\n", item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph => paragraph.Contents?.Text ?? "") ?? []),

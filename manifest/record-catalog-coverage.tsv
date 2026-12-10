@@ -1729,6 +1729,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	guide/evidence/create	(no direct field edit)
 # Handler	guide/evidence/removeWords	(no direct field edit)
 # Handler	guide/pattern/create	(no direct field edit)
+# Handler	guide/pattern/reaffirm	(no direct field edit)
 # Handler	guide/pattern/retire	(no direct field edit)
 # Handler	guide/section/create	(no direct field edit)
 # Handler	guide/section/move	(no direct field edit)

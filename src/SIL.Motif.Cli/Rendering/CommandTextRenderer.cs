@@ -179,6 +179,7 @@ public static class CommandTextRenderer
             GuideSourceListResponse r => RenderGuideSourceList(r),
             GuidePatternAddResponse r => RenderGuidePatternAdd(r),
             GuidePatternRetireResponse r => RenderGuidePatternRetire(r),
+            GuideReaffirmResponse r => RenderGuideReaffirm(r),
             ExpectResponse r => RenderExpect(r),
             ExpectListResponse r => RenderExpectList(r),
             ExpectShowResponse r => RenderExpectShow(r),
@@ -1969,6 +1970,17 @@ public static class CommandTextRenderer
     private static string RenderGuidePatternRetire(GuidePatternRetireResponse response) =>
         $"Staged the retirement of pattern {response.Pattern} in {response.DraftName} ({response.OperationCount} operation(s)). " +
         "Apply, then run 'baseline capture --project <fwdata>'; a retired pattern counts for nothing and nothing is deleted." + Environment.NewLine;
+
+    private static string RenderGuideReaffirm(GuideReaffirmResponse response)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"Staged the reaffirmation of {response.Total} ambiguity pattern(s) in {response.DraftName} ({response.OperationCount} operation(s)); reason: {response.Reason}");
+        foreach (var pattern in response.Patterns)
+            text.AppendLine($"  {pattern.Pattern}  {(pattern.Abbreviation.Length > 0 ? pattern.Abbreviation : pattern.Section)}  changed: {pattern.Why}");
+        if (response.Total > response.Patterns.Count) text.AppendLine($"  ... and {response.Total - response.Patterns.Count} more.");
+        text.AppendLine("Finalize, dry-run and apply as usual; the Trial report counts the reaffirmations with their reasons.");
+        return text.ToString();
+    }
 
     private static string RenderGuideSourceLink(GuideSourceLinkResponse response)
     {

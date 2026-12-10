@@ -26,13 +26,18 @@ public sealed record GuidePatternLine(string Text, IReadOnlyList<Guid> Links, st
 /// <param name="Morphemes">The tagged hash of the features, glosses and inflection-class data of every analysis the forms link, when the pattern was staged, as <c>c1:&lt;hex&gt;</c>.</param>
 /// <param name="GlossWs">The writing systems the glosses of the linked analyses were in when the pattern was staged, sorted; the morphemes stamp covers only these, so a gloss added in another writing system later does not change it.</param>
 /// <param name="Retirement">Who retired the pattern and when, or null while it counts. A retired pattern is kept and counts for nothing.</param>
+/// <param name="Reaffirmations">Each time a caller restamped the pattern, oldest first, with the reason given (#1459). Empty for a pattern never reaffirmed.</param>
 public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset At, Guid? Pos, Guid? InflClass, Guid? Slot, string Stamp, string Morphemes, IReadOnlyList<string> GlossWs,
-    GuidePatternRetirement? Retirement = null)
+    GuidePatternRetirement? Retirement = null, IReadOnlyList<GuidePatternReaffirmation>? Reaffirmations = null)
 {
+    /// <summary>The reaffirmations, never null.</summary>
+    public IReadOnlyList<GuidePatternReaffirmation> Reaffirmed => Reaffirmations ?? [];
+
     /// <summary>Equal when every field is equal; the writing systems compare by value.</summary>
     public bool Equals(GuidePatternBlock? other) =>
         other is not null && By == other.By && Class == other.Class && At == other.At && Pos == other.Pos && InflClass == other.InflClass
-        && Slot == other.Slot && Stamp == other.Stamp && Morphemes == other.Morphemes && GlossWs.SequenceEqual(other.GlossWs) && Equals(Retirement, other.Retirement);
+        && Slot == other.Slot && Stamp == other.Stamp && Morphemes == other.Morphemes && GlossWs.SequenceEqual(other.GlossWs) && Equals(Retirement, other.Retirement)
+        && Reaffirmed.SequenceEqual(other.Reaffirmed);
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(By, Class, At, Pos, InflClass, Slot, Stamp, Morphemes);
@@ -48,6 +53,15 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
 
     /// <summary>The block's format version, written as <c>version: 1</c>.</summary>
     public const int Version = 1;
+
+    /// <summary>The format version of a block that carries <c>reaffirmed</c> lines (#1459). A new optional key bumps the version, so an older reader fails safe by reading the pattern <c>unreadable</c>.</summary>
+    public const int ReaffirmedVersion = 2;
+
+    /// <summary>The key of a reaffirmation line: <c>reaffirmed: &lt;by&gt; &lt;time&gt; &lt;reason&gt;</c>.</summary>
+    public const string ReaffirmedKey = "reaffirmed";
+
+    /// <summary>The longest reason a reaffirmation holds, in characters.</summary>
+    public const int MaxReasonLength = 200;
 
     /// <summary>The start of every pattern item's name; with the fence and a section owner it marks the item.</summary>
     public const string NamePrefix = "Ambiguity: ";
@@ -105,7 +119,7 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
         var lines = new List<string>
         {
             OpeningFence,
-            "version: " + Version.ToString(CultureInfo.InvariantCulture),
+            "version: " + (Reaffirmed.Count > 0 ? ReaffirmedVersion : Version).ToString(CultureInfo.InvariantCulture),
             "by: " + By,
             "class: " + Class,
             "at: " + At.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture),
@@ -116,6 +130,7 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
         lines.Add("stamp: " + Stamp);
         lines.Add("morphemes: " + Morphemes);
         lines.Add(GlossWsKey + ": " + (GlossWs.Count == 0 ? NoGlossWs : string.Join(", ", GlossWs)));
+        foreach (var reaffirmation in Reaffirmed) lines.Add(reaffirmation.Line());
         if (Retirement is { } retirement) lines.Add(retirement.Line());
         lines.Add(ClosingFence);
         return lines;
@@ -134,8 +149,9 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
         string? by = null, kind = null, stamp = null, morphemes = null;
         IReadOnlyList<string>? glossWs = null;
         GuidePatternRetirement? retirement = null;
+        var reaffirmations = new List<GuidePatternReaffirmation>();
         DateTimeOffset? at = null;
-        var version = false;
+        var version = 0;
         var narrowing = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var closed = false;
         foreach (var paragraph in paragraphs.Skip(1))
@@ -150,9 +166,17 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
             switch (key)
             {
                 case "version":
-                    if (version || value != Version.ToString(CultureInfo.InvariantCulture))
-                    { problem = $"The block's version is not {Version}: {value}"; return null; }
-                    version = true;
+                    if (version != 0 || !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedVersion) ||
+                        parsedVersion is not (Version or ReaffirmedVersion))
+                    { problem = $"The block's version is not {Version} or {ReaffirmedVersion}: {value}"; return null; }
+                    version = parsedVersion;
+                    break;
+                case ReaffirmedKey:
+                    var first = value.IndexOf(' ');
+                    var second = first < 0 ? -1 : value.IndexOf(' ', first + 1);
+                    if (first <= 0 || second < 0 || !TryParseTime(value[(first + 1)..second], out var reaffirmedAt) || value[(second + 1)..].Trim().Length == 0)
+                    { problem = $"The reaffirmed line is not 'by time reason': {value}"; return null; }
+                    reaffirmations.Add(new GuidePatternReaffirmation(value[..first], reaffirmedAt, value[(second + 1)..].Trim()));
                     break;
                 case "by" when by is null && value.Length > 0: by = value; break;
                 case "class" when kind is null && value is AgentClass or PersonClass: kind = value; break;
@@ -188,11 +212,13 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
             }
         }
         if (!closed) { problem = "The motif-pattern block has no closing fence."; return null; }
-        if (!version || by is null || kind is null || at is null || stamp is null || morphemes is null || glossWs is null)
+        if (reaffirmations.Count > 0 && version != ReaffirmedVersion)
+        { problem = $"A reaffirmed line needs version {ReaffirmedVersion}."; return null; }
+        if (version == 0 || by is null || kind is null || at is null || stamp is null || morphemes is null || glossWs is null)
         { problem = "The block lacks its version, by, class, at, stamp, morphemes or glossws line."; return null; }
         return new GuidePatternBlock(by, kind, at.Value, narrowing.TryGetValue(PosKey, out var pos) ? pos : null,
             narrowing.TryGetValue(InflClassKey, out var inflClass) ? inflClass : null,
-            narrowing.TryGetValue(SlotKey, out var slot) ? slot : null, stamp, morphemes, glossWs, retirement);
+            narrowing.TryGetValue(SlotKey, out var slot) ? slot : null, stamp, morphemes, glossWs, retirement, reaffirmations);
     }
 
     private static bool TryParseTime(string value, out DateTimeOffset time) =>
@@ -231,4 +257,14 @@ public sealed record GuidePatternRetirement(string By, DateTimeOffset At)
 {
     /// <summary>The block line.</summary>
     public string Line() => GuidePatternBlock.RetiredKey + ": " + By + " " + At.UtcDateTime.ToString(GuidePatternBlock.TimeFormat, CultureInfo.InvariantCulture);
+}
+
+/// <summary>One restamp of a pattern: who reaffirmed it, when, and the one-line reason, the <c>reaffirmed: &lt;by&gt; &lt;time&gt; &lt;reason&gt;</c> line of its block (#1459).</summary>
+/// <param name="By">The caller identity that reaffirmed it; it holds no space.</param>
+/// <param name="At">When, UTC.</param>
+/// <param name="Reason">The required one-line reason.</param>
+public sealed record GuidePatternReaffirmation(string By, DateTimeOffset At, string Reason)
+{
+    /// <summary>The block line.</summary>
+    public string Line() => GuidePatternBlock.ReaffirmedKey + ": " + By + " " + At.UtcDateTime.ToString(GuidePatternBlock.TimeFormat, CultureInfo.InvariantCulture) + " " + Reason;
 }

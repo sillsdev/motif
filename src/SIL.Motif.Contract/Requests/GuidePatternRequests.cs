@@ -16,3 +16,14 @@ public sealed record GuidePatternAddRequest(string ProjectPath, string Section, 
 /// <param name="Pattern">The canonical id of the pattern item, as <c>query guide --select +patterns</c> shows it.</param>
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
 public sealed record GuidePatternRetireRequest(string ProjectPath, string Pattern, string? Draft = null);
+
+/// <summary>
+/// Reaffirms the ambiguity patterns this Proposal leaves stale (#1459): restamps each to the Proposal's after-state with a required
+/// one-line reason. Scoped to the patterns the Draft makes stale, or, with <paramref name="Section"/>, to every stale pattern of that
+/// section, which is how staleness from outside Motif is cleared.
+/// </summary>
+/// <param name="ProjectPath">The .fwdata file.</param>
+/// <param name="Reason">One line, at most 200 characters, saying why the patterns still hold.</param>
+/// <param name="Section">A Guide section (GDR-n or canonical id) to narrow to, or null for every pattern the Draft makes stale.</param>
+/// <param name="Draft">The Draft to stage into, or null for the pending changes.</param>
+public sealed record GuideReaffirmRequest(string ProjectPath, string Reason, string? Section = null, string? Draft = null);

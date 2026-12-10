@@ -353,7 +353,7 @@ public static class GdrSectionSupport
         if (SelfAndOwners(target).OfType<ICmPossibility>().Any(item => IsPatternItem(item)))
             throw new InvalidOperationException(
                 $"'{kind}': '{SIL.Motif.Contract.Ids.CanonicalId.FromGuid(target.Guid).Value}' is a Guide ambiguity pattern, which only " +
-                "'guide pattern add' and 'guide pattern retire' write; stage a new pattern, and retire this one, to change what it covers.");
+                "'guide pattern add', 'guide pattern retire' and 'guide reaffirm' write; stage a new pattern, and retire this one, to change what it covers.");
     }
 }
 

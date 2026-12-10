@@ -180,6 +180,7 @@ internal static class GuideSubject
             ["pos"] = Link(pattern.Block?.Pos), ["inflclass"] = Link(pattern.Block?.InflClass), ["slot"] = Link(pattern.Block?.Slot),
             ["stamp"] = pattern.Block?.Stamp, ["morphemes"] = pattern.Block?.Morphemes,
             ["retired"] = pattern.Block?.Retirement is { } retirement ? retirement.By + " " + retirement.At.UtcDateTime.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture) : null,
+            ["reaffirmed"] = new JsonArray([.. (pattern.Block?.Reaffirmed ?? []).Select(item => (JsonNode)(item.Line()[(GuidePatternBlock.ReaffirmedKey.Length + 2)..]))]),
             ["state"] = pattern.State,
             ["problems"] = new JsonArray([.. pattern.Problems.Select(problem => (JsonNode)problem)]),
             ["forms"] = new JsonArray([.. pattern.Forms.Select(form => (JsonNode)new JsonObject

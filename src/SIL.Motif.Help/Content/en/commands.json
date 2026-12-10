@@ -2610,10 +2610,20 @@
   },
   "guide pattern retire": {
     "title": "Retire an ambiguity pattern",
-    "description": "Stages a mark in an ambiguity pattern's block, so it counts for nothing; nothing is deleted and its forms never change. An agent may retire only a pattern it staged itself, never a person's; a person may retire any. To change what a pattern covers, stage a new pattern and retire the old one.",
+    "description": "Stages a mark in an ambiguity pattern's block, so it counts for nothing; nothing is deleted and its forms never change. An agent may retire only a pattern it staged itself, never a person's; a person may retire any. To change what a pattern covers, stage a new pattern and retire the old one; a pattern that only went stale and still holds is reaffirmed instead (guide reaffirm).",
     "source": "Hand-written from the ambiguity pattern storage design in #1455 and ADR 0044.",
     "fields": {
       "pattern": "The canonical id of the pattern item, from query guide with the patterns preset.",
+      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
+    }
+  },
+  "guide reaffirm": {
+    "title": "Reaffirm stale patterns",
+    "description": "Restamps, with a required one-line reason, every ambiguity pattern this Proposal's Draft makes stale, which Apply otherwise refuses. With section it covers every stale pattern of that section instead, which is how staleness from outside Motif is cleared. A dangling or unreadable pattern is not reaffirmed, and nothing reaches the FieldWorks project until a person applies the Draft.",
+    "source": "Hand-written from the Apply rule of the #1275 design and #1459.",
+    "fields": {
+      "reason": "One line, at most 200 characters, saying why the patterns still hold; required, and shown in the next Trial report.",
+      "section": "Narrows to the stale patterns of one Guide section, by GDR-n number or canonical id; omit for the patterns this Draft makes stale.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
   },

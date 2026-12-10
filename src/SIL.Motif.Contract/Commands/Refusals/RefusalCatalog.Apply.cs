@@ -25,6 +25,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ApplyOrphanedAnswerOperations, FailureReason.Refused),
         Spec(RefusalCodes.ApplyGateUndeclared, FailureReason.Refused, NextStep.PersonStep()),
         Spec(RefusalCodes.ApplyTrialGate, FailureReason.Refused, NextStep.PersonStep()),
+        Spec(RefusalCodes.ApplyStaleLinks, FailureReason.Refused, Command("guide reaffirm", Caller("project"), ("section", NextArg.Fact("section")))),
         Spec(RefusalCodes.ApplyNotReady, FailureReason.Refused),
         Spec(RefusalCodes.ApplyNotSaved, FailureReason.Refused),
         Spec(RefusalCodes.ApplyPreconditionFailed, FailureReason.Refused),

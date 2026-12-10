@@ -25,6 +25,9 @@ internal sealed record StagedGuidePattern(string Id, string Section, string Abbr
 /// <summary>What staging the retirement of a pattern decided.</summary>
 internal sealed record StagedGuidePatternRetirement(string Pattern, string DraftName, int Operations);
 
+/// <summary>What staging a reaffirm decided.</summary>
+internal sealed record StagedGuideReaffirm(IReadOnlyList<GuideReaffirmedPattern> Patterns, int Total, string DraftName, int Operations);
+
 public static partial class ProposalCommands
 {
     private const string PatternDiscussionField = "CmPossibility.Discussion";
@@ -174,6 +177,86 @@ public static partial class ProposalCommands
         if (!outcome.Succeeded) return CommandOutcome<StagedGuidePatternRetirement>.Refused(outcome.Refusal!);
         var all = outcome.Value!;
         return CommandOutcome<StagedGuidePatternRetirement>.Success(staged! with
+        {
+            DraftName = all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName, Operations = all.Sum(item => item.Operations.Count),
+        });
+    }
+
+    /// <summary>
+    /// Stages one <c>guide/pattern/reaffirm</c> per stale pattern in one Draft save (#1459). The step reads the project as the Draft will
+    /// leave it, so a claim edit staged just before counts. Without a section it covers the patterns this Draft makes stale (stale after,
+    /// not stale in the saved project); with one it covers every stale pattern of that section, which clears staleness that came from
+    /// outside Motif. A pattern that is dangling or unreadable is not reaffirmed: a restamp cannot repair a link.
+    /// </summary>
+    internal static CommandOutcome<StagedGuideReaffirm> StageGuideReaffirm(string projectPath, string reason, string? section, string? namedDraft)
+    {
+        StagedGuideReaffirm? staged = null;
+        var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
+        {
+            var draftName = namedDraft ?? PendingChanges.DraftName;
+            try
+            {
+                var inSavedProject = ProjectReadCache.ReadSaved(project, (_, saved) => ApplyStaleLinks.Snapshot(saved));
+                var steps = new List<ComposeStep>
+                {
+                    new(null, "ReaffirmGuidePatterns", (cache, _) =>
+                    {
+                        ICmPossibility? scope = null;
+                        if (section is not null)
+                            scope = GdrEvidenceReader.FindSection(cache, section) ??
+                                throw new GuidePatternRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{section}'.");
+                        var repository = cache.ServiceLocator.ObjectRepository;
+                        var targets = GdrPatternReader.Scan(cache).Where(pattern => pattern.State == GdrPattern.Stale && pattern.Block is not null &&
+                            (scope is not null ? pattern.Section == scope.Guid
+                                : !inSavedProject.TryGetValue(pattern.Id, out var was) || was != GdrPattern.Stale)).ToList();
+                        if (targets.Count == 0)
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternNothingStale, FailureReason.Refused, scope is not null
+                                ? $"No ambiguity pattern of section {section} is stale in this Draft's state, so there is nothing to reaffirm."
+                                : "This Draft makes no ambiguity pattern stale. Staleness that was already in the project is cleared one section at a time: " +
+                                  "guide reaffirm --section <GDR-n> --reason \"<why>\"; find the sections with query guide --select id,number,pattern-state --where 'pattern-state has stale'.");
+                        ResolveGuideCitation(cache, [.. targets.Select(pattern => CanonicalId.FromGuid(pattern.Section).Value).Distinct()], IsAgentCall);
+                        var now = DateTimeOffset.UtcNow;
+                        var at = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero)
+                            .ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture);
+                        var listed = new List<GuideReaffirmedPattern>();
+                        var operations = new List<OperationEnvelope>();
+                        foreach (var pattern in targets)
+                        {
+                            var owner = (ICmPossibility)repository.GetObject(pattern.Section);
+                            var claim = GuideClaimStamp.Of(owner);
+                            var analyses = pattern.Forms.SelectMany(form => form.Morphemes).Distinct()
+                                .Select(guid => repository.GetObject(guid)).OfType<IMoMorphSynAnalysis>().ToList();
+                            var morphemes = GuideMorphemeStamp.Of(analyses, pattern.Block!.GlossWs);
+                            var why = (claim != pattern.Block.Stamp, morphemes != pattern.Block.Morphemes) switch
+                            {
+                                (true, true) => "claim+morphemes", (true, false) => "claim", _ => "morphemes",
+                            };
+                            if (listed.Count < GuideReaffirmResponse.Shown)
+                                listed.Add(new GuideReaffirmedPattern(CanonicalId.FromGuid(pattern.Id).Value, CanonicalId.FromGuid(pattern.Section).Value,
+                                    GdrSectionSupport.NumberOf(cache, owner), why));
+                            operations.Add(new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Reaffirm, target: CanonicalId.FromGuid(pattern.Id),
+                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at, reason, stamp = claim, morphemes })));
+                        }
+                        staged = new StagedGuideReaffirm(listed, targets.Count, "", 0);
+                        return (JsonSerializer.SerializeToElement(new { patterns = targets.Count }), operations.ToArray());
+                    }),
+                    new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
+                };
+                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+                return ComposeStepsIntoDraft(database, project, draftName, steps);
+            }
+            catch (Exception exception) when (SqliteConnections.IsBusy(exception))
+            {
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(ProjectStoreCommand.BusyBeforeSave(projectPath));
+            }
+            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            {
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftInvalidFrom(exception, ("draftName", draftName)));
+            }
+        });
+        if (!outcome.Succeeded) return CommandOutcome<StagedGuideReaffirm>.Refused(outcome.Refusal!);
+        var all = outcome.Value!;
+        return CommandOutcome<StagedGuideReaffirm>.Success(staged! with
         {
             DraftName = all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName, Operations = all.Sum(item => item.Operations.Count),
         });

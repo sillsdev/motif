@@ -217,6 +217,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuideSectionsAffected? GuideSections { get; init; }
 
+    /// <summary>The ambiguity patterns the Proposal this report judges reaffirms (#1459), each with its reason; null when it reaffirms none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuideReaffirmations? Reaffirmations { get; init; }
+
     /// <summary>The verdict over this Trial's captured facts and expected losses.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialGate? Gate { get; init; }

@@ -2406,8 +2406,10 @@ public static partial class ProposalCommands
                     : null;
                 if (ApplyAuthorization.PendingChangesRefusal(database, canonicalId) is { } beforeMutationRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(beforeMutationRefusal);
+                var patternsBefore = ApplyStaleLinks.Snapshot(cache);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
-                    attribution.Mode, note, authorization.BoundDryRun?.ExpectedEffects);
+                    attribution.Mode, note, authorization.BoundDryRun?.ExpectedEffects,
+                    checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after));
 
                 // The core never saves; the host does, only after the unit of work has closed.
                 if (!receipt.AlreadyApplied)

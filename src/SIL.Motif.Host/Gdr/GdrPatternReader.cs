@@ -113,14 +113,14 @@ public static class GdrPatternReader
             if (item.Owner is ICmPossibility section && Changed(GuideClaimStamp.Of(section), block.Stamp))
             {
                 stale = true;
-                problems.Add($"stale-claim: the claim parts of section {Id(section.Guid)} changed since the pattern was stated; retire the pattern and stage a new one (guide pattern retire, guide pattern add).");
+                problems.Add($"stale-claim: the claim parts of section {Id(section.Guid)} changed since the pattern was stated; if it still holds, reaffirm it with a reason (guide reaffirm --section {Id(section.Guid)} --reason \"<why>\"); if what it covers changed, retire it and stage a new one (guide pattern retire, guide pattern add).");
             }
             var analyses = forms.SelectMany(form => form.Morphemes).Distinct()
                 .Select(guid => cache.ServiceLocator.ObjectRepository.GetObject(guid)).OfType<IMoMorphSynAnalysis>().ToList();
             if (Changed(GuideMorphemeStamp.Of(analyses, block.GlossWs), block.Morphemes))
             {
                 stale = true;
-                problems.Add("stale-morphemes: a linked analysis changed its category, class, slots, features or gloss since the pattern was stated; retire the pattern and stage a new one (guide pattern retire, guide pattern add).");
+                problems.Add("stale-morphemes: a linked analysis changed its category, class, slots, features or gloss since the pattern was stated; if it still holds, reaffirm it with a reason (guide reaffirm --reason \"<why>\"); if what it covers changed, retire it and stage a new one (guide pattern retire, guide pattern add).");
             }
         }
         return new GdrPattern(item.Guid, (item.Owner as ICmPossibility)?.Guid ?? Guid.Empty, NameOf(item), block, forms,

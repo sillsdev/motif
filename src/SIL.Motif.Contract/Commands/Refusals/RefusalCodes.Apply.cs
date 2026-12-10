@@ -25,6 +25,8 @@ public static partial class RefusalCodes
     public const string ApplyGateUndeclared = "apply.gate-undeclared";
     /// <summary>The newest Trial has no current green gate for Autonomous Apply.</summary>
     public const string ApplyTrialGate = "apply.trial-gate";
+    /// <summary>The Proposal would leave an ambiguity pattern stale, dangling or unreadable that the Baseline did not; one scoped <c>guide reaffirm</c> in the Proposal, or a retirement, clears it (#1459).</summary>
+    public const string ApplyStaleLinks = "apply.stale-links";
     public const string ApplyNotReady = "apply.not-ready";
     public const string ApplyPreconditionFailed = "apply.precondition-failed";
     public const string ApplyProjectInUse = "apply.project-in-use";

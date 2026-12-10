@@ -48,6 +48,28 @@ public static class GuidePatternCommands
             : CommandOutcome<GuidePatternRetireResponse>.Refused(staged.Refusal!);
     }
 
+    /// <summary>
+    /// Stages one scoped batch reaffirm (#1459): every pattern this Draft makes stale, or every stale pattern of one section, is restamped to
+    /// the Draft's after-state with a required one-line reason. An agent or a person may; the reason shows in the next Trial report.
+    /// </summary>
+    public static CommandOutcome<GuideReaffirmResponse> Reaffirm(GuideReaffirmRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var reason = (request.Reason ?? "").Trim();
+        if (reason.Length == 0 || reason.Length > GuidePatternBlock.MaxReasonLength || reason.Any(char.IsControl))
+            return Refuse<GuideReaffirmResponse>(RefusalCodes.GuidePatternReasonRequired, FailureReason.InvalidArgument,
+                $"A reaffirmation needs a reason: one line of at most {GuidePatternBlock.MaxReasonLength} characters saying why the pattern still holds. " +
+                "Repeat the call with --reason \"<why>\".");
+        var guard = ExpectCommands.Guard<GuideReaffirmResponse>(request.ProjectPath, "reaffirm patterns");
+        if (guard is not null) return guard;
+        var staged = ProposalCommands.StageGuideReaffirm(request.ProjectPath, reason,
+            string.IsNullOrWhiteSpace(request.Section) ? null : request.Section.Trim(),
+            string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+        return staged.Succeeded
+            ? CommandOutcome<GuideReaffirmResponse>.Success(new GuideReaffirmResponse(reason, staged.Value!.Patterns, staged.Value.Total, staged.Value.DraftName, staged.Value.Operations))
+            : CommandOutcome<GuideReaffirmResponse>.Refused(staged.Refusal!);
+    }
+
     private static CommandOutcome<T> Refuse<T>(string code, FailureReason reason, string message) where T : class =>
         CommandOutcome<T>.Refused(new Refusal(code, reason, message));
 }
