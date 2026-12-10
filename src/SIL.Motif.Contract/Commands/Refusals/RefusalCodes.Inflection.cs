@@ -10,6 +10,8 @@ public static partial class RefusalCodes
     public const string InflectionUnknownFeature = "inflection.unknown-feature";
     /// <summary>An inflection-authoring intent names a feature value the named feature does not have.</summary>
     public const string InflectionUnknownFeatureValue = "inflection.unknown-feature-value";
+    /// <summary>The slot named by copyAssignmentsFrom belongs to a category unrelated to the new slot's category.</summary>
+    public const string InflectionSlotCopySourceWrongCategory = "inflection.slot-copy-source-wrong-category";
     /// <summary>A stem name is owned by a category the entry's stem analysis neither belongs to nor sits under.</summary>
     public const string InflectionStemNameWrongCategory = "inflection.stem-name-wrong-category";
     /// <summary>A stem name was given for an affix form, which cannot carry one.</summary>

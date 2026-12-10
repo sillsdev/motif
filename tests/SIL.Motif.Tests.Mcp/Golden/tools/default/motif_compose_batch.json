@@ -2470,6 +2470,10 @@
                         "type": "string"
                       },
                       "description": "Optional canonical ids of existing inflectional affix MSAs to assign."
+                    },
+                    "copyAssignmentsFrom": {
+                      "type": "string",
+                      "description": "Optional id of an existing slot whose affix MSAs the new slot also takes (an obligatory twin of an optional slot)."
                     }
                   },
                   "additionalProperties": false,
