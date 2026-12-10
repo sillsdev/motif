@@ -16,4 +16,4 @@ The same decision is never staged twice. Two rulings are the same decision when 
 - If the Draft already stages this decision, the command is refused with `parsimony.decision-already-staged`: `This decision is already staged in Draft '<name>'.`
 - If the finding ID names more than one finding in the Report, the command is refused with `parsimony.finding-ambiguous` and stages nothing, because no single finding can be disposed.
 
-It takes no `--guide`, even from an agent: it stages a Notebook record of a judgment on a finding, not a grammar change, and the finding is its evidence.
+It stages a Notebook judgment, not a grammar change, so no Guide citation is needed.

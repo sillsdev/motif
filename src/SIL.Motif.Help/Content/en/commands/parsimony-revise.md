@@ -10,4 +10,4 @@ Use the `recordId` of a current ruling record. `--expected-heads` must name ever
 
 The revision appends a Notebook record and preserves the finding's subject and evidence binding. Supply a reason to replace it, use `--clear-reason` to remove it, or omit both to preserve it. `ask` requires `--question`; other choices must omit it. This command stages an agent-attributed Draft Proposal. Review it with Dry Run and Preflight; only a person can Apply it.
 
-It takes no `--guide`, even from an agent: it stages a Notebook record of a judgment on a finding, not a grammar change, and the finding is its evidence.
+It stages a Notebook judgment, not a grammar change, so no Guide citation is needed.

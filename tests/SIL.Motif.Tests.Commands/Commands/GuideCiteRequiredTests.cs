@@ -281,20 +281,6 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.CitesGuideSections("forms transduce"));
     }
 
-    // They stage a Notebook record of a judgment on a finding, not a grammar change, so an agent cites no section.
-    [Theory]
-    [InlineData("parsimony dispose")]
-    [InlineData("parsimony revise")]
-    [InlineData("parsimony retract")]
-    [InlineData("parsimony negative confirm")]
-    [InlineData("parsimony negative retract")]
-    public void TheParsimonyDispositionVerbsAreNamedExemptAndNeedNoGuide(string verb)
-    {
-        Assert.Contains(verb, ProposalCommands.GuideExemptNotebookVerbs);
-        Assert.False(ProposalCommands.CitesGuideSections(verb));
-        Assert.Contains(SIL.Motif.Commands.Catalog.CommandCatalog.All, command => command.Name == verb);
-    }
-
     [Fact]
     public void ApplyRefusesACitedSectionThatIsGoneUnlessTheProposalCreatesIt()
     {

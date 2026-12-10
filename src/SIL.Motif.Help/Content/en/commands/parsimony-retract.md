@@ -9,4 +9,4 @@ Use the `recordId` of a current ruling record. `--expected-heads` must name ever
 
 Retraction appends a new Notebook record and retains the earlier judgment history. It stages an agent-attributed Draft Proposal; a person must Apply it. After the retraction is applied and current, refresh the project evidence to see the finding return to Active.
 
-It takes no `--guide`, even from an agent: it stages a Notebook record of a judgment on a finding, not a grammar change, and the finding is its evidence.
+It stages a Notebook judgment, not a grammar change, so no Guide citation is needed.

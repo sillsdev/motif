@@ -23,4 +23,4 @@ Example surface target:
 
 The command appends the existing Notebook create, description, and reserved-field operations to the Draft. Review the Draft with `dry-run`, then a person uses `apply` to save the judgment in FieldWorks. Until Apply succeeds, the negative is not part of the saved project. Run `parsimony expectations` to read it back.
 
-It takes no `--guide`, even from an agent: it stages a Notebook record of a judgment on a finding, not a grammar change, and the finding is its evidence.
+It stages a Notebook judgment, not a grammar change, so no Guide citation is needed.

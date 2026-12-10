@@ -10,4 +10,4 @@ This HumanOnly command stages a retraction revision for a saved reviewed negativ
 
 The command appends the retraction's Notebook operations to a Draft Proposal and preserves the earlier revisions. Review the Draft with `dry-run`, then a person uses `apply` to save the retraction in FieldWorks. Run `parsimony expectations` to confirm the negative is no longer effective.
 
-It takes no `--guide`, even from an agent: it stages a Notebook record of a judgment on a finding, not a grammar change, and the finding is its evidence.
+It stages a Notebook judgment, not a grammar change, so no Guide citation is needed.
