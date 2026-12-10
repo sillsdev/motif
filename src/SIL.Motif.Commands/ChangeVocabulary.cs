@@ -183,6 +183,7 @@ public static class ChangeVocabulary
             ["RelinkNaturalClass"] = ("Point to natural class", "Point to another natural class"),
             ["EditAdhocProhibition"] = ("Change restriction", "Change a co-occurrence restriction"),
             ["EditCompoundRule"] = ("Change compound rule", "Turn a compound rule off or on, or restrict its members"),
+            ["SetActiveParser"] = ("Change active parser", "Choose whether FieldWorks runs XAmple or HermitCrab"),
             ["SetNoDefaultCompounding"] = ("Change default compounding", "Turn default compounding off or on"),
             ["SetAffixMaxApps"] = ("Change affix repeat count", "Let one affix apply more than once in a word"),
             ["SetNotOnClitics"] = ("Change rules on clitics", "Choose whether sound rules also apply to a word with its clitic"),
