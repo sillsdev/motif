@@ -152,6 +152,8 @@ public static class GdrQuery
         IReadOnlyList<GdrClaimSource>? claimSources = null;
         IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved = null;
         IReadOnlyList<(string Gdr, string Title)> recordKeys = [];
+        IReadOnlyList<(string Gdr, Guid Id, int Decisions)> decisionRows = [];
+        IReadOnlyList<(string Draft, string Gdr)> stagedDiscussions = [];
         string? atGrammar = null, atLabel = null;
         string? proposalId = null;
         if (!request.Claims && (request.Limit is not null || request.Cursor is not null || request.Out is not null || request.Force))
@@ -213,6 +215,8 @@ public static class GdrQuery
                 {
                     claimSources = GdrSyncChecker.ReadClaimBlocks(reader.Cache);
                     recordKeys = GdrSyncChecker.ReadRecordKeys(reader.Cache);
+                    decisionRows = GdrSyncChecker.ReadDecisions(reader.Cache);
+                    stagedDiscussions = GuideClaimCheck.StagedDiscussions(database, decisionRows);
                     if (request.Approved is null) projectApproved = ApprovedAnalysisKey.Words(ApprovedMorphologyReader.Read(reader.Cache));
                 }
                 return CommandOutcome<GdrCheckResponse>.Success(checkedResponse with
@@ -246,7 +250,7 @@ public static class GdrQuery
         var blockTimeout = TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds));
         whole = whole with
         {
-            Sections = GuideClaimCheck.Sections(recordKeys, claimSources!, claims.Value.Runs, findings),
+            Sections = GuideClaimCheck.Sections(recordKeys, claimSources!, claims.Value.Runs, findings, GuideClaimCheck.Decisions(request.ProjectPath, decisionRows, stagedDiscussions)),
             Remainder = request.RunBlocks ? GuideClaimCheck.Remainder(claimSources!, claims.Value.Runs, request.ProjectPath, blockTimeout, parserPath, request.BuildIndex, atGrammar)
                 : new GdrGuideRemainder(null, null, null, null, 0, claimSources!.Count, null, "not run (--no-run)"),
         };
