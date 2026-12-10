@@ -2385,7 +2385,6 @@ public static class CommandTextRenderer
         text.AppendLine("  The parse facts are in the --json answer's detail.");
         foreach (var (list, left) in response.DetailNotShown ?? new Dictionary<string, int>())
             text.AppendLine($"  Left out to keep the answer within its size: {CountLabel(left, "item", "items")} of {list}");
-        if (response.DetailNextStep is { } wholeDetail) text.AppendLine("  " + wholeDetail);
         if (response.Occurrences is { } places)
         {
             text.AppendLine(places.PlacesListed < places.Total

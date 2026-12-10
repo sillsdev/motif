@@ -163,11 +163,8 @@ public static class ProposalDifferenceCommands
         }
         // The word's lists shrink until its detail and one place fit; its places then fill what is left.
         var kept = ReadBudget.KeepFor(ReadBudget.EnvelopeReserve, cut => Build(cut, Math.Min(1, places.Count)));
-        var wholeStep = $"Read the whole detail: difference produce --project <fwdata> --proposal {request.ProposalId} --text {request.TextId} --word {request.Word} --limit 1 (an explicit limit is never cut).";
-        ProposalDifferenceProduceResponse Cut(int count) => Build(new RowCut(kept), count) is { DetailNotShown: not null } cutPage
-            ? cutPage with { DetailNextStep = wholeStep } : Build(new RowCut(kept), count);
-        return request.Limit is { } asked ? Build(new RowCut(int.MaxValue), asked)
-            : ReadBudget.Fit(places.Count, Cut, reserve: ReadBudget.EnvelopeReserve);
+        return request.Limit is { } asked ? Build(new RowCut(kept), asked)
+            : ReadBudget.Fit(places.Count, count => Build(new RowCut(kept), count), reserve: ReadBudget.EnvelopeReserve);
     }
 
     private static CommandOutcome<ProposalDifferenceResponse> ProduceCore(ProposalDifferenceProduceRequest request,

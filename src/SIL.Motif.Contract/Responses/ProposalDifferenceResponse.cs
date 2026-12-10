@@ -404,7 +404,6 @@ public sealed record ProposalDifferenceWordRow(
 /// <param name="WordDetailUnreadable">True when the summary is readable but the word rows are damaged.</param>
 /// <param name="UnreadableEvidenceNotShown">How many unreadable Applied Proposals are counted but not named in <paramref name="UnreadableEvidence"/>.</param>
 /// <param name="SavedNext">When saved Differences are left out, the call that lists them; otherwise null.</param>
-/// <param name="DetailNextStep">With <paramref name="DetailNotShown"/>, the call that returns the whole detail; otherwise null.</param>
 /// <param name="DetailNotShown">With a word, how many items of each list of its detail were left out to keep the answer within the read budget, by list name; null when none were.</param>
 public sealed record ProposalDifferenceProduceResponse(
     ProposalDifferenceSummary? Summary, IReadOnlyList<ProposalDifferenceWordRow> Words, int MatchingWords,
@@ -415,8 +414,7 @@ public sealed record ProposalDifferenceProduceResponse(
     IReadOnlyList<ProposalDifferenceDamaged>? SavedDamaged = null, bool WordDetailUnreadable = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int UnreadableEvidenceNotShown = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SavedNext = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, int>? DetailNotShown = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DetailNextStep = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, int>? DetailNotShown = null)
 {
     /// <summary>How many saved Differences, unreadable Differences and unreadable Applied Proposals a response names; the totals say how many there are.</summary>
     public const int MostSavedNamed = 5;
