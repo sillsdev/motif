@@ -59,21 +59,26 @@ $start.RedirectStandardOutput = $true
 $start.RedirectStandardError = $true
 $start.UseShellExecute = $false
 $server = [System.Diagnostics.Process]::Start($start)
-$stdoutTask = $server.StandardOutput.ReadToEndAsync()
 $stderrTask = $server.StandardError.ReadToEndAsync()
 $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"package-smoke","version":"1"}}}')
 $server.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
 $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/list"}')
 $server.StandardInput.Flush()
-Start-Sleep -Seconds 5
-$server.StandardInput.Close()
-if (-not $server.WaitForExit(60000)) { $server.Kill($true); throw 'motif mcp did not exit after standard input closed.' }
 $toolCount = 0
-foreach ($line in ($stdoutTask.GetAwaiter().GetResult() -split "`n")) {
+$deadline = [DateTime]::UtcNow.AddSeconds(90)
+$read = $null
+while ($toolCount -eq 0 -and [DateTime]::UtcNow -lt $deadline) {
+    if ($null -eq $read) { $read = $server.StandardOutput.ReadLineAsync() }
+    if (-not $read.Wait(10000)) { continue }
+    $line = $read.Result
+    $read = $null
+    if ($null -eq $line) { break }
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     $message = $line | ConvertFrom-Json
     if ($message.id -eq 2) { $toolCount = @($message.result.tools).Count }
 }
+$server.StandardInput.Close()
+if (-not $server.WaitForExit(60000)) { $server.Kill($true); throw 'motif mcp did not exit after standard input closed.' }
 if ($toolCount -lt 1) { throw "motif mcp answered tools/list with no tools. stderr: $($stderrTask.GetAwaiter().GetResult())" }
 Write-Host "motif mcp tools/list: $toolCount tools"
 

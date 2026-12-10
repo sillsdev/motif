@@ -97,6 +97,23 @@ public sealed class McpInstallCommandTests : IDisposable
         Assert.Equal(original, File.ReadAllText(config));
     }
 
+    [Fact]
+    public void PreviewOfAFileThatIsNotPlainJsonStillShowsTheEntryToPasteAndWritesNothing()
+    {
+        var config = Path.Combine(_directory, "mcp.json");
+        const string original = "{\n  // my servers\n  \"servers\": {}\n}";
+        File.WriteAllText(config, original);
+
+        var result = Run("--client", "vscode", "--config", config, "--preview");
+
+        Assert.Equal(0, result.Exit);
+        var report = JsonNode.Parse(result.Out)!;
+        Assert.Equal("manual", (string)report["action"]!);
+        Assert.False((bool)report["written"]!);
+        Assert.Equal("/opt/motif/motif", (string)report["after"]!["command"]!);
+        Assert.Equal(original, File.ReadAllText(config));
+    }
+
     [Theory]
     [InlineData]
     [InlineData("--client", "emacs")]

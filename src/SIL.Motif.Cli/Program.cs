@@ -60,11 +60,6 @@ public static int Main(string[] args)
             Environment.GetEnvironmentVariable(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable));
     if (args.Length > 0 && args[0] == "tunnel-supervise")
         return TunnelSuperviseCommand.RunAsync(args[1..]).GetAwaiter().GetResult();
-    MotifInstallLifecycle.Initialize(args);
-
-    if (args.Length > 0 && args[0] == "--update-smoke")
-        return PackageUpdateSmoke.RunAsync(args).GetAwaiter().GetResult();
-
     if (args.Length > 1 && args[0] == "mcp" && args[1] == "install")
     {
         var processEnvironment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -75,12 +70,6 @@ public static int Main(string[] args)
 
     if (args.Length > 0 && args[0] == "mcp")
         return McpCommand.Run(args[1..], Console.Error);
-
-    if (args.Length > 0 && args[0] == "uninstall")
-    {
-        Console.WriteLine(MotifInstallLifecycle.RemoveRegistration());
-        return 0;
-    }
 
     if (args.Length == 1 && args[0] == "--version")
     {

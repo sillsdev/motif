@@ -72,6 +72,7 @@ internal static class McpInstallCommand
             }
             catch (JsonException exception)
             {
+                if (preview) return Manual(client, serversKey, path, withType, commandPath, output, exception.Message);
                 return Refuse(error, FailureReason.Refused, HostRefusalCodes.CliMcpConfigUnreadable,
                     $"{path} is not plain JSON that Motif can rewrite: {exception.Message}",
                     "Add the motif entry by hand (run with --preview to see it), or pass --config with another file.");
@@ -91,7 +92,9 @@ internal static class McpInstallCommand
 
         var servers = root[serversKey] as JsonObject;
         if (root[serversKey] is not null && servers is null)
-            return Refuse(error, FailureReason.Refused, HostRefusalCodes.CliMcpConfigUnreadable,
+            return preview
+                ? Manual(client, serversKey, path, withType, commandPath, output, $"\"{serversKey}\" is not an object.")
+                : Refuse(error, FailureReason.Refused, HostRefusalCodes.CliMcpConfigUnreadable,
                 $"\"{serversKey}\" in {path} is not an object.", "Fix that entry by hand, or pass --config with another file.");
         var before = servers?["motif"];
         var action = before is null ? "add" : JsonNode.DeepEquals(before, entry) ? "unchanged" : "update";
@@ -128,6 +131,30 @@ internal static class McpInstallCommand
             ["next"] = preview
                 ? $"Run the same command without --preview to write {path}."
                 : action == "unchanged" ? "Motif is already registered; nothing was written." : next,
+        };
+        output.WriteLine(result.ToJsonString(Indented));
+        return 0;
+    }
+
+    private static int Manual(string client, string serversKey, string path, bool withType, string commandPath,
+        TextWriter output, string reason)
+    {
+        var entry = new JsonObject();
+        if (withType) entry["type"] = "stdio";
+        entry["command"] = commandPath;
+        entry["args"] = new JsonArray("mcp");
+        var result = new JsonObject
+        {
+            ["ok"] = true,
+            ["client"] = client,
+            ["preview"] = true,
+            ["configFile"] = path,
+            ["action"] = "manual",
+            ["written"] = false,
+            ["serversKey"] = serversKey,
+            ["after"] = entry,
+            ["reason"] = reason.Length > 200 ? reason[..200] : reason,
+            ["next"] = $"Motif cannot rewrite {path}. Add this entry under \"{serversKey}\" -> \"motif\" by hand.",
         };
         output.WriteLine(result.ToJsonString(Indented));
         return 0;
