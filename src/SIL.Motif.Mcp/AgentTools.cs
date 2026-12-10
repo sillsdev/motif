@@ -245,7 +245,7 @@ internal static class AgentTools
                 ("record_id", Schema.String("The GUID of the one record to export. Leave it out with all."), false),
                 ("kind", Schema.String("The record kind. Default lexicon/entry.", "lexicon/entry", "notebook/record", "lists/item"), false),
                 ("all", Schema.Boolean("Export every root record of the kind, one file each."), false),
-                ("force", Schema.Boolean("Replace an existing file that Motif wrote and that is unchanged."), false)]),
+                ("force", Schema.Boolean("Replace an existing file that Motif wrote and that is unchanged. With all, every target is checked first: if one cannot be replaced nothing is written and the refusal names the blocked files."), false)]),
             false,
             false,
             false,

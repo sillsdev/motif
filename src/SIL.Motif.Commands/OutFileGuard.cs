@@ -133,26 +133,33 @@ public static class OutFileGuard
     /// <summary>The full path <paramref name="path"/> names, or the refusal that stops this caller writing it.</summary>
     public static (string Full, Refusal? Refusal) Prepare(string path, bool force, string? project)
     {
+        var (full, refusal, _) = PrepareWithCause(path, force, project);
+        return (full, refusal);
+    }
+
+    /// <summary>As <see cref="Prepare"/>, and says whether the refusal is only that the file exists without <paramref name="force"/>.</summary>
+    public static (string Full, Refusal? Refusal, bool ExistsWithoutForce) PrepareWithCause(string path, bool force, string? project)
+    {
         var full = Path.GetFullPath(path);
         if (Directory.Exists(full))
             return (full, new Refusal(RefusalCodes.ReadOutIsDirectory, FailureReason.InvalidArgument,
-                $"--out '{full}' is a directory. Name a file inside it.", Facts(("out", full))));
+                $"--out '{full}' is a directory. Name a file inside it.", Facts(("out", full))), false);
         if (HasStreamSyntax(full, OperatingSystem.IsWindows()))
             return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
-                $"--out '{full}' names an NTFS alternate data stream (a ':' after the drive), which no call may write. Choose a plain file name.", Facts(("out", full))));
+                $"--out '{full}' names an NTFS alternate data stream (a ':' after the drive), which no call may write. Choose a plain file name.", Facts(("out", full))), false);
         if (IsLedgerName(Path.GetFileName(full)))
             return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
-                $"--out '{full}' names Motif's own ledger file ({LedgerFile}), which no call may write. Choose another file name.", Facts(("out", full))));
+                $"--out '{full}' names Motif's own ledger file ({LedgerFile}), which no call may write. Choose another file name.", Facts(("out", full))), false);
         if (!CallerIdentity.IsAgent)
-            return File.Exists(full) && !force ? (full, Invalid($"--out '{full}' exists. Pass --force to replace it.")) : (full, null);
+            return File.Exists(full) && !force ? (full, Invalid($"--out '{full}' exists. Pass --force to replace it."), true) : (full, null, false);
         var roots = AllowedRoots(project);
         var real = RealPath(full);
-        if (!Inside(real, roots)) return (full, Confined(full, real, roots));
-        if (File.Exists(real) && !force) return (full, Invalid($"--out '{full}' exists. Pass --force to replace it."));
+        if (!Inside(real, roots)) return (full, Confined(full, real, roots), false);
+        if (File.Exists(real) && !force) return (full, Invalid($"--out '{full}' exists. Pass --force to replace it."), true);
         if (File.Exists(real) && !IsUnchangedMotifFile(real))
             return (full, new Refusal(RefusalCodes.ReadOutNotMotifFile, FailureReason.Refused,
-                $"'{real}' exists and Motif did not write it or it has changed since, so an agent may not replace it. Choose another file.", Facts(("out", full))));
-        return (full, null);
+                $"'{real}' exists and Motif did not write it or it has changed since, so an agent may not replace it. Choose another file.", Facts(("out", full))), false);
+        return (full, null, false);
     }
 
     /// <summary>Whether the full path has a ':' after its root: on Windows that addresses an alternate data stream of the file before it (<c>.motif-out-receipts.json::$DATA</c> is the ledger).</summary>
