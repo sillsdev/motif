@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SIL.Motif.Cli;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Host;
@@ -76,6 +77,26 @@ public sealed class GuideSourceArgvTests : IDisposable
         var strayFlag = Run("guide", "pattern", "retire", "x", "--bogus", "1", "--project", _project);
         Assert.NotEqual(0, strayFlag.ExitCode);
         Assert.Contains("guide pattern retire --project", strayFlag.Output + strayFlag.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("apply.dangling-links")]
+    [InlineData("apply.stale-links")]
+    public void TheNextStepOfAnApplyLinkRefusalIsACommandTheCliAccepts(string code)
+    {
+        var facts = new Dictionary<string, string> { ["pattern"] = "i_pattern1", ["proposalId"] = "P-1", ["section"] = "i_sect1" };
+        var text = CliNext.For(SIL.Motif.Contract.Responses.FailureReason.Refused, code, "Refused.", facts);
+        var start = text.IndexOf("Run `motif ", StringComparison.Ordinal);
+        Assert.True(start >= 0, text);
+        var command = text[(start + "Run `motif ".Length)..];
+        command = command[..command.IndexOf('`', StringComparison.Ordinal)];
+        var arguments = System.Text.RegularExpressions.Regex.Matches(command, "\"[^\"]*\"|<[^>]*>|\\S+")
+            .Select(match => match.Value.Trim('"')).Select(value => value == "<fwdata>" ? _project : value)
+            .Select(value => value.StartsWith('<') ? "x" : value).ToArray();
+
+        var ran = Run(arguments);
+
+        Assert.DoesNotContain("Usage:", ran.Output + ran.Error, StringComparison.Ordinal);
     }
 
     private (int ExitCode, string Output, string Error) Run(params string[] arguments)

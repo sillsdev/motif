@@ -249,6 +249,12 @@
           "helpTopic": "motif help guide pattern retire"
         },
         {
+          "name": "guide reaffirm",
+          "summary": "Restamps, with a required one-line reason, every ambiguity pattern this Proposal\u0027s Draft makes st...",
+          "gate": "Released",
+          "helpTopic": "motif help guide reaffirm"
+        },
+        {
           "name": "guide refresh-tables",
           "summary": "Runs each corpus block of a Grammar Guide section, or of every section, read-only and stages its...",
           "gate": "Released",

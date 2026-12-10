@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
@@ -141,6 +142,35 @@ internal static class ProposalGuideSections
         catch (Exception ex) when (IsReadFailure(ex))
         {
             return new GuideSectionsAffected(0, [], Unavailable: "The saved project could not be read: " + Bound(ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// The pattern reaffirmations Proposal <paramref name="proposalId"/> makes (#1459), read from its own operations; null when it makes none
+    /// or the Proposal cannot be read, which the rest of the report already says.
+    /// </summary>
+    internal static GuideReaffirmations? Reaffirmations(MotifDatabase database, string proposalId)
+    {
+        try
+        {
+            var repository = new ProposalRepository(database);
+            var normalized = ProposalCommands.NormalizeId(proposalId);
+            var record = repository.Get(CanonicalId.Parse(normalized));
+            if (record.DraftName is null) (record, _) = repository.GetFinalized(CanonicalId.Parse(normalized));
+            var proposal = ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record));
+            var items = new List<GuideReaffirmation>();
+            foreach (var operation in proposal.Operations.Where(operation => operation.Kind == GuidePatternOperationKinds.Reaffirm && operation.Target is not null && operation.After is not null))
+            {
+                var after = operation.After!.Value;
+                items.Add(new GuideReaffirmation(operation.Target!.Value.Value,
+                    after.TryGetProperty("by", out var by) ? by.GetString() ?? "" : "", after.TryGetProperty("reason", out var reason) ? reason.GetString() ?? "" : ""));
+            }
+            return items.Count == 0 ? null : new GuideReaffirmations(items.Count, [.. items.Take(GuideReaffirmations.Shown)],
+                items.Count > GuideReaffirmations.Shown ? $"motif proposal show --project <fwdata> {normalized}" : null);
+        }
+        catch (Exception ex) when (IsReadFailure(ex) || ex is KeyNotFoundException or System.Text.Json.JsonException or ArgumentException)
+        {
+            return null;
         }
     }
 }

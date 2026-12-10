@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "guide reaffirm",
+  "slug": "guide-reaffirm",
+  "title": "Reaffirm stale patterns",
+  "description": "Restamps, with a required one-line reason, every ambiguity pattern this Proposal\u0027s Draft makes stale, which Apply otherwise refuses. With section it covers every stale pattern of that section instead, which is how staleness from outside Motif is cleared. A dangling or unreadable pattern is not reaffirmed, and nothing reaches the FieldWorks project until a person applies the Draft.",
+  "usage": [
+    "Usage: motif guide reaffirm --project \u003Cfwdata\u003E --reason \u003Cone line\u003E [--section \u003CGDR-n\u003E] [--draft \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/guide-reaffirm/"
+}

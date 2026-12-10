@@ -199,6 +199,10 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuideSectionsAffected? GuideSections { get; init; }
 
+    /// <summary>The ambiguity patterns this Proposal reaffirms, each with who and why (#1459); null when it reaffirms none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuideReaffirmations? Reaffirmations { get; init; }
+
     /// <summary>The labels on the Proposal (Backlog labels, ADR 0043); null when it has none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Labels { get; init; }

@@ -9,5 +9,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.GuidePatternNotFound, FailureReason.NotFound, Command("query guide", Caller("project"))),
         Spec(RefusalCodes.GuidePatternNotYours, FailureReason.Refused, Command("query guide", Caller("project"))),
+        Spec(RefusalCodes.GuidePatternReasonRequired, FailureReason.InvalidArgument, NextStep.Repeat()),
+        Spec(RefusalCodes.GuidePatternNothingStale, FailureReason.Refused, Command("query guide", Caller("project"))),
     ];
 }

@@ -569,6 +569,7 @@ public static class JobCommands
                     Baseline = completion.BaselineToken,
                     EvidenceCurrent = current,
                     GuideSections = ProposalGuideSections.Read(database, project, id),
+                    Reaffirmations = ProposalGuideSections.Reaffirmations(database, id),
                 });
             }
             catch (Exception exception) when (exception is ArgumentException or KeyNotFoundException or InvalidDataException)

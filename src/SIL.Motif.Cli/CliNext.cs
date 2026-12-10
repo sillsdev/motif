@@ -39,7 +39,7 @@ internal static class CliNext
         new(reason, message, detail, code, parserDiagnostic, For(reason, code, message, detail));
 
     // The one argument a verb takes by position on the command line, named by its wire name.
-    private static string? PositionalArgument(string command) => command == "open" ? "path" : null;
+    private static string? PositionalArgument(string command) => command switch { "open" => "path", "guide pattern retire" => "pattern", _ => null };
 
     private static string RenderStep(NextStep step, Refusal refusal)
     {

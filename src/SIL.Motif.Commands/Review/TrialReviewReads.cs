@@ -39,7 +39,11 @@ public static class TrialReviewReads
         read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
             ? CommandOutcome<TrialReviewResult>.Success(available with
             {
-                Report = available.Report with { GuideSections = ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId) },
+                Report = available.Report with
+                {
+                    GuideSections = ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId),
+                    Reaffirmations = ProposalGuideSections.Reaffirmations(database, available.Report.Pins.ProposalId),
+                },
             })
             : read;
 

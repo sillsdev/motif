@@ -89,6 +89,8 @@ public static class CommandTextRenderer
                 (link.Cleared ? " (cleared)" : "") + (link.Answer is null ? "" : $" -> {link.Answer}"));
         if (projection.GuideSections is { } guideSections)
             sb.AppendLine($"  {guideSections.ToText()}");
+        if (projection.Reaffirmations is { } reaffirmations)
+            sb.AppendLine($"  {reaffirmations.ToText()}");
         if (projection.DraftName is not null)
             sb.AppendLine($"  draftName:           {projection.DraftName}");
         if (projection.DraftRevision is not null)
@@ -266,6 +268,8 @@ public static class CommandTextRenderer
         AppendKeptApart(sb, summary.KeptApart);
         if (projection.GuideSections is { } guideSections)
             sb.AppendLine($"  {guideSections.ToText()}");
+        if (projection.Reaffirmations is { } reaffirmations)
+            sb.AppendLine($"  {reaffirmations.ToText()}");
         if (summary.ProjectHashBefore is { } before)
             sb.AppendLine($"  project hash before: {before}");
         if (summary.ProjectHashAfter is { } after)

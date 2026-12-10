@@ -45,6 +45,7 @@ public static class TrialReviewTextRenderer
             if (gate.UnexpectedLosses.Count > 0) text.AppendLine("Unexpected losses: " + Capped(gate.UnexpectedLosses));
         }
         if (report.GuideSections is { } guideSections) text.AppendLine(guideSections.ToText());
+        if (report.Reaffirmations is { } reaffirmations) text.AppendLine(reaffirmations.ToText());
         if (report.DeclaredGate is { } declaredGate) text.AppendLine("Declared sets: " + declaredGate.DeclaredSets.Summary());
         if (report.Regressions is { } regressions) AppendRegressions(text, regressions);
         if (report.Losses is { } losses)

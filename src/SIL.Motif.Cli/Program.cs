@@ -2400,6 +2400,17 @@ try
                 }
                 break;
             }
+            if (positionals is ["reaffirm"])
+            {
+                var reaffirmFlags = new[] { "project", "json", "autonomous", "reason", "section", "draft" };
+                if (!flags.TryGetValue("project", out var reaffirmProject) || flags.Keys.Any(flag => !reaffirmFlags.Contains(flag)) ||
+                    new[] { "section", "draft" }.Any(name => flags.GetValueOrDefault(name) == "true"))
+                    return Usage(UsageLineFor("guide reaffirm"), asJson);
+                var reaffirmReason = flags.GetValueOrDefault("reason");
+                result = RenderCommand(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(reaffirmProject, reaffirmReason == "true" ? "" : reaffirmReason ?? "",
+                    flags.GetValueOrDefault("section"), flags.GetValueOrDefault("draft"))));
+                break;
+            }
             if (positionals.Count > 0 && positionals[0] == "pattern")
             {
                 var gdrPatternCommand = positionals.Count > 1 ? positionals[1] : "";

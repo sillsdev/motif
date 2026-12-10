@@ -77,6 +77,10 @@ public static class ProposalApplier
     /// When not <see langword="null"/>, one Notebook record is written in the same unit of work, so it commits
     /// and rolls back with the changes.
     /// </param>
+    /// <param name="checkAfterState">
+    /// When not <see langword="null"/>, called with the cache once every operation has run and before anything commits; a
+    /// <see cref="ProposalRefusalException"/> it throws rolls the unit of work back (#1459: staleness never lands through a Proposal).
+    /// </param>
     public static Receipt Apply(
         LcmCache cache,
         Proposal proposal,
@@ -85,8 +89,9 @@ public static class ProposalApplier
         string description = "",
         string mode = ApplyModes.Person,
         ApplyNote? note = null,
-        IReadOnlyList<ExpectedEffect>? dryRunEffects = null) =>
-        Apply(cache, proposal, anchor, applierIdentity, description, mode, note, null, dryRunEffects);
+        IReadOnlyList<ExpectedEffect>? dryRunEffects = null,
+        Action<LcmCache>? checkAfterState = null) =>
+        Apply(cache, proposal, anchor, applierIdentity, description, mode, note, null, dryRunEffects, checkAfterState);
 
     /// <summary>Observes each completed operation inside Apply's unit of work, pinned by <c>FailureAfterEachDispositionWriteRollsBackTheWholeNotebookRevision</c>.</summary>
     internal static Receipt Apply(
@@ -96,7 +101,7 @@ public static class ProposalApplier
         string applierIdentity,
         string description,
         Action<int, OperationEnvelope>? afterOperation) =>
-        Apply(cache, proposal, anchor, applierIdentity, description, ApplyModes.Person, null, afterOperation, null);
+        Apply(cache, proposal, anchor, applierIdentity, description, ApplyModes.Person, null, afterOperation, null, null);
 
     private static Receipt Apply(
         LcmCache cache,
@@ -107,7 +112,8 @@ public static class ProposalApplier
         string mode,
         ApplyNote? note,
         Action<int, OperationEnvelope>? afterOperation,
-        IReadOnlyList<ExpectedEffect>? dryRunEffects)
+        IReadOnlyList<ExpectedEffect>? dryRunEffects,
+        Action<LcmCache>? checkAfterState)
     {
         if (cache is null) throw new ArgumentNullException(nameof(cache));
         if (proposal is null) throw new ArgumentNullException(nameof(proposal));
@@ -231,6 +237,9 @@ public static class ProposalApplier
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
             PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
+
+            // The host's last look at the after-state; a refusal thrown here rolls the unit of work back.
+            checkAfterState?.Invoke(cache);
 
             // The Dry Run leaves Answers out, so their effects are left out of the comparison with it.
             var reviewedEffects = answerEffectIndexes.Count == 0 ? effects : effects.Where((_, at) => !answerEffectIndexes.Contains(at)).ToList();
