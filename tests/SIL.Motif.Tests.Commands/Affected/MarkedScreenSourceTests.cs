@@ -88,7 +88,7 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
             var scratch = Assert.Single(kept.Distinct()!);
             Assert.Equal(root, Path.GetDirectoryName(scratch));
             Assert.True(File.Exists(Path.Combine(scratch!, "words.tsv")));
-            Assert.True(File.Exists(Path.Combine(scratch!, "queries-after.json")));
+            Assert.True(File.Exists(Path.Combine(scratch!, "queries-before.json")));
 
             kept.Clear();
             Run(invoker, marks, scratchRoot: root, keepScratch: false);

@@ -15,21 +15,22 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
 {
     private readonly string _root =
         Path.Combine(Path.GetTempPath(), "motif-invocation-records-" + Guid.NewGuid().ToString("N"));
-    private readonly IDisposable _relocated;
 
     public PanGlossInvocationRecordTests()
     {
         Directory.CreateDirectory(_root);
-        _relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
     }
 
     public void Dispose()
     {
-        _relocated.Dispose();
+        using var relocated = Use();
         try { Directory.Delete(_root, true); }
         catch (DirectoryNotFoundException) { }
         catch (IOException) { }
     }
+
+    // The relocation is async-local, so each test opens it itself rather than in the constructor.
+    private IDisposable Use() => PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
 
     private PanGlossInvoker Invoker() => new(FakeParser.ExecutablePath, new MachinePanGlossQueue(new[]
     {
@@ -47,6 +48,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
     [Fact]
     public async Task ARunInAJobScopeRecordsItsArgvWorkingDirectoryInputDigestsAndExit()
     {
+        using var relocated = Use();
         var project = File_("p.fwdata", "the fake parser never reads this.");
         FakeParser.Behave(_root, new { });
         using var invoker = Invoker();
@@ -76,6 +78,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
     [Fact]
     public async Task ARunOutsideAJobIsFiledAsUnscoped_AndAFailureIsRecordedAsOne()
     {
+        using var relocated = Use();
         var project = File_("q.fwdata", "x");
         FakeParser.Behave(_root, new { mode = "fail", exitCode = 1, standardError = "boom" });
         using var invoker = Invoker();
@@ -91,6 +94,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
     [Fact]
     public async Task AWallClockStopIsRecordedAsTheDeadline()
     {
+        using var relocated = Use();
         var project = File_("h.fwdata", "x");
         FakeParser.Behave(_root, new { heartbeatPath = Path.Combine(_root, "heartbeat.txt") });
         using var invoker = Invoker();
@@ -107,6 +111,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
     [Fact]
     public async Task AnAbsentParserStillLeavesAnUnavailableRecord()
     {
+        using var relocated = Use();
         var project = File_("a.fwdata", "x");
         using var invoker = new PanGlossInvoker(Path.Combine(_root, "no-such-dir", FakeParser.ExecutableFileName),
             new MachinePanGlossQueue(new[] { "Local\\MotifInvocationRecordTests-" + Guid.NewGuid().ToString("N") }));
@@ -120,6 +125,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
     [Fact]
     public void ARecordsFileKeepsOnlyTheNewestRecords_AndPagesStayInsideTheByteBudget()
     {
+        using var relocated = Use();
         using var scope = PanGlossInvocationStore.BeginScope("job-many");
         for (var index = 0; index < PanGlossInvocationStore.MaximumRecords + 5; index++)
             PanGlossInvocationStore.Append(Sample("label-" + index, new string('a', 900)));
@@ -146,6 +152,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
     [Fact]
     public void RemovingAJobsScopeDeletesItsRecords()
     {
+        using var relocated = Use();
         using (PanGlossInvocationStore.BeginScope("job-gone")) PanGlossInvocationStore.Append(Sample("x", "y"));
         Assert.True(PanGlossInvocationStore.Exists("job-gone"));
         PanGlossInvocationStore.Remove("job-gone");
