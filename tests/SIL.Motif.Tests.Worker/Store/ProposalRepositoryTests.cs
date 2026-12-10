@@ -140,15 +140,15 @@ public sealed class ProposalRepositoryTests : IDisposable
             touch.ExecuteNonQuery();
         }
         const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
-        var previous = Environment.GetEnvironmentVariable(variable);
+        IDisposable? scope = null;
         var release = new Thread(() => { Thread.Sleep(1500); held.Commit(); });
         release.Start();
         try
         {
-            Environment.SetEnvironmentVariable(variable, database.FullPath);
+            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
             repository.RecordAppliedReceipt(ReceiptFor(id, digest));
         }
-        finally { Environment.SetEnvironmentVariable(variable, previous); }
+        finally { scope?.Dispose(); }
         release.Join();
 
         Assert.Equal("applied", repository.Get(id).Status);
@@ -205,14 +205,14 @@ public sealed class ProposalRepositoryTests : IDisposable
             touch.ExecuteNonQuery();
         }
         const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
-        var previous = Environment.GetEnvironmentVariable(variable);
+        IDisposable? scope = null;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            Environment.SetEnvironmentVariable(variable, database.FullPath);
+            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
             Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
         }
-        finally { Environment.SetEnvironmentVariable(variable, previous); }
+        finally { scope?.Dispose(); }
         held.Rollback();
 
         Assert.Equal(retries, attempts > 1);
@@ -243,16 +243,16 @@ public sealed class ProposalRepositoryTests : IDisposable
             touch.ExecuteNonQuery();
         }
         const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
-        var previous = Environment.GetEnvironmentVariable(variable);
+        IDisposable? scope = null;
         try
         {
-            Environment.SetEnvironmentVariable(variable, database.FullPath);
+            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
             var failure = Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
             Assert.Equal(5, failure.SqliteErrorCode);
         }
         finally
         {
-            Environment.SetEnvironmentVariable(variable, previous);
+            scope?.Dispose();
         }
         held.Rollback();
 

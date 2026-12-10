@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using System.Diagnostics;
 using Microsoft.Data.Sqlite;
@@ -327,9 +328,11 @@ public sealed class JobQueueVerbArgvTests : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA locking_mode=EXCLUSIVE; BEGIN IMMEDIATE; UPDATE Jobs SET QueueOrder = QueueOrder;";
         command.ExecuteNonQuery();
-        Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", databasePath);
         return connection;
     }
+
+    private static IDisposable ShortTimeoutFor(string databasePath) => AmbientEnvironment.Push(
+        new Dictionary<string, string?> { ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = databasePath });
 
     [Fact]
     public void ListAllNamesAStoreItCouldNotReadAndStillListsTheOthers()
@@ -337,7 +340,7 @@ public sealed class JobQueueVerbArgvTests : IDisposable
         Enqueue(ProjectA);
         var jobB = Enqueue(ProjectB);
         using var held = HoldStoreExclusively(DatabasePath("p1", "a"));
-        try
+        using var shortTimeout = ShortTimeoutFor(DatabasePath("p1", "a"));
         {
             var result = Run("jobs list --all --json");
 
@@ -346,7 +349,6 @@ public sealed class JobQueueVerbArgvTests : IDisposable
             Assert.Equal(new[] { jobB }, listed.Jobs.Select(job => job.JobId).ToArray());
             Assert.Equal((ProjectA, "store-busy"), (listed.Unreadable!.Single().Project, listed.Unreadable!.Single().Unreadable));
         }
-        finally { Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", null); }
     }
 
     [Fact]
@@ -354,14 +356,13 @@ public sealed class JobQueueVerbArgvTests : IDisposable
     {
         Enqueue(ProjectA);
         using var held = HoldStoreExclusively(DatabasePath("p1", "a"));
-        try
+        using var shortTimeout = ShortTimeoutFor(DatabasePath("p1", "a"));
         {
             var result = Run("jobs list --all --json");
 
             Assert.Equal(3, result.ExitCode);
             Assert.Equal("project.busy", Envelope(result.Error).Code);
         }
-        finally { Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", null); }
     }
 
     [Fact]
@@ -369,7 +370,7 @@ public sealed class JobQueueVerbArgvTests : IDisposable
     {
         var job = Enqueue(ProjectA);
         using var held = HoldStoreExclusively(DatabasePath("p1", "a"));
-        try
+        using var shortTimeout = ShortTimeoutFor(DatabasePath("p1", "a"));
         {
             var result = Run($"jobs show {job} --project \"{ProjectA}\" --json");
 
@@ -377,7 +378,6 @@ public sealed class JobQueueVerbArgvTests : IDisposable
             Assert.NotEqual("job.not-found", Envelope(result.Error).Code);
             Assert.Equal(3, result.ExitCode);
         }
-        finally { Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", null); }
     }
 
     private string[] ListAllJobIds()

@@ -121,10 +121,10 @@ public sealed class ClaimedJobTests : IDisposable
         jobs.Transition(queued.JobId, JobStatus.Running, queued.Version);
         var claimed = ClaimedJob.Of(jobs, queued.JobId);
         const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
-        var previous = Environment.GetEnvironmentVariable(variable);
+        IDisposable? scope = null;
         try
         {
-            Environment.SetEnvironmentVariable(variable, _database.FullPath);
+            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = _database.FullPath });
             using var writer = _database.OpenConnection();
             using var writeLock = writer.BeginTransaction(deferred: false);
 
@@ -134,7 +134,7 @@ public sealed class ClaimedJobTests : IDisposable
             Assert.Equal(JobStatus.Running, after.Status);
             Assert.Null(after.ProgressJson);
         }
-        finally { Environment.SetEnvironmentVariable(variable, previous); }
+        finally { scope?.Dispose(); }
     }
 
     private (JobRepository Jobs, ClaimedJob Original, ClaimedJob Successor) ReclaimedTrial()

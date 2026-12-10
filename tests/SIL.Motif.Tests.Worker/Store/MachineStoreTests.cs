@@ -32,15 +32,15 @@ public sealed class MachineStoreTests : IDisposable
         holder.Open();
         Execute(holder, "BEGIN IMMEDIATE;");
         const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
-        var previous = Environment.GetEnvironmentVariable(variable);
+        IDisposable? scope = null;
         Exception? failure = null;
         try
         {
-            Environment.SetEnvironmentVariable(variable, database.FullPath);
+            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
             try { registry.Record("w", Path.Combine(_root, "p.fwdata"), DateTimeOffset.UtcNow); }
             catch (Exception exception) { failure = exception; }
         }
-        finally { Environment.SetEnvironmentVariable(variable, previous); }
+        finally { scope?.Dispose(); }
         Execute(holder, "ROLLBACK;");
 
         Assert.NotNull(failure);
