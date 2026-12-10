@@ -44,8 +44,18 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             }
             var prohibition = found.Object as IMoAdhocProhib;
             var prohibitionMembers = prohibition is null ? null : Members(prohibition);
+            if (needed.Contains("features"))
+                values["features"] = found.Object is IPhPhoneme featured ? FeatureEntries(featured.FeaturesOA) : null;
             if (needed.Contains("members"))
-                values["members"] = found.Object is IPhNCSegments segments ? segments.SegmentsRC.Count : prohibitionMembers?.Count;
+                values["members"] = found.Object switch
+                {
+                    IPhNCSegments segments => new JsonArray([.. segments.SegmentsRC.Select(member => Label(member.Name) ?? Id(member))
+                        .Order(StringComparer.Ordinal).Select(name => (JsonNode?)name)]),
+                    IPhNCFeatures defined => FeatureEntries(defined.FeaturesOA),
+                    _ => null,
+                };
+            if (needed.Contains("member-count"))
+                values["member-count"] = found.Object is IPhNCSegments counted ? counted.SegmentsRC.Count : prohibitionMembers?.Count;
             if (needed.Contains("adjacency")) values["adjacency"] = prohibition?.Adjacency;
             if (needed.Contains("member-ids"))
                 values["member-ids"] = prohibitionMembers is null ? null : string.Join(", ", prohibitionMembers.Select(member => Id(member)));
@@ -71,6 +81,16 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             if (needed.Contains("detail")) values["detail"] = details!.TryGetValue(id, out var detail) ? detail.DeepClone() : null;
             yield return new SubjectRow(id, values);
         }
+    }
+
+    // Each closed value of a feature structure as name:value, in name order; empty when it has none.
+    private JsonArray FeatureEntries(IFsFeatStruc? structure)
+    {
+        var entries = structure is null ? [] : structure.FeatureSpecsOC.OfType<IFsClosedValue>()
+            .Where(spec => spec.FeatureRA is not null && spec.ValueRA is not null)
+            .Select(spec => $"{Label(spec.FeatureRA!.Name)}:{Label(spec.ValueRA!.Name)}")
+            .Order(StringComparer.Ordinal).ToList();
+        return new JsonArray([.. entries.Select(entry => (JsonNode?)entry)]);
     }
 
     // A prohibition lists its first member, then the rest.
