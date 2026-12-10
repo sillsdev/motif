@@ -20,7 +20,7 @@ public sealed class WordsPatternColumnTests
 
     private static GdrPattern Pattern(int n, string state = GdrPattern.Ok, Guid? pos = null, string cls = "agent", params Guid[][] forms) =>
         new(Guid.Parse($"00000000-0000-0000-0000-{0x900 + n:x12}"), Guid.Empty, GuidePatternBlock.NamePrefix + n,
-            new GuidePatternBlock("someone", cls, DateTimeOffset.UnixEpoch, pos, null, null, "c1:0000000000000000", "c1:0000000000000000",
+            new GuidePatternBlock("someone", cls, DateTimeOffset.UnixEpoch, pos, null, null, "c1:0000000000000000", "c1:0000000000000000", [],
                 state == GdrPattern.Retired ? new GuidePatternRetirement("someone", DateTimeOffset.UnixEpoch) : null),
             [.. forms.Select((form, at) => new GdrPatternForm(Guid.NewGuid(), "f" + at, form, null, []))], state, []);
 
