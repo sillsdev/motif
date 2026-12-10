@@ -12,7 +12,7 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 /// <summary>
 /// The word types of the project's lexicon example sentences (the default vernacular string of every
 /// <c>LexExampleSentence.Example</c>), segmented by FieldWorks's own word-forming rules through the project's
-/// default vernacular writing system, as the word list the corpus forms engine reads for <c>--in examples</c>.
+/// default vernacular writing system (a sentence with text only in another writing system is counted in the header, not read), as the word list the corpus forms engine reads for <c>--in examples</c>.
 /// </summary>
 internal static class ExampleWords
 {
@@ -25,7 +25,7 @@ internal static class ExampleWords
         var made = folder;
         return ProjectStoreCommand.RunOperation(projectPath, () => ProjectReadCache.ReadSaved(located.Value!, (copy, cache) =>
         {
-            var (counts, sentences, withWords) = Count(cache);
+            var (counts, sentences, withWords, otherOnly) = Count(cache);
             Directory.CreateDirectory(made);
             var path = Path.Combine(made, "examples.tsv");
             File.WriteAllText(path, string.Concat(counts.OrderBy(pair => pair.Key, StringComparer.Ordinal)
@@ -34,6 +34,7 @@ internal static class ExampleWords
             {
                 ["sentences"] = sentences,
                 ["sentencesWithWords"] = withWords,
+                ["skippedOtherWritingSystem"] = otherOnly,
                 ["wordTypes"] = counts.Count,
                 ["tokens"] = counts.Values.Sum(),
                 ["writingSystem"] = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id,
@@ -43,19 +44,24 @@ internal static class ExampleWords
     }
 
     /// <summary>The token count of each word type over every example sentence, and how many sentences were read.</summary>
-    internal static (Dictionary<string, int> Counts, int Sentences, int WithWords) Count(LcmCache cache)
+    internal static (Dictionary<string, int> Counts, int Sentences, int WithWords, int OtherWritingSystemOnly) Count(LcmCache cache)
     {
         var vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
         var tokeniser = new WritingSystemWordTokeniser(vernacular);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var sentences = 0;
         var withWords = 0;
+        var otherOnly = 0;
         foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
             foreach (var sentence in AllSenses(entry).SelectMany(sense => sense.ExamplesOS))
             {
                 sentences++;
                 var text = sentence.Example.get_String(vernacular.Handle)?.Text;
-                if (string.IsNullOrWhiteSpace(text)) continue;
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    if (sentence.Example.AvailableWritingSystemIds.Any(ws => !string.IsNullOrWhiteSpace(sentence.Example.get_String(ws)?.Text))) otherOnly++;
+                    continue;
+                }
                 var any = false;
                 foreach (var word in tokeniser.Tokenise(text))
                 {
@@ -64,7 +70,7 @@ internal static class ExampleWords
                 }
                 if (any) withWords++;
             }
-        return (counts, sentences, withWords);
+        return (counts, sentences, withWords, otherOnly);
     }
 
     private static IEnumerable<ILexSense> AllSenses(ILexEntry entry)

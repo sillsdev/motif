@@ -2,7 +2,11 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -30,8 +34,11 @@ public sealed class ExampleWordsTests(PristineProjectFixture pristine)
                 if (text is not null) example.Example.set_String(cache.DefaultVernWs, TsStringUtils.MakeString(text, cache.DefaultVernWs));
             }
             Example(sense, "kaon baha, kaon.");
-            Example(sub, "baha lisan");
+            Example(sub, "baha lisan kaonan");
             Example(sense, null);
+            var other = services.GetInstance<ILexExampleSentenceFactory>().Create();
+            sense.ExamplesOS.Add(other);
+            other.Example.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("english only words", cache.DefaultAnalWs));
         });
         new FwDataProjectLoader().Save(cache);
         return cache.ProjectId.Path;
@@ -46,13 +53,14 @@ public sealed class ExampleWordsTests(PristineProjectFixture pristine)
         try
         {
             Assert.True(read.Succeeded, read.Refusal?.Message);
-            Assert.Equal(["baha\t2", "kaon\t2", "lisan\t1"], File.ReadAllLines(read.Value!.Path));
+            Assert.Equal(["baha\t2", "kaon\t2", "kaonan\t1", "lisan\t1"], File.ReadAllLines(read.Value!.Path));
             Assert.Null(read.Value.Set);
             var header = read.Value.ExamplesHeader!;
-            Assert.Equal(3, (int)header["sentences"]!);
+            Assert.Equal(4, (int)header["sentences"]!);
+            Assert.Equal(1, (int)header["skippedOtherWritingSystem"]!);
             Assert.Equal(2, (int)header["sentencesWithWords"]!);
-            Assert.Equal(3, (int)header["wordTypes"]!);
-            Assert.Equal(5, (int)header["tokens"]!);
+            Assert.Equal(4, (int)header["wordTypes"]!);
+            Assert.Equal(6, (int)header["tokens"]!);
         }
         finally
         {
@@ -71,5 +79,34 @@ public sealed class ExampleWordsTests(PristineProjectFixture pristine)
         var refused = WordsSubject.Source(new SubjectQueryRequest(null, "words", In: "examples"));
         Assert.False(refused.Succeeded);
         Assert.Contains("--project", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PairsReadTheExamplesAndTheDefaultSourceIsNeverExamples()
+    {
+        var project = ProjectWithExamples();
+
+        var pairs = WordsSubject.RunPairs(new SubjectQueryRequest(project, "words", In: "examples", Pair: "suffix", X: "an"), null);
+        Assert.True(pairs.Succeeded, pairs.Refusal?.Message);
+        Assert.Equal(1, (int)pairs.Value!["pair"]!["pairs"]!);
+
+        var byDefault = WordsSubject.Source(new SubjectQueryRequest(project, "words"));
+        Assert.True(byDefault.Succeeded);
+        Assert.False(byDefault.Value!.Examples);
+    }
+
+    [Fact]
+    public void AllomorphAttestationReadsTheExamplesWordList()
+    {
+        var project = ProjectWithExamples();
+        string? seen = null;
+
+        AllomorphAttestation.Collect(project, null, "examples", ReadSubjects.Entries, default, request =>
+        {
+            seen = File.ReadAllText(request.CorpusPath!);
+            return CommandOutcome<CorpusFormsResponse>.Refused(new Refusal("test.stop", FailureReason.InvalidArgument, "stop"));
+        });
+
+        Assert.Equal("baha\t2\nkaon\t2\nkaonan\t1\nlisan\t1\n", seen);
     }
 }
