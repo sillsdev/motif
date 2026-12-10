@@ -159,7 +159,7 @@ public sealed class ActivityQueryTests : IDisposable
         } while (cursor is not null);
 
         var cut = Assert.Single(pages, page => page.NotShown is not null);
-        Assert.Equal(1, cut.ByLaneTool.Count);
+        Assert.Single(cut.ByLaneTool);
         Assert.Equal(600, cut.ByLaneTool["swh"].Count + cut.NotShown!["ByLaneTool"]);
         Assert.All(pages, page => Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(page) + SIL.Motif.Contract.Query.Subjects.ReadBudget.EnvelopeReserve <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes));
     }
