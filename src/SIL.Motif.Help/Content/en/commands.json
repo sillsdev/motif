@@ -1244,7 +1244,6 @@
       "Let a compound rule's non-head carry affixes",
       "Change the category of a compound rule's left or right member",
       "Limit an existing compound rule's members to tagged stems",
-      "Stop compounding from making non-words",
       "Switch a compound rule off, or back on"
     ],
     "guides": [
