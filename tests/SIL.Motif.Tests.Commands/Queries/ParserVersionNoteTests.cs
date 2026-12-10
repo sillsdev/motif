@@ -14,7 +14,7 @@ public sealed class ParserVersionNoteTests : IDisposable
 
     public void Dispose()
     {
-        // A killed stalled parser can still hold its executable for a moment (Windows refuses the delete); the folder is temporary.
+        // A killed parser can still hold its executable on Windows; the folder is temporary.
         try { Directory.Delete(_root, true); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
