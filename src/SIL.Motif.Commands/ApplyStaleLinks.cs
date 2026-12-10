@@ -10,24 +10,49 @@ using SIL.Motif.Runner.Operations;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// Staleness never lands through a Proposal. Before Apply commits, the patterns
-/// of the Guide as the Proposal leaves it are compared with the live project as it was: a pattern that reads stale, dangling or unreadable
-/// now and did not read so before is a pattern this Proposal broke, and Apply is refused with nothing written. Staleness already in the
-/// project does not block an unrelated Proposal. Only stale is reaffirmable; a dangling or unreadable pattern is retired and staged anew.
+/// Staleness never lands through a Proposal. Before Apply commits, the patterns of the Guide as the Proposal leaves it are compared with
+/// the live project as it was. A pattern is broken by the Proposal when it reads stale, dangling or unreadable now and either did not
+/// read so before, or reads so still while the Proposal changed what its stamp covers (its section's claim text, or the analyses it
+/// names). Staleness the Proposal does not touch does not block an unrelated Proposal; staleness it touches must be reaffirmed in it,
+/// so it cannot pile up with no reason on record. Only stale is reaffirmable; a dangling or unreadable pattern is retired and staged anew.
 /// </summary>
 internal static class ApplyStaleLinks
 {
-    /// <summary>Each pattern's state in <paramref name="cache"/>, by the pattern item's guid.</summary>
-    internal static IReadOnlyDictionary<Guid, string> Snapshot(LcmCache cache) =>
-        GdrPatternReader.Scan(cache).GroupBy(pattern => pattern.Id).ToDictionary(group => group.Key, group => group.First().State);
+    /// <summary>What the Proposal could change about one pattern: its state and the two hashes its stamp is compared with.</summary>
+    internal sealed record Observation(string State, string? Claim, string? Morphemes);
 
-    /// <summary>The patterns that read stale, dangling or unreadable in <paramref name="after"/> and did not read so in <paramref name="before"/>.</summary>
-    internal static IReadOnlyList<GdrPattern> Broken(IReadOnlyDictionary<Guid, string> before, LcmCache after) =>
-        [.. GdrPatternReader.Scan(after).Where(pattern => pattern.State is GdrPattern.Stale or GdrPattern.DanglingState or GdrPattern.Unreadable &&
-            !(before.TryGetValue(pattern.Id, out var was) && was == pattern.State))];
+    /// <summary>Each pattern's observation in <paramref name="cache"/>, by the pattern item's guid.</summary>
+    internal static IReadOnlyDictionary<Guid, Observation> Snapshot(LcmCache cache)
+    {
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var claims = new Dictionary<Guid, string?>();
+        var result = new Dictionary<Guid, Observation>();
+        foreach (var pattern in GdrPatternReader.Scan(cache))
+        {
+            if (result.ContainsKey(pattern.Id)) continue;
+            string? claim = null, morphemes = null;
+            if (pattern.Block is not null && repository.TryGetObject(pattern.Section, out var owner) && owner is ICmPossibility section)
+            {
+                if (!claims.TryGetValue(pattern.Section, out claim)) claims[pattern.Section] = claim = GuideClaimStamp.Of(section);
+                morphemes = GuideMorphemeStamp.Of(pattern.Forms.SelectMany(form => form.Morphemes).Distinct()
+                    .Select(guid => repository.TryGetObject(guid, out var found) ? found : null).OfType<IMoMorphSynAnalysis>().ToList(), pattern.Block.GlossWs);
+            }
+            result[pattern.Id] = new Observation(pattern.State, claim, morphemes);
+        }
+        return result;
+    }
+
+    /// <summary>The patterns that read stale, dangling or unreadable in <paramref name="after"/> that the Proposal broke or touched.</summary>
+    internal static IReadOnlyList<GdrPattern> Broken(IReadOnlyDictionary<Guid, Observation> before, LcmCache after)
+    {
+        var now = Snapshot(after);
+        return [.. GdrPatternReader.Scan(after).Where(pattern => pattern.State is GdrPattern.Stale or GdrPattern.DanglingState or GdrPattern.Unreadable &&
+            (!before.TryGetValue(pattern.Id, out var was) || was.State != pattern.State || was.Claim != now[pattern.Id].Claim || was.Morphemes != now[pattern.Id].Morphemes))
+            .GroupBy(pattern => pattern.Id).Select(group => group.First())];
+    }
 
     /// <summary>The check Apply runs after the operations and before the commit; throws <see cref="StaleLinksRefusal"/> when a pattern is broken.</summary>
-    internal static void Verify(string proposalId, IReadOnlyDictionary<Guid, string> before, LcmCache after)
+    internal static void Verify(string proposalId, IReadOnlyDictionary<Guid, Observation> before, LcmCache after)
     {
         var broken = Broken(before, after);
         if (broken.Count == 0) return;
@@ -43,19 +68,27 @@ internal static class ApplyStaleLinks
         if (bySection.Count > 5) text.Append($"; and {bySection.Count - 5} more section(s)");
         text.Append(". ");
         var stale = broken.Where(pattern => pattern.State == GdrPattern.Stale).ToList();
-        var first = stale.Count > 0 ? stale[0].Section : broken[0].Section;
+        var unrepairable = broken.Where(pattern => pattern.State != GdrPattern.Stale).Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).ToList();
         if (stale.Count > 0)
-            text.Append("If they still hold, reopen the Proposal's Draft and reaffirm them in it with one scoped command, then finalize, dry-run and apply again: " +
-                $"motif guide reaffirm --project <fwdata> --reason \"<one line: why they still hold>\" [--section {Number(first)}]. ");
-        var unrepairable = broken.Where(pattern => pattern.State != GdrPattern.Stale).Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).Take(5).ToList();
+            text.Append("If they still hold, reopen the Proposal's Draft and reaffirm them in it with one command, then finalize, dry-run and apply again: " +
+                "motif guide reaffirm --project <fwdata> --reason \"<one line: why they still hold>\". It covers the patterns this Proposal touches; " +
+                "staleness this Proposal does not touch is cleared separately with --section <GDR-n>. ");
         if (unrepairable.Count > 0)
             text.Append("A dangling or unreadable pattern cannot be reaffirmed: retire it in the Proposal with motif guide pattern retire <pattern-id> " +
-                $"(ids: {string.Join(", ", unrepairable)}) and stage a new one if it should still cover words.");
-        throw new StaleLinksRefusal(text.ToString(), proposalId, CanonicalId.FromGuid(first).Value, broken.Count);
+                $"(ids: {string.Join(", ", unrepairable.Take(5))}) and stage a new one if it should still cover words.");
+        var first = stale.Count > 0 ? stale[0].Section : broken[0].Section;
+        var count = broken.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var facts = new Dictionary<string, string> { ["proposalId"] = proposalId, ["section"] = CanonicalId.FromGuid(first).Value, ["patterns"] = count };
+        if (stale.Count > 0) throw new StaleLinksRefusal(text.ToString(), facts);
+        facts["pattern"] = unrepairable[0];
+        throw new DanglingLinksRefusal(text.ToString(), facts);
     }
 
-    /// <summary>The refusal <c>apply.stale-links</c>.</summary>
-    internal sealed class StaleLinksRefusal(string message, string proposalId, string section, int count)
-        : ProposalRefusalException(RefusalCodes.ApplyStaleLinks, FailureReason.Refused, message,
-            new Dictionary<string, string> { ["proposalId"] = proposalId, ["section"] = section, ["patterns"] = count.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+    /// <summary>The refusal <c>apply.stale-links</c>: at least one broken pattern is stale and reaffirmable.</summary>
+    internal sealed class StaleLinksRefusal(string message, IReadOnlyDictionary<string, string> facts)
+        : ProposalRefusalException(RefusalCodes.ApplyStaleLinks, FailureReason.Refused, message, facts);
+
+    /// <summary>The refusal <c>apply.dangling-links</c>: every broken pattern is dangling or unreadable, so only a retire clears it.</summary>
+    internal sealed class DanglingLinksRefusal(string message, IReadOnlyDictionary<string, string> facts)
+        : ProposalRefusalException(RefusalCodes.ApplyDanglingLinks, FailureReason.Refused, message, facts);
 }

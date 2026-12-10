@@ -27,6 +27,10 @@ public sealed record DryRunProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuideSectionsAffected? GuideSections { get; init; }
 
+    /// <summary>The ambiguity patterns this Proposal reaffirms, each with who and why (#1459); null when it reaffirms none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuideReaffirmations? Reaffirmations { get; init; }
+
     public SIL.Motif.Contract.Baselines.BaselineToken? Baseline { get; init; }
 
     public bool EvidenceCurrent { get; init; }

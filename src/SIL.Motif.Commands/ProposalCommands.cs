@@ -1551,7 +1551,11 @@ public static partial class ProposalCommands
                 }).ToArray(),
             };
             if (detail.Operations.Count > 0)
-                detail = detail with { GuideSections = ProposalGuideSections.Read(database, project, detail.ProposalId) };
+                detail = detail with
+                {
+                    GuideSections = ProposalGuideSections.Read(database, project, detail.ProposalId),
+                    Reaffirmations = ProposalGuideSections.Reaffirmations(database, detail.ProposalId),
+                };
             // A record grouping lists files, not operations, so no operation row is left to carry entries.
             if (request.Records is { } grouping) return GroupByRecord(detail, grouping);
             var attached = ProposalCurrentValues.Attach(database, project, detail, request.WithCurrent ? content : null);
@@ -2650,7 +2654,7 @@ public static partial class ProposalCommands
         }
         catch (ProposalRefusalException ex)
         {
-            // Thrown before any unit of work opens, so nothing rolled back and the cache is still sound.
+            // Thrown before the unit of work opens, or by the after-state check inside it, which rolls it back.
             return CommandOutcome<ApplyProjection>.Refused(ProposalRefusals.ToRefusal(ex, ("proposalId", proposalId)));
         }
         catch (ArgumentException ex)

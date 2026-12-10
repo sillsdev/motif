@@ -57,8 +57,15 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
     /// <summary>The format version of a block that carries <c>reaffirmed</c> lines (#1459). A new optional key bumps the version, so an older reader fails safe by reading the pattern <c>unreadable</c>.</summary>
     public const int ReaffirmedVersion = 2;
 
-    /// <summary>The key of a reaffirmation line: <c>reaffirmed: &lt;by&gt; &lt;time&gt; &lt;reason&gt;</c>.</summary>
+    /// <summary>The key of a reaffirmation line: <c>reaffirmed: &lt;time&gt; &lt;by&gt; | &lt;reason&gt;</c>.</summary>
     public const string ReaffirmedKey = "reaffirmed";
+
+    /// <summary>Separates the caller identity from the reason on a <c>reaffirmed:</c> line; the identity may hold spaces but never this.</summary>
+    public const string ReaffirmedSeparator = " | ";
+
+    /// <summary>True when <paramref name="text"/> is a non-empty single line: no control character and no line or paragraph separator.</summary>
+    public static bool IsOneLine(string text) =>
+        text.Length > 0 && text.All(character => !char.IsControl(character) && character is not ('\u2028' or '\u2029'));
 
     /// <summary>The longest reason a reaffirmation holds, in characters.</summary>
     public const int MaxReasonLength = 200;
@@ -173,10 +180,11 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
                     break;
                 case ReaffirmedKey:
                     var first = value.IndexOf(' ');
-                    var second = first < 0 ? -1 : value.IndexOf(' ', first + 1);
-                    if (first <= 0 || second < 0 || !TryParseTime(value[(first + 1)..second], out var reaffirmedAt) || value[(second + 1)..].Trim().Length == 0)
-                    { problem = $"The reaffirmed line is not 'by time reason': {value}"; return null; }
-                    reaffirmations.Add(new GuidePatternReaffirmation(value[..first], reaffirmedAt, value[(second + 1)..].Trim()));
+                    var bar = first < 0 ? -1 : value.IndexOf(ReaffirmedSeparator, first + 1, StringComparison.Ordinal);
+                    if (first <= 0 || bar < 0 || !TryParseTime(value[..first], out var reaffirmedAt) || value[(first + 1)..bar].Trim().Length == 0 ||
+                        value[(bar + ReaffirmedSeparator.Length)..].Trim().Length == 0)
+                    { problem = $"The reaffirmed line is not 'time by | reason': {value}"; return null; }
+                    reaffirmations.Add(new GuidePatternReaffirmation(value[(first + 1)..bar].Trim(), reaffirmedAt, value[(bar + ReaffirmedSeparator.Length)..].Trim()));
                     break;
                 case "by" when by is null && value.Length > 0: by = value; break;
                 case "class" when kind is null && value is AgentClass or PersonClass: kind = value; break;
@@ -260,11 +268,11 @@ public sealed record GuidePatternRetirement(string By, DateTimeOffset At)
 }
 
 /// <summary>One restamp of a pattern: who reaffirmed it, when, and the one-line reason, the <c>reaffirmed: &lt;by&gt; &lt;time&gt; &lt;reason&gt;</c> line of its block (#1459).</summary>
-/// <param name="By">The caller identity that reaffirmed it; it holds no space.</param>
+/// <param name="By">The caller identity that reaffirmed it; it may hold spaces, never the separator <c>" | "</c>.</param>
 /// <param name="At">When, UTC.</param>
 /// <param name="Reason">The required one-line reason.</param>
 public sealed record GuidePatternReaffirmation(string By, DateTimeOffset At, string Reason)
 {
     /// <summary>The block line.</summary>
-    public string Line() => GuidePatternBlock.ReaffirmedKey + ": " + By + " " + At.UtcDateTime.ToString(GuidePatternBlock.TimeFormat, CultureInfo.InvariantCulture) + " " + Reason;
+    public string Line() => GuidePatternBlock.ReaffirmedKey + ": " + At.UtcDateTime.ToString(GuidePatternBlock.TimeFormat, CultureInfo.InvariantCulture) + " " + By + GuidePatternBlock.ReaffirmedSeparator + Reason;
 }

@@ -206,15 +206,20 @@ public static partial class ProposalCommands
                             scope = GdrEvidenceReader.FindSection(cache, section) ??
                                 throw new GuidePatternRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{section}'.");
                         var repository = cache.ServiceLocator.ObjectRepository;
+                        var touched = scope is null ? ApplyStaleLinks.Broken(inSavedProject, cache).Select(pattern => pattern.Id).ToHashSet() : null;
                         var targets = GdrPatternReader.Scan(cache).Where(pattern => pattern.State == GdrPattern.Stale && pattern.Block is not null &&
-                            (scope is not null ? pattern.Section == scope.Guid
-                                : !inSavedProject.TryGetValue(pattern.Id, out var was) || was != GdrPattern.Stale)).ToList();
+                            (scope is not null ? pattern.Section == scope.Guid : touched!.Contains(pattern.Id))).ToList();
                         if (targets.Count == 0)
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNothingStale, FailureReason.Refused, scope is not null
                                 ? $"No ambiguity pattern of section {section} is stale in this Draft's state, so there is nothing to reaffirm."
                                 : "This Draft makes no ambiguity pattern stale. Staleness that was already in the project is cleared one section at a time: " +
                                   "guide reaffirm --section <GDR-n> --reason \"<why>\"; find the sections with query guide --select id,number,pattern-state --where 'pattern-state has stale'.");
                         ResolveGuideCitation(cache, [.. targets.Select(pattern => CanonicalId.FromGuid(pattern.Section).Value).Distinct()], IsAgentCall);
+                        if (CallerIdentity.IsAgent && targets.Where(pattern => pattern.Block!.Class != GuidePatternBlock.AgentClass || pattern.Block.By != CallerIdentity.Creator)
+                                .Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).ToList() is { Count: > 0 } notOwn)
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotYours, FailureReason.Refused,
+                                $"An agent reaffirms only patterns it staged itself, and never a person's: {string.Join(", ", notOwn.Take(5))}" +
+                                (notOwn.Count > 5 ? $" and {notOwn.Count - 5} more" : "") + ". Ask the person to run guide reaffirm from the command line.");
                         var now = DateTimeOffset.UtcNow;
                         var at = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero)
                             .ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture);

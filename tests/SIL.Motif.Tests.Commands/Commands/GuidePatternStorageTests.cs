@@ -629,7 +629,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal("ok", pattern["state"]!.GetValue<string>());
         var line = Assert.Single(pattern["reaffirmed"]!.AsArray())!.GetValue<string>();
         Assert.EndsWith("Wording only; the split still holds", line, StringComparison.Ordinal);
-        Assert.StartsWith(CallerIdentity.Creator + " ", line, StringComparison.Ordinal);
+        Assert.Contains(" " + CallerIdentity.Creator + " | Wording", line, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -684,6 +684,128 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Null(ApplyRefusal(project.Path));
         Recapture(project.Path);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AnIdentityWithSpacesIsKeptWholeAndReadsBack()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        StageClaimEdit(project.Path);
+
+        using (CallerIdentity.Enter(CallerIdentity.CliPrefix + "lane worker"))
+        {
+            var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "still holds | really"));
+            Assert.True(reaffirmed.Succeeded, reaffirmed.Refusal?.Code + ": " + reaffirmed.Refusal?.Message);
+        }
+        Assert.Null(ApplyRefusal(project.Path));
+        Recapture(project.Path);
+        var line = Assert.Single(OnlyPattern(project.Path)["reaffirmed"]!.AsArray())!.GetValue<string>();
+        Assert.Contains("lane worker | still holds | really", line, StringComparison.Ordinal);
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void ADraftEditedAfterTheReaffirmReadsStaleAgainAndIsRefused()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        StageClaimEdit(project.Path);
+        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "wording only")).Succeeded);
+        var again = GdrEditCommands.Edit(new GdrEditRequest(project.Path, "GDR-2", "## How it works\n\nA second, different claim."));
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+
+        Assert.Equal("apply.stale-links", ApplyRefusal(project.Path)!.Value.Code);
+    }
+
+    [Fact]
+    public void AClaimEditTouchesAnAlreadyStalePatternSoItNeedsAReaffirmAndAMorphemeChangeAloneIsReaffirmable()
+    {
+        var project = Project();
+        EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "first gloss", create: true));
+        Recapture(project.Path);
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "changed gloss", create: false));
+        Recapture(project.Path);
+        var pattern = OnlyPattern(project.Path);
+        Assert.Equal("stale", pattern["state"]!.GetValue<string>());
+        Assert.Contains(pattern["problems"]!.AsArray(), problem => problem!.GetValue<string>().Contains("reaffirm --section ", StringComparison.Ordinal));
+
+        StageClaimEdit(project.Path);
+        var refused = ApplyRefusal(project.Path);
+        Assert.Equal("apply.stale-links", refused!.Value.Code);
+        Assert.DoesNotContain("[--section", refused.Value.Message, StringComparison.Ordinal);
+
+        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "gloss only")).Succeeded);
+        Assert.Null(ApplyRefusal(project.Path));
+        Recapture(project.Path);
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void ADanglingPatternTheProposalTouchesIsRefusedWithARetireNextStepAndCannotBeReaffirmed()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        EditGuide(project.Path, cache => ((ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(project.Msas[2]).ToGuid()).Owner).Delete());
+        Recapture(project.Path);
+        Assert.Equal("dangling", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+
+        StageClaimEdit(project.Path);
+        var refused = ApplyRefusal(project.Path);
+        Assert.Equal("apply.dangling-links", refused!.Value.Code);
+        Assert.Contains("guide pattern retire", refused.Value.Message, StringComparison.Ordinal);
+        Assert.Equal("guide-pattern.nothing-stale", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x")).Refusal!.Code);
+
+        var unrelated = Project();
+        Assert.True(Add(unrelated).Succeeded);
+        Applied(unrelated.Path);
+        EditGuide(unrelated.Path, cache => ((ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(unrelated.Msas[2]).ToGuid()).Owner).Delete());
+        Recapture(unrelated.Path);
+        StageClaimEdit(unrelated.Path, "GDR-1");
+        Assert.Null(ApplyRefusal(unrelated.Path));
+    }
+
+    [Fact]
+    public void ASectionScopeNamesAKnownSectionAndOnlyReaffirmsStalenessThere()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        StageClaimEdit(project.Path);
+
+        Assert.Equal("guide.not-found", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-404")).Refusal!.Code);
+        Assert.Equal("guide-pattern.nothing-stale", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-1")).Refusal!.Code);
+        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-2")).Succeeded);
+    }
+
+    [Fact]
+    public void AnAgentReaffirmsOnlyItsOwnPatternsAndNeverAPersons()
+    {
+        var project = Project();
+        using (Agent("lane-a")) Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        StageClaimEdit(project.Path);
+
+        using (Agent("lane-a"))
+        {
+            var own = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "holds"));
+            Assert.True(own.Succeeded, own.Refusal?.Code + ": " + own.Refusal?.Message);
+        }
+
+        var persons = Project();
+        Assert.True(Add(persons).Succeeded);
+        Applied(persons.Path);
+        StageClaimEdit(persons.Path);
+        using (Agent("lane-a"))
+        {
+            Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(persons.Path, "holds")).Refusal!.Code);
+        }
+        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(persons.Path, "a person may")).Succeeded);
     }
 
     [Fact]

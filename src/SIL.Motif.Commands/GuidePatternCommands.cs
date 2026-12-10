@@ -56,7 +56,7 @@ public static class GuidePatternCommands
     {
         ArgumentNullException.ThrowIfNull(request);
         var reason = (request.Reason ?? "").Trim();
-        if (reason.Length == 0 || reason.Length > GuidePatternBlock.MaxReasonLength || reason.Any(char.IsControl))
+        if (!GuidePatternBlock.IsOneLine(reason) || reason.Length > GuidePatternBlock.MaxReasonLength)
             return Refuse<GuideReaffirmResponse>(RefusalCodes.GuidePatternReasonRequired, FailureReason.InvalidArgument,
                 $"A reaffirmation needs a reason: one line of at most {GuidePatternBlock.MaxReasonLength} characters saying why the pattern still holds. " +
                 "Repeat the call with --reason \"<why>\".");

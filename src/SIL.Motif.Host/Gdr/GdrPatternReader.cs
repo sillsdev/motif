@@ -120,7 +120,7 @@ public static class GdrPatternReader
             if (Changed(GuideMorphemeStamp.Of(analyses, block.GlossWs), block.Morphemes))
             {
                 stale = true;
-                problems.Add("stale-morphemes: a linked analysis changed its category, class, slots, features or gloss since the pattern was stated; if it still holds, reaffirm it with a reason (guide reaffirm --reason \"<why>\"); if what it covers changed, retire it and stage a new one (guide pattern retire, guide pattern add).");
+                problems.Add($"stale-morphemes: a linked analysis changed its category, class, slots, features or gloss since the pattern was stated; if it still holds, reaffirm it with a reason (guide reaffirm --section {Id((item.Owner as ICmPossibility)?.Guid ?? Guid.Empty)} --reason \"<why>\"); if what it covers changed, retire it and stage a new one (guide pattern retire, guide pattern add).");
             }
         }
         return new GdrPattern(item.Guid, (item.Owner as ICmPossibility)?.Guid ?? Guid.Empty, NameOf(item), block, forms,
