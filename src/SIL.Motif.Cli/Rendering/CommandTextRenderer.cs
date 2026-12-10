@@ -2361,6 +2361,7 @@ public static class CommandTextRenderer
     private static string RenderProposalDifference(ProposalDifferenceProduceResponse response)
     {
         var text = new StringBuilder();
+        if (response.Summary is null && response.Saved is not null) return RenderProposalDifferenceSaved(response);
         if (response.Summary is not { } summary) return RenderProposalDifferenceWord(response);
         // Words are listed only while their detail is kept and readable, so the counts say so only then.
         var listing = response.WordDetailKept && !response.WordDetailUnreadable;
@@ -2385,6 +2386,9 @@ public static class CommandTextRenderer
         foreach (var item in response.UnreadableEvidence ?? [])
             text.AppendLine($"  Not counted: staged decisions of Applied Proposal {item.ProposalId}" +
                 (item.Label is { Length: > 0 } ? $" '{item.Label}'" : "") + $" could not be read: {item.Reason}");
+        if (response.UnreadableEvidenceNotShown > 0)
+            text.AppendLine($"  Not counted: {CountLabel(response.UnreadableEvidenceNotShown, "more Applied Proposal", "more Applied Proposals")} could not be read and " +
+                (response.UnreadableEvidenceNotShown == 1 ? "is" : "are") + " not named");
         text.AppendLine("  Before -> after:");
         foreach (var cell in summary.Matrix)
             text.AppendLine($"    {cell.BeforeState} -> {cell.AfterState}: {CountLabel(cell.Words, "word", "words")}" +
@@ -2406,6 +2410,7 @@ public static class CommandTextRenderer
                     $"{(other.Reference == ProposalDifferenceReferences.SourceValidated ? "source-validated" : "human")} decisions, " +
                     $"made {other.CreatedUtc}, {other.DifferenceId}{(other.WordDetailKept ? "" : ", summary only")}");
         }
+        if (response.SavedNext is { } savedNext) text.AppendLine("  " + savedNext);
         if (response.SavedUnreadable > 0)
             text.AppendLine($"  {CountLabel(response.SavedUnreadable, "saved Difference", "saved Differences")} of this " +
                 "Proposal could not be read and " + (response.SavedUnreadable == 1 ? "is" : "are") + " not listed");
@@ -2433,8 +2438,25 @@ public static class CommandTextRenderer
             foreach (var item in word.Evidence!)
                 text.AppendLine($"    {word.Word}: source-validated {item.Tier} for {item.Level} {item.Subject}" +
                     (item.Agent is null ? "" : $" ({item.Agent} {item.Opinion}, not a person)"));
+        foreach (var word in response.Words.Where(word => word.EvidenceNotShown > 0))
+            text.AppendLine($"    {word.Word}: {CountLabel(word.EvidenceNotShown, "more evidence item", "more evidence items")} not named; --word {word.Word} names them all");
         if (response.NextCursor is { } next) text.AppendLine($"  More: --cursor {next}");
         if (response.Words.Count > 0) text.AppendLine("  One word in full, with its parse facts and places: --word <word>");
+        return text.ToString();
+    }
+
+    private static string RenderProposalDifferenceSaved(ProposalDifferenceProduceResponse response)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"Saved Differences of this Proposal: showing {response.Saved!.Count:N0} of {response.SavedTotal - response.SavedUnreadable:N0}");
+        foreach (var other in response.Saved)
+            text.AppendLine($"  - {other.TextTitle} ({other.TextId}), " +
+                $"{(other.Reference == ProposalDifferenceReferences.SourceValidated ? "source-validated" : "human")} decisions, " +
+                $"made {other.CreatedUtc}, {other.DifferenceId}{(other.WordDetailKept ? "" : ", summary only")}");
+        if (response.SavedUnreadable > 0)
+            text.AppendLine($"  {CountLabel(response.SavedUnreadable, "saved Difference", "saved Differences")} could not be read and " +
+                (response.SavedUnreadable == 1 ? "is" : "are") + " not listed");
+        if (response.NextCursor is { } next) text.AppendLine($"  More: --saved --cursor {next}");
         return text.ToString();
     }
 
@@ -2443,7 +2465,7 @@ public static class CommandTextRenderer
         var text = new StringBuilder();
         if (response.Detail is not { } detail)
         {
-            text.AppendLine(response.WordDetailKept ? "No word in this Difference matches." : "Word detail is no longer kept: the Proposal was decided or deferred");
+            text.AppendLine("Word detail is no longer kept: the Proposal was decided or deferred");
             return text.ToString();
         }
         text.AppendLine($"{detail.Word} x{detail.Occurrences}: {detail.BeforeState} -> {detail.AfterState}" +
@@ -2454,6 +2476,8 @@ public static class CommandTextRenderer
             text.AppendLine($"  source-validated {item.Tier} for {item.Level} {item.Subject}" +
                 (item.Agent is null ? "" : $" ({item.Agent} {item.Opinion}, not a person)"));
         text.AppendLine("  The parse facts are in the --json answer's detail.");
+        foreach (var (list, left) in response.DetailNotShown ?? new Dictionary<string, int>())
+            text.AppendLine($"  Left out to keep the answer within its size: {CountLabel(left, "item", "items")} of {list}");
         if (response.Occurrences is { } places)
         {
             text.AppendLine(places.PlacesListed < places.Total

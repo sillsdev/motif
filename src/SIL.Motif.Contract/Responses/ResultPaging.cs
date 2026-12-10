@@ -31,6 +31,38 @@ public static class ResultPaging
         System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture)))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
+    /// <summary>An opaque cursor for a page that starts <paramref name="offset"/> rows in of the read named by <paramref name="stamp"/>, so a read that changed since is told from the one the cursor came from.</summary>
+    public static string StampedCursor(int offset, string stamp) =>
+        System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+            "p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture) + "@" + stamp))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    /// <summary>The cursor of the page after one of <paramref name="returned"/> rows of a stamped read, or null at the end.</summary>
+    public static string? NextStampedCursor(int offset, int returned, int total, string stamp) =>
+        offset + returned < total ? StampedCursor(offset + returned, stamp) : null;
+
+    /// <summary>The offset and stamp of a cursor from <see cref="StampedCursor"/>; a missing cursor is the first page with no stamp, a malformed or unstamped one is not valid.</summary>
+    public static bool TryStamped(string? cursor, out int offset, out string? stamp)
+    {
+        offset = 0;
+        stamp = null;
+        if (string.IsNullOrEmpty(cursor)) return true;
+        try
+        {
+            var padded = cursor.Replace('-', '+').Replace('_', '/');
+            padded = padded.PadRight(padded.Length + (4 - padded.Length % 4) % 4, '=');
+            var text = System.Text.Encoding.UTF8.GetString(System.Convert.FromBase64String(padded));
+            var at = text.IndexOf('@', System.StringComparison.Ordinal);
+            if (text.Length < 4 || text[0] != 'p' || at < 2 || at == text.Length - 1) return false;
+            stamp = text[(at + 1)..];
+            return int.TryParse(text.AsSpan(1, at - 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out offset);
+        }
+        catch (System.FormatException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The offset a cursor from <see cref="Cursor"/> names; a missing cursor is the first page, a malformed one is not valid.</summary>
     public static bool TryOffset(string? cursor, out int offset)
     {

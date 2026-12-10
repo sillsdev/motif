@@ -373,11 +373,16 @@ public sealed record ProposalDifferenceWordRow(
     [property: JsonRequired]
     [property: JsonConverter(typeof(StrictStringEnumListConverter<ProposalDifferenceBucket>))]
     IReadOnlyList<ProposalDifferenceBucket> Buckets,
-    IReadOnlyList<ProposalDifferenceWordEvidence>? Evidence = null)
+    IReadOnlyList<ProposalDifferenceWordEvidence>? Evidence = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int EvidenceNotShown = 0)
 {
-    /// <summary>The row of a word.</summary>
+    /// <summary>The most evidence items a row names; asking for the word names them all.</summary>
+    public const int MostEvidenceNamed = 3;
+
+    /// <summary>The row of a word, naming at most <see cref="MostEvidenceNamed"/> evidence items and counting the rest.</summary>
     public static ProposalDifferenceWordRow From(ProposalDifferenceWord word) => new(word.Word, word.Occurrences,
-        word.BeforeState, word.AfterState, word.Changes, word.Buckets, word.Evidence);
+        word.BeforeState, word.AfterState, word.Changes, word.Buckets, word.Evidence?.Take(MostEvidenceNamed).ToArray(),
+        Math.Max(0, (word.Evidence?.Count ?? 0) - MostEvidenceNamed));
 }
 
 /// <summary>
@@ -397,14 +402,20 @@ public sealed record ProposalDifferenceWordRow(
 /// <param name="SavedUnreadable">How many saved Differences could not be read and are left out of <paramref name="Saved"/>.</param>
 /// <param name="SavedDamaged">Those unreadable Differences by Text and reference.</param>
 /// <param name="WordDetailUnreadable">True when the summary is readable but the word rows are damaged.</param>
+/// <param name="UnreadableEvidenceNotShown">How many unreadable Applied Proposals are counted but not named in <paramref name="UnreadableEvidence"/>.</param>
+/// <param name="SavedNext">When saved Differences are left out, the call that lists them; otherwise null.</param>
+/// <param name="DetailNotShown">With a word, how many items of each list of its detail were left out to keep the answer within the read budget, by list name; null when none were.</param>
 public sealed record ProposalDifferenceProduceResponse(
     ProposalDifferenceSummary? Summary, IReadOnlyList<ProposalDifferenceWordRow> Words, int MatchingWords,
     string? NextCursor, bool WordDetailKept, ProposalDifferenceWord? Detail = null,
     ProposalDifferenceOccurrencePage? Occurrences = null,
     IReadOnlyList<ProposalDifferenceUnreadableEvidence>? UnreadableEvidence = null,
     IReadOnlyList<ProposalDifferenceSaved>? Saved = null, int SavedTotal = 0, int SavedUnreadable = 0,
-    IReadOnlyList<ProposalDifferenceDamaged>? SavedDamaged = null, bool WordDetailUnreadable = false)
+    IReadOnlyList<ProposalDifferenceDamaged>? SavedDamaged = null, bool WordDetailUnreadable = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int UnreadableEvidenceNotShown = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SavedNext = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, int>? DetailNotShown = null)
 {
-    /// <summary>How many saved Differences a response names; the total says how many there are.</summary>
+    /// <summary>How many saved Differences, unreadable Differences and unreadable Applied Proposals a response names; the totals say how many there are.</summary>
     public const int MostSavedNamed = 5;
 }

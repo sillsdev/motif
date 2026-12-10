@@ -60,4 +60,27 @@ public sealed class ProposalDifferenceProduceBudgetTests
         Assert.True(pages > 1);
         Assert.Equal(everyWord.Select(word => word.Word), seen);
     }
+
+    [Fact]
+    public void OneWordWithHugeEvidenceAndFactsStaysWithinTheBudgetThroughTheServerResultPath()
+    {
+        var tool = MotifMcpServer.Expose(ToolProfile.Load("full")).Single(candidate => candidate.Name == "motif_difference_produce");
+        var identity = new HumanAgreementProducedIdentity([new HumanAgreementProducedMorph(new string('f', 80), new string('m', 80), null, null)]);
+        var word = Word(1);
+        var huge = word with
+        {
+            Facts = word.Facts with { ObservedBefore = Enumerable.Repeat(identity, 300).ToArray() },
+            Evidence = Enumerable.Range(0, 300).Select(n => new ProposalDifferenceWordEvidence("subject-" + n, "level", "tier", "agent", "approves")).ToArray(),
+        };
+        var request = new ProposalDifferenceProduceRequest("p.fwdata", "proposal/1", Guid.NewGuid().ToString("D"), Word: huge.Word);
+        var read = new ProposalDifferenceResponse(Summary(), [huge], 1, null, true);
+
+        var served = MotifMcpServer.Success(tool, ToolOutcome.From(SIL.Motif.Contract.Commands.CommandOutcome<ProposalDifferenceProduceResponse>.Success(ProposalDifferenceCommands.Page(read, request))), new JsonObject());
+        var text = string.Concat(served.Content.OfType<TextContentBlock>().Select(block => block.Text));
+
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(text) <= 8192, "answer is " + System.Text.Encoding.UTF8.GetByteCount(text) + " bytes");
+        var result = JsonNode.Parse(served.StructuredContent!.Value.GetRawText())!["result"]!;
+        Assert.True(result["detailNotShown"]!["observedBefore"]!.GetValue<int>() > 0);
+        Assert.True(tool.Tool.InputSchema.ToJsonString().Contains("\"saved\"", StringComparison.Ordinal));
+    }
 }

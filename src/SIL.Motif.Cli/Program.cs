@@ -3500,11 +3500,11 @@ try
                     return Usage(UsageLineFor("difference produce"), asJson);
                 if (!PagingFlags.TryOptionalLimit(flags, out var differenceLimit)) return PagingUsage(PagingFlags.LimitMessage);
                 if (flags.TryGetValue("cursor", out var differenceCursor) &&
-                    (differenceCursor == "true" || !ResultPaging.TryOffset(differenceCursor, out _)))
+                    (differenceCursor == "true" || !ResultPaging.TryStamped(differenceCursor, out _, out var differenceStamp) || differenceStamp is null))
                     return PagingUsage(PagingFlags.CursorMessage);
                 result = RenderCommand(ProposalDifferenceCommands.ProduceRead(new ProposalDifferenceProduceRequest(
                     differenceProject, differenceProposal, differenceText, flags.GetValueOrDefault("job"),
-                    flags.GetValueOrDefault("cursor"), differenceLimit, flags.GetValueOrDefault("word")),
+                    flags.GetValueOrDefault("cursor"), differenceLimit, flags.GetValueOrDefault("word"), flags.ContainsKey("saved")),
                     flags.GetValueOrDefault("reference") ?? ProposalDifferenceReferences.Human), asJson);
                 break;
             }

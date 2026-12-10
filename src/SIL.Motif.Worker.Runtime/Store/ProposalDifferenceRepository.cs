@@ -197,10 +197,10 @@ public sealed class ProposalDifferenceRepository
 
     /// <summary>
     /// The Differences a Proposal has saved, one per Text and reference, newest first, so a caller can say which
-    /// Text and reference each belongs to. Only the first <see cref="MostListed"/> are named; the total counts all.
+    /// Text and reference each belongs to. Only the first <paramref name="limit"/> (<see cref="MostListed"/> unless asked) are named; the total counts all.
     /// A summary that no longer matches its digest or cannot be read is left out and counted, not thrown.
     /// </summary>
-    public ProposalDifferenceList ListFor(string proposalId)
+    public ProposalDifferenceList ListFor(string proposalId, int limit = MostListed)
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
@@ -209,7 +209,7 @@ public sealed class ProposalDifferenceRepository
             "FROM ProposalDifferences WHERE ProposalId = $proposal " +
             "ORDER BY CreatedUtc DESC, DifferenceId DESC LIMIT $limit;";
         command.Parameters.AddWithValue("$proposal", proposalId);
-        command.Parameters.AddWithValue("$limit", MostListed);
+        command.Parameters.AddWithValue("$limit", limit);
         var items = new List<ProposalDifferenceSaved>();
         var damaged = new List<ProposalDifferenceDamaged>();
         var total = 0;

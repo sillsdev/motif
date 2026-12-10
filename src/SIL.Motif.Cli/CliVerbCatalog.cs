@@ -541,7 +541,7 @@ public static class CliVerbCatalog
             new[] { "warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor(
             "Project", "difference", "difference produce",
-            new[] { "difference produce --project <fwdata> --proposal <id> --text <guid> [--job <id>] [--reference human|source-validated] [--limit <n>] [--cursor <cursor>] [--word <word>] [--json]" }),
+            new[] { "difference produce --project <fwdata> --proposal <id> --text <guid> [--job <id>] [--reference human|source-validated] [--limit <n>] [--cursor <cursor>] [--word <word> | --saved] [--json]" }),
         new CliVerbDescriptor(
             "Project", "grammar", "grammar check",
             new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }),

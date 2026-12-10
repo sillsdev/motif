@@ -85,29 +85,99 @@ public static class ProposalDifferenceCommands
     {
         var outcome = ProduceCore(request, reference, progress, cancellationToken, ResultPaging.MaxLimit);
         if (!outcome.Succeeded) return CommandOutcome<ProposalDifferenceProduceResponse>.Refused(outcome.Refusal!);
-        return CommandOutcome<ProposalDifferenceProduceResponse>.Success(Page(outcome.Value!, request));
+        var read = outcome.Value!;
+        if (request.Word is not null && !request.Saved && read.WordDetailKept && read.Words.Count == 0)
+            return CommandOutcome<ProposalDifferenceProduceResponse>.Refused(new Refusal(RefusalCodes.DifferenceWordNotFound,
+                FailureReason.NotFound, "The Difference has no such word. Read it without a word to list its words.",
+                new Dictionary<string, string> { ["word"] = request.Word }));
+        return CommandOutcome<ProposalDifferenceProduceResponse>.Success(Page(read, request));
     }
 
     /// <summary>
     /// Turns one read of a saved Difference (up to 200 words from the cursor) into the page the surface answers: short rows that
-    /// fill the 8 KB read budget, or exactly the limit given; with a word, that word's detail alone.
+    /// fill the 8 KB read budget, or exactly the limit given; with a word, that word's detail alone; with saved, the saved
+    /// Differences. Every list that could outgrow the budget is cut with the count left out.
     /// </summary>
     public static ProposalDifferenceProduceResponse Page(ProposalDifferenceResponse read,
         ProposalDifferenceProduceRequest request)
     {
-        var offset = request.CursorOffset();
-        if (request.Word is not null)
-            return new ProposalDifferenceProduceResponse(null, [.. read.Words.Select(ProposalDifferenceWordRow.From)],
-                read.MatchingWords, read.Occurrences?.NextCursor, read.WordDetailKept, read.Words.FirstOrDefault(),
-                read.Occurrences, read.UnreadableEvidence, null, read.SavedTotal, read.SavedUnreadable, null,
-                read.WordDetailUnreadable);
+        var offset = Math.Max(0, request.CursorOffset());
+        var stamp = read.Summary.DifferenceId;
+        if (request.Saved) return SavedPage(read, request, offset, stamp);
+        if (request.Word is not null) return WordPage(read, request, offset, stamp);
         var saved = read.Saved?.Take(ProposalDifferenceProduceResponse.MostSavedNamed).ToArray();
+        var damaged = read.SavedDamaged?.Take(ProposalDifferenceProduceResponse.MostSavedNamed).ToArray();
+        var unreadable = read.UnreadableEvidence?.Take(ProposalDifferenceProduceResponse.MostSavedNamed).ToArray();
+        var savedLeft = Math.Max(0, read.SavedTotal - read.SavedUnreadable - (saved?.Length ?? 0));
         var rows = read.Words.Select(ProposalDifferenceWordRow.From).ToArray();
         ProposalDifferenceProduceResponse Cut(int count) => new(read.Summary, [.. rows.Take(count)], read.MatchingWords,
-            ResultPaging.NextCursor(offset, Math.Min(count, rows.Length), read.MatchingWords), read.WordDetailKept, null, null,
-            read.UnreadableEvidence, saved, read.SavedTotal, read.SavedUnreadable, read.SavedDamaged, read.WordDetailUnreadable);
+            ResultPaging.NextStampedCursor(offset, Math.Min(count, rows.Length), read.MatchingWords, stamp), read.WordDetailKept, null, null,
+            unreadable, saved, read.SavedTotal, read.SavedUnreadable, damaged, read.WordDetailUnreadable,
+            (read.UnreadableEvidence?.Count ?? 0) - (unreadable?.Length ?? 0),
+            savedLeft > 0 ? SavedNextText(savedLeft) : null);
         // With no limit the page holds as many words as fit the 8 KB read budget; a limit given is exact.
         return request.Limit is { } asked ? Cut(asked) : ReadBudget.Fit(rows.Length, Cut, reserve: ReadBudget.EnvelopeReserve);
+    }
+
+    private static string SavedNextText(int left) =>
+        $"{left} more saved Differences are not named; run difference produce again with saved (--saved) to list them all.";
+
+    private static ProposalDifferenceProduceResponse SavedPage(ProposalDifferenceResponse read,
+        ProposalDifferenceProduceRequest request, int offset, string stamp)
+    {
+        var all = read.Saved ?? [];
+        var rest = all.Skip(offset).ToArray();
+        ProposalDifferenceProduceResponse Cut(int count) => new(null, [], read.MatchingWords,
+            ResultPaging.NextStampedCursor(offset, Math.Min(count, rest.Length), all.Count, stamp), read.WordDetailKept, null, null,
+            null, [.. rest.Take(count)], read.SavedTotal, read.SavedUnreadable, offset == 0 ? read.SavedDamaged?.Take(ProposalDifferenceProduceResponse.MostSavedNamed).ToArray() : null,
+            false);
+        return request.Limit is { } asked ? Cut(asked) : ReadBudget.Fit(rest.Length, Cut, reserve: ReadBudget.EnvelopeReserve);
+    }
+
+    private static ProposalDifferenceProduceResponse WordPage(ProposalDifferenceResponse read,
+        ProposalDifferenceProduceRequest request, int offset, string stamp)
+    {
+        var places = read.Occurrences?.Places ?? [];
+        var listed = read.Occurrences?.PlacesListed ?? 0;
+        ProposalDifferenceProduceResponse Build(int keep, int count)
+        {
+            var cuts = new Dictionary<string, int>(StringComparer.Ordinal);
+            IReadOnlyList<T> Cap<T>(IReadOnlyList<T> list, string name)
+            {
+                if (list.Count <= keep) return list;
+                cuts[name] = list.Count - keep;
+                return [.. list.Take(keep)];
+            }
+            var detail = read.Words.FirstOrDefault();
+            if (detail is not null)
+                detail = detail with
+                {
+                    Facts = detail.Facts with
+                    {
+                        ObservedBefore = Cap(detail.Facts.ObservedBefore, "observedBefore"),
+                        ObservedAfter = Cap(detail.Facts.ObservedAfter, "observedAfter"),
+                        GainedIdentities = Cap(detail.Facts.GainedIdentities, "gainedIdentities"),
+                        LostIdentities = Cap(detail.Facts.LostIdentities, "lostIdentities"),
+                    },
+                    Evidence = detail.Evidence is null ? null : Cap(detail.Evidence, "evidence"),
+                };
+            var page = read.Occurrences is null ? null
+                : read.Occurrences with { Places = [.. places.Take(count)], NextCursor = ResultPaging.NextStampedCursor(offset, Math.Min(count, places.Count), listed, stamp) };
+            return new ProposalDifferenceProduceResponse(null, [], read.MatchingWords, page?.NextCursor, read.WordDetailKept, detail, page,
+                read.UnreadableEvidence?.Take(ProposalDifferenceProduceResponse.MostSavedNamed).ToArray(), null, read.SavedTotal, read.SavedUnreadable, null,
+                read.WordDetailUnreadable, (read.UnreadableEvidence?.Count ?? 0) - Math.Min(ProposalDifferenceProduceResponse.MostSavedNamed, read.UnreadableEvidence?.Count ?? 0),
+                null, cuts.Count == 0 ? null : cuts);
+        }
+        // The word's lists shrink until its detail and one place fit; its places then fill what is left.
+        var kept = int.MaxValue;
+        var shrunk = Build(kept, Math.Min(1, places.Count));
+        foreach (var keep in new[] { 25, 10, 5, 2, 1, 0 })
+        {
+            if (ReadBudget.EmittedBytes(shrunk) + ReadBudget.EnvelopeReserve <= ReadBudget.Bytes) break;
+            kept = keep;
+            shrunk = Build(kept, Math.Min(1, places.Count));
+        }
+        return request.Limit is { } asked ? Build(kept, asked) : ReadBudget.Fit(places.Count, count => Build(kept, count), reserve: ReadBudget.EnvelopeReserve);
     }
 
     private static CommandOutcome<ProposalDifferenceResponse> ProduceCore(ProposalDifferenceProduceRequest request,
@@ -127,11 +197,28 @@ public static class ProposalDifferenceCommands
                     "Give the word to show detail for, or leave the word out.");
             word = Nfd(trimmed);
         }
-        CommandOutcome<ProposalDifferenceResponse> ReadBack(MotifDatabase database, string differenceId) =>
-            Show(database, differenceId, new ProposalDifferenceFilter(false, null, null, null, null, word),
-                word is null ? offset : 0, word is null ? request.Limit ?? window : 1,
-                word is null ? null : new ProposalDifferenceOccurrenceRequest(word, offset, request.Limit ?? 25),
+        if (request.Saved && word is not null)
+            return Refuse("difference.invalid-word", FailureReason.InvalidArgument,
+                "Ask for one word or for the saved Differences, not both.");
+        var cursorDifference = request.CursorDifference();
+        CommandOutcome<ProposalDifferenceResponse> Stale() => CommandOutcome<ProposalDifferenceResponse>.Refused(new Refusal(
+            RefusalCodes.DifferenceSuperseded, FailureReason.Refused,
+            "The cursor came from a Difference that has since been made again, so its place no longer names the same words. " +
+            "Read again without the cursor.", new Dictionary<string, string> { ["supersededDifference"] = cursorDifference ?? "" }));
+        CommandOutcome<ProposalDifferenceResponse> ReadBack(MotifDatabase database, string differenceId)
+        {
+            if (cursorDifference is not null && cursorDifference != differenceId) return Stale();
+            var shown = Show(database, differenceId, new ProposalDifferenceFilter(false, null, null, null, null, word),
+                word is null && !request.Saved ? offset : 0, word is null ? request.Saved ? 1 : request.Limit ?? window : 1,
+                word is null ? null : new ProposalDifferenceOccurrenceRequest(word, offset, request.Limit ?? ResultPaging.MaxLimit),
                 cancellationToken);
+            return request.Saved && shown.Succeeded
+                ? CommandOutcome<ProposalDifferenceResponse>.Success(shown.Value! with
+                {
+                    Saved = new ProposalDifferenceRepository(database).ListFor(request.ProposalId, int.MaxValue).Items,
+                })
+                : shown;
+        }
         if (!IsReference(reference))
             return Refuse("difference.invalid-reference", FailureReason.InvalidArgument,
                 "The reference is human or source-validated. To read a Proposal against both, produce a Difference " +
@@ -172,6 +259,7 @@ public static class ProposalDifferenceCommands
                 (decided || saved.WordRowsReadable(existing.Summary.DifferenceId)))
                 return ReadBack(database, existing.Summary.DifferenceId);
             if (decided) return Decided();
+            if (cursorDifference is not null) return Stale();
 
             var assessments = new AssessmentRepository(database);
             var job = new JobRepository(database).Get(trial.JobId) ?? throw new InvalidDataException("Trial job not found.");
