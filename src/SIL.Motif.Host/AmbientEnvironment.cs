@@ -9,16 +9,23 @@ public static class AmbientEnvironment
 {
     private static readonly AsyncLocal<IReadOnlyDictionary<string, string?>?> Current = new();
 
-    /// <summary>The variable's value in the pushed environment, or the process's when none is pushed.</summary>
-    public static string? Get(string name) => Current.Value is { } pushed
-        ? pushed.GetValueOrDefault(name)
+    /// <summary>The variable's value in the pushed layers (a pushed null hides it), else the process's.</summary>
+    public static string? Get(string name) => Current.Value is { } pushed && pushed.TryGetValue(name, out var value)
+        ? value
         : Environment.GetEnvironmentVariable(name);
 
-    /// <summary>Makes <paramref name="environment"/> the environment of this flow until the result is disposed.</summary>
+    /// <summary>
+    /// Layers <paramref name="environment"/> over this flow's current environment until the result is disposed:
+    /// its entries win, every other variable stays visible from the layers below and the process.
+    /// </summary>
     public static IDisposable Push(IReadOnlyDictionary<string, string?> environment)
     {
         var previous = Current.Value;
-        Current.Value = new Dictionary<string, string?>(environment, StringComparer.OrdinalIgnoreCase);
+        var layered = previous is null
+            ? new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string?>(previous, StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in environment) layered[name] = value;
+        Current.Value = layered;
         return new Restore(previous);
     }
 
