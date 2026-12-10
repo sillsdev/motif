@@ -2,6 +2,7 @@ using System.Text;
 using SIL.LCModel;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Core.Text;
+using SIL.Motif.Commands.Affected;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.HandAnalyses;
 using SIL.Motif.Contract.Responses;
@@ -278,11 +279,11 @@ internal sealed class HandAnalysisResolution(LcmCache cache, HandAnalysisInput i
         if (spec.Kind != "stem")
             Fail(RefusalCodes.HandAnalysisTypeMismatch, at, "Only a stem MSA carries exception features.");
         var list = cache.LangProject.MorphologicalDataOA?.ProdRestrictOA;
-        var valid = list?.PossibilitiesOS.ToArray() ?? [];
+        var valid = list?.ReallyReallyAllPossibilities.ToArray() ?? [];
         for (var index = 0; index < features.Count; index++)
         {
             var feature = Resolve<ICmPossibility>(features[index], at + "/" + index)!;
-            if (valid.Contains(feature)) continue;
+            if (ObjectMarks.IsExceptionFeature(cache, feature)) continue;
             const int shown = 20;
             var names = string.Join("; ", valid.Take(shown).Select(item => $"{item.Name.BestAnalysisAlternative.Text} = {item.Guid}"));
             var nextStep = valid.Length == 0
