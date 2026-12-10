@@ -486,6 +486,10 @@
     "why": "Only a stem form takes a stem name; the form is an affix. Leave stemName out, or choose a stem entry.",
     "source": "Hand-written for the inflection authoring references."
   },
+  "inflection.slot-copy-source-wrong-category": {
+    "why": "The slot named by copyAssignmentsFrom is owned by a category that is not the new slot's category, one of its ancestors or one of its descendants, so its affixes would never match a word of the new slot's category. List the slots with `motif query objects --where \"class is affix_slot\"` (over MCP, motif_query with from objects and where class is affix_slot; the parent column names each one's category) and name one in or above the new slot's category.",
+    "source": "Hand-written for the inflection authoring references."
+  },
   "inflection.stem-name-wrong-category": {
     "why": "The stem name belongs to a category that the entry's stem analysis, or a derivational affix's From category, is not in or under. List the stem names with `motif query objects --where \"class is stem_name\"` (over MCP, motif_query with from objects and where class is stem_name; the parent column names each one's category), or author one with compose-author-stem-name, and use an id of the right category.",
     "source": "Hand-written for the inflection authoring references."

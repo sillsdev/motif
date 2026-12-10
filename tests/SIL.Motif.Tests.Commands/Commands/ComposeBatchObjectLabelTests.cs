@@ -76,6 +76,30 @@ public sealed class ComposeBatchObjectLabelTests(PristineProjectFixture pristine
         Assert.Contains(feature, draft, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ACopyAssignmentsFromLabelNamingASlotStagedEarlierInTheBatchIsResolved()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        cache.Dispose();
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Copy by label")).Succeeded);
+
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, DraftName, JsonSerializer.Serialize(new
+        {
+            intents = new object[]
+            {
+                new { verb = "compose-author-affix-slot", @as = "s1",
+                      intent = new { category, name = "Number slot", ws = analysis, optional = true } },
+                new { verb = "compose-author-affix-slot", @as = "s2",
+                      intent = new { category, name = "Number twin", ws = analysis, optional = false, copyAssignmentsFrom = "@s1" } },
+            },
+        })));
+
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+    }
+
     private static int CountOf(string text, string needle) =>
         (text.Length - text.Replace(needle, string.Empty, StringComparison.Ordinal).Length) / needle.Length;
 

@@ -13,6 +13,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.InflectionFeatureConflict, FailureReason.Refused),
         Spec(RefusalCodes.InflectionRepeatedAllomorph, FailureReason.Refused),
         Spec(RefusalCodes.InflectionRepeatedFeature, FailureReason.Refused),
+        Spec(RefusalCodes.InflectionSlotCopySourceWrongCategory, FailureReason.Refused, Command("query objects", Caller("project"))),
         Spec(RefusalCodes.InflectionStemNameChanged, FailureReason.Refused, Command("query objects", Caller("project"))),
         Spec(RefusalCodes.InflectionStemNameConflict, FailureReason.Refused),
         Spec(RefusalCodes.InflectionStemNameInUse, FailureReason.Refused, Command("query objects", Caller("project"))),

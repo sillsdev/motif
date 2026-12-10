@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Runner.Operations;
@@ -33,6 +34,14 @@ public static class AuthorAffixSlotComposer
         if (intent.CopyAssignmentsFrom is { } source)
         {
             var original = ReferenceFieldLowering.Resolve<IMoInflAffixSlot>(cache, source, ConstructName);
+            if (!LexicalFormAuthoring.SlotServesCategory(original.Owner as IPartOfSpeech, category))
+                throw new InflectionReferenceRefusal(RefusalCodes.InflectionSlotCopySourceWrongCategory, ConstructName, "slot",
+                    source.Value, $"copyAssignmentsFrom slot '{source.Value}' belongs to category " +
+                        $"'{InflectionReferences.CategoryId(original.Owner)}', which is unrelated to the new slot's category " +
+                        $"'{InflectionReferences.CategoryId(category)}', so its affixes would never match a word of that category. " +
+                        "List the slots with `motif query objects --where \"class is affix_slot\"`.",
+                    ("slotCategory", InflectionReferences.CategoryId(original.Owner)),
+                    ("category", InflectionReferences.CategoryId(category)));
             assignments = assignments.Concat(cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances()
                     .OfType<IMoInflAffMsa>().Where(msa => msa.SlotsRC.Contains(original))
                     .Select(msa => CanonicalId.FromGuid(msa.Guid)))

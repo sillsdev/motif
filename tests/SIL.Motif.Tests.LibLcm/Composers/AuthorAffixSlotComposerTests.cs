@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -12,6 +13,7 @@ using SIL.Motif.Model.DryRun;
 using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Snapshotting;
 using SIL.Motif.Tests.TestFixtures;
@@ -184,8 +186,43 @@ public sealed class AuthorAffixSlotComposerTests : IDisposable
         Assert.Equal(CanonicalId.Parse(id), AuthorAffixSlotIntentParser.Parse(document.RootElement).CopyAssignmentsFrom);
 
         var category = GetCategory(_cache, _seed.PartOfSpeechId);
-        Assert.ThrowsAny<Exception>(() => AuthorAffixSlotComposer.Build(_cache, new AuthorAffixSlotIntent(
-            Id(category), "TAM", WritingSystem(_cache), false, null, CanonicalId.Mint())));
+        var unknown = CanonicalId.Mint();
+        var refusal = Assert.Throws<KeyNotFoundException>(() => AuthorAffixSlotComposer.Build(_cache,
+            new AuthorAffixSlotIntent(Id(category), "TAM", WritingSystem(_cache), false, null, unknown)));
+        Assert.Contains(unknown.ToGuid().ToString(), refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CopyAssignmentsFromASlotOfAnUnrelatedCategoryIsRefusedNamingTheSlotAndItsCategory()
+    {
+        var category = GetCategory(_cache, _seed.PartOfSpeechId);
+        var unrelatedCategory = CreateCategory(_cache, "Other category");
+        var foreign = CreateSlot(_cache, unrelatedCategory, "Foreign");
+        CreateInflectionalMsa(_cache, _seed.FirstEntryId, unrelatedCategory);
+
+        var refusal = Assert.ThrowsAny<ProposalRefusalException>(() => AuthorAffixSlotComposer.Build(_cache,
+            new AuthorAffixSlotIntent(Id(category), "TAM", WritingSystem(_cache), false, null, Id(foreign))));
+
+        Assert.Equal(RefusalCodes.InflectionSlotCopySourceWrongCategory, refusal.Code);
+        Assert.Equal(Id(foreign).Value, refusal.Facts["slot"]);
+        Assert.Equal(Id(unrelatedCategory).Value, refusal.Facts["slotCategory"]);
+        Assert.Equal(Id(category).Value, refusal.Facts["category"]);
+        Assert.Contains("class is affix_slot", refusal.Message, StringComparison.Ordinal);
+        Assert.NotNull(RefusalCatalog.Specs[refusal.Code].Next);
+    }
+
+    [Fact]
+    public void AnMsaNamedExplicitlyAndHeldByTheCopiedSlotIsAssignedOnce()
+    {
+        var category = GetCategory(_cache, _seed.PartOfSpeechId);
+        var original = CreateSlot(_cache, category, "Number");
+        var shared = CreateInflectionalMsa(_cache, _seed.FirstEntryId, category);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => shared.SlotsRC.Add(original));
+
+        var operations = AuthorAffixSlotComposer.Build(_cache, new AuthorAffixSlotIntent(
+            Id(category), "Number twin", WritingSystem(_cache), false, [Id(shared)], Id(original)));
+
+        Assert.Single(operations, operation => operation.Kind == MoInflAffMsaSlotsOperationKinds.AddRefSlots);
     }
 
     [Fact]
