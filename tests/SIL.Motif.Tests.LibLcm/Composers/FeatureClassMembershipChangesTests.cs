@@ -58,7 +58,7 @@ public sealed class FeatureClassMembershipChangesTests(PristineProjectFixture pr
 
         var user = Assert.Single(related, item => item.Kind == NaturalClassMembershipChanges.ClassUserRuleKind);
         Assert.Equal(f.Rule.Value, user.Id);
-        var line = Assert.Single(user.Where);
+        var line = Assert.Single(user.Where!);
         Assert.Matches(@"^uses class 'voiced': before \[(a b|b a)\], after \[(?:(?!\]).)*\bp\b", line);
         Assert.Matches(@"before \[[^\]]*\]", line);
         Assert.DoesNotMatch(@"before \[[^\]]*\bp\b", line);
@@ -76,7 +76,7 @@ public sealed class FeatureClassMembershipChangesTests(PristineProjectFixture pr
         var related = NaturalClassMembershipChanges.ReportFeatureEdit(f.Cache, new(f.VoicedClass, [f.Voice[1]], []), targetIsClass: true);
 
         var user = Assert.Single(related, item => item.Kind == NaturalClassMembershipChanges.ClassUserRuleKind);
-        Assert.Contains("after [", Assert.Single(user.Where));
+        Assert.Contains("after [", Assert.Single(user.Where!));
         var warning = Assert.Single(related, item => item.Kind == NaturalClassMembershipChanges.ClassGrowsKind);
         Assert.Equal(["p is also in 'stops'"], warning.Where);
     }
