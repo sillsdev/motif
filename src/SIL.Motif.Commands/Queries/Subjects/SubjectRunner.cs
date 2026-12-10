@@ -20,7 +20,7 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 public sealed record SubjectOut(string Path, string Format, bool Force, int? Limit = null);
 
 /// <summary>A subject query planned and run: its plan and every row it matched.</summary>
-internal sealed record SubjectEvaluation(SubjectPlan Plan, SubjectResult Result);
+internal sealed record SubjectEvaluation(SubjectPlan Plan, SubjectResult Result, IReadOnlyCollection<string> CodePointSystems);
 
 /// <summary>Runs a subject read against an open grammar state; every verb and tool that reads a subject goes through here.</summary>
 public static class SubjectRunner
@@ -86,7 +86,7 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(subject, "words reads one source and does not batch: give --in and --where.", "batch", [], subject.Example);
         var evaluated = Evaluate(cache, subject, query, projectName, attested);
         if (!evaluated.Succeeded) return CommandOutcome<JsonObject>.Refused(evaluated.Refusal!);
-        var (plan, result) = evaluated.Value!;
+        var (plan, result, codePoints) = evaluated.Value!;
         var header = new JsonObject();
         stamp(header);
         if (attested is not null && subject.Name == ReadSubjects.Entries.Name) header["attested"] = attested.Header.DeepClone();
@@ -94,8 +94,9 @@ public static class SubjectRunner
             header["glossWs"] = analysis.Id;
         if (subject.Name == ReadSubjects.Guide.Name && plan.Needed.Any(column => column.StartsWith("pattern", StringComparison.Ordinal)))
             header["patterns"] = GuideSubject.PatternCounts(GuideSubject.IndexOf(cache));
-        if (SubjectValueCheck.Warnings(cache, subject.Name, query.Where, query.FoldCase) is { Count: > 0 } warnings)
-            header["warnings"] = new JsonArray([.. warnings.Select(warning => (JsonNode)warning)]);
+        var notes = SubjectValueCheck.Warnings(cache, subject.Name, query.Where, query.FoldCase) is { Count: > 0 } warnings ? [.. warnings] : new List<string>();
+        if (codePoints.Count > 0) notes.Add(FormSegmentation.CodePointWarning(codePoints));
+        if (notes.Count > 0) header["warnings"] = new JsonArray([.. notes.Select(warning => (JsonNode)warning)]);
         if (output is null)
         {
             var page = SubjectEngine.Page(plan, result, header);
@@ -115,34 +116,47 @@ public static class SubjectRunner
             !plan.Value!.Needed.Any(column => column == "forms" || column.StartsWith("forms@", StringComparison.Ordinal))))
             return SubjectEngine.Refuse<SubjectEvaluation>(subject, "--in counts the words that parse through each allomorph, and only entries rows with +forms list allomorphs: read entries with --select +forms.",
                 "in", [], "motif query entries --project <fwdata> --in corpus:<paths> --select id,headword,+forms");
-        if (plan.Value!.Needed.Select(SubjectDescriptor.WritingSystemOf).OfType<string>().FirstOrDefault(ws => !KnownWritingSystem(cache, ws)) is { } missing)
+        foreach (var name in plan.Value!.Needed.Where(name => SubjectDescriptor.WritingSystemOf(name) is not null))
         {
-            var ids = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).Order(StringComparer.Ordinal).ToList();
-            return SubjectEngine.Refuse<SubjectEvaluation>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws>, forms@<ws>, lexeme-form@<ws> and citation-form@<ws> name one of: {string.Join(", ", ids)}.",
-                "select", ids, $"{subject.Example} --select form@{(ids.Count > 0 ? ids[0] : "<ws>")}");
+            var pronunciation = name.StartsWith("pronunciation@", StringComparison.Ordinal);
+            var known = Spellable(cache, pronunciation);
+            var missing = SubjectDescriptor.WritingSystemOf(name)!;
+            if (known.Contains(missing)) continue;
+            var ids = known.Order(StringComparer.Ordinal).ToList();
+            return SubjectEngine.Refuse<SubjectEvaluation>(subject, pronunciation
+                ? $"{missing} is not a vernacular or pronunciation writing system of the project; pronunciation@<ws> names one of: {string.Join(", ", ids)}."
+                : $"{missing} is not a vernacular writing system of the project; form@<ws>, forms@<ws>, lexeme-form@<ws> and citation-form@<ws> name one of: {string.Join(", ", ids)}.",
+                "select", ids, $"{subject.Example} --select {(pronunciation ? "pronunciation" : "form")}@{(ids.Count > 0 ? ids[0] : "<ws>")}");
         }
         var isGuide = subject.Name == ReadSubjects.Guide.Name;
         var guides = isGuide || plan.Value!.Needed.Contains(GuideSubject.Column) ? GuideSubject.IndexOf(cache) : null;
         if (guides is not null && GuideSubject.Unknown(guides, query.Where, isGuide ? "id" : GuideSubject.Column) is { } unknown)
             return CommandOutcome<SubjectEvaluation>.Refused(unknown);
+        var codePoints = new SortedSet<string>(StringComparer.Ordinal);
         var rows = isGuide
             ? GuideSubject.Rows(cache, guides!, plan.Value!.Needed, GuideSubject.Named(query.Where, "cites"), GuideSubject.Named(query.Where, "pattern"))
-            : SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested);
+            : SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested, codePoints);
         if (!isGuide && guides is not null) rows = GuideSubject.WithColumn(cache, rows, guides);
         var result = SubjectEngine.Run(plan.Value, rows);
         if (!result.Succeeded) return CommandOutcome<SubjectEvaluation>.Refused(result.Refusal!);
-        return CommandOutcome<SubjectEvaluation>.Success(new SubjectEvaluation(plan.Value!, result.Value!));
+        return CommandOutcome<SubjectEvaluation>.Success(new SubjectEvaluation(plan.Value!, result.Value!, codePoints));
     }
 
-    private static bool KnownWritingSystem(LcmCache cache, string ws) =>
-        cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Any(known => known.Id == ws);
+    // The vernacular writing systems, plus the pronunciation ones for a pronunciation column.
+    private static HashSet<string> Spellable(LcmCache cache, bool pronunciation)
+    {
+        var writing = cache.ServiceLocator.WritingSystems;
+        HashSet<string> ids = [.. writing.VernacularWritingSystems.Select(ws => ws.Id)];
+        if (pronunciation) ids.UnionWith(writing.CurrentPronunciationWritingSystems.Select(ws => ws.Id));
+        return ids;
+    }
 
     // form@TA is the project's ta: ids outside quoted values take the project's spelling.
-    private static readonly System.Text.RegularExpressions.Regex WritingSystemColumn = new(@"\b(forms?|lexeme-form|citation-form)@([A-Za-z0-9\-_]+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex WritingSystemColumn = new(@"\b(forms?|lexeme-form|citation-form|pronunciation)@([A-Za-z0-9\-_]+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static SubjectQuery CanonicalWritingSystems(LcmCache cache, SubjectQuery query)
     {
-        var known = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).ToList();
+        var known = Spellable(cache, true).ToList();
         string? Fix(string? text, bool quoted)
         {
             if (text is null || !text.Contains('@')) return text;
@@ -258,13 +272,20 @@ public static class SubjectRunner
 /// <summary>The row readers of the subjects, by name.</summary>
 internal static class SubjectSources
 {
+    // Empty: it runs after the last row so the writing systems read as code points are known.
+    private static IEnumerable<SubjectRow> Noted(LexiconSubjectReaders readers, ISet<string>? codePoints)
+    {
+        codePoints?.UnionWith(readers.CodePointSystems);
+        yield break;
+    }
+
     public static IEnumerable<SubjectRow> Rows(LcmCache cache, string subject, IReadOnlySet<string> needed, string? projectName = null,
-        AllomorphAttestation? attested = null)
+        AllomorphAttestation? attested = null, ISet<string>? codePoints = null)
     {
         var readers = new LexiconSubjectReaders(cache, attested);
         return subject switch
         {
-            "entries" => readers.Entries(needed),
+            "entries" => readers.Entries(needed).Concat(Noted(readers, codePoints)),
             "msas" => readers.Msas(needed),
             "senses" => readers.Senses(needed),
             "objects" => new GrammarObjectSubjectReaders(cache, projectName).Objects(needed),

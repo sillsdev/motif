@@ -45,7 +45,7 @@ public sealed record SubjectDescriptor(string Name, string Row, string Doc, IRea
     public static string? WritingSystemOf(string name)
     {
         var at = name.IndexOf('@');
-        return at > 0 && at < name.Length - 1 && name[..at] is "form" or "forms" or "lexeme-form" or "citation-form" ? name[(at + 1)..] : null;
+        return at > 0 && at < name.Length - 1 && name[..at] is "form" or "forms" or "lexeme-form" or "citation-form" or "pronunciation" ? name[(at + 1)..] : null;
     }
 
     private SubjectColumn? WritingSystemColumn(string name) => Name == "entries" && WritingSystemOf(name) is { } ws
@@ -53,6 +53,8 @@ public sealed record SubjectDescriptor(string Name, string Row, string Doc, IRea
             ? new SubjectColumn(name, SubjectColumnKind.Multi, $"Each lexeme, alternate and variant form with its form read in writing system {ws}.", Preset: true)
             : name.StartsWith("lexeme-form@", StringComparison.Ordinal)
                 ? new SubjectColumn(name, SubjectColumnKind.Text, $"IMoForm.Form of the lexeme form in writing system {ws}; empty when it has none.")
+                : name.StartsWith("pronunciation@", StringComparison.Ordinal)
+                    ? new SubjectColumn(name, SubjectColumnKind.Multi, $"The Pronunciation field (LexPronunciation.Form) of each pronunciation in writing system {ws}; a pronunciation with none is left out.")
                 : name.StartsWith("citation-form@", StringComparison.Ordinal)
                     ? new SubjectColumn(name, SubjectColumnKind.Text, $"ILexEntry.CitationForm in writing system {ws}; empty when it has none.")
                     : new SubjectColumn(name, SubjectColumnKind.Multi, $"The lexeme form and every alternate form read in writing system {ws}; an allomorph with none is left out.")

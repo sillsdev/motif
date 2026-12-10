@@ -217,7 +217,19 @@ public static class WordsAnswer
 
     /// <summary>The columns a row can show; the others only filter and group.</summary>
     public static IEnumerable<SubjectColumn> Shown => ReadSubjects.Words.Columns.Where(column =>
-        !column.Preset && column.Name is not ("shape" or "syllables" or "fold" or "initial:n" or "final:n"));
+        !column.Preset && column.Name is not ("fold" or "initial:n" or "final:n"));
+
+    /// <summary>Adds <c>shape</c> and <c>syllables</c> to each row of <paramref name="answer"/> from its form, segmented with <paramref name="graphemes"/>, the project's grapheme codes, or as single code points when there are none.</summary>
+    public static void AddShape(JsonObject answer, IReadOnlyList<string> graphemes)
+    {
+        var index = FormShape.Index(graphemes);
+        foreach (var row in (answer["rows"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (row["form"]?.GetValue<string>() is not { } form) continue;
+            row["shape"] = FormShape.Get(form, index, "shape");
+            row["syllables"] = long.Parse(FormShape.Get(form, index, "syllables"), CultureInfo.InvariantCulture);
+        }
+    }
 
     /// <summary>The name of the preset that adds the stored analyses of each word of the page.</summary>
     public const string AnalysesPreset = "analyses";

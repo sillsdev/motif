@@ -117,17 +117,7 @@ internal static class SideCacheReader
     private static string MorphType(LcmCache cache, IMoForm form) =>
         Name(cache, form.MorphTypeRA).ToLowerInvariant().Replace(' ', '-');
 
-    private static List<string> ReadGraphemes(LcmCache cache)
-    {
-        var graphemes = new List<string>();
-        var ws = cache.DefaultVernWs;
-        foreach (var set in cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS ?? Enumerable.Empty<IPhPhonemeSet>())
-            foreach (var phoneme in set.PhonemesOC)
-                foreach (var code in phoneme.CodesOS)
-                    if (code.Representation.get_String(ws)?.Text is { Length: > 0 } text && !graphemes.Contains(text))
-                        graphemes.Add(text);
-        return graphemes;
-    }
+    private static List<string> ReadGraphemes(LcmCache cache) => FormSegmentation.Graphemes(cache);
 
     private static Dictionary<string, int> ReadWords(LcmCache cache)
     {

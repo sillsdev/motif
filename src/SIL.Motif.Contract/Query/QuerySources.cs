@@ -121,3 +121,14 @@ internal sealed class TextColumns(string text, IReadOnlyDictionary<char, string[
         return result;
     }
 }
+
+/// <summary>The consonant and vowel shape and the syllable count of one form: the same code the <c>forms</c> and <c>words</c> text columns use.</summary>
+public static class FormShape
+{
+    /// <summary>The multi-character graphemes of <paramref name="graphemes"/> as the segmenter indexes them.</summary>
+    public static IReadOnlyDictionary<char, string[]> Index(IReadOnlyList<string> graphemes) => FormQuery.Index(graphemes);
+
+    /// <summary>The value of <c>shape</c> or <c>syllables</c> for <paramref name="text"/>, segmented with <paramref name="index"/>.</summary>
+    public static string Get(string text, IReadOnlyDictionary<char, string[]> index, string column) =>
+        new TextColumns(text, index, static form => form).Get(column)[0];
+}

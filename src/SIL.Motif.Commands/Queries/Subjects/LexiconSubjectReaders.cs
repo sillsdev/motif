@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.DomainServices;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Projection;
 
@@ -13,6 +14,19 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
     private readonly LexiconFilter _uses = new();
     private readonly Dictionary<Guid, string?> _names = [];
     private RedundantStemIndex? _redundancy;
+    private readonly Dictionary<string, IReadOnlyDictionary<char, string[]>> _segments = [];
+
+    /// <summary>The writing systems whose lexeme forms were read as single code points because the project has no grapheme codes in them.</summary>
+    public SortedSet<string> CodePointSystems { get; } = new(StringComparer.Ordinal);
+
+    private IReadOnlyDictionary<char, string[]> Segments(string? ws)
+    {
+        var key = ws ?? cache.ServiceLocator.WritingSystemManager.GetStrFromWs(cache.DefaultVernWs);
+        if (_segments.TryGetValue(key, out var index)) return index;
+        var graphemes = FormSegmentation.Graphemes(cache, key);
+        if (graphemes.Count == 0) CodePointSystems.Add(key);
+        return _segments[key] = FormShape.Index(graphemes);
+    }
 
     /// <summary>One row per lexical entry carrying the columns in <paramref name="needed"/>.</summary>
     public IEnumerable<SubjectRow> Entries(IReadOnlySet<string> needed)
@@ -33,6 +47,14 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         if (needed.Contains("lexeme-form")) values["lexeme-form"] = entry.LexemeFormOA is { } lexemeForm ? LexiconReader.FormText(cache, lexemeForm) : null;
         if (needed.Contains("citation-form")) values["citation-form"] = WritingSystemTextReader.First(cache, entry.CitationForm).Text is { Length: > 0 } citation ? citation : null;
         if (needed.Contains("bibliography")) values["bibliography"] = Best(entry.Bibliography);
+        if (needed.Contains("shape") || needed.Contains("syllables"))
+        {
+            var lexeme = entry.LexemeFormOA is { } form ? WritingSystemTextReader.First(cache, form.Form) : null;
+            var text = lexeme?.Text;
+            var segments = string.IsNullOrEmpty(text) ? null : Segments(lexeme!.WritingSystem);
+            if (needed.Contains("shape")) values["shape"] = segments is null ? null : FormShape.Get(text!, segments, "shape");
+            if (needed.Contains("syllables")) values["syllables"] = segments is null ? null : long.Parse(FormShape.Get(text!, segments, "syllables"), System.Globalization.CultureInfo.InvariantCulture);
+        }
         if (needed.Contains("morph-type")) values["morph-type"] = entry.LexemeFormOA?.MorphTypeRA is { } type ? Name(type) : null;
         if (needed.Contains("category"))
         {
@@ -69,6 +91,11 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
             if (name.StartsWith("lexeme-form@", StringComparison.Ordinal))
             {
                 values[name] = entry.LexemeFormOA is { } lexemeIn ? FormIn(lexemeIn, ws) : null;
+                continue;
+            }
+            if (name.StartsWith("pronunciation@", StringComparison.Ordinal))
+            {
+                values[name] = new JsonArray([.. entry.PronunciationsOS.Select(pronunciation => FormTextIn(pronunciation.Form, ws)).OfType<string>().Select(text => (JsonNode)text)]);
                 continue;
             }
             if (name.StartsWith("citation-form@", StringComparison.Ordinal))
