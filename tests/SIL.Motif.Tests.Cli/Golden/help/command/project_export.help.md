@@ -10,8 +10,6 @@ Motif does not write the zip itself. It runs LibLCM's own `ProjectBackupService`
 
 `--out` is a file ending in `.fwbackup`, used as named, or an existing folder, which gets a file with FieldWorks's name. An existing file is replaced only with `--force`. The five `--include-*` flags are the five optional parts of FieldWorks's Backup dialog: configuration settings, linked files (pictures and media), supporting files, spell-checking additions and Send/Receive data. Each is off unless named. A file the writer cannot read is left out and listed in `skippedFiles`.
 
-The export opens the project the way Apply does, so a project FieldWorks has open refuses with `project.in-use`; close it, or back up from FieldWorks. A backup the writer cannot finish refuses with `project.backup-failed` and leaves no file. The backup holds the saved project, not a Draft or Proposal. An agent may write only where `OutFileGuard` allows (`read.out-outside-allowed-roots`).
+The export opens the project the way Apply does, so a project FieldWorks has open refuses with `project.in-use`; close it, or back up from FieldWorks. A backup the writer cannot finish refuses with `project.backup-failed` and leaves no file. The backup holds the saved project, not a Draft or Proposal. It does not change the project, so it is also an MCP tool (`project_export`). An agent may write only where `OutFileGuard` allows (`read.out-outside-allowed-roots`).
 
 To restore, open the `.fwbackup` in FieldWorks, or give it to any Motif command that takes a project: Motif restores it into a new folder beside the backup.
-
-The command is not an MCP tool.

@@ -134,6 +134,7 @@ public static class CommandTextRenderer
             ProjectTagResponse r => "Project tag: " + r.Tag + Environment.NewLine,
             ProjectCreatedResponse r => RenderProjectCreated(r),
             ProjectCopiedResponse r => RenderProjectCopied(r),
+            ProjectExportedResponse r => RenderProjectExported(r),
             ProjectWordFormingResponse r => RenderProjectWordForming(r),
             NamedSelectionProjection p => RenderDefaultSelection(new DefaultSelectionResponse(p)),
             ProjectSetupResponse r => r.SetupSkipped
@@ -1254,6 +1255,18 @@ public static class CommandTextRenderer
         sb.AppendLine($"  Baseline: {r.Baseline.BundleDigest}");
         sb.AppendLine();
         sb.AppendLine("Next: motif overview --project \"" + r.FwDataPath + "\"");
+        return sb.ToString();
+    }
+
+    private static string RenderProjectExported(ProjectExportedResponse r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Exported '{r.SourcePath}' to '{r.BackupPath}' ({r.Bytes:N0} bytes).");
+        sb.AppendLine("  Contains: the project and its writing systems" +
+            (r.Included.Count > 0 ? ", plus " + string.Join(", ", r.Included) : "") + ".");
+        if (r.SkippedFiles.Count > 0) sb.AppendLine($"  Left out (unreadable): {string.Join(", ", r.SkippedFiles)}");
+        sb.AppendLine();
+        sb.AppendLine("Next: FieldWorks, Project > Restore a Project from a Backup.");
         return sb.ToString();
     }
 
