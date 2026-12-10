@@ -135,15 +135,19 @@ internal static class TrialExpectationCheck
         var (waived, waiverError) = Waivers(expectations, gate.QueuedGoldDoubled);
         // The fraction counts only doubled words nobody declared.
         var declared = waived.Keys.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
-        var undeclared = doubled.Count(word => !declared.Contains(word.Normalize(System.Text.NormalizationForm.FormC)));
+        // A word an approved pattern accepts is excused from the caps; the report still lists it.
+        var patterned = forms.Where(form => form.Classes.Contains(ReadingDeltaClasses.Doubled) && form.Pattern is { Accepts: true })
+            .Select(form => form.Word).ToHashSet(StringComparer.Ordinal);
+        var undeclared = doubled.Count(word => !declared.Contains(word.Normalize(System.Text.NormalizationForm.FormC)) && !patterned.Contains(word));
+        var capped = doubled.Count(word => !patterned.Contains(word));
         var parts = new List<string>();
-        if (expectations.MaxDoubled is { } cap && doubled.Length > cap)
+        if (expectations.MaxDoubled is { } cap && capped > cap)
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"--max-doubled {cap}"));
         if (expectations.MaxDoubledFrac is { } fraction && undeclared > fraction * parsedBefore)
             parts.Add(string.Create(CultureInfo.InvariantCulture,
                 $"--max-doubled-frac {fraction} x {parsedBefore} = {fraction * parsedBefore:g} (undeclared doubled {undeclared})"));
         var overCap = parts.Count > 0;
-        var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {doubled.Length} > cap ") + string.Join(" and ", parts) : null;
+        var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {capped} > cap ") + string.Join(" and ", parts) : null;
 
         var verdict = TrialGateVerdict.Judge(forms, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase,
             waived.Keys.ToArray());
@@ -185,7 +189,9 @@ internal static class TrialExpectationCheck
             notMeasured, doubled.Length, [.. doubled], parsedBefore, expectations.MaxDoubled,
             expectations.MaxDoubledFrac, overCap)
         {
-            DoubledDeclared = doubled.Length - undeclared,
+            DoubledDeclared = doubled.Count(word => declared.Contains(word.Normalize(System.Text.NormalizationForm.FormC))),
+            DoubledPatterned = patterned.Count,
+            Patterns = PatternRows(forms),
             DoubledUndeclared = undeclared,
             TrialWordCount = measured.Count,
             TrialWordSources = trialWordSources ?? [],
@@ -196,6 +202,21 @@ internal static class TrialExpectationCheck
         };
         var draftable = state is ReadingExpectationStates.Mismatch or ReadingExpectationStates.GateFailed && !overCap && verdict.Draftable;
         return new Held(result, draftable);
+    }
+
+    /// <summary>One row per pattern that met a doubled word; null when none did.</summary>
+    private static IReadOnlyList<ReadingPatternRow>? PatternRows(IReadOnlyList<ReadingDeltaForm> forms)
+    {
+        var met = forms.Where(form => form.Classes.Contains(ReadingDeltaClasses.Doubled) && form.Pattern is not null)
+            .GroupBy(form => form.Pattern!.PatternId, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal).ToArray();
+        if (met.Length == 0) return null;
+        return [.. met.Select(group =>
+        {
+            var cover = group.First().Pattern!;
+            var accepted = group.Where(form => form.Pattern!.Accepts).Select(form => form.Word).Order(StringComparer.Ordinal).ToArray();
+            return new ReadingPatternRow(cover.PatternId, cover.Name, cover.Section, accepted.Length, [.. accepted.Take(5)],
+                [.. group.Where(form => !form.Pattern!.Accepts).Select(form => form.Word).Order(StringComparer.Ordinal)]);
+        })];
     }
 
     private static JsonElement KeyElement(string key)

@@ -249,8 +249,9 @@ public static class TrialReadingDelta
         // Only declared gold sets are approved words; every other measured word stays under the doubled cap.
         var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
         var merges = EntryMerges(database, receipt, limitations);
-        var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs, merges), goldWords,
-            TrialCoverage.Comparer(options.KeepCase));
+        var forms = AmbiguityPatternCover.Mark(database, new JobRepository(database).Get(receipt.JobId)?.ProjectKey ?? "",
+            ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs, merges), goldWords,
+                TrialCoverage.Comparer(options.KeepCase)));
         var counts = new ReadingDeltaCounts(forms.Count, forms.Count(form => form.BeforeCount > 0),
             Count(forms, ReadingDeltaClasses.Lost), Count(forms, ReadingDeltaClasses.Gained),
             Count(forms, ReadingDeltaClasses.Changed), Count(forms, ReadingDeltaClasses.Doubled),
