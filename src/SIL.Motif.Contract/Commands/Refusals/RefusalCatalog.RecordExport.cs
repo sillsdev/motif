@@ -9,5 +9,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.RecordExportInvalidRequest, FailureReason.InvalidArgument),
         Spec(RefusalCodes.RecordExportNotFound, FailureReason.NotFound),
         Spec(RefusalCodes.RecordExportOutputUnwritable, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.RecordExportLeftoverBackup, FailureReason.Refused),
     ];
 }

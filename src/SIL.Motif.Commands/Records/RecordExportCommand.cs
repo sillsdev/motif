@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
@@ -88,10 +89,14 @@ public static class RecordExportCommand
             return CommandOutcome<RecordExportResponse>.Refused(confined);
         if (BlockedTargets(targets.Select(target => target.Path).ToList(), request.Force, request.ProjectPath) is { } blocked)
             return blocked;
+        if (LeftoverBackups(targets.Select(target => target.Path).ToList(), record is null) is { } leftover)
+            return leftover;
+        IReadOnlyList<string>? leftWarnings = null;
         try
         {
-            if (WriteAll(targets.Select(target => (target.Path, target.Export.Text!)).ToList(), request.Force, request.ProjectPath) is { } refusal)
-                return CommandOutcome<RecordExportResponse>.Refused(refusal);
+            var (refusal, warnings) = WriteAll(targets.Select(target => (target.Path, target.Export.Text!)).ToList(), request.Force, request.ProjectPath);
+            if (refusal is not null) return CommandOutcome<RecordExportResponse>.Refused(refusal);
+            leftWarnings = warnings;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException)
@@ -109,7 +114,8 @@ public static class RecordExportCommand
             .ToList();
         return CommandOutcome<RecordExportResponse>.Success(new(kindName, exports.Count, written.Count, exports.Count - written.Count,
             groups.Sum(group => group.Count), groups, request.OutPath,
-            "Edit the file, then run import --file to plan it. If the project changes first, export again and redo the edits."));
+            "Edit the file, then run import --file to plan it. If the project changes first, export again and redo the edits.",
+            leftWarnings is { Count: > 0 } ? leftWarnings : null));
     }
 
     /// <summary>Asks the guard about every target before any is written, and names each blocking one.</summary>
@@ -129,42 +135,136 @@ public static class RecordExportCommand
             ("file", names[0]), ("blocked", string.Join(";", names)), ("blockedCount", blocked.Count.ToString()));
     }
 
-    /// <summary>Writes every file through the one <c>--out</c> write path: temporaries first, then moves.</summary>
-    private static Refusal? WriteAll(IReadOnlyList<(string Path, string Text)> files, bool force, string project)
+    private static readonly Regex BackupName = new(@"^(?<base>.+)\.[0-9a-f]{32}\.bak$", RegexOptions.Compiled);
+
+    /// <summary>The leftover-backup answer while a set-aside original is still beside a target, or null.</summary>
+    private static CommandOutcome<RecordExportResponse>? LeftoverBackups(IReadOnlyList<string> paths, bool all)
     {
-        var started = new List<(string Full, string Temp, bool Existed)>();
-        var moved = new List<(string Full, bool Existed)>();
+        var names = new HashSet<string>(paths.Select(path => System.IO.Path.GetFileName(path)), StringComparer.Ordinal);
+        var found = new List<string>();
+        foreach (var folder in paths.Select(path => System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!).Distinct())
+        {
+            if (!Directory.Exists(folder)) continue;
+            foreach (var file in Directory.EnumerateFiles(folder, "*.bak"))
+            {
+                var match = BackupName.Match(System.IO.Path.GetFileName(file));
+                if (match.Success && (names.Contains(match.Groups["base"].Value) || all && match.Groups["base"].Value.EndsWith(".md", StringComparison.Ordinal)))
+                    found.Add(System.IO.Path.GetFileName(file));
+            }
+        }
+        if (found.Count == 0) return null;
+        found.Sort(StringComparer.Ordinal);
+        var shown = found.Take(NamedTargets).ToList();
+        return Refused(RefusalCodes.RecordExportLeftoverBackup, FailureReason.Refused,
+            "An earlier export stopped before it finished and left " + found.Count + " set-aside original file(s) beside the targets, so nothing was written. "
+            + "Each '<name>.<id>.bak' holds the file as it was: rename it back to '<name>' if the target is missing or wrong, or delete it if the target is right, then export again.",
+            ("file", shown[0]), ("leftover", string.Join(";", shown)), ("leftoverCount", found.Count.ToString()));
+    }
+
+    /// <summary>
+    /// Writes every file through the one <c>--out</c> write path: temporaries first, then moves. Each file a move replaces is set aside beside
+    /// its target and the ledgers are kept, so a move that fails puts every original and ledger back. Once every move has succeeded the export
+    /// has succeeded: set-aside files that cannot be deleted are returned as warnings, never undone.
+    /// </summary>
+    internal static (Refusal? Refusal, IReadOnlyList<string> Warnings) WriteAll(IReadOnlyList<(string Path, string Text)> files, bool force, string project,
+        Func<string, string, bool, string, Refusal?>? commit = null)
+    {
+        commit ??= OutFileGuard.Commit;
+        var started = new List<(string Full, string Temp)>();
+        var moved = new List<string>();
+        var setAside = new List<(string Full, string Backup)>();
+        var ledgers = new Dictionary<string, byte[]?>();
         try
         {
             foreach (var (path, text) in files)
             {
                 var (full, temp, refusal) = OutFileGuard.Begin(path, force, project);
-                if (refusal is not null) return refusal;
-                started.Add((full, temp, File.Exists(full)));
+                if (refusal is not null) return (refusal, []);
+                started.Add((full, temp));
                 File.WriteAllBytes(temp, new UTF8Encoding(false).GetBytes(text));
             }
-            foreach (var (full, temp, existed) in started)
+            foreach (var (full, _) in started)
             {
-                if (OutFileGuard.Commit(full, temp, force, project) is { } refusal) { Undo(moved); return refusal; }
-                moved.Add((full, existed));
+                var ledger = OutFileGuard.LedgerPath(full);
+                if (!ledgers.ContainsKey(ledger)) ledgers[ledger] = File.Exists(ledger) ? File.ReadAllBytes(ledger) : null;
             }
-            return null;
-        }
-        catch
-        {
-            Undo(moved);
-            throw;
+            try
+            {
+                foreach (var (full, temp) in started)
+                {
+                    if (File.Exists(full))
+                    {
+                        var backup = full + "." + Guid.NewGuid().ToString("N") + ".bak";
+                        File.Move(full, backup);
+                        setAside.Add((full, backup));
+                    }
+                    if (commit(full, temp, force, project) is { } refusal) return (Undone(refusal, moved, setAside, ledgers), []);
+                    moved.Add(full);
+                }
+            }
+            catch (Exception exception)
+            {
+                var stranded = Restore(moved, setAside, ledgers);
+                if (stranded.Count == 0) throw;
+                return (Stranded(stranded, exception.GetType().Name + ": " + exception.Message), []);
+            }
         }
         finally
         {
-            foreach (var (_, temp, _) in started) OutFileGuard.Abandon(temp);
+            foreach (var (_, temp) in started) OutFileGuard.Abandon(temp);
         }
+        var warnings = new List<string>();
+        foreach (var (_, backup) in setAside)
+        {
+            try { File.Delete(backup); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                warnings.Add("The export succeeded, but the set-aside original '" + backup + "' could not be deleted; delete it by hand.");
+            }
+        }
+        return (null, warnings);
     }
 
-    private static void Undo(IEnumerable<(string Full, bool Existed)> moved)
+    private static Refusal Undone(Refusal refusal, List<string> moved, List<(string Full, string Backup)> setAside, Dictionary<string, byte[]?> ledgers)
     {
-        foreach (var (full, existed) in moved)
-            if (!existed) File.Delete(full);
+        var stranded = Restore(moved, setAside, ledgers);
+        return stranded.Count == 0 ? refusal : Stranded(stranded, refusal.Message);
+    }
+
+    private static Refusal Stranded(IReadOnlyList<string> stranded, string cause) =>
+        new(RefusalCodes.RecordExportOutputUnwritable, FailureReason.InvalidArgument,
+            "The export failed (" + Clip(cause) + ") and could not put everything back: " + string.Join(" ", stranded.Take(NamedTargets)),
+            new Dictionary<string, string> { ["strandedCount"] = stranded.Count.ToString() });
+
+    /// <summary>Undoes a failed write step by step and returns what it could not put back.</summary>
+    private static List<string> Restore(IEnumerable<string> moved, IEnumerable<(string Full, string Backup)> setAside, Dictionary<string, byte[]?> ledgers)
+    {
+        var stranded = new List<string>();
+        foreach (var full in moved)
+        {
+            try { File.Delete(full); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            { stranded.Add("The new file '" + full + "' could not be removed."); }
+        }
+        foreach (var (full, backup) in setAside)
+        {
+            try { if (File.Exists(backup)) File.Move(backup, full, overwrite: true); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            { stranded.Add("The original of '" + full + "' is left at '" + backup + "'."); }
+        }
+        foreach (var (ledger, bytes) in ledgers)
+        {
+            try
+            {
+                if (bytes is null) { File.Delete(ledger); continue; }
+                var staging = ledger + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try { File.WriteAllBytes(staging, bytes); File.Move(staging, ledger, overwrite: true); }
+                finally { OutFileGuard.Abandon(staging); }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            { stranded.Add("The ledger '" + ledger + "' could not be restored."); }
+        }
+        return stranded;
     }
 
     /// <summary>The first schema kind rooted at the object's class, or null if none.</summary>

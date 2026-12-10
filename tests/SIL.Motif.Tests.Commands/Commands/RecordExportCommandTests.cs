@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
@@ -228,6 +229,132 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
             Assert.Equal(10, outcome.Refusal.Facts["blocked"].Split(';').Length);
             Assert.Contains("(" + (files.Length - 1) + " exist without force)", outcome.Refusal.Message);
             Assert.Equal(files.Length - 1, Directory.GetFiles(root, "*.md").Length);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void AMoveThatFailsAfterAnotherFileWasReplacedPutsEveryOriginalAndTheLedgerBack()
+    {
+        var (project, _) = Fixture(3);
+        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var _ = CallerIdentity.Enter("mcp:test");
+            Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
+            var files = Directory.GetFiles(root, "*.md").Order().ToList();
+            var ledger = Path.Combine(root, ".motif-out-receipts.json");
+            var before = files.ToDictionary(file => file, Hash);
+            var ledgerBefore = File.ReadAllText(ledger);
+            var calls = 0;
+            var refusal = new Refusal(RefusalCodes.ReadOutLedgerUnwritable, FailureReason.Refused, "forced failure");
+
+            var (failed, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new text of " + Path.GetFileName(file))).ToList(), true, project,
+                (full, temp, force, owner) => ++calls == 2 ? refusal : OutFileGuard.Commit(full, temp, force, owner));
+
+            Assert.Same(refusal, failed);
+            foreach (var file in files) Assert.Equal(before[file], Hash(file));
+            Assert.Equal(ledgerBefore, File.ReadAllText(ledger));
+            Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+            Assert.Empty(Directory.GetFiles(root, "*.bak"));
+
+            Assert.Null(RecordExportCommand.WriteAll(files.Select(file => (file, "new text of " + Path.GetFileName(file))).ToList(), true, project).Refusal);
+            foreach (var file in files) Assert.StartsWith("new text of", File.ReadAllText(file));
+            Assert.Empty(Directory.GetFiles(root, "*.bak"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    private static readonly Refusal Forced = new(RefusalCodes.ReadOutLedgerUnwritable, FailureReason.Refused, "forced failure");
+
+    private (string Project, string Root, List<string> Files, Dictionary<string, string> Before) ExportedAgentFolder()
+    {
+        var (project, _) = Fixture(3);
+        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
+        var files = Directory.GetFiles(root, "*.md").Order().ToList();
+        return (project, root, files, files.ToDictionary(file => file, Hash));
+    }
+
+    [Fact]
+    public void AMoveThatThrowsAfterAnotherFileWasReplacedPutsEveryOriginalBackAndRethrows()
+    {
+        using var _ = CallerIdentity.Enter("mcp:test");
+        var (project, root, files, before) = ExportedAgentFolder();
+        try
+        {
+            var calls = 0;
+            Assert.Throws<IOException>(() => RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), true, project,
+                (full, temp, force, owner) => ++calls == 2 ? throw new IOException("disk") : OutFileGuard.Commit(full, temp, force, owner)));
+            foreach (var file in files) Assert.Equal(before[file], Hash(file));
+            Assert.Empty(Directory.GetFiles(root, "*.bak"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void ARestoreThatFailsNamesWhatIsLeftWhereAndStillRestoresTheRest()
+    {
+        using var _ = CallerIdentity.Enter("mcp:test");
+        var (project, root, files, before) = ExportedAgentFolder();
+        try
+        {
+            var calls = 0;
+            var (refusal, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), true, project, (full, temp, force, owner) =>
+            {
+                if (++calls < 2) return OutFileGuard.Commit(full, temp, force, owner);
+                File.Delete(files[0]);
+                Directory.CreateDirectory(files[0]);
+                File.WriteAllText(Path.Combine(files[0], "x"), "x");
+                return Forced;
+            });
+
+            Assert.Equal(RefusalCodes.RecordExportOutputUnwritable, refusal!.Code);
+            Assert.Contains(".bak", refusal.Message);
+            Assert.Equal("2", refusal.Facts["strandedCount"]);
+            Assert.Equal(before[files[1]], Hash(files[1]));
+            Assert.Single(Directory.GetFiles(root, "*.bak"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void AFailedFirstExportWithNoLedgerLeavesNoLedgerAndNoFiles()
+    {
+        var (project, _) = Fixture(2);
+        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var _ = CallerIdentity.Enter("mcp:test");
+            var files = new[] { Path.Combine(root, "a.md"), Path.Combine(root, "b.md") };
+            var calls = 0;
+            var (refusal, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), false, project,
+                (full, temp, force, owner) => ++calls == 2 ? Forced : OutFileGuard.Commit(full, temp, force, owner));
+
+            Assert.Same(Forced, refusal);
+            Assert.Empty(Directory.GetFiles(root));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void ALeftoverSetAsideOriginalRefusesTheNextExportAndNothingIsDeleted()
+    {
+        using var _ = CallerIdentity.Enter("mcp:test");
+        var (project, root, files, before) = ExportedAgentFolder();
+        try
+        {
+            var leftover = files[1] + "." + Guid.NewGuid().ToString("N") + ".bak";
+            File.Move(files[1], leftover);
+
+            var again = RecordExportCommand.Run(new(project, root, All: true, Force: true));
+
+            Assert.Equal(RefusalCodes.RecordExportLeftoverBackup, again.Refusal!.Code);
+            Assert.Equal("1", again.Refusal.Facts["leftoverCount"]);
+            Assert.Contains(Path.GetFileName(leftover), again.Refusal.Facts["leftover"]);
+            Assert.True(File.Exists(leftover));
+            Assert.False(File.Exists(files[1]));
+            Assert.Equal(before[files[0]], Hash(files[0]));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
