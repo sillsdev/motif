@@ -12,12 +12,14 @@ public static class ReadSubjects
     private static SubjectColumn Preset(string name, string doc, SubjectColumnKind kind = SubjectColumnKind.Multi) => new(name, kind, doc, Preset: true);
 
     /// <summary>Lexical entries: one row per ILexEntry.</summary>
-    public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss. Also reads form@<ws> (the forms in one vernacular writing system, such as form@ta), lexeme-form@<ws>, citation-form@<ws> and, with --select, +forms@<ws>.",
+    public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss. Also reads form@<ws> (the forms in one vernacular writing system, such as form@ta), lexeme-form@<ws>, citation-form@<ws>, pronunciation@<ws> (the Pronunciation field in one writing system, such as pronunciation@etu-fonipa) and, with --select, +forms@<ws>.",
     [
         Text("id", "The entry's canonical id."),
         Text("headword", "ILexEntry.HeadWord, which ends in the homograph number when the form is shared (ekát1, ekát2)."),
         Text("lexeme-form", "IMoForm.Form of the lexeme form in the first writing system, in id order, that has one; it carries no homograph number, so every homograph of a form matches; lexeme-form@<ws> reads one writing system."),
         Text("citation-form", "ILexEntry.CitationForm in the first writing system, in id order, that has one, with no homograph number; citation-form@<ws> reads one writing system."),
+        Text("shape", "The consonant (C) and vowel (V) shape of the lexeme form, segmented with the grapheme inventory of the project's phonemes (single code points when it has none); other characters stay as written; \"shape is CVCV\" and --group shape count syllable shapes. Tone class is not a column: a project that keeps it in a custom field reads it with that field."),
+        Count("syllables", "The number of vowels of the lexeme form's shape, which counts its syllables."),
         Text("morph-type", "The morph type of the lexeme form."),
         Many("category", "The category of each analysis; a derivation names its source and target."),
         Many("class", "The inflection class of each analysis; a class also matches by its abbreviation, id and ancestors."),
@@ -141,8 +143,8 @@ public static class ReadSubjects
     [
         Text("form", "The word as the source spells it."),
         Count("tokens", "How often the word occurs."),
-        Text("shape", "The word's consonant and vowel shape; a where or group column, not shown in rows."),
-        Count("syllables", "The syllable count; a where or group column, not shown in rows."),
+        Text("shape", "The word's consonant and vowel shape, such as CVCV; segmented as single code points unless the corpus gives graphemes."),
+        Count("syllables", "The syllable count: the vowels of the shape."),
         Text("fold", "The word folded to lower case without diacritics; a where or group column, not shown in rows."),
         Text("initial:n", "The first n segments, such as initial:2; a where or group column, not shown in rows."),
         Text("final:n", "The last n segments, such as final:2; a where or group column, not shown in rows."),

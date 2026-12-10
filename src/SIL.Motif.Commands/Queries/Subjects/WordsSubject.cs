@@ -336,7 +336,9 @@ internal static class WordsSubject
             if (request.Signature is not null) header["signature"] = request.Signature;
             if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
             var selected = (presets || withParses) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
-            var arranged = WordsAnswer.Arrange(WordsAnswer.Reshape(response, group, header), group, selected, request.Sort, request.Having, withParses);
+            var reshaped = WordsAnswer.Reshape(response, group, header);
+            if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables"))) WordsAnswer.AddShape(reshaped);
+            var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParses);
             if (!arranged.Succeeded) return arranged;
             var answer = arranged.Value!;
             if (presets)

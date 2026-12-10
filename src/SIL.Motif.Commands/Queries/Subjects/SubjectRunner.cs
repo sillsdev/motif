@@ -117,8 +117,8 @@ public static class SubjectRunner
                 "in", [], "motif query entries --project <fwdata> --in corpus:<paths> --select id,headword,+forms");
         if (plan.Value!.Needed.Select(SubjectDescriptor.WritingSystemOf).OfType<string>().FirstOrDefault(ws => !KnownWritingSystem(cache, ws)) is { } missing)
         {
-            var ids = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).Order(StringComparer.Ordinal).ToList();
-            return SubjectEngine.Refuse<SubjectEvaluation>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws>, forms@<ws>, lexeme-form@<ws> and citation-form@<ws> name one of: {string.Join(", ", ids)}.",
+            var ids = Spellable(cache).Order(StringComparer.Ordinal).ToList();
+            return SubjectEngine.Refuse<SubjectEvaluation>(subject, $"{missing} is not a vernacular writing system of the project; form@<ws>, forms@<ws>, lexeme-form@<ws>, citation-form@<ws> and pronunciation@<ws> name one of: {string.Join(", ", ids)}.",
                 "select", ids, $"{subject.Example} --select form@{(ids.Count > 0 ? ids[0] : "<ws>")}");
         }
         var isGuide = subject.Name == ReadSubjects.Guide.Name;
@@ -135,14 +135,21 @@ public static class SubjectRunner
     }
 
     private static bool KnownWritingSystem(LcmCache cache, string ws) =>
-        cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Any(known => known.Id == ws);
+        Spellable(cache).Contains(ws);
+
+    // The vernacular writing systems plus the pronunciation ones.
+    private static HashSet<string> Spellable(LcmCache cache)
+    {
+        var writing = cache.ServiceLocator.WritingSystems;
+        return [.. writing.VernacularWritingSystems.Select(ws => ws.Id), .. writing.CurrentPronunciationWritingSystems.Select(ws => ws.Id)];
+    }
 
     // form@TA is the project's ta: ids outside quoted values take the project's spelling.
-    private static readonly System.Text.RegularExpressions.Regex WritingSystemColumn = new(@"\b(forms?|lexeme-form|citation-form)@([A-Za-z0-9\-_]+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex WritingSystemColumn = new(@"\b(forms?|lexeme-form|citation-form|pronunciation)@([A-Za-z0-9\-_]+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static SubjectQuery CanonicalWritingSystems(LcmCache cache, SubjectQuery query)
     {
-        var known = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Id).ToList();
+        var known = Spellable(cache).ToList();
         string? Fix(string? text, bool quoted)
         {
             if (text is null || !text.Contains('@')) return text;

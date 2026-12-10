@@ -386,6 +386,24 @@ public sealed class WordsParityTests
     }
 
     [Fact]
+    public void ShapeAndSyllablesAreSelectableAndMatchWhatWhereAndGroupCompute()
+    {
+        using var fixture = new CorpusParityFixture();
+        var rows = WordsSubject.Run(Words(fixture, where: "tokens > 5", select: "form,shape,syllables", limit: 10) with { Sort = "form" }, null, default, Engine(fixture)).Value!["rows"]!.AsArray();
+        Assert.Equal(["form", "shape", "syllables"], rows[0]!.AsObject().Select(pair => pair.Key));
+        Assert.All(rows, row =>
+        {
+            var shape = row!["shape"]!.GetValue<string>();
+            Assert.Equal(row["form"]!.GetValue<string>().Length, shape.Length);
+            Assert.Equal(shape.Count(c => c == 'V'), row["syllables"]!.GetValue<long>());
+        });
+        Assert.Equal("CVCVCCVCV", rows.Single(row => row!["form"]!.GetValue<string>() == "kulishana")!["shape"]!.GetValue<string>());
+        var shapes = rows.Select(row => row!["shape"]!.GetValue<string>()).Distinct().ToList();
+        var byShape = WordsSubject.Run(Words(fixture, where: "tokens > 5", group: "shape"), null, default, Engine(fixture)).Value!["groups"]!.AsArray();
+        Assert.Equal(shapes.Order(StringComparer.Ordinal), byShape.Select(group => group!["shape"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void RefusalsNameTheFlagAndAWorkedCall()
     {
         using var fixture = new CorpusParityFixture();
@@ -396,7 +414,7 @@ public sealed class WordsParityTests
             Assert.Contains("next", outcome.Refusal!.Facts!.Keys);
             return outcome.Refusal.Message;
         }
-        Assert.Contains("--select reads", Message(Words(fixture, select: "shape")));
+        Assert.Contains("--select reads", Message(Words(fixture, select: "fold")));
         Assert.Contains("--limit", Message(Words(fixture, limit: 500)));
         Assert.Contains("--in names", Message(Words(fixture) with { In = "trial:abc" }));
         Assert.Contains("give --in", Message(Words(fixture) with { In = null }));

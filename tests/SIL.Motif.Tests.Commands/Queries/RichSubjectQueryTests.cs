@@ -317,6 +317,71 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "morph-type is suffix and form@ta ~ \"^[\\u0B85-\\u0B94]\"")));
     }
 
+    private void AddPronunciations()
+    {
+        AddTamilAlternatives();
+        var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
+        using var cache = loader.LoadCache(_file);
+        var manager = cache.ServiceLocator.WritingSystemManager;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var suffix = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(Rich.SuffixEntry);
+            foreach (var text in new[] { "pa:", "ba" })
+            {
+                var pronunciation = cache.ServiceLocator.GetInstance<ILexPronunciationFactory>().Create();
+                suffix.PronunciationsOS.Add(pronunciation);
+                pronunciation.Form.set_String(manager.GetWsFromStr("ta-Latn"), text);
+            }
+            suffix.PronunciationsOS.Add(cache.ServiceLocator.GetInstance<ILexPronunciationFactory>().Create());
+        });
+        loader.Save(cache);
+    }
+
+    [Fact]
+    public void PronunciationInAWritingSystemIsAListColumnToSelectFilterAndGroupOn()
+    {
+        AddPronunciations();
+        var answer = Read("entries", "id is " + Id(Rich.SuffixEntry), "id,pronunciation@TA-LATN");
+        var row = answer["rows"]![0]!.AsObject();
+        Assert.Equal(["pa:", "ba"], row["pronunciation@ta-Latn"]!.AsArray().Select(text => text!.GetValue<string>()));
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "pronunciation@ta-Latn has ba")));
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "pronunciation@ta-Latn ~ \":$\"")));
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(Read("entries", "pronunciation@ta-Latn exists")));
+        var groups = Read("entries", "id is " + Id(Rich.SuffixEntry), null, "pronunciation@ta-Latn")["groups"]!.AsArray();
+        Assert.Equal(["ba", "pa:"], groups.Select(group => group!["pronunciation@ta-Latn"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void PronunciationInAWritingSystemTheProjectDoesNotHaveIsRefused()
+    {
+        _ = Rich;
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "pronunciation@zz exists"));
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("zz is not a vernacular writing system", outcome.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ShapeAndSyllablesReadTheLexemeFormAndFilterAndGroup()
+    {
+        AddTamilAlternatives();
+        var answer = Read("entries", "lexeme-form@ta-Latn is pa", "id,lexeme-form@ta-Latn,shape,syllables");
+        Assert.Equal([Id(Rich.SuffixEntry)], Ids(answer));
+        var rows = Read("entries", null, "id,lexeme-form,shape,syllables")["rows"]!.AsArray();
+        Assert.All(rows.Where(row => row!["lexemeForm"] is not null), row =>
+        {
+            var form = row!["lexemeForm"]!.GetValue<string>();
+            var shape = row["shape"]!.GetValue<string>();
+            Assert.True(shape.Length > 0 && shape.Length <= form.Length * 2);
+            Assert.Equal(shape.Count(c => c == 'V'), row["syllables"]!.GetValue<long>());
+        });
+        var suffixShape = Read("entries", "id is " + Id(Rich.SuffixEntry), "shape")["rows"]![0]!["shape"]!.GetValue<string>();
+        Assert.Contains(Id(Rich.SuffixEntry), Ids(Read("entries", $"shape is {suffixShape}")));
+        var grouped = Read("entries", null, null, "shape")["groups"]!.AsArray();
+        Assert.Contains(grouped, group => group!["shape"]!.GetValue<string>() == suffixShape);
+        Assert.True(grouped.Sum(group => group!["count"]!.GetValue<int>()) <= rows.Count);
+        Assert.Contains(Id(Rich.SuffixEntry), Ids(Read("entries", "syllables >= 1 and shape ~ \"V\"")));
+    }
+
     private Guid AddHomographAndCitationForms()
     {
         AddTamilAlternatives();
