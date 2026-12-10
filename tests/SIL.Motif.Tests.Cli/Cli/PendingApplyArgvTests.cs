@@ -122,7 +122,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [Trait("QuarantineOffLinux", "#1441")]
     public async Task CliApplyCanReopenWhileItsWorkerStartsIndexing(bool stallWorker)
     {
         const string gloss = "Gloss saved before Source indexing";
@@ -145,6 +144,8 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             "--project", path, "--force", "--json");
         apply.Environment.Remove(ProcessRunnerLauncher.SuppressVariable);
         apply.Environment["MOTIF_TEST_SOURCE_INDEX_READ_MARKER"] = marker;
+        // The startup gate's mutex lives under the native TMPDIR on macOS, so the child shares this process's.
+        ShareStartupGate(apply);
 
         try
         {
@@ -158,6 +159,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
                 var open = CliProcess.Start(IsolatedRunner.Options(root), "project", "word-forming",
                     "--project", path, "--add", "7", "--json");
                 open.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+                ShareStartupGate(open);
                 var opening = CliProcess.RunAsync(open);
                 try
                 {
@@ -750,6 +752,12 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     }
 
     // The save-boundary contract has FieldWorks release the project before it calls the verb.
+    private static void ShareStartupGate(ProcessStartInfo start)
+    {
+        foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
+            start.Environment[name] = TestTempDirectory.OriginalTempPath;
+    }
+
     private (string Path, Guid WordformId) ReleasedProjectWithWord(string word) =>
         ReleasedProjectWithWord(word, out _);
 
