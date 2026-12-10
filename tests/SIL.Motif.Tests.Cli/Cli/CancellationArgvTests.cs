@@ -78,6 +78,32 @@ public sealed class CancellationArgvTests : IDisposable
         await AssertProcessStopped(parserId);
     }
 
+    [Fact]
+    public async Task TerminatingStatsWithSigtermCancelsItAndStopsTheParserLikeCtrlC()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var project = _pristine.CopyProjectFile();
+        await CaptureBaseline(project);
+        var selection = await CliProcess.RunAsync(_workerRoot, null, false, "selection", "set-default",
+            "--project", project, "--name", "Default", "--add-words", "motifa", "--json");
+        Assert.True(selection.ExitCode == 0, selection.FailureDetails);
+        var assessment = await CliProcess.RunAsync(_workerRoot, null, false, "assess", project, "--json");
+        Assert.True(assessment.ExitCode == 0, assessment.FailureDetails);
+        var heartbeat = Path.Combine(_root, "sigterm-heartbeat.txt");
+        var processIdPath = Path.Combine(_root, "sigterm-process-id.txt");
+        var parser = CopyFakeParser(new { heartbeatPath = heartbeat, processIdPath });
+        using var launched = InterruptibleCli.Start(CliProcess.CreateStartInfo(
+            _workerRoot, parser, false, "stats", project, "--json"));
+
+        var parserId = await WaitForParser(launched, heartbeat, processIdPath);
+        Assert.True(launched.Terminate(), "Could not send SIGTERM to the CLI process.");
+        await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
+        var error = launched.ReadStderr();
+        Assert.True(launched.ExitCode == 2, $"Expected cancelled exit code 2.{Environment.NewLine}{error}");
+        Assert.Equal("stats.cancelled", ProjectionJson.Deserialize<FailureEnvelope>(error)!.Code);
+        await AssertProcessStopped(parserId);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); }

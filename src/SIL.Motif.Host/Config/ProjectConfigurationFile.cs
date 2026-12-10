@@ -46,7 +46,7 @@ public static class ProjectConfigurationFile
     private static readonly HashSet<string> ApplyKeys = new(StringComparer.Ordinal) { "purge-on-apply" };
     private static readonly HashSet<string> GainGateKeys = new(StringComparer.Ordinal) { "mode", "min-attested-per-object" };
     private static readonly HashSet<string> ParsimonyKeys = new(StringComparer.Ordinal) { "block-on", "fold" };
-    private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit" };
+    private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit", "affected-budget-ms" };
     private static readonly HashSet<string> AgentsKeys = new(StringComparer.Ordinal) { "may-remove-unknown-author" };
     private static readonly HashSet<string> AlertsKeys = new(StringComparer.Ordinal) { "doubled-slop" };
     private static readonly HashSet<string> RetentionKeys = new(StringComparer.Ordinal) { "standalone-assessments-per-kind" };
@@ -73,6 +73,7 @@ public static class ProjectConfigurationFile
         List<string>? gateSets = null;
         ParserWorkLimit? projectWorkLimit = null;
         ParserWorkLimit? secondPassWorkLimit = null;
+        int? affectedBudgetMs = null;
         double? doubledSlop = null;
         bool? mayRemoveUnknownAuthor = null;
         var declaredGate = false;
@@ -142,9 +143,15 @@ public static class ProjectConfigurationFile
                     break;
                 case ParserTable:
                     if (!ParserKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[parser]");
-                    if ((key == "work-limit" ? projectWorkLimit : secondPassWorkLimit) is not null)
+                    if ((key switch { "work-limit" => projectWorkLimit is not null, "affected-budget-ms" => affectedBudgetMs is not null, _ => secondPassWorkLimit is not null }))
                         throw Malformed(path, lineNumber, $"duplicate key '{key}'");
-                    if (key == "work-limit") projectWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
+                    if (key == "affected-budget-ms")
+                    {
+                        affectedBudgetMs = ParsePositiveInteger(path, lineNumber, key, rawValue);
+                        if (affectedBudgetMs > ProjectConfiguration.AffectedBudgetMaximumMs)
+                            throw Malformed(path, lineNumber, $"'{key}' must be at most {ProjectConfiguration.AffectedBudgetMaximumMs} (24 hours), found '{rawValue}'");
+                    }
+                    else if (key == "work-limit") projectWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
                     else secondPassWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
                     break;
                 case ApplyTable:
@@ -224,7 +231,7 @@ public static class ProjectConfigurationFile
             standaloneCount ?? ProjectConfiguration.DefaultStandaloneAssessmentCount, reviewSets,
             new GainGatePolicy(gateMode ?? GainGatePolicy.Default.Mode,
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
-            blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit,
+            blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, AffectedBudgetMs = affectedBudgetMs,
             DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop,
             MayRemoveUnknownAuthor = mayRemoveUnknownAuthor ?? false };
     }
@@ -243,13 +250,15 @@ public static class ProjectConfigurationFile
         sb.AppendLine($"[{RetentionTable}]");
         sb.AppendLine($"standalone-assessments-per-kind = {configuration.StandaloneAssessmentCount}");
 
-        if (configuration.ParserWorkLimit is not null || configuration.SecondPassWorkLimit is not null)
+        if (configuration.ParserWorkLimit is not null || configuration.SecondPassWorkLimit is not null || configuration.AffectedBudgetMs is not null)
         {
             sb.AppendLine();
             sb.AppendLine($"[{ParserTable}]");
             if (configuration.ParserWorkLimit is { } projectLimit) sb.AppendLine($"work-limit = {projectLimit.ToArgument()}");
             if (configuration.SecondPassWorkLimit is { } secondPassLimit)
                 sb.AppendLine($"second-pass-work-limit = {secondPassLimit.ToArgument()}");
+            if (configuration.AffectedBudgetMs is { } affectedBudget)
+                sb.AppendLine($"affected-budget-ms = {affectedBudget.ToString(CultureInfo.InvariantCulture)}");
         }
 
         if (configuration.DoubledSlop != ProjectConfiguration.DefaultDoubledSlop)

@@ -6,7 +6,11 @@ namespace SIL.Motif.Commands.Affected;
 /// <param name="Marks">The marks whose queries are sent.</param>
 /// <param name="Words">The words to answer for, NFD, in ordinal order.</param>
 /// <param name="Project">The project, named in the notices a waiting query hears.</param>
-internal sealed record MarkedScreenInput(string BaselinePath, string AfterPath, AffectedMarks Marks, IReadOnlyList<string> Words, string? Project);
+internal sealed record MarkedScreenInput(string BaselinePath, string AfterPath, AffectedMarks Marks, IReadOnlyList<string> Words, string? Project)
+{
+    /// <summary>The time the whole computation has; null gives the screen a default budget of its own.</summary>
+    public AffectedBudget? Budget { get; init; }
+}
 
 /// <summary>The answer for one word: <c>maybe</c> (some marked query reaches it), <c>no</c> (none does) or <c>undecided</c>.</summary>
 /// <param name="Form">The word, NFD.</param>

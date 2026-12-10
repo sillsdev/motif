@@ -366,6 +366,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             if (process is null) return new PanGlossOutcome.Unavailable($"Could not start '{executable}'.");
 
             using (process)
+            using (PanGlossChildren.Track(process))
             {
                 onStarted?.Invoke(process);
                 if (request is PanGlossRequest.Batch dispatched)

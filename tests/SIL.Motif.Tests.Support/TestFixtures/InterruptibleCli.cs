@@ -142,6 +142,9 @@ public sealed class InterruptibleCli : IDisposable
         ? GenerateConsoleCtrlEvent(CtrlBreakEvent, (uint)Process.Id)
         : UnixKill(Process.Id, UnixInterruptSignal) == 0;
 
+    /// <summary>Sends SIGTERM, as a harness or a unit stop does; Unix only.</summary>
+    public bool Terminate() => !OperatingSystem.IsWindows() && UnixKill(Process.Id, UnixTerminateSignal) == 0;
+
     public async Task WaitForExitAsync()
     {
         await Process.WaitForExitAsync().ConfigureAwait(false);
@@ -231,6 +234,7 @@ public sealed class InterruptibleCli : IDisposable
     private const uint UnicodeEnvironment = 0x400;
     private const uint CtrlBreakEvent = 1;
     private const int UnixInterruptSignal = 2;
+    private const int UnixTerminateSignal = 15;
     private const uint GenericRead = 0x80000000;
     private const uint GenericWrite = 0x40000000;
     private const uint ShareReadWrite = 3;

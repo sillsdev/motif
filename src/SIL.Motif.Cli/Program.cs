@@ -2746,7 +2746,7 @@ try
         {
             if (SubjectQueryCli.Handles(positionals))
             {
-                var subjectRead = SubjectQueryCli.Run(positionals, flags, asJson);
+                var subjectRead = RunWithConsoleCancellation(cancellationToken => SubjectQueryCli.Run(positionals, flags, asJson, cancellationToken));
                 if (subjectRead is null) return Usage(UsageLineFor("query subject"), asJson);
                 result = subjectRead;
                 alreadyRendered = true;
@@ -4329,12 +4329,22 @@ static T WaitWithConsoleCancellation<T>(bool waitForTerminal, Func<CancellationT
 static T RunWithConsoleCancellation<T>(Func<CancellationToken, T> run)
 {
     using var cancellation = new CancellationTokenSource();
+    var signals = 0;
+    // The first signal cancels; a second kills the parser children and exits.
+    void OnSignal(int exitCode)
+    {
+        if (Interlocked.Increment(ref signals) == 1) { cancellation.Cancel(); return; }
+        SIL.Motif.Host.PanGloss.PanGlossChildren.KillAll();
+        Environment.Exit(exitCode);
+    }
     ConsoleCancelEventHandler handler = (_, eventArgs) =>
     {
         eventArgs.Cancel = true;
-        cancellation.Cancel();
+        OnSignal(130);
     };
     Console.CancelKeyPress += handler;
+    // SIGTERM cancels as Ctrl-C does, so the parser children die with the command.
+    using var terminate = RegisterTerminate(() => OnSignal(143));
     try
     {
         return run(cancellation.Token);
@@ -4343,6 +4353,19 @@ static T RunWithConsoleCancellation<T>(Func<CancellationToken, T> run)
     {
         Console.CancelKeyPress -= handler;
     }
+}
+
+static IDisposable? RegisterTerminate(Action onSignal)
+{
+    try
+    {
+        return System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, context =>
+        {
+            context.Cancel = true;
+            onSignal();
+        });
+    }
+    catch (PlatformNotSupportedException) { return null; }
 }
 
 static string JobsMoveUsage() => UsageLineFor("jobs move");

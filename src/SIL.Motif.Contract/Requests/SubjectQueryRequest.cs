@@ -41,6 +41,9 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Affected">
 /// For <c>guide</c> with <c>--at &lt;proposalId&gt;</c>: list only the sections the Proposal affects (#1282), with <c>edited</c> and <c>via</c>; <c>--vs baseline</c> is the only side it joins.
 /// </param>
+/// <param name="BudgetMs">
+/// For <c>affected</c>: the whole time the set may take, in milliseconds, over the slot wait, both screens and the row read; null takes the project's <c>[parser] affected-budget-ms</c>, then 30 minutes. Past it the set is the whole corpus, labelled <c>screen-unavailable:budget</c> or <c>screen-unavailable:budget-slots</c>.
+/// </param>
 public sealed record SubjectQueryRequest(
     string? ProjectPath,
     string Subject,
@@ -69,4 +72,5 @@ public sealed record SubjectQueryRequest(
     int? MaxX = null,
     string? Segments = null,
     bool SplitHyphens = false,
-    bool Affected = false);
+    bool Affected = false,
+    long? BudgetMs = null);
