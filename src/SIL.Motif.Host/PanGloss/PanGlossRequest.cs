@@ -655,8 +655,10 @@ public abstract record PanGlossRequest
     /// <summary>
     /// <c>pangloss screen</c>: the FST's answer for every word, and with <paramref name="QueriesPath"/> for every marked query, written where
     /// the caller says. Without queries it is the plain screen: one yes, no or undecided row per word, where a no is sound.
+    /// <paramref name="DeadlineMs"/>, when set, is PanGloss's own wall-clock budget for the build and the run (<c>--deadline-ms</c>): at it
+    /// the screen stops cleanly, keeps the rows it has and says so in the summary's <c>stopReason</c> and <c>wordforms.done</c>.
     /// </summary>
-    public sealed record Screen(string GrammarPath, string WordsPath, string? QueriesPath, string RowsPath, string SummaryPath) : PanGlossRequest
+    public sealed record Screen(string GrammarPath, string WordsPath, string? QueriesPath, string RowsPath, string SummaryPath, long? DeadlineMs = null) : PanGlossRequest
     {
         public override string Subcommand => "screen";
 
@@ -669,6 +671,7 @@ public abstract record PanGlossRequest
                 (nameof(SummaryPath), SummaryPath), (nameof(GrammarPath), GrammarPath) })
                 if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException("Required.", name);
             if (QueriesPath is not null && string.IsNullOrWhiteSpace(QueriesPath)) throw new ArgumentException("Required.", nameof(QueriesPath));
+            if (DeadlineMs is <= 0) throw new ArgumentOutOfRangeException(nameof(DeadlineMs), "A deadline must be positive.");
             if (!File.Exists(GrammarPath))
                 throw new FileNotFoundException("The project file the parser must read does not exist.", GrammarPath);
         }
@@ -689,6 +692,11 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add(SummaryPath);
             // Guess off: HC guesses only after the lexicon misses and the gate ignores guessed readings.
             if (!FollowGrammarGuessRoots) startInfo.ArgumentList.Add("--guess=false");
+            if (DeadlineMs is { } deadline)
+            {
+                startInfo.ArgumentList.Add("--deadline-ms");
+                startInfo.ArgumentList.Add(deadline.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
         }
 
         internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
