@@ -9961,6 +9961,91 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
+                    "compose-edit-part-of-speech-parent"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-part-of-speech-parent.",
+                  "properties": {
+                    "partOfSpeech": {
+                      "type": "string",
+                      "description": "Id of the part of speech to move."
+                    },
+                    "parent": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the part of speech that owns it afterwards, or null for the top level."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "partOfSpeech",
+                    "parent"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
                     "compose-edit-stem-allomorph-stem-name"
                   ]
                 },
@@ -12472,6 +12557,110 @@
                   "required": [
                     "target",
                     "expectedPartOfSpeech",
+                    "partOfSpeech"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-set-stem-part-of-speech-by-query"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-set-stem-part-of-speech-by-query.",
+                  "properties": {
+                    "query": {
+                      "type": "object",
+                      "properties": {
+                        "category": {
+                          "type": "string"
+                        },
+                        "finalLetters": {
+                          "type": "string"
+                        },
+                        "hasFeature": {
+                          "type": "string"
+                        },
+                        "lacksFeature": {
+                          "type": "string"
+                        },
+                        "glossContains": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Which stems change: category, finalLetters, hasFeature, lacksFeature, glossContains; give at least one, and every one given must hold."
+                    },
+                    "partOfSpeech": {
+                      "type": "string",
+                      "description": "Id of the part of speech every selected stem takes."
+                    },
+                    "expectedCount": {
+                      "type": "number",
+                      "description": "Optional guard: the number of stems the query must select, those already in the new category included; a different number refuses the whole intent."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "query",
                     "partOfSpeech"
                   ]
                 },

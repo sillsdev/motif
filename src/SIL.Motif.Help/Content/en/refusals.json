@@ -26,6 +26,30 @@
     "why": "The pattern would leave one or more lexeme forms empty, so nothing was staged; the message gives the count and the first forms. Narrow the where or change the pattern or replacement so every form keeps some text.",
     "source": "Hand-written from LexemeFormPatternExpander."
   },
+  "edit-part-of-speech-parent.cycle": {
+    "why": "The new parent is the part of speech itself or one of its own subcategories, which would put a category inside itself. Pick a parent outside its subtree, or null for the top level.",
+    "source": "Hand-written from EditPartOfSpeechParentComposer."
+  },
+  "edit-part-of-speech-parent.same-parent": {
+    "why": "The part of speech already sits under that parent, so nothing would move. Read the categories with motif query objects --where 'class is part_of_speech' and pick another parent.",
+    "source": "Hand-written from EditPartOfSpeechParentComposer."
+  },
+  "set-stem-part-of-speech-by-query.needs-condition": {
+    "why": "The query has no condition, so it would select every stem. Give at least one of category, finalLetters, hasFeature, lacksFeature or glossContains.",
+    "source": "Hand-written from SetStemPartOfSpeechByQueryComposer."
+  },
+  "set-stem-part-of-speech-by-query.matches-nothing": {
+    "why": "No stem matches the query, so nothing was staged. Loosen a condition, or check the stems with motif query entries.",
+    "source": "Hand-written from SetStemPartOfSpeechByQueryComposer."
+  },
+  "set-stem-part-of-speech-by-query.already-there": {
+    "why": "Every stem the query selects already has that part of speech, so nothing would change.",
+    "source": "Hand-written from SetStemPartOfSpeechByQueryComposer."
+  },
+  "set-stem-part-of-speech-by-query.count-differs": {
+    "why": "The query selects a different number of stems than expectedCount; nothing was staged. The message gives the number found. Read the set, then repeat with the right count or a narrower query.",
+    "source": "Hand-written from SetStemPartOfSpeechByQueryComposer."
+  },
   "baseline.missing": {
     "why": "No Baseline exists for this project, so there is nothing to compare against. Run `motif baseline capture --project <fwdata>`; when the message says a store upgrade dropped the Baseline, that is why it is missing.",
     "source": "Hand-written from the Motif MCP refusal advice."

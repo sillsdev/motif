@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "compose-edit-part-of-speech-parent",
+  "slug": "compose-edit-part-of-speech-parent",
+  "title": "Move a part of speech",
+  "description": "Moves an existing part of speech, with its subcategories, under another part of speech or back to the top level of the category list, as dragging it in FieldWorks\u0027 Categories list does. It keeps its identity, name, features, inflection classes, affix slots and templates, and every analysis that names it; the Dry Run says what moves with it and which affixes reach its subtree differently. Motif stages a Draft for a person to review and Apply.",
+  "usage": [
+    "Usage: motif compose-edit-part-of-speech-parent --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--guide \u003CGDR-n\u003E[,\u003CGDR-n\u003E...]] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/compose-edit-part-of-speech-parent/"
+}
