@@ -16,6 +16,15 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
     private RedundantStemIndex? _redundancy;
     private readonly Dictionary<string, IReadOnlyDictionary<char, string[]>> _segments = [];
 
+    /// <summary>The custom field columns the request names.</summary>
+    internal IReadOnlyList<CustomColumn> Custom { get; init; } = [];
+
+    private void AddCustom(ICmObject owner, IReadOnlySet<string> needed, Dictionary<string, JsonNode?> values)
+    {
+        foreach (var column in Custom)
+            if (needed.Contains(column.Column)) values[column.Column] = CustomFieldColumns.Read(cache, owner.Hvo, column);
+    }
+
     /// <summary>The writing systems whose lexeme forms were read as single code points because the project has no grapheme codes in them.</summary>
     public SortedSet<string> CodePointSystems { get; } = new(StringComparer.Ordinal);
 
@@ -123,6 +132,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
             values["environments"] = new JsonArray([.. AllForms(entry).SelectMany(Environments).DistinctBy(env => env.Guid)
                 .Select(env => (JsonNode)new JsonObject { ["id"] = Id(env), ["name"] = env.StringRepresentation?.Text })]);
         if (needed.Contains("guid")) values["guid"] = entry.Guid.ToString();
+        AddCustom(entry, needed, values);
         return new SubjectRow(id, values, flats);
     }
 
@@ -195,6 +205,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
                 if (needed.Contains("category"))
                     values["category"] = sense.MorphoSyntaxAnalysisRA is { } msa && Categories(msa).FirstOrDefault() is { } category ? Name(category) : null;
                 if (needed.Contains("guid")) values["guid"] = sense.Guid.ToString();
+                AddCustom(sense, needed, values);
                 yield return new SubjectRow(Id(sense), values);
             }
     }

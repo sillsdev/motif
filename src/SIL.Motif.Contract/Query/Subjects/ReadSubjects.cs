@@ -12,7 +12,7 @@ public static class ReadSubjects
     private static SubjectColumn Preset(string name, string doc, SubjectColumnKind kind = SubjectColumnKind.Multi) => new(name, kind, doc, Preset: true);
 
     /// <summary>Lexical entries: one row per ILexEntry.</summary>
-    public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss. Also reads form@<ws> (the forms in one vernacular writing system, such as form@ta), lexeme-form@<ws>, citation-form@<ws>, pronunciation@<ws> (the Pronunciation field in one writing system, such as pronunciation@etu-fonipa) and, with --select, +forms@<ws>.",
+    public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss. Also reads form@<ws> (the forms in one vernacular writing system, such as form@ta), lexeme-form@<ws>, citation-form@<ws>, pronunciation@<ws> (the Pronunciation field in one writing system, such as pronunciation@etu-fonipa) and, with --select, +forms@<ws>. Also reads the project's FieldWorks custom fields on entries as custom:<name>.",
     [
         Text("id", "The entry's canonical id."),
         Text("headword", "ILexEntry.HeadWord, which ends in the homograph number when the form is shared (ekát1, ekát2)."),

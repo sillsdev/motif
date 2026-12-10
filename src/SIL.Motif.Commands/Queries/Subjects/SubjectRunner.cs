@@ -110,6 +110,10 @@ public static class SubjectRunner
         string? projectName, AllomorphAttestation? attested)
     {
         query = CanonicalWritingSystems(cache, query);
+        var custom = CustomFieldRequests.Resolve(cache, subject, query);
+        if (!custom.Succeeded) return CommandOutcome<SubjectEvaluation>.Refused(custom.Refusal!);
+        var customColumns = custom.Value!.Columns;
+        (subject, query) = (custom.Value.Subject, custom.Value.Query);
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<SubjectEvaluation>.Refused(plan.Refusal!);
         if (attested is not null && (subject.Name != ReadSubjects.Entries.Name ||
@@ -135,7 +139,7 @@ public static class SubjectRunner
         var codePoints = new SortedSet<string>(StringComparer.Ordinal);
         var rows = isGuide
             ? GuideSubject.Rows(cache, guides!, plan.Value!.Needed, GuideSubject.Named(query.Where, "cites"), GuideSubject.Named(query.Where, "pattern"))
-            : SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested, codePoints);
+            : SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested, codePoints, customColumns);
         if (!isGuide && guides is not null) rows = GuideSubject.WithColumn(cache, rows, guides);
         var result = SubjectEngine.Run(plan.Value, rows);
         if (!result.Succeeded) return CommandOutcome<SubjectEvaluation>.Refused(result.Refusal!);
@@ -280,9 +284,9 @@ internal static class SubjectSources
     }
 
     public static IEnumerable<SubjectRow> Rows(LcmCache cache, string subject, IReadOnlySet<string> needed, string? projectName = null,
-        AllomorphAttestation? attested = null, ISet<string>? codePoints = null)
+        AllomorphAttestation? attested = null, ISet<string>? codePoints = null, IReadOnlyList<CustomColumn>? custom = null)
     {
-        var readers = new LexiconSubjectReaders(cache, attested);
+        var readers = new LexiconSubjectReaders(cache, attested) { Custom = custom ?? [] };
         return subject switch
         {
             "entries" => readers.Entries(needed).Concat(Noted(readers, codePoints)),
