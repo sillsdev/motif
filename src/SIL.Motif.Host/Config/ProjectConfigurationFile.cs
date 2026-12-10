@@ -145,7 +145,12 @@ public static class ProjectConfigurationFile
                     if (!ParserKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[parser]");
                     if ((key switch { "work-limit" => projectWorkLimit is not null, "affected-budget-ms" => affectedBudgetMs is not null, _ => secondPassWorkLimit is not null }))
                         throw Malformed(path, lineNumber, $"duplicate key '{key}'");
-                    if (key == "affected-budget-ms") affectedBudgetMs = ParsePositiveInteger(path, lineNumber, key, rawValue);
+                    if (key == "affected-budget-ms")
+                    {
+                        affectedBudgetMs = ParsePositiveInteger(path, lineNumber, key, rawValue);
+                        if (affectedBudgetMs > ProjectConfiguration.AffectedBudgetMaximumMs)
+                            throw Malformed(path, lineNumber, $"'{key}' must be at most {ProjectConfiguration.AffectedBudgetMaximumMs} (24 hours), found '{rawValue}'");
+                    }
                     else if (key == "work-limit") projectWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
                     else secondPassWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
                     break;

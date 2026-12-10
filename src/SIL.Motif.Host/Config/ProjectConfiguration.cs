@@ -153,6 +153,9 @@ public sealed record ProjectConfiguration
     /// </summary>
     public int? AffectedBudgetMs { get; init; }
 
+    /// <summary>The longest <c>affected-budget-ms</c> (24 hours); a larger value is malformed.</summary>
+    public const int AffectedBudgetMaximumMs = 24 * 60 * 60 * 1000;
+
     /// <summary>The share of parsed words that may newly gain a second Reading before the Trial raises doubled-word Alerts; 0 raises on any.</summary>
     public double DoubledSlop { get; init; } = DefaultDoubledSlop;
 

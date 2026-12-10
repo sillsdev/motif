@@ -1,4 +1,5 @@
 using System.Globalization;
+using SIL.Motif.Host.Config;
 
 namespace SIL.Motif.Commands.Affected;
 
@@ -18,6 +19,9 @@ internal sealed class AffectedBudget : IDisposable
 
     /// <summary>The share of the total the machine-wide slot wait may take, over both sides.</summary>
     internal const int SlotWaitDivisor = 3;
+
+    /// <summary>The longest budget in milliseconds (24 hours); a larger one is refused.</summary>
+    internal const long MaximumMs = ProjectConfiguration.AffectedBudgetMaximumMs;
 
     /// <summary>The whole-corpus reason when the slot wait spent its share.</summary>
     internal static readonly string SlotsReason = $"{AffectedFallbacks.ScreenUnavailable}:budget-slots";

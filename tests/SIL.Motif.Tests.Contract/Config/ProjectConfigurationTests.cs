@@ -33,6 +33,9 @@ public sealed class ProjectConfigurationTests : IDisposable
         Assert.Equal(600000, ProjectConfigurationFile.Parse(ProjectConfigurationFile.Render(set), "p.motif.toml").AffectedBudgetMs);
         Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse("[parser]\naffected-budget-ms = 0\n", "p.motif.toml"));
         Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse("[parser]\naffected-budget-ms = unbounded\n", "p.motif.toml"));
+        Assert.Equal(86400000, ProjectConfigurationFile.Parse("[parser]\naffected-budget-ms = 86400000\n", "p.motif.toml").AffectedBudgetMs);
+        Assert.Contains("at most 86400000", Assert.Throws<ProjectConfigurationException>(() =>
+            ProjectConfigurationFile.Parse("[parser]\naffected-budget-ms = 86400001\n", "p.motif.toml")).Message);
         Assert.Throws<ProjectConfigurationException>(() =>
             ProjectConfigurationFile.Parse("[parser]\naffected-budget-ms = 5\naffected-budget-ms = 6\n", "p.motif.toml"));
     }

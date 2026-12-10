@@ -1,7 +1,9 @@
 using System.Text.Json;
 using SIL.Motif.Commands.Affected;
+using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -242,6 +244,34 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
         Assert.Equal(new MarkedFallback(name, "before", "stopped.cancelled"), Assert.Single(run.Fallbacks));
         Assert.Empty(run.Words);
         Assert.False(budget.Exceeded);
+    }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-5L)]
+    [InlineData(86_400_001L)]
+    [InlineData(long.MaxValue)]
+    public void ABudgetOutsideOneMillisecondToADayIsRefusedNeverPassedToATimer(long budgetMs)
+    {
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest("project.fwdata", "affected", At: "proposal-1", BudgetMs: budgetMs));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("--budget-ms", outcome.Refusal!.Message);
+        Assert.Equal("query.", outcome.Refusal.Code[..6]);
+    }
+
+    [Fact]
+    public void AParserChildThatIsKilledMidScreenIsLabelledAndNeverReadAsNo()
+    {
+        var marks = Marks();
+        var invoker = new Fake((_, _, _, _) => Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.Refused(137, "Killed", "", "pangloss screen was killed")));
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
+
+        var run = Screen(invoker, marks, budget);
+
+        Assert.StartsWith("screen-unavailable:before-", run.WholeCorpusReason);
+        Assert.Empty(run.Words);
+        Assert.Single(invoker.Calls);
     }
 
     [Fact]

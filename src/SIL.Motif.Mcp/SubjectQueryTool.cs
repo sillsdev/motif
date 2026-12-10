@@ -45,7 +45,7 @@ internal static class SubjectQueryTool
         ("segments", Schema.String("words, with pair: a file of multi-character graphemes such as ng ny ch; the longest match wins."), false),
         ("split_hyphens", Schema.Boolean("words, with pair: split running text at hyphens between letters."), false),
         ("affected", Schema.Boolean("guide, with at a Proposal id: list only the sections the Proposal affects, with reason and via; vs is baseline or absent."), false),
-        ("budget_ms", Schema.Integer("affected: the whole time the set may take, in milliseconds, over the slot wait, both screens and the row read. Default is the project's [parser] affected-budget-ms, else 1800000 (30 minutes). Past it the set is the whole corpus, labelled screen-unavailable:budget or screen-unavailable:budget-slots.", 1, int.MaxValue), false),
+        ("budget_ms", Schema.Integer("affected: the whole time the set may take, in milliseconds, over the slot wait, both screens and the row read. Default is the project's [parser] affected-budget-ms, else 1800000 (30 minutes); at most 86400000 (24 hours). Past it the set is the whole corpus, labelled screen-unavailable:budget or screen-unavailable:budget-slots.", 1, SIL.Motif.Host.Config.ProjectConfiguration.AffectedBudgetMaximumMs), false),
         ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from, at and in only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];

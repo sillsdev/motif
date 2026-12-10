@@ -225,9 +225,9 @@
       },
       "budget_ms": {
         "type": "integer",
-        "description": "affected: the whole time the set may take, in milliseconds, over the slot wait, both screens and the row read. Default is the project\u0027s [parser] affected-budget-ms, else 1800000 (30 minutes). Past it the set is the whole corpus, labelled screen-unavailable:budget or screen-unavailable:budget-slots.",
+        "description": "affected: the whole time the set may take, in milliseconds, over the slot wait, both screens and the row read. Default is the project\u0027s [parser] affected-budget-ms, else 1800000 (30 minutes); at most 86400000 (24 hours). Past it the set is the whole corpus, labelled screen-unavailable:budget or screen-unavailable:budget-slots.",
         "minimum": 1,
-        "maximum": 2147483647
+        "maximum": 86400000
       },
       "batch": {
         "type": "array",
