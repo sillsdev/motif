@@ -17,8 +17,15 @@ public static class ProposalDifferenceReferences
 /// <param name="ProposalId">The Proposal whose Trial is compared.</param>
 /// <param name="TextId">The GUID of the Text whose words and human decisions are compared.</param>
 /// <param name="JobId">The completed Trial job; omitted takes the Proposal's latest completed Trial.</param>
+/// <param name="Cursor">Opaque cursor from a previous response's nextCursor; omit for the first page of words. With a word it pages that word's Text places.</param>
+/// <param name="Limit">How many words to return; omitted, the page fills the 8 KB read budget and names the total. With a word, how many of its Text places.</param>
+/// <param name="Word">One exact word whose full detail (its parse facts and Text places) is returned instead of the word list.</param>
 public sealed record ProposalDifferenceProduceRequest(string ProjectPath, string ProposalId, string TextId,
-    string? JobId = null);
+    string? JobId = null, string? Cursor = null, int? Limit = null, string? Word = null)
+{
+    /// <summary>The rows to skip that <see cref="Cursor"/> names, or -1 when it is not a cursor this API issued. A method, so it is not a schema property.</summary>
+    public int CursorOffset() => SIL.Motif.Contract.Responses.ResultPaging.OffsetOrInvalid(Cursor);
+}
 
 /// <summary>Reads a saved Proposal Difference: its summary first, then one page of changed words.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>

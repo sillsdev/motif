@@ -358,3 +358,53 @@ public sealed record ProposalDifferenceResponse(
     IReadOnlyList<ProposalDifferenceSaved>? Saved = null, int SavedTotal = 0, int SavedUnreadable = 0,
     IReadOnlyList<ProposalDifferenceDamaged>? SavedDamaged = null, int? WordsListed = null,
     bool WordDetailUnreadable = false);
+
+/// <summary>One word of a Difference as <c>difference produce</c> lists it: what changed, without the parse facts behind it.</summary>
+/// <remarks>The parse facts of one word come from asking for that word, which returns its <see cref="ProposalDifferenceWord"/> detail.</remarks>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ProposalDifferenceWordRow(
+    [property: JsonRequired] string Word,
+    [property: JsonRequired] int Occurrences,
+    [property: JsonRequired] string BeforeState,
+    [property: JsonRequired] string AfterState,
+    [property: JsonRequired]
+    [property: JsonConverter(typeof(StrictStringEnumListConverter<ProposalDifferenceChange>))]
+    IReadOnlyList<ProposalDifferenceChange> Changes,
+    [property: JsonRequired]
+    [property: JsonConverter(typeof(StrictStringEnumListConverter<ProposalDifferenceBucket>))]
+    IReadOnlyList<ProposalDifferenceBucket> Buckets,
+    IReadOnlyList<ProposalDifferenceWordEvidence>? Evidence = null)
+{
+    /// <summary>The row of a word.</summary>
+    public static ProposalDifferenceWordRow From(ProposalDifferenceWord word) => new(word.Word, word.Occurrences,
+        word.BeforeState, word.AfterState, word.Changes, word.Buckets, word.Evidence);
+}
+
+/// <summary>
+/// What <c>difference produce</c> answers: the summary and one page of words that fits the 8 KB read budget, or with a word the
+/// detail of that word alone.
+/// </summary>
+/// <param name="Summary">The totals, matrix and category counts, first; omitted when one word is asked for.</param>
+/// <param name="Words">A page of matching words by word, each as a short row; with a word, that word's row.</param>
+/// <param name="MatchingWords">How many words there are before paging.</param>
+/// <param name="NextCursor">The cursor of the next page, or null at the end; with a word, of its next Text places.</param>
+/// <param name="WordDetailKept">False once the Proposal was decided or deferred: only the summary is left.</param>
+/// <param name="Detail">With a word, that word with its full parse facts; otherwise null.</param>
+/// <param name="Occurrences">With a word, its Text places a page at a time.</param>
+/// <param name="UnreadableEvidence">The Applied Proposals whose staged decisions could not be read just now.</param>
+/// <param name="Saved">The first Differences the Proposal has saved, so the one shown can be told from the others.</param>
+/// <param name="SavedTotal">How many Differences the Proposal has saved.</param>
+/// <param name="SavedUnreadable">How many saved Differences could not be read and are left out of <paramref name="Saved"/>.</param>
+/// <param name="SavedDamaged">Those unreadable Differences by Text and reference.</param>
+/// <param name="WordDetailUnreadable">True when the summary is readable but the word rows are damaged.</param>
+public sealed record ProposalDifferenceProduceResponse(
+    ProposalDifferenceSummary? Summary, IReadOnlyList<ProposalDifferenceWordRow> Words, int MatchingWords,
+    string? NextCursor, bool WordDetailKept, ProposalDifferenceWord? Detail = null,
+    ProposalDifferenceOccurrencePage? Occurrences = null,
+    IReadOnlyList<ProposalDifferenceUnreadableEvidence>? UnreadableEvidence = null,
+    IReadOnlyList<ProposalDifferenceSaved>? Saved = null, int SavedTotal = 0, int SavedUnreadable = 0,
+    IReadOnlyList<ProposalDifferenceDamaged>? SavedDamaged = null, bool WordDetailUnreadable = false)
+{
+    /// <summary>How many saved Differences a response names; the total says how many there are.</summary>
+    public const int MostSavedNamed = 5;
+}

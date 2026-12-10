@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -71,10 +72,66 @@ public static class ProposalDifferenceCommands
         IProgress<AssessmentProgress>? progress, CancellationToken cancellationToken) =>
         ProduceCore(request, ProposalDifferenceReferences.Human, progress, cancellationToken);
 
+    /// <summary>
+    /// The same comparison as the surface reads it: the summary and the page of words that fills the 8 KB read budget (or exactly
+    /// <see cref="ProposalDifferenceProduceRequest.Limit"/> words), each as a short row; with a word, that word's full detail.
+    /// </summary>
+    /// <param name="request">The Proposal, the Text, optionally one completed Trial and a page or a word.</param>
+    /// <param name="reference">Which decisions the parses are compared with.</param>
+    /// <param name="progress">Told how far the comparison has got; the CLI and MCP pass none.</param>
+    /// <param name="cancellationToken">Stops the comparison; a cancelled run saves nothing.</param>
+    public static CommandOutcome<ProposalDifferenceProduceResponse> ProduceRead(ProposalDifferenceProduceRequest request,
+        string reference, IProgress<AssessmentProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var outcome = ProduceCore(request, reference, progress, cancellationToken, ResultPaging.MaxLimit);
+        if (!outcome.Succeeded) return CommandOutcome<ProposalDifferenceProduceResponse>.Refused(outcome.Refusal!);
+        return CommandOutcome<ProposalDifferenceProduceResponse>.Success(Page(outcome.Value!, request));
+    }
+
+    /// <summary>
+    /// Turns one read of a saved Difference (up to 200 words from the cursor) into the page the surface answers: short rows that
+    /// fill the 8 KB read budget, or exactly the limit given; with a word, that word's detail alone.
+    /// </summary>
+    public static ProposalDifferenceProduceResponse Page(ProposalDifferenceResponse read,
+        ProposalDifferenceProduceRequest request)
+    {
+        var offset = request.CursorOffset();
+        if (request.Word is not null)
+            return new ProposalDifferenceProduceResponse(null, [.. read.Words.Select(ProposalDifferenceWordRow.From)],
+                read.MatchingWords, read.Occurrences?.NextCursor, read.WordDetailKept, read.Words.FirstOrDefault(),
+                read.Occurrences, read.UnreadableEvidence, null, read.SavedTotal, read.SavedUnreadable, null,
+                read.WordDetailUnreadable);
+        var saved = read.Saved?.Take(ProposalDifferenceProduceResponse.MostSavedNamed).ToArray();
+        var rows = read.Words.Select(ProposalDifferenceWordRow.From).ToArray();
+        ProposalDifferenceProduceResponse Cut(int count) => new(read.Summary, [.. rows.Take(count)], read.MatchingWords,
+            ResultPaging.NextCursor(offset, Math.Min(count, rows.Length), read.MatchingWords), read.WordDetailKept, null, null,
+            read.UnreadableEvidence, saved, read.SavedTotal, read.SavedUnreadable, read.SavedDamaged, read.WordDetailUnreadable);
+        // With no limit the page holds as many words as fit the 8 KB read budget; a limit given is exact.
+        return request.Limit is { } asked ? Cut(asked) : ReadBudget.Fit(rows.Length, Cut, reserve: ReadBudget.EnvelopeReserve);
+    }
+
     private static CommandOutcome<ProposalDifferenceResponse> ProduceCore(ProposalDifferenceProduceRequest request,
-        string reference, IProgress<AssessmentProgress>? progress, CancellationToken cancellationToken)
+        string reference, IProgress<AssessmentProgress>? progress, CancellationToken cancellationToken, int window = 25)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var offset = request.CursorOffset();
+        if (offset < 0 || request.Limit is < 1 or > ResultPaging.MaxLimit)
+            return Refuse(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                "The cursor must be the nextCursor a previous page returned and the limit between 1 and 200.");
+        string? word = null;
+        if (request.Word is not null)
+        {
+            var trimmed = request.Word.Trim();
+            if (trimmed.Length == 0)
+                return Refuse("difference.invalid-word", FailureReason.InvalidArgument,
+                    "Give the word to show detail for, or leave the word out.");
+            word = Nfd(trimmed);
+        }
+        CommandOutcome<ProposalDifferenceResponse> ReadBack(MotifDatabase database, string differenceId) =>
+            Show(database, differenceId, new ProposalDifferenceFilter(false, null, null, null, null, word),
+                word is null ? offset : 0, word is null ? request.Limit ?? window : 1,
+                word is null ? null : new ProposalDifferenceOccurrenceRequest(word, offset, request.Limit ?? 25),
+                cancellationToken);
         if (!IsReference(reference))
             return Refuse("difference.invalid-reference", FailureReason.InvalidArgument,
                 "The reference is human or source-validated. To read a Proposal against both, produce a Difference " +
@@ -113,7 +170,7 @@ public static class ProposalDifferenceCommands
             if (existing is not null && IsSameComparison(existing.Summary, trial, reference, sourceValidated?.Digest) &&
                 (existing.WordDetailKept || decided) &&
                 (decided || saved.WordRowsReadable(existing.Summary.DifferenceId)))
-                return Show(database, existing.Summary.DifferenceId, new ProposalDifferenceFilter(), 0, 25);
+                return ReadBack(database, existing.Summary.DifferenceId);
             if (decided) return Decided();
 
             var assessments = new AssessmentRepository(database);
@@ -162,7 +219,7 @@ public static class ProposalDifferenceCommands
             try { saved.Publish(new NewProposalDifference(summary, built.Words), cancellationToken); }
             catch (ProposalDecidedException) { return Decided(); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return Cancelled(); }
-            return Show(database, summary.DifferenceId, new ProposalDifferenceFilter(), 0, 25);
+            return ReadBack(database, summary.DifferenceId);
         });
     }
 

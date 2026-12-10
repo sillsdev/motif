@@ -20,9 +20,9 @@ public sealed class ProposalDifferenceRenderingTests
     [Fact]
     public void TheRenderingShowsWarningsOutsideTextWordsAndLimitationCounts()
     {
-        var response = new ProposalDifferenceResponse(Summary(), [], 0, null, true);
+        var response = new ProposalDifferenceProduceResponse(Summary(), [], 0, null, true);
 
-        var rendered = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceResponse>.Success(response), asJson: false);
+        var rendered = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceProduceResponse>.Success(response), asJson: false);
 
         Assert.Contains("Warning: The parser differs: 1.0.0 against 1.0.1.", rendered.Output);
         Assert.Contains("2 measured words are not in this Text", rendered.Output);
@@ -33,9 +33,9 @@ public sealed class ProposalDifferenceRenderingTests
     [Fact]
     public void ADecidedProposalsDifferenceSaysWordDetailIsNoLongerKept()
     {
-        var response = new ProposalDifferenceResponse(Summary(), [], 0, null, false);
+        var response = new ProposalDifferenceProduceResponse(Summary(), [], 0, null, false);
 
-        var rendered = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceResponse>.Success(response), asJson: false);
+        var rendered = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceProduceResponse>.Success(response), asJson: false);
 
         Assert.Contains("Word detail is no longer kept", rendered.Output);
         Assert.DoesNotContain("Showing", rendered.Output);
@@ -53,9 +53,9 @@ public sealed class ProposalDifferenceRenderingTests
     [Fact]
     public void AKeptListSaysHowManyWordsAreListedAndHowManyAreOnlyCounted()
     {
-        var response = new ProposalDifferenceResponse(Cut(900, 100), [], 0, null, true);
+        var response = new ProposalDifferenceProduceResponse(Cut(900, 100), [], 0, null, true);
 
-        var output = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceResponse>.Success(response), asJson: false).Output;
+        var output = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceProduceResponse>.Success(response), asJson: false).Output;
 
         Assert.Contains("100 of 900 words are listed and 800 are counted but not listed", output);
         Assert.Contains("(100 listed, 800 counted but not listed)", output);
@@ -65,9 +65,9 @@ public sealed class ProposalDifferenceRenderingTests
     [Fact]
     public void OneWordThatIsOnlyCountedReadsInTheSingular()
     {
-        var response = new ProposalDifferenceResponse(Cut(2, 1), [], 0, null, true);
+        var response = new ProposalDifferenceProduceResponse(Cut(2, 1), [], 0, null, true);
 
-        var output = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceResponse>.Success(response), asJson: false).Output;
+        var output = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceProduceResponse>.Success(response), asJson: false).Output;
 
         Assert.Contains("1 of 2 words are listed and 1 is counted but not listed", output);
     }
@@ -78,9 +78,11 @@ public sealed class ProposalDifferenceRenderingTests
     public void PlacesBeyondTheListAreCountedInTheSingularOrThePlural(int total, string expected)
     {
         var page = new ProposalDifferenceOccurrencePage("kaon", [new("text/1", "seg/1", 0, 4)], total, null, 10);
-        var response = new ProposalDifferenceResponse(Cut(2, 2), [], 0, null, true, Occurrences: page);
+        var facts = new ProposalDifferenceCaseFacts(new ProposalDifferencePolicy(), Side(), Side(), true, [], [], [], [], [], []);
+        var word = new ProposalDifferenceWord("kaon", total, "no-parse", "approved-unique", [], [], facts);
+        var response = new ProposalDifferenceProduceResponse(null, [ProposalDifferenceWordRow.From(word)], 1, null, true, word, page);
 
-        var output = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceResponse>.Success(response), asJson: false).Output;
+        var output = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceProduceResponse>.Success(response), asJson: false).Output;
 
         Assert.Contains(expected, output);
     }
@@ -91,9 +93,9 @@ public sealed class ProposalDifferenceRenderingTests
     public void NoWordsAreSaidToBeListedWhenTheWordDetailIsGoneOrCannotBeRead(bool unreadable, bool _)
     {
         // Decided and deferred Proposals keep no words; a damaged Difference lists none either.
-        var response = new ProposalDifferenceResponse(Cut(900, 100), [], 0, null, false, WordDetailUnreadable: unreadable);
+        var response = new ProposalDifferenceProduceResponse(Cut(900, 100), [], 0, null, false, WordDetailUnreadable: unreadable);
 
-        var output = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceResponse>.Success(response), asJson: false).Output;
+        var output = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceProduceResponse>.Success(response), asJson: false).Output;
 
         Assert.DoesNotContain("are listed", output);
         Assert.DoesNotContain("counted but not listed", output);
@@ -109,10 +111,10 @@ public sealed class ProposalDifferenceRenderingTests
             [ProposalDifferenceBucket.Regression], facts,
             [new("wordform/1", "wordform", "misspelled-typo"),
              new("analysis/1", "analysis", "source-approved", "Source validation", "approves")]);
-        var response = new ProposalDifferenceResponse(Summary(), [word], 1, null, true, null,
-            [new("proposal/9", "Stage sita", "The stored revision could not be read.")]);
+        var response = new ProposalDifferenceProduceResponse(Summary(), [ProposalDifferenceWordRow.From(word)], 1, null, true,
+            UnreadableEvidence: [new("proposal/9", "Stage sita", "The stored revision could not be read.")]);
 
-        var rendered = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceResponse>.Success(response), asJson: false);
+        var rendered = CommandTextRenderer.Render(CommandOutcome<ProposalDifferenceProduceResponse>.Success(response), asJson: false);
 
         Assert.Contains("sita: source-validated misspelled-typo for wordform wordform/1", rendered.Output);
         Assert.Contains("sita: source-validated source-approved for analysis analysis/1", rendered.Output);

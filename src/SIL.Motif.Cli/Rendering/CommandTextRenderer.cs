@@ -148,7 +148,7 @@ public static class CommandTextRenderer
             OverviewResponse r => RenderOverview(r),
             GrammarCheckResponse r => RenderGrammarCheck(r),
             WarningsResponse r => RenderWarnings(r),
-            ProposalDifferenceResponse r => RenderProposalDifference(r),
+            ProposalDifferenceProduceResponse r => RenderProposalDifference(r),
             TimingResponse r => WithReceipt(TimingTextRenderer.RenderTiming(r), r.Out),
             ActivitySummary r => RenderActivity(r),
             ObjectUsesResponse r => RenderUses(r),
@@ -2358,10 +2358,10 @@ public static class CommandTextRenderer
         return text.ToString();
     }
 
-    private static string RenderProposalDifference(ProposalDifferenceResponse response)
+    private static string RenderProposalDifference(ProposalDifferenceProduceResponse response)
     {
-        var summary = response.Summary;
         var text = new StringBuilder();
+        if (response.Summary is not { } summary) return RenderProposalDifferenceWord(response);
         // Words are listed only while their detail is kept and readable, so the counts say so only then.
         var listing = response.WordDetailKept && !response.WordDetailUnreadable;
         text.AppendLine($"Difference {summary.DifferenceId} for Proposal {summary.ProposalId}");
@@ -2434,6 +2434,26 @@ public static class CommandTextRenderer
                 text.AppendLine($"    {word.Word}: source-validated {item.Tier} for {item.Level} {item.Subject}" +
                     (item.Agent is null ? "" : $" ({item.Agent} {item.Opinion}, not a person)"));
         if (response.NextCursor is { } next) text.AppendLine($"  More: --cursor {next}");
+        if (response.Words.Count > 0) text.AppendLine("  One word in full, with its parse facts and places: --word <word>");
+        return text.ToString();
+    }
+
+    private static string RenderProposalDifferenceWord(ProposalDifferenceProduceResponse response)
+    {
+        var text = new StringBuilder();
+        if (response.Detail is not { } detail)
+        {
+            text.AppendLine(response.WordDetailKept ? "No word in this Difference matches." : "Word detail is no longer kept: the Proposal was decided or deferred");
+            return text.ToString();
+        }
+        text.AppendLine($"{detail.Word} x{detail.Occurrences}: {detail.BeforeState} -> {detail.AfterState}" +
+            (detail.Buckets.Count == 0 ? "" : " [" + string.Join(", ", detail.Buckets.Select(BucketCode)) + "]"));
+        text.AppendLine("  Changes: " + (detail.Changes.Count == 0 ? "none" : string.Join(", ", detail.Changes.Select(change =>
+            System.Text.Json.JsonSerializer.Serialize(change).Trim('"')))));
+        foreach (var item in detail.Evidence ?? [])
+            text.AppendLine($"  source-validated {item.Tier} for {item.Level} {item.Subject}" +
+                (item.Agent is null ? "" : $" ({item.Agent} {item.Opinion}, not a person)"));
+        text.AppendLine("  The parse facts are in the --json answer's detail.");
         if (response.Occurrences is { } places)
         {
             text.AppendLine(places.PlacesListed < places.Total
