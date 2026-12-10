@@ -156,8 +156,24 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         Assert.Equal(Words.Length, AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run).Rows.Count);
     }
 
+    [Theory]
+    [InlineData("interrupted")]
+    [InlineData("cancelled")]
+    [InlineData("shutdown")]
+    public void AStoppedBuildWhoseReasonIsNotTheDeadlineIsLabelledStopped(string reason)
+    {
+        var marks = Marks(out var name);
+        var stopped = JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["stopReason"] = reason,
+            ["build"] = new Dictionary<string, object?> { ["status"] = "stopped", ["reason"] = reason },
+        });
+        var invoker = new Canned((_, _) => ([], stopped));
+        Assert.Equal($"{AffectedFallbacks.ScreenUnavailable}:before-stopped", Run(invoker, marks).WholeCorpusReason);
+    }
+
     [Fact]
-    public void AStoppedBuildIsLabelledFromItsStopReasonBeforeTheBuildStatusIsRead()
+    public void AStoppedBuildWhoseReasonIsTheDeadlineIsLabelledTimedOut()
     {
         var marks = Marks(out var name);
         var stopped = JsonSerializer.Serialize(new Dictionary<string, object?>
@@ -166,7 +182,7 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
             ["build"] = new Dictionary<string, object?> { ["status"] = "stopped", ["reason"] = "deadline" },
         });
         var invoker = new Canned((_, _) => ([], stopped));
-        Assert.Equal($"{AffectedFallbacks.ScreenUnavailable}:before-stopped", Run(invoker, marks).WholeCorpusReason);
+        Assert.Equal($"{AffectedFallbacks.ScreenUnavailable}:before-timed-out", Run(invoker, marks).WholeCorpusReason);
     }
 
     [Theory]
