@@ -371,11 +371,6 @@ internal static class WordsSubject
                     var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit ?? rowsWanted : request.Limit ?? int.MaxValue, output is null);
                     if (!joined.Succeeded) return joined;
                 }
-                if (wantsPattern && group.Count == 0)
-                {
-                    var disputed = FlagDisputed(answer, request.ProjectPath!, store, offset, output is null ? limit ?? rowsWanted : request.Limit ?? int.MaxValue);
-                    if (!disputed.Succeeded) return disputed;
-                }
                 return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit, limit is null ? rowsWanted : null)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label);
             }
             CommandOutcome<JsonObject> page = Attempt(chunks[0]);
@@ -434,21 +429,6 @@ internal static class WordsSubject
         if (value.Note is { } note) answer["analysesNote"] = note;
         if (value.Source is { } source) answer["baseline"] = source.DeepClone();
         if (value.IsStale is { } stale) answer["isStale"] = stale;
-        return CommandOutcome<JsonObject>.Success(answer);
-    }
-
-    // patternDisputed: a person disapproved a stored analysis of the word (GuidePatternRules.IsDisputed).
-    private static CommandOutcome<JsonObject> FlagDisputed(JsonObject answer, string project, WordsStore store, int offset, int count)
-    {
-        var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(count).Select(row => row!.AsObject()).ToList();
-        var covered = rows.Where(row => row[PatternColumn] is JsonArray { Count: > 0 }).Select(row => row["form"]!.GetValue<string>()).Distinct(StringComparer.Ordinal).ToList();
-        var read = covered.Count == 0 ? CommandOutcome<WordsStoredAnalyses>.Success(new(new Dictionary<string, JsonArray>(), null))
-            : store.Analyses(project, covered, new WordsAnalysesAsk(false, 0));
-        if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
-        foreach (var row in rows)
-            row["patternDisputed"] = read.Value!.ByForm.TryGetValue(row["form"]!.GetValue<string>(), out var analyses) &&
-                analyses.Any(analysis => SIL.Motif.Host.Gdr.GuidePatternRules.IsDisputed(analysis?["opinion"]?.GetValue<string>()));
-        if (read.Value!.Note is { } note) answer["analysesNote"] = note;
         return CommandOutcome<JsonObject>.Success(answer);
     }
 

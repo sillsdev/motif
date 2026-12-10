@@ -89,20 +89,6 @@ public sealed class WordsPatternColumnTests
     }
 
     [Fact]
-    public void ADisputedWordIsFlaggedSoItsPatternIsNotApprovable()
-    {
-        using var f = new CorpusParityFixture();
-        var plain = Pattern(1, forms: [[Sm], [Om]]);
-        var rows = Read(f, Store([plain], opinion: "disapproved"), where: "readings > 1")["rows"]!.AsArray();
-        Assert.True(rows.Single(row => row!["form"]!.ToString() == "pendwa")!["patternDisputed"]!.GetValue<bool>());
-        Assert.False(rows.Single(row => row!["form"]!.ToString() == "kulishana")!["patternDisputed"]!.GetValue<bool>());
-        Assert.False(Read(f, Store([plain], opinion: "approved"), where: "readings > 1")["rows"]!.AsArray()
-            .Single(row => row!["form"]!.ToString() == "pendwa")!["patternDisputed"]!.GetValue<bool>());
-        Assert.True(GuidePatternRules.IsDisputed("disapproved"));
-        Assert.False(GuidePatternRules.IsDisputed("approved"));
-    }
-
-    [Fact]
     public void ThePatternColumnIsRefusedWhereItCannotBeRead()
     {
         using var f = new CorpusParityFixture();

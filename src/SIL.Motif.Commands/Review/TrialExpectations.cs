@@ -215,12 +215,12 @@ internal static class TrialExpectationCheck
         {
             var cover = group.First().Pattern!;
             var accepted = group.Where(form => form.Pattern!.Accepts).ToArray();
-            var contested = group.Where(form => !form.Pattern!.Accepts).Select(form => form.Word).Order(StringComparer.Ordinal).ToArray();
+            var disapproved = group.Where(form => !form.Pattern!.Accepts).Select(form => form.Word).Order(StringComparer.Ordinal).ToArray();
             var before = forms.LongCount(form => string.Equals(form.PatternBefore, cover.PatternId, StringComparison.Ordinal));
             var added = accepted.LongCount(form => !string.Equals(form.PatternBefore, cover.PatternId, StringComparison.Ordinal));
             return new ReadingPatternRow(cover.PatternId, cover.Name, cover.Section, accepted.Length,
-                [.. accepted.Select(form => form.Word).Order(StringComparer.Ordinal).Take(5)], [.. contested.Take(5)], contested.Length,
-                before, added, GuidePatternRules.Grew(before, added));
+                [.. accepted.Select(form => form.Word).Order(StringComparer.Ordinal).Take(5)], [.. disapproved.Take(5)], disapproved.Length,
+                before, added);
         })];
     }
 
