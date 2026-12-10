@@ -134,14 +134,16 @@ function Get-PushedSinceEvictionDecision {
         $HeadCommittedAt,
         [string] $Mergeable = 'UNKNOWN',
         # $null means the checks have not been fetched yet: the cheap tests run first and NeedChecks asks for them.
-        $CheckBuckets = $null
+        $CheckBuckets = $null,
+        # An eviction before any queue run existed (see Test-InstantEviction) needs no later push: nothing was ever built.
+        [switch] $NothingBuilt
     )
 
     function Skip([string] $Why) { [pscustomobject]@{ Action = 'Skip'; Reason = $Why } }
     if ($State -ne 'OPEN') { return Skip "state is $State" }
     if ($IsDraft) { return Skip 'it is a draft' }
     if ($BaseRef -ne 'main') { return Skip "base is $BaseRef, not main" }
-    if ($null -eq $HeadCommittedAt -or $null -eq $EvictedAt -or ([datetime]$HeadCommittedAt) -le ([datetime]$EvictedAt)) { return Skip 'head is not newer than the eviction' }
+    if (-not $NothingBuilt -and ($null -eq $HeadCommittedAt -or $null -eq $EvictedAt -or ([datetime]$HeadCommittedAt) -le ([datetime]$EvictedAt))) { return Skip 'head is not newer than the eviction' }
     if ($Mergeable -ne 'MERGEABLE') { return Skip "mergeable is $Mergeable" }
     if ($null -eq $CheckBuckets) { return [pscustomobject]@{ Action = 'NeedChecks'; Reason = 'cheap tests passed; required checks not fetched' } }
     $buckets = @($CheckBuckets)
@@ -149,7 +151,7 @@ function Get-PushedSinceEvictionDecision {
     if ($bad.Count -gt 0) { return Skip "required checks not green ($($bad -join ', '))" }
     if (@($buckets | Where-Object { $_ -eq 'pending' }).Count -gt 0) { return [pscustomobject]@{ Action = 'Wait'; Reason = 'waiting for checks' } }
     if ($buckets.Count -eq 0) { return [pscustomobject]@{ Action = 'Wait'; Reason = 'waiting for checks (none reported yet)' } }
-    [pscustomobject]@{ Action = 'Requeue'; Reason = 'pushed since the eviction, mergeable, required checks green' }
+    [pscustomobject]@{ Action = 'Requeue'; Reason = $(if ($NothingBuilt) { 'evicted before a queue run existed, mergeable, required checks green' } else { 'pushed since the eviction, mergeable, required checks green' }) }
 }
 
 # Reads the result of `gh pr checks --required --json name,bucket`, which exits 0 (all pass), 1 (a failure, or none
@@ -167,11 +169,30 @@ function ConvertFrom-RequiredChecksResult {
     [pscustomobject]@{ Ok = $true; Buckets = @($items | ForEach-Object { [string]$_.bucket }); Error = $null }
 }
 
+# True for an invalid_merge_commit eviction under 60 s after the PR was added: the queue could not build its group commit
+# (an enqueue in the same second as a push races GitHub computing the merge commit), so no merge_group run ever existed.
+function Test-InstantEviction {
+    [CmdletBinding()]
+    param([string] $Reason, $AddedAt, $EvictedAt)
+    if ($Reason -ne 'invalid_merge_commit' -or $null -eq $AddedAt -or $null -eq $EvictedAt) { return $false }
+    $seconds = ([datetime]$EvictedAt - [datetime]$AddedAt).TotalSeconds
+    $seconds -ge 0 -and $seconds -lt 60
+}
+
+# The latest AddedToMergeQueueEvent before the given eviction, or $null.
+function Get-EnqueueBeforeEviction {
+    [CmdletBinding()]
+    param([object[]] $Events = @(), $Eviction)
+    $added = @($Events | Where-Object { $_.__typename -eq 'AddedToMergeQueueEvent' -and ([datetime]$_.createdAt) -le ([datetime]$Eviction.createdAt) })
+    if ($added.Count -eq 0) { return $null }
+    $added[-1]
+}
+
 # Only these evictions are the keeper's to undo; a manual dequeue (or any other reason) is never requeued.
 function Test-RequeueableEvictionReason {
     [CmdletBinding()]
     param([string] $Reason)
-    $Reason -in 'failed_checks', 'merge_conflict'
+    $Reason -in 'failed_checks', 'merge_conflict', 'invalid_merge_commit'
 }
 
 # githubstatus.com components.json: the Actions component is anything but "operational" during an outage. Returns the
