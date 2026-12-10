@@ -40,5 +40,7 @@ internal sealed class EditNaturalClassFeaturesDefinition : ComposerDefinition<Ed
 
     /// <inheritdoc />
     public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, EditFeatureValuesIntent intent) =>
-        EditNaturalClassComposer.ReadAffectedUsers(cache, intent.Target);
+        EditNaturalClassComposer.ReadAffectedUsers(cache, intent.Target)
+            .Concat(NaturalClassMembershipChanges.ReportFeatureEdit(cache, intent, targetIsClass: true))
+            .DistinctBy(item => (item.Kind, item.Id)).ToArray();
 }
