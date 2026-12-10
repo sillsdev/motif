@@ -17,6 +17,8 @@ public static partial class RefusalCodes
     /// <summary>A Source path outside corpora, or a symbolic link in it, is not carried by a copy, so no copy was kept.</summary>
     public const string ProjectCopyCorporaUnsupported = "project.copy-corpora-unsupported";
     public const string ProjectBackupUnreadable = "project.backup-unreadable";
+    /// <summary>FieldWorks' backup writer could not finish the <c>.fwbackup</c>, so none was kept.</summary>
+    public const string ProjectBackupFailed = "project.backup-failed";
     public const string ProjectBusy = "project.busy";
     public const string ProjectStartupBusy = "project.startup-busy";
     public const string ProjectInUse = "project.in-use";

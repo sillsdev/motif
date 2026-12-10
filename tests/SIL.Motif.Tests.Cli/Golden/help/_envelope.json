@@ -553,6 +553,12 @@
           "helpTopic": "motif help project create"
         },
         {
+          "name": "project export",
+          "summary": "Writes a .fwbackup of the project\u0027s saved .fwdata that FieldWorks\u0027s Restore accepts, with the lay...",
+          "gate": "Released",
+          "helpTopic": "motif help project export"
+        },
+        {
           "name": "project initialize",
           "summary": "Creates Motif\u0027s reserved human judgment field in a FieldWorks project after explicit confirmation.",
           "gate": "Released",

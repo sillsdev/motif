@@ -7,6 +7,7 @@ public static partial class RefusalCatalog
     private static IEnumerable<RefusalSpec> SpecsProject() =>
     [
         Spec(RefusalCodes.ProjectBackupUnreadable, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.ProjectBackupFailed, FailureReason.Refused),
         Spec(RefusalCodes.ProjectCopyDestinationExists, FailureReason.Refused),
         Spec(RefusalCodes.ProjectCopyFailed, FailureReason.Refused),
         Spec(RefusalCodes.ProjectCopySourceMissing, FailureReason.InvalidArgument),

@@ -2968,6 +2968,11 @@
     "description": "Copies a project's saved .fwdata, WritingSystemStore, SharedSettings and .motif.toml to a new path and captures a Baseline there, so the copy reads at once. The copy has its own Motif store and tag, and carries no Proposal, Draft or Trial.",
     "source": "Hand-written from the project copy contract and command behavior."
   },
+  "project export": {
+    "title": "Export a FieldWorks backup",
+    "description": "Writes a .fwbackup of the project's saved .fwdata that FieldWorks's Restore accepts, with the layout, BackupSettings and file name FieldWorks's own backup uses, and the same optional extras.",
+    "source": "Hand-written from LibLCM's ProjectBackupService, the writer FieldWorks's Backup runs."
+  },
   "project initialize": {
     "title": "Prepare a project for Motif",
     "description": "Creates Motif's reserved human judgment field in a FieldWorks project after explicit confirmation. It does not add a judgment or create a writing system.",
