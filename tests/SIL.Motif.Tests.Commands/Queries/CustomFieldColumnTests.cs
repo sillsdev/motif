@@ -19,6 +19,7 @@ namespace SIL.Motif.Tests.Commands.Queries;
 public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
 {
     private readonly string _file = pristine.CopyProjectFile();
+    private static readonly GenDate SeenOn = new(GenDate.PrecisionType.Before, 3, 0, 2020, true);
     private Guid _first, _second, _bare;
 
     private void Seed(bool clash = false)
@@ -39,6 +40,13 @@ public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
             metadata.AddCustomField("LexEntry", "Tags", CellarPropertyType.ReferenceCollection, possibility, string.Empty, 0, list.Guid);
             metadata.AddCustomField("LexEntry", "Long Note", CellarPropertyType.OwningAtomic, metadata.GetClassId("StText"), string.Empty, 0, Guid.Empty);
             if (clash) metadata.AddCustomField("LexEntry", "Noun-Class", CellarPropertyType.Unicode, 0, string.Empty, 0, Guid.Empty);
+            var french = cache.ServiceLocator.WritingSystemManager.GetOrSet("fr", out var fr) ? fr : fr;
+            metadata.AddCustomField("LexEntry", "Gloss Note", CellarPropertyType.MultiUnicode, 0, string.Empty, WritingSystemServices.kwsAnal, Guid.Empty);
+            metadata.AddCustomField("LexEntry", "French Note", CellarPropertyType.MultiUnicode, 0, string.Empty, french.Handle, Guid.Empty);
+            metadata.AddCustomField("LexEntry", "Seen On", CellarPropertyType.GenDate, 0, string.Empty, 0, Guid.Empty);
+            metadata.AddCustomField("LexEntry", "Stamp", CellarPropertyType.Time, 0, string.Empty, 0, Guid.Empty);
+            metadata.AddCustomField("LexEntry", "Dial", CellarPropertyType.Unicode, 0, string.Empty, 0, Guid.Empty);
+            metadata.AddCustomField("LexEntry", "Dialect", CellarPropertyType.Unicode, 0, string.Empty, 0, Guid.Empty);
             metadata.AddCustomField("LexSense", "Sense Note", CellarPropertyType.String, 0, string.Empty, 0, Guid.Empty);
 
             ICmPossibility Item(string name)
@@ -75,6 +83,16 @@ public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
             data.SetBoolean(one.Hvo, Flid("LexEntry", "Checked"), true);
             data.SetObjProp(one.Hvo, Flid("LexEntry", "Gender"), feminine.Hvo);
             data.Replace(one.Hvo, Flid("LexEntry", "Tags"), 0, 0, [red.Hvo, blue.Hvo], 2);
+            var gloss = metadata.GetFieldId("LexEntry", "Gloss Note", false);
+            var frenchNote = metadata.GetFieldId("LexEntry", "French Note", false);
+            data.get_MultiStringProp(one.Hvo, gloss).set_String(french.Handle, TsStringUtils.MakeString("note fr", french.Handle));
+            data.get_MultiStringProp(one.Hvo, gloss).set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("note en", cache.DefaultAnalWs));
+            data.get_MultiStringProp(one.Hvo, frenchNote).set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("en text", cache.DefaultAnalWs));
+            data.get_MultiStringProp(one.Hvo, frenchNote).set_String(french.Handle, TsStringUtils.MakeString("fr text", french.Handle));
+            data.SetGenDate(one.Hvo, Flid("LexEntry", "Seen On"), SeenOn);
+            data.SetDateTime(one.Hvo, Flid("LexEntry", "Stamp"), new DateTime(2020, 3, 4, 5, 6, 7, DateTimeKind.Utc));
+            data.SetUnicode(one.Hvo, Flid("LexEntry", "Dial"), "d", 1);
+            data.SetUnicode(one.Hvo, Flid("LexEntry", "Dialect"), "dd", 2);
             data.SetString(one.SensesOS[0].Hvo, Flid("LexSense", "Sense Note"), TsStringUtils.MakeString("sn", cache.DefaultVernWs));
             data.SetString(two.Hvo, Flid("LexEntry", "Noun Class"), TsStringUtils.MakeString("class 1", cache.DefaultVernWs));
             data.SetInt(two.Hvo, Flid("LexEntry", "Tone Level"), 10);
@@ -158,5 +176,34 @@ public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
         var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "custom:noun-class exists"));
         Assert.False(outcome.Succeeded);
         Assert.Contains("spells the same column", outcome.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MultiStringsReadTheFieldsOwnWritingSystemSelector()
+    {
+        Seed();
+        var row = Read("entries", "id is " + Id(_first), "id,custom:gloss-note,custom:french-note")["rows"]![0]!.AsObject();
+        Assert.Equal("note en", row["custom:glossNote"]!.GetValue<string>());
+        Assert.Equal("fr text", row["custom:frenchNote"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void DatesReadAsLcmRendersThemAndTimesAsUtcIso()
+    {
+        Seed();
+        var row = Read("entries", "id is " + Id(_first), "id,custom:seen-on,custom:stamp")["rows"]![0]!.AsObject();
+        Assert.Equal(SeenOn.ToLongString(), row["custom:seenOn"]!.GetValue<string>());
+        Assert.Contains("2020", row["custom:seenOn"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("2020-03-04T05:06:07Z", row["custom:stamp"]!.GetValue<string>());
+        Assert.Null(Read("entries", "id is " + Id(_second), "id,custom:seen-on")["rows"]![0]!["custom:seenOn"]);
+    }
+
+    [Fact]
+    public void RespellingRewritesWholeColumnNamesOutsideLiterals()
+    {
+        Seed();
+        string[] Ids(JsonObject answer) => [.. answer["rows"]!.AsArray().Select(row => row!["id"]!.GetValue<string>())];
+        Assert.Equal([Id(_first)], Ids(Read("entries", "custom:Dial is d and custom:DIALECT is dd")));
+        Assert.Empty(Ids(Read("entries", "custom:Noun-Class is \"custom:Noun-Class\"")));
     }
 }

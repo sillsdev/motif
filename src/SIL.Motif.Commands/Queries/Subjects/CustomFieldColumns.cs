@@ -16,7 +16,8 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 /// <param name="Name">The field's name in FieldWorks.</param>
 /// <param name="Flid">The field id in this cache.</param>
 /// <param name="Type">The field's property type.</param>
-internal sealed record CustomColumn(string Column, string Name, int Flid, CellarPropertyType Type)
+/// <param name="Ws">The field's writing-system selector, from <c>GetFieldWs</c>.</param>
+internal sealed record CustomColumn(string Column, string Name, int Flid, CellarPropertyType Type, int Ws = 0)
 {
     /// <summary>How the column holds its value.</summary>
     public SubjectColumnKind Kind => Type switch
@@ -38,7 +39,7 @@ internal static partial class CustomFieldColumns
 
     private static readonly Dictionary<string, string> OwnerClass = new(StringComparer.Ordinal) { ["entries"] = "LexEntry", ["senses"] = "LexSense" };
 
-    [GeneratedRegex("custom:[\\p{L}\\p{N}._:@-]+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("(?<![\\p{L}\\p{N}._:@-])custom:[\\p{L}\\p{N}._:@-]+", RegexOptions.CultureInvariant)]
     private static partial Regex Named();
 
     [GeneratedRegex("\"(?:[^\"\\\\]|\\\\.)*\"", RegexOptions.CultureInvariant)]
@@ -59,6 +60,23 @@ internal static partial class CustomFieldColumns
             .Where(text => !string.IsNullOrEmpty(text)).SelectMany(text => Named().Matches(Literal().Replace(text!, "\"\"")).Select(match => match.Value))
             .Distinct(StringComparer.Ordinal)];
 
+    /// <summary><paramref name="text"/> with each custom column name outside a string literal replaced by <paramref name="respell"/> of it.</summary>
+    public static string? Rewrite(string? text, Func<string, string> respell)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        var result = new System.Text.StringBuilder();
+        var from = 0;
+        foreach (var literal in Literal().Matches(text).Cast<Match>().Append(null))
+        {
+            var end = literal?.Index ?? text.Length;
+            result.Append(Named().Replace(text[from..end], match => respell(match.Value)));
+            if (literal is null) break;
+            result.Append(literal.Value);
+            from = literal.Index + literal.Length;
+        }
+        return result.ToString();
+    }
+
     /// <summary>The custom fields of the subject's class, supported ones as columns and the rest with the reason they are not.</summary>
     public static (IReadOnlyList<CustomColumn> Columns, IReadOnlyList<(string Name, string Reason)> Unsupported) Fields(LcmCache cache, string subject)
     {
@@ -69,8 +87,9 @@ internal static partial class CustomFieldColumns
         {
             var name = metadata.GetFieldName(flid);
             var type = (CellarPropertyType)metadata.GetFieldType(flid);
-            if (Reason(type) is { } reason) unsupported.Add((name, reason));
-            else columns.Add(new CustomColumn(Spell(name), name, flid, type));
+            if (Spell(name) == Prefix) unsupported.Add((name, "its name has no letter or digit to spell a column from"));
+            else if (Reason(type) is { } reason) unsupported.Add((name, reason));
+            else columns.Add(new CustomColumn(Spell(name), name, flid, type, metadata.GetFieldWs(flid)));
         }
         foreach (var clash in columns.GroupBy(column => column.Column, StringComparer.Ordinal).Where(group => group.Count() > 1).ToList())
         {
@@ -110,14 +129,12 @@ internal static partial class CustomFieldColumns
             case CellarPropertyType.MultiString:
             case CellarPropertyType.MultiUnicode:
                 var multi = data.get_MultiStringProp(hvo, flid);
-                return Enumerable.Range(0, multi.StringCount)
-                    .Select(index => (Text: multi.GetStringFromIndex(index, out var ws)?.Text, Ws: cache.ServiceLocator.WritingSystemManager.Get(ws).Id))
-                    .Where(item => !string.IsNullOrEmpty(item.Text)).OrderBy(item => item.Ws, StringComparer.Ordinal).Select(item => NonEmpty(item.Text)).FirstOrDefault();
+                return Selected(cache, column.Ws).Select(ws => NonEmpty(multi.get_String(ws)?.Text)).FirstOrDefault(text => text is not null);
             case CellarPropertyType.GenDate:
-                return Date(data.get_GenDateProp(hvo, flid));
+                return data.get_GenDateProp(hvo, flid) is { Year: not 0 } date ? date.ToLongString() : null;
             case CellarPropertyType.Time:
                 var time = data.get_DateTime(hvo, flid);
-                return time.Ticks == 0 ? null : time.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+                return time.Ticks == 0 ? null : DateTime.SpecifyKind(time, DateTimeKind.Utc).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
             case CellarPropertyType.ReferenceAtomic:
                 return data.get_ObjectProp(hvo, flid) is var held and not 0 ? ItemName(cache, held) : null;
             default:
@@ -127,11 +144,22 @@ internal static partial class CustomFieldColumns
 
     private static string? NonEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
 
-    private static string? Date(GenDate date) => date.Year == 0 ? null :
-        (date.Precision switch { GenDate.PrecisionType.Before => "before ", GenDate.PrecisionType.After => "after ", GenDate.PrecisionType.Approximate => "about ", _ => "" })
-        + (date.IsAD ? "" : "-") + date.Year.ToString("0000", CultureInfo.InvariantCulture)
-        + (date.Month > 0 ? "-" + date.Month.ToString("00", CultureInfo.InvariantCulture) : "")
-        + (date.Day > 0 ? "-" + date.Day.ToString("00", CultureInfo.InvariantCulture) : "");
+    /// <summary>The writing systems a selector names, in the order FieldWorks tries them.</summary>
+    private static IEnumerable<int> Selected(LcmCache cache, int selector)
+    {
+        var analysis = cache.LangProject.CurrentAnalysisWritingSystems.Select(system => system.Handle);
+        var vernacular = cache.LangProject.CurrentVernacularWritingSystems.Select(system => system.Handle);
+        return selector switch
+        {
+            > 0 => [selector],
+            WritingSystemServices.kwsVern => [cache.DefaultVernWs],
+            WritingSystemServices.kwsAnals => analysis,
+            WritingSystemServices.kwsVerns => vernacular,
+            WritingSystemServices.kwsAnalVerns => analysis.Concat(vernacular),
+            WritingSystemServices.kwsVernAnals => vernacular.Concat(analysis),
+            _ => [cache.DefaultAnalWs],
+        };
+    }
 
     private static string? ItemName(LcmCache cache, int hvo)
     {
@@ -185,7 +213,7 @@ internal static class CustomFieldRequests
 
     private static SubjectQuery Respell(SubjectQuery query, string typed, string column)
     {
-        string? Fix(string? text) => text?.Replace(typed, column, StringComparison.Ordinal);
+        string? Fix(string? text) => CustomFieldColumns.Rewrite(text, name => name == typed ? column : name);
         return query with { Where = Fix(query.Where), Select = Fix(query.Select), Sort = Fix(query.Sort), Having = Fix(query.Having),
             Group = query.Group?.Select(name => name == typed ? column : name).ToList() };
     }
