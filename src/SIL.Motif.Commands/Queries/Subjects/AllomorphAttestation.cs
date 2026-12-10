@@ -65,17 +65,19 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
         var state = string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at;
         var given = WordsSubject.Source(new SubjectQueryRequest(projectPath, subject.Name, At: state, In: source), subject);
         if (!given.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(given.Refusal!);
-        var (corpusPath, label, needsTexts, textIds) = given.Value!;
+        var (corpusPath, label, needsTexts, textIds, examples) = given.Value!;
         string? textsFolder = null;
         QueryTexts? textSet = null;
+        System.Text.Json.Nodes.JsonObject? examplesHeader = null;
         try
         {
             if (needsTexts)
             {
-                var read = WordsSubject.ReadTexts(projectPath!, textIds, out textsFolder);
+                var read = WordsSubject.ReadProjectWords(projectPath!, textIds, examples, out textsFolder);
                 if (!read.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(read.Refusal!);
                 corpusPath = read.Value!.Path;
                 textSet = read.Value.Set;
+                examplesHeader = read.Value.ExamplesHeader;
             }
             var request = new CorpusFormsRequest(corpusPath, Limit: int.MaxValue, ProjectPath: projectPath, Sum: "tokens", At: state)
             { ReadParse = true, WithParses = true };
@@ -85,6 +87,7 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
             var counts = Count(response.Rows.Where(row => row.Parses is not null).Select(row => (row.Tokens, row.Parses!)));
             var header = new JsonObject { ["in"] = label, ["at"] = state, ["words"] = response.Rows.Count, ["parsed"] = response.Rows.Count(row => row.Parses is not null) };
             if (textSet is not null) header["texts"] = textSet.Header();
+            if (examplesHeader is not null) header["examples"] = examplesHeader;
             var limitations = new JsonArray();
             if (response.ReadingsInfo is { Complete: false } info)
                 limitations.Add(info.Note ?? "The parse is incomplete: some words were capped, timed out or got no answer, so counts may be low.");
