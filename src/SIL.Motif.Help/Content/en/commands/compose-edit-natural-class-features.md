@@ -8,3 +8,5 @@ motif compose-edit-natural-class-features --project language.fwdata --draft clas
 ```
 
 The response lists the environments, rules and insertions that use the class (`RelatedObjects`); the change reaches each of them. Create a class by features with [Author a natural class](cmd:compose-author-natural-class) (`features`).
+
+A feature class lists the phonemes whose features agree with its own, and a phoneme with no value for a feature the class names is listed too. When the edit changes which phonemes the class lists, the reply also lists every rule that uses the class as a `class-user-rule` related object, with the members before and after in `where`, and adds a `warning-class-grows-into-other-classes` related object when the class now lists a phoneme another natural class also lists. Both are data, not refusals.
