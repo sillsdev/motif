@@ -936,6 +936,7 @@ public static class CommandTextRenderer
         text.AppendLine($"Never called: {summary.SectionTotals.GetValueOrDefault(nameof(summary.NeverCalledVerbs), summary.NeverCalledVerbs.Count)} catalog verbs, {summary.SectionTotals.GetValueOrDefault(nameof(summary.NeverCalledDefaultTools), summary.NeverCalledDefaultTools.Count)} default-profile tools");
         if (summary.NeverCalledVerbs.Count > 0) text.AppendLine("  verbs: " + string.Join(", ", summary.NeverCalledVerbs));
         if (summary.NeverCalledDefaultTools.Count > 0) text.AppendLine("  default tools: " + string.Join(", ", summary.NeverCalledDefaultTools));
+        if (SIL.Motif.Contract.Query.Subjects.ReadBudget.NotShownLine(summary.NotShown) is { } cutRow) text.AppendLine(cutRow);
         if (summary.NextCursor is { } next)
             text.AppendLine($"The rows (lists, then tables) continue; {summary.RowTotal:N0} in all. Next page: --cursor {next}");
         return text.ToString();

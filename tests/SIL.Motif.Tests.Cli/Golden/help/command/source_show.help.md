@@ -18,3 +18,5 @@ A page holds as many corpus Documents as fit the 8 KB read budget, or exactly `-
 
 - [List Sources](cmd:source%20list) lists every Source.
 - [Place a chapter](cmd:source%20where) says where a chapter sits.
+
+A single Document, Context or corpus statement that alone would pass 8 KB is cut to fit, and `notShown` counts what was left out by field.

@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Query.Subjects;
 
 namespace SIL.Motif.Contract.Responses;
 
@@ -31,7 +32,16 @@ public sealed record SourceContextRange(string Book, string Chapters);
 public sealed record SourceSummary(
     string Id, string Name, string Kind, string Status, string Versification, string Context,
     IReadOnlyList<SourceContextRange> ContextRanges, string? Folder, string? Error, string? Place = null,
-    string Path = "", string Origin = "", string Licence = "", string Filter = "");
+    string Path = "", string Origin = "", string Licence = "", string Filter = "")
+{
+    /// <summary>This Source with its Context ranges and the long text fields cut by <paramref name="cut"/>.</summary>
+    public SourceSummary Cut(RowCut cut) => this with
+    {
+        ContextRanges = cut.List(ContextRanges, "contextRanges")!,
+        Context = cut.Text(Context, "context")!,
+        Filter = cut.Text(Filter, "filter")!,
+    };
+}
 
 /// <summary>The Sources of the current Baseline.</summary>
 public sealed record SourceListResponse(IReadOnlyList<SourceSummary> Sources)
@@ -53,6 +63,17 @@ public sealed record SourceListResponse(IReadOnlyList<SourceSummary> Sources)
     /// <summary>The corpus of the one Source a list of one was asked for, its Documents paged by <see cref="NextCursor"/>; null for any other list.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CorpusDetailProjection? Corpus { get; init; }
+
+    /// <summary>With a row over the read budget, how many items or characters of each of its fields were left out to fit it, by field name; null when none were.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? NotShown { get; init; }
+
+    /// <summary>The one Source of a one-row page with its own lists and text cut by <paramref name="cut"/>.</summary>
+    public SourceListResponse Cut(RowCut cut)
+    {
+        var rows = Sources.Select((row, index) => index == 0 ? row.Cut(cut) : row).ToArray();
+        return this with { Sources = rows, NotShown = cut.Left };
+    }
 
     /// <summary>The page of <paramref name="rows"/> Sources from <paramref name="offset"/>.</summary>
     public SourceListResponse Window(int offset, int rows)
@@ -80,6 +101,25 @@ public sealed record SourceShowResponse(SourceSummary Source, int ChapterCount)
     /// <summary>The cursor for the next page of Documents, or null at the end.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
+
+    /// <summary>With a row over the read budget, how many items or characters of each of its fields were left out to fit it, by field name; null when none were.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? NotShown { get; init; }
+
+    /// <summary>The page of one Document with the Source's own lists and the Document's text cut by <paramref name="cut"/>.</summary>
+    public SourceShowResponse Cut(RowCut cut) => this with
+    {
+        Source = Source.Cut(cut),
+        Corpus = Corpus is null ? null : Corpus with
+        {
+            DerivationStatement = cut.Text(Corpus.DerivationStatement, "derivationStatement")!,
+            Documents = [.. Corpus.Documents.Select(document => document with
+            {
+                Title = cut.Text(document.Title, "documentTitle")!, Licence = cut.Text(document.Licence, "documentLicence"),
+            })],
+        },
+        NotShown = cut.Left,
+    };
 
     /// <summary>The page of <paramref name="rows"/> corpus Documents from <paramref name="offset"/>; the Source and the corpus facts stay whole.</summary>
     public SourceShowResponse Window(int offset, int rows)

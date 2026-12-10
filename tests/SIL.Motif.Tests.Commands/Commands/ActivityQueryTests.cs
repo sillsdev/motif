@@ -143,6 +143,28 @@ public sealed class ActivityQueryTests : IDisposable
     }
 
     [Fact]
+    public void OneLaneWhoseToolTableIsOverTheReadBudgetHasItsToolsCutAndCounted()
+    {
+        var path = Path.Combine(_root, "calls-2026-01-02.jsonl");
+        File.WriteAllLines(path, Enumerable.Range(0, 600).Select(index =>
+            "{\"tool\":\"motif_tool_with_a_long_name_" + index.ToString("D4") + "\",\"outcome\":\"ok\",\"lane\":\"swh\"}"));
+
+        var pages = new List<ActivitySummary>();
+        string? cursor = null;
+        do
+        {
+            var page = ActivityQuery.Read(new ActivityRequest(path, null, cursor), []).Value!;
+            pages.Add(page);
+            cursor = page.NextCursor;
+        } while (cursor is not null);
+
+        var cut = Assert.Single(pages, page => page.NotShown is not null);
+        Assert.Equal(1, cut.ByLaneTool.Count);
+        Assert.Equal(600, cut.ByLaneTool["swh"].Count + cut.NotShown!["ByLaneTool"]);
+        Assert.All(pages, page => Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(page) + SIL.Motif.Contract.Query.Subjects.ReadBudget.EnvelopeReserve <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes));
+    }
+
+    [Fact]
     public void ReadListsReleasedVerbsAndDefaultToolsNoCallNamedUnderEitherNameAndLeavesCalledOnesOut()
     {
         var path = Path.Combine(_root, "calls-2026-01-01.jsonl");

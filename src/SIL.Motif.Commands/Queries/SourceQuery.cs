@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
@@ -28,7 +29,8 @@ public static class SourceQuery
         {
             var rows = context.Entries.Where(entry => request.All || entry.Status == SourceStatus.Active)
                 .Select(entry => context.Summarize(entry, null)).ToArray();
-            return ReadPaging.Fit(request.Limit, request.Cursor, new SourceListResponse(rows) { Baseline = baseline, IsStale = stale, Warnings = context.Warnings }.Window);
+            return ReadPaging.Fit(request.Limit, request.Cursor, new SourceListResponse(rows) { Baseline = baseline, IsStale = stale, Warnings = context.Warnings }.Window,
+                page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, page.Cut));
         });
     }
 
@@ -47,7 +49,8 @@ public static class SourceQuery
                 ? CorpusCommands.ShowCorpus(new SIL.Motif.Commands.Requests.ShowCorpusRequest(
                     request.ProjectPath, MotifProductVersion.CurrentText, entry.Id)).Value
                 : null;
-            return ReadPaging.Fit(request.Limit, request.Cursor, new SourceShowResponse(summary, count) { Baseline = baseline, IsStale = stale, Corpus = corpus }.Window);
+            return ReadPaging.Fit(request.Limit, request.Cursor, new SourceShowResponse(summary, count) { Baseline = baseline, IsStale = stale, Corpus = corpus }.Window,
+                page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, page.Cut));
         });
     }
 

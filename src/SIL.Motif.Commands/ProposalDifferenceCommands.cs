@@ -139,45 +139,32 @@ public static class ProposalDifferenceCommands
     {
         var places = read.Occurrences?.Places ?? [];
         var listed = read.Occurrences?.PlacesListed ?? 0;
-        ProposalDifferenceProduceResponse Build(int keep, int count)
+        ProposalDifferenceProduceResponse Build(RowCut cut, int count)
         {
-            var cuts = new Dictionary<string, int>(StringComparer.Ordinal);
-            IReadOnlyList<T> Cap<T>(IReadOnlyList<T> list, string name)
-            {
-                if (list.Count <= keep) return list;
-                cuts[name] = list.Count - keep;
-                return [.. list.Take(keep)];
-            }
             var detail = read.Words.FirstOrDefault();
             if (detail is not null)
                 detail = detail with
                 {
                     Facts = detail.Facts with
                     {
-                        ObservedBefore = Cap(detail.Facts.ObservedBefore, "observedBefore"),
-                        ObservedAfter = Cap(detail.Facts.ObservedAfter, "observedAfter"),
-                        GainedIdentities = Cap(detail.Facts.GainedIdentities, "gainedIdentities"),
-                        LostIdentities = Cap(detail.Facts.LostIdentities, "lostIdentities"),
+                        ObservedBefore = cut.List(detail.Facts.ObservedBefore, "observedBefore")!,
+                        ObservedAfter = cut.List(detail.Facts.ObservedAfter, "observedAfter")!,
+                        GainedIdentities = cut.List(detail.Facts.GainedIdentities, "gainedIdentities")!,
+                        LostIdentities = cut.List(detail.Facts.LostIdentities, "lostIdentities")!,
                     },
-                    Evidence = detail.Evidence is null ? null : Cap(detail.Evidence, "evidence"),
+                    Evidence = cut.List(detail.Evidence, "evidence"),
                 };
             var page = read.Occurrences is null ? null
                 : read.Occurrences with { Places = [.. places.Take(count)], NextCursor = ResultPaging.NextStampedCursor(offset, Math.Min(count, places.Count), listed, stamp) };
             return new ProposalDifferenceProduceResponse(null, [], read.MatchingWords, page?.NextCursor, read.WordDetailKept, detail, page,
                 read.UnreadableEvidence?.Take(ProposalDifferenceProduceResponse.MostSavedNamed).ToArray(), null, read.SavedTotal, read.SavedUnreadable, null,
                 read.WordDetailUnreadable, (read.UnreadableEvidence?.Count ?? 0) - Math.Min(ProposalDifferenceProduceResponse.MostSavedNamed, read.UnreadableEvidence?.Count ?? 0),
-                null, cuts.Count == 0 ? null : cuts);
+                null, cut.Left);
         }
         // The word's lists shrink until its detail and one place fit; its places then fill what is left.
-        var kept = int.MaxValue;
-        var shrunk = Build(kept, Math.Min(1, places.Count));
-        foreach (var keep in new[] { 25, 10, 5, 2, 1, 0 })
-        {
-            if (ReadBudget.EmittedBytes(shrunk) + ReadBudget.EnvelopeReserve <= ReadBudget.Bytes) break;
-            kept = keep;
-            shrunk = Build(kept, Math.Min(1, places.Count));
-        }
-        return request.Limit is { } asked ? Build(kept, asked) : ReadBudget.Fit(places.Count, count => Build(kept, count), reserve: ReadBudget.EnvelopeReserve);
+        var kept = ReadBudget.KeepFor(ReadBudget.EnvelopeReserve, cut => Build(cut, Math.Min(1, places.Count)));
+        return request.Limit is { } asked ? Build(new RowCut(kept), asked)
+            : ReadBudget.Fit(places.Count, count => Build(new RowCut(kept), count), reserve: ReadBudget.EnvelopeReserve);
     }
 
     private static CommandOutcome<ProposalDifferenceResponse> ProduceCore(ProposalDifferenceProduceRequest request,

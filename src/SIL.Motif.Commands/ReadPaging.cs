@@ -42,22 +42,22 @@ internal static class ReadPaging
     /// The page of an answer whose rows are all in hand: exactly <paramref name="limit"/> rows when it was given, otherwise as many as fit the
     /// read budget with the MCP envelope held back; <paramref name="window"/> makes the page of <c>rows</c> rows from <c>offset</c> and names its next cursor.
     /// </summary>
-    internal static CommandOutcome<T> Fit<T>(int? limit, string? cursor, Func<int, int, T> window) where T : class
+    internal static CommandOutcome<T> Fit<T>(int? limit, string? cursor, Func<int, int, T> window, Func<T, T>? cutRow = null) where T : class
     {
         if (Offset(cursor, out var offset) is { } invalidCursor) return CommandOutcome<T>.Refused(invalidCursor);
         if (limit is { } asked && !ResultPaging.IsValid(offset, asked))
             return CommandOutcome<T>.Refused(Invalid($"Use a limit from 1 to {ResultPaging.MaxLimit}."));
-        return FitAt(limit, offset, window);
+        return FitAt(limit, offset, window, cutRow);
     }
 
     /// <summary>The page <see cref="Fit{T}"/> makes from a start the caller has already found, for a read whose cursor names a row and not an offset.</summary>
-    internal static CommandOutcome<T> FitAt<T>(int? limit, int start, Func<int, int, T> window) where T : class
+    internal static CommandOutcome<T> FitAt<T>(int? limit, int start, Func<int, int, T> window, Func<T, T>? cutRow = null) where T : class
     {
         if (limit is { } asked && !ResultPaging.IsValid(start, asked))
             return CommandOutcome<T>.Refused(Invalid($"Use a limit from 1 to {ResultPaging.MaxLimit}."));
         return CommandOutcome<T>.Success(limit is { } rows
             ? window(start, rows)
-            : ReadBudget.Fit(ResultPaging.MaxLimit, count => window(start, count), reserve: ReadBudget.EnvelopeReserve));
+            : ReadBudget.Fit(ResultPaging.MaxLimit, count => window(start, count), reserve: ReadBudget.EnvelopeReserve, cutRow: cutRow));
     }
 
     internal static Refusal InvalidCursor() => Invalid("--cursor must be the nextCursor a previous page returned.");
