@@ -1079,6 +1079,20 @@ public static class JobCommands
     /// <summary>Every active job across every Known project, in the order <see cref="JobClaims.Claim"/> takes it.</summary>
     public static CommandOutcome<JobQueueListResponse> ListAll(ListActiveJobsRequest request)
     {
+        var whole = ReadWholeQueue(request.ProductVersion);
+        if (!whole.Succeeded) return whole;
+        var all = whole.Value!;
+        return ReadPaging.Fit(request.Limit, request.Cursor, (offset, rows) =>
+        {
+            var page = all.Jobs.Skip(offset).Take(rows).ToArray();
+            return new JobQueueListResponse(page, all.Unreadable)
+                { Total = all.Jobs.Count, NextCursor = ResultPaging.NextCursor(offset, page.Length, all.Jobs.Count) };
+        });
+    }
+
+    /// <summary>Every active job in claim order, whole; the blocker of one job needs the queue up to it.</summary>
+    internal static CommandOutcome<JobQueueListResponse> ReadWholeQueue(string productVersion)
+    {
         var (entries, unreadable, storesRead) = ReadGlobalActiveQueueWithSkipped();
         if (storesRead == 0 && unreadable.Any(project => project.Unreadable == StoreBusyReason))
             return CommandOutcome<JobQueueListResponse>.Refused(new Refusal(RefusalCodes.ProjectBusy,

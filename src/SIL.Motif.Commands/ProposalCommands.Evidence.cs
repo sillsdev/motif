@@ -30,8 +30,7 @@ public static partial class ProposalCommands
             {
                 var rows = ReadEvidenceRows(database, out _)
                     .Where(row => string.Equals(row.Subject, request.Subject, StringComparison.Ordinal)).ToArray();
-                return CommandOutcome<DecisionEvidenceShowResponse>.Success(
-                    new DecisionEvidenceShowResponse(request.Subject, rows));
+                return ReadPaging.Fit(request.Limit, request.Cursor, new DecisionEvidenceShowResponse(request.Subject, rows).Window);
             }
             catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
             {

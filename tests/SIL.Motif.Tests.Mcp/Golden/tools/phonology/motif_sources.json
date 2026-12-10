@@ -1,6 +1,6 @@
 {
   "name": "motif_sources",
-  "description": "List Sources. Lists the Sources the project\u0027s Motif Sources list holds, with their Context and any reason one cannot be used. Removed Sources are hidden unless asked for.\nCommand: source list. Agent class: Read.\nall: Whether to list Removed Sources too; they are hidden otherwise.\nShow one Source. Reads one Source: its Context as book and chapter ranges, how many chapters that is, its folder on this machine and its status.\nCommand: source show. Agent class: Read.\nid: The Source id, such as WEB; matched ignoring case.\nPlace a chapter in the Sources. Says whether a chapter is in each Source\u0027s Context, is the Current chapter, or comes later.\nCommand: source where. Agent class: Read.\nref: The chapter, such as MAT 5.",
+  "description": "List Sources. Lists the Sources the project\u0027s Motif Sources list holds, with their Context and any reason one cannot be used. Removed Sources are hidden unless asked for.\nCommand: source list. Agent class: Read.\nall: Whether to list Removed Sources too; they are hidden otherwise.\nlimit: The most rows to return, from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.\ncursor: The previous page\u0027s nextCursor, or null for the first page.\nShow one Source. Reads one Source: its Context as book and chapter ranges, how many chapters that is, its folder on this machine and its status.\nCommand: source show. Agent class: Read.\nid: The Source id, such as WEB; matched ignoring case.\nlimit: The most corpus Documents to return, from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.\ncursor: The previous page\u0027s nextCursor, or null for the first page.\nPlace a chapter in the Sources. Says whether a chapter is in each Source\u0027s Context, is the Current chapter, or comes later.\nCommand: source where. Agent class: Read.\nref: The chapter, such as MAT 5.\nlimit: The most places to return, from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.\ncursor: The previous page\u0027s nextCursor, or null for the first page.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,6 +15,16 @@
       "all": {
         "type": "boolean",
         "description": "Also list Removed Sources."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Sources in a page. Leave it out and the page fills the 8 KB read budget and names the total.",
+        "minimum": 1,
+        "maximum": 200
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous response\u0027s nextCursor; omit for the first page."
       },
       "project": {
         "type": "string",

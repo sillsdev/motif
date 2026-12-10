@@ -42,6 +42,20 @@ public sealed record SourceListResponse(IReadOnlyList<SourceSummary> Sources)
     public bool IsStale { get; init; }
     /// <summary>One warning for each extra "Motif Sources" list Send/Receive left (its name, guid and how to merge it in FieldWorks). Every list is read; none is dropped.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>How many Sources the Baseline holds, so a page that stops at the budget says how many it leaves.</summary>
+    public int Total { get; init; }
+
+    /// <summary>The cursor for the next page, or null at the end.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The page of <paramref name="rows"/> Sources from <paramref name="offset"/>.</summary>
+    public SourceListResponse Window(int offset, int rows)
+    {
+        var page = Sources.Skip(offset).Take(rows).ToArray();
+        return this with { Sources = page, Total = Sources.Count, NextCursor = ResultPaging.NextCursor(offset, page.Length, Sources.Count) };
+    }
 }
 
 /// <summary>One Source with its chapter count.</summary>
@@ -55,6 +69,25 @@ public sealed record SourceShowResponse(SourceSummary Source, int ChapterCount)
     public int SchemaVersion { get; init; } = SourceWire.SchemaVersion;
     public BaselineToken? Baseline { get; init; }
     public bool IsStale { get; init; }
+
+    /// <summary>How many Documents the corpus holds, so a page that stops at the budget says how many it leaves; 0 for a Source with no corpus.</summary>
+    public int Total { get; init; }
+
+    /// <summary>The cursor for the next page of Documents, or null at the end.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The page of <paramref name="rows"/> corpus Documents from <paramref name="offset"/>; the Source and the corpus facts stay whole.</summary>
+    public SourceShowResponse Window(int offset, int rows)
+    {
+        if (Corpus is null) return this;
+        var page = Corpus.Documents.Skip(offset).Take(rows).ToArray();
+        return this with
+        {
+            Corpus = Corpus with { Documents = page }, Total = Corpus.Documents.Count,
+            NextCursor = ResultPaging.NextCursor(offset, page.Length, Corpus.Documents.Count),
+        };
+    }
 }
 
 /// <summary>Where the chapter sits in one Source.</summary>
@@ -71,6 +104,20 @@ public sealed record SourceWhereResponse(string Ref, IReadOnlyList<SourcePlace> 
     public int SchemaVersion { get; init; } = SourceWire.SchemaVersion;
     public BaselineToken? Baseline { get; init; }
     public bool IsStale { get; init; }
+
+    /// <summary>How many Sources were placed, so a page that stops at the budget says how many it leaves.</summary>
+    public int Total { get; init; }
+
+    /// <summary>The cursor for the next page, or null at the end.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The page of <paramref name="rows"/> places from <paramref name="offset"/>.</summary>
+    public SourceWhereResponse Window(int offset, int rows)
+    {
+        var page = Places.Skip(offset).Take(rows).ToArray();
+        return this with { Places = page, Total = Places.Count, NextCursor = ResultPaging.NextCursor(offset, page.Length, Places.Count) };
+    }
 }
 
 /// <summary>A Source's Current chapter.</summary>

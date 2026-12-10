@@ -26,7 +26,7 @@ internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int
     {
         try
         {
-            var queue = JobCommands.ListAll(new ListActiveJobsRequest(productVersion));
+            var queue = JobCommands.ReadWholeQueue(productVersion);
             if (!queue.Succeeded) return null;
             var runner = RunnerIdentity.ReadLive(RunnerOptions.ResolveRoot());
             var started = DateTimeOffset.TryParse(runner?.StartedUtc, CultureInfo.InvariantCulture,

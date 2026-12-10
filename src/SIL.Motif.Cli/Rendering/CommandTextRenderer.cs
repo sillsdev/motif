@@ -921,14 +921,16 @@ public static class CommandTextRenderer
             text.AppendLine($"  {lane}: " + string.Join(", ", tools.OrderByDescending(tool => tool.Value).ThenBy(tool => tool.Key, StringComparer.Ordinal)
                 .Take(5).Select(tool => $"{tool.Key} {tool.Value}")));
         text.AppendLine($"Repeated calls (same lane, tool and arguments): {summary.RepeatedCalls}");
-        foreach (var repeat in summary.Repeats.Take(10))
+        foreach (var repeat in summary.Repeats)
             text.AppendLine($"  {repeat.Lane} {repeat.Tool}: {repeat.Repeated} repeats of {repeat.Calls} calls, {repeat.DistinctArguments} distinct, {repeat.Paged} paged");
         if (summary.RepeatsByLaneHour.Count > 0)
             text.AppendLine("Busiest repeat hours: " + string.Join(", ", summary.RepeatsByLaneHour
                 .OrderByDescending(hour => hour.Value).ThenBy(hour => hour.Key, StringComparer.Ordinal).Take(5).Select(hour => $"{hour.Key} {hour.Value}")));
-        text.AppendLine($"Never called: {summary.NeverCalledVerbs.Count} catalog verbs, {summary.NeverCalledDefaultTools.Count} default-profile tools");
+        text.AppendLine($"Never called: {Math.Max(summary.NeverCalledVerbCount, summary.NeverCalledVerbs.Count)} catalog verbs, {Math.Max(summary.NeverCalledToolCount, summary.NeverCalledDefaultTools.Count)} default-profile tools");
         if (summary.NeverCalledVerbs.Count > 0) text.AppendLine("  verbs: " + string.Join(", ", summary.NeverCalledVerbs));
         if (summary.NeverCalledDefaultTools.Count > 0) text.AppendLine("  default tools: " + string.Join(", ", summary.NeverCalledDefaultTools));
+        if (summary.NextCursor is { } next)
+            text.AppendLine($"The list rows (repeats, then never-called verbs and tools) continue; {summary.RowTotal:N0} in all. Next page: --cursor {next}");
         return text.ToString();
     }
 
@@ -1525,12 +1527,10 @@ public static class CommandTextRenderer
     {
         var text = new StringBuilder();
         if (response.Jobs.Count == 0) text.AppendLine("No active jobs.");
-        for (var index = 0; index < response.Jobs.Count; index++)
-        {
-            var job = response.Jobs[index];
-            text.AppendLine((index + 1) + ". " + job.JobId + "  " + job.Kind + "  " +
-                JobStatusJson.ToWire(job.Status) + "  " + job.ProjectPath);
-        }
+        foreach (var job in response.Jobs)
+            text.AppendLine(job.JobId + "  " + job.Kind + "  " + JobStatusJson.ToWire(job.Status) + "  " + job.ProjectPath);
+        if (response.NextCursor is { } next)
+            text.AppendLine($"Showing {response.Jobs.Count:N0} of {response.Total:N0} jobs. Next page: --cursor {next}");
         foreach (var skipped in response.Unreadable ?? [])
             text.AppendLine("Could not read " + skipped.Project + " (" + skipped.Unreadable + "); its jobs are not listed.");
         return text.ToString();
@@ -1677,7 +1677,8 @@ public static class CommandTextRenderer
         if (!response.HasBaseline) return "No Baseline yet. Run: motif baseline capture --project <fwdata>" + Environment.NewLine;
         if (response.Texts.Count == 0) return "This Baseline has no Texts." + Environment.NewLine;
         return string.Join(Environment.NewLine, response.Texts.Select(text =>
-            $"{text.Title}  {text.InterlinearizationPercent:0}% interlinearized  {text.Id:D}")) + Environment.NewLine;
+            $"{text.Title}  {text.InterlinearizationPercent:0}% interlinearized  {text.Id:D}")) + Environment.NewLine +
+            (response.NextCursor is { } next ? $"Showing {response.Texts.Count:N0} of {response.Total:N0} Texts. Next page: --cursor {next}" + Environment.NewLine : string.Empty);
     }
 
     private static string RenderSourceProgress(SourceProgressResponse response)

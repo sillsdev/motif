@@ -5,7 +5,7 @@
   "title": "Place a chapter in the Sources",
   "description": "Says whether a chapter is in each Source\u0027s Context, is the Current chapter, or comes later.",
   "usage": [
-    "Usage: motif source where --project \u003Cfwdata\u003E \u003Cref\u003E [--source \u003Cid\u003E] [--json]"
+    "Usage: motif source where --project \u003Cfwdata\u003E \u003Cref\u003E [--source \u003Cid\u003E] [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/source-where/"

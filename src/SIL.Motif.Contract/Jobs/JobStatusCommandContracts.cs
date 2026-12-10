@@ -159,6 +159,14 @@ public sealed record JobQueueListResponse
     [JsonPropertyOrder(1)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<UnreadableProject>? Unreadable { get; }
+
+    /// <summary>How many active jobs the queue holds, so a page that stops at the budget says how many it leaves.</summary>
+    [JsonPropertyOrder(2)] public int Total { get; init; }
+
+    /// <summary>The cursor for the next page, or null at the end.</summary>
+    [JsonPropertyOrder(3)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
 }
 
 /// <summary>One Known project whose store a queue read could not open, and why.</summary>

@@ -219,7 +219,8 @@ internal static class CatalogTools
             properties["min_stem"]!["default"] = WordGrouping.DefaultMinStem;
             properties["pattern"]!["maxLength"] = WordGrouping.MaxPatternLength;
         }
-        if (command.RequestType == typeof(SourcePassageRequest))
+        if (command.RequestType == typeof(SourcePassageRequest) || command.RequestType == typeof(ListActiveJobsRequest) ||
+            command.RequestType == typeof(ReadRegressionSelectionRequest))
         {
             var properties = schema["properties"]!.AsObject();
             properties["limit"]!["minimum"] = 1;

@@ -2,13 +2,17 @@ using SIL.Motif.Host;
 using System;
 using System.Linq;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands.Queries;
 
-/// <summary>The one field a Text inventory read needs: which project to ask about.</summary>
-public sealed record TextInventoryRequest(string ProjectPath);
+/// <summary>Reads the Texts of the current Baseline, a page at a time.</summary>
+/// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="Limit">The most Texts to return, from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.</param>
+/// <param name="Cursor">The previous page's nextCursor, or null for the first page.</param>
+public sealed record TextInventoryRequest(string ProjectPath, int? Limit = null, string? Cursor = null);
 
 /// <summary>
 /// One Text available to add to a Selection. <see cref="Id"/> is the Text's own GUID and the only thing a
@@ -34,7 +38,14 @@ public sealed record TextChoiceSummary(
 /// things — nothing captured, or a Baseline holding no Texts — and a caller that cannot tell them apart
 /// can only show an empty list with no way for a reader to know what to do about it.
 /// </param>
-public sealed record TextInventoryResponse(IReadOnlyList<TextChoiceSummary> Texts, bool HasBaseline);
+public sealed record TextInventoryResponse(IReadOnlyList<TextChoiceSummary> Texts, bool HasBaseline)
+{
+    /// <summary>How many Texts the Baseline holds, so a page that stops at the budget says how many it leaves.</summary>
+    public int Total { get; init; }
+
+    /// <summary>The cursor for the next page, or null at the end.</summary>
+    public string? NextCursor { get; init; }
+}
 
 /// <summary>Lists captured Text identities, titles and counts for the Selection editor.</summary>
 public static class TextInventoryQuery
@@ -53,7 +64,13 @@ public static class TextInventoryQuery
             {
                 InterlinearizationPercent = text.WordCount == 0 ? 0 : 100d * text.InterlinearizedWordCount / text.WordCount,
             }).OrderByDescending(choice => choice.WordCoveragePercent)
-                .ThenBy(choice => choice.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
-            return CommandOutcome<TextInventoryResponse>.Success(new TextInventoryResponse(texts, HasBaseline: true));
+                .ThenBy(choice => choice.Title, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(choice => choice.Id).ToArray();
+            return ReadPaging.Fit(request.Limit, request.Cursor, (offset, rows) =>
+            {
+                var page = texts.Skip(offset).Take(rows).ToArray();
+                return new TextInventoryResponse(page, HasBaseline: true)
+                    { Total = texts.Length, NextCursor = ResultPaging.NextCursor(offset, page.Length, texts.Length) };
+            });
         });
 }

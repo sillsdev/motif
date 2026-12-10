@@ -5,7 +5,7 @@
   "title": "List Sources",
   "description": "Lists the Sources the project\u0027s Motif Sources list holds, with their Context and any reason one cannot be used. Removed Sources are hidden unless asked for.",
   "usage": [
-    "Usage: motif source list --project \u003Cfwdata\u003E [--all] [--json]"
+    "Usage: motif source list --project \u003Cfwdata\u003E [--all] [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/source-list/"

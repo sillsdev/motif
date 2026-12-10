@@ -1,12 +1,22 @@
 {
   "name": "motif_activity",
-  "description": "Summarize agent activity. Reads the call log Motif writes by itself and reports calls by tool, errors, refusals by code, and how often the agent followed the advice it was given. Nothing is sent anywhere.\nCommand: activity. Agent class: Read.\nlog: A calls-YYYY-MM-DD.jsonl file, or the folder that holds them.",
+  "description": "Summarize agent activity. Reads the call log Motif writes by itself and reports calls by tool, errors, refusals by code, and how often the agent followed the advice it was given. Nothing is sent anywhere.\nCommand: activity. Agent class: Read.\nlog: A calls-YYYY-MM-DD.jsonl file, or the folder that holds them.\nlimit: The most list rows to return (repeats, then never-called verbs, then never-called tools), from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.\ncursor: The previous page\u0027s nextCursor, or null for the first page.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "log": {
         "type": "string",
         "description": "A call-log file, or the folder of them, to summarize instead of this session."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "With log: list rows (repeats, then never-called verbs and tools) in a page. Leave it out and the page fills the 8 KB read budget and names the total.",
+        "minimum": 1,
+        "maximum": 200
+      },
+      "cursor": {
+        "type": "string",
+        "description": "With log: opaque cursor from a previous response\u0027s nextCursor; omit for the first page."
       },
       "project": {
         "type": "string",

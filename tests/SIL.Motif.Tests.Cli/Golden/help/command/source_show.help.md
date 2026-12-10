@@ -10,6 +10,10 @@ motif source show --project Koro.fwdata WEB --json
 
 The folder lives in a per-user local file and is never part of the project.
 
+## Paging
+
+A page holds as many corpus Documents as fit the 8 KB read budget, or exactly `--limit` (from 1 to 200) when given. `total` says how many there are, and `nextCursor` (human output: `--cursor`) continues the read; pass it back unchanged.
+
 ## Related commands
 
 - [List Sources](cmd:source%20list) lists every Source.

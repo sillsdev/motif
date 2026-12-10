@@ -58,6 +58,9 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     {
         ["motif_guide_check"] = "the fixture projects hold no Baseline with a Guide and the call needs claims, so both calls return the same refusal; the GuideClaimCheck paging and over-budget tests prove the limit",
         ["motif_guide_show"] = "the fixture projects hold no Baseline with a Guide, so both calls return the same refusal; GuideShowPagesTheSectionListAndADiscussionWithinTheReadBudget proves the limit",
+        ["motif_jobs_list"] = "the fixtures hold no jobs; GroupCPagingTests proves the bound",
+        ["motif_selection_regression_show"] = "the fixtures hold no regression words; GroupCPagingTests proves the window",
+        ["motif_sources"] = "the fixtures hold one Source; GroupCPagingTests proves the bound",
         ["motif_backlog_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_decision_evidence"] = "the fixtures hold no evidence rows; EvidenceCommandsTests.ListWithNoLimitFillsTheReadBudgetNamesTheTotalAndPagesToEveryRow proves the bound",
         ["motif_disposition_list"] = "the fixtures hold no dispositions; ListReadsFillTheReadBudgetTests proves the bound",

@@ -38,5 +38,19 @@ internal static class ReadPaging
             : ReadBudget.Fit(ResultPaging.MaxLimit, count => reply(report, offset, count), Step)));
     }
 
+    /// <summary>
+    /// The page of an answer whose rows are all in hand: exactly <paramref name="limit"/> rows when it was given, otherwise as many as fit the
+    /// read budget with the MCP envelope held back; <paramref name="window"/> makes the page of <c>rows</c> rows from <c>offset</c> and names its next cursor.
+    /// </summary>
+    internal static CommandOutcome<T> Fit<T>(int? limit, string? cursor, Func<int, int, T> window) where T : class
+    {
+        if (Offset(cursor, out var offset) is { } invalidCursor) return CommandOutcome<T>.Refused(invalidCursor);
+        if (limit is { } asked && !ResultPaging.IsValid(offset, asked))
+            return CommandOutcome<T>.Refused(Invalid($"Use a limit from 1 to {ResultPaging.MaxLimit}."));
+        return CommandOutcome<T>.Success(limit is { } rows
+            ? window(offset, rows)
+            : ReadBudget.Fit(ResultPaging.MaxLimit, count => window(offset, count), reserve: ReadBudget.EnvelopeReserve));
+    }
+
     private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
 }

@@ -12,7 +12,9 @@ namespace SIL.Motif.Commands.Queries;
 
 /// <summary>The one field an activity read needs: a call-log file or the folder of them.</summary>
 /// <param name="LogPath">A <c>calls-YYYY-MM-DD.jsonl</c> file, or the folder that holds them.</param>
-public sealed record ActivityRequest(string LogPath);
+/// <param name="Limit">The most list rows to return (repeats, then never-called verbs, then never-called tools), from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.</param>
+/// <param name="Cursor">The previous page's nextCursor, or null for the first page.</param>
+public sealed record ActivityRequest(string LogPath, int? Limit = null, string? Cursor = null);
 
 /// <summary>The part of one logged tool call that the summary counts.</summary>
 /// <param name="Tool">The tool the agent called.</param>
@@ -68,7 +70,40 @@ public sealed record ActivitySummary(
     IReadOnlyDictionary<string, int> ByProfile, int NoLane, IReadOnlyDictionary<string, int> BySurface,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> ByLaneTool, IReadOnlyList<ActivityRepeat> Repeats,
     int RepeatedCalls, IReadOnlyDictionary<string, int> RepeatsByLaneHour, DateTimeOffset? First, DateTimeOffset? Last,
-    IReadOnlyList<string> NeverCalledVerbs, IReadOnlyList<string> NeverCalledDefaultTools);
+    IReadOnlyList<string> NeverCalledVerbs, IReadOnlyList<string> NeverCalledDefaultTools)
+{
+    /// <summary>How many list rows the whole summary holds (repeats, never-called verbs, never-called tools); 0 on a summary that was not paged.</summary>
+    public int RowTotal { get; init; }
+
+    /// <summary>How many catalog verbs the log never calls, whatever the page shows; 0 on a summary that was not paged.</summary>
+    public int NeverCalledVerbCount { get; init; }
+
+    /// <summary>How many default-profile tools the log never calls, whatever the page shows; 0 on a summary that was not paged.</summary>
+    public int NeverCalledToolCount { get; init; }
+
+    /// <summary>The cursor for the next page of list rows, or null at the end.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+
+    /// <summary>The page of <paramref name="rows"/> list rows from <paramref name="offset"/>; every count stays whole.</summary>
+    public ActivitySummary Window(int offset, int rows)
+    {
+        var all = Repeats.Count + NeverCalledVerbs.Count + NeverCalledDefaultTools.Count;
+        var repeats = ResultPaging.Slice(offset, rows, 0, Repeats.Count);
+        var verbs = ResultPaging.Slice(offset, rows, Repeats.Count, NeverCalledVerbs.Count);
+        var tools = ResultPaging.Slice(offset, rows, Repeats.Count + NeverCalledVerbs.Count, NeverCalledDefaultTools.Count);
+        return this with
+        {
+            Repeats = Repeats.Skip(repeats.Start).Take(repeats.Take).ToList(),
+            NeverCalledVerbs = NeverCalledVerbs.Skip(verbs.Start).Take(verbs.Take).ToList(),
+            NeverCalledDefaultTools = NeverCalledDefaultTools.Skip(tools.Start).Take(tools.Take).ToList(),
+            RowTotal = all,
+            NeverCalledVerbCount = NeverCalledVerbs.Count,
+            NeverCalledToolCount = NeverCalledDefaultTools.Count,
+            NextCursor = ResultPaging.NextCursor(offset, repeats.Take + verbs.Take + tools.Take, all),
+        };
+    }
+}
 
 /// <summary>
 /// Summarises an activity log. The window-free CLI reads a file and the MCP server reads its own memory,
@@ -183,7 +218,7 @@ public static class ActivityQuery
                 $"The call log at '{Path.GetFileName(request.LogPath)}' could not be read.",
                 new Dictionary<string, string> { ["logPath"] = request.LogPath, ["exceptionDetail"] = exception.Message }));
         }
-        return CommandOutcome<ActivitySummary>.Success(WithNeverCalled(Summarize(calls), defaultProfileTools ?? []));
+        return ReadPaging.Fit(request.Limit, request.Cursor, WithNeverCalled(Summarize(calls), defaultProfileTools ?? []).Window);
     }
 
     private static string Text(JsonObject entry, string name) =>

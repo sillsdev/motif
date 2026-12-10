@@ -1525,8 +1525,9 @@ try
             {
                 if (!flags.TryGetValue("project", out var evidenceShowProject))
                     return Usage(UsageLineFor("evidence show"), asJson);
+                if (!PagingFlags.TryOptionalLimit(flags, out var evidenceShowLimit)) return PagingUsage(PagingFlags.LimitMessage);
                 result = RenderProposal(ProposalCommands.EvidenceShow(
-                    new EvidenceShowRequest(evidenceShowProject, CliProductVersion(), positionals[1])));
+                    new EvidenceShowRequest(evidenceShowProject, CliProductVersion(), positionals[1], evidenceShowLimit, flags.GetValueOrDefault("cursor"))));
                 break;
             }
             if (positionals.Count == 1 && positionals[0] == "list")
@@ -2622,10 +2623,14 @@ try
             switch (positionals[0])
             {
                 case "list" when positionals.Count == 1:
-                    result = RenderCommand(SourceQuery.List(new SourceListRequest(sourceProject, flags.ContainsKey("all"))));
+                    if (!PagingFlags.TryOptionalLimit(flags, out var sourceListLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                    result = RenderCommand(SourceQuery.List(new SourceListRequest(sourceProject, flags.ContainsKey("all"), null,
+                        sourceListLimit, flags.GetValueOrDefault("cursor"))));
                     break;
                 case "show" when positionals.Count == 2:
-                    result = RenderCommand(SourceQuery.Show(new SourceShowRequest(sourceProject, positionals[1])));
+                    if (!PagingFlags.TryOptionalLimit(flags, out var sourceShowLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                    result = RenderCommand(SourceQuery.Show(new SourceShowRequest(sourceProject, positionals[1], null,
+                        sourceShowLimit, flags.GetValueOrDefault("cursor"))));
                     break;
                 case "passage" when positionals.Count == 1 && flags.TryGetValue("source", out var passageSource) &&
                     flags.TryGetValue("ref", out var passageRef):
@@ -2637,8 +2642,9 @@ try
                         flags.GetValueOrDefault("cursor"))));
                     break;
                 case "where" when positionals.Count == 2:
+                    if (!PagingFlags.TryOptionalLimit(flags, out var sourceWhereLimit)) return PagingUsage(PagingFlags.LimitMessage);
                     result = RenderCommand(SourceQuery.Where(new SourceWhereRequest(
-                        sourceProject, positionals[1], flags.GetValueOrDefault("source"))));
+                        sourceProject, positionals[1], flags.GetValueOrDefault("source"), null, sourceWhereLimit, flags.GetValueOrDefault("cursor"))));
                     break;
                 case "set-folder" when positionals.Count == 3:
                     result = RenderCommand(SourceLocalCommand.SetFolder(new SourceSetFolderRequest(sourceProject, positionals[1], positionals[2])));
@@ -3500,7 +3506,8 @@ try
         case "activity":
             if (!flags.TryGetValue("log", out var activityLog))
                 return Usage(UsageLineFor("activity"), asJson);
-            result = RenderCommand(ActivityQuery.Read(new ActivityRequest(activityLog), SIL.Motif.Mcp.ToolProfile.Builtin.Tools.Select(selection => selection.Tool)));
+            if (!PagingFlags.TryOptionalLimit(flags, out var activityLimit)) return PagingUsage(PagingFlags.LimitMessage);
+            result = RenderCommand(ActivityQuery.Read(new ActivityRequest(activityLog, activityLimit, flags.GetValueOrDefault("cursor")), SIL.Motif.Mcp.ToolProfile.Builtin.Tools.Select(selection => selection.Tool)));
             break;
 
 
@@ -3707,7 +3714,8 @@ try
             if (positionals.Count != 1 || positionals[0] != "list" ||
                 !flags.TryGetValue("project", out var textsProject))
                 return Usage(UsageLineFor("texts list"), asJson);
-            result = RenderCommand(TextInventoryQuery.Query(new TextInventoryRequest(textsProject)));
+            if (!PagingFlags.TryOptionalLimit(flags, out var textsLimit)) return PagingUsage(PagingFlags.LimitMessage);
+            result = RenderCommand(TextInventoryQuery.Query(new TextInventoryRequest(textsProject, textsLimit, flags.GetValueOrDefault("cursor"))));
             break;
 
         case "word":
@@ -3943,8 +3951,9 @@ try
 
                 case "list":
                     if (positionals.Count != 1)
-                        return Usage("Usage: motif jobs list [--all] [--json]", asJson);
-                    result = RenderCommand(JobCommands.ListAll(new ListActiveJobsRequest(CliProductVersion())));
+                        return Usage("Usage: motif jobs list [--all] [--limit <n>] [--cursor <c>] [--json]", asJson);
+                    if (!PagingFlags.TryOptionalLimit(flags, out var jobsListLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                    result = RenderCommand(JobCommands.ListAll(new ListActiveJobsRequest(CliProductVersion(), jobsListLimit, flags.GetValueOrDefault("cursor"))));
                     break;
 
                 case "cancel":
@@ -4244,7 +4253,7 @@ static void WriteTrialPhases(string project, string proposalId, string jobId, Ti
 
 static string JobsUsage() =>
     "Usage: motif jobs wait <jobId> --project <fwdata> [--json] OR motif jobs show <jobId> --project <fwdata> [--json] OR " +
-    "motif jobs assessments <jobId> --project <fwdata> [--json] OR motif jobs list [--all] [--json] OR " +
+    "motif jobs assessments <jobId> --project <fwdata> [--json] OR motif jobs list [--all] [--limit <n>] [--cursor <c>] [--json] OR " +
     "motif jobs cancel <jobId> --project <fwdata> [--json] OR motif jobs requeue <jobId> --project <fwdata> " +
     "[--json] OR " + JobsMoveUsage();
 

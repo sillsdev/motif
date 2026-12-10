@@ -5,7 +5,7 @@
   "title": "Read decision evidence",
   "description": "Reads why a program, not a person, decided about one wordform or analysis: its tier, the cited sources, the named non-human agent and the Proposal that staged it. It never shows a person\u0027s decision as source-validated.",
   "usage": [
-    "Usage: motif evidence show \u003Csubject\u003E --project \u003Cfwdata\u003E [--json]"
+    "Usage: motif evidence show \u003Csubject\u003E --project \u003Cfwdata\u003E [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/evidence-show/"

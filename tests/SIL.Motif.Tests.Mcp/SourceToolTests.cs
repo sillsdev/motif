@@ -42,7 +42,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         var sources = Tool("motif_sources");
         var current = Tool("motif_current");
 
-        Assert.Equal(["all", "id", "project", "ref"], sources.ArgumentNames.Order(StringComparer.Ordinal));
+        Assert.Equal(["all", "cursor", "id", "limit", "project", "ref"], sources.ArgumentNames.Order(StringComparer.Ordinal));
         Assert.Equal(["project", "source"], current.ArgumentNames.Order(StringComparer.Ordinal));
         Assert.All(new[] { sources, current }, tool =>
         {

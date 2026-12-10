@@ -78,13 +78,13 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Project", "guide", "guide check",
             new[] { "guide check --project <fwdata> [--no-run | --build] [--claims [--approved <file.jsonl>] [--at <baseline|proposal-id>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]]] [--timeout <seconds>] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source list",
-            new[] { "source list --project <fwdata> [--all] [--json]" }),
+            new[] { "source list --project <fwdata> [--all] [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source show",
-            new[] { "source show --project <fwdata> <id> [--json]" }),
+            new[] { "source show --project <fwdata> <id> [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source passage",
             new[] { "source passage --project <fwdata> --source <id> --ref <chapter> [--limit 100] [--cursor <opaque>] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source where",
-            new[] { "source where --project <fwdata> <ref> [--source <id>] [--json]" }),
+            new[] { "source where --project <fwdata> <ref> [--source <id>] [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Project", "current", "current get",
             new[] { "current get --project <fwdata> [--source <id>] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source set-folder",
@@ -350,7 +350,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "citations", "citations",
             new[] { "citations --project <fwdata> [--uncited] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Commands", "evidence show", "evidence show",
-            new[] { "evidence show <subject> --project <fwdata> [--json]" }),
+            new[] { "evidence show <subject> --project <fwdata> [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Commands", "evidence list", "evidence list",
             new[] { "evidence list --project <fwdata> [--tier <tier>] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "evidence export", "evidence export",
@@ -489,7 +489,7 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor(
             "Project", "texts", "texts list",
-            new[] { "texts list --project <fwdata> [--json]" }),
+            new[] { "texts list --project <fwdata> [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "setup", "setup skip",
             new[] { "setup skip --project <fwdata> [--json]" }),
@@ -542,7 +542,7 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor(
             "Project", "activity", "activity",
-            new[] { "activity --log <file.jsonl|folder> [--json]" }),
+            new[] { "activity --log <file.jsonl|folder> [--limit <n>] [--cursor <c>] [--json]" }),
 
         new CliVerbDescriptor(
             "Trace", "explain", "explain",
@@ -597,7 +597,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor(
             "Jobs", "jobs", "jobs assessments",
             new[] { "jobs assessments <jobId> --project <fwdata> [--json]" }),
-        new CliVerbDescriptor("Jobs", "jobs", "jobs list", new[] { "jobs list [--all] [--json]" }),
+        new CliVerbDescriptor("Jobs", "jobs", "jobs list", new[] { "jobs list [--all] [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor(
             "Jobs", "worker", "worker stop", new[] { "worker stop [--project <fwdata>] [--json]" }),
         new CliVerbDescriptor(

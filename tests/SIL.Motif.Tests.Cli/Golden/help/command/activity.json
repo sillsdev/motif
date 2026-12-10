@@ -5,7 +5,7 @@
   "title": "Summarize agent activity",
   "description": "Reads the call log Motif writes by itself and reports calls by tool, errors, refusals by code, and how often the agent followed the advice it was given. Nothing is sent anywhere.",
   "usage": [
-    "Usage: motif activity --log \u003Cfile.jsonl|folder\u003E [--json]"
+    "Usage: motif activity --log \u003Cfile.jsonl|folder\u003E [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/activity/"

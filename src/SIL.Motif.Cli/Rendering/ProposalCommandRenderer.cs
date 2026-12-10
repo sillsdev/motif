@@ -103,8 +103,9 @@ public static class ProposalCommandRenderer
     private static string RenderEvidenceShow(DecisionEvidenceShowResponse response)
     {
         var text = new StringBuilder();
-        text.AppendLine($"{response.Records.Count} source-validated record(s) for {response.Subject} (not a person's decision).");
+        text.AppendLine($"{Math.Max(response.Total, response.Records.Count)} source-validated record(s) for {response.Subject} (not a person's decision).");
         foreach (var row in response.Records) AppendEvidenceRow(text, row);
+        if (response.NextCursor is { } next) text.AppendLine($"More: --cursor {next}");
         return text.ToString();
     }
 

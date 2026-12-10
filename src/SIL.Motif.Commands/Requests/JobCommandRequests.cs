@@ -121,7 +121,9 @@ public sealed record CancelJobRequest(string FwDataPath, string JobId, string Pr
 public sealed record RequeueJobRequest(string FwDataPath, string JobId, string ProductVersion);
 
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-public sealed record ListActiveJobsRequest(string ProductVersion);
+/// <param name="Limit">The most jobs to return, from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.</param>
+/// <param name="Cursor">The previous page's nextCursor, or null for the first page.</param>
+public sealed record ListActiveJobsRequest(string ProductVersion, int? Limit = null, string? Cursor = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="JobId">The exact job identity returned when evidence was queued.</param>
