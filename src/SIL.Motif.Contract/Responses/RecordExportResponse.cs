@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
 namespace SIL.Motif.Contract.Responses;
 
 /// <summary>One kind of value a record file leaves out, counted over every record written.</summary>
@@ -20,6 +23,7 @@ public sealed record RecordExportUnexported(string Class, string Field, string R
 /// <param name="Unexported">The left-out values grouped by class, field and reason, in a fixed order.</param>
 /// <param name="OutPath">The file written, or the folder the files went into.</param>
 /// <param name="Next">What to do with the file; an edited file is read back by import, and a project that changed since needs a new export.</param>
+/// <param name="Warnings">Set-aside originals that could not be deleted after the export succeeded, each named; omitted when none.</param>
 public sealed record RecordExportResponse(
     string RecordKind,
     int RecordCount,
@@ -28,4 +32,5 @@ public sealed record RecordExportResponse(
     int UnexportedCount,
     IReadOnlyList<RecordExportUnexported> Unexported,
     string OutPath,
-    string Next);
+    string Next,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Warnings = null);
