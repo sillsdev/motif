@@ -307,6 +307,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     {
         var project = Project();
         EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "first gloss", create: true));
+        Recapture(project.Path);
         Assert.True(Add(project).Succeeded);
         Applied(project.Path);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
@@ -333,6 +334,9 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal("unreadable", pattern["state"]!.GetValue<string>());
         Assert.Contains(pattern["problems"]!.AsArray(), problem => problem!.GetValue<string>().Contains("stamp", StringComparison.Ordinal));
     }
+
+    private static void Recapture(string path) =>
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
 
     private static void SetClaim(LcmCache cache, string text)
     {
@@ -386,6 +390,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(Add(other).Succeeded);
         Applied(other.Path);
         EditGuide(other.Path, cache => SetClaim(cache, "A new claim."));
+        Recapture(other.Path);
         var id = OnlyPattern(other.Path)["id"]!.GetValue<string>();
         Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(other.Path, id)).Succeeded);
         Applied(other.Path);
@@ -397,6 +402,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     {
         var project = Project();
         EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "dog", create: true));
+        Recapture(project.Path);
         Assert.True(Add(project).Succeeded);
         Applied(project.Path);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());

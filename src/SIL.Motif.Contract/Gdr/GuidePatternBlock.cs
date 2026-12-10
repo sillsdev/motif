@@ -29,6 +29,14 @@ public sealed record GuidePatternLine(string Text, IReadOnlyList<Guid> Links, st
 public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset At, Guid? Pos, Guid? InflClass, Guid? Slot, string Stamp, string Morphemes, IReadOnlyList<string> GlossWs,
     GuidePatternRetirement? Retirement = null)
 {
+    /// <summary>Equal when every field is equal; the writing systems compare by value.</summary>
+    public bool Equals(GuidePatternBlock? other) =>
+        other is not null && By == other.By && Class == other.Class && At == other.At && Pos == other.Pos && InflClass == other.InflClass
+        && Slot == other.Slot && Stamp == other.Stamp && Morphemes == other.Morphemes && GlossWs.SequenceEqual(other.GlossWs) && Equals(Retirement, other.Retirement);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(By, Class, At, Pos, InflClass, Slot, Stamp, Morphemes);
+
     /// <summary>The tag after the opening fence.</summary>
     public const string Tag = "motif-pattern";
 

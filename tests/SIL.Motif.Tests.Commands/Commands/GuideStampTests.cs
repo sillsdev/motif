@@ -99,12 +99,13 @@ public sealed class GuideStampTests(PristineProjectFixture pristine)
                 symbolic.Abbreviation.set_String(analysis, value[..2]);
             }
         });
-        string Stamp() => GuideMorphemeStamp.Of([first]);
+        static string Of(params IMoMorphSynAnalysis[] msas) => GuideMorphemeStamp.Of(msas, GuideMorphemeStamp.GlossWritingSystems(msas));
+        string Stamp() => Of(first);
         void Edit(Action edit) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, edit);
 
         var baseline = Stamp();
         Assert.Matches("^c1:[0-9a-f]{16}$", baseline);
-        Assert.Equal(GuideMorphemeStamp.Of([first, second]), GuideMorphemeStamp.Of([second, first, second]));
+        Assert.Equal(Of(first, second), Of(second, first, second));
 
         // Edits that are not about the analysis leave it alone.
         Edit(() => entry.LexemeFormOA.Form.set_String(cache.DefaultVernWs, "changed form"));

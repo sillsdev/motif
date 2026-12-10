@@ -7,7 +7,7 @@ public sealed class GuidePatternBlockTests
 {
     private static readonly Guid Pos = new("00000001-0000-0000-0000-000000000001");
     private static readonly GuidePatternBlock Block = new("cli:person", GuidePatternBlock.PersonClass,
-        new DateTimeOffset(2026, 12, 9, 10, 30, 0, TimeSpan.Zero), Pos, null, null, "c1:0123456789abcdef", "c1:fedcba9876543210");
+        new DateTimeOffset(2026, 12, 9, 10, 30, 0, TimeSpan.Zero), Pos, null, null, "c1:0123456789abcdef", "c1:fedcba9876543210", ["en", "fr"]);
 
     // Each line as a paragraph; a narrowing line carries its link.
     private static List<GuidePatternLine> Paragraphs(IEnumerable<string> lines) =>
