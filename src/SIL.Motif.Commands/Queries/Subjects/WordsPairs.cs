@@ -24,7 +24,7 @@ internal static class WordsPairs
     /// Reads the pairs of the words' source and pages the groups; <paramref name="offset"/> and <paramref
     /// name="limit"/> are the page.
     /// </summary>
-    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectOut? output, int offset, int limit)
+    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectOut? output, int offset, int? limit)
     {
         var next = "motif query words --in file:<words.tsv> --pair suffix --examples 5";
         var differ = request.Pair?.Trim().ToLowerInvariant() switch { "suffix" => PairsDiffer.Suffix, "prefix" => PairsDiffer.Prefix, _ => (PairsDiffer?)null };
@@ -101,13 +101,15 @@ internal static class WordsPairs
     }
 
     // A page that does not fit the read budget is refused, never cut: a caller reads the rows it asked for.
-    private static CommandOutcome<JsonObject> Paged(JsonObject answer, List<JsonNode> groups, int offset, int limit, string next)
+    private static CommandOutcome<JsonObject> Paged(JsonObject answer, List<JsonNode> groups, int offset, int? limit, string next)
     {
-        var window = groups.Skip(offset).Take(limit).Select(item => item.DeepClone()).ToList();
-        var page = WordsAnswer.Page(answer, true, offset, limit);
-        if (page["truncated"] is null) return CommandOutcome<JsonObject>.Success(page);
-        var bytes = System.Text.Encoding.UTF8.GetByteCount(page.ToJsonString()) +
-            window.Skip(((JsonArray)page["groups"]!).Count).Sum(item => System.Text.Encoding.UTF8.GetByteCount(item.ToJsonString()) + 1);
+        if (limit is null) return CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, true, offset, null));
+        var window = groups.Skip(offset).Take(limit.Value).Select(item => item.DeepClone()).ToList();
+        var header = (JsonObject)answer.DeepClone();
+        header.Remove("groups");
+        if (SIL.Motif.Contract.Query.Subjects.ReadBudget.Fit(header, [.. window]) >= window.Count) return CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, true, offset, limit));
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(header.ToJsonString()) +
+            window.Sum(item => System.Text.Encoding.UTF8.GetByteCount(item.ToJsonString()) + 1);
         var facts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["bytes"] = bytes.ToString(CultureInfo.InvariantCulture),

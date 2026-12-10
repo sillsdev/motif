@@ -10,7 +10,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Having">An expression over <c>count</c> and the group columns.</param>
 /// <param name="Examples">How many rows each group lists.</param>
 /// <param name="Sort">A column, with <c>:desc</c> for descending.</param>
-/// <param name="Limit">The most rows or groups one page holds, 1 to 200.</param>
+/// <param name="Limit">Exactly this many rows or groups per page, 1 to 200; omit it and the page fills the 8 KB budget.</param>
 /// <param name="Cursor">The <c>nextCursor</c> of the page before.</param>
 /// <param name="Out">A file to write the matched rows to instead of returning them: every row, or the page limit and cursor name when either is given.</param>
 /// <param name="Format">The format of <paramref name="Out"/>: tsv or jsonl.</param>

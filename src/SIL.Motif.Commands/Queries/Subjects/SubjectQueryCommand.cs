@@ -70,7 +70,7 @@ public static class SubjectQueryCommand
 
     /// <summary>The engine's view of a request.</summary>
     public static SubjectQuery ToQuery(SubjectQueryRequest request) => new(request.Subject, request.Where, request.Select,
-        SubjectEngine.SplitList(request.Group), request.Having, request.Examples, request.Sort, request.Limit ?? ResultPaging.DefaultLimit, request.Cursor, request.FoldCase);
+        SubjectEngine.SplitList(request.Group), request.Having, request.Examples, request.Sort, request.Limit, request.Cursor, request.FoldCase);
 
     /// <summary>One line of a batch: the line as given, and either the query it names or why it cannot run.</summary>
     public sealed record BatchSlot(JsonNode Query, SubjectQuery? Request, Refusal? Bad);

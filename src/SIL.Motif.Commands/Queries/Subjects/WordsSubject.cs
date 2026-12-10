@@ -182,7 +182,7 @@ internal static class WordsSubject
             return Refuse($"--limit is a whole number from 1 to {ResultPaging.MaxLimit}; to read every row, write them with --out rows.tsv.", "limit", [], next);
         if (!ResultPaging.TryOffset(request.Cursor, out var offset))
             return Refuse("--cursor must be the nextCursor a previous page returned.", "cursor", [], next);
-        return WordsPairs.Run(request, output, offset, request.Limit ?? ResultPaging.DefaultLimit);
+        return WordsPairs.Run(request, output, offset, request.Limit);
     }
 
     /// <summary>Reads the subject; <paramref name="engine"/> replaces the corpus forms engine in a test.</summary>
@@ -279,8 +279,8 @@ internal static class WordsSubject
         var all = output is not null || estimate || request.Vs?.StartsWith("approved:", StringComparison.Ordinal) == true ||
             !string.IsNullOrWhiteSpace(request.Sort) && group.Count == 0;
         // One row more than the page ends at, so the page knows another follows and names its cursor.
-        var limit = request.Limit ?? ResultPaging.DefaultLimit;
-        var wanted = limit + offset;
+        var limit = request.Limit;
+        var wanted = (limit ?? ResultPaging.MaxLimit) + offset;
         string? textsFolder = null;
         QueryTexts? textSet = null;
         JsonObject? examplesHeader = null;
@@ -364,12 +364,12 @@ internal static class WordsSubject
             var answer = arranged.Value!;
             if (presets)
             {
-                var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit : request.Limit ?? int.MaxValue, output is null);
+                var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit ?? ResultPaging.MaxLimit : request.Limit ?? int.MaxValue, output is null);
                 if (!joined.Succeeded) return joined;
             }
             if (wantsPattern && group.Count == 0)
             {
-                var disputed = FlagDisputed(answer, request.ProjectPath!, store, offset, output is null ? limit : request.Limit ?? int.MaxValue);
+                var disputed = FlagDisputed(answer, request.ProjectPath!, store, offset, output is null ? limit ?? ResultPaging.MaxLimit : request.Limit ?? int.MaxValue);
                 if (!disputed.Succeeded) return disputed;
             }
             return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label);

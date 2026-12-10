@@ -88,11 +88,9 @@ internal static class SubjectQueryCli
             text.Append("# ").Append(string.Join('\t', items[0]!.AsObject().Select(pair => pair.Key))).Append('\n');
             foreach (var item in items) foreach (var line in RowLines(item!.AsObject())) text.Append(line).Append('\n');
         }
-        if (answer["truncated"] is JsonObject truncated)
-            text.Append(CultureInfo.InvariantCulture, $"# {truncated["rows"]} more rows did not fit in the size budget\n");
         if (answer["nextCursor"] is { } cursor)
             text.Append("# Next: ").Append(PagingFlags.NextCommand("query", positionals, flags, cursor.GetValue<string>(),
-                int.TryParse(flags.GetValueOrDefault("limit"), out var limit) ? limit : SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit)).Append('\n');
+                int.TryParse(flags.GetValueOrDefault("limit"), out var limit) ? limit : null)).Append('\n');
         return text.ToString();
     }
 

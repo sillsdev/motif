@@ -53,6 +53,22 @@ public static class ReadBudget
         return best;
     }
 
+    /// <summary>
+    /// How many of <paramref name="items"/> fit as the <paramref name="key"/> array of <paramref name="header"/> when the answer is emitted
+    /// (indented, with the <c>nextCursor</c> that names the rest, which starts at row <paramref name="offset"/> of <paramref name="all"/>); at least one.
+    /// </summary>
+    public static int FitEmitted(JsonObject header, string key, IReadOnlyList<JsonNode?> items, int offset, int all)
+    {
+        JsonObject Page(int count)
+        {
+            var page = (JsonObject)header.DeepClone();
+            page[key] = new JsonArray([.. items.Take(count).Select(item => item?.DeepClone())]);
+            if (offset + count < all) page["nextCursor"] = ResultPaging.Cursor(offset + count);
+            return page;
+        }
+        return items.Count == 0 ? 0 : Fit(items.Count, Page)[key]!.AsArray().Count;
+    }
+
     /// <summary>Bytes held back for what an MCP call or the CLI wraps around the page: the ok envelope, the next-step field and its text line.</summary>
     public const int EnvelopeReserve = 640;
 
