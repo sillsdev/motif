@@ -122,6 +122,27 @@ $manual = [pscustomobject]@{ __typename = 'RemovedFromMergeQueueEvent'; reason =
 Assert-True (-not (Test-RequeueableEvictionReason -Reason (Get-LatestEviction -Events @($manual)).reason)) 'A manual dequeue must never be requeued.'
 Assert-True (Test-RequeueableEvictionReason -Reason 'merge_conflict') 'merge_conflict must be requeueable.'
 
+# invalid_merge_commit under 60 s after the enqueue: nothing was built, so it is requeued without a later push.
+Assert-True (Test-RequeueableEvictionReason -Reason 'invalid_merge_commit') 'invalid_merge_commit must be a requeueable reason.'
+Assert-True (Test-InstantEviction -Reason 'invalid_merge_commit' -AddedAt '2026-12-10T07:40:07Z' -EvictedAt '2026-12-10T07:40:17Z') 'A 10 s eviction must be instant.'
+Assert-True (-not (Test-InstantEviction -Reason 'invalid_merge_commit' -AddedAt '2026-12-10T07:40:07Z' -EvictedAt '2026-12-10T07:41:07Z')) 'A 60 s eviction must not be instant.'
+Assert-True (-not (Test-InstantEviction -Reason 'merge_conflict' -AddedAt '2026-12-10T07:40:07Z' -EvictedAt '2026-12-10T07:40:17Z')) 'Only invalid_merge_commit is instant.'
+Assert-True (-not (Test-InstantEviction -Reason 'invalid_merge_commit' -AddedAt $null -EvictedAt '2026-12-10T07:40:17Z')) 'No enqueue event must not be instant.'
+$bounce = @(
+    [pscustomobject]@{ __typename = 'AddedToMergeQueueEvent'; createdAt = '2026-12-10T06:13:08Z' },
+    [pscustomobject]@{ __typename = 'RemovedFromMergeQueueEvent'; createdAt = '2026-12-10T06:13:24Z'; reason = 'invalid_merge_commit' })
+Assert-True ((Get-EnqueueBeforeEviction -Events $bounce -Eviction $bounce[1]).createdAt -eq '2026-12-10T06:13:08Z') 'The enqueue before the eviction must be found.'
+$d = Get-PushedSinceEvictionDecision -EvictedAt '2026-12-10T06:13:24Z' -HeadCommittedAt '2026-12-10T06:13:00Z' -Mergeable MERGEABLE -NothingBuilt
+Assert-True ($d.Action -eq 'NeedChecks') 'An instant eviction with no later push must ask for checks.'
+$d = Get-PushedSinceEvictionDecision -EvictedAt '2026-12-10T06:13:24Z' -HeadCommittedAt '2026-12-10T06:13:00Z' -Mergeable MERGEABLE -CheckBuckets @('pass') -NothingBuilt
+Assert-True ($d.Action -eq 'Requeue' -and $d.Reason -match 'before a queue run') 'An instant eviction with green checks must requeue.'
+$d = Get-PushedSinceEvictionDecision -EvictedAt '2026-12-10T06:13:24Z' -HeadCommittedAt '2026-12-10T06:13:00Z' -Mergeable MERGEABLE -CheckBuckets @('pass', 'pending') -NothingBuilt
+Assert-True ($d.Action -eq 'Wait') 'An instant eviction with pending checks must wait.'
+$d = Get-PushedSinceEvictionDecision -EvictedAt '2026-12-10T06:13:24Z' -HeadCommittedAt '2026-12-10T06:13:00Z' -Mergeable CONFLICTING -CheckBuckets @('pass') -NothingBuilt
+Assert-True ($d.Action -eq 'Skip') 'An instant eviction of a conflicting PR must skip.'
+$d = Get-PushedSinceEvictionDecision -EvictedAt '2026-12-10T06:13:24Z' -HeadCommittedAt '2026-12-10T06:13:00Z' -Mergeable MERGEABLE -CheckBuckets @('pass', 'fail') -NothingBuilt
+Assert-True ($d.Action -eq 'Skip') 'An instant eviction with a failed check must skip.'
+
 # githubstatus.com: only a non-operational Actions component is an outage.
 $down = '{"components":[{"name":"Git Operations","status":"operational"},{"name":"Actions","status":"partial_outage"}]}'
 $up = '{"components":[{"name":"Actions","status":"operational"}]}'

@@ -109,8 +109,12 @@ query($o:String!,$n:String!){repository(owner:$o,name:$n){
             $headDate = $null
             $lastCommit = @($pr.commits.nodes | Select-Object -Last 1)
             if ($lastCommit.Count -gt 0) { $headDate = $lastCommit[0].commit.committedDate }
+            # An invalid_merge_commit eviction seconds after the enqueue never built anything, so it needs no later push.
+            $added = Get-EnqueueBeforeEviction -Events @($pr.timelineItems.nodes) -Eviction $eviction
+            $instant = Test-InstantEviction -Reason $reason -AddedAt $(if ($added) { $added.createdAt }) -EvictedAt $eviction.createdAt
             $pushArgs = @{ State = [string]$pr.state; IsDraft = [bool]$pr.isDraft; BaseRef = [string]$pr.baseRefName
                 EvictedAt = $eviction.createdAt; HeadCommittedAt = $headDate; Mergeable = [string]$pr.mergeable }
+            if ($instant) { $pushArgs.NothingBuilt = $true }
             $pushed = Get-PushedSinceEvictionDecision @pushArgs
             if ($pushed.Action -eq 'NeedChecks') {
                 $errFile = [System.IO.Path]::GetTempFileName()
@@ -134,6 +138,7 @@ query($o:String!,$n:String!){repository(owner:$o,name:$n){
                 Log "- #$number requeued: $($pushed.Reason) (evicted for $reason)"
                 continue
             }
+            if ($reason -eq 'invalid_merge_commit') { Log "- #$number left alone: evicted for invalid_merge_commit ($($pushed.Reason))"; continue }
             if ($reason -eq 'merge_conflict') { Log "- #$number left alone: evicted for merge_conflict ($($pushed.Reason))"; continue }
             if ($null -eq $mergeGroupRuns) { $mergeGroupRuns = @(Get-RunPages 'event=merge_group&status=failure') }
             $failed = @($mergeGroupRuns | Where-Object { $_.head_branch -like "gh-readonly-queue/main/pr-$number-*" } | Sort-Object created_at -Descending)
