@@ -15,7 +15,7 @@ internal sealed class SetActiveParserDefinition : ComposerDefinition<SetActivePa
     public override string Composer => "SetActiveParser";
 
     /// <inheritdoc />
-    public override IReadOnlyList<string> Subjects { get; } = ["parser-settings"];
+    public override IReadOnlyList<string> Subjects { get; } = ["phonological-rules"];
 
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
