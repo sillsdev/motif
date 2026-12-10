@@ -42,7 +42,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         var sources = Tool("motif_sources");
         var current = Tool("motif_current");
 
-        Assert.Equal(["all", "cursor", "id", "limit", "project", "ref"], sources.ArgumentNames.Order(StringComparer.Ordinal));
+        Assert.Equal(["cursor", "id", "include_removed", "limit", "project", "ref"], sources.ArgumentNames.Order(StringComparer.Ordinal));
         Assert.Equal(["project", "source"], current.ArgumentNames.Order(StringComparer.Ordinal));
         Assert.All(new[] { sources, current }, tool =>
         {
@@ -51,7 +51,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         });
         Assert.Contains("\nid: ", sources.Description);
         Assert.Contains("\nref: ", sources.Description);
-        Assert.Contains("\nall: ", sources.Description);
+        Assert.Contains("\ninclude_removed: ", sources.Description);
         Assert.DoesNotContain("ExpectedBaseline", sources.Description);
         Assert.Contains("\nsource: ", current.Description);
         foreach (var profile in new[] { ToolProfile.Load("full"), ToolProfile.Load(Path.Combine(AppContext.BaseDirectory, "profiles", "phonology.json")) })
@@ -135,7 +135,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         var current = Tool("motif_current");
 
         var listed = await sources.Run(context, Args(sources, new JsonObject()), default);
-        var all = await sources.Run(context, Args(sources, new JsonObject { ["all"] = true }), default);
+        var all = await sources.Run(context, Args(sources, new JsonObject { ["include_removed"] = true }), default);
         var one = await sources.Run(context, Args(sources, new JsonObject { ["id"] = "web" }), default);
         var placed = await sources.Run(context, Args(sources, new JsonObject { ["ref"] = "REV 5" }), default);
         var placedOne = await sources.Run(context, Args(sources, new JsonObject { ["id"] = "WEB", ["ref"] = "GEN 1" }), default);

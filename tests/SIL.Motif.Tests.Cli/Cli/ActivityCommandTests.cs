@@ -73,9 +73,20 @@ public sealed class ActivityCommandTests : IDisposable
         Assert.Equal(1, root.GetProperty("repeatedCalls").GetInt32());
         Assert.Equal(1, root.GetProperty("repeatsByLaneHour").GetProperty("swh 2026-12-01T02").GetInt32());
         Assert.Equal(2, root.GetProperty("bySurface").GetProperty("cli").GetInt32());
-        Assert.Contains("warnings", root.GetProperty("neverCalledVerbs").EnumerateArray().Select(item => item.GetString()));
-        Assert.DoesNotContain("overview", root.GetProperty("neverCalledVerbs").EnumerateArray().Select(item => item.GetString()));
-        Assert.NotEmpty(root.GetProperty("neverCalledDefaultTools").EnumerateArray());
+        var verbs = new List<string?>();
+        var tools = new List<string?>();
+        var page = root.Clone();
+        while (true)
+        {
+            verbs.AddRange(page.GetProperty("neverCalledVerbs").EnumerateArray().Select(item => item.GetString()));
+            tools.AddRange(page.GetProperty("neverCalledDefaultTools").EnumerateArray().Select(item => item.GetString()));
+            if (!page.TryGetProperty("nextCursor", out var next)) break;
+            using var more = JsonDocument.Parse(Run($"activity --log \"{path}\" --json --cursor {next.GetString()}").Output);
+            page = more.RootElement.Clone();
+        }
+        Assert.Contains("warnings", verbs);
+        Assert.DoesNotContain("overview", verbs);
+        Assert.NotEmpty(tools);
         var text = Run($"activity --log \"{path}\"").Output;
         Assert.Contains("Span: 2026-12-01 02:10Z to 2026-12-03 04:00Z", text);
         Assert.Contains("swh proposal trial export: 1 repeats of 2 calls", text);

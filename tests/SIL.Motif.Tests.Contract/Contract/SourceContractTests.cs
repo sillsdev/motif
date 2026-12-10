@@ -16,7 +16,7 @@ public sealed class SourceContractTests
             [new SourceContextRange("GEN", "all"), new SourceContextRange("1CO", "13-15")], "/data/WEB", "bad", "InContext"),
         new SourceSummary("OLD", "Old", "paratext", "Removed", "English", "MAT", [new SourceContextRange("MAT", "all")], null, null),
         new SourceSummary("CRP", "Corpus", "corpus", "Active", "", "", [], null, null, null, "stories", "Fieldwork", "CC-BY", "form:a*"),
-    ]) { Baseline = Token, IsStale = true, Warnings = ["Extra list"] };
+    ]) { Baseline = Token, IsStale = true, Warnings = ["Extra list"], Total = 5, NextCursor = "3" };
 
     private static CurrentGetResponse CurrentSample() =>
         new([new CurrentChapter("WEB", "MAT 5", "Current"), new CurrentChapter("OLD", "MAT 6", null)]) { Baseline = Token };
