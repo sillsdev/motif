@@ -134,7 +134,7 @@
       },
       "limit": {
         "type": "integer",
-        "description": "Subjects: the most rows or groups one page holds. Default 25.",
+        "description": "Subjects: exactly this many rows or groups per page; omit it and the page fills the 8 KB budget.",
         "minimum": 1,
         "maximum": 200
       },
