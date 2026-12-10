@@ -11,9 +11,10 @@ namespace SIL.Motif.Host.Gdr;
 public static class GuideMorphemeStamp
 {
     /// <summary>The stamp of <paramref name="analyses"/> now: <c>c1:</c> and 16 lower-case hex digits, the same for any order and repeats.</summary>
-    public static string Of(IEnumerable<IMoMorphSynAnalysis> analyses)
+    public static string Of(IEnumerable<IMoMorphSynAnalysis> analyses, IReadOnlyList<string> glossWs)
     {
         ArgumentNullException.ThrowIfNull(analyses);
+        ArgumentNullException.ThrowIfNull(glossWs);
         var text = new StringBuilder();
         foreach (var analysis in analyses.DistinctBy(msa => msa.Guid).OrderBy(msa => msa.Guid))
         {
@@ -37,12 +38,31 @@ public static class GuideMorphemeStamp
                     break;
             }
             foreach (var sense in (analysis.Owner as ILexEntry)?.SensesOS.Where(sense => sense.MorphoSyntaxAnalysisRA == analysis) ?? [])
-                foreach (var ws in sense.Gloss.AvailableWritingSystemIds.Order())
-                    text.Append("|gloss:").Append(ws).Append('=').Append(sense.Gloss.get_String(ws).Text);
+                foreach (var id in glossWs.Order(StringComparer.Ordinal))
+                {
+                    var ws = sense.Cache.WritingSystemFactory.GetWsFromStr(id);
+                    if (ws != 0 && sense.Gloss.AvailableWritingSystemIds.Contains(ws))
+                        text.Append("|gloss:").Append(id).Append('=').Append(NormaliseGloss(sense.Gloss.get_String(ws).Text));
+                }
             text.Append('\n');
         }
         return GuideClaimStamp.Tagged(text.ToString());
     }
+
+    /// <summary>The writing systems the glosses of the senses that use <paramref name="analyses"/> are in now, sorted: what a new stamp covers.</summary>
+    public static IReadOnlyList<string> GlossWritingSystems(IEnumerable<IMoMorphSynAnalysis> analyses)
+    {
+        ArgumentNullException.ThrowIfNull(analyses);
+        return [.. analyses.DistinctBy(msa => msa.Guid)
+            .SelectMany(msa => (msa.Owner as ILexEntry)?.SensesOS.Where(sense => sense.MorphoSyntaxAnalysisRA == msa) ?? [])
+            .SelectMany(sense => sense.Gloss.AvailableWritingSystemIds.Where(ws => !string.IsNullOrWhiteSpace(sense.Gloss.get_String(ws).Text))
+                .Select(ws => sense.Cache.WritingSystemFactory.GetStrFromWs(ws)))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+    }
+
+    // NFC, trimmed, internal whitespace collapsed; case is kept because a gloss label's case can be a real change.
+    private static string NormaliseGloss(string? text) =>
+        string.Join(' ', (text ?? "").Normalize(NormalizationForm.FormC).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static void Add(StringBuilder text, string label, ICmObject? target)
     {
@@ -52,9 +72,22 @@ public static class GuideMorphemeStamp
         if (target is IFsFeatStruc features) text.Append('=').Append(Describe(features));
     }
 
+    // Guids, not names: the stamp must not depend on interface language or labels.
     private static string Describe(IFsFeatStruc features)
     {
-        try { return features.LongName ?? ""; }
-        catch (Exception exception) when (exception is InvalidOperationException or NullReferenceException) { return ""; }
+        var parts = new List<string>();
+        foreach (var spec in features.FeatureSpecsOC)
+        {
+            var feature = spec.FeatureRA?.Guid.ToString("N") ?? "";
+            parts.Add(spec switch
+            {
+                IFsClosedValue closed => feature + ":" + (closed.ValueRA?.Guid.ToString("N") ?? ""),
+                IFsComplexValue complex => feature + ":{" + (complex.ValueOA is IFsFeatStruc inner ? Describe(inner) : "") + "}",
+                IFsOpenValue open => feature + ":" + (open.Value?.BestAnalysisAlternative?.Text ?? ""),
+                _ => feature + ":" + spec.ClassName,
+            });
+        }
+        parts.Sort(StringComparer.Ordinal);
+        return string.Join(",", parts);
     }
 }

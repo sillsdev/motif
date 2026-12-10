@@ -67,10 +67,12 @@ public static partial class ProposalCommands
                         var slot = PatternNarrowing<IMoInflAffixSlot>(cache, request.Slot, "--slot", "an affix slot");
                         var now = DateTimeOffset.UtcNow;
                         var stamp = GuideClaimStamp.Of(section);
+                        var glossWs = GuideMorphemeStamp.GlossWritingSystems(morphemes.SelectMany(list => list));
                         var block = new GuidePatternBlock(CallerIdentity.Creator,
                             CallerIdentity.IsAgent ? GuidePatternBlock.AgentClass : GuidePatternBlock.PersonClass,
                             new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero),
-                            pos?.Guid, inflClass?.Guid, slot?.Guid, stamp, GuideMorphemeStamp.Of(morphemes.SelectMany(list => list)));
+                            pos?.Guid, inflClass?.Guid, slot?.Guid, stamp,
+                            GuideMorphemeStamp.Of(morphemes.SelectMany(list => list), glossWs), glossWs);
                         var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
                         var pattern = CanonicalId.Mint();
                         var forms = morphemes.Select(list => (Id: CanonicalId.Mint(), Name: list.Count == 0 ? GuidePatternBlock.NoneForm : string.Join(GuidePatternBlock.FormSeparator, list.Select(PatternLabel)), Morphemes: list)).ToList();

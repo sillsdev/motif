@@ -24,8 +24,9 @@ public sealed record GuidePatternLine(string Text, IReadOnlyList<Guid> Links, st
 /// <param name="Slot">The affix slot the pattern is narrowed to, or null.</param>
 /// <param name="Stamp">The tagged hash of the owning section's claim parts when the pattern was staged, as <c>c1:&lt;hex&gt;</c>.</param>
 /// <param name="Morphemes">The tagged hash of the features, glosses and inflection-class data of every analysis the forms link, when the pattern was staged, as <c>c1:&lt;hex&gt;</c>.</param>
+/// <param name="GlossWs">The writing systems the glosses of the linked analyses were in when the pattern was staged, sorted; the morphemes stamp covers only these, so a gloss added in another writing system later does not change it.</param>
 /// <param name="Retirement">Who retired the pattern and when, or null while it counts. A retired pattern is kept and counts for nothing.</param>
-public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset At, Guid? Pos, Guid? InflClass, Guid? Slot, string Stamp, string Morphemes,
+public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset At, Guid? Pos, Guid? InflClass, Guid? Slot, string Stamp, string Morphemes, IReadOnlyList<string> GlossWs,
     GuidePatternRetirement? Retirement = null)
 {
     /// <summary>The tag after the opening fence.</summary>
@@ -54,6 +55,12 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
 
     /// <summary>The line of the one concurrent form that has no morpheme: the alternative that is only the shared morphs.</summary>
     public const string NoneForm = "(none)";
+
+    /// <summary>The key of the gloss writing systems line: ids joined by <c>, </c>, or <see cref="NoGlossWs"/> when no linked sense had a gloss.</summary>
+    public const string GlossWsKey = "glossws";
+
+    /// <summary>The value of the gloss writing systems line when there are none.</summary>
+    public const string NoGlossWs = "-";
 
     /// <summary>The key of the retirement line.</summary>
     public const string RetiredKey = "retired";
@@ -100,6 +107,7 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
         if (Slot is { } slot) lines.Add(SlotKey + ": " + label(slot));
         lines.Add("stamp: " + Stamp);
         lines.Add("morphemes: " + Morphemes);
+        lines.Add(GlossWsKey + ": " + (GlossWs.Count == 0 ? NoGlossWs : string.Join(", ", GlossWs)));
         if (Retirement is { } retirement) lines.Add(retirement.Line());
         lines.Add(ClosingFence);
         return lines;
@@ -116,6 +124,7 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
         paragraphs = [.. paragraphs.Where((paragraph, at) => at == 0 || paragraph.Text.Trim().Length > 0)];
         if (paragraphs.Count < 2 || !Opens(paragraphs[0].Text)) { problem = "The item does not open with a motif-pattern fence."; return null; }
         string? by = null, kind = null, stamp = null, morphemes = null;
+        IReadOnlyList<string>? glossWs = null;
         GuidePatternRetirement? retirement = null;
         DateTimeOffset? at = null;
         var version = false;
@@ -147,6 +156,9 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
                     if (!IsTaggedHash(value)) { problem = $"The morphemes line is not a tagged hash like {HashTag}:0123456789abcdef: {value}"; return null; }
                     morphemes = value;
                     break;
+                case GlossWsKey when glossWs is null && value.Length > 0:
+                    glossWs = value == NoGlossWs ? [] : [.. value.Split(", ")];
+                    break;
                 case "at" when at is null:
                     if (!TryParseTime(value, out var parsed)) { problem = $"The pattern time is not a time: {value}"; return null; }
                     at = parsed;
@@ -168,11 +180,11 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
             }
         }
         if (!closed) { problem = "The motif-pattern block has no closing fence."; return null; }
-        if (!version || by is null || kind is null || at is null || stamp is null || morphemes is null)
-        { problem = "The block lacks its version, by, class, at, stamp or morphemes line."; return null; }
+        if (!version || by is null || kind is null || at is null || stamp is null || morphemes is null || glossWs is null)
+        { problem = "The block lacks its version, by, class, at, stamp, morphemes or glossws line."; return null; }
         return new GuidePatternBlock(by, kind, at.Value, narrowing.TryGetValue(PosKey, out var pos) ? pos : null,
             narrowing.TryGetValue(InflClassKey, out var inflClass) ? inflClass : null,
-            narrowing.TryGetValue(SlotKey, out var slot) ? slot : null, stamp, morphemes, retirement);
+            narrowing.TryGetValue(SlotKey, out var slot) ? slot : null, stamp, morphemes, glossWs, retirement);
     }
 
     private static bool TryParseTime(string value, out DateTimeOffset time) =>
