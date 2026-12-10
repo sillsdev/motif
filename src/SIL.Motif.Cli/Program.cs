@@ -2746,7 +2746,7 @@ try
         {
             if (SubjectQueryCli.Handles(positionals))
             {
-                var subjectRead = SubjectQueryCli.Run(positionals, flags, asJson);
+                var subjectRead = RunWithConsoleCancellation(cancellationToken => SubjectQueryCli.Run(positionals, flags, asJson, cancellationToken));
                 if (subjectRead is null) return Usage(UsageLineFor("query subject"), asJson);
                 result = subjectRead;
                 alreadyRendered = true;
@@ -4335,6 +4335,8 @@ static T RunWithConsoleCancellation<T>(Func<CancellationToken, T> run)
         cancellation.Cancel();
     };
     Console.CancelKeyPress += handler;
+    // SIGTERM cancels as Ctrl-C does, so the parser children die with the command.
+    using var terminate = RegisterTerminate(cancellation);
     try
     {
         return run(cancellation.Token);
@@ -4343,6 +4345,19 @@ static T RunWithConsoleCancellation<T>(Func<CancellationToken, T> run)
     {
         Console.CancelKeyPress -= handler;
     }
+}
+
+static IDisposable? RegisterTerminate(CancellationTokenSource cancellation)
+{
+    try
+    {
+        return System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, context =>
+        {
+            context.Cancel = true;
+            cancellation.Cancel();
+        });
+    }
+    catch (PlatformNotSupportedException) { return null; }
 }
 
 static string JobsMoveUsage() => UsageLineFor("jobs move");

@@ -147,6 +147,12 @@ public sealed record ProjectConfiguration
     /// </summary>
     public ParserWorkLimit? SecondPassWorkLimit { get; init; }
 
+    /// <summary>
+    /// The whole time <c>query affected</c> and a Trial's Affected Set may take, in milliseconds, from <c>[parser] affected-budget-ms</c>;
+    /// null when the project declares none, which means 30 minutes. A flag on the command outranks it.
+    /// </summary>
+    public int? AffectedBudgetMs { get; init; }
+
     /// <summary>The share of parsed words that may newly gain a second Reading before the Trial raises doubled-word Alerts; 0 raises on any.</summary>
     public double DoubledSlop { get; init; } = DefaultDoubledSlop;
 

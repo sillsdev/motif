@@ -17,6 +17,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Projection;
@@ -52,6 +53,8 @@ internal static class AffectedSubject
         if (request.At is null)
             return SubjectEngine.Refuse<JsonObject>(subject, "affected is the set of one Proposal: give --at <proposalId>.", "at", [], next);
         if (!QueryState.TryParse("at", request.At, States, next, out var state, out var refusal)) return CommandOutcome<JsonObject>.Refused(refusal);
+        if (request.BudgetMs is <= 0)
+            return SubjectEngine.Refuse<JsonObject>(subject, "--budget-ms is the whole time affected may take, in milliseconds; it must be a positive whole number.", "budget-ms", [], next + " --budget-ms 1800000");
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         if (plan.Value!.Group.Count > 0 && output is not null)
@@ -83,6 +86,8 @@ internal static class AffectedSubject
                 BaselineAdvice.Missing("There is no Baseline to read.", request.ProjectPath))),
             (database, project) =>
             {
+                // One budget for everything below: the slot wait, both screen sides and the read of their rows.
+                using var budget = AffectedBudget.Resolve(request.BudgetMs, new ProjectConfigurationReader().Read(project).AffectedBudgetMs);
                 var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
                 if (baseline is null || !File.Exists(baseline.FwDataPath))
                     return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
@@ -105,7 +110,7 @@ internal static class AffectedSubject
                     try
                     {
                         screen = backend.Screen(new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
-                            [.. universe.Select(word => word.Form)], project.FullFwDataPath), _ => { }, cancellationToken);
+                            [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget }, _ => { }, cancellationToken);
                     }
                     catch (AffectedScratchException exception)
                     {
@@ -117,7 +122,7 @@ internal static class AffectedSubject
                 var rows = set.Rows.Select(Row).ToList();
                 var result = SubjectEngine.Run(plan.Value, rows);
                 if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
-                var header = Header(set, universe, screen, after, Estimate(database, set.Rows.Count));
+                var header = Header(set, universe, screen, after, Estimate(database, set.Rows.Count), budget);
                 return output is null
                     ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header))
                     : SubjectRunner.WriteOut(plan.Value, result.Value!, output, header);
@@ -139,6 +144,17 @@ internal static class AffectedSubject
     // A Trial that asks for a word also asks for its lowercase form, so that form's parse answers for it too.
     private static Func<string, string?> LowercaseOf(LcmCache cache) => LowercasePass.ForCache(cache).LowercaseOf;
 
+    /// <summary>What the time budget was and spent; <c>exceeded</c> names where it ran out (before, after, rows or slots) or is false.</summary>
+    internal static JsonObject BudgetFacts(AffectedBudget budget) => new()
+    {
+        ["totalMs"] = (long)budget.Total.TotalMilliseconds,
+        ["usedMs"] = (long)budget.Elapsed.TotalMilliseconds,
+        ["slotWaitMs"] = (long)budget.SlotWait.TotalMilliseconds,
+        ["side"] = budget.Phase,
+        ["exceeded"] = budget.Exceeded,
+        ["exceededDuring"] = budget.ExceededDuring,
+    };
+
     internal static JsonObject BudgetHeader(AffectedSetResult set) => new()
     {
         ["baselineStopped"] = set.StoppedWords,
@@ -156,7 +172,7 @@ internal static class AffectedSubject
     });
 
     private static JsonObject Header(AffectedSetResult set, IReadOnlyList<UniverseWord> universe, MarkedScreenRun? screen,
-        ProposalAfterGrammar after, JsonObject estimate)
+        ProposalAfterGrammar after, JsonObject estimate, AffectedBudget budget)
     {
         var operations = new JsonArray([.. set.Operations.Take(OperationsShown).Select(item => (JsonNode)new JsonObject
         {
@@ -189,6 +205,7 @@ internal static class AffectedSubject
             ["screen"] = screen?.Backend ?? "none needed",
             ["operations"] = operations,
             ["estimate"] = estimate,
+            ["timeBudget"] = BudgetFacts(budget),
         };
         if (set.Operations.Count > OperationsShown) header["operationsNotShown"] = set.Operations.Count - OperationsShown;
         if (fallbacks.Count > 0) header["fallbacks"] = fallbacks;

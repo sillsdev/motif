@@ -84,6 +84,7 @@ There is no Advanced AI mode and no AI Handoff. They are removed with no aliases
 ## Trials
 
 - `trial --siblings --corpus-types <file>` adds corpus words that share a form the Proposal touches, so a short word list cannot pass a Proposal that breaks other forms of the same root. The Trial report carries a `siblings` block with the lost and doubled words, and `--no-siblings` turns it off.
+- `query affected` always ends. One time budget, 30 minutes by default, covers the wait for the machine's parser slots (at most a third of it), both screens and the read of their rows; set it with `--budget-ms <ms>` (`budget_ms` in `motif_query`) or the project's `[parser] affected-budget-ms`. When it runs out Motif kills the PanGloss run it started and answers the whole corpus, labelled `screen-unavailable:budget` or `screen-unavailable:budget-slots`, with exit 0; the header's `timeBudget` says what was spent. `motif` now treats SIGTERM like Ctrl-C: it cancels, kills its PanGloss children and exits as cancelled, so a harness kill no longer leaves screens running.
 
 ## Stores
 

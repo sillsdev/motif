@@ -60,6 +60,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
     {
         var started = DateTime.UtcNow;
+        var ownedBudget = input.Budget is null ? new AffectedBudget(AffectedBudget.DefaultTotal) : null;
+        var budget = input.Budget ?? ownedBudget!;
         var scratch = MakeScratch();
         try
         {
@@ -71,7 +73,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             foreach (var (side, grammar, after) in new[] { ("before", input.BaselinePath, false), ("after", input.AfterPath, true) })
             {
                 notice($"Screening the {side} grammar for {input.Words.Count} words.");
-                var run = RunSide(side, grammar, after, input, wordsPath, scratch, cancellationToken);
+                var run = RunSide(side, grammar, after, input, wordsPath, scratch, budget, cancellationToken);
                 if (run.Whole is not null) return Whole(run.Whole, started, run.Detail);
                 fallbacks.AddRange(run.Fallbacks);
                 gates.AddRange(run.EnvGates);
@@ -86,6 +88,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         finally
         {
             try { Directory.Delete(scratch, recursive: true); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            ownedBudget?.Dispose();
         }
     }
 
@@ -95,17 +98,44 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         public IReadOnlyList<MarkedEnvGate> EnvGates { get; init; } = [];
     }
 
-    private Side RunSide(string side, string grammar, bool after, MarkedScreenInput input, string wordsPath, string scratch, CancellationToken cancellationToken)
+    private Side RunSide(string side, string grammar, bool after, MarkedScreenInput input, string wordsPath, string scratch,
+        AffectedBudget budget, CancellationToken cancellationToken)
     {
+        budget.Phase = side;
+        if (budget.Exhausted)
+        {
+            budget.MarkExceeded(side);
+            return new Side(null, [], AffectedBudget.TotalReason);
+        }
         var queriesPath = Path.Combine(scratch, $"queries-{side}.json");
         var rowsPath = Path.Combine(scratch, $"rows-{side}.jsonl");
         var summaryPath = Path.Combine(scratch, $"summary-{side}.json");
         File.WriteAllText(queriesPath, QueriesFile(input.Marks, after), Utf8);
-        var outcome = invoker.RunAsync(new PanGlossRequest.Screen(grammar, wordsPath, queriesPath, rowsPath, summaryPath), "affected-" + side,
-            cancellationToken, WallClockCap(input.Words.Count, input.Marks.Queries.Count())).GetAwaiter().GetResult();
+        var cap = budget.Cap(WallClockCap(input.Words.Count, input.Marks.Queries.Count()), out var boundByBudget);
+        // The deadline stops the side in the slot wait or the parser; the invoker kills the child.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
+        using var admissions = PanGlossSlotWait.Collect();
+        using var slotWait = PanGlossSlotWait.Begin("affected screen", input.Project ?? "", budget.SlotWaitAllowance);
+        PanGlossOutcome outcome;
+        try
+        {
+            outcome = invoker.RunAsync(new PanGlossRequest.Screen(grammar, wordsPath, queriesPath, rowsPath, summaryPath), "affected-" + side,
+                linked.Token, cap).GetAwaiter().GetResult();
+        }
+        finally { budget.AddSlotWait(admissions.Entries.Aggregate(TimeSpan.Zero, (sum, entry) => sum + entry.Waited)); }
         if (outcome is not PanGlossOutcome.Completed)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (outcome is PanGlossOutcome.Unavailable { SlotsBusy: true })
+            {
+                budget.MarkExceeded("slots");
+                return new Side(null, [], AffectedBudget.SlotsReason) { Detail = outcome.Message };
+            }
+            if (budget.Token.IsCancellationRequested || (outcome is PanGlossOutcome.TimedOut && boundByBudget))
+            {
+                budget.MarkExceeded(side);
+                return new Side(null, [], AffectedBudget.TotalReason) { Detail = $"The affected budget ({budget}) ran out during the {side} screen." };
+            }
             if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
         }
         if (outcome is not PanGlossOutcome.Completed)
@@ -114,6 +144,14 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         {
             using var summary = JsonDocument.Parse(File.ReadAllText(summaryPath));
             var root = summary.RootElement;
+            var budgetStop = budget.Token.IsCancellationRequested || budget.Exhausted;
+            if (StoppedReason(root) is { } stopReason && (budgetStop || !AnyQueryRefused(root)))
+            {
+                // Stopped early: words without a row are undecided, never no, so the side is a labelled fallback.
+                if (budgetStop) budget.MarkExceeded(side);
+                return new Side(null, [], budget.Exceeded ? AffectedBudget.TotalReason : $"{AffectedFallbacks.ScreenUnavailable}:{side}-stopped")
+                    { Detail = $"The {side} screen stopped early ({stopReason})." };
+            }
             if (root.TryGetProperty("build", out var build) && build.TryGetProperty("status", out var status) && status.GetString() == "refused")
                 return new Side(null, [], $"build-refused:{side}:{(build.TryGetProperty("reason", out var why) ? why.GetString() : "unknown")}");
             if (!(root.TryGetProperty("guessRoots", out var guess) && guess.ValueKind == JsonValueKind.Object
@@ -133,8 +171,13 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
                 }
             // Refused rows are deleted unread.
             if (refused.Count > 0) return new Side(null, refused, null) { EnvGates = gates };
-            var rows = PanGlossScreenRows.Read(File.ReadLines(rowsPath), input.Words);
+            var rows = PanGlossScreenRows.Read(BoundedLines(File.ReadLines(rowsPath), budget, cancellationToken), input.Words);
             return new Side(rows, refused, null) { EnvGates = gates };
+        }
+        catch (AffectedBudgetExceededException)
+        {
+            budget.MarkExceeded("rows");
+            return new Side(null, [], AffectedBudget.TotalReason) { Detail = $"The affected budget ({budget}) ran out reading the {side} rows." };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ScreenRowException)
         {
@@ -147,6 +190,31 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
                 try { File.Delete(path); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    // Rows are many; the budget and token are checked every 4096 lines.
+    private static IEnumerable<string> BoundedLines(IEnumerable<string> lines, AffectedBudget budget, CancellationToken cancellationToken)
+    {
+        var count = 0;
+        foreach (var line in lines)
+        {
+            if ((count++ & 0xFFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (budget.Exhausted) throw new AffectedBudgetExceededException();
+            }
+            yield return line;
+        }
+    }
+
+    private static bool AnyQueryRefused(JsonElement root) =>
+        root.TryGetProperty("queries", out var queries) && queries.ValueKind == JsonValueKind.Object &&
+        queries.EnumerateObject().Any(query => query.Value.TryGetProperty("status", out var state) && state.GetString() == "refused");
+
+    // An early stop (deadline or cancel) is named in the top-level stopReason; absent means it finished.
+    private static string? StoppedReason(JsonElement root) =>
+        root.TryGetProperty("stopReason", out var reason) && reason.ValueKind == JsonValueKind.String ? reason.GetString() : null;
+
+    private sealed class AffectedBudgetExceededException : Exception;
 
     /// <summary>The parser's default time limit, which every side's cap starts from.</summary>
     internal static readonly TimeSpan CapBase = PanGlossInvoker.DefaultWallClockCap;

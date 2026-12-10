@@ -28,6 +28,10 @@ public sealed record ProjectConfigurationProjection(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ParserWorkLimit? SecondPassWorkLimit { get; init; }
 
+    /// <summary>The whole time an Affected Set may take, in milliseconds (<c>[parser] affected-budget-ms</c>); null when none is declared (30 minutes).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? AffectedBudgetMs { get; init; }
+
     /// <summary>Whether an agent may remove unknown-author changes (<c>[agents] may-remove-unknown-author</c>); off by default.</summary>
     public bool MayRemoveUnknownAuthor { get; init; }
 }
