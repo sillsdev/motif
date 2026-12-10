@@ -4,6 +4,10 @@ schema = 1
 [build.modes]
 debug = ["pwsh", "-NoProfile", "-File", "./build.ps1"]
 
+# Ignored build output a worktree removal may delete: .tmp holds the downloaded PanGloss (re-fetched by hash) and release-candidate packages.
+[build]
+outputs = [".tmp"]
+
 [seed]
 producer = "debug"
 worktree = "seed-main"
