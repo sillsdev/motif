@@ -30,6 +30,14 @@ public static class AuthorAffixSlotComposer
         var assignments = intent.Assignments ?? [];
         if (assignments.Distinct().Count() != assignments.Count)
             throw new InvalidOperationException($"'{ConstructName}': assignments must not contain duplicate MSA ids.");
+        if (intent.CopyAssignmentsFrom is { } source)
+        {
+            var original = ReferenceFieldLowering.Resolve<IMoInflAffixSlot>(cache, source, ConstructName);
+            assignments = assignments.Concat(cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances()
+                    .OfType<IMoInflAffMsa>().Where(msa => msa.SlotsRC.Contains(original))
+                    .Select(msa => CanonicalId.FromGuid(msa.Guid)))
+                .Distinct().ToArray();
+        }
 
         var mint = mintId ?? (() => CanonicalId.Mint());
         var slotId = mint();

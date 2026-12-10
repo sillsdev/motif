@@ -35,7 +35,33 @@ Phonological-rule entries may add an `as` label and a later rule may use `@label
 
 Any entry may add an `as` label, and a later entry may write `@label` as a whole value anywhere in its intent in place of an ID that the labelled entry created. A phoneme entry labelled `ph`, for instance, lets a later natural class list `"members": ["@ph"]`. Without a kind `@label` means the one object the entry created that nothing else it created sits under (the new entry of an entry composer, the new phoneme); if the entry created several unrelated objects, or you want a dependent one, name the kind: `@label:msa` (or `@label:morphosyntaxanalyses`), `@label:senses`, `@label:codes`, the last word of the operation kind without `create`. A step that creates alternate forms also names each one by its morph type, `@label:prefix`, `@label:suffix`, `@label:infix`, `@label:proclitic`, `@label:enclitic` or `@label:stem`, which tells the two parts of a circumfix apart. A reference that matches nothing, more than one object (the refusal names them), a label declared later, or an entry that created nothing is refused, and the refusal names the objects the entry did create.
 
-Select one of several values created with a phonological feature by its exact value name in the default analysis writing system: `@identity:values:slash`. Names are case-sensitive and canonically equivalent Unicode spellings match. Bare `@identity:values` refuses when there is more than one value. The selector searches only values created by that labelled entry; a value added by another entry uses that entry's own label. Rule input, output and feature contexts accept the same references as other intents.
+The same `as` and `@label` work for every object a batch creates, not only phonology. A class, a slot, a template, an inflection feature and a feature structure can be named by a later entry:
+
+```json
+{"intents": [
+  {"verb": "compose-author-inflection-class", "as": "c1",
+   "intent": {"category": "<category id>", "name": "Class One", "ws": "en"}},
+  {"verb": "compose-author-inflection-class", "as": "c2",
+   "intent": {"category": "<category id>", "name": "Class Two", "ws": "en", "parent": "@c1"}},
+  {"verb": "compose-author-affix-slot", "as": "s1",
+   "intent": {"category": "<category id>", "name": "number", "ws": "en", "optional": false}},
+  {"verb": "compose-author-affix-template",
+   "intent": {"category": "<category id>", "name": "noun", "ws": "en",
+              "prefixSlots": [], "suffixSlots": ["@s1"], "final": true}},
+  {"verb": "compose-author-inflection-feature", "as": "f",
+   "intent": {"name": "Number", "ws": "en", "values": [{"name": "One"}, {"name": "Two"}]}},
+  {"verb": "compose-author-lexical-entry", "as": "e",
+   "intent": {"form": "m", "formWs": "<vernacular>", "morphType": "<stem morph type id>", "gloss": "stem",
+              "analysisWs": "en", "msa": {"kind": "stem", "category": "<category id>"}}},
+  {"verb": "compose-edit-stem-inflection-class",
+   "intent": {"target": "@e:msa", "expectedInflectionClass": null, "inflectionClass": "@c1"}},
+  {"verb": "compose-author-feature-structure", "as": "fs", "intent": {"msa": "@e:msa"}},
+  {"verb": "compose-author-feature-value",
+   "intent": {"featStruc": "@fs", "feature": "@f", "value": "@f:values:One"}}
+]}
+```
+
+`@f:values:One` selects a value of any feature the batch authored, an inflection feature included. Select one of several values created with a phonological feature by its exact value name in the default analysis writing system: `@identity:values:slash`. Names are case-sensitive and canonically equivalent Unicode spellings match. Bare `@identity:values` refuses when there is more than one value. The selector works for an inflection feature too. It searches only values created by that labelled entry; a value added by another entry uses that entry's own label. Rule input, output and feature contexts accept the same references as other intents.
 
 ```json
 {"intents": [

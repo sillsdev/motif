@@ -151,6 +151,44 @@ public sealed class AuthorAffixSlotComposerTests : IDisposable
     }
 
     [Fact]
+    public void CopyAssignmentsFromTakesTheAffixesOfTheOriginalSlotForAnObligatoryTwin()
+    {
+        var category = GetCategory(_cache, _seed.PartOfSpeechId);
+        var original = CreateSlot(_cache, category, "Number");
+        var inOriginal = CreateInflectionalMsa(_cache, _seed.FirstEntryId, category);
+        var alsoInOriginal = CreateInflectionalMsa(_cache, _seed.FirstEntryId, category);
+        var elsewhere = CreateInflectionalMsa(_cache, _seed.FirstEntryId, category);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            inOriginal.SlotsRC.Add(original);
+            alsoInOriginal.SlotsRC.Add(original);
+        });
+
+        var operations = AuthorAffixSlotComposer.Build(_cache, new AuthorAffixSlotIntent(
+            Id(category), "Number twin", WritingSystem(_cache), false, [Id(elsewhere)], Id(original)));
+
+        var assigned = operations.Where(operation => operation.Kind == MoInflAffMsaSlotsOperationKinds.AddRefSlots)
+            .Select(operation => operation.Target).ToHashSet();
+        Assert.Equal(new HashSet<CanonicalId?> { Id(inOriginal), Id(alsoInOriginal), Id(elsewhere) }, assigned);
+        Assert.False(MoInflAffixSlotOptionalSetPayload.Parse(Assert.Single(operations,
+            operation => operation.Kind == MoInflAffixSlotOptionalOperationKinds.SetOptional).After!.Value));
+    }
+
+    [Fact]
+    public void CopyAssignmentsFromParsesAndRefusesAnUnknownSlot()
+    {
+        var id = CanonicalId.Mint().Value;
+        using var document = JsonDocument.Parse($$"""
+            {"category":"{{id}}","name":"TAM","ws":"en","optional":false,"copyAssignmentsFrom":"{{id}}"}
+            """);
+        Assert.Equal(CanonicalId.Parse(id), AuthorAffixSlotIntentParser.Parse(document.RootElement).CopyAssignmentsFrom);
+
+        var category = GetCategory(_cache, _seed.PartOfSpeechId);
+        Assert.ThrowsAny<Exception>(() => AuthorAffixSlotComposer.Build(_cache, new AuthorAffixSlotIntent(
+            Id(category), "TAM", WritingSystem(_cache), false, null, CanonicalId.Mint())));
+    }
+
+    [Fact]
     public void CreateRefusesSameTypeAndWrongTypeCanonicalIdentityCollisions()
     {
         var category = GetCategory(_cache, _seed.PartOfSpeechId);
