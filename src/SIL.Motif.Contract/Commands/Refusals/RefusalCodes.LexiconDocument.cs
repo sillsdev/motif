@@ -1,0 +1,13 @@
+namespace SIL.Motif.Contract.Commands;
+
+public static partial class RefusalCodes
+{
+    /// <summary>The lexicon document cannot be read from the path given.</summary>
+    public const string LexiconDocumentFileUnreadable = "lexicon-document.file-unreadable";
+    /// <summary>The lexicon document's <c>schemaVersion</c> is not 2, the only version Motif reads.</summary>
+    public const string LexiconDocumentSchemaUnsupported = "lexicon-document.schema-unsupported";
+    /// <summary>The lexicon document is not JSON of the schema-2 shape: a field is missing, unknown or the wrong type.</summary>
+    public const string LexiconDocumentInvalid = "lexicon-document.invalid";
+    /// <summary>The lexicon document has no stem to stage: every entry is already in the project or cannot be mapped.</summary>
+    public const string LexiconDocumentNothingToStage = "lexicon-document.nothing-to-stage";
+}

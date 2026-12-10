@@ -35,6 +35,8 @@ public sealed class ProposalLifecycleSourceTests
         ["SIL.Motif.Contract/Query/SavedQueries.cs"] = "the applied-count column of a saved objects query",
         ["SIL.Motif.Contract/Query/Subjects/ReadSubjects.cs"] = "the applied-count column of the objects and uses subjects",
         ["SIL.Motif.Commands/Queries/Subjects/SubjectRunner.cs"] = "the applied-count column of a subject read",
+        ["SIL.Motif.Commands/Lexicon/LexiconDocumentReader.cs"] = "a PanGloss lexicon entry's state word",
+        ["SIL.Motif.Commands/Lexicon/LexiconDocumentImport.cs"] = "a PanGloss lexicon entry's state word",
         ["SIL.Motif.Commands/Queries/Subjects/GrammarObjectSubjectReaders.cs"] = "the applied-count column of the objects and uses subjects",
     };
 

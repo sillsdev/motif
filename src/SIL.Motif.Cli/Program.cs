@@ -544,7 +544,7 @@ try
                     flags.GetValueOrDefault("request"))));
             break;
 
-        case "import":
+        case "import" when positionals.Count == 0:
             if (!flags.TryGetValue("project", out var importProject) ||
                 flags.ContainsKey("file") == flags.ContainsKey("dir") ||
                 flags.Keys.Any(key => key is not ("project" or "file" or "dir" or "draft" or "cursor" or "limit" or "rows" or "strict" or "json"
@@ -568,6 +568,16 @@ try
                 flags.GetValueOrDefault("source"), flags.GetValueOrDefault("revision"), flags.GetValueOrDefault("licence"),
                 flags.ContainsKey("limit") ? importWindow.Limit : null, commandPolicy.AutonomousEnabled)),
                 flags.GetValueOrDefault("report")));
+            break;
+
+        case "import" when positionals is ["lexicon-document"]:
+            if (!flags.TryGetValue("project", out var lexiconProject) || !flags.TryGetValue("file", out var lexiconFile) ||
+                lexiconFile is "true" or "" ||
+                flags.Keys.Any(key => key is not ("project" or "file" or "draft" or "json" or "guide")) ||
+                flags.TryGetValue("draft", out var lexiconDraft) && lexiconDraft is "true" or "")
+                return Usage(UsageLineFor("import lexicon-document"), asJson);
+            result = RenderCommand(SIL.Motif.Commands.Lexicon.LexiconDocumentImport.Run(new LexiconDocumentImportRequest(
+                lexiconProject, lexiconFile, flags.GetValueOrDefault("draft"), commandPolicy.AutonomousEnabled)));
             break;
 
         case "record":
