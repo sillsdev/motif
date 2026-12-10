@@ -570,6 +570,44 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
         Assert.Equal(20, nextStep.Split(" = ").Length - 1);
     }
 
+    [Fact]
+    public void AStemMsaExceptionFeaturesRoundTripAndAFeatureOutsideTheExceptionListIsRefused()
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        Guid feature = default, other = default, category = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var list = cache.LangProject.MorphologicalDataOA.ProdRestrictOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var restriction = services.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(restriction);
+            restriction.Name.set_String(cache.DefaultAnalWs, "zzNoPlural");
+            feature = restriction.Guid;
+            var pos = services.GetInstance<IPartOfSpeechFactory>().Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
+            category = pos.Guid;
+            other = pos.Guid;
+        });
+        HandAnalysisEntryCreation Entry(string kind, params Guid[] features) =>
+            new("entry", "form", "sense", "msa", new Dictionary<string, string> { ["fr"] = "typed" },
+                kind == "stem" ? MoMorphTypeTags.kguidMorphStem : MoMorphTypeTags.kguidMorphSuffix,
+                new Dictionary<string, string>(), new(kind, category, null, features));
+        var input = HandAnalysisTestInput.Create(cache.LangProject.Guid);
+
+        var parsed = HandAnalysisJson.Parse(HandAnalysisJson.Serialize(input with { Creations = [Entry("stem", feature)] }));
+        Assert.Empty(parsed.Errors);
+        Assert.Equal([feature], parsed.Input!.Creations.Cast<HandAnalysisEntryCreation>().Single().Msa.ExceptionFeatureIds);
+        Assert.True(HandAnalysisCommands.Check(cache, input with { Creations = [Entry("stem", feature)] }).Succeeded);
+
+        var wrong = HandAnalysisCommands.Check(cache, input with { Creations = [Entry("stem", other)] });
+        Assert.Equal(RefusalCodes.HandAnalysisInvalidLink, wrong.Refusal!.Code);
+        Assert.Equal("/creations/0/msa/exceptionFeatureIds/0", wrong.Refusal.Facts["pointer"]);
+        Assert.Contains(feature.ToString(), wrong.Refusal.Facts["nextStep"]);
+
+        var affix = HandAnalysisCommands.Check(cache, input with { Creations = [Entry("unclassified-affix", feature)] });
+        Assert.Equal(RefusalCodes.HandAnalysisTypeMismatch, affix.Refusal!.Code);
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]

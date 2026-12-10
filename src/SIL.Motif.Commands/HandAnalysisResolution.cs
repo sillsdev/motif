@@ -268,8 +268,29 @@ internal sealed class HandAnalysisResolution(LcmCache cache, HandAnalysisInput i
         IPartOfSpeech? partOfSpeech = null;
         if (spec.CategoryId is { } category) partOfSpeech = Resolve<IPartOfSpeech>(category, at + "/categoryId");
         if (spec.InflectionClassId is { } classId) InflectionClass(spec, classId, partOfSpeech, at + "/inflectionClassId");
+        if (spec.ExceptionFeatureIds is { Count: > 0 } features) ExceptionFeatures(spec, features, at + "/exceptionFeatureIds");
         if (affix is not null && affix != (spec.Kind == "unclassified-affix"))
             Fail(RefusalCodes.HandAnalysisTypeMismatch, at, "The default MSA and allomorph type have different families.");
+    }
+
+    private void ExceptionFeatures(HandAnalysisMsaSpec spec, IReadOnlyList<Guid> features, string at)
+    {
+        if (spec.Kind != "stem")
+            Fail(RefusalCodes.HandAnalysisTypeMismatch, at, "Only a stem MSA carries exception features.");
+        var list = cache.LangProject.MorphologicalDataOA?.ProdRestrictOA;
+        var valid = list?.PossibilitiesOS.ToArray() ?? [];
+        for (var index = 0; index < features.Count; index++)
+        {
+            var feature = Resolve<ICmPossibility>(features[index], at + "/" + index)!;
+            if (valid.Contains(feature)) continue;
+            const int shown = 20;
+            var names = string.Join("; ", valid.Take(shown).Select(item => $"{item.Name.BestAnalysisAlternative.Text} = {item.Guid}"));
+            var nextStep = valid.Length == 0
+                ? "The project has no exception features; leave exceptionFeatureIds out."
+                : $"Use some of the project's {valid.Length} exception features{(valid.Length > shown ? $" (first {shown})" : "")}: {names}.";
+            Fail(RefusalCodes.HandAnalysisInvalidLink, at + "/" + index, "The item is not one of the project's exception features.",
+                consequence: "choose-an-exception-feature", nextStep: nextStep);
+        }
     }
 
     private void InflectionClass(HandAnalysisMsaSpec spec, Guid classId, IPartOfSpeech? partOfSpeech, string at)
