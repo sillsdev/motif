@@ -24,9 +24,14 @@ public static partial class ProposalCommands
     // Not grammar, so never cited: compose-author-text writes corpus text.
     internal static readonly string[] GuideExemptComposers = ["compose-author-text"];
 
+    // Not grammar either: these stage a Notebook record of a judgment on a finding, which is their evidence.
+    internal static readonly string[] GuideExemptNotebookVerbs =
+        ["parsimony dispose", "parsimony revise", "parsimony retract", "parsimony negative confirm", "parsimony negative retract"];
+
     /// <summary>Whether the command named <paramref name="name"/> stages a grammar change that can cite Guide sections.</summary>
     public static bool CitesGuideSections(string name) =>
         !GuideExemptComposers.Contains(name, StringComparer.Ordinal) &&
+        !GuideExemptNotebookVerbs.Contains(name, StringComparer.Ordinal) &&
         (DraftComposers.ContainsKey(name) || GuideCitingVerbs.Contains(name, StringComparer.Ordinal));
 
     /// <summary>
