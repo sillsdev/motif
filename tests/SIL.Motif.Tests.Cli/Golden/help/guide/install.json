@@ -3,6 +3,6 @@
   "code": "install",
   "slug": "install",
   "title": "Installing Motif",
-  "description": "Download the Windows x64 Setup.exe asset from the Motif Releases page. Choose the beta version named in your invitation. Beta downloads are marked as prereleases. Run Setup and follow the installer. It installs Motif for your Windows user and creates a Start menu shortcut.",
+  "description": "Motif ships as a command-line package with no window. Download Motif-cli-\u003Cversion\u003E-win-x64.zip or Motif-cli-\u003Cversion\u003E-linux-x64.tar.gz from the Motif Releases page, and extract it to a folder you keep. Beta downloads are marked as prereleases. The folder holds motif, the Worker, the PanGloss parser, the language library Motif needs and the assistant plugin. You do not need FieldWorks installed to run it, and nothing else to download.",
   "url": "https://motif-docs.pages.dev/guide/install/"
 }

@@ -98,97 +98,25 @@ public sealed class EntryPointStartupTests
     }
 
     [Fact]
-    public void PackageSmokeScriptsUseTheSampleProjectBuilderOutput()
-    {
-        var repositoryRoot = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
-        foreach (var relativePath in new[] { "tools/package-smoke.ps1", "tools/package-smoke-unix.sh" })
-        {
-            var script = File.ReadAllText(Path.Combine(repositoryRoot, relativePath));
-
-            Assert.Contains("SIL.Motif.SampleProjects", script, StringComparison.Ordinal);
-            Assert.Contains("projectPath", script, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("deep-optional-affix-nesting", script, StringComparison.OrdinalIgnoreCase);
-        }
-    }
-
-    [Fact]
-    public void WindowsPackageSmokeRequiresAndPrintsUninstallHookDiagnostics()
-    {
-        var repositoryRoot = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
-        var smoke = File.ReadAllText(Path.Combine(repositoryRoot, "tools/package-smoke.ps1"));
-        var lifecycle = File.ReadAllText(Path.Combine(repositoryRoot,
-            "src/SIL.Motif.Host/Installation/MotifInstallLifecycle.cs"));
-        var registration = File.ReadAllText(Path.Combine(repositoryRoot,
-            "src/SIL.Motif.Host/Installation/InstallRegistration.cs"));
-
-        Assert.Contains("OnBeforeUninstallFastCallback(_ => RunUninstallCallback())", lifecycle, StringComparison.Ordinal);
-        Assert.Contains("MOTIF_PACKAGE_UNINSTALL_TRACE", lifecycle, StringComparison.Ordinal);
-        Assert.Contains("DeleteSubKeyTree(RegistryKeyPath", registration, StringComparison.Ordinal);
-        Assert.Contains("callback completed:", smoke, StringComparison.Ordinal);
-        Assert.Contains("Velopack uninstaller output:", smoke, StringComparison.Ordinal);
-        Assert.Contains("--verbose --log $velopackUninstallLogPath --rootDir $install", smoke, StringComparison.Ordinal);
-        Assert.Contains("Velopack log candidate:", smoke, StringComparison.Ordinal);
-        Assert.Contains("Get-MotifDiscoveryRegistryState", smoke, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void WindowsPackageSmokeWaitsForVelopackProcessesAndReadsLogsWithSharing()
-    {
-        var repositoryRoot = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
-        var smoke = File.ReadAllText(Path.Combine(repositoryRoot, "tools/package-smoke.ps1"));
-        var uninstall = smoke.IndexOf("$uninstallOutput = & $updateExecutable", StringComparison.Ordinal);
-        var wait = smoke.IndexOf("$remainingInstallProcesses = @(Wait-ForInstallProcesses)", uninstall, StringComparison.Ordinal);
-        var diagnostics = smoke.LastIndexOf("foreach ($candidatePath in $velopackLogsBeforeUninstall.Keys", StringComparison.Ordinal);
-
-        Assert.True(uninstall >= 0 && wait > uninstall && diagnostics > wait,
-            "The Windows smoke must wait for Velopack processes before reading uninstall logs.");
-        Assert.Contains("Get-CimInstance -ClassName Win32_Process", smoke, StringComparison.Ordinal);
-        Assert.Contains("[System.IO.FileShare]::ReadWrite", smoke, StringComparison.Ordinal);
-        Assert.Contains("[System.IO.FileShare]::Delete", smoke, StringComparison.Ordinal);
-        Assert.Contains("[System.IO.StreamReader]::new", smoke, StringComparison.Ordinal);
-        Assert.Contains("[System.IO.FileStream]::new", smoke, StringComparison.Ordinal);
-        Assert.Contains("Get-InstallProcesses", smoke, StringComparison.Ordinal);
-        Assert.DoesNotContain("[System.IO.File]::ReadAllText", smoke, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void PackageReleaseStagesTheWorkerPublishAndRejectsFrameworkDependentAppHosts()
     {
         var repositoryRoot = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
         var release = File.ReadAllText(Path.Combine(repositoryRoot, "tools/package-release.ps1"));
         var normalizedRelease = System.Text.RegularExpressions.Regex.Replace(release, @"[ \t]*`(?:\r\n|\n|\r)[ \t]*", " ");
-        var appPublish = normalizedRelease.IndexOf("Publish-MotifProject (Join-Path $repoRoot 'src/SIL.Motif.App/SIL.Motif.App.csproj') $stage $frontEndBuildDirectory", StringComparison.Ordinal);
         var cliPublish = normalizedRelease.IndexOf("Publish-MotifProject (Join-Path $repoRoot 'src/SIL.Motif.Cli/SIL.Motif.Cli.csproj') $stage $frontEndBuildDirectory", StringComparison.Ordinal);
         var workerPublish = normalizedRelease.IndexOf("Publish-MotifProject (Join-Path $repoRoot 'src/SIL.Motif.Worker/SIL.Motif.Worker.csproj') $workerPublishDirectory $workerBuildDirectory", StringComparison.Ordinal);
         var workerCopy = normalizedRelease.IndexOf("Copy-Item -LiteralPath $workerAssetSource -Destination $workerAssetDestination -Force", StringComparison.Ordinal);
         var runtimeConfigCheck = normalizedRelease.IndexOf("includedFrameworks", StringComparison.Ordinal);
 
-        Assert.True(appPublish >= 0 && cliPublish > appPublish && workerPublish > cliPublish &&
+        Assert.True(cliPublish >= 0 && workerPublish > cliPublish &&
                     workerCopy > workerPublish && runtimeConfigCheck > workerCopy,
             "The self-contained Worker publish must replace front-end copies before runtime configs are validated.");
-        Assert.Contains("SIL.Motif.App.runtimeconfig.json", release, StringComparison.Ordinal);
         Assert.Contains("motif.runtimeconfig.json", release, StringComparison.Ordinal);
         Assert.Contains("SIL.Motif.Worker.runtimeconfig.json", release, StringComparison.Ordinal);
         Assert.Contains("$frontEndBuildDirectory = (Join-Path $intermediateRoot 'front-end-build')", normalizedRelease, StringComparison.Ordinal);
         Assert.Contains("$workerBuildDirectory = (Join-Path $intermediateRoot 'worker-build')", normalizedRelease, StringComparison.Ordinal);
         Assert.Contains("$workerPublishDirectory $workerBuildDirectory", normalizedRelease, StringComparison.Ordinal);
         Assert.Contains("-p:MotifBinRoot=$BuildOutputRoot", release, StringComparison.Ordinal);
-        var unixSmoke = File.ReadAllText(Path.Combine(repositoryRoot, "tools/package-smoke-unix.sh"));
-        Assert.Contains("cmp -- \"$staged_worker_runtime_config\" \"$worker_runtime_config\"", unixSmoke, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void UnixPackageSmokeWaitsForThePackagedWorkerToExitBeforeCheckingItsJob()
-    {
-        var repositoryRoot = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
-        var smoke = File.ReadAllText(Path.Combine(repositoryRoot, "tools/package-smoke-unix.sh"));
-        var queuedJob = smoke.IndexOf("job_id=$(MOTIF_SUPPRESS_KICK=1", StringComparison.Ordinal);
-        var workerWait = smoke.IndexOf("wait \"$worker_pid\"", StringComparison.Ordinal);
-        var statusCheck = smoke.IndexOf("job_json=$(\"$cli_shim\" jobs show", StringComparison.Ordinal);
-
-        Assert.True(queuedJob >= 0 && workerWait > queuedJob && statusCheck > workerWait,
-            "The Unix package smoke must queue without detaching, wait for its packaged Worker, then read the job.");
-        Assert.Contains("cat \"$worker_output\"", smoke, StringComparison.Ordinal);
     }
 
     private static Assembly LoadAppAssembly() =>

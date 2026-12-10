@@ -65,6 +65,14 @@ public static int Main(string[] args)
     if (args.Length > 0 && args[0] == "--update-smoke")
         return PackageUpdateSmoke.RunAsync(args).GetAwaiter().GetResult();
 
+    if (args.Length > 1 && args[0] == "mcp" && args[1] == "install")
+    {
+        var processEnvironment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+            processEnvironment[(string)entry.Key] = entry.Value?.ToString();
+        return McpInstallCommand.Run(args[2..], Console.Out, Console.Error, processEnvironment);
+    }
+
     if (args.Length > 0 && args[0] == "mcp")
         return McpCommand.Run(args[1..], Console.Error);
 

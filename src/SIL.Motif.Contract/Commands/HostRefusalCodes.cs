@@ -22,6 +22,14 @@ public static class HostRefusalCodes
     public const string CliPickPath = "cli.pick-path";
     /// <summary>A CLI verb was given a flag its usage line does not declare, so it was not run.</summary>
     public const string CliUnknownFlag = "cli.unknown-flag";
+    /// <summary><c>motif mcp install</c> named a client it does not set up, or none.</summary>
+    public const string CliMcpClientUnknown = "cli.mcp-client-unknown";
+    /// <summary><c>motif mcp install</c> found the client's configuration file unreadable as plain JSON, so it wrote nothing.</summary>
+    public const string CliMcpConfigUnreadable = "cli.mcp-config-unreadable";
+    /// <summary><c>motif mcp install</c> needs the client's command-line tool and it is not on PATH.</summary>
+    public const string CliMcpClientUnavailable = "cli.mcp-client-unavailable";
+    /// <summary>A client's own command failed while <c>motif mcp install</c> registered Motif with it.</summary>
+    public const string CliMcpInstallFailed = "cli.mcp-install-failed";
 
     /// <summary>An MCP tool was asked for a guide topic that does not exist.</summary>
     public const string GuideUnknownTopic = "guide.unknown-topic";

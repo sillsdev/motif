@@ -18,7 +18,6 @@ if (-not (Test-Path -LiteralPath $stage -PathType Container)) {
 
 $suffix = if ($RuntimeIdentifier -eq 'win-x64') { '.exe' } else { '' }
 $entryPoints = @(
-    [ordered]@{ name = 'app'; file = "SIL.Motif.App$suffix" },
     [ordered]@{ name = 'cli'; file = "motif$suffix" },
     [ordered]@{ name = 'worker'; file = "SIL.Motif.Worker$suffix" },
     [ordered]@{ name = 'parser'; file = "pangloss$suffix" }
@@ -31,7 +30,7 @@ foreach ($entryPoint in $entryPoints) {
     }
 }
 
-foreach ($directoryName in @('app', 'cli')) {
+foreach ($directoryName in @('cli')) {
     if (Test-Path -LiteralPath (Join-Path $stage $directoryName)) {
         throw "Package staging must not split entry points into '$directoryName': $stage"
     }
