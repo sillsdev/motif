@@ -184,9 +184,9 @@ public static class GdrSectionDecision
     /// The decision is in the Baseline: the section's Decisions heading holds entries and no open Draft stages another. It does not mean the section links an
     /// object it governs; #1275 plans that link-based meaning, which would repoint this value.
     /// </summary>
-    public const string Applied = "applied";
+    public const string Applied = "recorded";
     /// <summary>An open Draft (or the pending changes) stages at least one judgement call the Baseline does not hold yet.</summary>
-    public const string NotApplied = "not-applied";
+    public const string NotApplied = "staged";
 }
 
 /// <summary>
@@ -209,7 +209,7 @@ public static class GdrSectionDecision
 /// <param name="Status">A <see cref="GdrSectionStatus"/> value.</param>
 /// <param name="Decisions">How many judgement calls the Baseline's section records under its Decisions heading, so they are applied.</param>
 /// <param name="DecisionsNotApplied">How many more an open Draft stages (the most any one Draft adds), not yet applied.</param>
-/// <param name="Decision">A <see cref="GdrSectionDecision"/> value: <c>not-applied</c> when <paramref name="DecisionsNotApplied"/> is above zero, else <c>applied</c> when <paramref name="Decisions"/> is, else <c>none</c>.</param>
+/// <param name="Decision">A <see cref="GdrSectionDecision"/> value: <c>staged</c> when <paramref name="DecisionsNotApplied"/> is above zero, else <c>recorded</c> when <paramref name="Decisions"/> is, else <c>none</c>.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GdrSectionCoverage(
     string Gdr, string Title, int Claims, int ClaimsRun, int ClaimsNotRun, long Words, long Tokens, long Fits, long FitsUnverified, long DoesNotFit,
