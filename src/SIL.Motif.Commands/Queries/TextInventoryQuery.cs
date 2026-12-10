@@ -44,6 +44,7 @@ public sealed record TextInventoryResponse(IReadOnlyList<TextChoiceSummary> Text
     public int Total { get; init; }
 
     /// <summary>The cursor for the next page, or null at the end.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
 }
 

@@ -27,7 +27,7 @@ internal static class SourceTools
             Schema.Object(("id", Schema.String("One Source id, such as WEB. Omit to list every Source."), false),
                 ("ref", Schema.String("A chapter such as MAT 5. Adds a place to each Source: InContext, Current or Later."), false),
                 ("all", Schema.Boolean("Also list Removed Sources."), false),
-                ("limit", Schema.Integer("Sources in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
+                ("limit", Schema.Integer("Sources in a page of the list, or Documents in a page of one Source's corpus. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
                 ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false)),
             true, true, false, true,
             (c, a, ct) => Task.FromResult(Sources(c.ProjectPath, a.Optional("id"), a.Optional("ref"), a.Flag("all"), a.OptionalInt("limit"), a.Optional("cursor"))))
@@ -47,7 +47,7 @@ internal static class SourceTools
     {
         var read = id is null
             ? SourceQuery.List(new SourceListRequest(project, all, null, limit, cursor))
-            : Single(SourceQuery.Show(new SourceShowRequest(project, id)));
+            : Single(SourceQuery.Show(new SourceShowRequest(project, id, null, limit, cursor)));
         if (!read.Succeeded || chapter is null) return ToolOutcome.From(read);
         var where = SourceQuery.WhereAll(new SourceWhereRequest(project, chapter, id));
         if (!where.Succeeded) return ToolOutcome.Refused(where.Refusal!);
@@ -60,6 +60,7 @@ internal static class SourceTools
     private static CommandOutcome<SourceListResponse> Single(CommandOutcome<SourceShowResponse> shown) =>
         shown.Succeeded
             ? CommandOutcome<SourceListResponse>.Success(new([shown.Value!.Source])
-                { Baseline = shown.Value.Baseline, IsStale = shown.Value.IsStale })
+                { Baseline = shown.Value.Baseline, IsStale = shown.Value.IsStale, Corpus = shown.Value.Corpus,
+                  Total = shown.Value.Total, NextCursor = shown.Value.NextCursor })
             : CommandOutcome<SourceListResponse>.Refused(shown.Refusal!);
 }

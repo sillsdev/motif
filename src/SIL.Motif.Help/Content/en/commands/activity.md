@@ -29,4 +29,4 @@ The MCP tool `motif_activity` takes `log` and returns the same summary; without 
 
 ## Paging
 
-A page holds as many list rows (repeats, then never-called verbs and tools; the by-tool, session and lane tables stay whole) as fit the 8 KB read budget, or exactly `--limit` (from 1 to 200) when given. `total` says how many there are, and `nextCursor` (human output: `--cursor`) continues the read; pass it back unchanged.
+A page holds as many rows, counted across the by-tool, refusal, lane, session, profile, surface, lane-tool and repeat-hour tables, then the repeats, then the never-called verbs and tools, in that order (the call totals stay whole) as fit the 8 KB read budget, or exactly `--limit` (from 1 to 200) when given. `total` says how many there are, and `nextCursor` (human output: `--cursor`) continues the read; pass it back unchanged.

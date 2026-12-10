@@ -50,6 +50,10 @@ public sealed record SourceListResponse(IReadOnlyList<SourceSummary> Sources)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
 
+    /// <summary>The corpus of the one Source a list of one was asked for, its Documents paged by <see cref="NextCursor"/>; null for any other list.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CorpusDetailProjection? Corpus { get; init; }
+
     /// <summary>The page of <paramref name="rows"/> Sources from <paramref name="offset"/>.</summary>
     public SourceListResponse Window(int offset, int rows)
     {

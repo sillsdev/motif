@@ -47,10 +47,20 @@ internal static class ReadPaging
         if (Offset(cursor, out var offset) is { } invalidCursor) return CommandOutcome<T>.Refused(invalidCursor);
         if (limit is { } asked && !ResultPaging.IsValid(offset, asked))
             return CommandOutcome<T>.Refused(Invalid($"Use a limit from 1 to {ResultPaging.MaxLimit}."));
-        return CommandOutcome<T>.Success(limit is { } rows
-            ? window(offset, rows)
-            : ReadBudget.Fit(ResultPaging.MaxLimit, count => window(offset, count), reserve: ReadBudget.EnvelopeReserve));
+        return FitAt(limit, offset, window);
     }
+
+    /// <summary>The page <see cref="Fit{T}"/> makes from a start the caller has already found, for a read whose cursor names a row and not an offset.</summary>
+    internal static CommandOutcome<T> FitAt<T>(int? limit, int start, Func<int, int, T> window) where T : class
+    {
+        if (limit is { } asked && !ResultPaging.IsValid(start, asked))
+            return CommandOutcome<T>.Refused(Invalid($"Use a limit from 1 to {ResultPaging.MaxLimit}."));
+        return CommandOutcome<T>.Success(limit is { } rows
+            ? window(start, rows)
+            : ReadBudget.Fit(ResultPaging.MaxLimit, count => window(start, count), reserve: ReadBudget.EnvelopeReserve));
+    }
+
+    internal static Refusal InvalidCursor() => Invalid("--cursor must be the nextCursor a previous page returned.");
 
     private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
 }

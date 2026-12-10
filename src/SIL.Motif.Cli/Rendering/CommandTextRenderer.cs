@@ -914,7 +914,7 @@ public static class CommandTextRenderer
         foreach (var (lane, count) in summary.ByLane) text.AppendLine($"  {lane}: {count}");
         text.AppendLine("Calls by profile:");
         foreach (var (profile, count) in summary.ByProfile) text.AppendLine($"  {profile}: {count}");
-        text.AppendLine($"Calls by session ({summary.BySession.Count} sessions):");
+        text.AppendLine($"Calls by session ({summary.SectionTotals.GetValueOrDefault(nameof(summary.BySession), summary.BySession.Count)} sessions):");
         foreach (var (session, count) in summary.BySession) text.AppendLine($"  {session}: {count}");
         text.AppendLine("Top tools per lane:");
         foreach (var (lane, tools) in summary.ByLaneTool)
@@ -926,11 +926,11 @@ public static class CommandTextRenderer
         if (summary.RepeatsByLaneHour.Count > 0)
             text.AppendLine("Busiest repeat hours: " + string.Join(", ", summary.RepeatsByLaneHour
                 .OrderByDescending(hour => hour.Value).ThenBy(hour => hour.Key, StringComparer.Ordinal).Take(5).Select(hour => $"{hour.Key} {hour.Value}")));
-        text.AppendLine($"Never called: {Math.Max(summary.NeverCalledVerbCount, summary.NeverCalledVerbs.Count)} catalog verbs, {Math.Max(summary.NeverCalledToolCount, summary.NeverCalledDefaultTools.Count)} default-profile tools");
+        text.AppendLine($"Never called: {summary.SectionTotals.GetValueOrDefault(nameof(summary.NeverCalledVerbs), summary.NeverCalledVerbs.Count)} catalog verbs, {summary.SectionTotals.GetValueOrDefault(nameof(summary.NeverCalledDefaultTools), summary.NeverCalledDefaultTools.Count)} default-profile tools");
         if (summary.NeverCalledVerbs.Count > 0) text.AppendLine("  verbs: " + string.Join(", ", summary.NeverCalledVerbs));
         if (summary.NeverCalledDefaultTools.Count > 0) text.AppendLine("  default tools: " + string.Join(", ", summary.NeverCalledDefaultTools));
         if (summary.NextCursor is { } next)
-            text.AppendLine($"The list rows (repeats, then never-called verbs and tools) continue; {summary.RowTotal:N0} in all. Next page: --cursor {next}");
+            text.AppendLine($"The rows (lists, then tables) continue; {summary.RowTotal:N0} in all. Next page: --cursor {next}");
         return text.ToString();
     }
 

@@ -57,9 +57,8 @@ public sealed class GroupCPagingTests
         Walk(cursor => ReadPaging.Fit(null, cursor, whole.Window).Value!, page => page.Sources.Select(source => source.Id), page => page.NextCursor, 120);
     }
 
-    // The per-tool, session and lane tables stay whole, so this log is over 8 KB whatever the list rows do (#398).
     [Fact]
-    public void ActivityPagesItsListRowsOnceAndKeepsTheCounts()
+    public void ActivityPagesEveryListAndTableRowOnce()
     {
         var folder = Path.Combine(Path.GetTempPath(), "activity-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -68,19 +67,30 @@ public sealed class GroupCPagingTests
             var lines = new List<string>();
             for (var tool = 0; tool < 150; tool++)
                 for (var call = 0; call < 2; call++)
-                    lines.Add(JsonSerializer.Serialize(new { tool = "tool" + tool.ToString("D3"), outcome = "ok", lane = "lane" + tool, session = "s", argHash = "h", ts = "2026-12-01T10:00:00Z" }));
+                    lines.Add(JsonSerializer.Serialize(new { tool = "tool" + tool.ToString("D3"), outcome = "ok", lane = "lane" + tool, session = "s" + tool, argHash = "h", ts = "2026-12-01T10:00:00Z" }));
             File.WriteAllLines(Path.Combine(folder, "calls-2026-12-01.jsonl"), lines);
             var read = ActivityQuery.Read(new ActivityRequest(folder), []);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             Assert.Equal(300, read.Value!.Total);
-            var rows = Walk(cursor => ActivityQuery.Read(new ActivityRequest(folder, null, cursor), []).Value!,
-                page => page.Repeats.Select(repeat => repeat.Lane + " " + repeat.Tool).Concat(page.NeverCalledVerbs.Select(verb => "verb " + verb)),
-                page => page.NextCursor, read.Value.RowTotal, budget: false);
+            var rows = Walk(cursor => ActivityQuery.Read(new ActivityRequest(folder, null, cursor), []).Value!, ActivityRows, page => page.NextCursor, read.Value.RowTotal);
             Assert.Equal(300, ActivityQuery.Read(new ActivityRequest(folder, 1), []).Value!.Total);
-            Assert.NotEmpty(rows);
+            Assert.Contains(rows, row => row.StartsWith("BySession ", StringComparison.Ordinal));
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    internal static IEnumerable<string> ActivityRows(ActivitySummary page) =>
+        page.Repeats.Select(repeat => "Repeats " + repeat.Lane + " " + repeat.Tool)
+            .Concat(page.NeverCalledVerbs.Select(verb => "Verbs " + verb))
+            .Concat(page.NeverCalledDefaultTools.Select(tool => "Tools " + tool))
+            .Concat(page.ByTool.Keys.Select(key => "ByTool " + key))
+            .Concat(page.RefusalsByCode.Keys.Select(key => "Refusals " + key))
+            .Concat(page.ByLane.Keys.Select(key => "ByLane " + key))
+            .Concat(page.BySession.Keys.Select(key => "BySession " + key))
+            .Concat(page.ByProfile.Keys.Select(key => "ByProfile " + key))
+            .Concat(page.BySurface.Keys.Select(key => "BySurface " + key))
+            .Concat(page.ByLaneTool.Keys.Select(key => "ByLaneTool " + key))
+            .Concat(page.RepeatsByLaneHour.Keys.Select(key => "Hour " + key));
 
     [Fact]
     public void AnExplicitLimitIsExactAndABadCursorRefuses()

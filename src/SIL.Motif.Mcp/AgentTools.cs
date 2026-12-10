@@ -1037,7 +1037,7 @@ internal static class AgentTools
             string.Empty,
             AgentClass.Read,
             Schema.Object(("log", Schema.String("A call-log file, or the folder of them, to summarize instead of this session."), false),
-                ("limit", Schema.Integer("With log: list rows (repeats, then never-called verbs and tools) in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
+                ("limit", Schema.Integer("With log: rows (the tables, then repeats, then the never-called lists) in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
                 ("cursor", Schema.String("With log: opaque cursor from a previous response's nextCursor; omit for the first page."), false)),
             true,
             true,

@@ -18,7 +18,7 @@
       },
       "limit": {
         "type": "integer",
-        "description": "Sources in a page. Leave it out and the page fills the 8 KB read budget and names the total.",
+        "description": "Sources in a page of the list, or Documents in a page of one Source\u0027s corpus. Leave it out and the page fills the 8 KB read budget and names the total.",
         "minimum": 1,
         "maximum": 200
       },

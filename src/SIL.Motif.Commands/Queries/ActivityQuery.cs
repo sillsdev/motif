@@ -12,7 +12,7 @@ namespace SIL.Motif.Commands.Queries;
 
 /// <summary>The one field an activity read needs: a call-log file or the folder of them.</summary>
 /// <param name="LogPath">A <c>calls-YYYY-MM-DD.jsonl</c> file, or the folder that holds them.</param>
-/// <param name="Limit">The most list rows to return (repeats, then never-called verbs, then never-called tools), from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.</param>
+/// <param name="Limit">The most list rows to return (the by-tool, refusal, lane, session, profile, surface, lane-tool and repeat-hour tables, then repeats, then never-called verbs and tools), from 1 to 200. Leave it out and the page fills the 8 KB read budget and names the total.</param>
 /// <param name="Cursor">The previous page's nextCursor, or null for the first page.</param>
 public sealed record ActivityRequest(string LogPath, int? Limit = null, string? Cursor = null);
 
@@ -72,36 +72,47 @@ public sealed record ActivitySummary(
     int RepeatedCalls, IReadOnlyDictionary<string, int> RepeatsByLaneHour, DateTimeOffset? First, DateTimeOffset? Last,
     IReadOnlyList<string> NeverCalledVerbs, IReadOnlyList<string> NeverCalledDefaultTools)
 {
-    /// <summary>How many list rows the whole summary holds (repeats, never-called verbs, never-called tools); 0 on a summary that was not paged.</summary>
+    /// <summary>How many rows the whole summary holds across every list and table; 0 on a summary that was not paged.</summary>
     public int RowTotal { get; init; }
 
-    /// <summary>How many catalog verbs the log never calls, whatever the page shows; 0 on a summary that was not paged.</summary>
-    public int NeverCalledVerbCount { get; init; }
+    /// <summary>How many rows each list or table holds whole, by property name, whatever the page shows; empty on a summary that was not paged.</summary>
+    public IReadOnlyDictionary<string, int> SectionTotals { get; init; } = new Dictionary<string, int>();
 
-    /// <summary>How many default-profile tools the log never calls, whatever the page shows; 0 on a summary that was not paged.</summary>
-    public int NeverCalledToolCount { get; init; }
-
-    /// <summary>The cursor for the next page of list rows, or null at the end.</summary>
+    /// <summary>The cursor for the next page of rows, or null at the end.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
 
-    /// <summary>The page of <paramref name="rows"/> list rows from <paramref name="offset"/>; every count stays whole.</summary>
+    /// <summary>The page of <paramref name="rows"/> rows from <paramref name="offset"/>, one run through the tables, then repeats, then the never-called lists; every count stays whole.</summary>
     public ActivitySummary Window(int offset, int rows)
     {
-        var all = Repeats.Count + NeverCalledVerbs.Count + NeverCalledDefaultTools.Count;
-        var repeats = ResultPaging.Slice(offset, rows, 0, Repeats.Count);
-        var verbs = ResultPaging.Slice(offset, rows, Repeats.Count, NeverCalledVerbs.Count);
-        var tools = ResultPaging.Slice(offset, rows, Repeats.Count + NeverCalledVerbs.Count, NeverCalledDefaultTools.Count);
-        return this with
+        var before = 0;
+        var taken = 0;
+        var totals = new Dictionary<string, int>();
+        List<T> List<T>(string name, IReadOnlyList<T> source)
         {
-            Repeats = Repeats.Skip(repeats.Start).Take(repeats.Take).ToList(),
-            NeverCalledVerbs = NeverCalledVerbs.Skip(verbs.Start).Take(verbs.Take).ToList(),
-            NeverCalledDefaultTools = NeverCalledDefaultTools.Skip(tools.Start).Take(tools.Take).ToList(),
-            RowTotal = all,
-            NeverCalledVerbCount = NeverCalledVerbs.Count,
-            NeverCalledToolCount = NeverCalledDefaultTools.Count,
-            NextCursor = ResultPaging.NextCursor(offset, repeats.Take + verbs.Take + tools.Take, all),
+            var part = ResultPaging.Slice(offset, rows, before, source.Count);
+            before += source.Count;
+            taken += part.Take;
+            totals[name] = source.Count;
+            return source.Skip(part.Start).Take(part.Take).ToList();
+        }
+        Dictionary<string, V> Table<V>(string name, IReadOnlyDictionary<string, V> source) =>
+            List(name, source.ToList()).ToDictionary(pair => pair.Key, pair => pair.Value);
+        var page = this with
+        {
+            ByTool = Table(nameof(ByTool), ByTool),
+            RefusalsByCode = Table(nameof(RefusalsByCode), RefusalsByCode),
+            ByLane = Table(nameof(ByLane), ByLane),
+            BySession = Table(nameof(BySession), BySession),
+            ByProfile = Table(nameof(ByProfile), ByProfile),
+            BySurface = Table(nameof(BySurface), BySurface),
+            ByLaneTool = Table(nameof(ByLaneTool), ByLaneTool),
+            RepeatsByLaneHour = Table(nameof(RepeatsByLaneHour), RepeatsByLaneHour),
+            Repeats = List(nameof(Repeats), Repeats),
+            NeverCalledVerbs = List(nameof(NeverCalledVerbs), NeverCalledVerbs),
+            NeverCalledDefaultTools = List(nameof(NeverCalledDefaultTools), NeverCalledDefaultTools),
         };
+        return page with { RowTotal = before, SectionTotals = totals, NextCursor = ResultPaging.NextCursor(offset, taken, before) };
     }
 }
 

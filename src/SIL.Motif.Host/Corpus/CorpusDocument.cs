@@ -126,15 +126,19 @@ public sealed record StoredCorpus(
         Documents.Where(d => d.EffectiveCapabilities(Provenance.Origin).PermitsDerivedArtefacts).ToArray();
 
     /// <summary>What to tell a person who asked for a derived artefact and cannot have all of the corpus.</summary>
-    public string DescribeDerivationRestrictions()
+    public string DescribeDerivationRestrictions(int maxListed = int.MaxValue)
     {
         var permitted = DocumentsPermittingDerivation().Count;
         if (permitted == Documents.Count)
             return $"All {Documents.Count} document(s) in '{CorpusId}' permit derived works.";
 
-        var blocked = Documents
-            .Where(d => !d.EffectiveCapabilities(Provenance.Origin).PermitsDerivedArtefacts)
-            .Select(d => $"  - {d.Title}: {d.EffectiveCapabilities(Provenance.Origin).WhyDerivedArtefactsAreNotPermitted(d.Title)}");
+        var blockedAll = Documents
+            .Where(d => !d.EffectiveCapabilities(Provenance.Origin).PermitsDerivedArtefacts).ToArray();
+        var blocked = blockedAll.Take(maxListed)
+            .Select(d => $"  - {d.Title}: {d.EffectiveCapabilities(Provenance.Origin).WhyDerivedArtefactsAreNotPermitted(d.Title)}")
+            .ToList();
+        if (blockedAll.Length > blocked.Count)
+            blocked.Add($"  - and {blockedAll.Length - blocked.Count} more; each Document row says whether it permits derived works.");
 
         return $"{permitted} of {Documents.Count} document(s) in '{CorpusId}' permit derived works. " +
                $"The rest do not, and are excluded from anything published:{Environment.NewLine}" +

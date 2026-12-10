@@ -63,6 +63,8 @@ public static class CorpusProjectionQuery
             attestor,
             accuracyStatement,
             documents,
-            corpus.DescribeDerivationRestrictions());
+            corpus.DescribeDerivationRestrictions(MaxRestrictionsListed));
     }
+
+    private const int MaxRestrictionsListed = 3;
 }
