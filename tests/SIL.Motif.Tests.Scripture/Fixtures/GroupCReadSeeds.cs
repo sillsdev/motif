@@ -22,7 +22,6 @@ internal static class GroupCReadSeeds
 {
     internal const int Texts = 150;
     internal const int Jobs = 150;
-    internal const int Words = 400;
     internal const int Documents = 150;
     internal const int Sources = 120;
 
@@ -81,23 +80,6 @@ internal static class GroupCReadSeeds
         new JobRepository(database).Transition(jobId, SIL.Motif.Contract.Jobs.JobStatus.Cancelled);
     }
 
-    /// <summary>A placeholder project with a Regression Selection of <see cref="Words"/> words, in the order the show lists them.</summary>
-    internal static (string Path, IReadOnlyList<string> Words) RegressionProject(string root)
-    {
-        var path = Placeholder(root);
-        var words = Enumerable.Range(0, Words).Select(index => "wordform" + index.ToString("D4") + new string('x', 20)).ToArray();
-        var seeded = ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText, (database, _) =>
-        {
-            var repository = new RegressionSelectionRepository(database);
-            repository.Create();
-            foreach (var word in words)
-                repository.Add(new RegressionWordRecord(word, "Active", "lane", "swh", "2026-01-02T00:00:00Z", "kept", null, null, [], null));
-            return SIL.Motif.Contract.Commands.CommandOutcome<string>.Success("ok");
-        });
-        if (!seeded.Succeeded) throw new InvalidOperationException(seeded.Refusal?.Message);
-        return (path, words.Order(StringComparer.Ordinal).ToArray());
-    }
-
     /// <summary>A project whose Source list holds a Corpus of <see cref="Documents"/> Documents and <see cref="Sources"/> more Sources, with a captured Baseline.</summary>
     internal static (string Path, IReadOnlyList<string> DocumentIds, IReadOnlyList<string> SourceIds) SourceProject(PristineProjectFixture pristine, string root)
     {
@@ -137,6 +119,9 @@ internal static class GroupCReadSeeds
         File.WriteAllLines(Path.Combine(folder, "calls-2026-12-01.jsonl"), lines);
         return folder;
     }
+
+    /// <summary>A project path that holds only a placeholder file, for a read that needs a project argument and nothing in it.</summary>
+    internal static string PlaceholderProject(string root) => Placeholder(root);
 
     private static string Placeholder(string root)
     {

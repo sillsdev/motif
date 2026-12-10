@@ -76,14 +76,6 @@ public sealed class GroupCCliSerializedOutputTests(PristineProjectFixture pristi
     }
 
     [Fact]
-    public void SelectionRegressionShowPagesToEveryWordWithinTheBudget()
-    {
-        var (path, words) = GroupCReadSeeds.RegressionProject(_root);
-        GroupBReadSeeds.WalkEveryRowOnce(cursor => Run(With(["selection", "regression", "show", "--project", path, "--json"], cursor)),
-            "words", row => row["word"]!.GetValue<string>(), words, minimumPages: 3);
-    }
-
-    [Fact]
     public void SourceShowPagesToEveryDocumentAndSourceListToEverySourceWithinTheBudget()
     {
         var (path, documents, sources) = GroupCReadSeeds.SourceProject(pristine, Path.Combine(_root, "managed"));

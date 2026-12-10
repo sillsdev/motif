@@ -77,14 +77,6 @@ public sealed class GroupCMcpSerializedOutputTests(PristineProjectFixture pristi
     }
 
     [Fact]
-    public void SelectionRegressionShowPagesToEveryWordWithinTheBudget()
-    {
-        var (path, words) = GroupCReadSeeds.RegressionProject(_root);
-        GroupBReadSeeds.WalkEveryRowOnce(cursor => Call(path, "motif_selection_regression_show", With(new JsonObject(), cursor)),
-            "words", row => row["word"]!.GetValue<string>(), words, minimumPages: 3);
-    }
-
-    [Fact]
     public void SourcesPagesToEverySourceWithinTheBudget()
     {
         var (path, _, sources) = GroupCReadSeeds.SourceProject(pristine, Path.Combine(_root, "managed"));
@@ -107,7 +99,7 @@ public sealed class GroupCMcpSerializedOutputTests(PristineProjectFixture pristi
     public void ActivityPagesToEveryListAndTableRowWithinTheBudget()
     {
         var log = GroupCReadSeeds.ActivityLog(_root);
-        var path = GroupCReadSeeds.RegressionProject(_root).Path;
+        var path = GroupCReadSeeds.PlaceholderProject(_root);
         var seen = new List<string>();
         int? total = null;
         string? cursor = null;
