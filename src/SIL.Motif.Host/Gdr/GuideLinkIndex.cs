@@ -9,11 +9,10 @@ using SIL.TextEditing.Markdown;
 
 namespace SIL.Motif.Host.Gdr;
 
-/// <summary>One word a Guide section's evidence batches name.</summary>
+/// <summary>One word a Guide section is about: the form of a wordform its Discussion links.</summary>
 /// <param name="Form">The word as written, in NFC.</param>
-/// <param name="WordId">The FieldWorks wordform the batch names, or null.</param>
-/// <param name="Readings">The Reading signature ids the batches name for it, distinct, in the order written.</param>
-public sealed record GuideSectionWord(string Form, Guid? WordId, IReadOnlyList<string> Readings);
+/// <param name="WordId">The FieldWorks wordform it links, or null.</param>
+public sealed record GuideSectionWord(string Form, Guid? WordId);
 
 /// <summary>One Guide section as the link index holds it.</summary>
 /// <param name="Id">The section's guid.</param>
@@ -21,7 +20,7 @@ public sealed record GuideSectionWord(string Form, Guid? WordId, IReadOnlyList<s
 /// <param name="Title">The section's name.</param>
 /// <param name="Parent">The guid of the section that owns it, or null for a top-level section.</param>
 /// <param name="Links">The objects its Discussion links to, distinct, in the order first linked; a picture is not a link.</param>
-/// <param name="Words">The words its evidence batches name, in the order first written.</param>
+/// <param name="Words">The words of the wordforms its Discussion links, in the order first linked.</param>
 /// <param name="Patterns">The ambiguity patterns it owns, with the state each read as.</param>
 public sealed record GuideSection(Guid Id, string Number, string Title, Guid? Parent, IReadOnlyList<Guid> Links, IReadOnlyList<GuideSectionWord> Words,
     IReadOnlyList<GdrPattern> Patterns)
@@ -32,7 +31,7 @@ public sealed record GuideSection(Guid Id, string Number, string Title, Guid? Pa
 
 /// <summary>
 /// The two-way index between Guide sections and the objects, words and Readings they cite (#1279), built by one scan of the Guide:
-/// the hyperlink runs of each section's Discussion and the <c>motif-evidence</c> blocks under it. FieldWorks is the source of truth,
+/// the hyperlink runs of each section's Discussion and the ambiguity patterns it owns. FieldWorks is the source of truth,
 /// so nothing is stored: dropping the index and building it again from the same project gives the same answer. A link to an owner
 /// covers what it owns, exactly as the Guide check counts coverage.
 /// </summary>
@@ -117,7 +116,6 @@ public sealed class GuideLinkIndex
     public static GuideLinkIndex Build(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        var batches = GdrEvidenceReader.Scan(cache).Where(batch => batch.Block is not null).ToArray();
         var patterns = GdrPatternReader.Scan(cache);
         var sections = new List<GuideSection>();
         var seen = new HashSet<Guid>();
@@ -132,22 +130,9 @@ public sealed class GuideLinkIndex
                             if (!links.Contains(guid)) links.Add(guid);
                 sections.Add(new GuideSection(item.Guid, GdrSectionSupport.NumberOf(cache, item),
                     GdrReader.Texts(item.Name).FirstOrDefault(text => text.Length > 0) ?? "", (item.Owner as ICmPossibility)?.Guid, links,
-                    Words(batches, item.Guid), [.. patterns.Where(pattern => pattern.Section == item.Guid)]));
+                    [], [.. patterns.Where(pattern => pattern.Section == item.Guid)]));
             }
         return new GuideLinkIndex(WithWordformLinks(cache, sections));
-    }
-
-    private static IReadOnlyList<GuideSectionWord> Words(GdrEvidenceBatch[] batches, Guid section)
-    {
-        var words = new List<(string Form, Guid? Id, List<string> Readings)>();
-        foreach (var batch in batches.Where(batch => batch.Block!.Guides.Contains(section)))
-            foreach (var row in batch.Block!.Rows)
-            {
-                var at = words.FindIndex(word => WordTypeKey.Of(word.Form) == row.Key);
-                if (at < 0) words.Add((row.Form, row.WordId, [.. row.Readings]));
-                else foreach (var reading in row.Readings) if (!words[at].Readings.Contains(reading)) words[at].Readings.Add(reading);
-            }
-        return [.. words.Select(word => new GuideSectionWord(word.Form, word.Id, word.Readings))];
     }
 
     // A section that links a wordform, or one of its analyses, is also about the word that wordform spells.
@@ -167,7 +152,7 @@ public sealed class GuideLinkIndex
                 foreach (var ws in wordform.Form.AvailableWritingSystemIds)
                     if (wordform.Form.get_String(ws).Text is { Length: > 0 } text &&
                         !words.Any(word => WordTypeKey.Of(word.Form) == WordTypeKey.Of(text)))
-                        words.Add(new GuideSectionWord(text.Normalize(System.Text.NormalizationForm.FormC), wordform.Guid, []));
+                        words.Add(new GuideSectionWord(text.Normalize(System.Text.NormalizationForm.FormC), wordform.Guid));
             }
             result.Add(section with { Words = words });
         }

@@ -26,7 +26,7 @@ internal static class TargetResolution
         }
 
         var resolved = CanonicalIdResolver.Resolve(cache, targetId);
-        GdrSectionSupport.RequireNotEvidence(resolved, kind);
+        GdrSectionSupport.RequireNotGuideData(resolved, kind);
         if (resolved is not T typed)
         {
             // typeof(T).Name is "I" + the LibLCM class name for every target interface here; trim it for messages.

@@ -22,7 +22,7 @@ public static class GuidePatternCommands
         if (request.Forms is null || request.Forms.Count < GuidePatternBlock.MinForms || request.Forms.Any(string.IsNullOrWhiteSpace))
             return Refuse<GuidePatternAddResponse>(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument,
                 $"Give at least {GuidePatternBlock.MinForms} concurrent forms, each the canonical ids of its analyses joined by +, or {GuidePatternBlock.NoneForm}.");
-        var guard = ExpectCommands.Guard<GuidePatternAddResponse>(request.ProjectPath, "stage a pattern");
+        var guard = GuideBaseline.Guard<GuidePatternAddResponse>(request.ProjectPath, "stage a pattern");
         if (guard is not null) return guard;
         var staged = ProposalCommands.StageGuidePattern(request with { Section = request.Section.Trim() },
             string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
@@ -39,7 +39,7 @@ public static class GuidePatternCommands
         if (string.IsNullOrWhiteSpace(request.Pattern))
             return Refuse<GuidePatternRetireResponse>(RefusalCodes.GuidePatternNotFound, FailureReason.NotFound,
                 "Name the pattern item: guide pattern retire <pattern-id>.");
-        var guard = ExpectCommands.Guard<GuidePatternRetireResponse>(request.ProjectPath, "retire a pattern");
+        var guard = GuideBaseline.Guard<GuidePatternRetireResponse>(request.ProjectPath, "retire a pattern");
         if (guard is not null) return guard;
         var staged = ProposalCommands.StageGuidePatternRetire(request.ProjectPath, request.Pattern.Trim(),
             string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());

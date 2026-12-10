@@ -181,10 +181,6 @@ public static class CommandTextRenderer
             GuidePatternAddResponse r => RenderGuidePatternAdd(r),
             GuidePatternRetireResponse r => RenderGuidePatternRetire(r),
             GuideReaffirmResponse r => RenderGuideReaffirm(r),
-            ExpectResponse r => RenderExpect(r),
-            ExpectListResponse r => RenderExpectList(r),
-            ExpectShowResponse r => RenderExpectShow(r),
-            ExpectClearResponse r => RenderExpectClear(r),
             GdrRefreshTablesResponse r => RenderGdrRefresh(r),
             SourcePassageResponse r => SourceTextRenderer.RenderPassage(r),
             SourceListResponse r => SourceTextRenderer.RenderList(r),
@@ -2034,64 +2030,6 @@ public static class CommandTextRenderer
         }
         foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
         if (response.NextCursor is not null) text.AppendLine($"More: --cursor {response.NextCursor}");
-        return text.ToString();
-    }
-
-    private static string RenderExpect(ExpectResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine($"{(response.DryRun ? "Would stage" : "Staged")} evidence for {response.Staged} of {response.Rows} word(s); {response.Unchanged} unchanged, {response.Refused} refused.");
-        foreach (var batch in response.Batches)
-            text.AppendLine($"  {batch.Words} word(s) under {batch.Section} as {batch.Item}");
-        foreach (var row in response.Results.Where(row => row.Readings is { Count: > 0 }))
-        {
-            text.AppendLine($"  row {row.Row} {row.Form} ({row.Result}): {row.Readings!.Count} Reading(s)");
-            foreach (var reading in row.Readings) text.AppendLine($"    {reading.Text}  [{reading.Id[..Math.Min(12, reading.Id.Length)]}]");
-        }
-        if (response.ResultsOmitted > 0)
-            text.AppendLine($"  ... {response.ResultsOmitted} more row(s) not shown; add --out <file> to write every row with its Readings.");
-        if (response.Out is { } file) text.AppendLine($"Wrote {file.Rows} row(s) to {file.Path} ({file.Sha256}).");
-        foreach (var refusal in response.Refusals)
-            text.AppendLine($"  row {refusal.Row} {refusal.Form}: {refusal.Code}: {refusal.Reason}");
-        if (response.DraftName is not null)
-            text.AppendLine($"Staged in {response.DraftName} ({response.OperationCount} operation(s)). Apply it, then run 'baseline capture --project <fwdata>'; 'wordform expect list' reads the Baseline.");
-        return text.ToString();
-    }
-
-    private static string RenderExpectList(ExpectListResponse response)
-    {
-        if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline first: motif baseline capture --project <fwdata>." + Environment.NewLine;
-        var text = new StringBuilder();
-        text.AppendLine($"{response.Total} word(s) with expected-ambiguity evidence.");
-        foreach (var row in response.Items)
-            text.AppendLine($"  {row.Form}  {string.Join(", ", row.Guides.Select(guide => guide.Abbreviation.Length > 0 ? guide.Abbreviation : guide.Id))}  by {row.By} ({row.Class}) {row.At}" +
-                (row.Note is { Length: > 0 } ? $"  {row.Note}" : ""));
-        foreach (var item in response.Unreadable) text.AppendLine("  unreadable: " + item);
-        foreach (var item in response.Warnings) text.AppendLine("  warning: " + item);
-        if (response.NextCursor is not null) text.AppendLine($"More: --cursor {response.NextCursor}");
-        return text.ToString();
-    }
-
-    private static string RenderExpectShow(ExpectShowResponse response)
-    {
-        if (response.Current is null) return $"No evidence for {response.Form}." + Environment.NewLine;
-        var text = new StringBuilder();
-        string Line(ExpectedRowView row) => $"{row.Form}  {string.Join(", ", row.Guides.Select(guide => guide.Abbreviation.Length > 0 ? guide.Abbreviation : guide.Id))}  by {row.By} ({row.Class}) {row.At}" +
-            (row.Note is { Length: > 0 } ? $"  {row.Note}" : "");
-        text.AppendLine("In force: " + Line(response.Current));
-        foreach (var older in response.Superseded) text.AppendLine("Superseded: " + Line(older));
-        if (response.NextCursor is { } next)
-            text.AppendLine($"{response.SupersededTotal - response.Superseded.Count} more superseded row(s); next page: --cursor {next}");
-        return text.ToString();
-    }
-
-    private static string RenderExpectClear(ExpectClearResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine($"{response.Cleared} word(s) cleared, {response.NotFound} had no evidence.");
-        foreach (var result in response.Results) text.AppendLine($"  {result.Form}: {result.Result}");
-        if (response.DraftName is not null)
-            text.AppendLine($"Staged in {response.DraftName} ({response.OperationCount} operation(s)). Apply it, then run 'baseline capture --project <fwdata>'.");
         return text.ToString();
     }
 

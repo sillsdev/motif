@@ -865,11 +865,10 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         using var identity = agent ? Agent() : Person();
         var section = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
             .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-1");
-        var evidence = SeededEvidence.Add(cache, "GDR-2", new GuideEvidenceBlock(GuideEvidenceBlock.Expected, "cli:person", GuideEvidenceBlock.PersonClass,
-            DateTimeOffset.UtcNow, [section.Guid], null, [new GuideEvidenceRow("kitabu", null, [])]));
+        var stray = SeededStrayItem.Add(cache, "GDR-2", "Evidence: expected, 1 word(s)", SeededStrayItem.OldEvidenceLines);
         var patternId = CanonicalId.Parse(pattern["id"]!.GetValue<string>());
         var formId = CanonicalId.Parse(pattern["forms"]!.AsArray()[0]!["id"]!.GetValue<string>());
-        var evidenceId = CanonicalId.FromGuid(evidence.Guid);
+        var strayId = CanonicalId.FromGuid(stray.Guid);
         var langProject = CanonicalId.FromGuid(cache.LangProject.Guid);
         const string Message = "ambiguity pattern";
 
@@ -878,21 +877,19 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
             Refuses(cache, route.Kind, target, route.After, Message);
 
         // The Guide's own kinds, each aimed at a pattern or a form as target or as parent.
-        Refuses(cache, GuideEvidenceOperationKinds.RemoveWords, patternId, new { key = "kitabu" }, "is not an evidence sub-item");
         Refuses(cache, GdrSectionOperationKinds.Move, patternId, new { from = "", parent = "GDR-1" }, Message);
         const string NotInGuide = "is not in the Grammar Guide";
         Refuses(cache, GdrSectionOperationKinds.Move, CanonicalId.FromGuid(section.Guid), new { from = "", parent = patternId.Value }, NotInGuide);
         Refuses(cache, GdrSectionOperationKinds.Create, langProject, new { id = "GDR-77", title = "x", ws = "en", parent = patternId.Value }, NotInGuide, CanonicalId.Mint());
-        Refuses(cache, GuideEvidenceOperationKinds.Create, langProject, new { parent = patternId.Value, name = "Evidence: expected", ws = "en", paragraphs = new { } }, NotInGuide, CanonicalId.Mint());
         var twoForms = new[]
         {
             new { entity = CanonicalId.Mint().Value, name = "a", paragraphs = new { } },
             new { entity = CanonicalId.Mint().Value, name = "b", paragraphs = new { } },
         };
-        foreach (var parent in new[] { patternId, formId, evidenceId })
+        foreach (var parent in new[] { patternId, formId })
             Refuses(cache, GuidePatternOperationKinds.Create, langProject, new { parent = parent.Value, name = "Ambiguity: x", ws = "en", paragraphs = new { }, forms = twoForms }, NotInGuide, CanonicalId.Mint());
         Refuses(cache, GuidePatternOperationKinds.Retire, CanonicalId.FromGuid(section.Guid), new { by = "x", at = "2026-12-09T10:00:00Z" }, "is not a Guide ambiguity pattern");
-        Refuses(cache, GuidePatternOperationKinds.Retire, evidenceId, new { by = "x", at = "2026-12-09T10:00:00Z" }, "is not a Guide ambiguity pattern");
+        Refuses(cache, GuidePatternOperationKinds.Retire, strayId, new { by = "x", at = "2026-12-09T10:00:00Z" }, "is not a Guide ambiguity pattern");
 
         // A block cannot be forged onto an ordinary section or an owned item.
         var owned = OwnedItem(cache, "Plain item", ["prose"]);

@@ -32,16 +32,6 @@ public sealed class GuideListWarningsTextRenderTests
     }
 
     [Fact]
-    public void ExpectListTextShowsTheWarnings()
-    {
-        var response = new ExpectListResponse(true, [], 0, 50, []) { Warnings = [Warning] };
-
-        var text = CommandTextRenderer.Render(CommandOutcome<ExpectListResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("warning: " + Warning, text, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void SourceListTextShowsTheWarnings()
     {
         var response = new SourceListResponse([]) { Warnings = [Warning] };

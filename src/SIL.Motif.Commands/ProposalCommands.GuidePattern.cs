@@ -50,7 +50,7 @@ public static partial class ProposalCommands
                     new(null, "AddGuidePattern", (cache, _) =>
                     {
                         ResolveGuideCitation(cache, [request.Section], IsAgentCall);
-                        var section = GdrEvidenceReader.FindSection(cache, request.Section) ??
+                        var section = GdrSectionLookup.FindSection(cache, request.Section) ??
                             throw new GuidePatternRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{request.Section}'.");
                         var morphemes = request.Forms.Select(form => PatternMorphemes(cache, form)).ToList();
                         for (var at = 0; at < morphemes.Count; at++)

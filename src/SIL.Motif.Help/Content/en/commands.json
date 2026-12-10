@@ -2644,7 +2644,7 @@
   },
   "guide source add": {
     "title": "Stage a typed source",
-    "description": "Stages a published grammar, dictionary, corpus, morphological analyser, article or person as an item of the project's 'Guide Sources' list, under the item for its kind. One Draft operation also makes the list and the kind item when the project lacks them, and nothing reaches the FieldWorks project until a person applies the Draft. An analyser needs its repository and exact revision, the other kinds a citation or a URL; it records a source, not an approval: cite it from a section with guide source link, apply, and capture a new Baseline before wordform expect stage accepts the section.",
+    "description": "Stages a published grammar, dictionary, corpus, morphological analyser, article or person as an item of the project's 'Guide Sources' list, under the item for its kind. One Draft operation also makes the list and the kind item when the project lacks them, and nothing reaches the FieldWorks project until a person applies the Draft. An analyser needs its repository and exact revision, the other kinds a citation or a URL; it records a source, not an approval: cite it from a section with guide source link, then apply.",
     "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
     "fields": {
       "kind": "What the source is: grammar, dictionary, corpus, analyser, article or person.",
@@ -2661,7 +2661,7 @@
   },
   "guide source link": {
     "title": "Cite a source from a section",
-    "description": "Stages a citation line at the end of a Guide section's Discussion: 'Source: <link to the source>, at: <locator>'. The section then has a typed source, which wordform expect stage requires. The section and the source are read as the Draft will leave the project, so a source staged just before counts, and a repeated citation is reported unchanged; no other paragraph changes.",
+    "description": "Stages a citation line at the end of a Guide section's Discussion: 'Source: <link to the source>, at: <locator>'. The section then lists the source as cited by it. The section and the source are read as the Draft will leave the project, so a source staged just before counts, and a repeated citation is reported unchanged; no other paragraph changes.",
     "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
     "fields": {
       "section": "The Guide section, by GDR-n number or canonical id.",
@@ -3352,61 +3352,6 @@
     "title": "Dispose word types from a file",
     "description": "Reads word types and their dispositions from a TSV, a JSONL file or a grammar lane ledger and records them in one transaction. Rows that contradict a standing disposition or are invalid are reported with their line numbers and a reason, and the rest are still recorded; it exits 2 when any row is, with the results on stdout. --dry-run reports the same results and writes nothing.",
     "source": "Hand-written from command behavior."
-  },
-  "wordform expect clear": {
-    "title": "Clear expected evidence",
-    "description": "Stages the removal of the evidence rows of some words, as a Draft change a person applies. Every batch that holds the word is edited in place to drop its line, so Send/Receive cannot bring it back and the other words keep theirs; a batch left empty stays and reads as nothing. An agent may clear only rows staged under its own name, a person any; the name is attribution, not proof, and a word with no row is reported and left alone.",
-    "source": "Hand-written from the evidence sub-item design.",
-    "fields": {
-      "forms": "The word forms whose rows to remove.",
-      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
-    }
-  },
-  "wordform expect list": {
-    "title": "List expected evidence",
-    "description": "Lists the words the current Baseline's Grammar Guide says legitimately have more than one Reading, each with the sections that say so, who staged it and when. It reads FieldWorks' Guide, so a row staged in a Draft shows only after it is applied and the Baseline is captured again.",
-    "source": "Hand-written from the evidence sub-item design.",
-    "fields": {
-      "guide": "Only rows citing this section, by GDR-n number or canonical id; omit to list every row.",
-      "limit": "The page size; the default is 25 and the most is 100.",
-      "cursor": "The cursor a previous page returned; omit to start at the beginning."
-    }
-  },
-  "wordform expect show": {
-    "title": "Show a word's evidence",
-    "description": "Shows the evidence row in force for a word and any older rows a later batch replaced. Older rows stay until someone clears them.",
-    "source": "Hand-written from the evidence sub-item design.",
-    "fields": {
-      "form": "The word form."
-    }
-  },
-  "wordform expect stage": {
-    "title": "Stage expected evidence",
-    "description": "Stages that the Readings of some words are expected, citing the Guide sections that say so. The evidence is written into the FieldWorks project, under the first cited section, when a person applies the Draft; it approves nothing. Every cited section must exist and have a typed source, and --dry-run reports what would be staged and writes nothing.",
-    "source": "Hand-written from the evidence sub-item design.",
-    "fields": {
-      "forms": "The word forms the evidence is about.",
-      "guides": "The Guide sections that justify it, by GDR-n number or canonical id, comma-separated; at least one.",
-      "note": "An optional one-line note, at most 500 characters.",
-      "dryRun": "Report what would be staged and write nothing.",
-      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes.",
-      "fromTrial": "A Proposal id: each row records the Readings the Proposal's newest completed Trial parsed for the word, if that Trial is still current; the answer lists them as headword and gloss so you can check them first. Omit to record the word only.",
-      "out": "A file to write every row result to with its Readings, one JSON object per line; the answer lists only the rows that fit 8 KB.",
-      "force": "Replace the --out file if it exists."
-    }
-  },
-  "wordform expect stage --from-file": {
-    "title": "Stage evidence from a file",
-    "description": "Reads words, their Guide sections and an optional note from a TSV or JSONL file and stages them as in wordform expect stage. A row that cannot be staged is reported with its line number and a reason, and the rest are still staged.",
-    "source": "Hand-written from the evidence sub-item design.",
-    "fields": {
-      "filePath": "A TSV file (form, guides comma-separated, optional note) or a JSONL file of objects with form, guides and note.",
-      "dryRun": "Report what would be staged and write nothing.",
-      "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes.",
-      "fromTrial": "A Proposal id: each row records the Readings the Proposal's newest completed Trial parsed for the word, if that Trial is still current; omit to record the word only.",
-      "out": "A file to write every row result to with its Readings, one JSON object per line; the answer lists only the rows that fit 8 KB.",
-      "force": "Replace the --out file if it exists."
-    }
   },
   "wordform undispose": {
     "title": "Clear word type dispositions",
