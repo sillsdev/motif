@@ -129,42 +129,68 @@ public static class RecordExportCommand
             ("file", names[0]), ("blocked", string.Join(";", names)), ("blockedCount", blocked.Count.ToString()));
     }
 
-    /// <summary>Writes every file through the one <c>--out</c> write path: temporaries first, then moves.</summary>
-    private static Refusal? WriteAll(IReadOnlyList<(string Path, string Text)> files, bool force, string project)
+    /// <summary>
+    /// Writes every file through the one <c>--out</c> write path: temporaries first, then moves. Each file a move replaces is set aside beside
+    /// its target and the ledgers are kept, so a move that fails puts every original and ledger back; the set-aside files go on success.
+    /// </summary>
+    internal static Refusal? WriteAll(IReadOnlyList<(string Path, string Text)> files, bool force, string project,
+        Func<string, string, bool, string, Refusal?>? commit = null)
     {
-        var started = new List<(string Full, string Temp, bool Existed)>();
-        var moved = new List<(string Full, bool Existed)>();
+        commit ??= OutFileGuard.Commit;
+        var started = new List<(string Full, string Temp)>();
+        var moved = new List<string>();
+        var setAside = new List<(string Full, string Backup)>();
+        var ledgers = new Dictionary<string, byte[]?>();
         try
         {
             foreach (var (path, text) in files)
             {
                 var (full, temp, refusal) = OutFileGuard.Begin(path, force, project);
                 if (refusal is not null) return refusal;
-                started.Add((full, temp, File.Exists(full)));
+                started.Add((full, temp));
                 File.WriteAllBytes(temp, new UTF8Encoding(false).GetBytes(text));
             }
-            foreach (var (full, temp, existed) in started)
+            foreach (var (full, _) in started)
             {
-                if (OutFileGuard.Commit(full, temp, force, project) is { } refusal) { Undo(moved); return refusal; }
-                moved.Add((full, existed));
+                var ledger = OutFileGuard.LedgerPath(full);
+                if (!ledgers.ContainsKey(ledger)) ledgers[ledger] = File.Exists(ledger) ? File.ReadAllBytes(ledger) : null;
             }
+            foreach (var (full, temp) in started)
+            {
+                if (File.Exists(full))
+                {
+                    var backup = full + "." + Guid.NewGuid().ToString("N") + ".bak";
+                    File.Move(full, backup);
+                    setAside.Add((full, backup));
+                }
+                if (commit(full, temp, force, project) is { } refusal) { Restore(moved, setAside, ledgers); return refusal; }
+                moved.Add(full);
+            }
+            foreach (var (_, backup) in setAside) File.Delete(backup);
             return null;
         }
         catch
         {
-            Undo(moved);
+            Restore(moved, setAside, ledgers);
             throw;
         }
         finally
         {
-            foreach (var (_, temp, _) in started) OutFileGuard.Abandon(temp);
+            foreach (var (_, temp) in started) OutFileGuard.Abandon(temp);
         }
     }
 
-    private static void Undo(IEnumerable<(string Full, bool Existed)> moved)
+    /// <summary>Undoes a failed write: moved files go, originals and ledgers return.</summary>
+    private static void Restore(IEnumerable<string> moved, IEnumerable<(string Full, string Backup)> setAside, Dictionary<string, byte[]?> ledgers)
     {
-        foreach (var (full, existed) in moved)
-            if (!existed) File.Delete(full);
+        foreach (var full in moved) File.Delete(full);
+        foreach (var (full, backup) in setAside)
+            if (File.Exists(backup)) File.Move(backup, full, overwrite: true);
+        foreach (var (ledger, bytes) in ledgers)
+        {
+            if (bytes is null) File.Delete(ledger);
+            else File.WriteAllBytes(ledger, bytes);
+        }
     }
 
     /// <summary>The first schema kind rooted at the object's class, or null if none.</summary>

@@ -104,6 +104,9 @@ public static class OutFileGuard
         finally { Abandon(temporary); }
     }
 
+    /// <summary>The ledger file that records the files <paramref name="full"/> is written beside.</summary>
+    internal static string LedgerPath(string full) => Path.Combine(Path.GetDirectoryName(RealPath(full))!, LedgerFile);
+
     /// <summary>Removes a temporary file the write path started and did not move.</summary>
     public static void Abandon(string temporary)
     {

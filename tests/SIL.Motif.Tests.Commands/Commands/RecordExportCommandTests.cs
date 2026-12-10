@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
@@ -228,6 +229,38 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
             Assert.Equal(10, outcome.Refusal.Facts["blocked"].Split(';').Length);
             Assert.Contains("(" + (files.Length - 1) + " exist without force)", outcome.Refusal.Message);
             Assert.Equal(files.Length - 1, Directory.GetFiles(root, "*.md").Length);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void AMoveThatFailsAfterAnotherFileWasReplacedPutsEveryOriginalAndTheLedgerBack()
+    {
+        var (project, _) = Fixture(3);
+        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var _ = CallerIdentity.Enter("mcp:test");
+            Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
+            var files = Directory.GetFiles(root, "*.md").Order().ToList();
+            var ledger = Path.Combine(root, ".motif-out-receipts.json");
+            var before = files.ToDictionary(file => file, Hash);
+            var ledgerBefore = File.ReadAllText(ledger);
+            var calls = 0;
+            var refusal = new Refusal(RefusalCodes.ReadOutLedgerUnwritable, FailureReason.Refused, "forced failure");
+
+            var failed = RecordExportCommand.WriteAll(files.Select(file => (file, "new text of " + Path.GetFileName(file))).ToList(), true, project,
+                (full, temp, force, owner) => ++calls == 2 ? refusal : OutFileGuard.Commit(full, temp, force, owner));
+
+            Assert.Same(refusal, failed);
+            foreach (var file in files) Assert.Equal(before[file], Hash(file));
+            Assert.Equal(ledgerBefore, File.ReadAllText(ledger));
+            Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+            Assert.Empty(Directory.GetFiles(root, "*.bak"));
+
+            Assert.Null(RecordExportCommand.WriteAll(files.Select(file => (file, "new text of " + Path.GetFileName(file))).ToList(), true, project));
+            foreach (var file in files) Assert.StartsWith("new text of", File.ReadAllText(file));
+            Assert.Empty(Directory.GetFiles(root, "*.bak"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
