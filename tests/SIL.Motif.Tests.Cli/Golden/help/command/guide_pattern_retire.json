@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "guide pattern retire",
+  "slug": "guide-pattern-retire",
+  "title": "Retire an ambiguity pattern",
+  "description": "Stages a mark in an ambiguity pattern\u0027s block, so it counts for nothing; nothing is deleted and its forms never change. An agent may retire only a pattern it staged itself, never a person\u0027s; a person may retire any. To change what a pattern covers, stage a new pattern and retire the old one.",
+  "usage": [
+    "Usage: motif guide pattern retire --project \u003Cfwdata\u003E \u003Cpattern-id\u003E [--draft \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/guide-pattern-retire/"
+}

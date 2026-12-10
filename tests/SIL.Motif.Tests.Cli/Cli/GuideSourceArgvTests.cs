@@ -58,6 +58,26 @@ public sealed class GuideSourceArgvTests : IDisposable
         Assert.Contains("guide-source.kind-unknown", added.Output + added.Error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AMalformedPatternCallPrintsTheUsageLineOfTheCommandItNames()
+    {
+        var unknown = Run("guide", "pattern", "remove-form", "--project", _project);
+        Assert.NotEqual(0, unknown.ExitCode);
+        Assert.Contains("guide pattern (add | retire)", unknown.Output + unknown.Error, StringComparison.Ordinal);
+
+        var tooFewForms = Run("guide", "pattern", "add", "GDR-1", "one", "--project", _project);
+        Assert.NotEqual(0, tooFewForms.ExitCode);
+        Assert.Contains("guide pattern add --project", tooFewForms.Output + tooFewForms.Error, StringComparison.Ordinal);
+
+        var noId = Run("guide", "pattern", "retire", "--project", _project);
+        Assert.NotEqual(0, noId.ExitCode);
+        Assert.Contains("guide pattern retire --project", noId.Output + noId.Error, StringComparison.Ordinal);
+
+        var strayFlag = Run("guide", "pattern", "retire", "x", "--bogus", "1", "--project", _project);
+        Assert.NotEqual(0, strayFlag.ExitCode);
+        Assert.Contains("guide pattern retire --project", strayFlag.Output + strayFlag.Error, StringComparison.Ordinal);
+    }
+
     private (int ExitCode, string Output, string Error) Run(params string[] arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli)

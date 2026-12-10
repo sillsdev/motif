@@ -217,7 +217,7 @@ public static class ReadSubjects
     ], ["form", "source", "sources", "objects", "fallback"], "form", "motif query affected --project <fwdata> --at <proposalId>");
 
     /// <summary>Guide sections: one row per section of the Grammar Guide, with what it links and the words its evidence names.</summary>
-    public static readonly SubjectDescriptor Guide = new("guide", "Guide section", "One row per Grammar Guide section, with the objects its Discussion links (a link to an owner covers what it owns) and the words its evidence names; the other direction is the guide column of objects, entries, msas, senses, words and readings.",
+    public static readonly SubjectDescriptor Guide = new("guide", "Guide section", "One row per Grammar Guide section, with the objects its Discussion links (a link to an owner covers what it owns), the words its evidence names and the ambiguity patterns it owns; the other direction is the guide column of objects, entries, msas, senses, words and readings.",
     [
         Text("id", "The section's canonical id."),
         Text("number", "The section's GDR-n; empty when it has none."),
@@ -231,6 +231,10 @@ public static class ReadSubjects
         Many("via", "With --affected: the canonical id of each object the Proposal changes or creates that the section links, owns or sits under (a created section names itself); empty otherwise."),
         Preset("cited", "Each linked object as {id, class, label}; an id the project no longer holds has class missing."),
         Preset("evidence", "Each word its evidence names as {form, wordId, readings}.", SubjectColumnKind.Multi),
+        Count("pattern-count", "How many ambiguity patterns the section owns."),
+        Many("pattern", "The canonical id of each ambiguity pattern it owns; pattern has <id>,<id> also limits +patterns to those patterns."),
+        Many("pattern-state", "The state of each ambiguity pattern it owns: ok, dangling (a link does not resolve, or resolves to the wrong class), retired, or unreadable (a malformed block or form line, a name that lost its prefix, or fewer than two forms); test with has dangling."),
+        Preset("patterns", "Each ambiguity pattern it owns as {id, name, by, class, at, pos, inflclass, slot, stamp, morphemes, retired, state, problems, forms}, each form {id, name, morphemes, problem}. A section with more patterns than fit the read budget ends the list with {omitted, next}: next is the call for the patterns left.", SubjectColumnKind.Multi),
     ], ["id", "number", "title", "links", "words"], "id", "motif query guide --project <fwdata> --where 'cites is <id>'");
 
     /// <summary>Every subject the new reader serves, by name.</summary>

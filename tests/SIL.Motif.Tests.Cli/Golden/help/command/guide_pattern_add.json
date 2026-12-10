@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "guide pattern add",
+  "slug": "guide-pattern-add",
+  "title": "Stage an ambiguity pattern",
+  "description": "Stages an ambiguity pattern as an item under the Guide section that explains it, with one child item per concurrent form, each a line of links to the analyses in surface order. One Draft operation makes them all, and nothing reaches the FieldWorks project until a person applies the Draft. The section is the call\u0027s citation, so an agent must name one that exists, and a pattern approves no word; read patterns back with query guide and the patterns preset.",
+  "usage": [
+    "Usage: motif guide pattern add --project \u003Cfwdata\u003E \u003CGDR-n\u003E \u003Cform\u003E \u003Cform\u003E [\u003Cform\u003E...] [--pos \u003Cid\u003E] [--infl-class \u003Cid\u003E] [--slot \u003Cid\u003E] [--draft \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/guide-pattern-add/"
+}

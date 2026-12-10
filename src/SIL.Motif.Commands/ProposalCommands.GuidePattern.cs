@@ -1,0 +1,263 @@
+using System.Text.Json;
+using SIL.LCModel;
+using SIL.Motif.Commands.Store;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Gdr;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Projection;
+using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Execution;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Worker.Store;
+
+namespace SIL.Motif.Commands;
+
+/// <summary>What staging a pattern decided.</summary>
+internal sealed record StagedGuidePattern(string Id, string Section, string Abbreviation, IReadOnlyList<GuidePatternFormStaged> Forms,
+    string Stamp, string DraftName, int Operations);
+
+/// <summary>What staging the retirement of a pattern decided.</summary>
+internal sealed record StagedGuidePatternRetirement(string Pattern, string DraftName, int Operations);
+
+public static partial class ProposalCommands
+{
+    private const string PatternDiscussionField = "CmPossibility.Discussion";
+
+    /// <summary>
+    /// Stages one <c>guide/pattern/create</c> in one Draft save. The step reads the project as the Draft will leave it, so a section
+    /// staged just before counts, and every refusal is raised before anything is saved.
+    /// </summary>
+    internal static CommandOutcome<StagedGuidePattern> StageGuidePattern(GuidePatternAddRequest request, string? namedDraft)
+    {
+        StagedGuidePattern? staged = null;
+        var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
+        var outcome = ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
+        {
+            var draftName = namedDraft ?? PendingChanges.DraftName;
+            try
+            {
+                var steps = new List<ComposeStep>
+                {
+                    new(null, "AddGuidePattern", (cache, _) =>
+                    {
+                        ResolveGuideCitation(cache, [request.Section], IsAgentCall);
+                        var section = GdrEvidenceReader.FindSection(cache, request.Section) ??
+                            throw new GuidePatternRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{request.Section}'.");
+                        var morphemes = request.Forms.Select(form => PatternMorphemes(cache, form)).ToList();
+                        for (var at = 0; at < morphemes.Count; at++)
+                            if (morphemes.Take(at).Any(earlier => earlier.Select(m => m.Guid).SequenceEqual(morphemes[at].Select(m => m.Guid))))
+                                throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument,
+                                    $"Form '{request.Forms[at]}' repeats an earlier form; a pattern's forms differ.");
+                        if (morphemes.Count(list => list.Count == 0) > 1)
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument,
+                                $"At most one form is {GuidePatternBlock.NoneForm}.");
+                        var shared = morphemes[0].Select(m => m.Guid).Where(guid => morphemes.All(list => list.Any(m => m.Guid == guid))).ToList();
+                        if (shared.Count > 0)
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument,
+                                $"{CanonicalId.FromGuid(shared[0]).Value} is in every form. A pattern is what differs once the shared morphs are stripped: " +
+                                $"leave it out of every form, and write the alternative that is only shared morphs as {GuidePatternBlock.NoneForm}.");
+                        var pos = PatternNarrowing<IPartOfSpeech>(cache, request.Pos, "--pos", "a category");
+                        var inflClass = PatternNarrowing<IMoInflClass>(cache, request.InflClass, "--infl-class", "an inflection class");
+                        var slot = PatternNarrowing<IMoInflAffixSlot>(cache, request.Slot, "--slot", "an affix slot");
+                        var now = DateTimeOffset.UtcNow;
+                        var stamp = GuideClaimStamp.Of(section);
+                        var block = new GuidePatternBlock(CallerIdentity.Creator,
+                            CallerIdentity.IsAgent ? GuidePatternBlock.AgentClass : GuidePatternBlock.PersonClass,
+                            new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero),
+                            pos?.Guid, inflClass?.Guid, slot?.Guid, stamp, GuideMorphemeStamp.Of(morphemes.SelectMany(list => list)));
+                        var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+                        var pattern = CanonicalId.Mint();
+                        var forms = morphemes.Select(list => (Id: CanonicalId.Mint(), Name: list.Count == 0 ? GuidePatternBlock.NoneForm : string.Join(GuidePatternBlock.FormSeparator, list.Select(PatternLabel)), Morphemes: list)).ToList();
+                        var sectionId = CanonicalId.FromGuid(section.Guid);
+                        var payload = new
+                        {
+                            parent = sectionId.Value,
+                            name = GuidePatternBlock.NamePrefix + string.Join(" | ", forms.Select(form => form.Name)),
+                            ws = analysis,
+                            paragraphs = PatternBlockParagraphs(cache, projectName, block, analysis).ToJson(),
+                            forms = forms.Select(form => new
+                            {
+                                entity = form.Id.Value, name = form.Name,
+                                paragraphs = PatternFormParagraphs(cache, projectName, form.Morphemes, analysis).ToJson(),
+                            }).ToArray(),
+                        };
+                        staged = new StagedGuidePattern(pattern.Value, sectionId.Value, GdrSectionSupport.NumberOf(cache, section),
+                            [.. forms.Select(form => new GuidePatternFormStaged(form.Id.Value, form.Name))], stamp, "", 0);
+                        return (JsonSerializer.SerializeToElement(new { target = pattern.Value, section = sectionId.Value }), new[]
+                        {
+                            new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Create, entityId: pattern,
+                                target: CanonicalId.FromGuid(cache.LangProject.Guid), after: JsonSerializer.SerializeToElement(payload)),
+                        });
+                    }),
+                    new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
+                };
+                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+                return ComposeStepsIntoDraft(database, project, draftName, steps);
+            }
+            catch (Exception exception) when (SqliteConnections.IsBusy(exception))
+            {
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(ProjectStoreCommand.BusyBeforeSave(request.ProjectPath));
+            }
+            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            {
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftInvalidFrom(exception, ("draftName", draftName)));
+            }
+        });
+        if (!outcome.Succeeded) return CommandOutcome<StagedGuidePattern>.Refused(outcome.Refusal!);
+        var all = outcome.Value!;
+        return CommandOutcome<StagedGuidePattern>.Success(staged! with
+        {
+            DraftName = all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName, Operations = all.Sum(item => item.Operations.Count),
+        });
+    }
+
+    /// <summary>
+    /// Stages one <c>guide/pattern/retire</c>: a mark in the pattern's block, so it counts for nothing. An agent may retire only a
+    /// pattern it staged itself and never a person's; a person may retire any. The pattern's section is the call's citation.
+    /// </summary>
+    internal static CommandOutcome<StagedGuidePatternRetirement> StageGuidePatternRetire(string projectPath, string pattern, string? namedDraft)
+    {
+        StagedGuidePatternRetirement? staged = null;
+        var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
+        {
+            var draftName = namedDraft ?? PendingChanges.DraftName;
+            try
+            {
+                var steps = new List<ComposeStep>
+                {
+                    new(null, "RetireGuidePattern", (cache, _) =>
+                    {
+                        if (!CanonicalId.TryParse(pattern, out var patternId) ||
+                            !cache.ServiceLocator.ObjectRepository.TryGetObject(patternId.ToGuid(), out var found) ||
+                            found is not ICmPossibility item || !GdrSectionSupport.IsPatternItem(item))
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotFound, FailureReason.NotFound,
+                                $"'{pattern}' is not a Guide ambiguity pattern. List them with query guide --select id,+patterns.");
+                        var section = (ICmPossibility)item.Owner;
+                        ResolveGuideCitation(cache, [CanonicalId.FromGuid(section.Guid).Value], IsAgentCall);
+                        var read = GdrPatternReader.Scan(cache).Single(candidate => candidate.Id == item.Guid);
+                        if (read.Block?.Retirement is not null)
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, $"The pattern {pattern} is already retired.");
+                        if (CallerIdentity.IsAgent && (read.Block is null || read.Block.Class != GuidePatternBlock.AgentClass || read.Block.By != CallerIdentity.Creator))
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotYours, FailureReason.Refused,
+                                "An agent retires only patterns it staged itself, and never a person's or one it cannot read. Ask the person to retire it, or stage a new pattern.");
+                        var now = DateTimeOffset.UtcNow;
+                        var at = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero);
+                        staged = new StagedGuidePatternRetirement(CanonicalId.FromGuid(item.Guid).Value, "", 0);
+                        return (JsonSerializer.SerializeToElement(new { target = staged.Pattern }), new[]
+                        {
+                            new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Retire, target: CanonicalId.FromGuid(item.Guid),
+                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture) })),
+                        });
+                    }),
+                    new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
+                };
+                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+                return ComposeStepsIntoDraft(database, project, draftName, steps);
+            }
+            catch (Exception exception) when (SqliteConnections.IsBusy(exception))
+            {
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(ProjectStoreCommand.BusyBeforeSave(projectPath));
+            }
+            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            {
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftInvalidFrom(exception, ("draftName", draftName)));
+            }
+        });
+        if (!outcome.Succeeded) return CommandOutcome<StagedGuidePatternRetirement>.Refused(outcome.Refusal!);
+        var all = outcome.Value!;
+        return CommandOutcome<StagedGuidePatternRetirement>.Success(staged! with
+        {
+            DraftName = all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName, Operations = all.Sum(item => item.Operations.Count),
+        });
+    }
+
+    // The analyses a form names, in order; (none) is the one form with no morpheme.
+    private static List<IMoMorphSynAnalysis> PatternMorphemes(LcmCache cache, string form)
+    {
+        var trimmed = (form ?? "").Trim();
+        var found = new List<IMoMorphSynAnalysis>();
+        if (trimmed == GuidePatternBlock.NoneForm) return found;
+        foreach (var token in trimmed.Split(['+', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var part = token[(token.LastIndexOf('/') + 1)..];
+            if (!CanonicalId.TryParse(part, out var id) || !cache.ServiceLocator.ObjectRepository.TryGetObject(id.ToGuid(), out var target) ||
+                target is not IMoMorphSynAnalysis msa)
+                throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument,
+                    $"'{token}' in form '{form}' is not the canonical id of a morphological analysis. Read them with: motif query msas --project <fwdata>.");
+            found.Add(msa);
+        }
+        if (found.Count == 0)
+            throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument,
+                $"A form names at least one analysis, or is {GuidePatternBlock.NoneForm}.");
+        return found;
+    }
+
+    private static T? PatternNarrowing<T>(LcmCache cache, string? id, string flag, string what) where T : class, ICmObject
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        if (!CanonicalId.TryParse(id, out var parsed) || !cache.ServiceLocator.ObjectRepository.TryGetObject(parsed.ToGuid(), out var target) || target is not T typed)
+            throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, $"{flag} '{id}' is not the canonical id of {what}.");
+        return typed;
+    }
+
+    // The display text of an analysis: its entry's headword and, when the sense that uses it has one, the gloss.
+    private static string PatternLabel(IMoMorphSynAnalysis msa)
+    {
+        var entry = msa.Owner as ILexEntry;
+        var head = entry?.HeadWord?.Text is { Length: > 0 } word ? word : CanonicalId.FromGuid(msa.Guid).Value;
+        var gloss = entry?.SensesOS.FirstOrDefault(sense => sense.MorphoSyntaxAnalysisRA == msa)?.Gloss.BestAnalysisAlternative.Text;
+        return string.IsNullOrEmpty(gloss) || gloss == "***" ? head : $"{head} ({gloss})";
+    }
+
+    private static string PatternObjectLabel(ICmObject target)
+    {
+        try { return target.ShortName is { Length: > 0 } name ? name : CanonicalId.FromGuid(target.Guid).Value; }
+        catch (Exception exception) when (exception is InvalidOperationException or NullReferenceException) { return CanonicalId.FromGuid(target.Guid).Value; }
+    }
+
+    private static TextParagraphsPayload PatternBlockParagraphs(LcmCache cache, string projectName, GuidePatternBlock block, string analysis)
+    {
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var lines = block.Lines(guid => PatternObjectLabel(repository.GetObject(guid)));
+        var changed = new List<TextParagraphChange>();
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            var runs = new List<TextRun>();
+            var key = new[] { GuidePatternBlock.PosKey, GuidePatternBlock.InflClassKey, GuidePatternBlock.SlotKey }
+                .FirstOrDefault(candidate => line.StartsWith(candidate + ": ", StringComparison.Ordinal));
+            if (key is not null)
+            {
+                var guid = key == GuidePatternBlock.PosKey ? block.Pos : key == GuidePatternBlock.InflClassKey ? block.InflClass : block.Slot;
+                runs.Add(new TextRun(key + ": ", analysis));
+                runs.Add(new TextRun(line[(key.Length + 2)..], analysis, ObjData: GdrReader.ItemLinkData(cache, projectName, repository.GetObject(guid!.Value))));
+            }
+            else runs.Add(new TextRun(line, analysis));
+            changed.Add(new TextParagraphChange(index, null, null, runs));
+        }
+        return new TextParagraphsPayload(PatternDiscussionField, lines.Select(_ => (string?)null).ToArray(), changed, [],
+            new Dictionary<string, TextParagraphExpected>(StringComparer.Ordinal));
+    }
+
+    private static TextParagraphsPayload PatternFormParagraphs(LcmCache cache, string projectName, IReadOnlyList<IMoMorphSynAnalysis> morphemes, string analysis)
+    {
+        var runs = new List<TextRun>();
+        if (morphemes.Count == 0) runs.Add(new TextRun(GuidePatternBlock.NoneForm, analysis));
+        for (var at = 0; at < morphemes.Count; at++)
+        {
+            if (at > 0) runs.Add(new TextRun(GuidePatternBlock.FormSeparator, analysis));
+            runs.Add(new TextRun(PatternLabel(morphemes[at]), analysis, ObjData: GdrReader.ItemLinkData(cache, projectName, morphemes[at])));
+        }
+        return new TextParagraphsPayload(PatternDiscussionField, [null], [new TextParagraphChange(0, null, null, runs)], [],
+            new Dictionary<string, TextParagraphExpected>(StringComparer.Ordinal));
+    }
+
+    private sealed class GuidePatternRefusal(string code, FailureReason reason, string message)
+        : ProposalRefusalException(code, reason, message, new Dictionary<string, string>());
+}

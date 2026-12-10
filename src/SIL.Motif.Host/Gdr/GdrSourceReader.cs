@@ -72,7 +72,7 @@ public static class GdrSourceReader
         var found = new List<GdrSourceCitation>();
         if (GdrSectionSupport.SourceLists(cache).Length == 0) return found;
         var repository = cache.ServiceLocator.ObjectRepository;
-        foreach (var section in GdrSectionSupport.AllGuideLists(cache).SelectMany(guide => guide.ReallyReallyAllPossibilities).Where(item => !GdrSectionSupport.IsEvidenceItem(item)))
+        foreach (var section in GdrSectionSupport.AllGuideLists(cache).SelectMany(guide => guide.ReallyReallyAllPossibilities).Where(item => !GdrSectionSupport.IsGuideData(item)))
             foreach (var paragraph in section.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
             {
                 if (paragraph.Contents is not { } contents) continue;

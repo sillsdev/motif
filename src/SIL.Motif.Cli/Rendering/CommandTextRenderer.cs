@@ -180,6 +180,8 @@ public static class CommandTextRenderer
             GuideSourceAddResponse r => RenderGuideSourceAdd(r),
             GuideSourceLinkResponse r => RenderGuideSourceLink(r),
             GuideSourceListResponse r => RenderGuideSourceList(r),
+            GuidePatternAddResponse r => RenderGuidePatternAdd(r),
+            GuidePatternRetireResponse r => RenderGuidePatternRetire(r),
             ExpectResponse r => RenderExpect(r),
             ExpectListResponse r => RenderExpectList(r),
             ExpectShowResponse r => RenderExpectShow(r),
@@ -2084,6 +2086,20 @@ public static class CommandTextRenderer
         text.AppendLine($"Cite it from a section: guide source link <GDR-n> {response.Id} --project <fwdata>. Apply, then run 'baseline capture --project <fwdata>'; 'guide source list' reads the Baseline.");
         return text.ToString();
     }
+
+    private static string RenderGuidePatternAdd(GuidePatternAddResponse response)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"Staged the ambiguity pattern {response.Id} under {(response.Abbreviation.Length > 0 ? response.Abbreviation : response.Section)} " +
+            $"in {response.DraftName} ({response.OperationCount} operation(s), stamp {response.Stamp}).");
+        foreach (var form in response.Forms) text.AppendLine($"  {form.Id}  {form.Name}");
+        text.AppendLine("Apply, then run 'baseline capture --project <fwdata>'; 'query guide --select +patterns' reads the Baseline.");
+        return text.ToString();
+    }
+
+    private static string RenderGuidePatternRetire(GuidePatternRetireResponse response) =>
+        $"Staged the retirement of pattern {response.Pattern} in {response.DraftName} ({response.OperationCount} operation(s)). " +
+        "Apply, then run 'baseline capture --project <fwdata>'; a retired pattern counts for nothing and nothing is deleted." + Environment.NewLine;
 
     private static string RenderGuideSourceLink(GuideSourceLinkResponse response)
     {

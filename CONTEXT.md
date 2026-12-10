@@ -556,6 +556,18 @@ finding the Baseline already had is counted but does not make a Trial unclean, e
 object the Proposal edits.
 _Avoid_: lost grammar, silent drop, dirty Trial
 
+**Ambiguity Pattern**:
+A Guide item, owned by the section that explains an ambiguity, that names two or more Concurrent Forms: the alternative
+morpheme sequences a word's readings differ by once the shared morphs are stripped. It is stored in the Grammar Guide
+with links to the exact analyses, is immutable, and is retired by a mark, never deleted by Motif
+([ADR 0044](docs/adr/0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md)).
+_Avoid_: ambiguity rule, ambiguity class, homophony set
+
+**Concurrent Form**:
+One alternative of an Ambiguity Pattern: a child item whose line is the links of its analyses in surface order joined
+by `+`, or `(none)` for the alternative that is only the shared morphs.
+_Avoid_: reading (a reading is one parse of a word), variant
+
 **Evidence set**:
 One named body of measured evidence a page or command reads: the Baseline it was measured against, its
 root ParseTime Assessment, the later re-runs that replace some of its words, its Correctness and per-rule
