@@ -30,6 +30,32 @@ public sealed class WordsParseColumnTests
     }
 
     [Fact]
+    public void ADefaultPageOfAParseReadAsksTheEngineForOneChunkNotTheWholeBudgetOfRows()
+    {
+        using var fixture = new CorpusParityFixture();
+        var asked = new List<int?>();
+        var request = Request(fixture, "form,parse.state") with { Limit = null };
+        var outcome = WordsSubject.Run(request, null, default, forms =>
+        {
+            asked.Add(forms.Limit);
+            return fixture.Forms(forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) });
+        });
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(CorpusParityFixture.Words.Length, outcome.Value!["rows"]!.AsArray().Count);
+        Assert.Equal([26], asked);
+    }
+
+    [Fact]
+    public void AWordsReadWithoutParseColumnsStillAsksTheEngineOnce()
+    {
+        using var fixture = new CorpusParityFixture();
+        var asked = new List<int?>();
+        var request = Request(fixture, "form,tokens") with { Limit = null, At = null };
+        WordsSubject.Run(request, null, default, forms => { asked.Add(forms.Limit); return fixture.Forms(forms); });
+        Assert.Single(asked);
+    }
+
+    [Fact]
     public void AReadOfTheParseNamesTheLimitsItRanUnder()
     {
         using var fixture = new CorpusParityFixture();

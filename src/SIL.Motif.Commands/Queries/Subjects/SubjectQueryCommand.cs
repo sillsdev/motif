@@ -95,7 +95,7 @@ public static class SubjectQueryCommand
                 var other => SubjectEngine.SplitList(other.GetValue<string>()),
             };
             return new BatchSlot(query, new SubjectQuery(Text("subject") ?? subject, Text("where"), Text("select"), group, Text("having"),
-                Number("examples", 0), Text("sort"), Number("limit", SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit), Text("cursor")), null);
+                Number("examples", 0), Text("sort"), query["limit"] is null ? (int?)null : query["limit"]!.GetValue<int>(), Text("cursor")), null);
         }
         catch (Exception error) when (error is InvalidOperationException or FormatException)
         {

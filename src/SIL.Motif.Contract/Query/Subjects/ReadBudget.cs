@@ -66,7 +66,7 @@ public static class ReadBudget
             if (offset + count < all) page["nextCursor"] = ResultPaging.Cursor(offset + count);
             return page;
         }
-        return items.Count == 0 ? 0 : Fit(items.Count, Page)[key]!.AsArray().Count;
+        return items.Count == 0 ? 0 : Fit(items.Count, Page, reserve: EnvelopeReserve)[key]!.AsArray().Count;
     }
 
     /// <summary>Bytes held back for what an MCP call or the CLI wraps around the page: the ok envelope, the next-step field and its text line.</summary>

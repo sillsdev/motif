@@ -107,7 +107,7 @@ internal static class WordsPairs
         var window = groups.Skip(offset).Take(limit.Value).Select(item => item.DeepClone()).ToList();
         var header = (JsonObject)answer.DeepClone();
         header.Remove("groups");
-        if (SIL.Motif.Contract.Query.Subjects.ReadBudget.Fit(header, [.. window]) >= window.Count) return CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, true, offset, limit));
+        if (SIL.Motif.Contract.Query.Subjects.ReadBudget.FitEmitted(header, "groups", [.. window], offset, offset + window.Count) >= window.Count) return CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, true, offset, limit));
         var bytes = System.Text.Encoding.UTF8.GetByteCount(header.ToJsonString()) +
             window.Sum(item => System.Text.Encoding.UTF8.GetByteCount(item.ToJsonString()) + 1);
         var facts = new Dictionary<string, string>(StringComparer.Ordinal)
