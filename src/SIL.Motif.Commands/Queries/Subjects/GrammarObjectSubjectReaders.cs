@@ -44,8 +44,18 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             }
             var prohibition = found.Object as IMoAdhocProhib;
             var prohibitionMembers = prohibition is null ? null : Members(prohibition);
+            if (needed.Contains("features"))
+                values["features"] = found.Object is IPhPhoneme featured ? FeatureEntries(featured.FeaturesOA) : null;
             if (needed.Contains("members"))
-                values["members"] = found.Object is IPhNCSegments segments ? segments.SegmentsRC.Count : prohibitionMembers?.Count;
+                values["members"] = found.Object switch
+                {
+                    IPhNCSegments segments => new JsonArray([.. segments.SegmentsRC.Select(member => Label(member.Name) ?? Id(member))
+                        .Order(StringComparer.Ordinal).Select(name => (JsonNode?)name)]),
+                    IPhNCFeatures defined => FeatureEntries(defined.FeaturesOA),
+                    _ => null,
+                };
+            if (needed.Contains("member-count"))
+                values["member-count"] = found.Object is IPhNCSegments counted ? counted.SegmentsRC.Count : prohibitionMembers?.Count;
             if (needed.Contains("adjacency")) values["adjacency"] = prohibition?.Adjacency;
             if (needed.Contains("member-ids"))
                 values["member-ids"] = prohibitionMembers is null ? null : string.Join(", ", prohibitionMembers.Select(member => Id(member)));
@@ -71,6 +81,25 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             if (needed.Contains("detail")) values["detail"] = details!.TryGetValue(id, out var detail) ? detail.DeepClone() : null;
             yield return new SubjectRow(id, values);
         }
+    }
+
+    // Each feature spec as name:value in name order; a blank value reads *, a complex one [...], any other ?.
+    private JsonArray FeatureEntries(IFsFeatStruc? structure)
+    {
+        var entries = structure is null ? [] : structure.FeatureSpecsOC
+            .Select(spec =>
+            {
+                var feature = spec.FeatureRA is { } named ? Label(named.Name) ?? Id(named) : Id(spec);
+                var value = spec switch
+                {
+                    IFsClosedValue closed => closed.ValueRA is { } closedValue ? Label(closedValue.Name) ?? Id(closedValue) : "*",
+                    IFsComplexValue => "[...]",
+                    _ => "?",
+                };
+                return $"{feature}:{value}";
+            })
+            .Order(StringComparer.Ordinal).ToList();
+        return new JsonArray([.. entries.Select(entry => (JsonNode?)entry)]);
     }
 
     // A prohibition lists its first member, then the rest.

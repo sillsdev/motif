@@ -14,7 +14,7 @@ namespace SIL.Motif.Tests.Commands.Queries;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class AdhocProhibitionSubjectQueryTests(PristineProjectFixture pristine)
 {
-    private const string Columns = "id,class,label,members,adjacency,member-ids,member-labels,disabled";
+    private const string Columns = "id,class,label,member-count,adjacency,member-ids,member-labels,disabled";
 
     private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
 
@@ -59,7 +59,7 @@ public sealed class AdhocProhibitionSubjectQueryTests(PristineProjectFixture pri
         var allo = rows.Single(row => row["id"]!.GetValue<string>() == Id(seeded.Allomorph));
         Assert.Equal("adhoc_prohibition", allo["class"]!.GetValue<string>());
         Assert.Equal(4, allo["adjacency"]!.GetValue<int>());
-        Assert.Equal(2, allo["members"]!.GetValue<int>());
+        Assert.Equal(2, allo["memberCount"]!.GetValue<int>());
         Assert.True(allo["disabled"]!.GetValue<bool>());
         Assert.Equal($"{Id(seeded.FirstForm)}, {Id(seeded.SecondForm)}", allo["memberIds"]!.GetValue<string>());
         Assert.Equal(2, allo["memberLabels"]!.GetValue<string>().Split(", ").Length);
