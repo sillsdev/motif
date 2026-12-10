@@ -1,6 +1,6 @@
 {
-  "tag": "v0.39.25",
-  "source": "PanGloss tag v0.39.25, commit 049960350fa4475ab60fa2540d4e0b16f4e93cd1, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
+  "tag": "v0.39.27",
+  "source": "PanGloss tag v0.39.27, commit 0a2b1f6079aa26fbef6fa4b42de5198b9bbb11f5, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
   "codes": [
     "conversion.source-provenance-unknown",
     "conversion.unsegmentable-form",
@@ -37,6 +37,7 @@
     "grammar.compound-rule.side-features-ignored",
     "grammar.compound-rule.side-exception-feature-unresolved",
     "grammar.compound-rule.side-pos-unresolved",
+    "grammar.compound-rule.before-compounding-not-honoured",
     "grammar.cooccurrence.target-unreachable",
     "grammar.environment.invalid",
     "grammar.environment.missing-natural-class",

@@ -163,6 +163,17 @@ public sealed class FakePanGlossSurfaceTests
     }
 
     [Fact]
+    public void ScreenRequestPassesItsDeadlineOnlyWhenOneIsSet()
+    {
+        var start = new ProcessStartInfo();
+
+        new PanGlossRequest.Screen("project.fwdata", "words.tsv", "queries.json", "rows.jsonl", "summary.json", 90_000)
+            .AddArguments(start, "scratch");
+
+        Assert.Equal(new[] { "--guess=false", "--deadline-ms", "90000" }, start.ArgumentList.TakeLast(3));
+    }
+
+    [Fact]
     public void GrammarHealthRequestWritesItsReportToStandardOutput()
     {
         var request = new PanGlossRequest.GrammarHealth("project.fwdata", "project");

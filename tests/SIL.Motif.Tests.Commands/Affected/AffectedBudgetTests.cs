@@ -213,7 +213,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     }
 
     [Theory]
-    [InlineData("{\"build\":{\"status\":\"stopped\"},\"stopReason\":\"deadline\",\"wordforms\":{\"rows\":2000,\"distinct\":0,\"done\":0}}")]
+    [InlineData("{\"build\":{\"status\":\"stopped\",\"reason\":\"cancelled\"},\"stopReason\":\"cancelled\",\"wordforms\":{\"rows\":2000,\"distinct\":0,\"done\":0}}")]
     [InlineData("{\"build\":{\"status\":\"built\"},\"stopReason\":\"cancelled\",\"wordforms\":{\"rows\":2000,\"done\":640}}")]
     public void AScreenThatStoppedEarlyIsNeverReadAsNoAndIsLabelledStopped(string summary)
     {
@@ -288,6 +288,99 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
 
         Assert.Equal("screen-unavailable:budget", Screen(invoker, marks, budget).WholeCorpusReason);
         Assert.Equal("before", budget.ExceededDuring);
+    }
+
+    [Fact]
+    public void EachSideIsGivenTheBudgetsRemainingTimeLessAGraceAsItsOwnDeadline()
+    {
+        var marks = Marks();
+        var clock = new ManualClock();
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(5), clock);
+        var deadlines = new List<long?>();
+        var invoker = new Fake((screen, _, _, _) =>
+        {
+            deadlines.Add(screen.DeadlineMs);
+            clock.Advance(TimeSpan.FromMinutes(2));
+            return Task.FromResult(Done(screen, "x", NoRows()));
+        });
+
+        Screen(invoker, marks, budget);
+
+        Assert.Equal(2, deadlines.Count);
+        var total = (long)TimeSpan.FromMinutes(5).TotalMilliseconds;
+        var grace = (long)MarkedScreenSource.DeadlineGrace(TimeSpan.FromMinutes(5)).TotalMilliseconds;
+        Assert.Equal(total - grace, deadlines[0]);
+        var secondGrace = (long)MarkedScreenSource.DeadlineGrace(TimeSpan.FromMinutes(3)).TotalMilliseconds;
+        Assert.Equal(total - (long)TimeSpan.FromMinutes(2).TotalMilliseconds - secondGrace, deadlines[1]);
+        Assert.True(grace > 0 && grace < total);
+    }
+
+    [Fact]
+    public void ADeadlineGraceNeverLeavesLessThanOneMillisecond()
+    {
+        Assert.Equal(1, MarkedScreenSource.DeadlineMs(TimeSpan.FromMilliseconds(1)));
+        Assert.Equal(1, MarkedScreenSource.DeadlineMs(TimeSpan.Zero));
+        Assert.True(MarkedScreenSource.DeadlineMs(TimeSpan.FromSeconds(10)) is > 0 and < 10_000);
+        Assert.Equal(60_000 - (long)MarkedScreenSource.DeadlineGrace(TimeSpan.FromMinutes(1)).TotalMilliseconds,
+            MarkedScreenSource.DeadlineMs(TimeSpan.FromMinutes(1)));
+    }
+
+    // A screen that honours --deadline-ms: it answers the first two words, then stops and says so.
+    private static PanGlossOutcome StopsAtItsDeadline(PanGlossRequest.Screen screen)
+    {
+        Assert.NotNull(screen.DeadlineMs);
+        File.WriteAllLines(screen.RowsPath, NoRows().Take(2));
+        File.WriteAllText(screen.SummaryPath, "{\"guessRoots\":{\"effective\":false},\"build\":{\"status\":\"built\"},\"stopReason\":\"deadline\"," +
+            "\"wordforms\":{\"rows\":5,\"distinct\":5,\"done\":2}}");
+        return new PanGlossOutcome.Completed("", "", TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void AScreenThatStopsAtItsDeadlineIsReportedAsPartialWithItsRowsDoneAndNeverAsComplete()
+    {
+        var marks = Marks();
+        var invoker = new Fake((screen, _, _, _) => Task.FromResult(StopsAtItsDeadline(screen)));
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(5), new ManualClock());
+
+        var run = Screen(invoker, marks, budget);
+
+        Assert.Equal(AffectedBudget.TotalReason, run.WholeCorpusReason);
+        Assert.Empty(run.Words);
+        Assert.Contains("2 of 5 words", run.FailureDetail);
+        Assert.Equal("before", budget.ExceededDuring);
+        Assert.Single(invoker.Calls);
+    }
+
+    [Fact]
+    public void AScreenThatStopsAtAFormulaCapBelowTheBudgetIsLabelledTimedOutNotBudget()
+    {
+        var marks = Marks();
+        var invoker = new Fake((screen, _, _, _) => Task.FromResult(StopsAtItsDeadline(screen)));
+        using var budget = new AffectedBudget(TimeSpan.FromDays(10), new ManualClock());
+
+        var run = Screen(invoker, marks, budget);
+
+        Assert.Equal("screen-unavailable:before-timed-out", run.WholeCorpusReason);
+        Assert.Contains("2 of 5 words", run.FailureDetail);
+        Assert.False(budget.Exceeded);
+    }
+
+    [Fact]
+    public void ACancelledPartialScreenNamesItsRowsDoneToo()
+    {
+        var marks = Marks();
+        var invoker = new Fake((screen, _, _, _) =>
+        {
+            File.WriteAllLines(screen.RowsPath, NoRows().Take(1));
+            File.WriteAllText(screen.SummaryPath, "{\"build\":{\"status\":\"built\"},\"stopReason\":\"cancelled\",\"wordforms\":{\"rows\":2,\"done\":1}}");
+            return Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.Completed("", "", TimeSpan.Zero));
+        });
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
+
+        var run = Screen(invoker, marks, budget);
+
+        Assert.Equal("screen-unavailable:before-stopped", run.WholeCorpusReason);
+        Assert.Contains("1 of 2 words", run.FailureDetail);
     }
 
     [Fact]

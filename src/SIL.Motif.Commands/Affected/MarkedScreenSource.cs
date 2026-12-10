@@ -119,8 +119,10 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         PanGlossOutcome outcome;
         try
         {
-            outcome = invoker.RunAsync(new PanGlossRequest.Screen(grammar, wordsPath, queriesPath, rowsPath, summaryPath), "affected-" + side,
-                linked.Token, cap).GetAwaiter().GetResult();
+            // PanGloss stops itself a grace before the kill and reports its rows.
+            var request = new PanGlossRequest.Screen(grammar, wordsPath, queriesPath, rowsPath, summaryPath,
+                DeadlineMs(cap == Timeout.InfiniteTimeSpan ? budget.Remaining : cap));
+            outcome = invoker.RunAsync(request, "affected-" + side, linked.Token, cap).GetAwaiter().GetResult();
         }
         finally { budget.AddSlotWait(admissions.Entries.Aggregate(TimeSpan.Zero, (sum, entry) => sum + entry.Waited)); }
         if (outcome is not PanGlossOutcome.Completed)
@@ -145,12 +147,14 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             using var summary = JsonDocument.Parse(File.ReadAllText(summaryPath));
             var root = summary.RootElement;
             var budgetStop = budget.Token.IsCancellationRequested || budget.Exhausted;
-            if (StoppedReason(root) is { } stopReason && (budgetStop || !AnyQueryRefused(root)))
+            if (StoppedReason(root) is { } stopReason && (budgetStop || stopReason == DeadlineStop || !AnyQueryRefused(root)))
             {
-                // Stopped early: words without a row are undecided, never no, so the side is a labelled fallback.
-                if (budgetStop) budget.MarkExceeded(side);
-                return new Side(null, [], budget.Exceeded ? AffectedBudget.TotalReason : $"{AffectedFallbacks.ScreenUnavailable}:{side}-stopped")
-                    { Detail = $"The {side} screen stopped early ({stopReason})." };
+                // Words without a row are undecided, never no; the deadline is the budget's when it bound the cap.
+                if (budgetStop || (stopReason == DeadlineStop && boundByBudget)) budget.MarkExceeded(side);
+                var reason = budget.Exceeded ? AffectedBudget.TotalReason
+                    : stopReason == DeadlineStop ? $"{AffectedFallbacks.ScreenUnavailable}:{side}-timed-out"
+                    : $"{AffectedFallbacks.ScreenUnavailable}:{side}-stopped";
+                return new Side(null, [], reason) { Detail = $"The {side} screen stopped early ({stopReason}){WordsDone(root)}." };
             }
             // A stopped build carries stopReason too, so it was labelled above.
             if (root.TryGetProperty("build", out var build) && build.ValueKind == JsonValueKind.Object && build.TryGetProperty("status", out var status)
@@ -207,6 +211,22 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             yield return line;
         }
     }
+
+    /// <summary>The <c>stopReason</c> of a screen that reached the deadline Motif gave it.</summary>
+    private const string DeadlineStop = "deadline";
+
+    /// <summary>How far ahead of the kill the parser's own deadline is set: a tenth of the time, at most 5 s.</summary>
+    internal static TimeSpan DeadlineGrace(TimeSpan time) => TimeSpan.FromTicks(Math.Min(time.Ticks / 10, TimeSpan.FromSeconds(5).Ticks));
+
+    /// <summary>The <c>--deadline-ms</c> for a side that may run <paramref name="time"/>: that less <see cref="DeadlineGrace"/>, at least 1.</summary>
+    internal static long DeadlineMs(TimeSpan time) => Math.Max(1L, (long)(time - DeadlineGrace(time)).TotalMilliseconds);
+
+    // " after N of M words" when the summary says how far the run got.
+    private static string WordsDone(JsonElement root) =>
+        root.TryGetProperty("wordforms", out var words) && words.ValueKind == JsonValueKind.Object
+        && words.TryGetProperty("done", out var done) && done.TryGetInt64(out var doneCount)
+        && words.TryGetProperty("rows", out var rows) && rows.TryGetInt64(out var rowCount)
+            ? $" after {doneCount} of {rowCount} words" : "";
 
     private static bool AnyQueryRefused(JsonElement root) =>
         root.TryGetProperty("queries", out var queries) && queries.ValueKind == JsonValueKind.Object &&
