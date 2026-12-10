@@ -427,7 +427,7 @@ internal static class AgentTools
                 ("ws", Schema.String("Writing system tag for the slot name."), true),
                 ("optional", Schema.Boolean("Whether forms may omit this slot."), true),
                 ("assignments", Schema.StringArray("Optional canonical ids of existing inflectional affix MSAs to assign."), false),
-                ("copyAssignmentsFrom", Schema.String("Optional id of an existing slot whose affix MSAs the new slot also takes (an obligatory twin of an optional slot)."), false)),
+                ("copy_assignments_from", Schema.String("Optional id of an existing slot whose affix MSAs the new slot also takes (an obligatory twin of an optional slot)."), false)),
             false,
             false,
             false,

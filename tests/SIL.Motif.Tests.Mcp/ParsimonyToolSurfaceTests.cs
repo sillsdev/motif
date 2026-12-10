@@ -136,7 +136,7 @@ public sealed class ParsimonyToolSurfaceTests
         var tools = MotifMcpServer.Expose(ToolProfile.Load(ShippedProfile("parsimony-experimental")));
         var expectedArguments = new Dictionary<string, string[]>
         {
-            ["motif_add_affix_slot"] = ["draft", "category", "name", "ws", "optional", "assignments", "copyAssignmentsFrom"],
+            ["motif_add_affix_slot"] = ["draft", "category", "name", "ws", "optional", "assignments", "copy_assignments_from"],
             ["motif_add_affix_template"] =
                 ["draft", "category", "name", "ws", "prefix_slots", "suffix_slots", "final"],
             ["motif_edit_affix_slot"] =
