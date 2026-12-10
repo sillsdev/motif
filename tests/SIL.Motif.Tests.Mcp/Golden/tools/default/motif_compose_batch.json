@@ -9540,6 +9540,14 @@
                     "rightPartOfSpeech": {
                       "type": "string",
                       "description": "Id of the part of speech the right member takes."
+                    },
+                    "inflectBeforeCompounding": {
+                      "type": "boolean",
+                      "description": "true to let the rule\u0027s non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false to stop; stored in the parser settings, which FieldWorks does not use. PanGloss reads it but does not act on it yet: it loads the rule with the option off and warns."
+                    },
+                    "deriveBeforeCompounding": {
+                      "type": "boolean",
+                      "description": "true to let the rule\u0027s non-head take derivational affixes before compounding (sillsdev/machine#676), false to stop; stored and carried as inflectBeforeCompounding is."
                     }
                   },
                   "additionalProperties": false,

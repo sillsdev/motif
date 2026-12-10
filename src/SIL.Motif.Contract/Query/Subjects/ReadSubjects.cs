@@ -121,6 +121,8 @@ public static class ReadSubjects
         Text("headedness", "An endocentric compound rule's head member, left or right; null for an exocentric rule, which has none."),
         Text("disabled", "true when the compound rule or ad hoc prohibition is switched off, false when it is on; null for any other object."),
         Text("stratum", "A compound rule's stratum, when it names one."),
+        Text("inflect-before-compounding", "true when the compound rule lets its non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false when it does not; null for any other object. Recorded in the project's parser settings; The pinned PanGloss reads it but does not act on it yet: it loads the rule with the option off and warns grammar.compound-rule.before-compounding-not-honoured."),
+        Text("derive-before-compounding", "true when the compound rule lets its non-head take derivational affixes before compounding (sillsdev/machine#676), false when it does not; null for any other object. Recorded and carried as inflect-before-compounding is."),
         Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or GDR-n, and exists. Read from the Guide of the state read."),
         Preset("link", "The silfw: link that opens the object in FieldWorks, at its nearest owner a tool lists; null when no tool lists it, or when the read has no project name.", SubjectColumnKind.Text),
         Preset("detail", "The full grammar item of the object, with its kind-specific fields.", SubjectColumnKind.Text),

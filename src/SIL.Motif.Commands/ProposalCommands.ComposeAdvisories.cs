@@ -30,6 +30,12 @@ public static partial class ProposalCommands
                 if (!analyses.TryGetValue(key, out var at)) analyses[key] = at = [];
                 at.Add(index);
             }
+            if (verb == "compose-edit-compound-rule" && BeforeCompoundingOptionsOn(intent) is { Length: > 0 } options)
+                advisories.Add(new(ComposeAdvisoryCodes.CompoundBeforeCompoundingNotHonoured,
+                    $"Intent {index} sets {string.Join(" and ", options)}, which the pinned PanGloss release reads but does not act on yet: " +
+                    "it parses the rule with the option off, so the Dry Run and a Trial show no change from it, and reports " +
+                    "grammar.compound-rule.before-compounding-not-honoured (PanGloss #905). FieldWorks' own Compound Rules dialog resets the flags when " +
+                    $"opened. Keep the change only if you accept no behaviour change for now; to undo it, compose compose-edit-compound-rule with the same target and the option set to false.", [index]));
             if (verb == "compose-author-environment" && SpellsWholeWord(intent))
                 advisories.Add(new(ComposeAdvisoryCodes.WholeWordEnvironment,
                     WholeWordEnvironmentMessage(Text(intent, "name")), [index]));
@@ -44,6 +50,10 @@ public static partial class ProposalCommands
                 ". Keep the analyses only if each entry is a listed exception.", at));
         return advisories;
     }
+
+    private static string[] BeforeCompoundingOptionsOn(JsonElement intent) =>
+        new[] { "inflectBeforeCompounding", "deriveBeforeCompounding" }
+            .Where(name => intent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True).ToArray();
 
     // A word boundary at both outer edges and nothing but phonemes between spells one whole word.
     internal static bool SpellsWholeWord(JsonElement intent)

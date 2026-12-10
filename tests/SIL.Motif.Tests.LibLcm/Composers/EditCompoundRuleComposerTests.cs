@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -260,6 +261,127 @@ public sealed class EditCompoundRuleComposerTests : IDisposable
             rule.Disabled = disabled;
         });
         return rule;
+    }
+
+    [Fact]
+    public void BeforeCompoundingFlagsStageOneParserSettingWriteEachAndApplyStoresThemKeyedByTheRule()
+    {
+        var rule = CreateEndocentricRule(disabled: false);
+        var other = Guid.NewGuid();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => _cache.LangProject.MorphologicalDataOA.ParserParameters =
+            $"<ParserParameters><CompoundRules><CompoundRule guid=\"{other}\" maxApps=\"2\"/></CompoundRules><HC><Strata>a b</Strata></HC></ParserParameters>");
+
+        var operations = EditCompoundRuleComposer.Build(_cache,
+            new EditCompoundRuleIntent(Id(rule), null, null, InflectBeforeCompounding: true, DeriveBeforeCompounding: true));
+
+        Assert.Equal([MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetInflect, MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetDerive],
+            operations.Select(operation => operation.Kind));
+        Assert.All(operations, operation => Assert.Equal(CanonicalId.FromGuid(_cache.LangProject.MorphologicalDataOA.Guid), operation.Target));
+        var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, operations);
+        var before = _cache.LangProject.MorphologicalDataOA.ParserParameters;
+        var dry = ScratchDryRun.Of(_cache, proposal);
+        Assert.Equal(before, _cache.LangProject.MorphologicalDataOA.ParserParameters);
+
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "compound-flags-tests");
+
+        var parameters = _cache.LangProject.MorphologicalDataOA.ParserParameters;
+        Assert.True(CompoundRuleBeforeCompoundingParserParameters.Read(parameters, rule.Guid, BeforeCompoundingOption.InflectBeforeCompounding));
+        Assert.True(CompoundRuleBeforeCompoundingParserParameters.Read(parameters, rule.Guid, BeforeCompoundingOption.DeriveBeforeCompounding));
+        Assert.False(CompoundRuleBeforeCompoundingParserParameters.Read(parameters, other, BeforeCompoundingOption.InflectBeforeCompounding));
+        var root = System.Xml.Linq.XElement.Parse(parameters);
+        Assert.Equal("a b", root.Element("HC")!.Element("Strata")!.Value);
+        Assert.Equal("2", root.Element("CompoundRules")!.Elements("CompoundRule").Single(item => item.Attribute("guid")!.Value == other.ToString()).Attribute("maxApps")!.Value);
+
+        Assert.Empty(EditCompoundRuleComposer.Build(_cache, new EditCompoundRuleIntent(Id(rule), null, null, InflectBeforeCompounding: true)));
+        var clear = EditCompoundRuleComposer.Build(_cache, new EditCompoundRuleIntent(Id(rule), null, null, InflectBeforeCompounding: false));
+        ProposalApplier.Apply(_cache, new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, clear),
+            ScratchDryRun.Of(_cache, new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, clear)).Anchor, "compound-flags-tests");
+        parameters = _cache.LangProject.MorphologicalDataOA.ParserParameters;
+        Assert.False(CompoundRuleBeforeCompoundingParserParameters.Read(parameters, rule.Guid, BeforeCompoundingOption.InflectBeforeCompounding));
+        Assert.True(CompoundRuleBeforeCompoundingParserParameters.Read(parameters, rule.Guid, BeforeCompoundingOption.DeriveBeforeCompounding));
+    }
+
+    [Fact]
+    public void ClearingTheLastOptionRemovesTheRulesElementAndAnEmptyCompoundRulesGroupButKeepsAMaxAppsEntry()
+    {
+        var rule = Guid.NewGuid();
+        var withOptions = CompoundRuleBeforeCompoundingParserParameters.Write(
+            "<ParserParameters><HC /></ParserParameters>", rule, BeforeCompoundingOption.DeriveBeforeCompounding, true);
+        Assert.Contains("deriveBeforeCompounding=\"true\"", withOptions, StringComparison.Ordinal);
+
+        var cleared = CompoundRuleBeforeCompoundingParserParameters.Write(withOptions, rule, BeforeCompoundingOption.DeriveBeforeCompounding, false);
+        Assert.DoesNotContain("CompoundRules", cleared, StringComparison.Ordinal);
+
+        var withMaxApps = $"<ParserParameters><CompoundRules><CompoundRule guid=\"{rule}\" maxApps=\"2\" inflectBeforeCompounding=\"true\" /></CompoundRules></ParserParameters>";
+        var kept = CompoundRuleBeforeCompoundingParserParameters.Write(withMaxApps, rule, BeforeCompoundingOption.InflectBeforeCompounding, false);
+        Assert.Contains("maxApps=\"2\"", kept, StringComparison.Ordinal);
+        Assert.DoesNotContain("inflectBeforeCompounding", kept, StringComparison.Ordinal);
+        Assert.Throws<FormatException>(() => CompoundRuleBeforeCompoundingParserParameters.Read(
+            $"<ParserParameters><CompoundRules><CompoundRule guid=\"{rule}\" deriveBeforeCompounding=\"maybe\" /></CompoundRules></ParserParameters>",
+            rule, BeforeCompoundingOption.DeriveBeforeCompounding));
+    }
+
+    [Fact]
+    public void ACreatedCompoundRuleElementLoadsThroughTheFieldWorksShapedReaderAndClearsToNothing()
+    {
+        var rule = Guid.NewGuid();
+        var written = CompoundRuleBeforeCompoundingParserParameters.Write(
+            "<ParserParameters><HC /></ParserParameters>", rule, BeforeCompoundingOption.InflectBeforeCompounding, true);
+
+        // HCLoader.cs: Int32.Parse(cRule.Attribute("maxApps").Value) for every CompoundRules child.
+        var lookup = new Dictionary<string, int>();
+        foreach (var element in System.Xml.Linq.XElement.Parse(written).Element("CompoundRules")!.Elements())
+            lookup[element.Attribute("guid")!.Value] = int.Parse(element.Attribute("maxApps")!.Value);
+        Assert.Equal(1, lookup[rule.ToString()]);
+
+        var both = CompoundRuleBeforeCompoundingParserParameters.Write(written, rule, BeforeCompoundingOption.DeriveBeforeCompounding, true);
+        var held = System.Xml.Linq.XElement.Parse(both).Element("CompoundRules")!.Elements().Single();
+        Assert.Equal("1", held.Attribute("maxApps")!.Value);
+
+        var cleared = CompoundRuleBeforeCompoundingParserParameters.Write(
+            CompoundRuleBeforeCompoundingParserParameters.Write(both, rule, BeforeCompoundingOption.InflectBeforeCompounding, false),
+            rule, BeforeCompoundingOption.DeriveBeforeCompounding, false);
+        Assert.DoesNotContain("CompoundRules", cleared, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnElementWithoutMaxAppsGainsItWhenAnOptionIsTurnedOn()
+    {
+        var rule = Guid.NewGuid();
+        var written = CompoundRuleBeforeCompoundingParserParameters.Write(
+            $"<ParserParameters><CompoundRules><CompoundRule guid=\"{rule}\" inflectBeforeCompounding=\"true\" /></CompoundRules></ParserParameters>",
+            rule, BeforeCompoundingOption.InflectBeforeCompounding, true);
+        Assert.Contains("maxApps=\"1\"", written, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("True")]
+    [InlineData(" true")]
+    public void OnlyTheExactTextTrueTurnsAnOptionOnAsPanGlossReadsIt(string text)
+    {
+        var rule = Guid.NewGuid();
+        Assert.Throws<FormatException>(() => CompoundRuleBeforeCompoundingParserParameters.Read(
+            $"<ParserParameters><CompoundRules><CompoundRule guid=\"{rule}\" deriveBeforeCompounding=\"{text}\" /></CompoundRules></ParserParameters>",
+            rule, BeforeCompoundingOption.DeriveBeforeCompounding));
+    }
+
+    [Fact]
+    public void BeforeCompoundingFlagsRefuseAnUnparsableValueInTheProjectAndTheIntentParserTakesBooleansOnly()
+    {
+        var rule = CreateEndocentricRule(disabled: false);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => _cache.LangProject.MorphologicalDataOA.ParserParameters =
+            $"<ParserParameters><CompoundRules><CompoundRule guid=\"{rule.Guid}\" inflectBeforeCompounding=\"maybe\" /></CompoundRules></ParserParameters>");
+        var error = Assert.Throws<InvalidOperationException>(() => EditCompoundRuleComposer.Build(_cache,
+            new EditCompoundRuleIntent(Id(rule), null, null, InflectBeforeCompounding: true)));
+        Assert.Contains("inflectBeforeCompounding", error.Message, StringComparison.Ordinal);
+
+        var parsed = EditCompoundRuleIntentParser.Parse(JsonDocument.Parse(
+            $"{{\"target\":\"{Id(rule).Value}\",\"deriveBeforeCompounding\":true}}").RootElement);
+        Assert.True(parsed.DeriveBeforeCompounding);
+        Assert.Null(parsed.InflectBeforeCompounding);
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => EditCompoundRuleIntentParser.Parse(JsonDocument.Parse(
+            $"{{\"target\":\"{Id(rule).Value}\",\"deriveBeforeCompounding\":\"yes\"}}").RootElement));
     }
 
     private IMoExoCompound CreateExocentricRule(bool disabled)

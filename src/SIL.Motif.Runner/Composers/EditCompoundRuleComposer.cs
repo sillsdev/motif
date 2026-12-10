@@ -54,6 +54,11 @@ public static class EditCompoundRuleComposer
                 rationale: Rationale));
         }
 
+        if (intent.InflectBeforeCompounding is { } inflect)
+            operations.AddRange(SetBeforeCompounding(cache, rule, BeforeCompoundingOption.InflectBeforeCompounding, inflect));
+        if (intent.DeriveBeforeCompounding is { } derive)
+            operations.AddRange(SetBeforeCompounding(cache, rule, BeforeCompoundingOption.DeriveBeforeCompounding, derive));
+
         if (rule is not IMoBinaryCompoundRule binary)
             throw new InvalidOperationException($"'{ConstructName}': target '{intent.Target.Value}' is not a binary compound rule.");
         if (intent.LeftPartOfSpeech is not null)
@@ -67,6 +72,32 @@ public static class EditCompoundRuleComposer
         if (intent.ResultInflectionClass is not null || intent.ClearResultInflectionClass)
             operations.AddRange(SetResultClass(cache, rule, intent));
         return operations;
+    }
+
+    /// <summary>Writes the option into the project's parser settings unless it already holds the value.</summary>
+    private static IEnumerable<OperationEnvelope> SetBeforeCompounding(LcmCache cache, IMoCompoundRule rule,
+        BeforeCompoundingOption option, bool wanted)
+    {
+        var morphData = cache.LangProject.MorphologicalDataOA ?? throw new InvalidOperationException(
+            $"'{ConstructName}': the project has no morphology data to hold the option.");
+        var name = CompoundRuleBeforeCompoundingParserParameters.Attribute(option);
+        bool current;
+        try { current = CompoundRuleBeforeCompoundingParserParameters.Read(morphData.ParserParameters, rule.Guid, option); }
+        catch (System.Xml.XmlException error)
+        {
+            throw new InvalidOperationException(
+                $"'{ConstructName}': the project's ParserParameters is not well-formed XML ({error.Message}); fix it in FieldWorks first.");
+        }
+        catch (FormatException error)
+        {
+            throw new InvalidOperationException(
+                $"'{ConstructName}': the project's {name} for this rule is not true or false ({error.Message}); fix it in FieldWorks first.");
+        }
+        if (current == wanted) yield break;
+        yield return new OperationEnvelope(CanonicalId.Mint(), MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.For(option),
+            target: CanonicalId.FromGuid(morphData.Guid),
+            after: JsonSerializer.SerializeToElement(new { rule = CanonicalId.FromGuid(rule.Guid).Value, value = wanted }),
+            rationale: Rationale);
     }
 
     /// <summary>Gives a member the category; the Dry Run warns of what that drops.</summary>

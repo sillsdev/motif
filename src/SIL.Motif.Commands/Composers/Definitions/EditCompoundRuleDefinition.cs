@@ -27,7 +27,9 @@ internal sealed class EditCompoundRuleDefinition : ComposerDefinition<EditCompou
         Field.Id("resultInflectionClass", IdRole.Reference),
         Field.Flag("clearResultInflectionClass"),
         Field.Id("leftPartOfSpeech", IdRole.Reference),
-        Field.Id("rightPartOfSpeech", IdRole.Reference));
+        Field.Id("rightPartOfSpeech", IdRole.Reference),
+        Field.Flag("inflectBeforeCompounding"),
+        Field.Flag("deriveBeforeCompounding"));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =

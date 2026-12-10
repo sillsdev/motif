@@ -44,6 +44,25 @@ public sealed class DroppedGrammarClassifierTests
     }
 
     [Fact]
+    public void ABeforeCompoundingNotHonouredWarningIsAnImportWarningThatTheBaselineAlreadyHadAndStaysPreExisting()
+    {
+        var finding = Finding("grammar.compound-rule.before-compounding-not-honoured", Allomorph);
+        Assert.False(DroppedGrammarClassifier.Codes.Contains(finding.Code!));
+
+        var untouched = DroppedGrammarClassifier.Classify(Check(finding), Check(finding), new HashSet<Guid>());
+        Assert.Empty(untouched.Introduced);
+        Assert.Equal(1, untouched.PreExisting);
+
+        var edited = DroppedGrammarClassifier.Classify(Check(finding), Check(finding), new HashSet<Guid> { Allomorph });
+        Assert.Empty(edited.Introduced);
+        Assert.Equal(1, edited.PreExisting);
+
+        var added = DroppedGrammarClassifier.Classify(Check(finding), Check(), new HashSet<Guid>());
+        var introduced = Assert.Single(added.Introduced);
+        Assert.False(introduced.Listed);
+    }
+
+    [Fact]
     public void AFindingTheBaselineAlreadyHadIsPreExistingAndNotIntroduced()
     {
         var finding = Finding("grammar.allomorph.unsegmentable", Allomorph);

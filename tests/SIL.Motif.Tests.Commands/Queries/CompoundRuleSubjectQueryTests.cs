@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -16,7 +17,7 @@ namespace SIL.Motif.Tests.Commands.Queries;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristine)
 {
-    private const string Columns = "id,label,kind,left-category,left-class,right-category,right-class,result-category,result-class,headedness,disabled,stratum,+link,+guid";
+    private const string Columns = "id,label,kind,left-category,left-class,right-category,right-class,result-category,result-class,headedness,disabled,stratum,inflect-before-compounding,derive-before-compounding,+link,+guid";
 
     private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
 
@@ -71,6 +72,8 @@ public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristin
             endo.OverridingMsaOA = Own();
             Fill(endo.OverridingMsaOA, noun);
             endo.StratumRA = stratum;
+            data.ParserParameters = CompoundRuleBeforeCompoundingParserParameters.Write(data.ParserParameters, endo.Guid,
+                BeforeCompoundingOption.InflectBeforeCompounding, true);
 
             var exo = services.GetInstance<IMoExoCompoundFactory>().Create();
             data.CompoundRulesOS.Add(exo);
@@ -131,6 +134,8 @@ public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristin
         Assert.Equal("right", endo["headedness"]!.GetValue<string>());
         Assert.False(endo["disabled"]!.GetValue<bool>());
         Assert.Equal("CompoundStratum", endo["stratum"]!.GetValue<string>());
+        Assert.True(endo["inflectBeforeCompounding"]!.GetValue<bool>());
+        Assert.False(endo["deriveBeforeCompounding"]!.GetValue<bool>());
         Assert.Equal(seeded.Endo.ToString(), endo["guid"]!.GetValue<string>());
         var link = endo["link"]!.GetValue<string>();
         Assert.StartsWith("silfw://localhost/link?", link, StringComparison.Ordinal);
@@ -144,6 +149,7 @@ public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristin
         Assert.Null(exo["headedness"]);
         Assert.True(exo["disabled"]!.GetValue<bool>());
         Assert.Null(exo["stratum"]);
+        Assert.False(exo["inflectBeforeCompounding"]!.GetValue<bool>());
     }
 
     [Fact]
