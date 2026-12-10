@@ -1527,6 +1527,24 @@ public static class CommandTextRenderer
         if (response.StageProgress is { } stage)
             text.AppendLine($"  Stage:   {stage.Stage} ({stage.Step} of {stage.Steps})" +
                 (stage.Detail is null ? string.Empty : " " + stage.Detail));
+        if (response.PanGlossInvocations is { } page)
+        {
+            text.AppendLine($"  PanGloss runs: {page.Items.Count} of {page.Total}");
+            foreach (var run in page.Items)
+            {
+                text.AppendLine($"    #{run.Sequence} {run.Label} {run.Subcommand} {run.Status}" +
+                    (run.StopReason is { } stop ? " (" + stop + ")" : string.Empty) +
+                    $" {run.WallSeconds:0.###}s exit {(run.ExitCode?.ToString() ?? "none")}" +
+                    (run.PanGlossVersion is { } version ? " pangloss " + version : string.Empty));
+                text.AppendLine("      argv: " + string.Join(' ', run.Argv));
+                text.AppendLine("      cwd: " + run.WorkingDirectory);
+                foreach (var input in run.Inputs)
+                    text.AppendLine($"      input: {input.Path} {input.Bytes} bytes sha256 {input.Sha256 ?? "not computed"}");
+                if (run.KeptScratch is { } kept) text.AppendLine("      kept scratch: " + kept);
+                if (run.Detail is { } why) text.AppendLine("      detail: " + why);
+            }
+            if (page.NextCursor is { } next) text.AppendLine("  Next page: --invocations --cursor " + next);
+        }
         return text.ToString();
     }
 

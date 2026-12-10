@@ -36,6 +36,42 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ShowWithInvocationsPagesTheJobsPanGlossRunsAndRefusesABadCursor()
+    {
+        var jobId = CreateRunningTrial(out var fwDataPath);
+        var directory = Path.Combine(Path.GetTempPath(), "motif-show-invocations-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var relocated = SIL.Motif.Host.PanGloss.PanGlossInvocationStore.RelocateForTest(directory);
+            using (SIL.Motif.Host.PanGloss.PanGlossInvocationStore.BeginScope(jobId))
+                for (var index = 0; index < 3; index++)
+                    SIL.Motif.Host.PanGloss.PanGlossInvocationStore.Append(new PanGlossInvocation(0, "run-" + index, "screen",
+                        ["pangloss", "screen"], "/w", [new PanGlossInvocationInput("/w/words.tsv", 9, "ab")], "1.2.3",
+                        "2026-12-10T00:00:00.0000000Z", 1.5, 0, "completed", null, null, "/w/kept"));
+
+            var plain = JobCommands.Show(new ShowJobRequest(fwDataPath, jobId, MotifProductVersion.CurrentText));
+            Assert.Null(plain.Value!.PanGlossInvocations);
+
+            var first = JobCommands.Show(new ShowJobRequest(fwDataPath, jobId, MotifProductVersion.CurrentText, true, 2));
+            var page = first.Value!.PanGlossInvocations!;
+            Assert.Equal(3, page.Total);
+            Assert.Equal(["run-0", "run-1"], page.Items.Select(item => item.Label));
+            var second = JobCommands.Show(new ShowJobRequest(fwDataPath, jobId, MotifProductVersion.CurrentText, true, 2, page.NextCursor));
+            Assert.Equal(["run-2"], second.Value!.PanGlossInvocations!.Items.Select(item => item.Label));
+            Assert.Null(second.Value.PanGlossInvocations.NextCursor);
+            Assert.Equal("/w/kept", second.Value.PanGlossInvocations.Items[0].KeptScratch);
+
+            var unscoped = JobCommands.Show(new ShowJobRequest(fwDataPath, "unscoped", MotifProductVersion.CurrentText, true));
+            Assert.True(unscoped.Succeeded, unscoped.Refusal?.Message);
+            Assert.Empty(unscoped.Value!.PanGlossInvocations!.Items);
+
+            var bad = JobCommands.Show(new ShowJobRequest(fwDataPath, jobId, MotifProductVersion.CurrentText, true, null, "nonsense!"));
+            Assert.Equal("paging.invalid", bad.Refusal!.Code);
+        }
+        finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
+    }
+
+    [Fact]
     public void ShowPreservesTrialWordProgressForAWordPayload()
     {
         var jobId = CreateRunningTrial(out var fwDataPath);

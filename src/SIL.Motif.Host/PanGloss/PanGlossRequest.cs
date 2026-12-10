@@ -665,6 +665,10 @@ public abstract record PanGlossRequest
         /// <summary>True sends no --guess flag, so the screen follows the grammar's GuessRoots as a batch does; false forces guessing off.</summary>
         public bool FollowGrammarGuessRoots { get; init; }
 
+        /// <summary>The scratch folder the caller is keeping for hand-off (it holds the inputs and rows); recorded with the run, never read.</summary>
+        [JsonIgnore]
+        public string? KeptScratch { get; init; }
+
         internal override void Validate()
         {
             foreach (var (name, value) in new[] { (nameof(WordsPath), WordsPath), (nameof(RowsPath), RowsPath),

@@ -62,5 +62,7 @@ internal static class ReadPaging
 
     internal static Refusal InvalidCursor() => Invalid("--cursor must be the nextCursor a previous page returned.");
 
+    internal static Refusal InvalidLimit() => Invalid($"Use a limit from 1 to {ResultPaging.MaxLimit}.");
+
     private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
 }

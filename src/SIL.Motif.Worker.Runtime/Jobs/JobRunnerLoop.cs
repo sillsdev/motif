@@ -133,7 +133,10 @@ public sealed class JobRunnerLoop
                 }
             }
             linked.Token.ThrowIfCancellationRequested();
-            var outcome = await handler(job, linked.Token).ConfigureAwait(false);
+            JobOutcome? outcome;
+            // Every pangloss run this job makes is recorded under its id and goes when the job does.
+            using (SIL.Motif.Host.PanGloss.PanGlossInvocationStore.BeginScope(claimed.JobId))
+                outcome = await handler(job, linked.Token).ConfigureAwait(false);
             if (!PersistCleanup()) return;
             if (outcome is not null && Volatile.Read(ref claimLost) == 0)
                 Finish(claimed, outcome.Status, outcome.Category, outcome.ResultJson);
