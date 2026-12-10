@@ -6,7 +6,7 @@ namespace SIL.Motif.Host.Gdr;
 public static class GuidePatternRules
 {
     /// <summary>
-    /// Pending owner decision (6): an agent-proposed pattern counts once Applied, as a person's does. A read of the Guide holds only
+    /// An agent-proposed pattern counts once Applied, as a person's does. A read of the Guide holds only
     /// what was Applied (or what the Proposal read at <c>--at</c> would leave), so a pattern counts when it reads <c>ok</c>, whatever its class;
     /// a dangling, retired or unreadable pattern counts for nothing.
     /// </summary>
