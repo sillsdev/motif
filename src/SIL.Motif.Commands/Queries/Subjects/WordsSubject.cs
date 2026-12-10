@@ -182,7 +182,7 @@ internal static class WordsSubject
             return Refuse($"--limit is a whole number from 1 to {ResultPaging.MaxLimit}; to read every row, write them with --out rows.tsv.", "limit", [], next);
         if (!ResultPaging.TryOffset(request.Cursor, out var offset))
             return Refuse("--cursor must be the nextCursor a previous page returned.", "cursor", [], next);
-        return WordsPairs.Run(request, output, offset, request.Limit ?? ResultPaging.DefaultLimit);
+        return WordsPairs.Run(request, output, offset, request.Limit);
     }
 
     /// <summary>Reads the subject; <paramref name="engine"/> replaces the corpus forms engine in a test.</summary>
@@ -279,8 +279,7 @@ internal static class WordsSubject
         var all = output is not null || estimate || request.Vs?.StartsWith("approved:", StringComparison.Ordinal) == true ||
             !string.IsNullOrWhiteSpace(request.Sort) && group.Count == 0;
         // One row more than the page ends at, so the page knows another follows and names its cursor.
-        var limit = request.Limit ?? ResultPaging.DefaultLimit;
-        var wanted = limit + offset;
+        var limit = request.Limit;
         string? textsFolder = null;
         QueryTexts? textSet = null;
         JsonObject? examplesHeader = null;
@@ -309,70 +308,84 @@ internal static class WordsSubject
                 guides = read.Value!;
                 if (GuideSubject.Unknown(guides.Index, request.Where, "guide") is { } noSection) return CommandOutcome<JsonObject>.Refused(noSection);
             }
-            var forms = new CorpusFormsRequest(corpusPath, string.IsNullOrWhiteSpace(request.Where) ? null : WordsAnswer.EngineWhere(request.Where),
-                FoldCase: request.FoldCase, Limit: all || group.Count > 0 ? int.MaxValue : Math.Max(1, wanted) + 1, ProjectPath: request.ProjectPath,
-                GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
-                Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
+            var parseRead = request.At is not null && (withParses || wantsPattern || NamesParse(request));
+            // A no-limit parse read parses in growing chunks and stops once the budget is full.
+            var chunks = limit is null && output is null && !all && group.Count == 0 && parseRead ? new[] { 25, 50, 100, ResultPaging.MaxLimit } : [limit ?? ResultPaging.MaxLimit];
+            CommandOutcome<JsonObject> Attempt(int rowsWanted)
             {
-                ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, Signature = request.Signature, ReadParse = request.At is not null && (withParses || wantsPattern || NamesParse(request)), WithParses = withParses, Dispositions = dispositions, Guides = guides?.ByWord,
-                PatternOf = wantsPattern ? readingsOf => [.. guides!.Patterns.Cover(readingsOf.Readings).Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)] : null,
-                WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
-                WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
-                WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
-            };
-            var outcome = engine is null
-                ? CorpusQueryCommand.Forms(forms, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
-                : engine(forms);
-            if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
-            var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
-            if (withParses && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count)
-                for (var index = 0; index < engineRows.Count; index++)
-                    engineRows[index]!["parses"] = outcome.Value.Rows[index].Parses is { } parses ? JsonSerializer.SerializeToNode(parses, new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
-            if ((forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity) && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
-                for (var index = 0; index < readingRows.Count; index++)
+                var forms = new CorpusFormsRequest(corpusPath, string.IsNullOrWhiteSpace(request.Where) ? null : WordsAnswer.EngineWhere(request.Where),
+                    FoldCase: request.FoldCase, Limit: all || group.Count > 0 ? int.MaxValue : Math.Max(1, rowsWanted + offset) + 1, ProjectPath: request.ProjectPath,
+                    GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
+                    Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
                 {
-                    var forRow = outcome.Value.Rows[index];
-                    if (forRow.Cause is not null) readingRows[index]!["cause"] = forRow.Cause;
-                    if (forRow.CauseDetail is not null) readingRows[index]!["causeDetail"] = forRow.CauseDetail;
-                    if (forRow.Ambiguity is not null) readingRows[index]!["ambiguity"] = forRow.Ambiguity;
-                    if (forRow.AmbiguityIds is not null) readingRows[index]!["ambiguityIds"] = JsonSerializer.SerializeToNode(forRow.AmbiguityIds);
-                    if (forRow.MorphSeq is not null) readingRows[index]!["morphSeq"] = JsonSerializer.SerializeToNode(forRow.MorphSeq);
+                    ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, Signature = request.Signature, ReadParse = parseRead, WithParses = withParses, Dispositions = dispositions, Guides = guides?.ByWord,
+                    PatternOf = wantsPattern ? readingsOf => [.. guides!.Patterns.Cover(readingsOf.Readings).Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)] : null,
+                    WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
+                    WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
+                    WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
+                };
+                var outcome = engine is null
+                    ? CorpusQueryCommand.Forms(forms, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
+                    : engine(forms);
+                if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
+                var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
+                if (withParses && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count)
+                    for (var index = 0; index < engineRows.Count; index++)
+                        engineRows[index]!["parses"] = outcome.Value.Rows[index].Parses is { } parses ? JsonSerializer.SerializeToNode(parses, new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
+                if ((forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity) && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
+                    for (var index = 0; index < readingRows.Count; index++)
+                    {
+                        var forRow = outcome.Value.Rows[index];
+                        if (forRow.Cause is not null) readingRows[index]!["cause"] = forRow.Cause;
+                        if (forRow.CauseDetail is not null) readingRows[index]!["causeDetail"] = forRow.CauseDetail;
+                        if (forRow.Ambiguity is not null) readingRows[index]!["ambiguity"] = forRow.Ambiguity;
+                        if (forRow.AmbiguityIds is not null) readingRows[index]!["ambiguityIds"] = JsonSerializer.SerializeToNode(forRow.AmbiguityIds);
+                        if (forRow.MorphSeq is not null) readingRows[index]!["morphSeq"] = JsonSerializer.SerializeToNode(forRow.MorphSeq);
+                    }
+                if (wantsPattern && response["rows"] is JsonArray patternRows && patternRows.Count == outcome.Value!.Rows.Count)
+                    for (var index = 0; index < patternRows.Count; index++)
+                        patternRows[index]![PatternColumn] = new JsonArray([.. SIL.Motif.Host.Gdr.GuidePatternRules.Cell(outcome.Value.Rows[index].Pattern ?? []).Select(id => (JsonNode)id)]);
+                if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = examples ? "examples" : "texts";
+                var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
+                if (textSet is not null) header["texts"] = textSet.Header();
+                if (examplesHeader is not null) header["examples"] = examplesHeader;
+                if (request.At is not null) header["at"] = request.At;
+                if (request.Vs is not null) header["vs"] = request.Vs;
+                if (outcome.Value!.VsExport is { } vsExport) header["vsExport"] = JsonSerializer.SerializeToNode(vsExport, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (request.Signature is not null) header["signature"] = request.Signature;
+                if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
+                var selected = (presets || withParses) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
+                var reshaped = WordsAnswer.Reshape(response, group, header);
+                if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))
+                {
+                    var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
+                    WordsAnswer.AddShape(reshaped, graphemes);
+                    if (graphemes.Count == 0)
+                        reshaped["warnings"] = new JsonArray(FormSegmentation.CodePointWarning(["the words"]));
                 }
-            if (wantsPattern && response["rows"] is JsonArray patternRows && patternRows.Count == outcome.Value!.Rows.Count)
-                for (var index = 0; index < patternRows.Count; index++)
-                    patternRows[index]![PatternColumn] = new JsonArray([.. SIL.Motif.Host.Gdr.GuidePatternRules.Cell(outcome.Value.Rows[index].Pattern ?? []).Select(id => (JsonNode)id)]);
-            if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = examples ? "examples" : "texts";
-            var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
-            if (textSet is not null) header["texts"] = textSet.Header();
-            if (examplesHeader is not null) header["examples"] = examplesHeader;
-            if (request.At is not null) header["at"] = request.At;
-            if (request.Vs is not null) header["vs"] = request.Vs;
-            if (outcome.Value!.VsExport is { } vsExport) header["vsExport"] = JsonSerializer.SerializeToNode(vsExport, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-            if (request.Signature is not null) header["signature"] = request.Signature;
-            if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
-            var selected = (presets || withParses) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
-            var reshaped = WordsAnswer.Reshape(response, group, header);
-            if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))
-            {
-                var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
-                WordsAnswer.AddShape(reshaped, graphemes);
-                if (graphemes.Count == 0)
-                    reshaped["warnings"] = new JsonArray(FormSegmentation.CodePointWarning(["the words"]));
+                var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParses);
+                if (!arranged.Succeeded) return arranged;
+                var answer = arranged.Value!;
+                if (presets)
+                {
+                    var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit ?? rowsWanted : request.Limit ?? int.MaxValue, output is null);
+                    if (!joined.Succeeded) return joined;
+                }
+                if (wantsPattern && group.Count == 0)
+                {
+                    var disputed = FlagDisputed(answer, request.ProjectPath!, store, offset, output is null ? limit ?? rowsWanted : request.Limit ?? int.MaxValue);
+                    if (!disputed.Succeeded) return disputed;
+                }
+                return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit, limit is null ? rowsWanted : null)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label);
             }
-            var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParses);
-            if (!arranged.Succeeded) return arranged;
-            var answer = arranged.Value!;
-            if (presets)
+            CommandOutcome<JsonObject> page = Attempt(chunks[0]);
+            for (var step = 1; step < chunks.Length && page.Succeeded && page.Value!["nextCursor"] is not null; step++)
             {
-                var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit : request.Limit ?? int.MaxValue, output is null);
-                if (!joined.Succeeded) return joined;
+                var shown = (page.Value["rows"] as JsonArray)?.Count ?? 0;
+                if (shown < chunks[step - 1]) break;
+                page = Attempt(chunks[step]);
             }
-            if (wantsPattern && group.Count == 0)
-            {
-                var disputed = FlagDisputed(answer, request.ProjectPath!, store, offset, output is null ? limit : request.Limit ?? int.MaxValue);
-                if (!disputed.Succeeded) return disputed;
-            }
-            return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label);
+            return page;
         }
         finally
         {

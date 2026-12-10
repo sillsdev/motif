@@ -20,7 +20,7 @@ public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristin
 
     private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
 
-    private static JsonObject Read(string file, string? where, string? select = null, int limit = 200, string? project = null)
+    private static JsonObject Read(string file, string? where, string? select = null, int? limit = 200, string? project = null)
     {
         var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "objects", "file:" + file, where, select, Limit: limit));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
@@ -164,10 +164,8 @@ public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristin
     {
         var file = pristine.CopyProjectFile();
         Seed(file, extra: 80);
-        var answer = Read(file, "class is compound_rule", Columns, limit: 200);
-        // The cut is named after the rows are fitted, so the budget is measured on the answer without that naming.
+        var answer = Read(file, "class is compound_rule", Columns, limit: null);
         var whole = (JsonObject)answer.DeepClone();
-        whole.Remove("truncated");
         whole.Remove("nextCursor");
         var text = whole.ToJsonString();
         Assert.True(Encoding.UTF8.GetByteCount(text) <= ReadBudget.Bytes, "answer is " + Encoding.UTF8.GetByteCount(text) + " bytes");

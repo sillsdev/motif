@@ -83,7 +83,7 @@ public sealed class PhonologicalRuleSubjectTests(PristineProjectFixture pristine
         do
         {
             var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, "class is phonological_rule", "label,+detail",
-                Limit: Rules, Cursor: cursor));
+                Cursor: cursor));
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             var page = outcome.Value!;
             var rows = page["rows"]!.AsArray();
@@ -91,7 +91,7 @@ public sealed class PhonologicalRuleSubjectTests(PristineProjectFixture pristine
             seen.AddRange(rows.Select(row => row!["label"]!.GetValue<string>()));
             pages++;
             cursor = page["nextCursor"]?.GetValue<string>();
-            Assert.Equal(cursor is not null, page["truncated"] is not null);
+            Assert.Null(page["truncated"]);
             Assert.True(Encoding.UTF8.GetByteCount(page.ToJsonString()) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes + 2048);
         } while (cursor is not null && pages < 100);
 

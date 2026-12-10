@@ -350,19 +350,18 @@ public static class WordsAnswer
     }
 
     /// <summary>
-    /// A page of <paramref name="answer"/>: the rows or groups from <paramref name="offset"/>, at most <paramref name="limit"/> of them and no more than
-    /// the size budget holds, with <c>truncated</c> and <c>nextCursor</c> naming the rest.
+    /// A page of <paramref name="answer"/> (<paramref name="cap"/> bounds a page of no limit): the rows or groups from <paramref name="offset"/>, at most <paramref name="limit"/> of them and no more than
+    /// the size budget holds when no limit is given, with <c>nextCursor</c> naming the rest.
     /// </summary>
-    public static JsonObject Page(JsonObject answer, bool grouped, int offset, int limit)
+    public static JsonObject Page(JsonObject answer, bool grouped, int offset, int? limit, int? cap = null)
     {
         var key = grouped ? "groups" : "rows";
         var all = ((JsonArray)answer[key]!).Select(item => item?.DeepClone()).ToList();
-        var window = all.Skip(offset).Take(limit).ToList();
+        var window = all.Skip(offset).Take(limit ?? cap ?? ResultPaging.MaxLimit).ToList();
         answer.Remove(key);
-        var fitted = ReadBudget.Fit(answer, window);
+        var fitted = limit is null ? ReadBudget.FitEmitted(answer, key, window, offset, all.Count) : window.Count;
         answer[key] = new JsonArray([.. window.Take(fitted)]);
         var next = offset + fitted;
-        if (fitted < window.Count) answer["truncated"] = new JsonObject { ["rows"] = window.Count - fitted, ["nextCursor"] = ResultPaging.Cursor(next) };
         if (next < all.Count) answer["nextCursor"] = ResultPaging.Cursor(next);
         return answer;
     }

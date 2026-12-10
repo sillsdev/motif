@@ -35,7 +35,7 @@ internal static class SubjectQueryCli
         if (project is null && subject != ReadSubjects.Words.Name && !(at?.StartsWith("file:", StringComparison.Ordinal) ?? false)) return null;
         if (flags.TryGetValue("batch", out var batch))
             return flags.Keys.All(name => name is "project" or "batch" or "at" or "in" or "json") ? RunBatch(project, subject, batch, at, flags.GetValueOrDefault("in"), asJson) : null;
-        var (window, refusal) = PagingFlags.Read(flags, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit);
+        var (window, refusal) = PagingFlags.Read(flags, SIL.Motif.Contract.Responses.ResultPaging.MaxLimit);
         if (refusal is not null) return CommandTextRenderer.Render(CommandOutcome<JsonObject>.Refused(refusal), asJson);
         if (!int.TryParse(flags.GetValueOrDefault("examples", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var examples)) return null;
         if (!int.TryParse(flags.GetValueOrDefault("max-x", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var maxX)) return null;
@@ -88,11 +88,9 @@ internal static class SubjectQueryCli
             text.Append("# ").Append(string.Join('\t', items[0]!.AsObject().Select(pair => pair.Key))).Append('\n');
             foreach (var item in items) foreach (var line in RowLines(item!.AsObject())) text.Append(line).Append('\n');
         }
-        if (answer["truncated"] is JsonObject truncated)
-            text.Append(CultureInfo.InvariantCulture, $"# {truncated["rows"]} more rows did not fit in the size budget\n");
         if (answer["nextCursor"] is { } cursor)
             text.Append("# Next: ").Append(PagingFlags.NextCommand("query", positionals, flags, cursor.GetValue<string>(),
-                int.TryParse(flags.GetValueOrDefault("limit"), out var limit) ? limit : SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit)).Append('\n');
+                int.TryParse(flags.GetValueOrDefault("limit"), out var limit) ? limit : null)).Append('\n');
         return text.ToString();
     }
 

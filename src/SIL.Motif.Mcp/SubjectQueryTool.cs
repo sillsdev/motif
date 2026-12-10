@@ -27,7 +27,7 @@ internal static class SubjectQueryTool
     [
         ("select", Schema.String("Subjects: columns and presets; \"a,b\" replaces the default columns and \"+senses\" adds a preset."), false),
         ("having", Schema.String("Subjects: an expression over count and the group columns that keeps groups."), false),
-        ("limit", Schema.Integer("Subjects: the most rows or groups one page holds. Default 25.", 1, 200), false),
+        ("limit", Schema.Integer("Subjects: exactly this many rows or groups per page; omit it and the page fills the 8 KB budget.", 1, 200), false),
         ("cursor", Schema.String("Subjects: the next_cursor a previous page returned."), false),
         ("out", Schema.String("Subjects: a file to write the matched rows to instead of returning them: every row, or only the page limit and cursor name when you give either."), false),
         ("format", Schema.String("Subjects: the format of out; words writes the selected columns tab-joined with no header line; export (words, needs at) writes the readings of every word with each morph's ids and identity digests under a header naming the build and grammar digest, for a later build to compare with vs export:<file>; readings also writes the four manifest files with manifests or manifests:keep-case, and manifests refuses where, select, group, having, sort and cursor.", "tsv", "jsonl", "words", "export", "manifests", "manifests:keep-case"), false),
@@ -104,9 +104,7 @@ internal static class SubjectQueryTool
     /// <summary>The line that says a page stopped before the last row and how to read the rest; null when the page holds every row.</summary>
     internal static string? MoreRows(JsonObject answer) =>
         answer["nextCursor"] is { } cursor
-            ? (answer["truncated"] is JsonObject cut
-                ? $"The reply stopped at 8 KB with {cut["rows"]} rows of this page left out of {answer["total"]} matched. "
-                : $"This page is not the last of {answer["total"]} matched. ") +
+            ? $"This page is not the last of {answer["total"]} matched. " +
               $"Call motif_query again with the same arguments and cursor={cursor}, or add out=<file> to write every row."
             : null;
 }

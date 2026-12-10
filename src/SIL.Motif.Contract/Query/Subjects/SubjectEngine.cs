@@ -14,11 +14,11 @@ namespace SIL.Motif.Contract.Query.Subjects;
 /// <param name="Having">An expression over <c>count</c> and the group columns.</param>
 /// <param name="Examples">How many rows each group lists.</param>
 /// <param name="Sort">A column, with <c>:desc</c> for descending; for groups <c>count</c> or a group column.</param>
-/// <param name="Limit">The most rows or groups one page holds.</param>
+/// <param name="Limit">The exact number of rows or groups one page holds; null fills the size budget with up to the most a page may hold.</param>
 /// <param name="Cursor">The <c>nextCursor</c> of the page before.</param>
 /// <param name="FoldCase">Whether <c>is</c>, <c>not</c>, <c>in</c> and <c>has</c> ignore case.</param>
 public sealed record SubjectQuery(string Subject, string? Where = null, string? Select = null, IReadOnlyList<string>? Group = null,
-    string? Having = null, int Examples = 0, string? Sort = null, int Limit = ResultPaging.DefaultLimit, string? Cursor = null, bool FoldCase = false);
+    string? Having = null, int Examples = 0, string? Sort = null, int? Limit = null, string? Cursor = null, bool FoldCase = false);
 
 /// <summary>A subject read checked against its subject: what to compute, filter, group and show.</summary>
 public sealed class SubjectPlan
@@ -275,7 +275,7 @@ public static class SubjectEngine
 
     /// <summary>
     /// The answer for one page: <paramref name="header"/>, then <c>total</c> and the page's rows or groups, cut at the size budget
-    /// with the rest named in <c>truncated</c> and reached with <c>nextCursor</c>.
+    /// with the rest reached with <c>nextCursor</c>. A limit gives exactly that many rows; none fills the size budget.
     /// </summary>
     public static JsonObject Page(SubjectPlan plan, SubjectResult result, JsonObject header)
     {
@@ -285,15 +285,13 @@ public static class SubjectEngine
         var grouped = plan.Group.Count > 0;
         var all = grouped ? result.Groups.Count : result.Rows.Count;
         if (grouped) answer["groupCount"] = all;
-        var window = Enumerable.Range(plan.Offset, Math.Max(0, Math.Min(plan.Query.Limit, all - plan.Offset))).ToArray();
+        var window = Enumerable.Range(plan.Offset, Math.Max(0, Math.Min(plan.Query.Limit ?? ResultPaging.MaxLimit, all - plan.Offset))).ToArray();
         var items = window.Select(index => grouped ? GroupJson(plan, result.Groups[index]) : RowJson(plan, result.Rows[index])).ToList();
-        var fitted = ReadBudget.Fit(answer, items);
+        var fitted = plan.Query.Limit is null ? ReadBudget.FitEmitted(answer, grouped ? "groups" : "rows", items, plan.Offset, all) : items.Count;
         var array = new JsonArray();
         foreach (var item in items.Take(fitted)) array.Add(item);
         answer[grouped ? "groups" : "rows"] = array;
         var next = plan.Offset + fitted;
-        if (fitted < items.Count)
-            answer["truncated"] = new JsonObject { ["rows"] = items.Count - fitted, ["nextCursor"] = ResultPaging.Cursor(next) };
         if (next < all) answer["nextCursor"] = ResultPaging.Cursor(next);
         return answer;
     }
