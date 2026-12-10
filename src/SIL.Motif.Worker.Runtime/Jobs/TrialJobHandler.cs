@@ -215,7 +215,7 @@ internal sealed class TrialJobHandler
     private readonly Func<DryRunScratch?, PrerequisiteExecutionPlan, CancellationToken, Task<DryRunModel>> _runDryRun;
     private readonly Func<LcmCache?, CancellationToken, Task<string>> _prepareForAssessment;
     // The parser and settings a stored Baseline grammar check must share to be reused; null reuses none.
-    private readonly Func<string?>? _baselineCheckIdentity;
+    private readonly Func<BaselineCheckIdentityResult>? _baselineCheckIdentity;
     private readonly Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? _grammarHealth;
     private readonly Func<string, string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? _grammarHealthWithSnapshot;
     private readonly Func<bool> _retainScratch;
@@ -248,7 +248,7 @@ internal sealed class TrialJobHandler
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealth = null,
         Func<bool>? retainScratch = null,
         Func<string, string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealthWithSnapshot = null,
-        Func<string?>? baselineCheckIdentity = null)
+        Func<BaselineCheckIdentityResult>? baselineCheckIdentity = null)
     {
         _baselines = baselines ?? throw new ArgumentNullException(nameof(baselines));
         ArgumentNullException.ThrowIfNull(proposals);
@@ -556,16 +556,18 @@ internal sealed class TrialJobHandler
                     if (path == baseline.FwDataPath) pairedBaseline = response;
                     return response;
                 }
+                var baselineIdentity = _baselineCheckIdentity?.Invoke();
                 var (grammarCheck, dropped) = await DroppedGrammarCheck.CheckAsync(Check, claim.Database,
                     baseline.Token, baseline.FwDataPath, candidate.GrammarPath, project.FieldWorksProjectIdentity,
                     proposal, grammarWait.Observe, StageTimeout, cancellationToken,
-                    _baselineCheckIdentity is null ? null : _baselineCheckIdentity() ?? string.Empty,
+                    baselineIdentity is null ? null : baselineIdentity.Identity ?? string.Empty,
                     reused =>
                     {
                         pairedBaseline = reused;
                         phases.Add(TrialPhaseNames.GrammarHealthBaseline, 0, TrialPhaseNames.Reused);
                     }).ConfigureAwait(false);
                 droppedGrammar = dropped;
+                grammarCheckWarning = baselineIdentity?.ReuseOffReason;
                 if (pairedBaseline is not null && grammarCheck is not null)
                     review?.SetWarnings(pairedBaseline, grammarCheck);
                 if (grammarCheck is not null)
@@ -573,7 +575,8 @@ internal sealed class TrialJobHandler
                         proposal.ProposalId, IntentDigest.Compute(proposal), candidate.Selection.Sha256,
                         grammarCheck, baseline.SourceLastWriteUtc);
                 else
-                    grammarCheckWarning = dropped.NotCheckedReason;
+                    grammarCheckWarning = string.Join(" ", new[] { grammarCheckWarning, dropped.NotCheckedReason }
+                        .Where(text => !string.IsNullOrEmpty(text)));
             }
             else
             {

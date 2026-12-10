@@ -18,12 +18,14 @@ namespace SIL.Motif.Commands.Queries;
 /// <c>match</c> op: one request per pattern and batch of words, never one process per word.
 /// </summary>
 internal sealed class ResidentPhonMatcher(WarmPanGlossPool pool, string key, string stateToken, string grammarPath,
-    string? parserVersion) : IPhonMatcher
+    string? parserVersion, string? versionWarning = null) : IPhonMatcher
 {
     /// <summary>The deadline each word gets in PanGloss, so a slow pattern is reported as incomplete before the session's own limit.</summary>
     internal const long WordTimeoutMs = 5000;
 
     public string? ParserVersion { get; } = parserVersion;
+
+    public string? VersionWarning { get; } = versionWarning;
 
     public PhonBatchResult Match(string patternText, IReadOnlyList<string> words, string segmentTest, CancellationToken cancellationToken)
     {
@@ -171,8 +173,9 @@ internal static class PhonMatchers
         if (baseline is null)
             return CommandOutcome<IPhonMatcher>.Refused(new Refusal(RefusalCodes.WordTraceNoBaseline, FailureReason.Refused,
                 BaselineAdvice.Missing("The project has no Baseline yet, so a phon or env query cannot run.", project.FullFwDataPath)));
+        var (version, versionWarning) = ParserVersionNote.Read(executable);
         return CommandOutcome<IPhonMatcher>.Success(Resolving(new ResidentPhonMatcher(TryWordSessions.PoolFor(executable), projectKey,
-            TryWordSessions.TokenText(baseline.Token), baseline.FwDataPath, ParserExecutableIdentity.ReadVersion(executable))));
+            TryWordSessions.TokenText(baseline.Token), baseline.FwDataPath, version, versionWarning)));
     }
 
     /// <summary>A grammar file named on the command line, such as <c>--at file:</c>; the state token is the file's digest so an edit restarts the session.</summary>
@@ -184,8 +187,9 @@ internal static class PhonMatchers
             return CommandOutcome<IPhonMatcher>.Refused(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument,
                 $"The grammar '{grammarPath}' is not a file."));
         var full = Path.GetFullPath(grammarPath);
+        var (version, versionWarning) = ParserVersionNote.Read(executable);
         return CommandOutcome<IPhonMatcher>.Success(Resolving(new ResidentPhonMatcher(TryWordSessions.PoolFor(executable), full,
-            BatchInvocationEvidence.DigestSource(full), full, ParserExecutableIdentity.ReadVersion(executable))));
+            BatchInvocationEvidence.DigestSource(full), full, version, versionWarning)));
     }
 
     // Class names are checked lazily, after PanGloss answers unknown_natural_class.

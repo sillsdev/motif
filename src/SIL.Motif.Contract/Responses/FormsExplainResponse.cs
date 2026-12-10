@@ -91,7 +91,9 @@ public sealed record FormsExplainSkipped(string Reading, string Reason);
 /// <param name="PanglossVersion">The PanGloss version that generated, or <c>unknown</c>.</param>
 /// <param name="TracedAgainst"><c>baseline</c>, or <c>proposal &lt;id&gt;</c>.</param>
 /// <param name="Skipped">Analyses of the word that could not be explained; omitted when none.</param>
+/// <param name="Warnings">What the answer does not prove, such as a parser version left unknown by a probe timeout; omitted when none.</param>
 public sealed record FormsExplainResponse(
     string Schema, string? Morpheme, string? Word, IReadOnlyList<FormsExplainContext> Contexts, bool Complete,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? StopReason, string GrammarHash,
-    string PanglossVersion, string TracedAgainst, IReadOnlyList<FormsExplainSkipped>? Skipped = null);
+    string PanglossVersion, string TracedAgainst, IReadOnlyList<FormsExplainSkipped>? Skipped = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Warnings = null);

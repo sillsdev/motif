@@ -74,8 +74,10 @@ public sealed record GenerateBatchNone(int? Line, string? Id, GenerateBatchTarge
 /// <param name="TracedAgainst"><c>baseline</c>, or <c>proposal &lt;id&gt;</c>.</param>
 /// <param name="StopReason">Null for a finished run; <c>timed_out</c>, <c>memory_limit</c>, <c>parser_killed</c>, <c>parser_failed</c> or <c>incomplete</c> when PanGloss stopped early and the artifact holds only the rows written before. Lines with no row are <c>no-result</c> error rows.</param>
 /// <param name="StopMessage">What stopped the run, truncated, or null for a finished run.</param>
+/// <param name="Warnings">What the answer does not prove, such as a parser version left unknown by a probe timeout; omitted when none.</param>
 public sealed record GenerateBatchResponse(
     string Schema, string Out, int Rows, IReadOnlyDictionary<string, int> Status, IReadOnlyDictionary<string, int> Causes,
     int Surfaces, int Incomplete, IReadOnlyList<GenerateBatchNone> FirstNone, IReadOnlyList<GenerateBatchNone> FirstErrors,
     bool Complete, string GrammarHash, string PanglossVersion, string TracedAgainst,
-    string? StopReason = null, string? StopMessage = null);
+    string? StopReason = null, string? StopMessage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Warnings = null);

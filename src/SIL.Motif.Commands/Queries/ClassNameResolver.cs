@@ -25,6 +25,8 @@ internal sealed partial class ClassNameResolver(IPhonMatcher inner) : IPhonMatch
 
     public string? ParserVersion => inner.ParserVersion;
 
+    public string? VersionWarning => inner.VersionWarning;
+
     public PhonInventory? Inventory(CancellationToken cancellationToken) => inner.Inventory(cancellationToken);
 
     public PhonBatchResult Match(string patternText, IReadOnlyList<string> words, string segmentTest, CancellationToken cancellationToken)

@@ -69,9 +69,16 @@ public static class GenerateBatchQuery
         if (parserPath is null)
             return CommandOutcome<GenerateBatchResponse>.Refused(new Refusal(RefusalCodes.WordTraceParserUnavailable,
                 FailureReason.Refused, PanGlossExecutable.NotFoundMessage, ParserNotFoundFact.Mark(null, true)));
+        var (version, versionWarning) = ParserVersionNote.Read(parserPath);
         using var invoker = new PanGlossInvoker(parserPath);
-        return Run(request, invoker, ParserExecutableIdentity.ReadVersion(parserPath), cancellationToken, notice);
+        var outcome = Run(request, invoker, version, cancellationToken, notice);
+        return WithVersionWarning(outcome, versionWarning);
     }
+
+    /// <summary>The outcome with the version warning on its response; a refusal passes through.</summary>
+    internal static CommandOutcome<GenerateBatchResponse> WithVersionWarning(
+        CommandOutcome<GenerateBatchResponse> outcome, string? versionWarning) =>
+        versionWarning is null ? outcome : outcome.Map(response => response with { Warnings = [versionWarning] });
 
     internal static CommandOutcome<GenerateBatchResponse> Run(
         GenerateBatchRequest request, IPanGlossInvoker invoker, string parserVersion, CancellationToken cancellationToken, Action<string>? notice = null)

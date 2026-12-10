@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -1836,6 +1837,61 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.False(Directory.Exists(artifacts));
     }
 
+    [Fact]
+    public void ASlowVersionProbeTimesOutVisibly_IsRememberedBriefly_AndIsNeverCachedAsAVersion()
+    {
+        var parser = FakeParser.Copy(Path.Combine(_root, "slow-version"));
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 5000 });
+        var clock = new MovableClock();
+
+        var check = ParserExecutableIdentity.CheckVersion(parser, TimeSpan.FromMilliseconds(300), clock);
+
+        Assert.Equal("unavailable", check.Version);
+        Assert.Contains(Path.GetFileName(parser), check.Reason);
+        Assert.Contains("0.3 s", check.Reason);
+        Assert.Contains("Assessment reuse is off",
+            ParserExecutableIdentity.ReuseOff(check.Reason!, "Assessment"));
+        Assert.Null(ParserExecutableIdentity.CachedVersion(parser));
+
+        // Inside the window a caller re-probes briefly, so a parser still stalled stays unavailable with the reason.
+        clock.Advance(TimeSpan.FromSeconds(10));
+        var still = ParserExecutableIdentity.CheckVersion(parser, TimeSpan.FromMilliseconds(300), clock);
+        Assert.Equal("unavailable", still.Version);
+        Assert.NotNull(still.Reason);
+
+        // A parser that has warmed up is seen at once, though the window has not passed.
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 0 });
+        clock.Advance(TimeSpan.FromSeconds(10));
+        var warmed = ParserExecutableIdentity.CheckVersion(parser, TimeSpan.FromMinutes(2), clock);
+        Assert.NotEqual("unavailable", warmed.Version);
+        Assert.Equal(warmed.Version, ParserExecutableIdentity.CachedVersion(parser));
+    }
+
+    private sealed class MovableClock : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        public void Advance(TimeSpan by) => _ticks += by.Ticks;
+    }
+
+    [Fact]
+    public void ACachedVersionSurvivesALaterSlowProbe_AndAChangedBinaryIsProbedAgain()
+    {
+        var parser = FakeParser.Copy(Path.Combine(_root, "cached-version"));
+        var versionFile = Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-version");
+        File.WriteAllText(versionFile, "pangloss 1.2.3");
+        Assert.Equal("1.2.3", Regex.Match(ParserExecutableIdentity.ReadVersion(parser, TimeSpan.FromMinutes(2)), @"\d+\.\d+\.\d+").Value);
+
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 5000 });
+        Assert.Equal("1.2.3", ParserExecutableIdentity.ReadVersion(parser, TimeSpan.FromMilliseconds(300)));
+
+        File.WriteAllText(versionFile, "pangloss 4.5.6");
+        File.SetLastWriteTimeUtc(parser, File.GetLastWriteTimeUtc(parser).AddMinutes(1));
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 0 });
+        Assert.Equal("4.5.6", Regex.Match(ParserExecutableIdentity.ReadVersion(parser, TimeSpan.FromMinutes(2)), @"\d+\.\d+\.\d+").Value);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1847,7 +1903,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             : new { mode = "killed" };
         FakeParser.BehaveInPhasesBesideExecutable(parser, "version", failure);
 
-        var exception = Assert.Throws<AssessorUnavailableException>(() => ParserExecutableIdentity.ReadFreshVersion(parser));
+        var exception = Assert.Throws<AssessorUnavailableException>(() => ParserExecutableIdentity.CheckVersion(parser));
 
         Assert.Equal(memory ? JobFailureCategory.OutOfMemory : JobFailureCategory.ParserKilled,
             exception.ParserRefusal!.FailureCategory);

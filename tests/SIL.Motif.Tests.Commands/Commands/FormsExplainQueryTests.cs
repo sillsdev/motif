@@ -36,11 +36,13 @@ public sealed class FormsExplainQueryTests
               {"surface":"rannos","derivations":1,"steps":[],"stepsUnresolved":true,"alternatives":[]}],"traceTruncated":false}]}
         """;
 
-    private sealed class Generator(Func<ServeGenerateRequest, WarmGenerateResult> answer, string version = "0.28.0") : IFormsGenerator
+    private sealed class Generator(Func<ServeGenerateRequest, WarmGenerateResult> answer, string version = "0.28.0", string? versionWarning = null) : IFormsGenerator
     {
         public List<ServeGenerateRequest> Requests { get; } = [];
 
         public string ParserVersion { get; } = version;
+
+        public string? VersionWarning { get; } = versionWarning;
 
         public Task<WarmGenerateResult> GenerateAsync(ServeGenerateRequest request, CancellationToken cancellationToken)
         {
@@ -113,6 +115,20 @@ public sealed class FormsExplainQueryTests
         Assert.Equal(RootGuid, request.Root.EntryGuid);
         Assert.Equal(AffixMsa, Assert.Single(request.Morphemes).MsaGuid);
         Assert.True(request.Trace);
+    }
+
+    [Fact]
+    public void AVersionLeftUnknownByAProbeTimeoutRunsAndCarriesAWarning()
+    {
+        var generator = new Generator(_ => new WarmGenerateResult.Completed(Answer(true)), "unavailable",
+            "the --version probe of pangloss did not finish within 30 s, so its version is unknown");
+
+        var response = FormsExplainQuery.Run(generator, Plan(), "g", "baseline", default).Value!;
+
+        Assert.Equal("unavailable", response.PanglossVersion);
+        Assert.Contains("did not finish within 30 s", Assert.Single(response.Warnings!));
+        Assert.Null(FormsExplainQuery.Run(new Generator(_ => new WarmGenerateResult.Completed(Answer(true))), Plan(), "g", "baseline", default)
+            .Value!.Warnings);
     }
 
     [Fact]
