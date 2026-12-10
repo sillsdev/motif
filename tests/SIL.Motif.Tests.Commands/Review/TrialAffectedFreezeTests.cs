@@ -153,4 +153,57 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    /// <summary>A screen that waits until its budget stops it.</summary>
+    private sealed class HangingSource : IMarkedScreenSource
+    {
+        public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
+        {
+            try { Task.Delay(Timeout.Infinite, input.Budget!.Token).Wait(CancellationToken.None); }
+            catch (AggregateException) { }
+            return new MarkedScreenRun([], [], AffectedBudget.TotalReason, "hung", 0);
+        }
+    }
+
+    [Fact]
+    public void ATrialWhoseAffectedScreenNeverFinishesEndsWithinTheBudgetAsTheWholeCorpusAndNeverWaitsUnbounded()
+    {
+        string projectPath;
+        using (var cache = pristine.NewScratch())
+        {
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        File.WriteAllText(Path.ChangeExtension(projectPath, ".motif.toml"), "[parser]\naffected-budget-ms = 3000\n");
+        var root = Directory.CreateTempSubdirectory("motif-freeze-budget-").FullName;
+        var previous = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source;
+        try
+        {
+            Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
+            Assert.True(SIL.Motif.Commands.ProposalCommands.New(new SIL.Motif.Commands.Requests.NewDraftRequest(projectPath, version, "slow", "slow")).Succeeded);
+            Assert.True(SIL.Motif.Commands.ProposalCommands.AddDeleteLexemeForm(new SIL.Motif.Commands.Requests.AddDeleteLexemeFormRequest(
+                projectPath, version, "slow", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value)).Succeeded);
+            DraftRationale.Author(projectPath, "slow", "slow", "Why slow is right.");
+            var finalized = SIL.Motif.Commands.ProposalCommands.Finalize(new SIL.Motif.Commands.Requests.FinalizeRequest(projectPath, version, "slow"));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+            SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source = () => new HangingSource();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+
+            var frozen = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(projectPath, version, finalized.Value!.ProposalId), null, null, CancellationToken.None);
+
+            Assert.True(clock.Elapsed < TimeSpan.FromMinutes(2), "The Trial's Affected computation did not end near its budget: " + clock.Elapsed);
+            Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+            Assert.Equal(TrialUniverse.WholeCorpus, frozen.Value!.Affected!.Universe);
+            // The budget ends either the screen or the after-grammar build.
+            var reason = frozen.Value.Affected.WholeCorpusReason!;
+            Assert.True(reason.StartsWith("screen-unavailable:budget", StringComparison.Ordinal)
+                || reason == TrialAffectedFreeze.Unavailable + ":" + RefusalCodes.QueryStateUnavailable, reason);
+        }
+        finally
+        {
+            SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source = previous;
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
