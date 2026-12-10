@@ -34,6 +34,21 @@
         }, {"type": "null"}]},
         "failed": {"type": "string", "minLength": 1},
         "skipped": {"type": "string", "minLength": 1},
+        "reparsed": {"type": "integer", "minimum": 0},
+        "reparseSettled": {"type": "integer", "minimum": 0},
+        "screen": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sent", "settled", "yes", "undecided", "seconds"],
+          "properties": {
+            "sent": {"type": "integer", "minimum": 0},
+            "settled": {"type": "integer", "minimum": 0},
+            "yes": {"type": "integer", "minimum": 0},
+            "undecided": {"type": "integer", "minimum": 0},
+            "seconds": {"type": "number", "minimum": 0},
+            "failed": {"type": "string", "minLength": 1}
+          }
+        },
         "seconds": {"type": "number", "minimum": 0},
         "forms": {
           "type": "array",
@@ -47,6 +62,8 @@
               "beforeWork": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
               "afterReparsed": {"type": "boolean"},
               "afterWork": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+              "beforeScreened": {"type": "boolean"},
+              "afterScreened": {"type": "boolean"},
               "settled": {"type": "boolean"},
               "unfinished": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]}
             }

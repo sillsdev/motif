@@ -87,8 +87,7 @@ internal static class BeforeAssessmentReuse
 
     // A record that measured words again serves only a Trial with the same second-pass limit, never a plain Assess.
     private static bool SecondPassAgrees(BatchInvocationEvidence? invocation, TrialLimits? requested) =>
-        invocation?.StoppedWordRetry is not { SecondPassWorkLimit: { } stored } ||
-        requested?.PerWordParserWorkLimit == stored;
+        invocation?.SecondPassWorkLimit is not { } stored || requested?.PerWordParserWorkLimit == stored;
 
     /// <summary>The earlier evidence that serves a Trial's before-parse, or why the closest candidate did not.</summary>
     /// <param name="AssessmentId">The reusable assessment, or null when the words must be parsed.</param>

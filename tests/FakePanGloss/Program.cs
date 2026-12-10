@@ -71,6 +71,8 @@ internal static class Program
             [new("--out", true), new("--word-timeout-ms", true), new("--work-cap", true), new("--capture-cap-mib", true), new("--threads", true),
                 new("--stats", false), new("--work-columns", false),
                 new("--cache", true), new("--analyses", true), new("--stats-manifest", true)], RunBatch),
+        new("screen", ["grammar", "wordforms.tsv"],
+            [new("--out", true), new("--summary-out", true), new("--query", true), new("--guess", true)], RunScreen),
         new("facts", ["snapshot.json"],
             [new("--out", true), new("--context", true), new("--stats", true),
                 new("--stats-manifest", true), new("--light", false), new("--json", false)], RunFacts),
@@ -293,6 +295,43 @@ internal static class Program
     {
         Console.Error.WriteLine($"usage: pangloss <batch|import|stats> ... (got '{command}')");
         return 64;
+    }
+
+    // The plain screen; its rows and summary come from the behaviour file.
+    private static int RunScreen(string[] args)
+    {
+        var rowsPath = string.Empty;
+        var summaryPath = string.Empty;
+        for (var i = 3; i < args.Length; i++)
+        {
+            if (args[i] == "--out" && i + 1 < args.Length) rowsPath = args[++i];
+            else if (args[i] == "--summary-out" && i + 1 < args.Length) summaryPath = args[++i];
+            else if (args[i] == "--query" && i + 1 < args.Length) i++;
+        }
+        var directory = Path.GetDirectoryName(Path.GetFullPath(args[1]));
+        RecordArgv(directory, args);
+        var behaviour = Behaviour.Read(directory, "screen");
+        var guessFlag = args.Contains("--guess=false");
+        var refused = behaviour.ScreenBuild ?? (!guessFlag && behaviour.ScreenProjectGuessRoots ? "refused" : null);
+        var refusedReason = behaviour.ScreenBuild is not null ? "fake" : "construct.guess-roots";
+        var words = File.ReadAllLines(args[2]).Where(line => line.Length > 0).Select(line => line.Split('\t')[0]).ToArray();
+        var rows = words.Select((word, index) =>
+        {
+            var answer = behaviour.ScreenAnswers is { } map && map.TryGetValue(word, out var named) ? named : "undecided";
+            var parts = answer.Split(':', 2);
+            var reason = parts.Length == 2 ? parts[1] : parts[0] == "undecided" ? "construct.unsupported" : null;
+            return JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["type"] = "screen-row", ["index"] = index, ["wordform"] = word, ["outcome"] = parts[0], ["reason"] = reason,
+            });
+        });
+        File.WriteAllLines(rowsPath, rows);
+        File.WriteAllText(summaryPath, JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["guessRoots"] = new Dictionary<string, object?> { ["effective"] = !guessFlag && behaviour.ScreenProjectGuessRoots, ["source"] = guessFlag ? "flag" : "project" },
+            ["build"] = new Dictionary<string, object?> { ["status"] = refused ?? "built", ["reason"] = refused is null ? null : refusedReason },
+        }));
+        return 0;
     }
 
     // batch <project> <words.txt> <out.tsv> [--word-timeout-ms N] [--threads N] [--stats] [--cache <path>]
@@ -1157,6 +1196,9 @@ internal static class Program
         public string SourceSha256 { get; init; } = "sha256:" + new string('c', 64);
         public string ModelFingerprint { get; init; } = "fp-1";
         public IReadOnlyList<FakeWord> Words { get; init; } = [new FakeWord("motifa", "complete")];
+        public IReadOnlyDictionary<string, string>? ScreenAnswers { get; init; }
+        public string? ScreenBuild { get; init; }
+        public bool ScreenProjectGuessRoots { get; init; }
         public string? TraceSignature { get; init; }
         public string? TraceJson { get; init; }
         public string? RuleCostsJson { get; init; }

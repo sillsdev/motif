@@ -796,6 +796,11 @@ public static class CommandTextRenderer
             ? "Parser work limit: " + (limit.Work is { } work ? work.ToString("N0", CultureInfo.CurrentCulture) + " per word\n" : "none\n")
             : string.Empty) + (receipt.SecondPass is { } pass
                 ? $"Second pass: {pass.Words:N0} words measured again, {pass.Settled:N0} settled, {pass.StillUnmeasured:N0} still unmeasured ({pass.Seconds:N1} s)\n" +
+                  (pass.Screen is { } screen
+                      ? $"  Screen: {screen.Sent:N0} sent, {screen.Settled:N0} settled as no parse, {screen.Yes:N0} yes, {screen.Undecided:N0} undecided ({screen.Seconds:N1} s)" +
+                        (screen.Failed is null ? string.Empty : "; failed: " + screen.Failed) + "\n"
+                      : string.Empty) +
+                  $"  Re-parse: {pass.Reparsed:N0} sent, {pass.ReparseSettled:N0} settled\n" +
                   string.Concat(pass.Forms.Select(form =>
                       $"  {form.Form}: before {form.BeforeWork?.ToString("N0") ?? "-"}, after {form.AfterWork?.ToString("N0") ?? "-"} work, " +
                       (form.Unfinished is null ? "settled" : "unfinished (" + form.Unfinished + ")") + "\n"))

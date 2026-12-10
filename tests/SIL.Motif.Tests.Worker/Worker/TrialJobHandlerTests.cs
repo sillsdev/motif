@@ -1328,6 +1328,39 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public void TheReceiptSaysHowManyWordsTheScreenSettledAndHowManyTheReparseDid()
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        string[] forms = ["long", "never"];
+        var cases = forms.Select(form => new ReviewPlannedCase("case-" + form, "word-" + form, form, null, null, [], [])).ToArray();
+        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference),
+            new TrialJobInput(BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "second pass"), null, ReviewInputs: reference));
+        AssessedWord Row(string form) => new(form, "no-analysis", [])
+            { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, false, false, false, [], []) };
+        SIL.Motif.Host.PanGloss.BatchInvocationEvidence Invocation(string id) => SecondPassInvocation(id, "0\tlong\t1\t1\trecovered\n1\tnever\t1\t-\tscreened", 1) with
+        {
+            SecondPassScreen = new SIL.Motif.Host.PanGloss.SecondPassScreen(2, 1, 1, 0, 0.5,
+                SIL.Motif.Contract.Assess.ParserWorkLimit.Unbounded, "1\tnever"),
+        };
+        AssessedWord[] rows = [Row("long"), Row("never")];
+        capture.Before(null, rows, [Invocation("before")], retained: true, fresh: true);
+        capture.After(null, rows, [Invocation("after")]);
+        var jobId = Guid.NewGuid().ToString("N");
+        capture.Publish(_database, jobId);
+        var pass = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId)).SecondPass!;
+
+        Assert.Equal((2, 2, 0), (pass.Words, pass.Settled, pass.StillUnmeasured));
+        Assert.Equal((4, 2, 2, 0), (pass.Screen!.Sent, pass.Screen.Settled, pass.Screen.Yes, pass.Screen.Undecided));
+        Assert.Equal(1.0, pass.Screen.Seconds);
+        Assert.Equal((2, 2), (pass.Reparsed, pass.ReparseSettled));
+        var never = pass.Forms.Single(form => form.Form == "never");
+        Assert.True(never.BeforeScreened && never.AfterScreened);
+        Assert.False(never.BeforeReparsed || never.AfterReparsed);
+    }
+
+    [Fact]
     public void AFailedSecondPassIsRecordedInTheReceiptAndItsWordsStayUnmeasured()
     {
         var export = PublishSecondPassExport(neverSettles: false, servedBefore: false, failure: "the retry run did not complete");
