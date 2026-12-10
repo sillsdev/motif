@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SIL.Motif.Cli;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Host;
