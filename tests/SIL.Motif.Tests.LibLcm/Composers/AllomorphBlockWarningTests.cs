@@ -5,6 +5,8 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -278,8 +280,17 @@ public sealed class AllomorphBlockWarningTests : IDisposable
         {
             if (!later.PhoneEnvRC.Contains(environments[second[^1]])) later.PhoneEnvRC.Add(environments[second[^1]]);
         });
-        char[] Order(IMoAffixAllomorph form) => form.PhoneEnvRC.Select(item => environments.First(pair => pair.Value == item).Key).ToArray();
-        return (warnings, Order(earlier), Order(later));
+        new FwDataProjectLoader().Save(_cache);
+        var root = Path.Combine(Path.GetTempPath(), "motif-allomorph-order", Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var stored = DryRunScratch.Adopt(new ScratchCacheFactory().CreateFromFileCopy(_cache.ProjectId.Path, root), "stored order");
+            char[] Order(IMoAffixAllomorph form) => ((IMoAffixAllomorph)stored.PeekCache().ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(form.Guid)).PhoneEnvRC
+                .Select(item => environments.First(pair => pair.Value.Guid == item.Guid).Key).ToArray();
+            // The Dry Run appends the last environment of the second form; the first is read as stored.
+            return (warnings, Order(earlier), second.ToArray());
+        }
+        finally { try { Directory.Delete(root, recursive: true); } catch { } }
     }
 
     [Fact]
@@ -310,7 +321,7 @@ public sealed class AllomorphBlockWarningTests : IDisposable
     [Fact]
     public void OverlappingSetsWarnExactlyWhenTheSharedEnvironmentIsNotLastOfTheFirstAndFirstOfTheSecond()
     {
-        // fpc fc46a78 cell 'me' rows rLOv (B-d parses) and rLOr (B-d blocked), by the loader's order.
+        // fpc fc46a78 cell 'me' rows rLOv (B-d parses) and rLOr (B-d blocked); a collection is stored in guid order.
         var (warnings, first, second) = LeftContextPair("wu", "up");
 
         var adjacent = first[^1] == 'u' && second[0] == 'u';
