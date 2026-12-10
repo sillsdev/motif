@@ -4,6 +4,9 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -248,7 +251,127 @@ public sealed class AllomorphBlockWarningTests : IDisposable
             fix.PhoneEnvRC.Add(one);
         });
 
-        Assert.Contains(AffixWarnings(fix, two), warning => warning.Contains("blocks the form 'a'", StringComparison.Ordinal));
+        Assert.Contains(AffixWarnings(fix, two), warning => warning.Contains("'a' will be blocked by 'e'", StringComparison.Ordinal));
+    }
+
+    private IMoAffixAllomorph AddAffixAlternateWith(string text, IMoInflClass? inflClass, params IPhEnvironment[] environments)
+    {
+        var form = AddAffixAlternate(text);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var environment in environments) form.PhoneEnvRC.Add(environment);
+            if (inflClass is not null) form.InflectionClassesRC.Add(inflClass);
+        });
+        return form;
+    }
+
+    // Forms 'kiRa' then 'kinRa', one environment per letter; also each form's environments in loader order.
+    private (IReadOnlyList<string> Warnings, IReadOnlyList<char> First, IReadOnlyList<char> Second) LeftContextPair(string first, string second)
+    {
+        var environments = first.Concat(second).Distinct().ToDictionary(letter => letter, letter => AddEnvironment($"/ {letter} _ #"));
+        var earlier = AddAffixAlternateWith("kiRa", null, first.Select(letter => environments[letter]).ToArray());
+        var later = AddAffixAlternate("kinRa");
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var letter in second.Take(second.Length - 1)) later.PhoneEnvRC.Add(environments[letter]);
+        });
+        var warnings = AffixWarnings(later, environments[second[^1]]);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            if (!later.PhoneEnvRC.Contains(environments[second[^1]])) later.PhoneEnvRC.Add(environments[second[^1]]);
+        });
+        new FwDataProjectLoader().Save(_cache);
+        var root = Path.Combine(Path.GetTempPath(), "motif-allomorph-order", Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var stored = DryRunScratch.Adopt(new ScratchCacheFactory().CreateFromFileCopy(_cache.ProjectId.Path, root), "stored order");
+            char[] Order(IMoAffixAllomorph form) => ((IMoAffixAllomorph)stored.PeekCache().ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(form.Guid)).PhoneEnvRC
+                .Select(item => environments.First(pair => pair.Value.Guid == item.Guid).Key).ToArray();
+            // The Dry Run appends the last environment of the second form; the first is read as stored.
+            return (warnings, Order(earlier), second.ToArray());
+        }
+        finally { try { Directory.Delete(root, recursive: true); } catch { } }
+    }
+
+    [Fact]
+    public void TwoAlternatesWithTheSameSeveralEnvironmentsWarnThatTheLaterOneWillBeBlocked()
+    {
+        // fpc fc46a78 cell 'me' row rLEq: equal sets, A-g A-d B-g B-d; A-d splits A-g from B-g.
+        var (warnings, _, _) = LeftContextPair("wu", "wu");
+
+        var warning = Assert.Single(warnings, text => text.Contains("will be blocked by", StringComparison.Ordinal));
+        Assert.Contains("'kinRa' will be blocked by 'kiRa' in at least one environment", warning, StringComparison.Ordinal);
+        Assert.StartsWith(DryRunWarningMarkers.AlternateFormBlocked, warning, StringComparison.Ordinal);
+        Assert.Contains("motif query forms", warning, StringComparison.Ordinal);
+        Assert.Contains("motif compose-edit-allomorph-condition", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("never adjacent", warning, StringComparison.Ordinal);
+        // The generic advice, to add a form with the same environment, is wrong here: the forms already share both.
+        Assert.DoesNotContain(warnings, text => text.Contains("'kiRa' is listed before 'kinRa'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EqualSetsListedInOppositeOrderStillWarn()
+    {
+        // fpc fc46a78 cell 'me' row rLRv: A {g,d}, B {d,g}; B-g is blocked.
+        var (warnings, _, _) = LeftContextPair("wu", "uw");
+
+        Assert.Single(warnings, text => text.Contains("'kinRa' will be blocked by 'kiRa' in at least one environment", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void OverlappingSetsWarnExactlyWhenTheSharedEnvironmentIsNotLastOfTheFirstAndFirstOfTheSecond()
+    {
+        // fpc fc46a78 cell 'me' rows rLOv (B-d parses) and rLOr (B-d blocked); a collection is stored in guid order.
+        var (warnings, first, second) = LeftContextPair("wu", "up");
+
+        var adjacent = first[^1] == 'u' && second[0] == 'u';
+        Assert.Equal(!adjacent, warnings.Any(text => text.Contains("'kiRa' is listed before 'kinRa'", StringComparison.Ordinal)));
+        Assert.DoesNotContain(warnings, text => text.Contains("will be blocked by 'kiRa'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TwoStemAlternatesWithTheSameSeveralEnvironmentsDoNotWarnBecauseEachIsOneAllomorph()
+    {
+        // fpc fc46a78 cell 'me': a stem form is one RootAllomorph, so an equal-set sibling free-fluctuates.
+        var one = AddEnvironment("/ w _ #");
+        var two = AddEnvironment("/ u _ #");
+        var first = AddAlternate("wepo");
+        Link(first, one);
+        Link(first, two);
+        var later = AddAlternate("wipo");
+        Link(later, one);
+
+        var warnings = Warnings(later, two);
+
+        Assert.DoesNotContain(warnings, text => text.Contains("will be blocked by 'wepo'", StringComparison.Ordinal));
+        Assert.DoesNotContain(warnings, text => text.Contains("before 'wipo'", StringComparison.Ordinal)
+            || text.Contains("blocked by 'wipo'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TwoAlternatesWithTheSameSingleEnvironmentDoNotWarnThatTheyCannotFreeFluctuate()
+    {
+        var one = AddEnvironment("/ w _ #");
+        AddAffixAlternateWith("kiRa", null, one);
+        var later = AddAffixAlternate("kinRa");
+
+        var warnings = AffixWarnings(later, one);
+
+        Assert.DoesNotContain(warnings, text => text.Contains("will be blocked by 'kiRa'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TwoAlternatesWithDifferentConstraintsDoNotGetTheFreeFluctuationWarning()
+    {
+        var one = AddEnvironment("/ w _ #");
+        var two = AddEnvironment("/ u _ #");
+        AddAffixAlternateWith("kiRa", null, one, two);
+        var later = AddAffixAlternate("kinRa", AddInflectionClass("class 1"));
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => later.PhoneEnvRC.Add(one));
+
+        var warnings = AffixWarnings(later, two);
+
+        Assert.DoesNotContain(warnings, text => text.Contains("will be blocked by 'kiRa'", StringComparison.Ordinal));
     }
 
     private IReadOnlyList<string> ClassWarnings(IMoAffixAllomorph touched, IMoInflClass inflClass) =>
@@ -296,7 +419,7 @@ public sealed class AllomorphBlockWarningTests : IDisposable
             second.PhoneEnvRC.Add(environment);
         });
 
-        Assert.DoesNotContain(AffixWarnings(first, environment), warning => warning.Contains("blocks the form 'a'", StringComparison.Ordinal));
+        Assert.DoesNotContain(AffixWarnings(first, environment), warning => warning.Contains("'a' will be blocked by 'e'", StringComparison.Ordinal));
     }
 
     [Fact]

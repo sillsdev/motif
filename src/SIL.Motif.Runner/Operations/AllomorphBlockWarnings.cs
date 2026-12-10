@@ -2,6 +2,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Phonology;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Model.Effects;
 
 namespace SIL.Motif.Runner.Operations;
@@ -13,7 +14,13 @@ namespace SIL.Motif.Runner.Operations;
 /// Neighbours with identical environments free-fluctuate. So an alternate with an environment blocks the unconditioned
 /// lexeme form wherever it holds; the fix is an alternate carrying the lexeme form's text and the same environment.
 /// Affix forms get one Hermit Crab allomorph per environment, and an earlier allomorph with inflection classes blocks only
-/// words of those classes. Overlap between different environment texts, and the left-hand side of an affix process, are not considered. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
+/// words of those classes. Two forms with identical constraints but several environments each get their own warning: they do
+/// not free-fluctuate, so the first listed blocks the later. Grounding: fpc fc46a78, edge-cases/disjunctive-recheck cell 'me'.
+/// A stem form with several environments is one RootAllomorph (HCLoader.cs:858-870) and free-fluctuates with an equal-set sibling,
+/// so it never warns. An affix form is written as one AffixProcessAllomorph per environment, form after form (HCLoader.cs:1166-1171,
+/// 1627, 1654), so the first form's own allomorphs sit between the pair and the later form is blocked in at least one environment;
+/// a left-context suffix environment is one allomorph too, its context moving into the input pattern, and the same adjacency decides.
+/// Environment order within a form is unsorted (HCLoader.cs:1217-1220), so the warning never says which environment. Overlap between different environment texts, and the left-hand side of an affix process, are not considered. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
 /// </summary>
 internal static class AllomorphBlockWarnings
 {
@@ -52,6 +59,25 @@ internal static class AllomorphBlockWarnings
             }
             foreach (var (blocker, blocked, context) in reported.Values)
             {
+                if (SameConstraintsOverSeveralEnvironments(allomorphs, blocker.Form, blocked.Form))
+                {
+                    var twin = TwinWarning(cache, entry, blocker, blocked);
+                    effects.Add(new(CanonicalId.FromGuid(entry.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
+                        new Dictionary<string, string> { ["warning"] = twin },
+                        System.Text.Json.JsonSerializer.SerializeToElement(new
+                        {
+                            warning = twin,
+                            code = DryRunWarningMarkers.AlternateFormBlocked,
+                            entry = CanonicalId.FromGuid(entry.Guid).Value,
+                            blocked = Text(blocked.Form),
+                            blockedId = CanonicalId.FromGuid(blocked.Form.Guid).Value,
+                            blockedBy = Text(blocker.Form),
+                            blockedById = CanonicalId.FromGuid(blocker.Form.Guid).Value,
+                            cause = TwinCause,
+                            nextSteps = TwinNextSteps(entry, blocked),
+                        })));
+                    continue;
+                }
                 var warning = Warning(cache, entry, blocker, blocked, context);
                 effects.Add(new(CanonicalId.FromGuid(entry.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
                     new Dictionary<string, string> { ["warning"] = warning },
@@ -59,6 +85,34 @@ internal static class AllomorphBlockWarnings
             }
         }
     }
+
+    private const string TwinCause =
+        "HermitCrab free variation needs every adjacent pair of allomorphs between the two forms to have equal constraints, and the " +
+        "loader writes one allomorph per environment, so not every allomorph of the later form is adjacent to its match.";
+
+    // Affix forms only; stem forms never warn (fpc fc46a78 cell 'me', class summary).
+    private static bool SameConstraintsOverSeveralEnvironments(IReadOnlyList<Hc> all, IMoForm first, IMoForm later)
+    {
+        var a = all.Where(hc => hc.Form == first).ToArray();
+        var b = all.Where(hc => hc.Form == later).ToArray();
+        if (a.Length < 2 || b.Length < 2 || a.Length != b.Length) return false;
+        return a.All(left => b.Any(right => left.ConstraintsEqual(right))) && b.All(right => a.Any(left => left.ConstraintsEqual(right)));
+    }
+
+    // Runnable steps: list the entry's forms, then edit the blocked form's environments.
+    private static string[] TwinNextSteps(ILexEntry entry, Hc blocked) =>
+    [
+        $"motif query forms --project <fwdata> --at baseline --where entry={CanonicalId.FromGuid(entry.Guid).Value}",
+        "motif compose-edit-allomorph-condition --project <fwdata> --draft <name> --intent " +
+            $"'{{\"target\":\"{CanonicalId.FromGuid(blocked.Form.Guid).Value}\",\"field\":\"phoneEnv\",\"expectedEnvironments\":[\"<id>\",\"<id>\"],\"environments\":[\"<id>\"]}}'",
+    ];
+
+    // fpc fc46a78 cell 'me' (rFw, rLEq): blocked in at least one environment, not all.
+    private static string TwinWarning(LcmCache cache, ILexEntry entry, Hc blocker, Hc blocked) =>
+        $"{DryRunWarningMarkers.AlternateFormBlocked}: Entry '{entry.HeadWord?.Text}': '{Text(blocked.Form)}' will be blocked by '{Text(blocker.Form)}' in at least one environment; '{Text(blocker.Form)}' is listed first. " +
+        $"The two forms have the same constraints but each has several environments, and {TwinCause} " +
+        $"So words that need '{Text(blocked.Form)}' in those environments lose their parse " +
+        "(a Trial counts them). Next: " + string.Join(" Then: ", TwinNextSteps(entry, blocked));
 
     internal static PhonEnvRecognizer? Recognizer(LcmCache cache)
     {

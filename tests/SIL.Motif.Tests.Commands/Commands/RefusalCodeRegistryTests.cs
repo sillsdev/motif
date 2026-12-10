@@ -34,7 +34,7 @@ public sealed class RefusalCodeRegistryTests
         "lexicon\\.(?:stem-typed-as-content-word|duplicate-entry|affix-hyphen-on-wrong-side)$|" +
         "job\\.claim-lost$|source\\.machine-local-path$|grammar\\.(?:allomorph\\.shadowed$|compile\\.failed$|empty-lexicon|orphan-environment|required-slot-empty|negated-feature-value|derived-stem-keeps-from-class|template-has-no-slots|phoneme-spelling-ambiguous|phoneme-case-alias-missing|natural-class-member-without-code|phoneme-never-used$|natural-class-matches-unspecified-phonemes$|compound-nonhead-no-root$|allomorph-environment-ignored-by-parser|allomorph-repeats-environment-material|restricted-solid-blocks-hyphen|stored-analysis\\.)|" +
         "compose\\.(?:repeated-condition|whole-word-environment|one-stem-inflection-class|compound-nonhead-stem-name|compound-feature-no-stem|shadowed-alternate|kept-apart)$|" +
-        "dry-run\\.kept-apart$|" +
+        "dry-run\\.(?:kept-apart|alternate-form-blocked)$|" +
         "compare\\.(?:apply-filter|short-matrix-walk)$|context\\.publish-to-pages$|layout\\.(?:arrange|host-measure|measure)$|" +
         "(?:gdr|guide)\\.|panes\\.|results-in-text\\.|review\\.(?:load|rebuild-entries)$|shell\\.(?:raise-freshness|update-notice-band)$|" +
         "switch\\.|view\\.switch$|visible-lifetime\\.|root\\.class$)", RegexOptions.None);
