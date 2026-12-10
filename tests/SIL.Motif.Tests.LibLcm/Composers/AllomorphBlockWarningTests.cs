@@ -296,8 +296,8 @@ public sealed class AllomorphBlockWarningTests : IDisposable
         var warnings = Warnings(later, two);
 
         Assert.DoesNotContain(warnings, text => text.Contains("will be blocked by 'wepo'", StringComparison.Ordinal));
-        Assert.DoesNotContain(warnings, text => text.Contains("'wipo' is listed before", StringComparison.Ordinal)
-            || text.Contains("'wepo' is listed before 'wipo'", StringComparison.Ordinal));
+        Assert.DoesNotContain(warnings, text => text.Contains("before 'wipo'", StringComparison.Ordinal)
+            || text.Contains("blocked by 'wipo'", StringComparison.Ordinal));
     }
 
     [Fact]
