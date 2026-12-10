@@ -14,7 +14,10 @@ namespace SIL.Motif.Runner.Operations;
 /// lexeme form wherever it holds; the fix is an alternate carrying the lexeme form's text and the same environment.
 /// Affix forms get one Hermit Crab allomorph per environment, and an earlier allomorph with inflection classes blocks only
 /// words of those classes. Two forms with identical constraints but several environments each get their own warning: they do
-/// not free-fluctuate, so the first listed blocks the later. Overlap between different environment texts, and the left-hand side of an affix process, are not considered. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
+/// not free-fluctuate, so the first listed blocks the later. Grounding for stem forms: a stem form with several
+/// environments is one RootAllomorph (HCLoader.cs:858-870) and free-fluctuates with an equal-set sibling, so it never warns. The affix
+/// claim (one AffixProcessAllomorph per environment, HCLoader.cs:1166-1171, 1491, 1627, 1654) awaits a replayed fpc fixture.
+/// Environment order within a form is unsorted (HCLoader.cs:1217-1220), so the warning never says which environment. Overlap between different environment texts, and the left-hand side of an affix process, are not considered. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
 /// </summary>
 internal static class AllomorphBlockWarnings
 {
@@ -84,7 +87,7 @@ internal static class AllomorphBlockWarnings
         "HermitCrab free variation needs every adjacent pair of allomorphs between the two forms to have equal constraints, and the " +
         "loader writes one allomorph per environment, so a form with two or more environments is never adjacent to its twin.";
 
-    // Two forms whose constraints are identical, each expanding to several Hermit Crab allomorphs.
+    // Affix forms only: a stem form is one allomorph and never warns (see the class summary).
     private static bool SameConstraintsOverSeveralEnvironments(IReadOnlyList<Hc> all, IMoForm first, IMoForm later)
     {
         var a = all.Where(hc => hc.Form == first).ToArray();
@@ -101,7 +104,7 @@ internal static class AllomorphBlockWarnings
 
     // Grounded in the PanGloss tam free-fluctuation report: hc.dll and PanGloss give identical rows on its fixture.
     private static string TwinWarning(LcmCache cache, ILexEntry entry, Hc blocker, Hc blocked) =>
-        $"Entry '{entry.HeadWord?.Text}': '{Text(blocked.Form)}' will be blocked by '{Text(blocker.Form)}', the form listed first. " +
+        $"Entry '{entry.HeadWord?.Text}': '{Text(blocked.Form)}' will be blocked by '{Text(blocker.Form)}' in at least one environment; '{Text(blocker.Form)}' is listed first. " +
         $"The two forms have the same constraints but each has several environments, and {TwinCause} " +
         $"So Hermit Crab uses '{Text(blocker.Form)}' wherever it fits and words that need '{Text(blocked.Form)}' lose their parse " +
         "(a Trial counts them). " + string.Join(" ", TwinNextSteps(blocker, blocked));

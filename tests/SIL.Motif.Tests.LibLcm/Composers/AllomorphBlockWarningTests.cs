@@ -274,11 +274,30 @@ public sealed class AllomorphBlockWarningTests : IDisposable
         var warnings = AffixWarnings(later, two);
 
         var warning = Assert.Single(warnings, text => text.Contains("will be blocked by", StringComparison.Ordinal));
-        Assert.Contains("'kinRa' will be blocked by 'kiRa'", warning, StringComparison.Ordinal);
+        Assert.Contains("'kinRa' will be blocked by 'kiRa' in at least one environment", warning, StringComparison.Ordinal);
         Assert.Contains("separate entries", warning, StringComparison.Ordinal);
         Assert.Contains("one environment each", warning, StringComparison.Ordinal);
         // The generic advice, to add a form with the same environment, is wrong here: the forms already share both.
         Assert.DoesNotContain(warnings, text => text.Contains("'kiRa' is listed before 'kinRa'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TwoStemAlternatesWithTheSameSeveralEnvironmentsDoNotWarnBecauseEachIsOneAllomorph()
+    {
+        // HCLoader.cs:858-870: a stem form is one RootAllomorph, so an equal-set sibling free-fluctuates.
+        var one = AddEnvironment("/ w _ #");
+        var two = AddEnvironment("/ u _ #");
+        var first = AddAlternate("wepo");
+        Link(first, one);
+        Link(first, two);
+        var later = AddAlternate("wipo");
+        Link(later, one);
+
+        var warnings = Warnings(later, two);
+
+        Assert.DoesNotContain(warnings, text => text.Contains("will be blocked by 'wepo'", StringComparison.Ordinal));
+        Assert.DoesNotContain(warnings, text => text.Contains("'wipo' is listed before", StringComparison.Ordinal)
+            || text.Contains("'wepo' is listed before 'wipo'", StringComparison.Ordinal));
     }
 
     [Fact]
