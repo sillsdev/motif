@@ -31,7 +31,7 @@ public sealed record WarningsResponse(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public int? CheckedLexemeCount { get; init; }
 
-    /// <summary>The Baseline rule count recorded with the completed check, or null when unknown.</summary>
+    /// <summary>The sum of affix forms, compound rules and phonological rules recorded with the completed check, or null when unknown.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public int? CheckedRuleCount { get; init; }
 
