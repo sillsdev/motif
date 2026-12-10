@@ -235,7 +235,7 @@ public static class ReadSubjects
         Preset("evidence", "Each word its evidence names as {form, wordId, readings}.", SubjectColumnKind.Multi),
         Count("pattern-count", "How many ambiguity patterns the section owns."),
         Many("pattern", "The canonical id of each ambiguity pattern it owns; pattern has <id>,<id> also limits +patterns to those patterns."),
-        Many("pattern-state", "The state of each ambiguity pattern it owns: ok, dangling (a link does not resolve, or resolves to the wrong class), retired, or unreadable (a malformed block or form line, a name that lost its prefix, or fewer than two forms); test with has dangling."),
+        Many("pattern-state", "The state of each ambiguity pattern it owns: ok, stale (the section's claim or a linked analysis changed since the pattern was stated), dangling (a link does not resolve, or resolves to the wrong class), retired, or unreadable (a malformed block or form line, a missing stamp line, a name that lost its prefix, or fewer than two forms); test with has stale or has dangling."),
         Preset("patterns", "Each ambiguity pattern it owns as {id, name, by, class, at, pos, inflclass, slot, stamp, morphemes, retired, state, problems, forms}, each form {id, name, morphemes, problem}. A section with more patterns than fit the read budget ends the list with {omitted, next}: next is the call for the patterns left.", SubjectColumnKind.Multi),
     ], ["id", "number", "title", "links", "words"], "id", "motif query guide --project <fwdata> --where 'cites is <id>'");
 
