@@ -64,7 +64,8 @@ public sealed class TrialCompletionStoreBusyTests(PristineProjectFixture pristin
         var release = new ManualResetEventSlim();
         var busySeen = 0;
         JobWait.StoreBusyObserved = () => { Interlocked.Increment(ref busySeen); release.Set(); };
-        Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", databasePath);
+        using var shortTimeout = AmbientEnvironment.Push(new Dictionary<string, string?>
+            { ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = databasePath });
         SqliteConnection.ClearAllPools();
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var holder = Task.Run(() =>
@@ -92,7 +93,6 @@ public sealed class TrialCompletionStoreBusyTests(PristineProjectFixture pristin
             release.Set();
             await holder;
             JobWait.StoreBusyObserved = null;
-            Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", null);
         }
     }
 }

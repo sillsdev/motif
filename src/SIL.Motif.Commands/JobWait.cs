@@ -317,8 +317,14 @@ public static class JobWait
         }
     }
 
-    /// <summary>Called each time a store access of a wait finds the store busy; tests use it to know a retry is due.</summary>
-    internal static Action? StoreBusyObserved { get; set; }
+    private static readonly AsyncLocal<Action?> StoreBusyObserver = new();
+
+    /// <summary>Called each time a store access of a wait finds the store busy; tests use it to know a retry is due. It follows the setting flow, so tests running side by side do not clear one another's.</summary>
+    internal static Action? StoreBusyObserved
+    {
+        get => StoreBusyObserver.Value;
+        set => StoreBusyObserver.Value = value;
+    }
 
     /// <summary>Runs one store access of a wait, retrying while the store is busy until <paramref name="timeout"/>, then refusing with a wait timeout; cancellation ends the retry.</summary>
     internal static async Task<CommandOutcome<T>> RunStoreWithinAsync<T>(
