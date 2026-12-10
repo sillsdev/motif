@@ -30,10 +30,12 @@ internal sealed class ProjectStartupGate : IDisposable
         var name = identity.MutexName;
         var mutex = new Mutex(false, name, Scope);
         var acquired = false;
+        DiagLog.Write($"gate want sourceIndex={sourceIndex} holder={ReadHolderKind(name) ?? "none"} file={Path.GetFileName(projectPath)}");
         try
         {
             acquired = waitForAvailability ? WaitForGate(mutex, cancellationToken) : TryAcquire(mutex, TimeSpan.Zero);
             cancellationToken.ThrowIfCancellationRequested();
+            DiagLog.Write($"gate acquired={acquired} sourceIndex={sourceIndex}");
             if (!acquired) throw new ProjectStartupBusyException(projectPath, ReadHolderKind(name));
             if (ProjectFileIdentity.Read(projectPath) != identity)
                 throw new ProjectStartupBusyException(projectPath, null, fileChanged: true);
@@ -93,6 +95,7 @@ internal sealed class ProjectStartupGate : IDisposable
 
     public void Dispose()
     {
+        DiagLog.Write("gate release");
         try { _holderMarker.Dispose(); }
         finally
         {

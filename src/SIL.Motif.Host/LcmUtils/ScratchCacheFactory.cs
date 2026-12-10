@@ -176,7 +176,9 @@ public class ScratchCacheFactory
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
+                DiagLog.Write($"copy start {System.IO.Path.GetFileName(source)} attempt {attempt}");
                 System.IO.File.Copy(source, destination, overwrite: true);
+                DiagLog.Write($"copy done {System.IO.Path.GetFileName(source)}");
                 return;
             }
             catch (System.IO.IOException ex) when (attempt < 20 && ex is not System.IO.FileNotFoundException and not System.IO.DirectoryNotFoundException)

@@ -101,8 +101,9 @@ internal sealed record ProgressSourceIdentity(string Digest, ProgressFileStamp[]
                 file.Name.Replace('/', Path.DirectorySeparatorChar));
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
                 128 * 1024, FileOptions.SequentialScan);
-            if (file.Name == "project") projectFileOpened?.Invoke();
+            if (file.Name == "project") { SIL.Motif.Host.LcmUtils.DiagLog.Write("identity opened project file"); projectFileOpened?.Invoke(); }
             var content = SHA256.HashData(stream);
+            if (file.Name == "project") SIL.Motif.Host.LcmUtils.DiagLog.Write("identity hashed project file");
             hash.AppendData(content);
             if (file.Name != "project")
                 WritingSystemProfileDigest.Append(sidecars, file.Name, content);

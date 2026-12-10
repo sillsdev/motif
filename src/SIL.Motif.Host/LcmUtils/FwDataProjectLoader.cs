@@ -366,7 +366,9 @@ public class FwDataProjectLoader
                     throw new KeyNotFoundException("The writing system qaa-x-test was not found in this manager.");
                 if (HoldsProjectFileForTest(fwDataFilePath))
                     throw new IOException("Injected sharing violation.", unchecked((int)0x80070020));
+                DiagLog.Write("loader open attempt");
                 var cache = ExclusiveXmlCache.Open(Path.GetFullPath(fwDataFilePath), lcmDirectories, progress);
+                DiagLog.Write("loader open ok");
                 OpenedProjects.Add(cache, new OpenedProject(Path.GetFullPath(fwDataFilePath)));
                 return cache;
             }, Thread.Sleep);
@@ -406,6 +408,8 @@ public class FwDataProjectLoader
                 var held = ProjectFileHeldException.IsSharingViolation(failure) ||
                     ProjectFileHeldException.MentionsSharingViolation(failure) ||
                     ProjectFileHeldException.IsHeld(fwDataFilePath);
+                DiagLog.Write($"loader attempt {attempt} failed held={held} {failure.GetType().Name}: {failure.Message}");
+                if (held) DiagLog.Holders(fwDataFilePath);
                 if (!held) throw;
                 if (attempt >= HeldOpenAttempts) throw new ProjectFileHeldException(fwDataFilePath);
                 sleepMilliseconds(HeldOpenDelayMilliseconds);

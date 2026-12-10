@@ -217,12 +217,15 @@ public static class SourceIndexRefresh
         var project = database.Project;
         var key = ProjectWorkspaceKey.Compute(project);
         ProgressSourceIdentity? projectIdentity;
+        SIL.Motif.Host.LcmUtils.DiagLog.Write("index run begins");
         using (ProjectStartupGate.Enter(project.FullFwDataPath, cancellationToken, sourceIndex: true))
             projectIdentity = ProgressSourceIdentity.Capture(project.FullFwDataPath, ReadObserverForTest(cancellationToken));
+        SIL.Motif.Host.LcmUtils.DiagLog.Write("index identity captured, gate released");
         if (projectIdentity is null)
             return Fail(database, SourceIndexFailureReason.Busy, "The project changed while its Source index was being prepared.",
                 cancellationToken, foreground: foreground);
         using var reader = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, cancellationToken);
+        SIL.Motif.Host.LcmUtils.DiagLog.Write("index reader copy open");
         if (ProgressSourceIdentity.Capture(reader.Cache.ProjectId.Path)?.Digest != projectIdentity.Digest ||
             !projectIdentity.MatchesMetadata(project.FullFwDataPath))
             return Fail(database, SourceIndexFailureReason.Busy, "The project changed while its Source index was being prepared.",

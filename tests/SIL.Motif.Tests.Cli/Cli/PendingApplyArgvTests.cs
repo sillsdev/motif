@@ -122,12 +122,35 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [Trait("QuarantineOffLinux", "#1441")]
-    public async Task CliApplyCanReopenWhileItsWorkerStartsIndexing(bool stallWorker)
+    public Task CliApplyCanReopenWhileItsWorkerStartsIndexing(bool stallWorker) => ReopenOnce(stallWorker, "");
+
+    [Fact]
+    public async Task DiagnosticRepeatedReopenReportsTheHolder()
+    {
+        var log = Path.Combine(Path.GetTempPath(), "motif-diag-" + Guid.NewGuid().ToString("N") + ".log");
+        Environment.SetEnvironmentVariable("MOTIF_DIAG_LOG", log);
+        try
+        {
+            for (var iteration = 0; iteration < 50; iteration++)
+            {
+                File.AppendAllText(log, $"=== iteration {iteration}\n");
+                try { await ReopenOnce(false, "-" + iteration); }
+                catch (Exception failure)
+                {
+                    var text = File.ReadAllText(log);
+                    var begin = text.LastIndexOf($"=== iteration {iteration}\n", StringComparison.Ordinal);
+                    throw new Xunit.Sdk.XunitException($"Iteration {iteration} failed: {failure.GetType().Name}: {failure.Message}\n{text[begin..]}");
+                }
+            }
+        }
+        finally { Environment.SetEnvironmentVariable("MOTIF_DIAG_LOG", null); }
+    }
+
+    private async Task ReopenOnce(bool stallWorker, string tag)
     {
         const string gloss = "Gloss saved before Source indexing";
-        var (path, _) = ReleasedProjectWithWord("apply-reopen", out var senseId);
-        var root = Path.Combine(Directory.GetParent(Path.GetDirectoryName(path)!)!.FullName, "apply-reopen-worker");
+        var (path, _) = ReleasedProjectWithWord("apply-reopen" + tag, out var senseId);
+        var root = Path.Combine(Directory.GetParent(Path.GetDirectoryName(path)!)!.FullName, "apply-reopen-worker" + tag);
         var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "edit", "Edit a gloss"));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edit = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "edit",
@@ -145,6 +168,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             "--project", path, "--force", "--json");
         apply.Environment.Remove(ProcessRunnerLauncher.SuppressVariable);
         apply.Environment["MOTIF_TEST_SOURCE_INDEX_READ_MARKER"] = marker;
+        if (Environment.GetEnvironmentVariable("MOTIF_DIAG_LOG") is { Length: > 0 } diagLog) apply.Environment["MOTIF_DIAG_LOG"] = diagLog;
 
         try
         {
