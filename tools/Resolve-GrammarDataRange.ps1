@@ -16,7 +16,7 @@ switch ($EventName) {
     default {
         $head = $Sha
         $global:LASTEXITCODE = 0
-        $base = ([string] (& git -C $RepositoryRoot merge-base origin/main $Sha 2>$null)).Trim()
+        $base = "$(& git -C $RepositoryRoot merge-base origin/main $Sha 2>$null)".Trim()
         if ($LASTEXITCODE -ne 0 -or $base -notmatch '^[0-9a-f]{40,64}$') { throw "No merge-base between origin/main and $Sha; fetch full history." }
     }
 }

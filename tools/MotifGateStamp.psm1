@@ -261,7 +261,7 @@ function Get-MotifGrammarGuardGate {
     param([Parameter(Mandatory)][string] $RepoRoot, $Snapshot, [switch] $FullScan, [switch] $Force)
 
     if ($null -eq $Snapshot) { $Snapshot = Get-MotifTreeSnapshot -RepoRoot $RepoRoot }
-    $mergeBase = ([string] (& git -C $RepoRoot merge-base HEAD origin/main 2>$null)).Trim()
+    $mergeBase = "$(& git -C $RepoRoot merge-base HEAD origin/main 2>$null)".Trim() # "$()" is never null; [string] of no output is, and .Trim() then throws (a shallow CI checkout has no origin/main)
     $global:LASTEXITCODE = 0
     $key = if ($Snapshot) { Get-MotifGateKey -Part @('grammar-guard', $Snapshot.Hash, "full=$FullScan", "base=$mergeBase", "ci=$($env:CI)") }
     Start-MotifGate -RepoRoot $RepoRoot -Name "grammar-guard-$(if ($FullScan) { 'full' } else { 'changed' })" -Key $key -Force:$Force -TreeHash $Snapshot.Hash

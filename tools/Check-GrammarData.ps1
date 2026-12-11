@@ -26,7 +26,7 @@ switch ($Mode) {
         # -Changed: since the merge-base with origin/main, unless CI or a missing origin/main says to scan everything.
         if ($Changed -and [string]::IsNullOrWhiteSpace($Since) -and $env:CI -notin @('true', '1', 'yes')) {
             $global:LASTEXITCODE = 0
-            $mergeBase = ([string] (& git -C $repository merge-base HEAD origin/main 2>$null)).Trim()
+            $mergeBase = "$(& git -C $repository merge-base HEAD origin/main 2>$null)".Trim()
             if ($LASTEXITCODE -eq 0 -and $mergeBase -match '^[0-9a-f]{40,64}$') { $Since = $mergeBase }
             else { Write-Host 'No merge-base with origin/main: scanning every tracked file.' }
         }
