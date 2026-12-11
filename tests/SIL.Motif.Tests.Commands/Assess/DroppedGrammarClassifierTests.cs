@@ -271,7 +271,7 @@ public sealed class DroppedGrammarClassifierTests
     public void TheRecordedCodeListIsTheOneOfTheReleaseTheProjectPins()
     {
         using var pinned = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.39.27.json")));
+            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.39.29.json")));
         using var release = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoPaths.FindRepoRoot(),
             "pangloss-release.json")));
 
@@ -284,15 +284,15 @@ public sealed class DroppedGrammarClassifierTests
     public void TheReleaseCatalogSeparatesImportCodesFromGrammarHealthCodes()
     {
         using var pinned = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.39.27.json")));
+            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.39.29.json")));
         var imports = pinned.RootElement.GetProperty("codes").EnumerateArray()
             .Select(code => code.GetString()!).ToArray();
         var health = pinned.RootElement.GetProperty("grammarHealthCodes").EnumerateArray()
             .Select(code => code.GetString()!).ToArray();
 
-        Assert.Equal(87, imports.Length);
+        Assert.Equal(88, imports.Length);
         Assert.Equal(15, health.Length);
-        Assert.Equal(102, imports.Concat(health).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(103, imports.Concat(health).Distinct(StringComparer.Ordinal).Count());
         Assert.DoesNotContain("error", imports);
         Assert.DoesNotContain("warning", imports);
         Assert.DoesNotContain("info", imports);
@@ -304,7 +304,7 @@ public sealed class DroppedGrammarClassifierTests
     public void EveryDroppedGrammarCodeIsACodeOfThePinnedParserRelease()
     {
         using var pinned = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.39.27.json")));
+            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.39.29.json")));
         var released = pinned.RootElement.GetProperty("codes").EnumerateArray()
             .Select(code => code.GetString()!).ToHashSet(StringComparer.Ordinal);
 

@@ -72,7 +72,7 @@ internal static class Program
                 new("--stats", false), new("--work-columns", false),
                 new("--cache", true), new("--analyses", true), new("--stats-manifest", true)], RunBatch),
         new("screen", ["grammar", "wordforms.tsv"],
-            [new("--out", true), new("--summary-out", true), new("--query", true), new("--guess", true)], RunScreen),
+            [new("--out", true), new("--summary-out", true), new("--query", true)], RunScreen),
         new("facts", ["snapshot.json"],
             [new("--out", true), new("--context", true), new("--stats", true),
                 new("--stats-manifest", true), new("--light", false), new("--json", false)], RunFacts),
@@ -311,9 +311,7 @@ internal static class Program
         var directory = Path.GetDirectoryName(Path.GetFullPath(args[1]));
         RecordArgv(directory, args);
         var behaviour = Behaviour.Read(directory, "screen");
-        var guessFlag = args.Contains("--guess=false");
-        var refused = behaviour.ScreenBuild ?? (!guessFlag && behaviour.ScreenProjectGuessRoots ? "refused" : null);
-        var refusedReason = behaviour.ScreenBuild is not null ? "fake" : "construct.guess-roots";
+        var refused = behaviour.ScreenBuild;
         var words = File.ReadAllLines(args[2]).Where(line => line.Length > 0).Select(line => line.Split('\t')[0]).ToArray();
         var rows = words.Select((word, index) =>
         {
@@ -328,8 +326,7 @@ internal static class Program
         File.WriteAllLines(rowsPath, rows);
         File.WriteAllText(summaryPath, JsonSerializer.Serialize(new Dictionary<string, object?>
         {
-            ["guessRoots"] = new Dictionary<string, object?> { ["effective"] = !guessFlag && behaviour.ScreenProjectGuessRoots, ["source"] = guessFlag ? "flag" : "project" },
-            ["build"] = new Dictionary<string, object?> { ["status"] = refused ?? "built", ["reason"] = refused is null ? null : refusedReason },
+            ["build"] = new Dictionary<string, object?> { ["status"] = refused ?? "built", ["reason"] = refused is null ? null : "fake" },
         }));
         return 0;
     }
@@ -1198,7 +1195,6 @@ internal static class Program
         public IReadOnlyList<FakeWord> Words { get; init; } = [new FakeWord("motifa", "complete")];
         public IReadOnlyDictionary<string, string>? ScreenAnswers { get; init; }
         public string? ScreenBuild { get; init; }
-        public bool ScreenProjectGuessRoots { get; init; }
         public string? TraceSignature { get; init; }
         public string? TraceJson { get; init; }
         public string? RuleCostsJson { get; init; }

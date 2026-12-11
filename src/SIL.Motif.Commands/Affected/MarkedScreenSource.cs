@@ -172,9 +172,6 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             if (root.TryGetProperty("build", out var build) && build.ValueKind == JsonValueKind.Object && build.TryGetProperty("status", out var status)
                 && BuildFallback(side, status, build) is { } buildFallback)
                 return new Side(null, [], buildFallback);
-            if (!(root.TryGetProperty("guessRoots", out var guess) && guess.ValueKind == JsonValueKind.Object
-                  && guess.TryGetProperty("effective", out var effective) && effective.ValueKind == JsonValueKind.False))
-                return new Side(null, [], $"{AffectedFallbacks.ScreenGuessRoots}:{side}");
             var refused = new List<MarkedFallback>();
             var gates = new List<MarkedEnvGate>();
             if (root.TryGetProperty("queries", out var queries) && queries.ValueKind == JsonValueKind.Object)

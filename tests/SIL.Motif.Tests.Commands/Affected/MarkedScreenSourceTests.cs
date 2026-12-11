@@ -40,10 +40,9 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
             ["queryReasons"] = queryReason is null ? null : new Dictionary<string, string> { [name!] = queryReason },
         });
 
-    private static string Summary(string name, string status = "followed", string? code = null, string build = "built", string? reason = null, bool guessEffective = false, Dictionary<string, object?>? envGate = null) =>
+    private static string Summary(string name, string status = "followed", string? code = null, string build = "built", string? reason = null, Dictionary<string, object?>? envGate = null) =>
         JsonSerializer.Serialize(new Dictionary<string, object?>
         {
-            ["guessRoots"] = new Dictionary<string, object?> { ["effective"] = guessEffective, ["source"] = "flag" },
             ["build"] = new Dictionary<string, object?> { ["status"] = build, ["reason"] = reason },
             ["queries"] = new Dictionary<string, object?> { [name] = new Dictionary<string, object?> { ["status"] = status, ["code"] = code, ["envGate"] = envGate } },
         });
@@ -215,19 +214,6 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         });
         var invoker = new Canned((_, _) => ([], stopped));
         Assert.Equal($"{AffectedFallbacks.ScreenUnavailable}:before-timed-out", Run(invoker, marks).WholeCorpusReason);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(null)]
-    public void ASummaryThatDoesNotReportGuessingOffMakesTheWholeCorpusTheSet(bool? effective)
-    {
-        var marks = Marks(out var name);
-        var invoker = new Canned((_, _) => (LinesFor(Words, (i, w) => Row(i, w, "no", "no")).ToArray(),
-            effective is null ? Summary(name).Replace("\"guessRoots\":{\"effective\":false,\"source\":\"flag\"},", "") : Summary(name, guessEffective: true)));
-        var run = Run(invoker, marks);
-        Assert.Equal("screen-guess-roots-on:before", run.WholeCorpusReason);
-        Assert.Equal(Words.Length, AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run).Rows.Count);
     }
 
     [Fact]

@@ -364,7 +364,6 @@ public sealed class PanGlossAssessorTests : IDisposable
     {
         var (produced, parser) = await SecondPassWithScreen("second-pass-screen-parser", new
         {
-            screenProjectGuessRoots = false,
             screenAnswers = new Dictionary<string, string> { ["compound"] = "no", ["slow"] = "yes", ["runaway"] = "undecided" },
         });
 
@@ -426,7 +425,6 @@ public sealed class PanGlossAssessorTests : IDisposable
 
     [Theory]
     [InlineData("screenBuild", "refused", "screen-build-refused:fake")]
-    [InlineData("screenProjectGuessRoots", true, "guess-roots-on")]
     public async Task AScreenThatRefusesTheGrammarSettlesNothingAndSaysWhyAndEveryWordIsParsedAgain(string property, object value, string failure)
     {
         var (produced, parser) = await SecondPassWithScreen("second-pass-refused-" + property, new Dictionary<string, object>

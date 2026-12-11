@@ -68,7 +68,6 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
         File.WriteAllLines(screen.RowsPath, rows);
         File.WriteAllText(screen.SummaryPath, JsonSerializer.Serialize(new Dictionary<string, object?>
         {
-            ["guessRoots"] = new Dictionary<string, object?> { ["effective"] = false },
             ["build"] = new Dictionary<string, object?> { ["status"] = "built" },
             ["queries"] = new Dictionary<string, object?> { [name] = new Dictionary<string, object?> { ["status"] = "followed" } },
         }));
@@ -234,7 +233,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
         var marks = Marks();
         var name = marks.Queries.Single().Name;
         var invoker = new Fake((screen, _, _, _) => Task.FromResult(Stopped(screen, name,
-            "{\"guessRoots\":{\"effective\":false},\"build\":{\"status\":\"built\"},\"stopReason\":\"cancelled\",\"wholeCorpus\":true,\"queries\":{\"" + name +
+            "{\"build\":{\"status\":\"built\"},\"stopReason\":\"cancelled\",\"wholeCorpus\":true,\"queries\":{\"" + name +
             "\":{\"status\":\"refused\",\"code\":\"stopped.cancelled\"}},\"wordforms\":{\"rows\":2000,\"distinct\":0,\"done\":0}}")));
         using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
 
@@ -330,7 +329,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     {
         Assert.NotNull(screen.DeadlineMs);
         File.WriteAllLines(screen.RowsPath, NoRows().Take(2));
-        File.WriteAllText(screen.SummaryPath, "{\"guessRoots\":{\"effective\":false},\"build\":{\"status\":\"built\"},\"stopReason\":\"deadline\"," +
+        File.WriteAllText(screen.SummaryPath, "{\"build\":{\"status\":\"built\"},\"stopReason\":\"deadline\"," +
             "\"wordforms\":{\"rows\":5,\"distinct\":5,\"done\":2}}");
         return new PanGlossOutcome.Completed("", "", TimeSpan.Zero);
     }
