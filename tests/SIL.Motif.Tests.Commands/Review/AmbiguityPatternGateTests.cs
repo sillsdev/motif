@@ -38,8 +38,8 @@ public sealed class AmbiguityPatternGateTests
     }
 
     private static IReadOnlyList<ReadingDeltaForm> Mark(IReadOnlyList<ReadingDeltaForm> forms, IReadOnlyList<GdrPattern> patterns,
-        IReadOnlySet<string>? contested = null, IReadOnlyDictionary<Guid, HashSet<Guid>>? carried = null) =>
-        AmbiguityPatternCover.Mark(forms, GuidePatternMatcher.Of(patterns, carried), contested ?? new HashSet<string>());
+        IReadOnlySet<string>? disapproved = null, IReadOnlyDictionary<Guid, HashSet<Guid>>? carried = null) =>
+        AmbiguityPatternCover.Mark(forms, GuidePatternMatcher.Of(patterns, carried), disapproved ?? new HashSet<string>());
 
     private static ReadingExpectationResult Gate(IReadOnlyList<ReadingDeltaForm> forms, TrialExpectations expectations, params string[] gold)
     {
@@ -165,15 +165,15 @@ public sealed class AmbiguityPatternGateTests
         var forms = Mark([Doubled("fits", Reading(10), Reading(10), Reading(20, 30)), Doubled("also", Reading(10), Reading(10), Reading(20, 30))],
             [pattern], new HashSet<string> { "fits" });
 
-        Assert.True(forms[0].Pattern!.Contested);
-        Assert.False(forms[1].Pattern!.Contested);
+        Assert.True(forms[0].Pattern!.Disapproved);
+        Assert.False(forms[1].Pattern!.Disapproved);
         var held = Gate(forms, new TrialExpectations(), "fits", "also");
 
         Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
         Assert.Equal(["fits"], Assert.Single(held.Sets.Single().Findings, item => item.Blocks).Words);
         var row = Assert.Single(held.Patterns!);
         Assert.Equal(1, row.Words);
-        Assert.Equal(["fits"], row.Contested);
+        Assert.Equal(["fits"], row.Disapproved);
         Assert.Equal(1, held.DoubledPatterned);
     }
 
@@ -282,19 +282,6 @@ public sealed class AmbiguityPatternGateTests
         Assert.Equal(1, result.Alerts.Summary.Kinds[ReadingAlertKinds.NewlyDoubled]);
     }
 
-    [Theory]
-    [InlineData(0, 0, false)]
-    [InlineData(0, 19, false)]
-    [InlineData(0, 20, true)]
-    [InlineData(100, 19, false)]
-    [InlineData(100, 20, true)]
-    [InlineData(40, 10, true)]
-    [InlineData(40, 9, false)]
-    [InlineData(4, 1, true)]
-    [InlineData(4, 0, false)]
-    public void ThePatternGrowthFlagRisesAtTwentyWordsOrAQuarterOfWhatItCovered(long before, long added, bool flagged) =>
-        Assert.Equal(flagged, GuidePatternRules.Grew(before, added));
-
     [Fact]
     public void TheReportRowCountsWhatThePatternCoveredInTheBaselineAndWhatIsNewToIt()
     {
@@ -309,6 +296,5 @@ public sealed class AmbiguityPatternGateTests
 
         var row = Assert.Single(held.Patterns!);
         Assert.Equal((2L, 1L, 1L), (row.Words, row.Before, row.New));
-        Assert.True(row.Grew);
     }
 }

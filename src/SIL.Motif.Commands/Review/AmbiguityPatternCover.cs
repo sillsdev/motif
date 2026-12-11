@@ -43,9 +43,9 @@ internal static class AmbiguityPatternCover
             var words = candidates.Select(form => form.Word).ToArray();
             var nfd = words.SelectMany(Spellings).Distinct(StringComparer.Ordinal).ToArray();
             var opinions = TrialAlertReader.OpinionsOf(database, database.Project, nfd);
-            var contested = words.Where(word => Spellings(word).Any(spelling => !opinions(spelling).HumanDisapproved.IsDefaultOrEmpty))
+            var disapproved = words.Where(word => Spellings(word).Any(spelling => !opinions(spelling).HumanDisapproved.IsDefaultOrEmpty))
                 .ToHashSet(StringComparer.Ordinal);
-            return new Marked(Mark(forms, patterns, contested), null);
+            return new Marked(Mark(forms, patterns, disapproved), null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -64,8 +64,8 @@ internal static class AmbiguityPatternCover
     /// <summary>The same marking over a matcher already built: the pure rule the gate tests hold. The cover rule is <see cref="GuidePatternMatcher"/>, shared with the read side (#1467).</summary>
     /// <param name="forms">The Trial's deltas.</param>
     /// <param name="patterns">The matcher of the Guide's patterns.</param>
-    /// <param name="contested">The words a person has disapproved an analysis of.</param>
-    internal static IReadOnlyList<ReadingDeltaForm> Mark(IReadOnlyList<ReadingDeltaForm> forms, GuidePatternMatcher patterns, IReadOnlySet<string> contested) =>
+    /// <param name="disapproved">The words a person has disapproved an analysis of.</param>
+    internal static IReadOnlyList<ReadingDeltaForm> Mark(IReadOnlyList<ReadingDeltaForm> forms, GuidePatternMatcher patterns, IReadOnlySet<string> disapproved) =>
         [.. forms.Select(form =>
         {
             // The pattern that covered the Baseline's readings: a report says which words are new to a pattern.
@@ -75,7 +75,7 @@ internal static class AmbiguityPatternCover
             if (!IsCandidate(form) || form.AfterReadings.Count < 2 || form.AfterCount != form.AfterReadings.Count) return marked;
             return Cover(patterns, form.AfterReadings) is not { } found ? marked
                 : marked with { Pattern = new ReadingPatternCover(CanonicalId.FromGuid(found.Id).Value, found.Name,
-                    CanonicalId.FromGuid(found.Section).Value, contested.Contains(form.Word)) };
+                    CanonicalId.FromGuid(found.Section).Value, disapproved.Contains(form.Word)) };
         })];
 
     private static GdrPattern? Cover(GuidePatternMatcher patterns, IReadOnlyList<ReadingSignature> readings) =>

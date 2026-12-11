@@ -1039,8 +1039,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Null(result.Value!.Limitation);
         var covers = result.Value.Forms.ToDictionary(form => form.Word, form => form.Pattern);
         Assert.True(covers["wazi"]!.Accepts);
-        Assert.True(covers["kitu"]!.Contested);
+        Assert.True(covers["kitu"]!.Disapproved);
         Assert.False(covers["kitu"]!.Accepts);
-        Assert.True(covers["Kitabu"]!.Contested);
+        Assert.True(covers["Kitabu"]!.Disapproved);
     }
 }
