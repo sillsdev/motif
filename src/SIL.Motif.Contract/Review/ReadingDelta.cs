@@ -276,10 +276,10 @@ public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCo
 /// <param name="PatternId">The pattern item's id.</param>
 /// <param name="Name">The pattern's name, <c>Ambiguity: A | B</c>.</param>
 /// <param name="Section">The Guide section that owns it, the place that says why the ambiguity is real.</param>
-/// <param name="Disapproved">Whether a person disapproved an analysis of this word: the word is taken out of the pattern, which stays.</param>
+/// <param name="Disapproved">Whether a person disapproved, or the assistant objected to a reading no person approved, in this word: the word is taken out of the pattern, which stays.</param>
 public sealed record ReadingPatternCover(string PatternId, string Name, string Section, bool Disapproved = false)
 {
-    /// <summary>Whether the pattern excuses the word: it fits and no person has disapproved a reading of the word.</summary>
+    /// <summary>Whether the pattern excuses the word: it fits and no person has disapproved a reading of the word and the assistant has not objected to one no person approved.</summary>
     public bool Accepts => !Disapproved;
 }
 

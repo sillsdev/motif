@@ -1004,9 +1004,11 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
                 DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, SIL.Motif.Tests.TestFixtures.TestTextWords.Empty);
             new SIL.Motif.Worker.Store.CorpusWordOpinionRepository(database).Record(
                 [new SIL.Motif.Worker.Store.CorpusWordOpinion("kitu", "kitu", System.Text.Json.JsonSerializer.Serialize(new SIL.Motif.Contract.HandAnalysis.ReadingSignature([])),
-                    SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Person, "disapprove", null, "p1", null)], DateTime.UtcNow);
+                    SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Person, "disapprove", null, "p1", null),
+                 new SIL.Motif.Worker.Store.CorpusWordOpinion("objected", "objected", System.Text.Json.JsonSerializer.Serialize(new SIL.Motif.Contract.HandAnalysis.ReadingSignature([])),
+                    SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", null, "p2", null)], DateTime.UtcNow);
             read = SIL.Motif.Commands.Grammar.PatternRead.Read(database, located);
-            disapproved = read.DisapprovedOf!(["kitu", "other"]);
+            disapproved = read.DisapprovedOf!(["kitu", "objected", "other"]);
             return SIL.Motif.Contract.Commands.CommandOutcome<string>.Success("");
         });
         try { Directory.Delete(scratch, true); } catch (IOException) { }
@@ -1015,7 +1017,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Null(read!.Unavailable);
         Assert.Equal(1, read.Matcher!.Counting);
         Assert.Single(read.Patterns);
-        Assert.Equal(["kitu"], disapproved!);
+        Assert.Equal(["kitu", "objected"], disapproved!.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -1075,5 +1077,96 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(covers["kitu"]!.Disapproved);
         Assert.False(covers["kitu"]!.Accepts);
         Assert.True(covers["Kitabu"]!.Disapproved);
+    }
+
+    // #1537: the assistant's Objection stops a pattern excusing a doubled word like a person's Disapproved.
+    [Fact]
+    public void ADoubledWordFittingAnApprovedPatternInTheBaselineIsExcusedUnlessTheAssistantObjectedToAnAnalysisOfItEvenUnderAnotherCase()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var words = new[] { "wazi", "kitu", "Kitabu" };
+        var result = ProjectStoreCommand.Run<SIL.Motif.Commands.Review.AmbiguityPatternCover.Marked>(project.Path, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            var key = ProjectWorkspaceKey.Compute(located);
+            new BaselineRepository(database).Record(key, new BaselinePublication(Path.GetDirectoryName(project.Path)!, project.Path,
+                    new SIL.Motif.Contract.Baselines.BaselineToken("project", "sha256:" + new string('c', 64), "test", "2026-01-01T00:00:00Z", "sha256:" + new string('c', 64))),
+                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, TestTextWords.Empty);
+            var signature = JsonSerializer.Serialize(new SIL.Motif.Contract.HandAnalysis.ReadingSignature([]));
+            // The assistant objected to an analysis of "kitu", and of the lower-case spelling of "Kitabu".
+            new SIL.Motif.Worker.Store.CorpusWordOpinionRepository(database).Record(
+                [new SIL.Motif.Worker.Store.CorpusWordOpinion("kitu", "kitu", signature, SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", null, "p1", null),
+                 new SIL.Motif.Worker.Store.CorpusWordOpinion("kitabu", "kitabu", signature, SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", null, "p2", null)],
+                DateTime.UtcNow);
+            return CommandOutcome<SIL.Motif.Commands.Review.AmbiguityPatternCover.Marked>.Success(
+                SIL.Motif.Commands.Review.AmbiguityPatternCover.Mark(database, key, [.. words.Select(word => Doubling(word, project.Msas))]));
+        });
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Null(result.Value!.Limitation);
+        var covers = result.Value.Forms.ToDictionary(form => form.Word, form => form.Pattern);
+        Assert.True(covers["wazi"]!.Accepts);
+        Assert.True(covers["kitu"]!.Disapproved);
+        Assert.False(covers["kitu"]!.Accepts);
+        Assert.True(covers["Kitabu"]!.Disapproved);
+    }
+
+    // #1537: the shared disapproval read over store rows and an applied FieldWorks evaluation.
+    [Fact]
+    public void TheSharedDisapprovalReadCountsAnObjectionOnlyWhereNoPersonApprovedThatReadingAndOnlyFromTheAssistant()
+    {
+        var project = Project();
+        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var id = SIL.Motif.Contract.Review.MotifAssistantAgent.IdentityOf(cache.LangProject.Guid, SIL.Motif.Contract.Review.MotifAssistantAgent.Name, SIL.Motif.Contract.Review.MotifAssistantAgent.Version);
+                var assistant = cache.ServiceLocator.GetInstance<ICmAgentFactory>().Create(id);
+                cache.LangProject.AnalyzingAgentsOC.Add(assistant);
+                assistant.Human = false;
+                var other = cache.ServiceLocator.GetInstance<ICmAgentFactory>().Create();
+                cache.LangProject.AnalyzingAgentsOC.Add(other);
+                other.Human = false;
+                foreach (var (word, agent) in new[] { ("fwobjected", assistant), ("fwother", other) })
+                {
+                    var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(word, cache.DefaultVernWs));
+                    var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                    wordform.AnalysesOC.Add(analysis);
+                    var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().First(item => item.LexemeFormOA is not null && item.MorphoSyntaxAnalysesOC.Any());
+                    var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                    analysis.MorphBundlesOS.Add(bundle);
+                    bundle.MorphRA = entry.LexemeFormOA;
+                    bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
+                    agent.SetEvaluation(analysis, SIL.LCModel.Opinions.disapproves);
+                }
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        var signature = JsonSerializer.Serialize(new SIL.Motif.Contract.HandAnalysis.ReadingSignature([]));
+        var other2 = JsonSerializer.Serialize(Analysis(project.Msas[0]));
+        IReadOnlySet<string>? read = null;
+        var outcome = ProjectStoreCommand.Run<string>(project.Path, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            CorpusWord("objected", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", signature);
+            CorpusWord("overridden", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", signature);
+            CorpusWord("overridden", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Person, "approve", signature);
+            CorpusWord("elsewhere", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", signature);
+            CorpusWord("elsewhere", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Person, "approve", other2);
+            CorpusWord("blocked", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", signature);
+            CorpusWord("blocked", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Person, "approve", signature);
+            CorpusWord("blocked", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Person, "disapprove", signature);
+            CorpusWord("assistantapproves", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "approve", signature);
+            CorpusWord("lower", SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", signature);
+            read = SIL.Motif.Commands.Review.AmbiguityPatternCover.DisapprovedWords(database,
+                ["objected", "overridden", "elsewhere", "blocked", "assistantapproves", "Lower", "fwobjected", "fwother", "nothing"]);
+            return CommandOutcome<string>.Success("");
+
+            void CorpusWord(string word, string agent, string decision, string sig) =>
+                new SIL.Motif.Worker.Store.CorpusWordOpinionRepository(database).Record(
+                    [new SIL.Motif.Worker.Store.CorpusWordOpinion(word, word, sig, agent, decision, null, "p-" + word + agent + decision, null)], DateTime.UtcNow);
+        });
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(new[] { "Lower", "blocked", "elsewhere", "fwobjected", "objected" }, read!.Order(StringComparer.Ordinal));
     }
 }

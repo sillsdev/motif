@@ -221,6 +221,24 @@ public sealed class AnswerRouteTests : IDisposable
         Assert.Equal(RefusalCodes.AnalysisDecisionChangeNotInTrial, Preflight(proposal, stranger)!.Code);
     }
 
+    [Theory]
+    [InlineData("verb")]
+    [InlineData("intent")]
+    public void AnAssistantsDisapproveIsAnObjectionTheGateIgnoresUntilApplyAndThenCountsUnlessAPersonApprovedThatReading(string route)
+    {
+        var (proposal, draft) = Setup();
+        Assert.True(Route(route, draft, Intent("disapprove"), autonomous: true).Succeeded);
+        Store(database => Assert.DoesNotContain(Word, SIL.Motif.Commands.Review.AmbiguityPatternCover.DisapprovedWords(database, [Word])));
+
+        Store(database => AnswerStoreWriter.Carry(database, proposal, Envelope(draft)));
+        Store(database => Assert.Contains(Word, SIL.Motif.Commands.Review.AmbiguityPatternCover.DisapprovedWords(database, [Word])));
+
+        var signature = JsonSerializer.Serialize(Sig(2));
+        Store(database => new CorpusWordOpinionRepository(database).Record(
+            [new CorpusWordOpinion(WordTypeKey.Of(Word), Word, signature, CorpusWordOpinionAgents.Person, "approve", null, "person-proposal", null)], DateTime.UtcNow));
+        Store(database => Assert.DoesNotContain(Word, SIL.Motif.Commands.Review.AmbiguityPatternCover.DisapprovedWords(database, [Word])));
+    }
+
     [Fact]
     public void AMisspelledAnswerOnAWordTheProjectDoesNotHoldIsCarriedAsANonWordAndAgainChangesNothing()
     {
