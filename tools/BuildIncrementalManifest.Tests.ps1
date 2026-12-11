@@ -1,5 +1,4 @@
-# The seed no-op check (stile, [build.incremental] in .stile/manifest.toml) counts CoreCompile in the binlog build.ps1 writes.
-# This guards the wiring: the manifest command passes -BinaryLog, build.ps1 accepts it, and the log path agrees.
+# Guards the seed no-op check wiring: the manifest passes -BinaryLog, build.ps1 accepts it, paths agree.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
