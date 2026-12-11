@@ -49,6 +49,10 @@ public sealed class RefusalDefaultReasonTests
     // Codes whose reason the scan cannot resolve from a refusal construction.
     private static readonly Dictionary<string, string> NotDeterminable = new(StringComparer.Ordinal)
     {
+        ["cli.mcp-client-unknown"] = "reason not determinable statically: McpInstallCommand.Refuse takes the reason as a parameter",
+        ["cli.mcp-client-unavailable"] = "reason not determinable statically: McpInstallCommand.Refuse takes the reason as a parameter",
+        ["cli.mcp-config-unreadable"] = "reason not determinable statically: McpInstallCommand.Refuse takes the reason as a parameter",
+        ["cli.mcp-install-failed"] = "reason not determinable statically: McpInstallCommand.Refuse takes the reason as a parameter",
         ["hypothesis.report-over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
         ["report.over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
         ["timing.over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
