@@ -39,6 +39,12 @@ internal sealed class PanGlossServeRequestRecord
         _input = new PanGlossInvocationInput("request:" + _label["warm-".Length..], lineBytes.Length,
             "sha256:" + Convert.ToHexStringLower(SHA256.HashData(lineBytes)));
 
+    /// <summary>The record outcome for a request that threw: a cancellation is <c>cancelled</c>, anything else <c>failed</c>.</summary>
+    internal static (string Status, string? Stop, string? Detail) OutcomeOf(Exception exception) =>
+        exception is OperationCanceledException
+            ? ("cancelled", "cancelled", null)
+            : ("failed", "failure", exception.GetType().Name + ": " + exception.Message);
+
     /// <summary>Queues the finished record.</summary>
     internal void End(string status, string? stop, string? detail)
     {
@@ -73,11 +79,13 @@ internal static class PanGlossServeRequestWriter
 
     /// <summary>
     /// Writes every queued record now, waiting at most <paramref name="wait"/> for a write already in progress (each write
-    /// itself waits at most 5 s for the file lock). On a timeout the records stay queued for the next flush and a
+    /// itself waits at most 5 s for the file lock; once the gate is held, the remaining scope groups are handed back to the queue when
+    /// <paramref name="wait"/> has passed in total). On a timeout the records stay queued for the next flush and a
     /// structured warning <c>pangloss-invocations.flush-timeout</c> is traced.
     /// </summary>
     internal static void Flush(TimeSpan wait)
     {
+        var deadline = Stopwatch.StartNew();
         if (!Monitor.TryEnter(Gate, wait))
         {
             Trace.TraceWarning("pangloss-invocations.flush-timeout: a serve-request flush gave up after {0} seconds; {1} record(s) still queued",
@@ -88,8 +96,21 @@ internal static class PanGlossServeRequestWriter
         {
             var batch = new List<(PanGlossInvocationStore.Frame Frame, PanGlossInvocation Record)>();
             while (Pending.TryDequeue(out var item)) batch.Add(item);
-            foreach (var group in batch.GroupBy(item => item.Frame.Key))
-                group.First().Frame.AppendRange(group.Select(item => item.Record).ToList());
+            var groups = batch.GroupBy(item => item.Frame.Key).ToList();
+            for (var i = 0; i < groups.Count; i++)
+            {
+                if (i > 0 && deadline.Elapsed >= wait)
+                {
+                    // Stuck scopes would otherwise hold the gate for groups x 5 s; hand the rest back for the next flush.
+                    var requeued = 0;
+                    for (var j = i; j < groups.Count; j++)
+                        foreach (var item in groups[j]) { Pending.Enqueue(item); requeued++; }
+                    Trace.TraceWarning("pangloss-invocations.flush-timeout: a serve-request flush stopped after {0} seconds with the gate held; {1} record(s) still queued",
+                        wait.TotalSeconds, requeued);
+                    return;
+                }
+                groups[i].First().Frame.AppendRange(groups[i].Select(item => item.Record).ToList());
+            }
         }
         finally { Monitor.Exit(Gate); }
     }

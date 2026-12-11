@@ -899,7 +899,7 @@ public sealed class WarmPanGlossPool : IDisposable
             }
             catch (Exception exception)
             {
-                outcome = ("failed", "failure", exception.GetType().Name + ": " + exception.Message);
+                outcome = PanGlossServeRequestRecord.OutcomeOf(exception);
                 throw;
             }
             finally
