@@ -219,11 +219,20 @@ public sealed class ServeRequestRecordTests : IDisposable
         PanGlossInvocationStore.Frame first, second;
         using (PanGlossInvocationStore.BeginScope("gated-0")) first = PanGlossInvocationStore.Capture();
         using (PanGlossInvocationStore.BeginScope("gated-1")) second = PanGlossInvocationStore.Capture();
-        Begin(first, new byte[8]);
-        Begin(second, new byte[8]);
+        var gate = typeof(PanGlossServeRequestWriter)
+            .GetField("Gate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
         var listener = new WarningCapture();
         System.Diagnostics.Trace.Listeners.Add(listener);
-        try { PanGlossServeRequestWriter.Flush(TimeSpan.Zero); }
+        // Holding the gate keeps the enqueued background flush out of the way; the monitor is reentrant.
+        try
+        {
+            lock (gate)
+            {
+                Begin(first, new byte[8]);
+                Begin(second, new byte[8]);
+                PanGlossServeRequestWriter.Flush(TimeSpan.Zero);
+            }
+        }
         finally { System.Diagnostics.Trace.Listeners.Remove(listener); }
         Assert.Contains("pangloss-invocations.flush-timeout", listener.Text);
         Assert.Contains("1 record(s) still queued", listener.Text);
