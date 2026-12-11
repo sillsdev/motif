@@ -231,13 +231,13 @@ public sealed class ServeRequestRecordTests : IDisposable
                 Begin(first, new byte[8]);
                 Begin(second, new byte[8]);
                 PanGlossServeRequestWriter.Flush(TimeSpan.Zero);
+                Assert.Equal(1, PanGlossInvocationStore.Read("gated-0", 0, null)!.Total);
+                Assert.Null(PanGlossInvocationStore.Read("gated-1", 0, null));
             }
         }
         finally { System.Diagnostics.Trace.Listeners.Remove(listener); }
         Assert.Contains("pangloss-invocations.flush-timeout", listener.Text);
         Assert.Contains("1 record(s) still queued", listener.Text);
-        Assert.Equal(1, PanGlossInvocationStore.Read("gated-0", 0, null)!.Total);
-        Assert.Null(PanGlossInvocationStore.Read("gated-1", 0, null)?.Items.FirstOrDefault());
         PanGlossServeRequestWriter.Flush();
         Assert.Equal(1, PanGlossInvocationStore.Read("gated-1", 0, null)!.Total);
     }
