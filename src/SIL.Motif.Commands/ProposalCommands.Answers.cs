@@ -64,7 +64,7 @@ public static partial class ProposalCommands
     // The operation kinds only a person stages, approvals and spelling statuses; one in a Proposal is a person's.
     private static bool IsApprovalOperation(OperationEnvelope operation) =>
         operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or WfiAnalysisOperationKinds.RemoveRefEvaluations or
-            ScriptureApprovalOperationKinds.Approve or ScriptureApprovalOperationKinds.Clear or
+            ScriptureApprovalOperationKinds.Approve or ScriptureApprovalOperationKinds.Clear or SIL.Motif.Runner.Operations.GuidePatternOperationKinds.Approve or
             WfiWordformSpellingStatusOperationKinds.SetSpellingStatus or WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus ||
         WritesApprovalsField(operation) || IsPersonAnswer(operation);
 

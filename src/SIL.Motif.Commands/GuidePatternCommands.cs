@@ -48,6 +48,22 @@ public static class GuidePatternCommands
             : CommandOutcome<GuidePatternRetireResponse>.Refused(staged.Refusal!);
     }
 
+    /// <summary>Stages the approval of a pattern to the person tier: a mark in its block with who and when. Only a person approves.</summary>
+    public static CommandOutcome<GuidePatternApproveResponse> Approve(GuidePatternApproveRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.Pattern))
+            return Refuse<GuidePatternApproveResponse>(RefusalCodes.GuidePatternNotFound, FailureReason.NotFound,
+                "Name the pattern item: guide pattern approve <pattern-id>.");
+        var guard = GuideBaseline.Guard<GuidePatternApproveResponse>(request.ProjectPath, "approve a pattern");
+        if (guard is not null) return guard;
+        var staged = ProposalCommands.StageGuidePatternApprove(request.ProjectPath, request.Pattern.Trim(),
+            string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+        return staged.Succeeded
+            ? CommandOutcome<GuidePatternApproveResponse>.Success(new GuidePatternApproveResponse(staged.Value!.Pattern, staged.Value.DraftName, staged.Value.Operations))
+            : CommandOutcome<GuidePatternApproveResponse>.Refused(staged.Refusal!);
+    }
+
     /// <summary>
     /// Stages one scoped batch reaffirm (#1459): every pattern this Draft makes stale, or every stale pattern of one section, is restamped to
     /// the Draft's after-state with a required one-line reason. An agent or a person may; the reason shows in the next Trial report.

@@ -70,6 +70,8 @@ public static class CliVerbCatalog
             new[] { "guide pattern add --project <fwdata> <GDR-n> <form> <form> [<form>...] [--pos <id>] [--infl-class <id>] [--slot <id>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide pattern retire",
             new[] { "guide pattern retire --project <fwdata> <pattern-id> [--draft <name>] [--json]" }),
+        new CliVerbDescriptor("Project", "guide", "guide pattern approve",
+            new[] { "guide pattern approve --project <fwdata> <pattern-id> [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide reaffirm",
             new[] { "guide reaffirm --project <fwdata> --reason <one line> [--section <GDR-n>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide move",

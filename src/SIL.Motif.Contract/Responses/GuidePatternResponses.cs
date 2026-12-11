@@ -22,6 +22,12 @@ public sealed record GuidePatternAddResponse(string Id, string Section, string A
 /// <param name="OperationCount">The Draft operations staged.</param>
 public sealed record GuidePatternRetireResponse(string Pattern, string DraftName, int OperationCount);
 
+/// <summary>The outcome of a <c>guide pattern approve</c> call.</summary>
+/// <param name="Pattern">The pattern item's canonical id.</param>
+/// <param name="DraftName">The Draft the operation is staged in.</param>
+/// <param name="OperationCount">The Draft operations staged.</param>
+public sealed record GuidePatternApproveResponse(string Pattern, string DraftName, int OperationCount);
+
 /// <summary>One pattern a <c>guide reaffirm</c> restamped.</summary>
 /// <param name="Pattern">The pattern item's canonical id.</param>
 /// <param name="Section">The canonical id of the section that owns it.</param>

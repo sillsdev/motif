@@ -17,6 +17,12 @@ public sealed record GuidePatternAddRequest(string ProjectPath, string Section, 
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
 public sealed record GuidePatternRetireRequest(string ProjectPath, string Pattern, string? Draft = null);
 
+/// <summary>Approves an ambiguity pattern to the person tier (#1457): a mark in its block with who and when. Only a person approves.</summary>
+/// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="Pattern">The canonical id of the pattern item, as <c>query guide --select +patterns</c> shows it.</param>
+/// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
+public sealed record GuidePatternApproveRequest(string ProjectPath, string Pattern, string? Draft = null);
+
 /// <summary>
 /// Reaffirms the ambiguity patterns this Proposal leaves stale (#1459): restamps each to the Proposal's after-state with a required
 /// one-line reason. Scoped to the patterns the Draft makes stale, or, with <paramref name="Section"/>, to every stale pattern of that
