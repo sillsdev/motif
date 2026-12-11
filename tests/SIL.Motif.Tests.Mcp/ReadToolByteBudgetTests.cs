@@ -30,6 +30,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     private static readonly Dictionary<string, string> NotMeasured = new(StringComparer.Ordinal)
     {
         ["motif_backlog_show"] = "needs a stored Backlog item",
+        ["motif_grammar_duplication"] = "needs a stored Assessment and a Baseline Guide; the paging is held by DoubledWordStatisticsTests",
         ["motif_coverage"] = "needs ledger, sidecar and frequency files",
         ["motif_findings"] = "the fixture Baseline has no grammar check run",
         ["motif_group"] = "needs an ending or pattern",

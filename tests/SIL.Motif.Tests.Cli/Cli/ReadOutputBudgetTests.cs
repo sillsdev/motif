@@ -109,6 +109,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ["hypothesis report"] = "needs stored hypotheses",
         ["disposition show"] = "needs a word with a stored disposition",
         ["coverage"] = "needs a ledger, a sidecar and a frequency file",
+        ["grammar duplication"] = "needs a stored Assessment and a Baseline Guide; the paging is held by DoubledWordStatisticsTests",
     };
 
     // Verb modes still over the budget, each with why; one that now fits fails the test.

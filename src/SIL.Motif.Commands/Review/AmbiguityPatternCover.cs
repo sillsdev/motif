@@ -40,11 +40,7 @@ internal static class AmbiguityPatternCover
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             var patterns = GuidePatternMatcher.Build(reader.Cache, SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf(reader.Cache));
             if (patterns.Counting == 0) return new Marked(forms, null);
-            var words = candidates.Select(form => form.Word).ToArray();
-            var nfd = words.SelectMany(Spellings).Distinct(StringComparer.Ordinal).ToArray();
-            var opinions = TrialAlertReader.OpinionsOf(database, database.Project, nfd);
-            var disapproved = words.Where(word => Spellings(word).Any(spelling => !opinions(spelling).HumanDisapproved.IsDefaultOrEmpty))
-                .ToHashSet(StringComparer.Ordinal);
+            var disapproved = DisapprovedWords(database, candidates.Select(form => form.Word).ToArray());
             return new Marked(Mark(forms, patterns, disapproved), null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -52,6 +48,15 @@ internal static class AmbiguityPatternCover
             // LCM can fail in many ways; no pattern then covers a word, so every double stays flagged, visibly.
             return new Marked(forms, PatternsUnavailable);
         }
+    }
+
+    /// <summary>The words a person has disapproved an analysis of, read once for the gate and for the doubled-word statistics (#1462) so they cannot disagree.</summary>
+    internal static IReadOnlySet<string> DisapprovedWords(MotifDatabase database, IReadOnlyCollection<string> words)
+    {
+        var nfd = words.SelectMany(Spellings).Distinct(StringComparer.Ordinal).ToArray();
+        var opinions = TrialAlertReader.OpinionsOf(database, database.Project, nfd);
+        return words.Where(word => Spellings(word).Any(spelling => !opinions(spelling).HumanDisapproved.IsDefaultOrEmpty))
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     // A case-expanded word is also held to a disapproval stored on its lower-case spelling.
@@ -79,10 +84,14 @@ internal static class AmbiguityPatternCover
         })];
 
     private static GdrPattern? Cover(GuidePatternMatcher patterns, IReadOnlyList<ReadingSignature> readings) =>
-        patterns.Cover([.. readings.Select(WordReadingOf)]).OrderBy(pattern => pattern.Id).FirstOrDefault();
+        Covering(patterns, readings).FirstOrDefault();
+
+    /// <summary>Every pattern whose forms the readings reduce to, in id order: the one cover rule the gate and the statistics share.</summary>
+    internal static IReadOnlyList<GdrPattern> Covering(GuidePatternMatcher patterns, IReadOnlyList<ReadingSignature> readings) =>
+        [.. patterns.Cover([.. readings.Select(WordReadingOf)]).OrderBy(pattern => pattern.Id)];
 
     // A Trial Reading as the read side's reading: identity only, so every morph sits at one span.
-    private static WordReading WordReadingOf(ReadingSignature reading) =>
+    internal static WordReading WordReadingOf(ReadingSignature reading) =>
         new([.. reading.Morphemes.Select(morpheme => new ReadingMorph(morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", 0, 0,
             Entry: morpheme.EntryId, Kind: morpheme.IsStem ? MorphKinds.Stem : MorphKinds.Inflectional))]);
 

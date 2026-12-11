@@ -29,6 +29,22 @@ internal static class GrammarProgressText
         return text.ToString().TrimEnd('\n');
     }
 
+    internal static string RenderDuplication(GrammarDuplicationResponse report)
+    {
+        var words = report.Words;
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture,
+            $"Doubled words of {report.Project} ({report.Schema}): {words.Total:N0} doubled, {words.AccountedFor:N0} accounted for, {words.Unaccounted:N0} unaccounted; {words.PatternOnly:N0} pattern-only (information, not a warning); {words.Patterns:N0} applied patterns\n");
+        if (report.Parse is { } parse) text.Append("  Reads the ").Append(parse).Append(".\n");
+        if (words.Note is { } note) text.Append("  ").Append(note).Append('\n');
+        foreach (var row in report.Patterns)
+            text.Append(CultureInfo.InvariantCulture,
+                $"\n{row.Name} [{row.Class}] {row.Id}: covers {row.Covers:N0}, excuses {row.Excuses:N0}, pattern-only {row.PatternOnly:N0}, one form but not the other {row.OneSided:N0}{(row.OneSidedShare is { } share ? $" ({share:P1})" : "")}");
+        if (report.PatternsTotal is { } total && report.NextCursor is not null)
+            text.Append(CultureInfo.InvariantCulture, $"\n\nShowing {report.Patterns.Count} of {total} patterns. Next: {report.NextStep}");
+        return text.ToString().TrimEnd('\n');
+    }
+
     private static string Age(long seconds) => seconds >= 86_400 ? $"{seconds / 86_400} days" : seconds >= 3_600 ? $"{seconds / 3_600} hours" : $"{seconds / 60} minutes";
 
     // The value's own statement when it has one, else its first few numbers.

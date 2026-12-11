@@ -46,6 +46,8 @@ public static class CliVerbCatalog
             new[] { "hand-analysis check --project <project> --input <file.json> [--json]" }),
         new CliVerbDescriptor("Project", "grammar", "grammar progress",
             new[] { "grammar progress --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }),
+        new CliVerbDescriptor("Project", "grammar", "grammar duplication",
+            new[] { "grammar duplication --project <fwdata> [--limit <n>] [--cursor <cursor>] [--json]" }),
         new CliVerbDescriptor("Project", "progress", "progress",
             new[] { "progress --project <fwdata> [--texts <guid,guid> | --source <id>] [--detail summary|passages] [--limit <n>] [--cursor <cursor>] [--since-revision <revision>] [--json]" }),
         new CliVerbDescriptor("Project", "writing-systems", "writing-systems",

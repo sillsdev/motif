@@ -111,6 +111,7 @@ public static class CommandTextRenderer
             GroupResponse r => RenderGroup(r),
             WorksetBuildResponse r => WorksetText.Render(r),
             GrammarProgressResponse r => GrammarProgressText.Render(r),
+            GrammarDuplicationResponse r => GrammarProgressText.RenderDuplication(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
             ProposalTrialAnswer r => System.Text.Json.Nodes.JsonNode.Parse(r.Json)!.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
             TrialRecord r => RenderTrial(r),
