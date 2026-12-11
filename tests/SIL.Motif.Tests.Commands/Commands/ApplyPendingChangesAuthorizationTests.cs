@@ -51,7 +51,7 @@ public sealed class ApplyPendingChangesAuthorizationTests : IDisposable
         Save(fixture, draft);
         using var caller = SIL.Motif.Host.CallerIdentity.EnterAutonomousCli();
         var refusal = ApplyAuthorization.PendingChangesRefusal(fixture.Database, target)!;
-        Assert.Equal("You have 1 change not applied yet (word 'cat'). Remove it with 'remove-pending-change --all-agent-staged' (or --change-id), or ask a person to apply or discard it.", refusal.Message);
+        Assert.Equal("You have 1 change not applied yet (word 'cat'). 'remove-pending-change --all-agent-staged' removes only changes an agent staged; a person must remove or apply any change a person staged.", refusal.Message);
     }
 
     [Fact]

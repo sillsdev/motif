@@ -112,7 +112,7 @@ internal static class ApplyAuthorization
         var pronoun = names.Count == 1 ? "it" : "them";
         return new Refusal(RefusalCodes.ApplyPendingChanges, FailureReason.Refused,
             $"You have {names.Count} {noun} not applied yet ({listed}). " + (SIL.Motif.Host.CallerIdentity.IsAgent
-                ? $"Remove {pronoun} with 'remove-pending-change --all-agent-staged' (or --change-id), or ask a person to apply or discard {pronoun}."
+                ? $"'remove-pending-change --all-agent-staged' removes only changes an agent staged; a person must remove or apply any change a person staged."
                 : $"Apply {pronoun} with 'apply --all-pending', or remove {pronoun} with 'remove-pending-change --change-id'."));
     }
 

@@ -275,6 +275,32 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.Empty(bulk.Value!.Changes);
     }
 
+    [Fact]
+    public void RemovingTheLastChangeOfAGroupDropsItsContractVersionSoTheNextStageWorks()
+    {
+        var path = ProjectWithBaseline();
+        string Stage(string id)
+        {
+            var folder = Path.Combine(_root, id + ".txt");
+            File.WriteAllText(folder, "alpha\n");
+            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+            return PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
+                .Single(change => change.Word == id).ChangeId;
+        }
+        var first = Stage("ONE");
+        var snapshot = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
+        var removed = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", snapshot.Revision, first));
+        Assert.True(removed.Succeeded, removed.Refusal?.Message);
+
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var stored = JsonNode.Parse(new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+            Assert.Empty(stored["contractVersions"]!.AsObject());
+        }
+        Stage("TWO");
+    }
+
     // Stages one word-list Source per id (as an agent or a person) and blanks the author of the ids named.
     private (string Path, Dictionary<string, string> Ids) StageForUnknownAuthor(
         (string Id, bool Agent, bool UnknownAuthor)[] changes)
