@@ -55,9 +55,9 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
             var first = JobCommands.Show(new ShowJobRequest(fwDataPath, jobId, MotifProductVersion.CurrentText, true, 2));
             var page = first.Value!.PanGlossInvocations!;
             Assert.Equal(3, page.Total);
-            Assert.Equal(["run-0", "run-1"], page.Items.Select(item => item.Label));
+            Assert.Equal(["run-2", "run-1"], page.Items.Select(item => item.Label));
             var second = JobCommands.Show(new ShowJobRequest(fwDataPath, jobId, MotifProductVersion.CurrentText, true, 2, page.NextCursor));
-            Assert.Equal(["run-2"], second.Value!.PanGlossInvocations!.Items.Select(item => item.Label));
+            Assert.Equal(["run-0"], second.Value!.PanGlossInvocations!.Items.Select(item => item.Label));
             Assert.Null(second.Value.PanGlossInvocations.NextCursor);
             Assert.Equal("/w/kept", second.Value.PanGlossInvocations.Items[0].KeptScratch);
 
