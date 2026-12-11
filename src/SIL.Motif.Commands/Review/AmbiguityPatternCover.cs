@@ -11,7 +11,7 @@ namespace SIL.Motif.Commands.Review;
 
 /// <summary>
 /// Marks the doubled words of a Trial that fit an approved ambiguity pattern (#1456). A word is covered only when the readings it has
-/// after the change reduce, by <see cref="GuidePatternMatcher"/>, to exactly one pattern's forms and no analysis of it is disapproved by a person.
+/// after the change reduce, by <see cref="GuidePatternMatcher"/>, to exactly one pattern's forms and no analysis of it is disapproved by a person or objected to by the assistant.
 /// The owner's rule is unchanged: a doubled word is a defect unless a pattern a person or an Applied agent proposal approved names it, and
 /// every acceptance carries the pattern it cites.
 /// </summary>
@@ -50,13 +50,25 @@ internal static class AmbiguityPatternCover
         }
     }
 
-    /// <summary>The words a person has disapproved an analysis of, read once for the gate and for the doubled-word statistics (#1462) so they cannot disagree.</summary>
+    /// <summary>
+    /// The words a person has disapproved an analysis of, or the assistant has objected to one that no person approved, read once for the gate and for the
+    /// doubled-word statistics (#1462) so they cannot disagree. A person's Approved on the same reading overrides the Objection.
+    /// </summary>
     internal static IReadOnlySet<string> DisapprovedWords(MotifDatabase database, IReadOnlyCollection<string> words)
     {
         var nfd = words.SelectMany(Spellings).Distinct(StringComparer.Ordinal).ToArray();
         var opinions = TrialAlertReader.OpinionsOf(database, database.Project, nfd);
-        return words.Where(word => Spellings(word).Any(spelling => !opinions(spelling).HumanDisapproved.IsDefaultOrEmpty))
-            .ToHashSet(StringComparer.Ordinal);
+        return words.Where(word => Disputed(Spellings(word).Select(opinions))).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Whether the opinions on a word's spellings stop a pattern excusing it: any person's Disapproved, or an Objection on a reading no person approved.</summary>
+    internal static bool Disputed(IEnumerable<SIL.Motif.Host.HandAnalysis.WordOpinions> spellings)
+    {
+        var all = spellings.ToArray();
+        if (all.Any(opinions => !opinions.HumanDisapproved.IsDefaultOrEmpty)) return true;
+        var approved = all.SelectMany(opinions => opinions.HumanApproved.IsDefaultOrEmpty ? [] : opinions.HumanApproved).Select(item => item.SenseFree()).ToHashSet();
+        return all.SelectMany(opinions => opinions.AssistantDisapproved.IsDefaultOrEmpty ? [] : opinions.AssistantDisapproved)
+            .Any(objected => !approved.Contains(objected.SenseFree()));
     }
 
     // A case-expanded word is also held to a disapproval stored on its lower-case spelling.
@@ -69,7 +81,7 @@ internal static class AmbiguityPatternCover
     /// <summary>The same marking over a matcher already built: the pure rule the gate tests hold. The cover rule is <see cref="GuidePatternMatcher"/>, shared with the read side (#1467).</summary>
     /// <param name="forms">The Trial's deltas.</param>
     /// <param name="patterns">The matcher of the Guide's patterns.</param>
-    /// <param name="disapproved">The words a person has disapproved an analysis of.</param>
+    /// <param name="disapproved">The words a person has disapproved, or the assistant has objected to, an analysis of.</param>
     internal static IReadOnlyList<ReadingDeltaForm> Mark(IReadOnlyList<ReadingDeltaForm> forms, GuidePatternMatcher patterns, IReadOnlySet<string> disapproved) =>
         [.. forms.Select(form =>
         {

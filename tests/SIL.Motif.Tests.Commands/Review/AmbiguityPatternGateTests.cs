@@ -297,4 +297,25 @@ public sealed class AmbiguityPatternGateTests
         var row = Assert.Single(held.Patterns!);
         Assert.Equal((2L, 1L, 1L), (row.Words, row.Before, row.New));
     }
+
+    private static SIL.Motif.Host.HandAnalysis.WordOpinions Opinions(ReadingSignature[]? humanApproved = null, ReadingSignature[]? humanDisapproved = null,
+        ReadingSignature[]? assistantDisapproved = null) =>
+        new([.. humanApproved ?? []], [.. humanDisapproved ?? []], [], [.. assistantDisapproved ?? []], false);
+
+    [Fact]
+    public void AnObjectionAloneStopsExcusalAndAPersonsApprovedOnThatReadingOverridesItWhileADisapprovedAlwaysBlocks()
+    {
+        var one = Reading(10);
+        var two = Reading(20);
+        Assert.True(AmbiguityPatternCover.Disputed([Opinions(assistantDisapproved: [one])]));
+        Assert.False(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [one], assistantDisapproved: [one])]));
+        Assert.True(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [two], assistantDisapproved: [one])]));
+        Assert.True(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [one], humanDisapproved: [one], assistantDisapproved: [one])]));
+        Assert.True(AmbiguityPatternCover.Disputed([Opinions(humanDisapproved: [one])]));
+        Assert.False(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [one])]));
+    }
+
+    [Fact]
+    public void ApprovalOnOneSpellingOverridesAnObjectionOnItsLowerCaseSpelling() =>
+        Assert.False(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [Reading(10)]), Opinions(assistantDisapproved: [Reading(10)])]));
 }
