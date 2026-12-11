@@ -25,7 +25,7 @@ internal sealed class EntryOrigins
     /// <summary>Reads every Receipt of the project and maps each object it changed to the entry that owns it, latest Apply last.</summary>
     internal static CommandOutcome<EntryOrigins> Read(string projectPath, LcmCache cache) =>
         ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<EntryOrigins>.Refused(new Refusal(
-                RefusalCodes.QueryStateUnavailable, FailureReason.NotFound,
+                RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                 "The project has no Motif store, so no applied Receipts can say where entries came from. " +
                 "Apply a Proposal to the project first, or leave origin out of --select.")), (database, _) =>
         {
