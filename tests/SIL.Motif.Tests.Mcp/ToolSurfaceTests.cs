@@ -174,6 +174,7 @@ public sealed class ToolSurfaceTests
         "current set --clear",
         "delete --proposal",
         "duplicate",
+        "guide pattern approve",
         "log",
         "parsimony negative confirm",
         "parsimony negative retract",
