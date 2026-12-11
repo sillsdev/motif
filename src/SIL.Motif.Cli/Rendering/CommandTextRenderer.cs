@@ -181,6 +181,7 @@ public static class CommandTextRenderer
             GuideSourceListResponse r => RenderGuideSourceList(r),
             GuidePatternAddResponse r => RenderGuidePatternAdd(r),
             GuidePatternRetireResponse r => RenderGuidePatternRetire(r),
+            GuidePatternApproveResponse r => RenderGuidePatternApprove(r),
             GuideReaffirmResponse r => RenderGuideReaffirm(r),
             GdrRefreshTablesResponse r => RenderGdrRefresh(r),
             SourcePassageResponse r => SourceTextRenderer.RenderPassage(r),
@@ -2012,6 +2013,10 @@ public static class CommandTextRenderer
     private static string RenderGuidePatternRetire(GuidePatternRetireResponse response) =>
         $"Staged the retirement of pattern {response.Pattern} in {response.DraftName} ({response.OperationCount} operation(s)). " +
         "Apply, then run 'baseline capture --project <fwdata>'; a retired pattern counts for nothing and nothing is deleted." + Environment.NewLine;
+
+    private static string RenderGuidePatternApprove(GuidePatternApproveResponse response) =>
+        $"Staged the approval of pattern {response.Pattern} in {response.DraftName} ({response.OperationCount} operation(s)). " +
+        "Apply, then run 'baseline capture --project <fwdata>'; an approved pattern shows approved in 'query guide --select +patterns'." + Environment.NewLine;
 
     private static string RenderGuideReaffirm(GuideReaffirmResponse response)
     {
