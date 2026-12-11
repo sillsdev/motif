@@ -45,10 +45,10 @@ public static class CorpusQueryCommand
             entryOfForm, allowIndexBuild, timed, read, structural, wordforms: wordforms);
         if (!outcome.Succeeded) return outcome;
         var built = timed.TryGetValue("index-build", out var buildMs);
-        var read = built || timed.ContainsKey("index-load");
+        var indexRead = built || timed.ContainsKey("index-load");
         // A read that selects no parse column reads no index, so it says nothing about one.
         var notes = resolved.Notes.Select(note => CorpusStates.TellsCost(note)
-            ? note with { Note = read ? note.Note + (built ? $"; building it took {buildMs / 1000:N1} s" : "; its parse index was already cached") : null }
+            ? note with { Note = indexRead ? note.Note + (built ? $"; building it took {buildMs / 1000:N1} s" : "; its parse index was already cached") : null }
             : note).ToList();
         return CommandOutcome<CorpusFormsResponse>.Success(outcome.Value! with { States = notes });
     }
