@@ -13,17 +13,19 @@ internal static class CorpusRowsTsv
     /// <summary>
     /// Writes the header (the properties any row carries, in first-seen order) and a line per row. A scalar is its text, a nested value is
     /// compact JSON, a missing value is empty; backslash, tab, newline and carriage return are escaped so a value stays in its cell.
+    /// The rows are read twice, once for the header and once for the lines, so no row's JSON is held after its line is written;
+    /// <paramref name="rows"/> must therefore enumerate the same rows each time.
     /// </summary>
     internal static void Write(TextWriter writer, IEnumerable<JsonObject> rows)
     {
-        var list = rows.ToList();
         var columns = new List<string>();
-        foreach (var row in list)
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in rows)
             foreach (var pair in row)
-                if (!columns.Contains(pair.Key, StringComparer.Ordinal)) columns.Add(pair.Key);
+                if (seen.Add(pair.Key)) columns.Add(pair.Key);
         if (columns.Count == 0) columns.AddRange(["form", "tokens"]);
         writer.WriteLine(string.Join('\t', columns.Select(Escape)));
-        foreach (var row in list)
+        foreach (var row in rows)
             writer.WriteLine(string.Join('\t', columns.Select(column => Escape(Cell(row[column])))));
     }
 

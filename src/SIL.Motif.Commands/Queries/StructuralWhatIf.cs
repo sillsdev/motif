@@ -194,8 +194,12 @@ internal static class StructuralWhatIf
 
     /// <summary>Writes every affected word, one line each, through the one write path. Without <paramref name="force"/> the file is created only if absent; a refusal when the guard stops it.</summary>
     public static Refusal? Write(string path, IReadOnlyList<StructuralWord> words, bool force, string? project) =>
-        OutFileGuard.WriteWith(path, force, project, temporary => File.WriteAllBytes(temporary, new System.Text.UTF8Encoding(false).GetBytes(string.Concat(words.Select(word =>
-            string.Join('\t', word.Outcome, word.Word, word.Tokens.ToString(CultureInfo.InvariantCulture), string.Join(',', word.Operations)) + "\n")))));
+        OutFileGuard.WriteWith(path, force, project, temporary =>
+        {
+            using var writer = new StreamWriter(temporary, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" };
+            foreach (var word in words)
+                writer.Write(string.Join('\t', word.Outcome, word.Word, word.Tokens.ToString(CultureInfo.InvariantCulture), string.Join(',', word.Operations)) + "\n");
+        });
 
     private static Plan Classify(DraftStep step, StructureMap? structure, PlacementOverlay? overlay)
     {
