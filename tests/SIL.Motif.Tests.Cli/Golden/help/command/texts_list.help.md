@@ -14,7 +14,7 @@ motif texts list --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
 
 ## What it prints
 
-Human output lists each Text's title, interlinearization percentage, and GUID. JSON returns those details with a flag showing whether a Baseline was available; without a Baseline, human output asks you to capture one first.
+Human output lists each Text's title, interlinearization percentage, and GUID. JSON returns those details. A project with no Baseline is refused with `baseline.missing`, and the refusal names `baseline capture`.
 
 ## Paging
 
