@@ -28,6 +28,8 @@ try {
 
     $one = Get-MotifTreeSnapshot -RepoRoot $root
     Assert-Equal (Get-MotifTreeSnapshot -RepoRoot $root).Hash $one.Hash 'An unchanged tree hashes the same.'
+    $noMain = Get-MotifGrammarGuardGate -RepoRoot $root -Snapshot $one
+    Assert-Equal 'grammar-guard-changed' $noMain.Name 'The grammar-guard gate builds in a checkout with no origin/main (shallow CI clone).'
 
     # Red/green: a gate passes, is skipped, and runs again once any input changes.
     $key = Get-MotifGateKey -Part @('hygiene', $one.Hash)

@@ -285,11 +285,18 @@ public static class HelpCommand
         output.WriteLine("Start the MCP server");
         output.WriteLine("Starts Motif's MCP server over standard input and output for an assistant connection.");
         output.WriteLine("Usage: motif mcp [--profile <file | shipped name>]");
+        output.WriteLine("       motif mcp install --client vscode|claude-code|claude-desktop [--preview] [--config <file>]");
         output.WriteLine("Expanded help: motif help mcp --full");
         if (!full) return;
 
         output.WriteLine();
-        output.WriteLine("Add 'motif mcp' to the assistant's MCP configuration as a command that speaks over standard input " +
+        output.WriteLine("'motif mcp install' registers 'motif mcp' for you: it writes the motif entry into VS Code's user mcp.json " +
+            "or Claude Desktop's claude_desktop_config.json, or copies the plugin and runs 'claude plugin' for Claude Code. " +
+            "--preview prints the file and the entry without writing; --config names another file. It prints one JSON " +
+            "document with the action (add, update, unchanged), the entry before and after, and a next step. It refuses " +
+            "with cli.mcp-config-unreadable rather than rewrite a file that is not plain JSON.");
+        output.WriteLine();
+        output.WriteLine("Otherwise add 'motif mcp' to the assistant's MCP configuration as a command that speaks over standard input " +
             "and output, then restart the assistant. The server exposes the tools of the selected profile at once; " +
             "Apply is never a tool, and a tool call that would change a project only stages a Draft. " +
             "Keep the stdio connection open while waiting for initialization and tools/list. A clean exit after " +

@@ -286,6 +286,22 @@
     "why": "The command was given a flag its usage line does not list, so it was not run and nothing was recorded. Remove the flag, or use the one the message suggests; the usage line in the message lists every flag the command takes.",
     "source": "Hand-written from the shared CLI flag check."
   },
+  "cli.mcp-client-unknown": {
+    "why": "motif mcp install sets up one client at a time and was given none, or one it does not know, so nothing was written. Repeat it with --client vscode, claude-code or claude-desktop.",
+    "source": "Hand-written for motif mcp install."
+  },
+  "cli.mcp-config-unreadable": {
+    "why": "The client's MCP configuration file is not plain JSON (it may hold comments) or does not hold an object, so Motif left it untouched rather than rewrite it. Run the command with --preview to see the entry to add, add it by hand, or pass --config with a different file.",
+    "source": "Hand-written for motif mcp install."
+  },
+  "cli.mcp-client-unavailable": {
+    "why": "Registering Motif with this client runs the client's own command-line tool, and it is not on PATH, so nothing was changed. Install it or put it on PATH and repeat the command; --preview lists the commands Motif would run.",
+    "source": "Hand-written for motif mcp install."
+  },
+  "cli.mcp-install-failed": {
+    "why": "The client's own command failed while Motif registered itself, so the registration may be partial. Read the message for the client's reason, fix it, and repeat the command; it is safe to repeat.",
+    "source": "Hand-written for motif mcp install."
+  },
   "tool.unknown-argument": {
     "why": "The call named an argument this tool does not have, so it was not run. Remove the argument the message names, or check the tool's input schema.",
     "source": "Hand-written from the Motif MCP refusal advice."

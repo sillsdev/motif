@@ -1,9 +1,9 @@
-name: Package install smoke
+name: CLI package
 
 on:
   # PR branches run under pull_request only, and merge-queue branches (gh-readonly-queue/**) not at all: this
-  # workflow is not a required check, and a push run beside each PR or queue entry doubles the macOS and Windows jobs.
-  # It is not in the merge queue either, so the push to main is its post-landing run. A pull request runs the release
+  # workflow is not a required check, and a push run beside each PR or queue entry doubles the Windows and Linux jobs.
+  # It is not in the merge queue either, so the push to main is its post-landing run. A pull request runs the package
   # checks only when a packaging-relevant path changed (see nightly-change).
   push:
     branches: [main]
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: Publish Windows Setup and tested Unix previews; unsigned Windows publishing is beta-only.
+        description: Publish the tested CLI-only archives; unsigned Windows publishing is beta-only.
         required: false
         default: false
         type: boolean
@@ -101,7 +101,7 @@ jobs:
             });
             core.setOutput('changed', comparison.data.total_commits > 0 ? 'true' : 'false');
 
-  release-check-windows:
+  package-windows:
     needs: [nightly-change]
     if: needs.nightly-change.outputs.changed == 'true'
     runs-on: windows-latest
@@ -109,10 +109,8 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       HAS_TRUSTED_SIGNING_CREDENTIALS: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS != '' }}
       RUNTIME_IDENTIFIER: win-x64
-
     steps:
       - name: Set package directories
         shell: pwsh
@@ -120,11 +118,8 @@ jobs:
           $runSuffix = "$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           [string[]] $paths = @(
             "STAGE_DIRECTORY=$env:RUNNER_TEMP\motif-stage-$runSuffix",
-            "NEXT_STAGE_DIRECTORY=$env:RUNNER_TEMP\motif-stage-next-$runSuffix",
-            "FEED_DIRECTORY=$env:RUNNER_TEMP\motif-feed-$runSuffix",
-            "INSTALL_DIRECTORY=$env:RUNNER_TEMP\motif-install-$runSuffix",
-            "WORK_DIRECTORY=$env:RUNNER_TEMP\motif-work-$runSuffix",
-            "INITIAL_PACKAGE_PATH=$env:RUNNER_TEMP\motif-package-n-$runSuffix.exe"
+            "ARCHIVE_DIRECTORY=$env:RUNNER_TEMP\motif-archive-$runSuffix",
+            "WORK_DIRECTORY=$env:RUNNER_TEMP\motif-work-$runSuffix"
           )
           [System.IO.File]::AppendAllLines($env:GITHUB_ENV, $paths, [System.Text.UTF8Encoding]::new($false))
 
@@ -136,7 +131,7 @@ jobs:
           $path = ./evals/Get-SyntheticSamples.ps1 -Download
           "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
 
-      - name: Read product and update-smoke versions
+      - name: Read product version
         shell: pwsh
         run: |
           ./tools/MotifReleaseVersion.Tests.ps1
@@ -154,15 +149,11 @@ jobs:
           restore-keys: |
             nuget-${{ runner.os }}-package-
 
-      - name: Install pinned Velopack CLI
-        shell: pwsh
-        run: dotnet tool install --global vpk --version 1.2.158
-
-      - name: Stage Windows payload N
+      - name: Stage the CLI-only payload
         shell: pwsh
         run: ./tools/package-release.ps1 -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -ProductVersion $env:PRODUCT_VERSION -OutputDirectory $env:STAGE_DIRECTORY
 
-      - name: Sign staged Windows payload N when SIL credentials are available
+      - name: Sign the staged payload when SIL credentials are available
         if: env.HAS_TRUSTED_SIGNING_CREDENTIALS == 'true'
         uses: sillsdev/codesign/trusted-signing-action@v3
         with:
@@ -170,289 +161,33 @@ jobs:
           files-folder: ${{ env.STAGE_DIRECTORY }}
           files-folder-filter: exe
           files-folder-recurse: true
-          description: Motif per-user Windows installer smoke build
+          description: Motif CLI
 
-      - name: Refresh Windows payload N manifest after signing
+      - name: Refresh the manifest after signing
         shell: pwsh
         run: ./tools/Refresh-ReleaseManifest.ps1 -StageDirectory $env:STAGE_DIRECTORY
 
-      - name: Stage Windows payload N plus one
+      - name: Build the archive
         shell: pwsh
-        run: ./tools/package-release.ps1 -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -ProductVersion $env:NEXT_PRODUCT_VERSION -OutputDirectory $env:NEXT_STAGE_DIRECTORY -SkipBuildGate
+        run: ./tools/New-CliArchive.ps1 -StageDirectory $env:STAGE_DIRECTORY -ProductVersion $env:PRODUCT_VERSION -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -OutputDirectory $env:ARCHIVE_DIRECTORY
 
-      - name: Sign staged Windows payload N plus one when SIL credentials are available
-        if: env.HAS_TRUSTED_SIGNING_CREDENTIALS == 'true'
-        uses: sillsdev/codesign/trusted-signing-action@v3
-        with:
-          credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
-          files-folder: ${{ env.NEXT_STAGE_DIRECTORY }}
-          files-folder-filter: exe
-          files-folder-recurse: true
-          description: Motif per-user Windows installer smoke build
-
-      - name: Refresh Windows payload N plus one manifest after signing
-        shell: pwsh
-        run: ./tools/Refresh-ReleaseManifest.ps1 -StageDirectory $env:NEXT_STAGE_DIRECTORY
-
-      - name: Pack Windows version N
-        shell: pwsh
-        run: >-
-          vpk pack --packId SIL.Motif --packVersion $env:PRODUCT_VERSION
-          --packDir $env:STAGE_DIRECTORY --outputDir $env:FEED_DIRECTORY
-          --channel $env:RUNTIME_IDENTIFIER --runtime $env:RUNTIME_IDENTIFIER
-          --mainExe SIL.Motif.App.exe --packTitle Motif --packAuthors SIL
-
-      - name: Sign Windows Setup N when SIL credentials are available
-        if: env.HAS_TRUSTED_SIGNING_CREDENTIALS == 'true'
-        uses: sillsdev/codesign/trusted-signing-action@v3
-        with:
-          credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
-          files-folder: ${{ env.FEED_DIRECTORY }}
-          files-folder-filter: exe
-          files-folder-recurse: true
-          description: Motif per-user Windows installer smoke build
-
-      - name: Save Windows installer N
+      - name: Extract the archive fresh and run it
         shell: pwsh
         run: |
-          $setups = @(Get-ChildItem -LiteralPath $env:FEED_DIRECTORY -File -Filter '*Setup.exe')
-          if ($setups.Count -ne 1) { throw "Expected one Setup.exe, found $($setups.Count)." }
-          Copy-Item -LiteralPath $setups[0].FullName -Destination $env:INITIAL_PACKAGE_PATH
+          $sampleRoot = ./tools/Resolve-SyntheticSamples.ps1
+          $built = & ./bin/Release/SIL.Motif.SampleProjects.exe build "$sampleRoot/synthetic-turkic/sample.json" "$env:WORK_DIRECTORY/sample-projects" | ConvertFrom-Json
+          $archive = (Get-ChildItem -LiteralPath $env:ARCHIVE_DIRECTORY -Filter '*.zip').FullName
+          ./tools/package-cli-smoke.ps1 -Archive $archive -ProductVersion $env:PRODUCT_VERSION -Project $built.projectPath -WorkDirectory "$env:WORK_DIRECTORY/smoke"
 
-      - name: Pack Windows version N plus one
-        shell: pwsh
-        run: >-
-          vpk pack --packId SIL.Motif --packVersion $env:NEXT_PRODUCT_VERSION
-          --packDir $env:NEXT_STAGE_DIRECTORY --outputDir $env:FEED_DIRECTORY
-          --channel $env:RUNTIME_IDENTIFIER --runtime $env:RUNTIME_IDENTIFIER
-          --mainExe SIL.Motif.App.exe --packTitle Motif --packAuthors SIL
-
-      - name: Sign Windows Setup N plus one when SIL credentials are available
-        if: env.HAS_TRUSTED_SIGNING_CREDENTIALS == 'true'
-        uses: sillsdev/codesign/trusted-signing-action@v3
-        with:
-          credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
-          files-folder: ${{ env.FEED_DIRECTORY }}
-          files-folder-filter: exe
-          files-folder-recurse: true
-          description: Motif per-user Windows installer smoke build
-
-      - name: Install, invoke, update, and uninstall the Windows package
-        shell: pwsh
-        run: ./tools/package-smoke.ps1 -FeedDirectory $env:FEED_DIRECTORY -InstallDirectory $env:INSTALL_DIRECTORY -ProductVersion $env:PRODUCT_VERSION -NextProductVersion $env:NEXT_PRODUCT_VERSION -InitialPackagePath $env:INITIAL_PACKAGE_PATH -WorkDirectory $env:WORK_DIRECTORY
-
-      - name: Gather the release check's folder after a failure
-        if: failure()
-        shell: pwsh
-        run: |
-          $evidence = Join-Path $env:WORK_DIRECTORY 'release-pathway-evidence'
-          $rootFile = Join-Path $evidence 'release-pathways-root.txt'
-          if (Test-Path -LiteralPath $rootFile) {
-            $root = (Get-Content -LiteralPath $rootFile -Raw).Trim()
-            if (Test-Path -LiteralPath $root) {
-              Copy-Item -LiteralPath $root -Destination (Join-Path $evidence 'release-root') -Recurse -Force -ErrorAction Continue
-            }
-          }
-
-      - name: Retain release check evidence after a failure
-        if: failure()
+      - name: Retain the archive
         uses: actions/upload-artifact@v4
         with:
-          name: release-check-evidence-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.WORK_DIRECTORY }}/release-pathway-evidence
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain Windows feed and release manifests
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-package-smoke-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ env.FEED_DIRECTORY }}
-            ${{ env.STAGE_DIRECTORY }}/release-manifest.json
-            ${{ env.NEXT_STAGE_DIRECTORY }}/release-manifest.json
-          if-no-files-found: warn
-          retention-days: 30
-
-  release-windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
-    needs: [release-check-windows, release-check-linux, release-check-macos]
-    runs-on: windows-latest
-    timeout-minutes: 60
-    permissions:
-      contents: write
-      id-token: write
-    env:
-      MSBUILDDISABLENODEREUSE: '1'
-      UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
-      HAS_TRUSTED_SIGNING_CREDENTIALS: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS != '' }}
-      RELEASE_VERSION: ${{ inputs.release_version }}
-      RUNTIME_IDENTIFIER: win-x64
-
-    steps:
-      - name: Set release package directories
-        shell: pwsh
-        run: |
-          $runSuffix = "$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          [string[]] $paths = @(
-            "RELEASE_STAGE_DIRECTORY=$env:RUNNER_TEMP\motif-release-stage-$runSuffix",
-            "RELEASE_FEED_DIRECTORY=$env:RUNNER_TEMP\motif-release-feed-$runSuffix",
-            "RELEASE_INSTALL_DIRECTORY=$env:RUNNER_TEMP\motif-release-install-$runSuffix",
-            "RELEASE_WORK_DIRECTORY=$env:RUNNER_TEMP\motif-release-work-$runSuffix",
-            "RELEASE_SETUP_PATH=$env:RUNNER_TEMP\Motif-win-x64-Setup.exe"
-          )
-          [System.IO.File]::AppendAllLines($env:GITHUB_ENV, $paths, [System.Text.UTF8Encoding]::new($false))
-
-      - uses: actions/checkout@v4
-
-      - name: Provision approved synthetic sample inputs
-        shell: pwsh
-        run: |
-          $path = ./evals/Get-SyntheticSamples.ps1 -Download
-          "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
-
-      - name: Read product and update-smoke versions
-        shell: pwsh
-        run: |
-          ./tools/MotifReleaseVersion.Tests.ps1
-          ./tools/Get-ProductVersion.ps1 -GitHubEnvironment
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-package-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
-          restore-keys: |
-            nuget-${{ runner.os }}-package-
-
-      - name: Validate selected release version and tag
-        shell: pwsh
-        run: |
-          ./tools/MotifReleasePublication.Tests.ps1
-          Import-Module ./tools/MotifReleasePublication.psm1 -Force
-          $publication = Confirm-MotifReleasePublication `
-            -Version $env:RELEASE_VERSION -ProductVersion $env:PRODUCT_VERSION `
-            -GitRef $env:GITHUB_REF -HasSigningCredentials ($env:HAS_TRUSTED_SIGNING_CREDENTIALS -eq 'true')
-          if (-not (Test-Path -LiteralPath "docs/release-notes/$env:RELEASE_VERSION.md" -PathType Leaf)) {
-            throw 'The selected release must have authored release notes.'
-          }
-          if (-not (Test-Path -LiteralPath 'LICENSE' -PathType Leaf)) {
-            throw 'The root LICENSE file is required before publishing.'
-          }
-          [string[]] $paths = @("RELEASE_TAG=v$env:RELEASE_VERSION",
-            "RELEASE_MANIFEST_PATH=$env:RELEASE_STAGE_DIRECTORY\release-manifest.json",
-            "RELEASE_IS_PRERELEASE=$($publication.IsPrerelease.ToString().ToLowerInvariant())")
-          [System.IO.File]::AppendAllLines($env:GITHUB_ENV, $paths, [System.Text.UTF8Encoding]::new($false))
-
-      - name: Install pinned Velopack CLI
-        shell: pwsh
-        run: dotnet tool install --global vpk --version 1.2.158
-
-      - name: Stage selected Windows release payload
-        shell: pwsh
-        run: ./tools/package-release.ps1 -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -ProductVersion $env:RELEASE_VERSION -OutputDirectory $env:RELEASE_STAGE_DIRECTORY
-
-      - name: Sign selected Windows release payload when SIL credentials are available
-        if: env.HAS_TRUSTED_SIGNING_CREDENTIALS == 'true'
-        uses: sillsdev/codesign/trusted-signing-action@v3
-        with:
-          credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
-          files-folder: ${{ env.RELEASE_STAGE_DIRECTORY }}
-          files-folder-filter: exe
-          files-folder-recurse: true
-          description: Motif Windows release
-
-      - name: Refresh selected release manifest after signing
-        shell: pwsh
-        run: ./tools/Refresh-ReleaseManifest.ps1 -StageDirectory $env:RELEASE_STAGE_DIRECTORY
-
-      - name: Pack selected Windows release
-        shell: pwsh
-        run: >-
-          vpk pack --packId SIL.Motif --packVersion $env:RELEASE_VERSION
-          --packDir $env:RELEASE_STAGE_DIRECTORY --outputDir $env:RELEASE_FEED_DIRECTORY
-          --channel $env:RUNTIME_IDENTIFIER --runtime $env:RUNTIME_IDENTIFIER
-          --mainExe SIL.Motif.App.exe --packTitle Motif --packAuthors SIL
-
-      - name: Sign Windows Setup when SIL credentials are available
-        if: env.HAS_TRUSTED_SIGNING_CREDENTIALS == 'true'
-        uses: sillsdev/codesign/trusted-signing-action@v3
-        with:
-          credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
-          files-folder: ${{ env.RELEASE_FEED_DIRECTORY }}
-          files-folder-filter: exe
-          files-folder-recurse: true
-          description: Motif Windows release installer
-
-      - name: Save tested Windows Setup and release manifest
-        shell: pwsh
-        run: |
-          $setups = @(Get-ChildItem -LiteralPath $env:RELEASE_FEED_DIRECTORY -File -Filter '*Setup.exe')
-          if ($setups.Count -ne 1) { throw "Expected one Setup.exe, found $($setups.Count)." }
-          Copy-Item -LiteralPath $setups[0].FullName -Destination $env:RELEASE_SETUP_PATH
-
-      - name: Install, invoke, and uninstall the selected release package
-        shell: pwsh
-        run: >-
-          ./tools/package-smoke.ps1
-          -FeedDirectory $env:RELEASE_FEED_DIRECTORY
-          -InstallDirectory $env:RELEASE_INSTALL_DIRECTORY
-          -ProductVersion $env:RELEASE_VERSION
-          -InitialPackagePath $env:RELEASE_SETUP_PATH
-          -WorkDirectory $env:RELEASE_WORK_DIRECTORY
-          -SkipUpdate
-
-      - name: Retain selected release feed and manifest
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-release-${{ inputs.release_version }}-${{ github.run_id }}
-          path: |
-            ${{ env.RELEASE_FEED_DIRECTORY }}
-            ${{ env.RELEASE_MANIFEST_PATH }}
+          name: cli-package-win-x64-${{ github.run_id }}
+          path: ${{ env.ARCHIVE_DIRECTORY }}
           if-no-files-found: error
           retention-days: 90
 
-      - name: Download tested Unix previews
-        uses: actions/download-artifact@v4
-        with:
-          pattern: preview-*-${{ github.run_id }}
-          path: ${{ runner.temp }}/motif-release-previews
-          merge-multiple: true
-
-      - name: Create GitHub release with tested Setup and Unix previews
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $previewRoot = Join-Path $env:RUNNER_TEMP 'motif-release-previews'
-          $previewNames = @(
-            "Motif-$env:RELEASE_VERSION-linux-x64-preview.AppImage",
-            "Motif-$env:RELEASE_VERSION-osx-arm64-preview.zip",
-            'release-manifest-linux-x64.json',
-            'release-manifest-osx-arm64.json'
-          )
-          $assets = @($env:RELEASE_SETUP_PATH, $env:RELEASE_MANIFEST_PATH)
-          foreach ($name in $previewNames) {
-            $asset = Join-Path $previewRoot $name
-            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {
-              throw "The tested preview asset is missing: $name"
-            }
-            $assets += $asset
-          }
-          $releaseFlags = @()
-          if ($env:RELEASE_IS_PRERELEASE -eq 'true') { $releaseFlags += '--prerelease' }
-          gh release create $env:RELEASE_TAG @assets @releaseFlags `
-            --title "Motif $env:RELEASE_VERSION" `
-            --notes-file "docs/release-notes/$env:RELEASE_VERSION.md" --verify-tag
-          if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }
-
-  release-check-linux:
+  package-linux:
     needs: [nightly-change]
     if: needs.nightly-change.outputs.changed == 'true'
     runs-on: ubuntu-22.04
@@ -460,29 +195,16 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       RUNTIME_IDENTIFIER: linux-x64
-
     steps:
-      - name: Free runner disk
-        shell: bash
-        run: |
-          # Two staged payloads and two AppImages fill the runner disk, which kills the job and loses its log.
-          df -h /
-          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
-          df -h /
-
       - name: Set package directories
         shell: bash
         run: |
           suffix="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           {
             printf 'STAGE_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-stage-$suffix"
-            printf 'NEXT_STAGE_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-stage-next-$suffix"
-            printf 'FEED_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-feed-$suffix"
-            printf 'INSTALL_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-install-$suffix"
+            printf 'ARCHIVE_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-archive-$suffix"
             printf 'WORK_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-work-$suffix"
-            printf 'INITIAL_PACKAGE_PATH=%s\n' "$RUNNER_TEMP/motif-package-n-$suffix.AppImage"
           } >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
@@ -493,7 +215,7 @@ jobs:
           $path = ./evals/Get-SyntheticSamples.ps1 -Download
           "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
 
-      - name: Read product and update-smoke versions
+      - name: Read product version
         shell: pwsh
         run: |
           ./tools/MotifReleaseVersion.Tests.ps1
@@ -510,15 +232,6 @@ jobs:
           key: nuget-${{ runner.os }}-package-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
             nuget-${{ runner.os }}-package-
-
-      - name: Install Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb xauth
-
-      - name: Install pinned Velopack CLI
-        run: dotnet tool install --global vpk --version 1.2.158
-
-      - name: Add global tools to PATH
-        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       - name: Fetch SIL ICU runtime (Ubuntu)
         shell: bash
@@ -550,287 +263,83 @@ jobs:
               patchelf --set-rpath '$ORIGIN' "$library"
             done
           printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
-      - name: Stage Linux payload N
+      - name: Stage the CLI-only payload
         shell: pwsh
         run: ./tools/package-release.ps1 -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -ProductVersion $env:PRODUCT_VERSION -OutputDirectory $env:STAGE_DIRECTORY
 
-      - name: Stage Linux payload N plus one
+      - name: Build the archive
         shell: pwsh
-        run: ./tools/package-release.ps1 -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -ProductVersion $env:NEXT_PRODUCT_VERSION -OutputDirectory $env:NEXT_STAGE_DIRECTORY -SkipBuildGate
+        run: ./tools/New-CliArchive.ps1 -StageDirectory $env:STAGE_DIRECTORY -ProductVersion $env:PRODUCT_VERSION -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -OutputDirectory $env:ARCHIVE_DIRECTORY
 
-      - name: Pack Linux version N
-        run: >-
-          vpk pack --packId SIL.Motif --packVersion "$PRODUCT_VERSION"
-          --packDir "$STAGE_DIRECTORY" --outputDir "$FEED_DIRECTORY"
-          --channel "$RUNTIME_IDENTIFIER" --runtime "$RUNTIME_IDENTIFIER"
-          --mainExe SIL.Motif.App --icon src/SIL.Motif.App/Assets/motif.png
-          --packTitle Motif --packAuthors SIL
-
-      - name: Save Linux AppImage N
-        shell: bash
-        run: |
-          appimage=$(find "$FEED_DIRECTORY" -maxdepth 1 -type f -iname '*.appimage' -print -quit)
-          if [[ -z "$appimage" ]]; then
-            printf 'VPK did not create an AppImage in %s.\n' "$FEED_DIRECTORY" >&2
-            exit 1
-          fi
-          cp "$appimage" "$INITIAL_PACKAGE_PATH"
-          chmod +x "$INITIAL_PACKAGE_PATH"
-
-      - name: Pack Linux version N plus one
-        run: >-
-          vpk pack --packId SIL.Motif --packVersion "$NEXT_PRODUCT_VERSION"
-          --packDir "$NEXT_STAGE_DIRECTORY" --outputDir "$FEED_DIRECTORY"
-          --channel "$RUNTIME_IDENTIFIER" --runtime "$RUNTIME_IDENTIFIER"
-          --mainExe SIL.Motif.App --icon src/SIL.Motif.App/Assets/motif.png
-          --packTitle Motif --packAuthors SIL
-
-      - name: Install, invoke, update, and uninstall the Linux package
-        shell: bash
-        run: |
-          # GitHub can lose a failed job log, so the smoke also writes its output to the evidence folder.
-          set -o pipefail
-          mkdir -p "$WORK_DIRECTORY/release-pathway-evidence"
-          bash ./tools/package-smoke-unix.sh 2>&1 | tee "$WORK_DIRECTORY/release-pathway-evidence/package-smoke-unix.log"
-
-      - name: Gather the release check's folder after a failure
-        if: failure()
+      - name: Extract the archive fresh and run it
         shell: pwsh
         run: |
-          $evidence = Join-Path $env:WORK_DIRECTORY 'release-pathway-evidence'
-          $rootFile = Join-Path $evidence 'release-pathways-root.txt'
-          if (Test-Path -LiteralPath $rootFile) {
-            $root = (Get-Content -LiteralPath $rootFile -Raw).Trim()
-            if (Test-Path -LiteralPath $root) {
-              Copy-Item -LiteralPath $root -Destination (Join-Path $evidence 'release-root') -Recurse -Force -ErrorAction Continue
-            }
-          }
+          $sampleRoot = ./tools/Resolve-SyntheticSamples.ps1
+          $built = & ./bin/Release/SIL.Motif.SampleProjects build "$sampleRoot/synthetic-turkic/sample.json" "$env:WORK_DIRECTORY/sample-projects" | ConvertFrom-Json
+          $archive = (Get-ChildItem -LiteralPath $env:ARCHIVE_DIRECTORY -Filter '*.tar.gz').FullName
+          ./tools/package-cli-smoke.ps1 -Archive $archive -ProductVersion $env:PRODUCT_VERSION -Project $built.projectPath -WorkDirectory "$env:WORK_DIRECTORY/smoke"
 
-      - name: Retain release check evidence after a failure
-        if: failure()
+      - name: Retain the archive
         uses: actions/upload-artifact@v4
         with:
-          name: release-check-evidence-linux-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.WORK_DIRECTORY }}/release-pathway-evidence
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain tested Linux version N preview
-        shell: pwsh
-        run: |
-          $preview = Join-Path $env:RUNNER_TEMP 'motif-preview-linux-x64'
-          New-Item -ItemType Directory -Path $preview -Force | Out-Null
-          Copy-Item -LiteralPath $env:INITIAL_PACKAGE_PATH -Destination (Join-Path $preview "Motif-$env:PRODUCT_VERSION-linux-x64-preview.AppImage")
-          Copy-Item -LiteralPath (Join-Path $env:STAGE_DIRECTORY 'release-manifest.json') -Destination (Join-Path $preview 'release-manifest-linux-x64.json')
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: preview-linux-x64-${{ github.run_id }}
-          path: ${{ runner.temp }}/motif-preview-linux-x64/
+          name: cli-package-linux-x64-${{ github.run_id }}
+          path: ${{ env.ARCHIVE_DIRECTORY }}
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
-  # Owner decision 2026-11-26: no macOS runners on PR or feature-branch runs (they starve the merge queue). macOS runs
-  # only for pushes to main, the nightly schedule and manual dispatch (not merge-queue groups: a second macOS runner per group). It is not a required check, and
-  # a skipped non-matrix job keeps its name, so it reports as skipped on a PR.
-  release-check-macos:
-    needs: [nightly-change]
-    if: needs.nightly-change.outputs.changed == 'true' && github.event_name != 'pull_request' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
-    runs-on: macos-latest
-    timeout-minutes: 60
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    needs: [package-windows, package-linux]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
     env:
-      MSBUILDDISABLENODEREUSE: '1'
-      UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
-      RUNTIME_IDENTIFIER: osx-arm64
-
+      RELEASE_VERSION: ${{ inputs.release_version }}
+      HAS_TRUSTED_SIGNING_CREDENTIALS: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS != '' }}
     steps:
-      - name: Set package directories
-        shell: bash
-        run: |
-          suffix="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          {
-            printf 'STAGE_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-stage-$suffix"
-            printf 'NEXT_STAGE_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-stage-next-$suffix"
-            printf 'FEED_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-feed-$suffix"
-            printf 'INSTALL_DIRECTORY=%s\n' "$HOME/Applications/motif-smoke-$suffix"
-            printf 'WORK_DIRECTORY=%s\n' "$RUNNER_TEMP/motif-work-$suffix"
-            printf 'INITIAL_PACKAGE_PATH=%s\n' "$RUNNER_TEMP/motif-package-n-$suffix.zip"
-          } >> "$GITHUB_ENV"
-
       - uses: actions/checkout@v4
 
-      - name: Provision approved synthetic sample inputs
+      - name: Read product version
+        shell: pwsh
+        run: ./tools/Get-ProductVersion.ps1 -GitHubEnvironment
+
+      - name: Validate selected release version and tag
         shell: pwsh
         run: |
-          $path = ./evals/Get-SyntheticSamples.ps1 -Download
-          "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
-
-      - name: Read product and update-smoke versions
-        shell: pwsh
-        run: |
-          ./tools/MotifReleaseVersion.Tests.ps1
-          ./tools/Get-ProductVersion.ps1 -GitHubEnvironment
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-package-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
-          restore-keys: |
-            nuget-${{ runner.os }}-package-
-
-      - name: Verify arm64 runner
-        run: test "$(uname -m)" = arm64
-
-      - name: Install pinned Velopack CLI
-        run: dotnet tool install --global vpk --version 1.2.158
-
-      - name: Add global tools to PATH
-        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
-
-      - name: Create the macOS app icon
-        shell: bash
-        run: |
-          set -euo pipefail
-          iconset="$RUNNER_TEMP/motif.iconset"
-          source="src/SIL.Motif.App/Assets/motif.png"
-          mkdir -p "$iconset"
-          sips -z 16 16 "$source" --out "$iconset/icon_16x16.png" >/dev/null
-          sips -z 32 32 "$source" --out "$iconset/icon_16x16@2x.png" >/dev/null
-          sips -z 32 32 "$source" --out "$iconset/icon_32x32.png" >/dev/null
-          sips -z 64 64 "$source" --out "$iconset/icon_32x32@2x.png" >/dev/null
-          sips -z 128 128 "$source" --out "$iconset/icon_128x128.png" >/dev/null
-          sips -z 256 256 "$source" --out "$iconset/icon_128x128@2x.png" >/dev/null
-          sips -z 256 256 "$source" --out "$iconset/icon_256x256.png" >/dev/null
-          sips -z 512 512 "$source" --out "$iconset/icon_256x256@2x.png" >/dev/null
-          sips -z 512 512 "$source" --out "$iconset/icon_512x512.png" >/dev/null
-          sips -z 1024 1024 "$source" --out "$iconset/icon_512x512@2x.png" >/dev/null
-          iconutil -c icns "$iconset" -o "$RUNNER_TEMP/motif.icns"
-
-      - name: Build SIL ICU from source (macOS)
-        shell: bash
-        run: |
-          payload=tools/icu-payload.json
-          runtime=$(jq -r --arg rid "$RUNTIME_IDENTIFIER" '.rids[$rid]' "$payload")
-          commit=$(jq -r '.source.commit' <<< "$runtime")
-          repository=$(jq -r '.source.repository' <<< "$runtime")
-          source_directory=$(jq -r '.source.sourceDirectory' <<< "$runtime")
-          root="$RUNNER_TEMP/sil-icu/$RUNTIME_IDENTIFIER"
-          source_root="$root/source"
-          prefix="$root/install"
-          case "$RUNTIME_IDENTIFIER:$(uname -m)" in
-            osx-arm64:arm64|osx-x64:x86_64) ;;
-            *) echo "Runner architecture $(uname -m) does not match $RUNTIME_IDENTIFIER" >&2; exit 1 ;;
-          esac
-          if [[ ! -f "$prefix/lib/libicuuc.70.dylib" ]]; then
-            mkdir -p "$root"
-            if [[ ! -d "$source_root/.git" ]]; then
-              git init "$source_root"
-              git -C "$source_root" remote add origin "$repository"
-            fi
-            git -C "$source_root" fetch --depth=1 origin "$commit"
-            git -C "$source_root" checkout --detach FETCH_HEAD
-            patch=$(jq -r '.buildPatches[] | select(.id == "silmods-macos-malloc-header") | .path' "$GITHUB_WORKSPACE/$payload")
-            git -C "$source_root" apply --check "$GITHUB_WORKSPACE/$patch"
-            git -C "$source_root" apply "$GITHUB_WORKSPACE/$patch"
-            cd "$source_root/$source_directory"
-            ./runConfigureICU MacOSX --prefix="$prefix" --enable-shared --enable-static=no --with-data-packaging=library
-            make -j"$(sysctl -n hw.ncpu)"
-            make install
-            for library in "$prefix"/lib/libicu*.70.dylib; do
-              [[ -f "$library" ]] || continue
-              while IFS= read -r dependency; do
-                case "$dependency" in
-                  "$prefix"/lib/*)
-                    install_name_tool -change "$dependency" "@loader_path/$(basename "$dependency")" "$library"
-                    ;;
-                esac
-              done < <(otool -L "$library" | awk 'NR > 1 { print $1 }' | grep '\.dylib$' || true)
-              install_name_tool -add_rpath '@loader_path' "$library" 2>/dev/null || true
-              codesign --force --sign - "$library"
-            done
-          fi
-          printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$prefix/lib" >> "$GITHUB_ENV"
-      - name: Stage macOS payload N
-        shell: pwsh
-        run: ./tools/package-release.ps1 -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -ProductVersion $env:PRODUCT_VERSION -OutputDirectory $env:STAGE_DIRECTORY
-
-      - name: Stage macOS payload N plus one
-        shell: pwsh
-        run: ./tools/package-release.ps1 -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -ProductVersion $env:NEXT_PRODUCT_VERSION -OutputDirectory $env:NEXT_STAGE_DIRECTORY -SkipBuildGate
-
-      - name: Pack macOS version N
-        run: >-
-          vpk pack --packId SIL.Motif --packVersion "$PRODUCT_VERSION"
-          --packDir "$STAGE_DIRECTORY" --outputDir "$FEED_DIRECTORY"
-          --channel "$RUNTIME_IDENTIFIER" --runtime "$RUNTIME_IDENTIFIER"
-          --mainExe SIL.Motif.App --icon "$RUNNER_TEMP/motif.icns"
-          --packTitle Motif --packAuthors SIL
-
-      - name: Save macOS portable archive N
-        shell: bash
-        run: |
-          archive=$(find "$FEED_DIRECTORY" -maxdepth 1 -type f -name '*-Portable.zip' -print -quit)
-          if [[ -z "$archive" ]]; then
-            printf 'VPK did not create a portable zip in %s.\n' "$FEED_DIRECTORY" >&2
-            exit 1
-          fi
-          cp "$archive" "$INITIAL_PACKAGE_PATH"
-
-      - name: Pack macOS version N plus one
-        run: >-
-          vpk pack --packId SIL.Motif --packVersion "$NEXT_PRODUCT_VERSION"
-          --packDir "$NEXT_STAGE_DIRECTORY" --outputDir "$FEED_DIRECTORY"
-          --channel "$RUNTIME_IDENTIFIER" --runtime "$RUNTIME_IDENTIFIER"
-          --mainExe SIL.Motif.App --icon "$RUNNER_TEMP/motif.icns"
-          --packTitle Motif --packAuthors SIL
-
-      - name: Install, invoke, update, and uninstall the macOS package
-        shell: bash
-        run: |
-          # GitHub can lose a failed job log, so the smoke also writes its output to the evidence folder.
-          set -o pipefail
-          mkdir -p "$WORK_DIRECTORY/release-pathway-evidence"
-          bash ./tools/package-smoke-unix.sh 2>&1 | tee "$WORK_DIRECTORY/release-pathway-evidence/package-smoke-unix.log"
-
-      - name: Gather the release check's folder after a failure
-        if: failure()
-        shell: pwsh
-        run: |
-          $evidence = Join-Path $env:WORK_DIRECTORY 'release-pathway-evidence'
-          $rootFile = Join-Path $evidence 'release-pathways-root.txt'
-          if (Test-Path -LiteralPath $rootFile) {
-            $root = (Get-Content -LiteralPath $rootFile -Raw).Trim()
-            if (Test-Path -LiteralPath $root) {
-              Copy-Item -LiteralPath $root -Destination (Join-Path $evidence 'release-root') -Recurse -Force -ErrorAction Continue
-            }
+          ./tools/MotifReleasePublication.Tests.ps1
+          Import-Module ./tools/MotifReleasePublication.psm1 -Force
+          $publication = Confirm-MotifReleasePublication `
+            -Version $env:RELEASE_VERSION -ProductVersion $env:PRODUCT_VERSION `
+            -GitRef $env:GITHUB_REF -HasSigningCredentials ($env:HAS_TRUSTED_SIGNING_CREDENTIALS -eq 'true')
+          if (-not (Test-Path -LiteralPath "docs/release-notes/$env:RELEASE_VERSION.md" -PathType Leaf)) {
+            throw 'The selected release must have authored release notes.'
           }
+          [string[]] $paths = @("RELEASE_TAG=v$env:RELEASE_VERSION",
+            "RELEASE_IS_PRERELEASE=$($publication.IsPrerelease.ToString().ToLowerInvariant())")
+          [System.IO.File]::AppendAllLines($env:GITHUB_ENV, $paths, [System.Text.UTF8Encoding]::new($false))
 
-      - name: Retain release check evidence after a failure
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - name: Download the tested archives
+        uses: actions/download-artifact@v4
         with:
-          name: release-check-evidence-macos-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.WORK_DIRECTORY }}/release-pathway-evidence
-          if-no-files-found: warn
-          retention-days: 14
+          pattern: cli-package-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/motif-release-archives
+          merge-multiple: true
 
-      - name: Retain tested macOS version N preview
+      - name: Create GitHub release with the CLI-only archives
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $preview = Join-Path $env:RUNNER_TEMP 'motif-preview-osx-arm64'
-          New-Item -ItemType Directory -Path $preview -Force | Out-Null
-          Copy-Item -LiteralPath $env:INITIAL_PACKAGE_PATH -Destination (Join-Path $preview "Motif-$env:PRODUCT_VERSION-osx-arm64-preview.zip")
-          Copy-Item -LiteralPath (Join-Path $env:STAGE_DIRECTORY 'release-manifest.json') -Destination (Join-Path $preview 'release-manifest-osx-arm64.json')
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: preview-osx-arm64-${{ github.run_id }}
-          path: ${{ runner.temp }}/motif-preview-osx-arm64/
-          if-no-files-found: error
-          retention-days: 30
+          $root = Join-Path $env:RUNNER_TEMP 'motif-release-archives'
+          $assets = @("Motif-cli-$env:RELEASE_VERSION-win-x64.zip", "Motif-cli-$env:RELEASE_VERSION-linux-x64.tar.gz") | ForEach-Object {
+            $asset = Join-Path $root $_
+            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "The tested archive is missing: $_" }
+            $asset
+          }
+          $releaseFlags = @()
+          if ($env:RELEASE_IS_PRERELEASE -eq 'true') { $releaseFlags += '--prerelease' }
+          gh release create $env:RELEASE_TAG @assets @releaseFlags `
+            --title "Motif $env:RELEASE_VERSION" `
+            --notes-file "docs/release-notes/$env:RELEASE_VERSION.md" --verify-tag
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }

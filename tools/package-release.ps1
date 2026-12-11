@@ -215,15 +215,12 @@ try {
     $stageCreated = $true
     Assert-SafeStagePath $stage $outputParentPath $stageName
 
-    $appEntryPointName = "SIL.Motif.App$entryPointSuffix"
     $cliEntryPointName = "motif$entryPointSuffix"
     $workerEntryPointName = "SIL.Motif.Worker$entryPointSuffix"
     $frontEndBuildDirectory = (Join-Path $intermediateRoot 'front-end-build') +
         [System.IO.Path]::DirectorySeparatorChar
     $workerPublishDirectory = Join-Path $intermediateRoot 'worker-publish'
     # Keep self-contained publish outputs out of the shared framework-dependent development bin.
-    Publish-MotifProject (Join-Path $repoRoot 'src/SIL.Motif.App/SIL.Motif.App.csproj') `
-        $stage $frontEndBuildDirectory
     Publish-MotifProject (Join-Path $repoRoot 'src/SIL.Motif.Cli/SIL.Motif.Cli.csproj') `
         $stage $frontEndBuildDirectory
     $workerBuildDirectory = (Join-Path $intermediateRoot 'worker-build') + [System.IO.Path]::DirectorySeparatorChar
@@ -244,10 +241,9 @@ try {
         Copy-Item -LiteralPath $workerAssetSource -Destination $workerAssetDestination -Force
     }
 
-    $appEntryPoint = Join-Path $stage $appEntryPointName
     $cliEntryPoint = Join-Path $stage $cliEntryPointName
     $workerEntryPoint = Join-Path $stage $workerEntryPointName
-    foreach ($entryPoint in @($appEntryPoint, $cliEntryPoint, $workerEntryPoint)) {
+    foreach ($entryPoint in @($cliEntryPoint, $workerEntryPoint)) {
         if (-not (Test-Path -LiteralPath $entryPoint -PathType Leaf)) {
             throw "Published entry point is missing: $entryPoint"
         }
@@ -260,7 +256,7 @@ try {
             [System.IO.UnixFileMode]::GroupExecute -bor
             [System.IO.UnixFileMode]::OtherRead -bor
             [System.IO.UnixFileMode]::OtherExecute
-        foreach ($entryPoint in @($appEntryPoint, $cliEntryPoint, $workerEntryPoint)) {
+        foreach ($entryPoint in @($cliEntryPoint, $workerEntryPoint)) {
             [System.IO.File]::SetUnixFileMode($entryPoint, $executableMode)
         }
     }
@@ -270,7 +266,6 @@ try {
         }
     }
     $appHostRuntimeConfigs = @(
-        'SIL.Motif.App.runtimeconfig.json',
         'motif.runtimeconfig.json',
         'SIL.Motif.Worker.runtimeconfig.json'
     )
@@ -406,7 +401,7 @@ try {
 
     & (Join-Path $PSScriptRoot 'Stage-TunnelClient.ps1') -StageDirectory $stage -RuntimeIdentifier $RuntimeIdentifier
 
-    $noticeAssets = @('SIL.Motif.App', 'SIL.Motif.Cli', 'SIL.Motif.Worker') | ForEach-Object {
+    $noticeAssets = @('SIL.Motif.Cli', 'SIL.Motif.Worker') | ForEach-Object {
         Join-Path $intermediateRoot "$_/project.assets.json"
     }
     & (Join-Path $PSScriptRoot 'Copy-ThirdPartyNotices.ps1') -StageDirectory $stage -AssetsFiles $noticeAssets
@@ -424,9 +419,8 @@ try {
         product = 'Motif'
         productVersion = $ProductVersion
         runtimeIdentifier = $RuntimeIdentifier
-        distribution = 'velopack-payload'
+        distribution = 'cli-archive'
         entryPoints = @(
-            [ordered]@{ name = 'app'; path = $appEntryPointName },
             [ordered]@{ name = 'cli'; path = $cliEntryPointName },
             [ordered]@{ name = 'worker'; path = $workerEntryPointName },
             [ordered]@{ name = 'parser'; path = $parserFileName }
@@ -450,7 +444,7 @@ try {
         throw "Output directory appeared during packaging; no package was published: $output"
     }
     [System.IO.Directory]::Move($stage, $output)
-    Write-Host "Portable development candidate written to $output" -ForegroundColor Green
+    Write-Host "CLI-only payload written to $output; tools/New-CliArchive.ps1 turns it into the release archive." -ForegroundColor Green
 }
 finally {
     if ($null -eq $previousIntermediateRoot) {

@@ -11,8 +11,8 @@ namespace SIL.Motif.Cli;
 /// </summary>
 internal static class McpCommand
 {
-    private const string Usage =
-        "Usage: motif mcp [--profile <file | shipped name>]";
+    private static readonly string Usage =
+        "Usage: motif mcp [--profile <file | shipped name>]\n       " + McpInstallCommand.Usage["Usage: ".Length..];
 
     public static int Run(string[] args, TextWriter error)
     {
