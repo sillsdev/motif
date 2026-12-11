@@ -38,6 +38,7 @@ public sealed class CorpusFormSelectionTests
         Assert.Equal(expected.Count, selection.Count);
         Assert.Equal(expected.Select(row => JsonSerializer.Serialize(row)), selection.Select(row => JsonSerializer.Serialize(row)));
         Assert.Equal(expected.Sum(row => row.Tokens), selection.TokenSum());
+        Assert.Equal(expected.Select(row => (row.Form, row.Tokens)), selection.FormsAndTokens);
         Assert.Equal(expected.Skip(7).Take(11).Select(row => row.Form), selection.Page(7, 11).Select(row => row.Form));
         Assert.Equal(Reference(corpus, _ => true).Select(row => row.Form), CorpusFormsQuery.Run(corpus, null, null).Select(row => row.Form));
     }

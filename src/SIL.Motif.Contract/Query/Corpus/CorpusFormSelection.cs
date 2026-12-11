@@ -5,6 +5,7 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <summary>
 /// The word types a corpus query matched, in token-then-form order, as references into the corpus. A <see cref="CorpusFormRow"/>
 /// is built when a caller reads it, so enumerating, paging or writing a file holds one row at a time and the whole list is never resident.
+/// The sources a row reads (readings, twins, baseline) must not change for the selection's lifetime.
 /// </summary>
 public sealed class CorpusFormSelection : IReadOnlyList<CorpusFormRow>
 {
@@ -28,6 +29,17 @@ public sealed class CorpusFormSelection : IReadOnlyList<CorpusFormRow>
 
     /// <summary>The sum of the matched types' token counts, without building rows.</summary>
     public long TokenSum() => _entries.Sum(entry => entry.Tokens);
+
+    /// <summary>Each matched word's form and token count as a view over the entries; no row and no tuple list is built.</summary>
+    public IReadOnlyList<(string Form, long Tokens)> FormsAndTokens => new TokenView(_entries);
+
+    private sealed class TokenView(IReadOnlyList<CorpusEntry> entries) : IReadOnlyList<(string Form, long Tokens)>
+    {
+        public int Count => entries.Count;
+        public (string Form, long Tokens) this[int index] => (entries[index].Form, entries[index].Tokens);
+        public IEnumerator<(string Form, long Tokens)> GetEnumerator() { for (var at = 0; at < entries.Count; at++) yield return this[at]; }
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     /// <summary>The same selection with each row passed through <paramref name="change"/> as it is built.</summary>
     public CorpusFormSelection Map(Func<CorpusFormRow, CorpusFormRow> change)

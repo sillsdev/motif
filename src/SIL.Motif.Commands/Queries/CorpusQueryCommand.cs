@@ -497,14 +497,14 @@ public static class CorpusQueryCommand
             WhatIfReport? whatIf = null;
             if (readings is not null && retire.Count > 0)
             {
-                whatIf = Retirement.Estimate(readings, [.. matchedRows.Select(row => (row.Form, row.Tokens))], retire, readingsReport!.Complete, limit);
+                whatIf = Retirement.Estimate(readings, selected.FormsAndTokens, retire, readingsReport!.Complete, limit);
                 if (unparsedRetire.Count > 0) whatIf = whatIf with { Note = whatIf.Note + "; " + ReadingSetRetire.UnparsedNote(unparsedRetire) };
             }
             StructuralWhatIfReport? draftReport = null;
             if (readings is not null && wantsDraft && draftCatalog is not null)
             {
                 IReadOnlyList<StructuralWord> all = [];
-                draftReport = StructuralWhatIf.Run(request.WhatIfDraft!, draftSteps!, draftStructure, readings, [.. matchedRows.Select(row => (row.Form, row.Tokens))],
+                draftReport = StructuralWhatIf.Run(request.WhatIfDraft!, draftSteps!, draftStructure, readings, selected.FormsAndTokens,
                     readingsReport!.Complete, limit, sink: found => all = found);
                 if (request.Out is { } outPath)
                 {
