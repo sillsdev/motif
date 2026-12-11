@@ -162,10 +162,12 @@ public static class FormsExplainQuery
 
     private readonly record struct Planned(ResolvedPlan? Plan, Refusal? Refusal);
 
+    private static Planned AsPlanned(this (ResolvedPlan? Plan, Refusal? Refusal) pair) => new(pair.Plan, pair.Refusal);
+
     private static Planned Plan(SIL.LCModel.LcmCache cache, FormsExplainRequest request, IReadOnlyList<WordAnalysis>? analyses)
     {
         if (request.Word is { } word)
-            return PlanWord(cache, word, analyses ?? []);
+            return PlanWord(spec => FormsMorphemeResolver.Resolve(cache, spec, asRoot: false), word, analyses ?? []).AsPlanned();
         var root = FormsMorphemeResolver.Resolve(cache, request.Morpheme!, asRoot: true);
         if (root.Refusal is { } rootRefusal) return new Planned(null, rootRefusal);
         var with = new List<ResolvedMorpheme>();
@@ -196,7 +198,7 @@ public static class FormsExplainQuery
             : primary;
     }
 
-    private static Planned PlanWord(SIL.LCModel.LcmCache cache, string word, IReadOnlyList<WordAnalysis> analyses)
+    internal static (ResolvedPlan? Plan, Refusal? Refusal) PlanWord(Func<string, MorphemeLookup> resolve, string word, IReadOnlyList<WordAnalysis> analyses)
     {
         var contexts = new Dictionary<string, FormsContextPlan>(StringComparer.Ordinal);
         var skipped = new List<FormsExplainSkipped>();
@@ -212,7 +214,7 @@ public static class FormsExplainQuery
                     why = $"'{form ?? "?"}' has no lexicon identity (the parser guessed it).";
                     break;
                 }
-                var found = FormsMorphemeResolver.Resolve(cache, entry + ":" + msa, asRoot: false);
+                var found = resolve(entry + ":" + msa);
                 if (found.Refusal is { } refusal)
                 {
                     why = refusal.Message;
@@ -229,13 +231,13 @@ public static class FormsExplainQuery
             skipped.Add(new FormsExplainSkipped(analysis.Reading, why ?? "The analysis has no stem."));
         }
         if (contexts.Count == 0)
-            return new Planned(null, new Refusal(RefusalCodes.ExplainNoReading, FailureReason.NotFound,
+            return (null, new Refusal(RefusalCodes.ExplainNoReading, FailureReason.NotFound,
                 analyses.Count == 0
                     ? $"PanGloss gave '{word}' no analysis to generate from."
                     : $"None of the {analyses.Count.ToString(CultureInfo.InvariantCulture)} analyses of '{word}' could be named in the lexicon: " +
                       string.Join(" ", skipped.Select(item => $"[{item.Reading}] {item.Reason}")),
                 new Dictionary<string, string> { ["word"] = word }));
-        return new Planned(new ResolvedPlan(null, word, contexts.Values.OrderBy(plan => plan.Key, StringComparer.Ordinal).ToArray(),
+        return (new ResolvedPlan(null, word, contexts.Values.OrderBy(plan => plan.Key, StringComparer.Ordinal).ToArray(),
             skipped.OrderBy(item => item.Reading, StringComparer.Ordinal).ToArray()), null);
     }
 
@@ -262,7 +264,14 @@ public static class FormsExplainQuery
                             "PanGloss's generate reply is malformed (" + error + "). This is a PanGloss reply-shape problem; report it to PanGloss with this field name.");
                     contexts.Add(projected!);
                     if (plan.Word is not null && projected!.Surfaces.Count == 0 && projected.Complete)
-                        orderWarnings.Add(EmptyOrderWarning(generator, context, wordTimeoutMs, maxWork, cancellationToken));
+                    {
+                        // A stop skips the extra generate, as batch does.
+                        var stopped = cancellationToken.IsCancellationRequested || contexts.Any(earlier => !earlier.Complete);
+                        var (warning, probeCancelled) = EmptyOrderWarning(generator, context, wordTimeoutMs, maxWork, stopped, cancellationToken);
+                        if (probeCancelled)
+                            return Refuse(RefusalCodes.WordTraceCancelled, FailureReason.Cancelled, "The explanation was cancelled.");
+                        orderWarnings.Add(warning);
+                    }
                     break;
                 case WarmGenerateResult.Rejected rejected:
                     firstRejection ??= new Refusal(RefusalCodes.ExplainFormsParserRefused, FailureReason.Refused,
@@ -323,24 +332,45 @@ public static class FormsExplainQuery
         return all.Count == 0 ? null : all;
     }
 
-    /// <summary>Names the order a no-surface analysis used and what the other order gives.</summary>
-    private static string EmptyOrderWarning(IFormsGenerator generator, FormsContextPlan context,
-        int wordTimeoutMs, long? maxWork, CancellationToken cancellationToken)
+    /// <summary>Names the order a no-surface analysis used and what the other order gave.</summary>
+    private static (string Warning, bool Cancelled) EmptyOrderWarning(IFormsGenerator generator, FormsContextPlan context,
+        int wordTimeoutMs, long? maxWork, bool skipProbe, CancellationToken cancellationToken)
     {
         var order = string.Join(" ", context.Morphemes.Skip(1).Select(morpheme => morpheme.Form ?? morpheme.Id));
         var head = $"[{ReadingOf(context)}] generated no surface, listed outermost-applied first as: {(order.Length == 0 ? "(root only)" : order)}.";
         if (context.Alternate is not { } other)
-            return head + " The parse names no prefix and suffix whose interleaving is open, so the order is not the likely cause.";
+            return (head + " The parse names prefixes and suffixes in no open interleaving, so only this order was tried.", false);
+        var alternate = string.Join(" ", other.Skip(1).Select(morpheme => morpheme.Form ?? morpheme.Id));
+        var open = " The parse does not say how its prefixes and suffixes interleave;";
+        if (skipProbe)
+            return (head + open + $" the other order ({alternate}) was not checked because the run was cancelled or stopped early.", false);
         var probe = new ServeGenerateRequest(other[0].ToRequest(), other.Skip(1).Select(morpheme => morpheme.ToRequest()).ToArray(),
             MaxWork: maxWork, WordTimeoutMs: wordTimeoutMs);
         var answer = generator.GenerateAsync(probe, cancellationToken).GetAwaiter().GetResult();
-        var alternate = string.Join(" ", other.Skip(1).Select(morpheme => morpheme.Form ?? morpheme.Id));
-        if (answer is WarmGenerateResult.Completed completed &&
-            FormsExplainProjection.TryProject(completed.Json, other, out var projected, out _) && projected!.Surfaces.Count > 0)
-            return head + $" The parse does not say how its prefixes and suffixes interleave; listing them as {alternate} generates " +
-                   string.Join(", ", projected.Surfaces.Select(surface => surface.Surface).Distinct(StringComparer.Ordinal)) +
-                   ". That order was not used.";
-        return head + $" The parse does not say how its prefixes and suffixes interleave; the other order ({alternate}) did not generate either.";
+        var unchecked_ = head + open + $" the other order ({alternate}) was not checked:";
+        switch (answer)
+        {
+            case WarmGenerateResult.Cancelled:
+                return ("", true);
+            case WarmGenerateResult.Completed completed:
+                if (!FormsExplainProjection.TryProject(completed.Json, other, out var projected, out var error))
+                    return (unchecked_ + $" PanGloss's reply to that probe was malformed ({error}).", false);
+                if (projected!.Surfaces.Count > 0)
+                    return (head + open + $" listing them as {alternate} generates " +
+                            string.Join(", ", projected.Surfaces.Select(surface => surface.Surface).Distinct(StringComparer.Ordinal)) +
+                            ". That order was not used.", false);
+                return projected.Complete
+                    ? (head + open + $" the other order ({alternate}) did not generate either.", false)
+                    : (unchecked_ + $" that probe stopped early ({projected.StopReason ?? "unknown"}) before finding a surface.", false);
+            case WarmGenerateResult.Rejected rejected:
+                return (unchecked_ + $" PanGloss refused that probe ({rejected.Code}): {rejected.Message}", false);
+            case WarmGenerateResult.Unsupported unsupported:
+                return (unchecked_ + $" PanGloss cannot run that probe: {unsupported.Detail}.", false);
+            case WarmGenerateResult.Failed failed:
+                return (unchecked_ + $" the probe failed ({failed.Code}): {failed.Message}", false);
+            default:
+                return (unchecked_ + " the probe gave no answer.", false);
+        }
     }
 
     private static string ReadingOf(FormsContextPlan context) =>
