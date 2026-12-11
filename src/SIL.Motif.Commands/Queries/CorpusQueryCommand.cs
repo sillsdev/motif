@@ -45,7 +45,7 @@ public static class CorpusQueryCommand
             entryOfForm, allowIndexBuild, timed, read, structural, wordforms: wordforms);
         if (!outcome.Succeeded) return outcome;
         var spent = (timed.TryGetValue("index-build", out var buildMs) ? buildMs : 0);
-        var notes = resolved.Notes.Select(note => note.Label == "scratch"
+        var notes = resolved.Notes.Select(note => CorpusStates.TellsCost(note)
             ? note with { Note = note.Note + (spent > 0 ? $"; building it took {spent / 1000:N1} s" : "; its parse index was already cached") }
             : note).ToList();
         return CommandOutcome<CorpusFormsResponse>.Success(outcome.Value! with { States = notes });
