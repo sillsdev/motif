@@ -89,6 +89,10 @@ public sealed record JobStatusResponse
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyOrder(14)] public string? FailureDetail { get; init; }
 
+    /// <summary>The page of <c>pangloss</c> runs the job made, present only when the read asked for invocations.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyOrder(17)] public PanGlossInvocationPage? PanGlossInvocations { get; init; }
+
     /// <summary>Words completed when a budget stopped this job.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? WordsDone { get; init; }

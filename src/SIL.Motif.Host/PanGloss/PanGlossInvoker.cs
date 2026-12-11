@@ -89,10 +89,11 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         var early = Prepare(ref request, label, wallClockCap, out var cap);
         if (early is not null) return early;
         var cleanup = PanGlossCleanupScope.Current;
+        var frame = PanGlossInvocationStore.Capture();
         try
         {
             return await _queue.RunAsync(label,
-                (containment, token) => ExecuteAsync(request, cleanup, containment, cap, token),
+                (containment, token) => ExecuteAsync(request, label, cleanup, frame, containment, cap, token),
                 cancellationToken, request.OnAdmissionWait, JobClassFor(request),
                 (request as PanGlossRequest.Batch)?.Words.Count ?? 0).ConfigureAwait(false);
         }
@@ -125,16 +126,19 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 throw new ArgumentException("Only small requests share one admission.", nameof(requests));
             prepared.Add((request, cap));
         }
+        var labels = requests.Select(item => item.Label).ToArray();
         var cleanup = PanGlossCleanupScope.Current;
+        var frame = PanGlossInvocationStore.Capture();
         try
         {
             return await _queue.RunAsync(string.Join("+", requests.Select(item => item.Label)),
                 async (containment, token) =>
                 {
                     var outcomes = new List<PanGlossOutcome>();
-                    foreach (var (request, cap) in prepared)
+                    for (var index = 0; index < prepared.Count; index++)
                     {
-                        var outcome = await ExecuteAsync(request, cleanup, containment, cap, token).ConfigureAwait(false);
+                        var (request, cap) = prepared[index];
+                        var outcome = await ExecuteAsync(request, labels[index], cleanup, frame, containment, cap, token).ConfigureAwait(false);
                         outcomes.Add(outcome);
                         if (outcome is not PanGlossOutcome.Completed) break;
                     }
@@ -171,10 +175,27 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         return null;
     }
 
-    private async Task<PanGlossOutcome> ExecuteAsync(PanGlossRequest request, PanGlossCleanupScope? cleanup,
-        PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token)
+    /// <summary>Runs one request and leaves one invocation record, whatever its subcommand.</summary>
+    private async Task<PanGlossOutcome> ExecuteAsync(PanGlossRequest request, string label, PanGlossCleanupScope? cleanup,
+        PanGlossInvocationStore.Frame frame, PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token)
+    {
+        var note = new PanGlossInvocationNote();
+        PanGlossOutcome outcome;
+        try { outcome = await ExecuteCoreAsync(request, cleanup, containment, cap, token, note).ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            frame.Append(note.ToRecord(label, request, new PanGlossOutcome.Cancelled()));
+            throw;
+        }
+        frame.Append(note.ToRecord(label, request, outcome));
+        return outcome;
+    }
+
+    private async Task<PanGlossOutcome> ExecuteCoreAsync(PanGlossRequest request, PanGlossCleanupScope? cleanup,
+        PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token, PanGlossInvocationNote note)
     {
         var executable = _executable!;
+        note.Version = ParserExecutableIdentity.CachedVersion(executable);
         using var cleanupScope = PanGlossCleanupScope.Use(cleanup);
         try
         {
@@ -205,7 +226,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             if (!admission.IsValid)
                 return new PanGlossOutcome.Unavailable(admission.Message)
                     { Containment = containment.Report };
-            var outcome = await LaunchAsync(executable, effectiveRequest, containment, cap, token).ConfigureAwait(false);
+            var outcome = await LaunchAsync(executable, effectiveRequest, containment, cap, token, note: note).ConfigureAwait(false);
             return outcome with { Containment = containment.Report };
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -261,7 +282,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     /// </summary>
     internal static async Task<PanGlossOutcome> LaunchAsync(
         string executable, PanGlossRequest request, PanGlossContainmentJob containment, TimeSpan cap,
-        CancellationToken cancellationToken, Action<PanGlossChildProcess>? onStarted = null)
+        CancellationToken cancellationToken, Action<PanGlossChildProcess>? onStarted = null, PanGlossInvocationNote? note = null)
     {
         var scratch = Path.Combine(Path.GetTempPath(), "SIL.Motif.PanGloss", Guid.NewGuid().ToString("N"));
         var retained = request is PanGlossRequest.Batch { ArtifactDirectory: not null } or PanGlossRequest.Facts or PanGlossRequest.GrammarHealth { FactsContextJson: not null };
@@ -353,6 +374,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             };
             PanGlossProcessEnvironment.Configure(startInfo);
             request.AddArguments(startInfo, scratch);
+            note?.Started(startInfo);
 
             PanGlossChildProcess? process;
             try
@@ -391,6 +413,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     await containment.WaitForTerminatedDescendantsAsync(process.Id, deadline.Token).ConfigureAwait(false);
                     await process.WaitForContainmentAsync(deadline.Token).ConfigureAwait(false);
                     await outputDrained.WaitAsync(deadline.Token).ConfigureAwait(false);
+                    if (note is not null) note.ExitCode = process.ExitCode;
                 }
                 catch (OperationCanceledException)
                 {

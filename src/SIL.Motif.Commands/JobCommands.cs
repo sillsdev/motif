@@ -25,6 +25,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Config;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Model.Effects;
@@ -636,8 +637,23 @@ public static class JobCommands
             CommandOutcome<JobStatusResponse>.Refused(JobNotFound(request.JobId)),
             (database, project) =>
         {
+            PanGlossInvocationPage? invocations = null;
+            if (request.Invocations)
+            {
+                if (ReadPaging.Offset(request.Cursor, out var invocationOffset) is { } invalidCursor)
+                    return CommandOutcome<JobStatusResponse>.Refused(invalidCursor);
+                if (request.Limit is { } asked && !ResultPaging.IsValid(invocationOffset, asked))
+                    return CommandOutcome<JobStatusResponse>.Refused(ReadPaging.InvalidLimit());
+                invocations = PanGlossInvocationStore.Read(request.JobId, invocationOffset, request.Limit);
+                if (request.JobId == PanGlossInvocationStore.Unscoped)
+                    return CommandOutcome<JobStatusResponse>.Success(new JobStatusResponse(request.JobId,
+                        ProjectWorkspaceKey.Compute(project), false, null, null, null, null, null, null, null)
+                    { PanGlossInvocations = invocations ?? new PanGlossInvocationPage(request.JobId, 0, [], null) });
+            }
             var entry = new JobRepository(database).GetWithQueueOrder(request.JobId);
             if (entry is null) return CommandOutcome<JobStatusResponse>.Refused(JobNotFound(request.JobId));
+            // A job that has run no PanGloss yet answers with an empty page.
+            if (request.Invocations) invocations ??= new PanGlossInvocationPage(request.JobId, 0, [], null);
 
             var job = entry.Value.Job;
             if (validateOwner && (job.ProjectKey != ProjectWorkspaceKey.Compute(project) ||
@@ -668,6 +684,7 @@ public static class JobCommands
                 WordsNotDone = int.TryParse(FailureField(job.ResultJson, "wordsNotDone"), out var notDone) ? notDone : null,
                 ClaimLost = lost,
                 Warnings = lost ? [ClaimLostWarning(job.Status, shown)] : null,
+                PanGlossInvocations = invocations,
             });
         });
     }

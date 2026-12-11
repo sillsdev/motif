@@ -40,7 +40,7 @@ public sealed record RunnerOptions
     public const string LeaseArgument = "--lease-ms";
 
     /// <summary>Relocates everything the runner owns. An operator needs this to run two installations.</summary>
-    public const string RootVariable = "MOTIF_WORKER_ROOT";
+    public const string RootVariable = SIL.Motif.Host.PanGloss.PanGlossInvocationStore.RootVariable;
 
     /// <summary>How long a claimed job is held before another runner may take it back.</summary>
     public const string LeaseVariable = "MOTIF_RUNNER_LEASE_SECONDS";

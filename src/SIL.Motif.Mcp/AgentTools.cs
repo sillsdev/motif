@@ -932,13 +932,24 @@ internal static class AgentTools
         new("motif_job",
             string.Empty,
             AgentClass.Read,
-            Schema.Object([("job", Schema.String("The job id."), true)]),
+            Schema.Object([("job", Schema.String("The job id. With invocations, 'unscoped' reads the pangloss runs made outside any job."), true),
+                ("invocations", Schema.Boolean("Add a page of the pangloss runs the job made: argv, working directory, input files with digest and size, version, wall time, exit status and stop reason."), false),
+                ("limit", Schema.Integer("With invocations, the most records on the page.", 1, int.MaxValue), false),
+                ("cursor", Schema.String("With invocations, the nextCursor of the previous page; omit for the first page."), false)]),
             true,
             true,
             false,
             false,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(JobCommands.Show(
-                new ShowJobRequest(c.ProjectPath, a.Required("job"), c.ProductVersion))))) { Requests = [typeof(ShowJobRequest)] },
+                new ShowJobRequest(c.ProjectPath, a.Required("job"), c.ProductVersion,
+                    a.Flag("invocations"), a.OptionalInt("limit"), a.Optional("cursor")))))) {
+            Requests = [typeof(ShowJobRequest)],
+            FieldNames = new Dictionary<string, string?>
+            {
+                ["JobId"] = "job", ["Invocations"] = "invocations", ["Limit"] = "limit", ["Cursor"] = "cursor",
+                ["FwDataPath"] = null, ["ProductVersion"] = null,
+            },
+        },
 
         // Finalize
         new("motif_finalize_proposal",

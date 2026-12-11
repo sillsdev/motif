@@ -57,18 +57,50 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         return marks;
     }
 
-    private static MarkedScreenRun Run(IPanGlossInvoker invoker, AffectedMarks marks, string[]? words = null, string? scratchRoot = null)
+    private static MarkedScreenRun Run(IPanGlossInvoker invoker, AffectedMarks marks, string[]? words = null, string? scratchRoot = null, bool? keepScratch = null, List<string>? notices = null)
     {
         var grammar = Path.GetTempFileName();
         try
         {
-            return new MarkedScreenSource(invoker, scratchRoot: scratchRoot).Screen(new MarkedScreenInput(grammar, grammar, marks, words ?? Words, null), _ => { }, default);
+            return new MarkedScreenSource(invoker, scratchRoot: scratchRoot, keepScratch: keepScratch).Screen(new MarkedScreenInput(grammar, grammar, marks, words ?? Words, null), notices is null ? _ => { } : notices.Add, default);
         }
         finally { File.Delete(grammar); }
     }
 
     private static IEnumerable<string> LinesFor(string[] words, Func<int, string, string?> row) =>
         words.Select((word, index) => row(index, word)).Where(line => line is not null)!;
+
+    [Fact]
+    public void KeepingTheScratchLeavesTheInputsAndNamesThePathOnEveryRequest_AndTheDefaultDeletesThem()
+    {
+        var marks = Marks(out var name);
+        var kept = new List<string?>();
+        var root = Path.Combine(Path.GetTempPath(), "motif-keep-scratch-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var invoker = new Canned((_, screen) =>
+            {
+                kept.Add(screen.KeptScratch);
+                return ([], Summary(name));
+            });
+            var notices = new List<string>();
+            Run(invoker, marks, scratchRoot: root, keepScratch: true, notices: notices);
+            Assert.Equal(2, kept.Count);
+            var scratch = Assert.Single(kept.Distinct()!);
+            Assert.Equal(root, Path.GetDirectoryName(scratch));
+            Assert.True(File.Exists(Path.Combine(scratch!, "words.tsv")));
+            Assert.True(File.Exists(Path.Combine(scratch!, "queries-before.json")));
+
+            kept.Clear();
+            Assert.Contains(notices, notice => notice.Contains("never prunes") && notice.Contains(scratch!));
+            var defaultNotices = new List<string>();
+            Run(invoker, marks, scratchRoot: root, keepScratch: false, notices: defaultNotices);
+            Assert.DoesNotContain(defaultNotices, notice => notice.StartsWith("Kept scratch"));
+            Assert.All(kept, path => Assert.Null(path));
+            Assert.Single(Directory.GetDirectories(root));
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
 
     [Fact]
     public void ABeforeNoAnAfterMaybeIsMaybeAndOnlyBothNoIsNoAndAMissingRowIsUndecided()

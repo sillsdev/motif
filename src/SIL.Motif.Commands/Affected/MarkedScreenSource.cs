@@ -11,7 +11,7 @@ namespace SIL.Motif.Commands.Affected;
 /// The marked screen backend: one <c>pangloss screen --query</c> run on the Baseline and one on the after-grammar, each answering the
 /// Proposal's queries for every word, merged by word. A word is in the set unless both runs answer no.
 /// </summary>
-internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvoker = false, string? scratchRoot = null) : IMarkedScreenSource, IDisposable
+internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvoker = false, string? scratchRoot = null, bool? keepScratch = null) : IMarkedScreenSource, IDisposable
 {
     /// <summary>The pinned parser's screen, or a backend that says the parser is missing.</summary>
     public static IMarkedScreenSource Default() => PanGlossExecutable.TryLocate() is { } path
@@ -22,6 +22,13 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     {
         if (ownsInvoker && invoker is IDisposable disposable) disposable.Dispose();
     }
+
+    /// <summary>Set to 1 or true to keep each screen's scratch folder (grammars' words, queries, rows, summaries) instead of deleting it; its path is in the run's PanGloss invocation record.</summary>
+    public const string KeepScratchVariable = "MOTIF_KEEP_AFFECTED_SCREEN";
+
+    private static bool KeepScratch() =>
+        Environment.GetEnvironmentVariable(KeepScratchVariable)?.Trim() is { } value &&
+        (value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The name this backend gives its results.</summary>
     public const string Name = "pangloss screen --query";
@@ -63,6 +70,9 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         var ownedBudget = input.Budget is null ? new AffectedBudget(AffectedBudget.DefaultTotal) : null;
         var budget = input.Budget ?? ownedBudget!;
         var scratch = MakeScratch();
+        var keep = keepScratch ?? KeepScratch();
+        if (keep)
+            notice($"Kept scratch at {scratch}: {KeepScratchVariable} keeps the words and queries of every Affected screen and never prunes them; delete the folder when you are done.");
         try
         {
             var wordsPath = Path.Combine(scratch, "words.tsv");
@@ -73,7 +83,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             foreach (var (side, grammar, after) in new[] { ("before", input.BaselinePath, false), ("after", input.AfterPath, true) })
             {
                 notice($"Screening the {side} grammar for {input.Words.Count} words.");
-                var run = RunSide(side, grammar, after, input, wordsPath, scratch, budget, cancellationToken);
+                var run = RunSide(side, grammar, after, input, wordsPath, scratch, keep, budget, cancellationToken);
                 if (run.Whole is not null) return Whole(run.Whole, started, run.Detail);
                 fallbacks.AddRange(run.Fallbacks);
                 gates.AddRange(run.EnvGates);
@@ -87,7 +97,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         }
         finally
         {
-            try { Directory.Delete(scratch, recursive: true); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            if (!keep)
+                try { Directory.Delete(scratch, recursive: true); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
             ownedBudget?.Dispose();
         }
     }
@@ -98,7 +109,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         public IReadOnlyList<MarkedEnvGate> EnvGates { get; init; } = [];
     }
 
-    private Side RunSide(string side, string grammar, bool after, MarkedScreenInput input, string wordsPath, string scratch,
+    private Side RunSide(string side, string grammar, bool after, MarkedScreenInput input, string wordsPath, string scratch, bool keep,
         AffectedBudget budget, CancellationToken cancellationToken)
     {
         budget.Phase = side;
@@ -121,7 +132,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         {
             // PanGloss stops itself a grace before the kill and reports its rows.
             var request = new PanGlossRequest.Screen(grammar, wordsPath, queriesPath, rowsPath, summaryPath,
-                DeadlineMs(cap == Timeout.InfiniteTimeSpan ? budget.Remaining : cap));
+                DeadlineMs(cap == Timeout.InfiniteTimeSpan ? budget.Remaining : cap))
+            { KeptScratch = keep ? scratch : null };
             outcome = invoker.RunAsync(request, "affected-" + side, linked.Token, cap).GetAwaiter().GetResult();
         }
         finally { budget.AddSlotWait(admissions.Entries.Aggregate(TimeSpan.Zero, (sum, entry) => sum + entry.Waited)); }
@@ -191,8 +203,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         }
         finally
         {
-            // A side's rows can be tens of gigabytes; they go once read, before the other side runs.
-            foreach (var path in new[] { rowsPath, summaryPath, queriesPath })
+            // Rows can be tens of gigabytes: they go once read. Kept scratch keeps the inputs.
+            foreach (var path in keep ? new[] { rowsPath, summaryPath } : new[] { rowsPath, summaryPath, queriesPath })
                 try { File.Delete(path); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
     }

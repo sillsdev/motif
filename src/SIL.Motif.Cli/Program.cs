@@ -3904,10 +3904,16 @@ try
                     break;
 
                 case "show":
+                    const string jobsShowUsage = "Usage: motif jobs show <jobId> --project <fwdata> [--invocations [--limit <n>] [--cursor <c>]] [--json]";
                     if (positionals.Count != 2 || !flags.TryGetValue("project", out var jobsShowProject))
-                        return Usage("Usage: motif jobs show <jobId> --project <fwdata> [--json]", asJson);
+                        return Usage(jobsShowUsage, asJson);
+                    var showInvocations = flags.ContainsKey("invocations");
+                    if ((flags.ContainsKey("limit") || flags.ContainsKey("cursor")) && !showInvocations)
+                        return Usage(jobsShowUsage, asJson);
+                    if (!PagingFlags.TryOptionalLimit(flags, out var jobsShowLimit)) return PagingUsage(PagingFlags.LimitMessage);
                     var shownJob = JobCommands.Show(
-                        new ShowJobRequest(jobsShowProject, positionals[1], CliProductVersion()));
+                        new ShowJobRequest(jobsShowProject, positionals[1], CliProductVersion(),
+                            showInvocations, jobsShowLimit, flags.GetValueOrDefault("cursor")));
                     result = RenderCommand(shownJob);
                     // A job nobody is running would otherwise stay put until some other command queued work.
                     if (shownJob.Value is { } job && (job.ClaimLost || job.Status == SIL.Motif.Contract.Jobs.JobStatus.Queued))
@@ -4426,7 +4432,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
                 flags[name] = "true";
                 continue;

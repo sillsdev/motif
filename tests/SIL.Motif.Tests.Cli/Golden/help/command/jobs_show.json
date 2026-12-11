@@ -5,7 +5,7 @@
   "title": "Inspect a job",
   "description": "Reads the stored status of one durable job. Use it to inspect a Dry Run, Trial, or Parsimony job\u0027s current lifecycle state.",
   "usage": [
-    "Usage: motif jobs show \u003CjobId\u003E --project \u003Cfwdata\u003E [--json]"
+    "Usage: motif jobs show \u003CjobId\u003E --project \u003Cfwdata\u003E [--invocations [--limit \u003Cn\u003E] [--cursor \u003Cc\u003E]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/jobs-show/"

@@ -434,14 +434,16 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     {
         var start = new ProcessStartInfo(executable) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in new[] { "import", grammarPath, "--out", output }) start.ArgumentList.Add(argument);
+        using var record = PanGlossSpawnRecord.Begin("realizes-import", "import", start);
         PanGlossContainmentJob job;
         try { job = PanGlossContainment.CreateJob(); }
-        catch (PanGlossMemoryLimitSettingException exception) { throw new RealizesIndexException(exception.Message); }
+        catch (PanGlossMemoryLimitSettingException exception) { record.NotStarted(exception.Message); throw new RealizesIndexException(exception.Message); }
         using var containment = job;
         PanGlossChildProcess child;
         try { child = job.Start(start); }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
         {
+            record.NotStarted(exception.Message);
             throw new RealizesIndexException($"pangloss import did not start: {exception.Message}");
         }
         using (child)
@@ -452,8 +454,10 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             catch (OperationCanceledException)
             {
                 job.Terminate(child);
+                record.Cancelled();
                 throw;
             }
+            record.Ended(child.ExitCode);
             if (child.ExitCode != 0 || !File.Exists(output))
                 throw new RealizesIndexException($"pangloss import exited {child.ExitCode} and wrote no grammar. " + Tail(errors.GetAwaiter().GetResult()));
         }
@@ -537,18 +541,20 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             .. options,
         ];
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var record = PanGlossSpawnRecord.Begin("realizes-batch", "batch", start);
         var kept = false;
         try
         {
             // The containment every PanGloss child has: it dies with this process, however that stops.
             PanGlossContainmentJob job;
             try { job = PanGlossContainment.CreateJob(); }
-            catch (PanGlossMemoryLimitSettingException exception) { throw new RealizesIndexException(exception.Message); }
+            catch (PanGlossMemoryLimitSettingException exception) { record.NotStarted(exception.Message); throw new RealizesIndexException(exception.Message); }
             using var containment = job;
             PanGlossChildProcess child;
             try { child = job.Start(start); }
             catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
             {
+                record.NotStarted(exception.Message);
                 throw new RealizesIndexException($"pangloss batch did not start: {exception.Message}");
             }
             using (child)
@@ -562,6 +568,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
                 catch (OperationCanceledException)
                 {
                     job.Terminate(child);
+                    record.Cancelled();
                     throw;
                 }
                 finally
@@ -569,6 +576,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
                     watching.Cancel();
                     watcher?.GetAwaiter().GetResult();
                 }
+                record.Ended(child.ExitCode);
                 if (child.ExitCode != 0 || !File.Exists(analyses))
                     throw new RealizesIndexException($"pangloss batch exited {child.ExitCode} and wrote no analyses. " + Tail(errors.GetAwaiter().GetResult()));
             }
@@ -627,21 +635,24 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     private string? Describe(CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(executable, "--describe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        using var record = PanGlossSpawnRecord.Begin("realizes-describe", "--describe", start);
         try
         {
             using var process = Process.Start(start);
-            if (process is null) return null;
+            if (process is null) { record.NotStarted("the process did not start"); return null; }
             var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
             process.StandardError.ReadToEndAsync(CancellationToken.None);
             if (!process.WaitForExit(15000))
             {
                 try { process.Kill(true); } catch (InvalidOperationException) { }
+                record.TimedOut();
                 return null;
             }
+            record.Ended(process.ExitCode);
             cancellationToken.ThrowIfCancellationRequested();
             return process.ExitCode == 0 ? output.GetAwaiter().GetResult() : null;
         }
-        catch (System.ComponentModel.Win32Exception) { return null; }
+        catch (System.ComponentModel.Win32Exception exception) { record.NotStarted(exception.Message); return null; }
     }
 
     // Counts the finished rows once a second and republishes them as the heartbeat.

@@ -599,7 +599,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor(
             "Jobs", "jobs", "jobs wait", new[] { "jobs wait <jobId> --project <fwdata> [--wait-terminal] [--wait-timeout-ms <ms>] [--json]" }),
         new CliVerbDescriptor(
-            "Jobs", "jobs", "jobs show", new[] { "jobs show <jobId> --project <fwdata> [--json]" }),
+            "Jobs", "jobs", "jobs show", new[] { "jobs show <jobId> --project <fwdata> [--invocations [--limit <n>] [--cursor <c>]] [--json]" }),
         new CliVerbDescriptor(
             "Jobs", "jobs", "jobs assessments",
             new[] { "jobs assessments <jobId> --project <fwdata> [--json]" }),

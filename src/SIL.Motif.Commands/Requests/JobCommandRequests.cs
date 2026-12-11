@@ -103,7 +103,11 @@ public sealed record JobsWaitRequest(string FwDataPath, string JobId, string Pro
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="JobId">The exact job identity returned when evidence was queued.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-public sealed record ShowJobRequest(string FwDataPath, string JobId, string ProductVersion);
+/// <param name="Invocations">Add a page of the <c>pangloss</c> runs the job made (argv, working directory, input digests, version, wall time, exit status, stop reason). Name the job <c>unscoped</c> to read the runs made outside any job.</param>
+/// <param name="Limit">With Invocations, the most records on the page, 1 to 200; leave it out and the page fills its byte budget.</param>
+/// <param name="Cursor">With Invocations, the previous page's nextCursor, or null for the first page.</param>
+public sealed record ShowJobRequest(string FwDataPath, string JobId, string ProductVersion,
+    bool Invocations = false, int? Limit = null, string? Cursor = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="JobId">The exact job identity returned when evidence was queued.</param>

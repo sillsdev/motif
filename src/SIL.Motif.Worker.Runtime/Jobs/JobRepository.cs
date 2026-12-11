@@ -893,6 +893,7 @@ public sealed class JobRepository
         BeforeAssessmentBindingRepository.Prune(connection, transaction);
         transaction.Commit();
         var removed = candidates.Select(candidate => candidate.JobId).ToHashSet(StringComparer.Ordinal);
+        foreach (var jobId in removed) SIL.Motif.Host.PanGloss.PanGlossInvocationStore.Remove(jobId);
         JobWordLists.RemoveUnreferenced(_database,
             all.Where(record => !removed.Contains(record.JobId)).Select(record => record.InputJson),
             _clock.UtcNow.UtcDateTime);
@@ -985,6 +986,7 @@ public sealed class JobRepository
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("The job changed concurrently; reload it before deleting.");
         ReleaseBundlePin(connection, transaction, jobId);
         BeforeAssessmentBindingRepository.Prune(connection, transaction);
+        SIL.Motif.Host.PanGloss.PanGlossInvocationStore.Remove(jobId);
     }
 
     public JobRecord Retry(string terminalJobId, string? newJobId = null)

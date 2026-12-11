@@ -24,6 +24,7 @@
     <EmbeddedResource Include="Store/review-report-before-declared-sets.json" />
     <EmbeddedResource Include="Store/StoredShapes/**/*.json" LogicalName="StoredShapes/%(RecursiveDir)%(Filename)%(Extension)" />
     <SupportedPlatform Include="windows" />
+    <ProjectReference Include="..\InvocationWriter\InvocationWriter.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\src\SIL.Motif.Cli\SIL.Motif.Cli.csproj" />
     <ProjectReference Include="..\..\src\SIL.Motif.Commands\SIL.Motif.Commands.csproj" />
     <ProjectReference Include="..\..\src\SIL.Motif.Contract\SIL.Motif.Contract.csproj" />
