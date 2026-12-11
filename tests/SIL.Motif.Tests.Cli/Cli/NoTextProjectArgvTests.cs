@@ -31,7 +31,6 @@ public sealed class NoTextProjectArgvTests : IDisposable
         Assert.True(inventory.ExitCode == 0, inventory.FailureDetails);
         using (var document = JsonDocument.Parse(inventory.Output))
         {
-            Assert.True(document.RootElement.GetProperty("hasBaseline").GetBoolean());
             Assert.Empty(document.RootElement.GetProperty("texts").EnumerateArray());
         }
 

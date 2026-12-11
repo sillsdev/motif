@@ -2576,6 +2576,9 @@ public static partial class ProposalCommands
                 }
                 if (readiness.CorrectnessAssessmentExemptionReason is { } reason)
                     postApplyNotes.Add("Correctness Assessment not required: " + reason);
+                if (!receipt.AlreadyApplied)
+                    postApplyNotes.Add("The Baseline is now stale: Apply changed the project. " +
+                        $"Capture a new one before the next Trial or Dry Run: motif baseline capture --project {project.FullFwDataPath}");
                 // Disposed here rather than in the finally so a failure can still reach the result's note.
                 try
                 {

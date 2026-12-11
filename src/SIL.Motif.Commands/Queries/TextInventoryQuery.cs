@@ -31,13 +31,9 @@ public sealed record TextChoiceSummary(
     public double OccurrenceCoveragePercent => OccurrenceCount == 0 ? 0 : 100d * InterlinearizedOccurrenceCount / OccurrenceCount;
 }
 
-/// <summary>The current Baseline's Texts, and whether there was a Baseline to read them from.</summary>
+/// <summary>The current Baseline's Texts.</summary>
 /// <param name="Texts">The Texts available for Selection.</param>
-/// <param name="HasBaseline">
-/// False when no Baseline has been captured yet. An empty <paramref name="Texts"/> means two different
-/// things — nothing captured, or a Baseline holding no Texts — and a caller that cannot tell them apart
-/// can only show an empty list with no way for a reader to know what to do about it.
-/// </param>
+/// <param name="HasBaseline">True for every response; a project with no Baseline gets a refusal instead.</param>
 public sealed record TextInventoryResponse(IReadOnlyList<TextChoiceSummary> Texts, bool HasBaseline)
 {
     /// <summary>How many Texts the Baseline holds, so a page that stops at the budget says how many it leaves.</summary>
@@ -51,15 +47,16 @@ public sealed record TextInventoryResponse(IReadOnlyList<TextChoiceSummary> Text
 /// <summary>Lists captured Text identities, titles and counts for the Selection editor.</summary>
 public static class TextInventoryQuery
 {
+    private const string NoBaselineReason = "The project has no Baseline yet, so it has no Texts to list.";
+
     public static CommandOutcome<TextInventoryResponse> Query(TextInventoryRequest request) =>
         ProjectStoreCommand.ReadExisting(request.ProjectPath,
-            CommandOutcome<TextInventoryResponse>.Success(new([], false)),
+            CommandOutcome<TextInventoryResponse>.Refused(BaselineMissingRefusal.ForProject(request.ProjectPath, NoBaselineReason)),
             (database, project) =>
         {
             var current = new BaselineRepository(database).GetCurrentEvidence(ProjectWorkspaceKey.Compute(project));
             if (current is null)
-                return CommandOutcome<TextInventoryResponse>.Success(
-                    new TextInventoryResponse(Array.Empty<TextChoiceSummary>(), HasBaseline: false));
+                return CommandOutcome<TextInventoryResponse>.Refused(BaselineMissingRefusal.ForProject(request.ProjectPath, NoBaselineReason));
             var texts = current.Summary.Texts.Select(text => new TextChoiceSummary(text.TextId, text.Title,
                 text.WordCount, text.InterlinearizedWordCount, text.OccurrenceCount, text.InterlinearizedOccurrenceCount)
             {

@@ -53,14 +53,17 @@ public sealed record RemoveAnalysisRequest(
     string? ChangeId = null, string? WordformId = null, string? Word = null, string? AnalysisId = null,
     IReadOnlyList<string>? AnalysisIds = null, Guid? TextId = null, string? ProposalId = null);
 
-/// <summary>Removes one change only if the Draft still has the revision the caller read.</summary>
+/// <summary>Removes pending changes only if the Draft still has the revision the caller read.</summary>
 /// <param name="FwDataPath">The path to the FieldWorks project's <c>.fwdata</c> file.</param>
 /// <param name="ProductVersion">The Motif product version expected by the caller.</param>
 /// <param name="ExpectedRevision">The pending-change revision the caller expects to remain current.</param>
-/// <param name="ChangeId">The id of the change to remove.</param>
+/// <param name="ChangeId">The id of the one change to remove; give exactly one of this, <paramref name="ChangeIds"/> and <paramref name="AllAgentStaged"/>.</param>
 /// <param name="ProposalId">The Proposal whose Draft holds the change, or <see langword="null"/> for pending changes.</param>
+/// <param name="ChangeIds">The ids of several changes to remove in one call; all are removed or none is.</param>
+/// <param name="AllAgentStaged">Removes every change an agent staged; an agent caller is refused, removing nothing, when the Draft also holds changes a person staged.</param>
 public sealed record RemovePendingChangeRequest(
-    string FwDataPath, string ProductVersion, string ExpectedRevision, string ChangeId, string? ProposalId = null);
+    string FwDataPath, string ProductVersion, string ExpectedRevision, string? ChangeId = null, string? ProposalId = null,
+    IReadOnlyList<string>? ChangeIds = null, bool AllAgentStaged = false);
 
 /// <summary>Checks pending changes against the current Baseline and renews only fingerprints that still fit.</summary>
 public sealed record RecheckPendingChangesRequest(

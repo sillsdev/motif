@@ -196,7 +196,7 @@ public static class CliVerbCatalog
                 "--assessment <id> (--wordform-id <id> | --text-id <guid> | --selection) [--json]" }),
         new CliVerbDescriptor("Commands", "remove-pending-change", "remove-pending-change",
             new[] { "remove-pending-change --project <fwdata> --expected-revision <revision> " +
-                "--change-id <id> [--json]" }),
+                "(--change-id <id> | --change-ids <id,id,...> | --all-agent-staged) [--json]" }),
         new CliVerbDescriptor("Commands", "recheck-pending-changes", "recheck-pending-changes",
             new[] { "recheck-pending-changes --project <fwdata> --expected-revision <revision> [--json]" }),
         new CliVerbDescriptor("Commands", "reconfirm-pending-change", "reconfirm-pending-change",

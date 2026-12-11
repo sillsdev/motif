@@ -1697,7 +1697,6 @@ public static class CommandTextRenderer
 
     private static string RenderTextInventory(TextInventoryResponse response)
     {
-        if (!response.HasBaseline) return "No Baseline yet. Run: motif baseline capture --project <fwdata>" + Environment.NewLine;
         if (response.Texts.Count == 0) return "This Baseline has no Texts." + Environment.NewLine;
         return string.Join(Environment.NewLine, response.Texts.Select(text =>
             $"{text.Title}  {text.InterlinearizationPercent:0}% interlinearized  {text.Id:D}")) + Environment.NewLine +
