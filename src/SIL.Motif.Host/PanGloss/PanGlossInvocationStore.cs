@@ -84,6 +84,15 @@ public static class PanGlossInvocationStore
             finally { (Ambient.Value, Relocated.Value) = (priorScope, priorDirectory); }
         }
 
+        /// <summary>Counts records that were never written as dropped in the captured scope and folder, and traces <c>pangloss-invocations.batch-lost</c>.</summary>
+        public void CountUnwritten(int count, string reason)
+        {
+            var (priorScope, priorDirectory) = (Ambient.Value, Relocated.Value);
+            (Ambient.Value, Relocated.Value) = (scope, directory);
+            try { Lost(PathOf(CurrentScope), count, reason); }
+            finally { (Ambient.Value, Relocated.Value) = (priorScope, priorDirectory); }
+        }
+
         /// <summary>The scope and folder, so records that share both can be written together.</summary>
         internal (string Scope, string? Directory) Key => (scope, directory);
     }

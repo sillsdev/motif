@@ -62,7 +62,7 @@ internal static class PanGlossServeRequestWriter
     private static readonly object Gate = new();
     private static int _scheduled;
 
-    static PanGlossServeRequestWriter() => AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
+    static PanGlossServeRequestWriter() => AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush(FlushWait, exiting: true);
 
     internal static void Enqueue(PanGlossInvocationStore.Frame frame, PanGlossInvocation record)
     {
@@ -79,17 +79,18 @@ internal static class PanGlossServeRequestWriter
 
     /// <summary>
     /// Writes every queued record now, waiting at most <paramref name="wait"/> for a write already in progress (each write
-    /// itself waits at most 5 s for the file lock; once the gate is held, the remaining scope groups are handed back to the queue when
-    /// <paramref name="wait"/> has passed in total). On a timeout the records stay queued for the next flush and a
-    /// structured warning <c>pangloss-invocations.flush-timeout</c> is traced.
+    /// itself waits at most 5 s for the file lock; once the gate is held, the remaining scope groups stop at <paramref name="wait"/>
+    /// in total). A live process keeps the unwritten records queued, traces <c>pangloss-invocations.flush-timeout</c> and schedules
+    /// another flush. When <paramref name="exiting"/> nothing can retry, so the unwritten records are counted as dropped instead.
     /// </summary>
-    internal static void Flush(TimeSpan wait)
+    internal static void Flush(TimeSpan wait, bool exiting = false)
     {
         var deadline = Stopwatch.StartNew();
         if (!Monitor.TryEnter(Gate, wait))
         {
             Trace.TraceWarning("pangloss-invocations.flush-timeout: a serve-request flush gave up after {0} seconds; {1} record(s) still queued",
                 wait.TotalSeconds, Pending.Count);
+            if (exiting) DropQueued(); else Rearm();
             return;
         }
         try
@@ -102,11 +103,11 @@ internal static class PanGlossServeRequestWriter
                 if (i > 0 && deadline.Elapsed >= wait)
                 {
                     // Stuck scopes would otherwise hold the gate for groups x 5 s; hand the rest back for the next flush.
-                    var requeued = 0;
-                    for (var j = i; j < groups.Count; j++)
-                        foreach (var item in groups[j]) { Pending.Enqueue(item); requeued++; }
-                    Trace.TraceWarning("pangloss-invocations.flush-timeout: a serve-request flush stopped after {0} seconds with the gate held; {1} record(s) still queued",
-                        wait.TotalSeconds, requeued);
+                    var rest = groups.Skip(i).SelectMany(group => group).ToList();
+                    Trace.TraceWarning("pangloss-invocations.flush-timeout: a serve-request flush stopped after {0} seconds with the gate held; {1} record(s) {2}",
+                        wait.TotalSeconds, rest.Count, exiting ? "dropped" : "still queued");
+                    foreach (var item in rest) Pending.Enqueue(item);
+                    if (exiting) DropQueued(); else Rearm();
                     return;
                 }
                 groups[i].First().Frame.AppendRange(groups[i].Select(item => item.Record).ToList());
@@ -114,4 +115,24 @@ internal static class PanGlossServeRequestWriter
         }
         finally { Monitor.Exit(Gate); }
     }
+
+    private static void DropQueued()
+    {
+        var lost = new List<(PanGlossInvocationStore.Frame Frame, PanGlossInvocation Record)>();
+        while (Pending.TryDequeue(out var item)) lost.Add(item);
+        foreach (var group in lost.GroupBy(item => item.Frame.Key))
+            group.First().Frame.CountUnwritten(group.Count(), "the process was exiting and the flush could not finish");
+    }
+
+    /// <summary>Schedules one more flush shortly, so a live process retries records a bounded flush handed back.</summary>
+    internal static int Rearms;
+
+    private static void Rearm()
+    {
+        Interlocked.Increment(ref Rearms);
+        if (Interlocked.Exchange(ref _scheduled, 1) != 0) return;
+        _ = Task.Delay(RetryDelay).ContinueWith(_ => { Interlocked.Exchange(ref _scheduled, 0); Flush(); }, TaskScheduler.Default);
+    }
+
+    internal static TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);
 }
