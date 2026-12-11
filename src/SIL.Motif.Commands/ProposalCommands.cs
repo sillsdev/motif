@@ -258,6 +258,7 @@ public static partial class ProposalCommands
                 }
                 (previous ?? authored).Cite(citation);
                 (previous ?? authored).CiteGuides(guideRefs);
+                RecordStagingComposer(draft, ComposerVerbNames.AddSetGlossComposer, operationId.Value);
                 EnsureContractVersion(draft, LexicalSenseOperationKinds.SetGloss);
                 RequireNoSlotConflict(draft, (previous ?? authored).OperationId);
 
@@ -317,6 +318,7 @@ public static partial class ProposalCommands
                 operation.Cite(citation);
                 operation.CiteGuides(guideRefs);
                 draft.Operations.Add(operation);
+                RecordStagingComposer(draft, ComposerVerbNames.AddDeleteLexemeFormComposer, operationId.Value);
                 EnsureContractVersion(draft, LexEntryLexemeFormOperationKinds.DeleteLexemeForm);
                 RequireNoSlotConflict(draft, operationId.Value);
 
@@ -442,6 +444,7 @@ public static partial class ProposalCommands
                 operation.Cite(citation);
                 operation.CiteGuides(guideRefs);
                 draft.Operations.Add(operation);
+                RecordStagingComposer(draft, ComposerVerbNames.PromoteGlossComposer, operationId.Value);
                 EnsureContractVersion(draft, LexicalSenseOperationKinds.SetGloss);
                 RequireNoSlotConflict(draft, operationId.Value);
 
@@ -1007,6 +1010,13 @@ public static partial class ProposalCommands
         var group = SIL.Motif.Contract.Model.OperationKind.GetGroup(kind);
         if (!draft.ContractVersions.ContainsKey(group))
             draft.ContractVersions[group] = "1.0";
+    }
+
+    /// <summary>Records the composer of an operation a verb stages directly.</summary>
+    private static void RecordStagingComposer(DraftDocument draft, string composer, string operationId)
+    {
+        draft.ComposerProvenance.RemoveAll(entry => ProvenanceOperationIds(entry) is { } ids && ids.Contains(operationId));
+        draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(new { composer, operationIds = new[] { operationId } }));
     }
 
     /// <summary>Recovers composer provenance from a committed Proposal's <c>extensions</c>.</summary>

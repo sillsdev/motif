@@ -811,6 +811,9 @@ public static partial class ProposalCommands
                     draft.Operations.Add(authored);
                     EnsureContractVersion(draft, declared.Kind);
                 }
+                if (result.Added.Length > 0 && ComposerVerbNames.Of(step.Composer) is null)
+                    throw new InvalidOperationException(
+                        $"Composer '{step.Composer}' stages operations but names no verb. Add it to ComposerVerbNames.StagingPathVerbs so Apply can name who made them.");
                 if (recordedIdentities.MayShare(step))
                     draft.ComposerProvenance.RemoveAll(provenance => SharesIdentity(provenance, step));
                 // An independent step drops only the provenance of the edits it replaced, not its target's other edits.
