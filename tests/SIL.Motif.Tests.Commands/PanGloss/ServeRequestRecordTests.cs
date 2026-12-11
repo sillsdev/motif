@@ -155,6 +155,144 @@ public sealed class ServeRequestRecordTests : IDisposable
         Assert.Equal("1", dropped.Trim());
     }
 
+    [Fact]
+    public void AFlushThatCannotTakeTheGateGivesUpWithAWarningAndKeepsTheRecords()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        var frame = PanGlossInvocationStore.Capture();
+        var gate = (object)typeof(PanGlossServeRequestWriter)
+            .GetField("Gate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        var listener = new WarningCapture();
+        System.Diagnostics.Trace.Listeners.Add(listener);
+        var held = new ManualResetEventSlim();
+        var release = new ManualResetEventSlim();
+        var holder = new Thread(() => { lock (gate) { held.Set(); release.Wait(); } });
+        holder.Start();
+        try
+        {
+            held.Wait();
+            Begin(frame, new byte[8]);
+            var watch = Stopwatch.StartNew();
+            PanGlossServeRequestWriter.Flush(TimeSpan.FromMilliseconds(50));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            release.Set();
+            holder.Join();
+            System.Diagnostics.Trace.Listeners.Remove(listener);
+        }
+        Assert.Contains("pangloss-invocations.flush-timeout", listener.Text);
+        PanGlossServeRequestWriter.Flush();
+        Assert.Equal(1, PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Total);
+    }
+
+    [Fact]
+    public void AThrownExceptionIsRecordedAsFailedWithItsTypeAndMessage()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        var frame = PanGlossInvocationStore.Capture();
+        var record = PanGlossServeRequestRecord.Begin(frame, "warm-parse", ["pangloss", "serve"], "1", 1);
+        var outcome = PanGlossServeRequestRecord.OutcomeOf(new InvalidOperationException("boom"));
+        record.End(outcome.Status, outcome.Stop, outcome.Detail);
+        PanGlossServeRequestWriter.Flush();
+        var item = Assert.Single(PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Items);
+        Assert.Equal("failed", item.Status);
+        Assert.Equal("failure", item.StopReason);
+        Assert.Equal("InvalidOperationException: boom", item.Detail);
+    }
+
+    [Fact]
+    public void ACancellationIsRecordedAsCancelledNotFailed()
+    {
+        foreach (var exception in new OperationCanceledException[] { new(), new TaskCanceledException() })
+        {
+            var outcome = PanGlossServeRequestRecord.OutcomeOf(exception);
+            Assert.Equal(("cancelled", "cancelled", (string?)null), outcome);
+        }
+    }
+
+    [Fact]
+    public void AGatedFlushStopsAtItsBoundAndHandsTheRestBack()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        PanGlossInvocationStore.Frame first, second;
+        using (PanGlossInvocationStore.BeginScope("gated-0")) first = PanGlossInvocationStore.Capture();
+        using (PanGlossInvocationStore.BeginScope("gated-1")) second = PanGlossInvocationStore.Capture();
+        var gate = typeof(PanGlossServeRequestWriter)
+            .GetField("Gate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        var listener = new WarningCapture();
+        System.Diagnostics.Trace.Listeners.Add(listener);
+        // Holding the gate keeps the enqueued background flush out of the way; the monitor is reentrant.
+        try
+        {
+            lock (gate)
+            {
+                Begin(first, new byte[8]);
+                Begin(second, new byte[8]);
+                PanGlossServeRequestWriter.Flush(TimeSpan.Zero);
+                Assert.Equal(1, PanGlossInvocationStore.Read("gated-0", 0, null)!.Total);
+                Assert.Null(PanGlossInvocationStore.Read("gated-1", 0, null));
+            }
+        }
+        finally { System.Diagnostics.Trace.Listeners.Remove(listener); }
+        Assert.Contains("pangloss-invocations.flush-timeout", listener.Text);
+        Assert.Contains("1 record(s) still queued", listener.Text);
+        PanGlossServeRequestWriter.Flush();
+        Assert.Equal(1, PanGlossInvocationStore.Read("gated-1", 0, null)!.Total);
+    }
+
+    [Fact]
+    public void AnExitFlushThatCannotFinishCountsTheUnwrittenRecordsAsDropped()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        PanGlossInvocationStore.Frame first, second;
+        using (PanGlossInvocationStore.BeginScope("exit-0")) first = PanGlossInvocationStore.Capture();
+        using (PanGlossInvocationStore.BeginScope("exit-1")) second = PanGlossInvocationStore.Capture();
+        var gate = typeof(PanGlossServeRequestWriter)
+            .GetField("Gate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        lock (gate)
+        {
+            Begin(first, new byte[8]);
+            Begin(second, new byte[8]);
+            PanGlossServeRequestWriter.Flush(TimeSpan.Zero, exiting: true);
+            Assert.Equal(1, PanGlossInvocationStore.Read("exit-0", 0, null)!.Total);
+            Assert.Null(PanGlossInvocationStore.Read("exit-1", 0, null)?.Items.FirstOrDefault());
+        }
+        PanGlossServeRequestWriter.Flush();
+        Assert.Null(PanGlossInvocationStore.Read("exit-1", 0, null)?.Items.FirstOrDefault());
+        var dropped = File.ReadAllText(Path.Combine(PanGlossInvocationStore.Directory(), "exit-1.jsonl.dropped"));
+        Assert.Equal("1", dropped.Trim());
+    }
+
+    [Fact]
+    public void AHandedBackFlushIsRetriedByTheLiveProcessWithoutANewRequest()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        PanGlossInvocationStore.Frame first, second;
+        using (PanGlossInvocationStore.BeginScope("retry-0")) first = PanGlossInvocationStore.Capture();
+        using (PanGlossInvocationStore.BeginScope("retry-1")) second = PanGlossInvocationStore.Capture();
+        var gate = typeof(PanGlossServeRequestWriter)
+            .GetField("Gate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        var before = PanGlossServeRequestWriter.Rearms;
+        var delay = PanGlossServeRequestWriter.RetryDelay;
+        PanGlossServeRequestWriter.RetryDelay = TimeSpan.FromMilliseconds(20);
+        try
+        {
+            lock (gate)
+            {
+                Begin(first, new byte[8]);
+                Begin(second, new byte[8]);
+                PanGlossServeRequestWriter.Flush(TimeSpan.Zero);
+            }
+            var wait = Stopwatch.StartNew();
+            while (PanGlossInvocationStore.Read("retry-1", 0, null) is null && wait.Elapsed < TimeSpan.FromSeconds(30)) Thread.Sleep(20);
+        }
+        finally { PanGlossServeRequestWriter.RetryDelay = delay; }
+        Assert.True(PanGlossServeRequestWriter.Rearms > before);
+        Assert.Equal(1, PanGlossInvocationStore.Read("retry-1", 0, null)!.Total);
+    }
+
     private sealed class WarningCapture : System.Diagnostics.TraceListener
     {
         private readonly System.Text.StringBuilder _text = new();
