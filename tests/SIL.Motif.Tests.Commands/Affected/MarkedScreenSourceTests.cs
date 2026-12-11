@@ -57,12 +57,12 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         return marks;
     }
 
-    private static MarkedScreenRun Run(IPanGlossInvoker invoker, AffectedMarks marks, string[]? words = null, string? scratchRoot = null, bool? keepScratch = null)
+    private static MarkedScreenRun Run(IPanGlossInvoker invoker, AffectedMarks marks, string[]? words = null, string? scratchRoot = null, bool? keepScratch = null, List<string>? notices = null)
     {
         var grammar = Path.GetTempFileName();
         try
         {
-            return new MarkedScreenSource(invoker, scratchRoot: scratchRoot, keepScratch: keepScratch).Screen(new MarkedScreenInput(grammar, grammar, marks, words ?? Words, null), _ => { }, default);
+            return new MarkedScreenSource(invoker, scratchRoot: scratchRoot, keepScratch: keepScratch).Screen(new MarkedScreenInput(grammar, grammar, marks, words ?? Words, null), notices is null ? _ => { } : notices.Add, default);
         }
         finally { File.Delete(grammar); }
     }
@@ -83,7 +83,8 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
                 kept.Add(screen.KeptScratch);
                 return ([], Summary(name));
             });
-            Run(invoker, marks, scratchRoot: root, keepScratch: true);
+            var notices = new List<string>();
+            Run(invoker, marks, scratchRoot: root, keepScratch: true, notices: notices);
             Assert.Equal(2, kept.Count);
             var scratch = Assert.Single(kept.Distinct()!);
             Assert.Equal(root, Path.GetDirectoryName(scratch));
@@ -91,7 +92,10 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
             Assert.True(File.Exists(Path.Combine(scratch!, "queries-before.json")));
 
             kept.Clear();
-            Run(invoker, marks, scratchRoot: root, keepScratch: false);
+            Assert.Contains(notices, notice => notice.Contains("never prunes") && notice.Contains(scratch!));
+            var defaultNotices = new List<string>();
+            Run(invoker, marks, scratchRoot: root, keepScratch: false, notices: defaultNotices);
+            Assert.DoesNotContain(defaultNotices, notice => notice.StartsWith("Kept scratch"));
             Assert.All(kept, path => Assert.Null(path));
             Assert.Single(Directory.GetDirectories(root));
         }

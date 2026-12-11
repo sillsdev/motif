@@ -71,6 +71,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         var budget = input.Budget ?? ownedBudget!;
         var scratch = MakeScratch();
         var keep = keepScratch ?? KeepScratch();
+        if (keep)
+            notice($"Kept scratch at {scratch}: {KeepScratchVariable} keeps the words and queries of every Affected screen and never prunes them; delete the folder when you are done.");
         try
         {
             var wordsPath = Path.Combine(scratch, "words.tsv");

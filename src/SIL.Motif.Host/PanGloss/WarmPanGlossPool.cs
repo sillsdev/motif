@@ -694,13 +694,16 @@ public sealed class WarmPanGlossPool : IDisposable
                 start.ArgumentList.Add(limit.ToWorkCapArgument());
             }
             PanGlossChildProcess process;
+            using var record = PanGlossSpawnRecord.Begin("serve", "serve", start);
             try { process = job.Start(start); }
             catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException
                                                   or IOException or UnauthorizedAccessException)
             {
+                record.NotStarted(exception.Message);
                 Fail("serve-start-failed", $"Could not start '{executable}': {exception.Message}");
                 return false;
             }
+            record.Resident();
             var reader = new TerminatedLineReader(process.InteractiveOutput!, PanGlossProcessEnvironment.StreamEncoding);
             lock (_lock)
             {

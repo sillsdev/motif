@@ -133,7 +133,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
 
         var first = PanGlossInvocationStore.Read("job-many", 0, null)!;
         Assert.Equal(PanGlossInvocationStore.MaximumRecords, first.Total);
-        Assert.Equal("label-5", first.Items[0].Label);
+        Assert.Equal("label-" + (PanGlossInvocationStore.MaximumRecords + 4), first.Items[0].Label);
         Assert.NotNull(first.NextCursor);
         Assert.True(Encoding.UTF8.GetByteCount(System.Text.Json.JsonSerializer.Serialize(first)) < 8 * 1024);
 
@@ -143,7 +143,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
         {
             Assert.True(SIL.Motif.Contract.Responses.ResultPaging.TryOffset(next, out var offset));
             page = PanGlossInvocationStore.Read("job-many", offset, null)!;
-            Assert.Equal(offset, page.Items[0].Sequence);
+            Assert.Equal(PanGlossInvocationStore.MaximumRecords - 1 - offset, page.Items[0].Sequence);
             seen += page.Items.Count;
         }
         Assert.Equal(PanGlossInvocationStore.MaximumRecords, seen);
@@ -159,6 +159,80 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
         PanGlossInvocationStore.Remove("job-gone");
         Assert.False(PanGlossInvocationStore.Exists("job-gone"));
         Assert.Null(PanGlossInvocationStore.Read("job-gone", 0, null));
+    }
+
+    [Fact]
+    public async Task WritersThatShareTheFolderNeverLoseEachOthersRecords()
+    {
+        using var relocated = Use();
+        var directory = PanGlossInvocationStore.Directory();
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(writer => Task.Run(() =>
+        {
+            // Each task is its own async flow with its own scope, as separate processes are.
+            using var folder = PanGlossInvocationStore.RelocateForTest(directory);
+            for (var index = 0; index < 20; index++) PanGlossInvocationStore.Append(Sample($"w{writer}-{index}", "x"));
+        })));
+        var page = PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!;
+        Assert.Equal(160, page.Total);
+        var all = new List<string>();
+        for (var offset = 0; ; )
+        {
+            page = PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, offset, null)!;
+            all.AddRange(page.Items.Select(item => item.Label));
+            if (page.NextCursor is null) break;
+            Assert.True(SIL.Motif.Contract.Responses.ResultPaging.TryOffset(page.NextCursor, out offset));
+        }
+        Assert.Equal(160, all.Distinct().Count());
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+    }
+
+    [Fact]
+    public void AStaleTemporaryFileLeftByACrashIsSweptOnTheNextAppend()
+    {
+        using var relocated = Use();
+        var directory = PanGlossInvocationStore.Directory();
+        Directory.CreateDirectory(directory);
+        var stale = Path.Combine(directory, "unscoped.jsonl.dead.tmp");
+        var fresh = Path.Combine(directory, "unscoped.jsonl.live.tmp");
+        File.WriteAllText(stale, "x");
+        File.WriteAllText(fresh, "x");
+        File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddHours(-1));
+        PanGlossInvocationStore.Append(Sample("x", "y"));
+        Assert.False(File.Exists(stale));
+        Assert.True(File.Exists(fresh));
+    }
+
+    [Fact]
+    public void ASpawnRecordNamesItsArgvAndHowTheProcessEnded_AndAnUnfinishedOneIsWrittenAsFailed()
+    {
+        using var relocated = Use();
+        var project = File_("g.fwdata", "grammar");
+        var start = new System.Diagnostics.ProcessStartInfo(FakeParser.ExecutablePath);
+        start.ArgumentList.Add("import");
+        start.ArgumentList.Add(project);
+        using (var record = PanGlossSpawnRecord.Begin("realizes-import", "import", start)) record.Ended(0);
+        using (PanGlossSpawnRecord.Begin("realizes-batch", "batch", start)) { }
+        var items = PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Items;
+        Assert.Equal(["realizes-batch", "realizes-import"], items.Select(item => item.Label));
+        Assert.Equal("incomplete", items[0].Status);
+        Assert.Equal("completed", items[1].Status);
+        Assert.Equal(0, items[1].ExitCode);
+        Assert.Equal(project, Assert.Single(items[1].Inputs).Path);
+    }
+
+    [Fact]
+    public void AnUnchangedInputIsDigestedOnce_AndAChangedOneAgain()
+    {
+        var path = File_("cache.fwdata", "one");
+        var start = new System.Diagnostics.ProcessStartInfo(FakeParser.ExecutablePath);
+        start.ArgumentList.Add(path);
+        var first = new PanGlossInvocationNote(); first.Started(start);
+        File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path));
+        var second = new PanGlossInvocationNote(); second.Started(start);
+        Assert.Equal(first.Inputs[0].Sha256, second.Inputs[0].Sha256);
+        File.WriteAllText(path, "two");
+        var third = new PanGlossInvocationNote(); third.Started(start);
+        Assert.NotEqual(first.Inputs[0].Sha256, third.Inputs[0].Sha256);
     }
 
     private static PanGlossInvocation Sample(string label, string argument) => new(0, label, "screen", ["pangloss", argument],

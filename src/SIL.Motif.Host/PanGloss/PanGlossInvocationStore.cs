@@ -29,7 +29,6 @@ public static class PanGlossInvocationStore
     public const int PageByteBudget = 5000;
 
     private const string Suffix = ".jsonl";
-    private static readonly object Gate = new();
     private static readonly AsyncLocal<string?> Ambient = new();
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never };
 
@@ -102,41 +101,75 @@ public static class PanGlossInvocationStore
         try
         {
             var path = PathOf(CurrentScope);
-            lock (Gate)
-            {
-                System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                var lines = File.Exists(path) ? File.ReadAllLines(path).Where(line => line.Length > 0).ToList() : [];
-                lines.Add(JsonSerializer.Serialize(record with { Sequence = 0 }, Json));
-                if (lines.Count > MaximumRecords) lines.RemoveRange(0, lines.Count - MaximumRecords);
-                var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                File.WriteAllLines(temporary, lines, new UTF8Encoding(false));
-                File.Move(temporary, path, overwrite: true);
-            }
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            SweepStale(Path.GetDirectoryName(path)!);
+            using var gate = AcquireLock(path);
+            if (gate is null) return;
+            var lines = File.Exists(path) ? File.ReadAllLines(path).Where(line => line.Length > 0).ToList() : [];
+            lines.Add(JsonSerializer.Serialize(record with { Sequence = 0 }, Json));
+            if (lines.Count > MaximumRecords) lines.RemoveRange(0, lines.Count - MaximumRecords);
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + TemporarySuffix;
+            File.WriteAllLines(temporary, lines, new UTF8Encoding(false));
+            File.Move(temporary, path, overwrite: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { }
+    }
+
+    private const string TemporarySuffix = ".tmp";
+    private static readonly TimeSpan StaleTemporary = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Takes the OS file lock beside a records file, so the CLI, the MCP host and the worker, which share the folder, never lose
+    /// each other's records; null when it could not be had in <see cref="LockWait"/>, and the record is then skipped.
+    /// </summary>
+    private static FileStream? AcquireLock(string path)
+    {
+        var deadline = DateTime.UtcNow + LockWait;
+        while (true)
+        {
+            try { return new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (DateTime.UtcNow < deadline) { Thread.Sleep(10); }
+            catch (IOException) { return null; }
+        }
+    }
+
+    // A crash between writing and renaming leaves a temporary file no one will finish.
+    private static void SweepStale(string directory)
+    {
+        try
+        {
+            foreach (var file in System.IO.Directory.EnumerateFiles(directory, "*" + TemporarySuffix))
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > StaleTemporary)
+                    try { File.Delete(file); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Whether the scope has a records file.</summary>
     public static bool Exists(string scope) => File.Exists(PathOf(scope));
 
     /// <summary>
-    /// One page of a scope's records from <paramref name="offset"/>, at most <paramref name="limit"/> of them and at most
-    /// <see cref="PageByteBudget"/> bytes of JSON; null when the scope has none.
+    /// One page of a scope's records, newest first, from <paramref name="offset"/> records in, at most <paramref name="limit"/> of them
+    /// and at most <see cref="PageByteBudget"/> bytes of JSON; null when the scope has none. A record's
+    /// <see cref="PanGlossInvocation.Sequence"/> is its place in the file, oldest first.
     /// </summary>
     public static PanGlossInvocationPage? Read(string scope, int offset, int? limit)
     {
         var path = PathOf(scope);
         string[] lines;
-        lock (Gate)
+        try
         {
             if (!File.Exists(path)) return null;
-            try { lines = File.ReadAllLines(path).Where(line => line.Length > 0).ToArray(); }
-            catch (IOException) { return null; }
+            lines = File.ReadAllLines(path).Where(line => line.Length > 0).ToArray();
         }
+        catch (IOException) { return null; }
         var items = new List<PanGlossInvocation>();
         var bytes = 0;
-        for (var index = offset; index < lines.Length && items.Count < (limit ?? ResultPaging.MaxLimit); index++)
+        var rank = offset;
+        for (; rank < lines.Length && items.Count < (limit ?? ResultPaging.MaxLimit); rank++)
         {
+            var index = lines.Length - 1 - rank;
             PanGlossInvocation record;
             try { record = JsonSerializer.Deserialize<PanGlossInvocation>(lines[index], Json)! with { Sequence = index }; }
             catch (JsonException) { continue; }
@@ -145,17 +178,20 @@ public static class PanGlossInvocationStore
             items.Add(record);
             bytes += size;
         }
-        var next = items.Count == 0 ? null : ResultPaging.NextCursor(offset, items.Count, lines.Length);
-        // A skipped unreadable line must not make the cursor repeat it.
-        if (items.Count > 0 && items[^1].Sequence + 1 != offset + items.Count)
-            next = items[^1].Sequence + 1 < lines.Length ? ResultPaging.Cursor(items[^1].Sequence + 1) : null;
+        // rank is the first record this page did not take; a skipped unreadable record must not make the cursor repeat it.
+        var next = items.Count == 0 || rank >= lines.Length ? null : ResultPaging.Cursor(rank);
         return new PanGlossInvocationPage(scope, lines.Length, items, next);
     }
 
     /// <summary>Removes a scope's records; called when its job is purged.</summary>
     public static void Remove(string scope)
     {
-        try { lock (Gate) File.Delete(PathOf(scope)); }
+        try
+        {
+            var path = PathOf(scope);
+            using (AcquireLock(path)) File.Delete(path);
+            File.Delete(path + ".lock");
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 }

@@ -6,14 +6,14 @@ namespace SIL.Motif.Contract.Jobs;
 /// <summary>One file a PanGloss run read: where it was, how big, and its SHA-256 so the exact input can be told from a later one.</summary>
 /// <param name="Path">The file's full path when the run started.</param>
 /// <param name="Bytes">The file's size when the run started.</param>
-/// <param name="Sha256">Lower-case hex SHA-256 of the file, or null when it was too large to digest (see <see cref="Bytes"/>).</param>
+/// <param name="Sha256">The file's SHA-256 as <c>sha256:</c> followed by lower-case hex, or null when it was too large to digest (see <see cref="Bytes"/>).</param>
 public sealed record PanGlossInvocationInput(
     [property: JsonPropertyName("path")] string Path,
     [property: JsonPropertyName("bytes")] long Bytes,
     [property: JsonPropertyName("sha256"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sha256);
 
 /// <summary>What Motif recorded about one <c>pangloss</c> process it ran, so a slow or wrong run can be reproduced.</summary>
-/// <param name="Sequence">The record's position in its scope, from 0; a page cursor names it.</param>
+/// <param name="Sequence">The record's place in its scope's file, from 0 for the oldest.</param>
 /// <param name="Label">The work the run was for, such as <c>affected-before</c>.</param>
 /// <param name="Subcommand">The PanGloss subcommand, such as <c>screen</c>, <c>batch</c> or <c>parse</c>.</param>
 /// <param name="Argv">The executable then each argument, one item each, exactly as started (long items are shortened).</param>
@@ -46,7 +46,7 @@ public sealed record PanGlossInvocation(
 /// <summary>One bounded page of a scope's PanGloss run records.</summary>
 /// <param name="Scope">The job id the records belong to, or <c>unscoped</c> for runs made outside a job.</param>
 /// <param name="Total">How many records the scope holds.</param>
-/// <param name="Items">This page's records, oldest first; the page stops before the reply passes its byte budget.</param>
+/// <param name="Items">This page's records, newest first; the page stops before the reply passes its byte budget.</param>
 /// <param name="NextCursor">The cursor that reads the next page, or null at the end.</param>
 public sealed record PanGlossInvocationPage(
     [property: JsonPropertyName("scope")] string Scope,
