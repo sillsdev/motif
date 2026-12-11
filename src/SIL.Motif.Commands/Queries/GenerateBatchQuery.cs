@@ -36,6 +36,9 @@ public sealed record GenerateBatchRequest(
 /// An input row is <c>{"id":"r1","entry":"&lt;entry guid or Motif id, or entry:msa&gt;","sense":"&lt;sense guid or Motif id&gt;","cell":[...]}</c>.
 /// At least one of <c>entry</c> and <c>sense</c> is given. <c>cell</c> names affix analyses like <c>explain --morpheme --with</c>:
 /// an array of strings is one combination in generation order, an array of arrays one combination each (at most 10,000).
+/// A combination lists the outermost-applied morpheme first, which for suffixes is the reverse of surface order, and every
+/// morpheme including null affixes, because explain fills no slots; a combination that generates nothing is retried
+/// reversed and, when that generates, the none row says so (cause <c>generated_empty_order</c>) without using it.
 /// Without a <c>cell</c> the root is generated alone. A row that cannot be sent is an <c>error</c> row in the artifact and
 /// never stops the batch.
 /// </remarks>
@@ -168,6 +171,7 @@ public static class GenerateBatchQuery
 
                         var seen = new bool[planned.Lines.Count + 1];
                         var read = 0;
+                        var deferred = new List<(GenerateBatchRow Row, PlannedLine Sent)>();
                         string? held = null;
                         if (File.Exists(parserRows))
                             foreach (var text in File.ReadLines(parserRows))
@@ -184,11 +188,16 @@ public static class GenerateBatchQuery
                             if (planned.Lines[number - 1] is { } sent && !seen[number])
                                 Emit(NoResult(sent, stopped));
 
+                        foreach (var row in ProbeOrder(invoker, grammarPath, deferred, scratch, request, stopped, cancellationToken))
+                            Emit(row);
+
                         int Take(string text)
                         {
                             var row = Project(text, planned);
                             if (row.Line is { } at && at >= 1 && at <= planned.Lines.Count) seen[at] = true;
-                            Emit(row);
+                            if (MayBeListedInSurfaceOrder(row) && planned.Lines[row.Line!.Value - 1] is { } source)
+                                deferred.Add((row, source));
+                            else Emit(row);
                             return 1;
                         }
                     }
@@ -208,6 +217,80 @@ public static class GenerateBatchQuery
         }
         return CommandOutcome<GenerateBatchResponse>.Success(
             tally.ToResponse(outPath, grammarHash, parserVersion, tracedAgainst, stopReason, stopMessage));
+    }
+
+    /// <summary>The cause code of a none row whose reversed combination generates: the combination was probably listed in surface order.</summary>
+    internal const string GeneratedEmptyOrderCode = "generated_empty_order";
+
+    private static bool MayBeListedInSurfaceOrder(GenerateBatchRow row) =>
+        row is { Status: "none", Cause.Code: "generated_empty", Line: >= 1, Cell.Count: >= 2, ComboKey: not null, Target.Msa: not null };
+
+    /// <summary>Retries each multi-morpheme none row reversed; a hit is named in the cause, never used.</summary>
+    private static IEnumerable<GenerateBatchRow> ProbeOrder(IPanGlossInvoker invoker, string grammarPath,
+        List<(GenerateBatchRow Row, PlannedLine Sent)> deferred, string scratch, GenerateBatchRequest request,
+        bool runStopped, CancellationToken cancellationToken)
+    {
+        if (deferred.Count == 0) yield break;
+        if (runStopped || cancellationToken.IsCancellationRequested)
+        {
+            foreach (var (row, _) in deferred)
+                yield return row with { Cause = row.Cause! with { Message = row.Cause.Message + " The run stopped early, so the order was not checked." } };
+            yield break;
+        }
+        var probes = new List<PlannedLine?>();
+        var swapped = new List<IReadOnlyList<ResolvedMorpheme>?>();
+        foreach (var (row, sent) in deferred)
+        {
+            var combination = sent.Cell?.FirstOrDefault(c =>
+                string.Equals(string.Join('+', c.Select(m => m.MsaGuid)), row.ComboKey, StringComparison.Ordinal));
+            var reversed = combination?.Reverse().ToArray();
+            if (combination is null || reversed!.Select(m => m.MsaGuid).SequenceEqual(combination.Select(m => m.MsaGuid)))
+            {
+                probes.Add(null);
+                swapped.Add(null);
+                continue;
+            }
+            probes.Add(new PlannedLine(probes.Count + 1, (probes.Count + 1).ToString(CultureInfo.InvariantCulture),
+                sent.EntryGuid, sent.SenseGuid, row.Target.Msa!, [reversed!]));
+            swapped.Add(reversed);
+        }
+        var found = new Dictionary<int, IReadOnlyList<string>>();
+        var finished = false;
+        if (probes.Any(p => p is not null))
+        {
+            var probePath = Path.Combine(scratch, "order-probe.jsonl");
+            var lines = probes.Select(p => p is null ? string.Empty : p.ToLine(request.TimeoutMs, request.MaxWork)).ToArray();
+            var outcome = invoker.RunAsync(new PanGlossRequest.GenerateRequests(grammarPath, lines, probePath),
+                "generate-batch-order", cancellationToken, WallClockFor(probes.Count(p => p is not null), request.TimeoutMs))
+                .GetAwaiter().GetResult();
+            finished = outcome is PanGlossOutcome.Completed;
+            var plan = new Planned(probes, [], false);
+            if (File.Exists(probePath))
+                foreach (var text in File.ReadLines(probePath))
+                {
+                    if (string.IsNullOrWhiteSpace(text) || !IsJson(text)) continue;
+                    var probe = Project(text, plan);
+                    if (probe is { Status: "ok", Line: >= 1 } && probe.Line <= probes.Count && probe.Surfaces.Count > 0)
+                        found[probe.Line.Value - 1] = probe.Surfaces.Select(surface => surface.Surface).Distinct(StringComparer.Ordinal).Take(3).ToArray();
+                }
+        }
+        for (var index = 0; index < deferred.Count; index++)
+        {
+            var (row, _) = deferred[index];
+            if (found.TryGetValue(index, out var surfaces))
+            {
+                var order = string.Join(", ", swapped[index]!.Select(m => $"\"{m.Form ?? m.MsaGuid}\""));
+                yield return row with
+                {
+                    Cause = new GenerateBatchCause(GeneratedEmptyOrderCode,
+                        $"{row.Cause!.Message} Listed in surface order? The reverse order [{order}] generates {string.Join(", ", surfaces)}. " +
+                        "Nothing was substituted: list the outermost-applied morpheme first (for suffixes the reverse of surface order) in 'cell'."),
+                };
+            }
+            else if (swapped[index] is not null && !finished)
+                yield return row with { Cause = row.Cause! with { Message = row.Cause.Message + " The reverse-order probe did not finish, so the order was not checked." } };
+            else yield return row;
+        }
     }
 
     /// <summary>Why a run that stopped early still keeps its rows, or null when nothing is kept.</summary>

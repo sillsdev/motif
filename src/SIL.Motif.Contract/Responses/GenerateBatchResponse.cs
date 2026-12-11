@@ -14,7 +14,7 @@ public static class GenerateBatchSchema
 }
 
 /// <summary>Why a row has no surface: a PanGloss cause or the reason Motif could not send the row.</summary>
-/// <param name="Code">The cause code, such as <c>generated_empty</c>, <c>cap</c>, <c>unknown_entry</c> or <c>bad_row</c>.</param>
+/// <param name="Code">The cause code, such as <c>generated_empty</c>, <c>generated_empty_order</c> (the combination reversed generates), <c>cap</c>, <c>unknown_entry</c> or <c>bad_row</c>.</param>
 /// <param name="Message">A sentence saying what happened, or null when the code says it.</param>
 public sealed record GenerateBatchCause(string Code, string? Message);
 
