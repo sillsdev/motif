@@ -82,13 +82,15 @@ if (-not $server.WaitForExit(60000)) { $server.Kill($true); throw 'motif mcp did
 if ($toolCount -lt 1) { throw "motif mcp answered tools/list with no tools. stderr: $($stderrTask.GetAwaiter().GetResult())" }
 Write-Host "motif mcp tools/list: $toolCount tools"
 
-& $motif analyses --project $Project | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'motif analyses could not read the project from the extracted package.' }
+& $motif texts list --project $Project --json | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'motif texts list could not read the project from the extracted package.' }
 Write-Host 'LibLCM-backed read of the project succeeded'
 
-$queued = (& $motif baseline-refresh --project $Project) -join ''
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($queued)) { throw 'motif did not queue a Worker job.' }
-$jobId = $queued.Trim()
+& $motif baseline capture --project $Project --json | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'motif baseline capture failed.' }
+$queued = (& $motif jobs list --json) -join "`n" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or @($queued.jobs).Count -lt 1) { throw 'motif baseline capture did not queue a Worker job.' }
+$jobId = @($queued.jobs)[0].jobId
 $workerLog = Join-Path $WorkDirectory 'worker.log'
 & $worker --root $env:MOTIF_WORKER_ROOT --no-parser --idle-ms 1000 *> $workerLog
 if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $workerLog; throw "The packaged Worker exited with $LASTEXITCODE." }
