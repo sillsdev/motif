@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 2026-11-14.
 
+**Superseded 2026-12-11:** Superseded by [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md): Motif ships a CLI-only archive and a VS Code extension, not a Velopack App payload.
+
 ## Context
 
 The window, CLI, Worker and PanGloss must find the same runtime files after installation, and FieldWorks must

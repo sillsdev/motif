@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 2026-11-14.
 
+**Superseded 2026-12-11:** Superseded by [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md): the person-facing window is now a VS Code extension.
+
 **Amended 2026-11-17:** Hand-analysis annotation and its full-fidelity Home boundary.
 
 ## Context

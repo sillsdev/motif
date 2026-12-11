@@ -44,6 +44,7 @@ Decisions in force are edited in place; new topics receive new numbers.
 - [ADR 0042](0042-typed-sources-are-items-of-a-guide-sources-list-and-a-section-cites-one-by-link.md)
 - [ADR 0043](0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md)
 - [ADR 0044](0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md)
+- [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md)
 
 ## Historical crosswalk
 

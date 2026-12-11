@@ -416,7 +416,7 @@ The Motif assistant's approving evaluation of one analysis that no person has de
 _Avoid_: Assistant Opinion, agent approval, AI opinion, draft opinion
 
 **Objection**:
-The Motif assistant's disapproving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent. It is the counterpart of an **Attestation**. It is never protected as a person's Disapproved: losing an objected reading is an Alert, not a regression, until a person Promotes it. While it stands, an Ambiguity Pattern cannot excuse the word.
+The Motif assistant's disapproving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent. It is the counterpart of an **Attestation**. It is never protected as a person's Disapproved: losing an objected reading is an Alert, not a regression, until a person Promotes it. While it stands, an Ambiguity Pattern cannot excuse the word, unless a person has Approved that reading: a person's Approved overrides an Objection for excusal. The Objection stays on record, and a person can still Promote it to Disapproved.
 _Avoid_: Assistant Disapproval, agent rejection, AI veto, flag
 
 **Promote**:
@@ -576,7 +576,7 @@ A word with two or more readings.
 _Avoid_: ambiguous word, homograph, duplicate
 
 **Accounted-for** / **Unaccounted** (doubled word):
-A doubled word is accounted for when all its readings are approved or attested, or when an applied Ambiguity Pattern covers its variation. A person's Disapproved Opinion, or an Objection, on one of its readings stops a pattern excusing it. Any other doubled word is unaccounted.
+A doubled word is accounted for when all its readings are approved or attested, or when an applied Ambiguity Pattern covers its variation. A person's Disapproved Opinion on one of its readings stops a pattern excusing it, and so does an Objection on a reading no person has Approved. Any other doubled word is unaccounted.
 _Avoid_: resolved, disputed, contested, explained
 
 **Pattern-only word**:

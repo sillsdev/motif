@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 2026-11-14.
 
+**Superseded 2026-12-11:** Superseded by [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md): pages are VS Code webviews, not an Avalonia workspace.
+
 ## Context
 
 A project workspace lets a person inspect evidence and work on changes without repeating a wizard. Shared page,

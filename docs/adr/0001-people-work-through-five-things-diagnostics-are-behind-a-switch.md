@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 2026-11-14.
 
+**Superseded 2026-12-11:** Superseded by [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md) for the window and its pages; the five things stay the person's working surface.
+
 ## Context
 
 People need to understand their texts and grammar and decide whether a proposed change helps. The grammar's
