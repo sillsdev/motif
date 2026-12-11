@@ -12,7 +12,7 @@ namespace SIL.Motif.Host.Assess;
 /// measured. Only its sound "no" settles a word (HermitCrab has 0 readings for it); "yes" and "undecided" never do.
 /// </summary>
 /// <remarks>
-/// A screen that fails (refused build, guess-roots not off, killed, timed out, unreadable rows) answers undecided for every word and
+/// A screen that fails (refused build, killed, timed out, unreadable rows) answers undecided for every word and
 /// says why in <see cref="SecondPassScreen.Failure"/>; the caller then parses every unfinished word again. Its scratch files live in
 /// a folder the assessment store owns and are deleted once read.
 /// </remarks>
@@ -20,9 +20,6 @@ internal static class SecondPassScreener
 {
     /// <summary>The reason code the screen gives a "no" that only means the character table cannot segment the word.</summary>
     internal const string InvalidShapeReason = "shape.invalid";
-
-    /// <summary>The reason code for a grammar with GuessRoots on.</summary>
-    internal const string GuessRootsReason = "construct.guess-roots";
 
     private static readonly UTF8Encoding Utf8 = new(false);
 
@@ -58,21 +55,17 @@ internal static class SecondPassScreener
             var summaryPath = Path.Combine(scratch, "screen-summary.json");
             await File.WriteAllTextAsync(wordsPath, string.Concat(words.Select(item => item.Word + "\t1\n")), Utf8, cancellationToken)
                 .ConfigureAwait(false);
-            var outcome = await invoker.RunAsync(new PanGlossRequest.Screen(grammarPath, wordsPath, null, rowsPath, summaryPath) { FollowGrammarGuessRoots = true },
+            var outcome = await invoker.RunAsync(new PanGlossRequest.Screen(grammarPath, wordsPath, null, rowsPath, summaryPath),
                 "assess:second-pass-screen", cancellationToken, WallClockCap(words.Count)).ConfigureAwait(false);
             if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
             if (outcome is not PanGlossOutcome.Completed) return Failed(FailureReason(outcome));
             using var summary = JsonDocument.Parse(await File.ReadAllTextAsync(summaryPath, cancellationToken).ConfigureAwait(false));
             var root = summary.RootElement;
-            // With no --guess flag a guessing grammar is refused.
             if (root.TryGetProperty("build", out var build) && build.TryGetProperty("status", out var status) && status.GetString() == "refused")
             {
                 var reason = build.TryGetProperty("reason", out var why) ? why.GetString() : "unknown";
-                return Failed(reason == GuessRootsReason ? "guess-roots-on" : "screen-build-refused:" + reason);
+                return Failed("screen-build-refused:" + reason);
             }
-            if (!(root.TryGetProperty("guessRoots", out var guess) && guess.ValueKind == JsonValueKind.Object &&
-                  guess.TryGetProperty("effective", out var effective) && effective.ValueKind == JsonValueKind.False))
-                return Failed("guess-roots-on");
             var rows = Read(await File.ReadAllLinesAsync(rowsPath, cancellationToken).ConfigureAwait(false), words);
             var settled = rows.Where(row => row.Outcome == "no" && row.Reason != InvalidShapeReason).ToArray();
             var yes = rows.Count(row => row.Outcome == "yes");

@@ -662,9 +662,6 @@ public abstract record PanGlossRequest
     {
         public override string Subcommand => "screen";
 
-        /// <summary>True sends no --guess flag, so the screen follows the grammar's GuessRoots as a batch does; false forces guessing off.</summary>
-        public bool FollowGrammarGuessRoots { get; init; }
-
         /// <summary>The scratch folder the caller is keeping for hand-off (it holds the inputs and rows); recorded with the run, never read.</summary>
         [JsonIgnore]
         public string? KeptScratch { get; init; }
@@ -694,8 +691,6 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add(RowsPath);
             startInfo.ArgumentList.Add("--summary-out");
             startInfo.ArgumentList.Add(SummaryPath);
-            // Guess off: HC guesses only after the lexicon misses and the gate ignores guessed readings.
-            if (!FollowGrammarGuessRoots) startInfo.ArgumentList.Add("--guess=false");
             if (DeadlineMs is { } deadline)
             {
                 startInfo.ArgumentList.Add("--deadline-ms");

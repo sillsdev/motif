@@ -221,7 +221,7 @@ public static class ReadSubjects
         Many("source", "Where the word is read: texts for a wordform of the project, corpus for a word of an Active corpus or word-list Source, non-word for a word of a non-word Source, operation for a word a change names."),
         Many("sources", "The id of each registered Source the word is read from, as `motif source list` shows it; empty for a Text word that no Source holds."),
         Many("objects", "The marked queries that reach the word, each named <operationId>/<objectId>; empty when the word is in the set by a fallback."),
-        Text("fallback", "Why the word is in the set without a marked answer: screen-unavailable (also a screen run that timed out, was parser-killed, ran out of memory, was refused or did not complete, with the side in the suffix), a screen that did not report root guessing off (screen-guess-roots-on), a refused build or query, an unmarkable change, or undecided with the screen's reason."),
+        Text("fallback", "Why the word is in the set without a marked answer: screen-unavailable (also a screen run that timed out, was parser-killed, ran out of memory, was refused or did not complete, with the side in the suffix), a refused build or query, an unmarkable change, or undecided with the screen's reason."),
     ], ["form", "source", "sources", "objects", "fallback"], "form", "motif query affected --project <fwdata> --at <proposalId>");
 
     /// <summary>Guide sections: one row per section of the Grammar Guide, with what it links and the words its evidence names.</summary>

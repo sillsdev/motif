@@ -1,6 +1,6 @@
 {
-  "tag": "v0.39.27",
-  "source": "PanGloss tag v0.39.27, commit 0a2b1f6079aa26fbef6fa4b42de5198b9bbb11f5, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
+  "tag": "v0.39.29",
+  "source": "PanGloss tag v0.39.29, commit 3a6003fb6445deb66ed0864d525e332dcc6d8d52, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
   "codes": [
     "conversion.source-provenance-unknown",
     "conversion.unsegmentable-form",
@@ -17,6 +17,7 @@
     "fwdata.unknown-morph-type-guid",
     "fwdata.unrecognized-enum-value",
     "fwdata.writing-system-store-unreadable",
+    "fwdata.conflicting-spelling-marks",
     "grammar.adhoc-prohibition.unresolved",
     "grammar.allomorph.environment-build-failed",
     "grammar.allomorph.feature-build-failed",
