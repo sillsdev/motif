@@ -428,6 +428,7 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
         @{ Name = 'artifact plan regression'; Title = 'test artifact plan regression'; Script = 'Test-MotifTestRunPlan.Tests.ps1' }
         @{ Name = 'round-trip wrapper regression'; Title = 'RecordStore round-trip wrapper regression'; Script = 'Test-RecordStoreRoundTrip.Tests.ps1' }
         @{ Name = 'release version regression'; Title = 'release version regression'; Script = 'MotifReleaseVersion.Tests.ps1' }
+        @{ Name = 'release smoke regression'; Title = 'release smoke helper regression'; Script = 'MotifReleaseSmoke.Tests.ps1' }
         @{ Name = 'PanGloss interface regression'; Title = 'PanGloss interface regression'; Script = 'Test-PanGlossInterfaces.Tests.ps1'; Configured = $true }
         @{ Name = 'tunnel staging regression'; Title = 'tunnel staging regression'; Script = 'Test-StageTunnelClient.Tests.ps1' }
         @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true }
