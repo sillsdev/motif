@@ -8,6 +8,12 @@ debug = ["pwsh", "-NoProfile", "-File", "./build.ps1"]
 [build]
 outputs = [".tmp"]
 
+# The seed no-op check: a second build of a freshly restored seed must compile nothing. stile counts CoreCompile in this binlog.
+[build.incremental]
+command = ["pwsh", "-NoProfile", "-File", "./build.ps1", "-BinaryLog", "bin/.cache/noop-check.binlog"]
+counter = "msbuild-corecompile"
+log = "bin/.cache/noop-check.binlog"
+
 [seed]
 producer = "debug"
 worktree = "seed-main"

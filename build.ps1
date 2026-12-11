@@ -76,6 +76,10 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
   number; otherwise there is no cap on CI (the CI variable is true, 1 or yes) and a quarter of the
   processors, at least two, on a developer machine, where many worktrees build at once.
 
+  .PARAMETER BinaryLog
+  Write an MSBuild binary log of the compile to this path (relative paths are under the repository root). stile's seed
+  no-op check (`[build.incremental]` in .stile/manifest.toml) replays it and counts CoreCompile executions.
+
   .EXAMPLE
   ./build.ps1
 
@@ -91,7 +95,8 @@ param(
     [switch] $FullGrammarScan,
     [switch] $NoProcessSweep,
     [switch] $Force,
-    [switch] $EnableGateStamps
+    [switch] $EnableGateStamps,
+    [string] $BinaryLog
 )
 
 Set-StrictMode -Version Latest
@@ -309,6 +314,10 @@ Import-Module $restoreModule -Force
 $buildNodes = Get-MotifBuildNodeLimit
 $nodeText = if ($buildNodes -gt 0) { "-m:$buildNodes" } else { 'no node cap' }
 $nodeArguments = @(if ($buildNodes -gt 0) { "-m:$buildNodes" })
+if ($BinaryLog) {
+    $binaryLogPath = [IO.Path]::GetFullPath($BinaryLog, $repoRoot)
+    $nodeArguments += "-bl:$binaryLogPath"
+}
 
 # Restore runs again when a restore input or an assets file changed.
 $assetsFiles = if ($treeSnapshot) { @(Get-MotifAssetsFiles -Snapshot $treeSnapshot) } else { @() }
