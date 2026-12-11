@@ -2615,19 +2615,19 @@
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
   },
-  "guide pattern retire": {
-    "title": "Retire an ambiguity pattern",
-    "description": "Stages a mark in an ambiguity pattern's block, so it counts for nothing; nothing is deleted and its forms never change. An agent may retire only a pattern it staged itself, never a person's; a person may retire any. To change what a pattern covers, stage a new pattern and retire the old one; a pattern that only went stale and still holds is reaffirmed instead (guide reaffirm).",
-    "source": "Hand-written from the ambiguity pattern storage design in #1455 and ADR 0044.",
+  "guide pattern approve": {
+    "title": "Approve an ambiguity pattern",
+    "description": "Stages a mark in an ambiguity pattern's block that records who approved it and when, which moves it to the person tier. Only a person approves: the command is not an agent tool, and an agent that runs it with --autonomous is refused. A pattern counts once applied whoever stated it, so approval never changes what it excuses; it shows as approved in query guide.",
+    "source": "Hand-written from the owner rulings on #1466 and #1457.",
     "fields": {
       "pattern": "The canonical id of the pattern item, from query guide with the patterns preset.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
   },
-  "guide pattern approve": {
-    "title": "Approve an ambiguity pattern",
-    "description": "Stages a mark in an ambiguity pattern's block that records who approved it and when, which moves it to the person tier. Only a person approves: the command is not an agent tool, and an agent that runs it with --autonomous is refused. A pattern counts once applied whoever stated it, so approval never changes what it excuses; it shows as approved in query guide.",
-    "source": "Hand-written from the owner rulings on #1466 and #1457.",
+  "guide pattern retire": {
+    "title": "Retire an ambiguity pattern",
+    "description": "Stages a mark in an ambiguity pattern's block, so it counts for nothing; nothing is deleted and its forms never change. An agent may retire only a pattern it staged itself, never a person's; a person may retire any. To change what a pattern covers, stage a new pattern and retire the old one; a pattern that only went stale and still holds is reaffirmed instead (guide reaffirm).",
+    "source": "Hand-written from the ambiguity pattern storage design in #1455 and ADR 0044.",
     "fields": {
       "pattern": "The canonical id of the pattern item, from query guide with the patterns preset.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."

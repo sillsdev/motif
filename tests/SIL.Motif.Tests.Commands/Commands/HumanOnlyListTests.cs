@@ -16,6 +16,7 @@ public sealed class HumanOnlyListTests
         "apply --all-pending",
         "apply --proposal",
         "delete --proposal",
+        "guide pattern approve",
         "parsimony negative confirm",
         "parsimony negative retract",
         "put-pending-change",
