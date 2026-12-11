@@ -241,6 +241,55 @@ public sealed class FormsExplainQueryTests
         Assert.Equal([Root, Affix], context.Morphemes);
     }
 
+    private static readonly ResolvedMorpheme Prefix = new("cccccccc-cccc-cccc-cccc-cccccccccccc", "dddddddd-dddd-dddd-dddd-dddddddddddd", "MoInflAffMsa", "un-");
+    private static readonly ResolvedMorpheme Derive = new("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", "ffffffff-ffff-ffff-ffff-ffffffffffff", "MoDerivAffMsa", "-der");
+
+    [Fact]
+    public void AWordsSuffixesAreListedOutermostFirstWhichIsTheReverseOfSurfaceOrder()
+    {
+        // Surface order: stem, -der, -s. Generation applies the last listed first, so -s (outermost) is listed first.
+        var plan = FormsExplainQuery.ApplicationOrder([Root, Derive, Affix], 0);
+
+        Assert.Equal([Root, Affix, Derive], plan.Morphemes);
+        Assert.Null(plan.Alternate);
+    }
+
+    [Fact]
+    public void AWordsPrefixesKeepSurfaceOrderBecauseTheOutermostIsFirstThere()
+    {
+        var plan = FormsExplainQuery.ApplicationOrder([Prefix, Derive, Root], 2);
+
+        Assert.Equal([Root, Prefix, Derive], plan.Morphemes);
+        Assert.Null(plan.Alternate);
+    }
+
+    [Fact]
+    public void AWordWithPrefixesAndSuffixesNamesTheOtherInterleavingBecauseTheParseDoesNotSayWhichIsRight()
+    {
+        var plan = FormsExplainQuery.ApplicationOrder([Prefix, Root, Derive, Affix], 1);
+
+        Assert.Equal([Root, Prefix, Affix, Derive], plan.Morphemes);
+        Assert.Equal([Root, Affix, Derive, Prefix], plan.Alternate);
+    }
+
+    [Fact]
+    public void AWordAnalysisThatGeneratesNothingSaysSoAndNamesWhatTheOtherOrderWouldGiveWithoutUsingIt()
+    {
+        var plan = FormsExplainQuery.ApplicationOrder([Prefix, Root, Affix], 1);
+        var word = new FormsExplainQuery.ResolvedPlan(null, "unranna", [plan], []);
+        var generator = new Generator(request => request.Morphemes[0].MsaGuid == Prefix.MsaGuid
+            ? new WarmGenerateResult.Completed(RecordedGenerate.RootAlone)
+            : new WarmGenerateResult.Completed(RecordedGenerate.RootAffix));
+
+        var response = FormsExplainQuery.Run(generator, word, "g", "baseline", default).Value!;
+
+        Assert.Empty(Assert.Single(response.Contexts).Surfaces);
+        var warning = Assert.Single(response.Warnings!);
+        Assert.Contains("generated no surface", warning);
+        Assert.Contains("generates rannas", warning);
+        Assert.Contains("not used", warning);
+    }
+
     [Fact]
     public void ARecordedAffixContextProjectsTheAffixByItsRuleName()
     {

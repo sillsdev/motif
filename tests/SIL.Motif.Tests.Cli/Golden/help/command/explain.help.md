@@ -78,7 +78,7 @@ A JSON answer stops at 8 KB. Counts and totals are always whole; rows are trimme
 
 ## A word
 
-``--word <form> --show forms`` parses the word with the same parser as `--word` alone, then generates each analysis from its own morphemes: the stem is the root and the other morphemes are added in surface order. Analyses that name the same morphemes are explained once; an analysis with a guessed morph, or none with a stem, is listed under "Not explained" with the reason.
+``--word <form> --show forms`` parses the word with the same parser as `--word` alone, then generates each analysis from its own morphemes: the stem is the root and the other morphemes are added outermost-applied first, the order generation takes them (it applies the last listed first). Prefixes keep their surface order; suffixes are reversed (a word `stem -der -infl` is generated as `-infl -der`). The parse does not record how prefixes and suffixes interleave, so a word with both lists prefixes first. A listing in the wrong order generates nothing rather than failing, so when an analysis yields no surface the answer carries a warning that names the order used and, for prefix-plus-suffix words, the forms the other interleaving generates; that other order is never used as the answer. Analyses that name the same morphemes are explained once; an analysis with a guessed morph, or none with a stem, is listed under "Not explained" with the reason.
 
 ## Limits
 
