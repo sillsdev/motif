@@ -188,7 +188,7 @@ public static class GenerateBatchQuery
                             if (planned.Lines[number - 1] is { } sent && !seen[number])
                                 Emit(NoResult(sent, stopped));
 
-                        foreach (var row in ProbeOrder(invoker, grammarPath, deferred, scratch, request, cancellationToken))
+                        foreach (var row in ProbeOrder(invoker, grammarPath, deferred, scratch, request, stopped, cancellationToken))
                             Emit(row);
 
                         int Take(string text)
@@ -228,9 +228,15 @@ public static class GenerateBatchQuery
     /// <summary>Retries each multi-morpheme none row reversed; a hit is named in the cause, never used.</summary>
     private static IEnumerable<GenerateBatchRow> ProbeOrder(IPanGlossInvoker invoker, string grammarPath,
         List<(GenerateBatchRow Row, PlannedLine Sent)> deferred, string scratch, GenerateBatchRequest request,
-        CancellationToken cancellationToken)
+        bool runStopped, CancellationToken cancellationToken)
     {
         if (deferred.Count == 0) yield break;
+        if (runStopped || cancellationToken.IsCancellationRequested)
+        {
+            foreach (var (row, _) in deferred)
+                yield return row with { Cause = row.Cause! with { Message = row.Cause.Message + " The run stopped early, so the order was not checked." } };
+            yield break;
+        }
         var probes = new List<PlannedLine?>();
         var swapped = new List<IReadOnlyList<ResolvedMorpheme>?>();
         foreach (var (row, sent) in deferred)

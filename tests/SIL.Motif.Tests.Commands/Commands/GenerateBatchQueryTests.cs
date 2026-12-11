@@ -267,6 +267,59 @@ public sealed class GenerateBatchQueryTests
     }
 
     [Fact]
+    public void AProbeThatDoesNotFinishSaysTheOrderWasNotChecked()
+    {
+        var path = OutPath();
+        try
+        {
+            var calls = 0;
+            var invoker = new FakeInvoker(request =>
+            {
+                calls++;
+                if (calls == 1) File.WriteAllLines(request.OutPath, [NoneForCell()]);
+                return calls == 1 ? Completed() : new PanGlossOutcome.TimedOut(TimeSpan.FromMinutes(10), "did not finish.");
+            });
+
+            Run(PlanOfTwoMorphemeCell(), invoker, path);
+
+            using var document = JsonDocument.Parse(Assert.Single(File.ReadAllLines(path)));
+            Assert.Equal("generated_empty", document.RootElement.GetProperty("cause").GetProperty("code").GetString());
+            Assert.Contains("order was not checked", document.RootElement.GetProperty("cause").GetProperty("message").GetString());
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
+    public void NoProbeRunsAfterTheRunStoppedEarly()
+    {
+        var path = OutPath();
+        try
+        {
+            var calls = 0;
+            var invoker = new FakeInvoker(request =>
+            {
+                calls++;
+                File.WriteAllLines(request.OutPath, [NoneForCell()]);
+                return new PanGlossOutcome.TimedOut(TimeSpan.FromMinutes(10), "did not finish.");
+            });
+
+            var summary = Run(PlanOfTwoMorphemeCell(), invoker, path);
+
+            Assert.Equal(1, calls);
+            Assert.Equal("timed_out", summary.StopReason);
+            using var document = JsonDocument.Parse(Assert.Single(File.ReadAllLines(path)));
+            Assert.Contains("not checked", document.RootElement.GetProperty("cause").GetProperty("message").GetString());
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
     public void ACombinationThatGeneratesNothingEitherWayKeepsPanGlossesCauseAndSendsOneProbe()
     {
         var path = OutPath();
