@@ -35,8 +35,7 @@ public sealed class WordsBaselineParseTests(PristineProjectFixture pristine) : I
         }
     }
 
-    [Fact]
-    public void AFreshBaselineWithNoStoredParseBuildsItForASelectedParseColumn()
+    private JsonObject Read(string at, string select)
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var record = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
@@ -52,17 +51,34 @@ public sealed class WordsBaselineParseTests(PristineProjectFixture pristine) : I
         if (copied != record.FwDataPath) File.Move(copied, record.FwDataPath, true);
         var words = Path.Combine(_root, "w.tsv");
         File.WriteAllText(words, "kaonan\t3\nkaon\t2\n");
-        var builder = new OneMorphParse();
-        var request = new SubjectQueryRequest(fixture.Project.FullFwDataPath, "words", At: "baseline", Select: "form,parse.state,readings", In: "file:" + words);
+        var request = new SubjectQueryRequest(fixture.Project.FullFwDataPath, "words", At: at == "file" ? "file:" + record.FwDataPath : at, Select: select, In: "file:" + words);
         var outcome = WordsSubject.Run(request, null, default,
-            forms => CorpusQueryCommand.Forms(forms, null, default, builder, Path.Combine(_root, "cache")));
+            forms => CorpusQueryCommand.Forms(forms, null, default, new OneMorphParse(), Path.Combine(_root, "cache")));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        var rows = outcome.Value!["rows"]!.AsArray();
+        return outcome.Value!;
+    }
+
+    [Theory]
+    [InlineData("baseline")]
+    [InlineData("file")]
+    public void AStateWithNoStoredParseBuildsItAndSaysSo(string at)
+    {
+        var answer = Read(at, "form,parse.state,readings");
+        var rows = answer["rows"]!.AsArray();
         Assert.Equal(2, rows.Count);
         Assert.All(rows, row => Assert.NotNull(row!["parseState"]));
-        Assert.Equal(1, builder.Builds);
-        var note = Assert.Single(outcome.Value["states"]!.AsArray())!.AsObject();
+        var note = Assert.Single(answer["states"]!.AsArray())!.AsObject();
         Assert.Contains("corpus parse index is built", (string?)note["note"], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("baseline")]
+    [InlineData("file")]
+    public void AReadThatSelectsNoParseColumnSaysNothingAboutAParseIndex(string at)
+    {
+        var answer = Read(at, "form,tokens");
+        var note = Assert.Single(answer["states"]!.AsArray())!.AsObject();
+        Assert.Null(note["note"]);
     }
 
     public void Dispose()

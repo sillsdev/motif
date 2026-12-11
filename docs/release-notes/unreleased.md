@@ -1,3 +1,3 @@
 # Unreleased
 
-- Motif pins PanGloss v0.39.31 (was v0.39.30). PanGloss now refuses a final template in a stratum whose partial rules no word can reach from its part of speech, so analysis of a large grammar does less work and words that hit the memory cap can return readings; parse results may change for such grammars. The import-warning and trace-reason catalogs and the CLI flags Motif sends are unchanged.
+- `query words --at baseline` and `--at file:` say in the answer's `states` note that the state's corpus parse index is built when none is stored, with what the build cost or that it was cached, as `--at <proposalId>` does; a read that selects no parse column says nothing about an index (#1192).
