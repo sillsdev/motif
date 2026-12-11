@@ -433,6 +433,7 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
         @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true }
         @{ Name = 'publication policy regression'; Title = 'publication policy regression'; Script = 'MotifReleasePublication.Tests.ps1' }
         @{ Name = 'help golden regression'; Title = 'help golden gate regression'; Script = 'MotifHelpGolden.Tests.ps1' }
+        @{ Name = 'build incremental manifest regression'; Title = 'seed no-op check wiring regression'; Script = 'BuildIncrementalManifest.Tests.ps1' }
         @{ Name = 'shard abort regression'; Title = 'aborted shard detection regression'; Script = 'MotifShardVerdict.Tests.ps1' }
         @{ Name = 'changed-files selection regression'; Title = 'changed-files selection regression'; Script = 'MotifChangedTests.Tests.ps1' }
         @{ Name = 'shard weights regression'; Title = 'shard weight merge regression'; Script = 'Update-TestShardWeights.Tests.ps1' }
