@@ -619,28 +619,21 @@ public static class CorpusQueryCommand
         CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument,
             $"write-words: '{path}' exists; nothing was written. Give --force to overwrite it or name another file."));
 
-    // Written beside the target and moved into place, so a failed write never leaves half a word list.
-    private static readonly System.Text.Json.JsonSerializerOptions RowJson = new(System.Text.Json.JsonSerializerDefaults.Web)
-    {
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
-        Converters = { new SIL.Motif.Contract.Responses.NfcStringJsonConverter(), new System.Text.Json.Serialization.JsonStringEnumConverter() },
-    };
-
-    /// <summary>Writes every matched row as one JSON line; a refusal when the guard stops it.</summary>
+    /// <summary>Writes every matched row to the file as it is read; a refusal when the guard stops it.</summary>
     private static Refusal? WriteRows(string path, IReadOnlyList<CorpusFormRow> rows, bool force, string? project, bool tsv = false) =>
         OutFileGuard.WriteWith(path, force, project, temp =>
         {
             using var writer = new StreamWriter(temp, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" };
-            if (tsv) CorpusRowsTsv.Write(writer, rows.Select(row => (System.Text.Json.Nodes.JsonObject)System.Text.Json.JsonSerializer.SerializeToNode(row, RowJson)!));
-            else foreach (var row in rows) writer.WriteLine(System.Text.Json.JsonSerializer.Serialize(row, RowJson));
+            CorpusRowsOut.Write(writer, rows, tsv);
         });
 
     // LF on every platform: WriteAllLines would use CRLF on Windows.
     private static Refusal? WriteWords(string path, IReadOnlyList<CorpusFormRow> rows, bool withCounts, bool force, string? project) =>
         OutFileGuard.WriteWith(path, force, project, temp =>
-            File.WriteAllText(temp, string.Concat(rows.Select(row => (withCounts ? row.Form + "\t" + row.Tokens.ToString(System.Globalization.CultureInfo.InvariantCulture) : row.Form) + "\n")),
-                new System.Text.UTF8Encoding(false)));
+        {
+            using var writer = new StreamWriter(temp, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" };
+            CorpusRowsOut.WriteWords(writer, rows, withCounts);
+        });
 
     /// <summary>The estimator behind <c>--at retire:</c>; PanGloss's exact retire pass replaces it.</summary>
     private static readonly IRetireEstimator Retirement = new ReadingSetRetire();
