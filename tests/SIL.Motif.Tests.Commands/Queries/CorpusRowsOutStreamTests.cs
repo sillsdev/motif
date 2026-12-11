@@ -54,8 +54,11 @@ public sealed class CorpusRowsOutStreamTests
     public void JsonLinesAreWrittenBeforeTheNextRowIsRead()
     {
         var writer = new MeasuringWriter();
-        long behind = 0;
-        CorpusRowsOut.Write(writer, Source(index => { if (index > 0 && writer.Total < behind) throw new InvalidOperationException("a row was read before the one before it was written"); behind = writer.Total; }), tsv: false);
+        var atRead = new List<long>();
+        CorpusRowsOut.Write(writer, Source(_ => atRead.Add(writer.Total)), tsv: false);
+        Assert.Equal(Rows, atRead.Count);
+        for (var index = 1; index < atRead.Count; index++)
+            Assert.True(atRead[index] > atRead[index - 1], $"row {index} was read before row {index - 1} was written");
         Assert.True(writer.Total > 500_000, $"{writer.Total} characters written");
         Assert.True(writer.Longest < 1_000, $"one piece of {writer.Longest} characters was written");
     }
