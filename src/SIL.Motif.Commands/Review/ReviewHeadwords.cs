@@ -11,10 +11,12 @@ internal static class ReviewHeadwords
 {
     /// <summary>
     /// The headword of the entry that owns the object each operation targets, keyed by operation id. An operation that
-    /// targets nothing in the saved project, or an object no entry owns, has no key.
+    /// targets nothing in the saved project, or an object no entry owns, has no key. <paramref name="notice"/> says so when the saved project could not be read.
     /// </summary>
-    internal static IReadOnlyDictionary<string, string> Of(ProjectLocator project, IReadOnlyList<DraftOperation> operations)
+    internal static IReadOnlyDictionary<string, string> Of(ProjectLocator project, IReadOnlyList<DraftOperation> operations,
+        out string? notice)
     {
+        notice = null;
         var wanted = operations.Where(operation => operation.Target is not null).ToArray();
         if (wanted.Length == 0) return new Dictionary<string, string>(StringComparer.Ordinal);
         try
@@ -23,6 +25,7 @@ internal static class ReviewHeadwords
         }
         catch (ProjectSavingException)
         {
+            notice = "Titles name no entry because the saved project could not be read (FieldWorks may be saving it). Review again in a moment.";
             return new Dictionary<string, string>(StringComparer.Ordinal);
         }
     }

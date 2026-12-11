@@ -26,6 +26,26 @@ public sealed class ProvenanceCliTests : IDisposable
         _vernacular = scratch.WritingSystemFactory.GetStrFromWs(scratch.DefaultVernWs);
     }
 
+    [Fact]
+    public void OriginWithoutAProjectIsRefusedNamingTheProjectOption()
+    {
+        var result = Run("query", "entries", "--at", "file:" + _project, "--select", "id,origin", "--limit", "1", "--json");
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("--project", result.Output + result.Error);
+        Assert.Contains("origin", result.Output + result.Error);
+    }
+
+    [Fact]
+    public void OriginOfAProjectWithNoMotifStoreIsRefusedRatherThanEmpty()
+    {
+        var result = Run("query", "entries", "--project", _project, "--at", "file:" + _project, "--select", "id,origin", "--limit", "1", "--json");
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("query.state-unavailable", result.Output + result.Error);
+        Assert.Contains("no Motif store", result.Output + result.Error);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, true); }

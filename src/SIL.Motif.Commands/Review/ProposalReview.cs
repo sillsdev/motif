@@ -249,9 +249,10 @@ public static class ProposalReview
             .OrderBy(entry => entry.Change!.Word, StringComparer.Ordinal)
             .ThenBy(entry => entry.Key, StringComparer.Ordinal).ToList();
 
+        string? headwordNotice = null;
         var headwords = grammar.Count == 0 ? new Dictionary<string, string>(StringComparer.Ordinal)
             : ReviewHeadwords.Of(project, [.. draft.Operations.Where(operation => grammar.Any(entry =>
-                entry.OperationIds.Contains(operation.OperationId)))]);
+                entry.OperationIds.Contains(operation.OperationId)))], out headwordNotice);
         var retirement = isDraft && !isPending ? ReadRetirement(database, project, id) : null;
         var entries = new List<ReviewEntry>();
         foreach (var item in grammar.Concat(words))
@@ -292,6 +293,7 @@ public static class ProposalReview
             IsDraft = isDraft,
             DraftName = record.DraftName,
             IsPendingChanges = isPending,
+            HeadwordNotice = headwordNotice,
         };
     }
 
@@ -302,7 +304,7 @@ public static class ProposalReview
             .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
         if (words.Length == 0 || words.Any(word => item.Title.Contains(word, StringComparison.Ordinal))) return item.Title;
         var named = words.Length <= 2 ? string.Join(", ", words) : string.Join(", ", words.Take(2)) + $" and {words.Length - 2} more";
-        return named + ": " + (item.Title.Length == 0 ? item.Title : char.ToLowerInvariant(item.Title[0]) + item.Title[1..]);
+        return named + ": " + (item.Title.Length < 2 || char.IsUpper(item.Title[1]) ? item.Title : char.ToLowerInvariant(item.Title[0]) + item.Title[1..]);
     }
 
     // A Draft has no bound Dry Run yet; the Trial's is what Apply binds, so Review asks as though it were bound.
