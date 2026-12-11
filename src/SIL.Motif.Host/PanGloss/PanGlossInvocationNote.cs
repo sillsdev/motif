@@ -23,7 +23,7 @@ internal sealed class PanGlossInvocationNote
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Bytes, long Ticks, string Digest)> Digests = new();
 
-    // A grammar project can be hundreds of megabytes and is named by every run, so an unchanged file is digested once.
+    // An unchanged grammar project is digested once.
     private static string Digest(FileInfo info)
     {
         var ticks = info.LastWriteTimeUtc.Ticks;

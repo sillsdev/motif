@@ -119,10 +119,7 @@ public static class PanGlossInvocationStore
     private static readonly TimeSpan StaleTemporary = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(5);
 
-    /// <summary>
-    /// Takes the OS file lock beside a records file, so the CLI, the MCP host and the worker, which share the folder, never lose
-    /// each other's records; null when it could not be had in <see cref="LockWait"/>, and the record is then skipped.
-    /// </summary>
+    /// <summary>Takes the OS lock beside a records file; null if not had in time.</summary>
     private static FileStream? AcquireLock(string path)
     {
         var deadline = DateTime.UtcNow + LockWait;
@@ -178,7 +175,7 @@ public static class PanGlossInvocationStore
             items.Add(record);
             bytes += size;
         }
-        // rank is the first record this page did not take; a skipped unreadable record must not make the cursor repeat it.
+        // rank is the first record not taken, so an unreadable one never repeats.
         var next = items.Count == 0 || rank >= lines.Length ? null : ResultPaging.Cursor(rank);
         return new PanGlossInvocationPage(scope, lines.Length, items, next);
     }
