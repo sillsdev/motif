@@ -73,13 +73,19 @@ public static class PanGlossInvocationStore
     internal sealed class Frame(string scope, string? directory)
     {
         /// <summary>Appends the record under the captured scope and folder.</summary>
-        public void Append(PanGlossInvocation record)
+        public void Append(PanGlossInvocation record) => AppendRange([record]);
+
+        /// <summary>Appends the records, in order, under the captured scope and folder with one read and one write of the file.</summary>
+        public void AppendRange(IReadOnlyList<PanGlossInvocation> records)
         {
             var (priorScope, priorDirectory) = (Ambient.Value, Relocated.Value);
             (Ambient.Value, Relocated.Value) = (scope, directory);
-            try { PanGlossInvocationStore.Append(record); }
+            try { PanGlossInvocationStore.AppendRange(records); }
             finally { (Ambient.Value, Relocated.Value) = (priorScope, priorDirectory); }
         }
+
+        /// <summary>The scope and folder, so records that share both can be written together.</summary>
+        internal (string Scope, string? Directory) Key => (scope, directory);
     }
 
     /// <summary>Captures the caller's scope and folder.</summary>
@@ -96,23 +102,62 @@ public static class PanGlossInvocationStore
     }
 
     /// <summary>Adds a record to the current scope; any I/O trouble is swallowed so the run is never failed by its own log.</summary>
-    internal static void Append(PanGlossInvocation record)
+    internal static void Append(PanGlossInvocation record) => AppendRange([record]);
+
+    /// <summary>Adds records to the current scope in one write, keeping the newest <see cref="MaximumRecords"/>.</summary>
+    internal static void AppendRange(IReadOnlyList<PanGlossInvocation> records)
     {
+        var path = string.Empty;
         try
         {
-            var path = PathOf(CurrentScope);
+            path = PathOf(CurrentScope);
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             SweepStale(Path.GetDirectoryName(path)!);
             using var gate = AcquireLock(path);
-            if (gate is null) return;
+            if (gate is null) { Lost(path, records.Count, "the records file stayed locked for " + LockWait.TotalSeconds + " seconds"); return; }
             var lines = File.Exists(path) ? File.ReadAllLines(path).Where(line => line.Length > 0).ToList() : [];
-            lines.Add(JsonSerializer.Serialize(record with { Sequence = 0 }, Json));
-            if (lines.Count > MaximumRecords) lines.RemoveRange(0, lines.Count - MaximumRecords);
+            foreach (var record in records) lines.Add(JsonSerializer.Serialize(record with { Sequence = 0 }, Json));
+            if (lines.Count > MaximumRecords)
+            {
+                var over = lines.Count - MaximumRecords;
+                lines.RemoveRange(0, over);
+                AddDropped(path, over);
+            }
             var temporary = path + "." + Guid.NewGuid().ToString("N") + TemporarySuffix;
             File.WriteAllLines(temporary, lines, new UTF8Encoding(false));
             File.Move(temporary, path, overwrite: true);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Lost(path, records.Count, exception.GetType().Name + ": " + exception.Message);
+        }
+    }
+
+    private const string DroppedSuffix = ".dropped";
+
+    // One count per line, appended; the read sums them. A count is never rewritten, so it needs no lock of its own.
+    private static void AddDropped(string path, int count)
+    {
+        try { File.AppendAllText(path + DroppedSuffix, count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n"); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Counts an unwritten batch as dropped and traces <c>pangloss-invocations.batch-lost</c>.</summary>
+    private static void Lost(string path, int count, string reason)
+    {
+        if (path.Length > 0) AddDropped(path, count);
+        System.Diagnostics.Trace.TraceWarning("pangloss-invocations.batch-lost: {0} record(s) for '{1}' were not written: {2}",
+            count, path.Length > 0 ? Path.GetFileNameWithoutExtension(path) : "(unknown scope)", reason);
+    }
+
+    private static int ReadDropped(string path)
+    {
+        try
+        {
+            return File.Exists(path + DroppedSuffix)
+                ? File.ReadLines(path + DroppedSuffix).Sum(line => int.TryParse(line, out var n) ? n : 0) : 0;
+        }
+        catch (IOException) { return 0; }
     }
 
     private const string TemporarySuffix = ".tmp";
@@ -177,7 +222,7 @@ public static class PanGlossInvocationStore
         }
         // rank is the first record not taken, so an unreadable one never repeats.
         var next = items.Count == 0 || rank >= lines.Length ? null : ResultPaging.Cursor(rank);
-        return new PanGlossInvocationPage(scope, lines.Length, items, next);
+        return new PanGlossInvocationPage(scope, lines.Length, items, next, ReadDropped(path));
     }
 
     /// <summary>Removes a scope's records; called when its job is purged.</summary>
@@ -187,6 +232,7 @@ public static class PanGlossInvocationStore
         {
             var path = PathOf(scope);
             using (AcquireLock(path)) File.Delete(path);
+            File.Delete(path + DroppedSuffix);
             File.Delete(path + ".lock");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }

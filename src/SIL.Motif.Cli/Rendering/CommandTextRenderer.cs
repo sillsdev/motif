@@ -1527,13 +1527,14 @@ public static class CommandTextRenderer
                 (stage.Detail is null ? string.Empty : " " + stage.Detail));
         if (response.PanGlossInvocations is { } page)
         {
-            text.AppendLine($"  PanGloss runs: {page.Items.Count} of {page.Total}");
+            text.AppendLine($"  PanGloss runs: {page.Items.Count} of {page.Total}" + (page.Dropped > 0 ? $" ({page.Dropped} more were dropped: older than the newest 200, or not written)" : string.Empty));
             foreach (var run in page.Items)
             {
                 text.AppendLine($"    #{run.Sequence} {run.Label} {run.Subcommand} {run.Status}" +
                     (run.StopReason is { } stop ? " (" + stop + ")" : string.Empty) +
                     $" {run.WallSeconds:0.###}s exit {(run.ExitCode?.ToString() ?? "none")}" +
-                    (run.PanGlossVersion is { } version ? " pangloss " + version : string.Empty));
+                    (run.PanGlossVersion is { } version ? " pangloss " + version : string.Empty) +
+                    (run.ServeProcessId is { } serve ? " serve pid " + serve : string.Empty));
                 text.AppendLine("      argv: " + string.Join(' ', run.Argv));
                 text.AppendLine("      cwd: " + run.WorkingDirectory);
                 foreach (var input in run.Inputs)

@@ -27,6 +27,7 @@ public sealed record PanGlossInvocationInput(
 /// <param name="StopReason">deadline (the wall-clock cap killed it), cap (the memory ceiling stopped it), failure (it refused or did not finish), cancelled, or null for a completed run.</param>
 /// <param name="Detail">One sentence from the outcome for a run that did not complete; null otherwise.</param>
 /// <param name="KeptScratch">The scratch folder the caller kept for hand-off, or null when it was not kept.</param>
+/// <param name="ServeProcessId">For a request a resident <c>serve</c> process answered (subcommand <c>serve-request</c>), the operating-system id of that process, so the request can be tied to the <c>serve</c> start record; null for a process run.</param>
 public sealed record PanGlossInvocation(
     [property: JsonPropertyName("sequence")] int Sequence,
     [property: JsonPropertyName("label")] string Label,
@@ -41,15 +42,18 @@ public sealed record PanGlossInvocation(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("stopReason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StopReason,
     [property: JsonPropertyName("detail"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail,
-    [property: JsonPropertyName("keptScratch"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? KeptScratch);
+    [property: JsonPropertyName("keptScratch"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? KeptScratch,
+    [property: JsonPropertyName("serveProcessId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ServeProcessId = null);
 
 /// <summary>One bounded page of a scope's PanGloss run records.</summary>
 /// <param name="Scope">The job id the records belong to, or <c>unscoped</c> for runs made outside a job.</param>
 /// <param name="Total">How many records the scope holds.</param>
 /// <param name="Items">This page's records, newest first; the page stops before the reply passes its byte budget.</param>
 /// <param name="NextCursor">The cursor that reads the next page, or null at the end.</param>
+/// <param name="Dropped">How many records the scope lost beyond <paramref name="Total"/>: the oldest ones pushed out by the 200-record cap, and any batch that could not be written; 0 (omitted) when none, so a total is not mistaken for the number of requests made.</param>
 public sealed record PanGlossInvocationPage(
     [property: JsonPropertyName("scope")] string Scope,
     [property: JsonPropertyName("total")] int Total,
     [property: JsonPropertyName("items")] IReadOnlyList<PanGlossInvocation> Items,
-    [property: JsonPropertyName("nextCursor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextCursor);
+    [property: JsonPropertyName("nextCursor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextCursor,
+    [property: JsonPropertyName("dropped"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Dropped = 0);
