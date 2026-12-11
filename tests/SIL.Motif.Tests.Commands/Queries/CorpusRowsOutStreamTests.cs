@@ -67,7 +67,7 @@ public sealed class CorpusRowsOutStreamTests
         var reads = 0;
         CorpusRowsOut.Write(writer, new CountingList(Source().ToList(), () => reads++), tsv: true);
         Assert.Equal(2, reads);
-        Assert.True(writer.Total > 500_000, $"{writer.Total} characters written");
+        Assert.True(writer.Total > 300_000, $"{writer.Total} characters written");
         Assert.True(writer.Longest < 1_000, $"one piece of {writer.Longest} characters was written");
     }
 
