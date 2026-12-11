@@ -190,6 +190,12 @@
           "helpTopic": "motif help grammar check"
         },
         {
+          "name": "grammar duplication",
+          "summary": "Counts the doubled words of the stored parse (accounted for, unaccounted, pattern-only) and lists...",
+          "gate": "Released",
+          "helpTopic": "motif help grammar duplication"
+        },
+        {
           "name": "grammar progress",
           "summary": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled shar...",
           "gate": "Released",

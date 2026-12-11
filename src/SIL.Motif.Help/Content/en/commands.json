@@ -2537,6 +2537,11 @@
     "description": "Runs the grammar checker against the project's current Baseline and stores its findings; use warnings to read them afterward. The stored-analysis comparison follows the Default proposal checks setting unless the command overrides it. It returns the first 10 findings with the full counts and names the next offset; --limit, --offset, --page and --all read the rest; whole-grammar advisories (compose.whole-word-environment, compose.one-stem-inflection-class, compose.compound-nonhead-stem-name, grammar.orphan-environment) never change the exit code; multiReadingTypes counts the Assessment's word types that have more than one reading, grouped by morpheme pattern, and is report-only.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
+  "grammar duplication": {
+    "title": "Show pattern duplication",
+    "description": "Counts the doubled words of the stored parse (accounted for, unaccounted, pattern-only) and lists, per applied ambiguity pattern, the words it covers, the words it excuses, its pattern-only words and the share of words that have one of its forms but not the other. It reads and never writes. Use it to see how much a pattern accepts; to list the covered words read `query words --select form,pattern`.",
+    "source": "Authored from the typed grammar duplication contract."
+  },
   "grammar progress": {
     "title": "Show where a grammar stands",
     "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the project's corpus Sources or of its default Selection, the review word sets of `[gate] word-sets`, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query words`, `trial` or `overview`.",

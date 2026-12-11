@@ -88,6 +88,23 @@ public static class GrammarProgressCommand
             });
     }
 
+    /// <summary>The stored parse of the default Selection with the Guide's patterns, or why there is none.</summary>
+    internal static (StoredParse? Parse, string? Missing) SelectionParse(MotifDatabase database, ProjectLocator project,
+        CurrentEvidenceSnapshot evidence, string? configurationProblem)
+    {
+        var assessment = evidence.MatchingAssessment;
+        if (evidence.Baseline is null)
+            return (null, "The project has no Baseline. Run: motif baseline capture --project <fwdata>, then assess.");
+        if (evidence.Selection is null) return (null, NoCorpusMessage(project, configurationProblem));
+        if (assessment is null)
+            return (null, "No stored parse matches the current Baseline and default Selection. Run: motif assess --project <fwdata>.");
+        var limits = ReadLimits(assessment);
+        return (new StoredParse(evidence.Selection.Selection.Name, evidence.Selection.Selection.Sha256, evidence.Selection.Selection.Words,
+            evidence.Selection.RankCounts.Count == 0 ? null : evidence.Selection.RankCounts, evidence.EffectiveWords.Where(word => word.LowercaseOf is null)
+                .GroupBy(word => word.Word, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal),
+            limits.Time, limits.Work) { Patterns = PatternRead.Read(database, project) }, null);
+    }
+
     private static JsonElement? Json(object value) => JsonSerializer.SerializeToElement(value, ValueOptions);
 
     private static GrammarProgressMeasure Row(string id, string name, string definition, string source, GrammarProgressAsOf asOf,
@@ -132,25 +149,7 @@ public static class GrammarProgressCommand
               "Capture a new Baseline and assess to measure the grammar now."
             : null;
 
-        string? missing = evidence.Baseline is null
-            ? "The project has no Baseline. Run: motif baseline capture --project <fwdata>, then assess."
-            : evidence.Selection is null
-                ? NoCorpusMessage(project, configurationProblem)
-                : assessment is null
-                    ? "No stored parse matches the current Baseline and default Selection. Run: motif assess --project <fwdata>."
-                    : null;
-
-        StoredParse? parse = null;
-        if (missing is null)
-        {
-            var words = evidence.Selection!.Selection.Words;
-            var tokens = evidence.Selection.RankCounts;
-            var limits = ReadLimits(assessment!);
-            parse = new StoredParse(evidence.Selection.Selection.Name, evidence.Selection.Selection.Sha256, words,
-                tokens.Count == 0 ? null : tokens, evidence.EffectiveWords.Where(word => word.LowercaseOf is null)
-                    .GroupBy(word => word.Word, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal),
-                limits.Time, limits.Work);
-        }
+        var (parse, missing) = SelectionParse(database, project, evidence, configurationProblem);
 
         var grammar = assessment?.GrammarSourceSha256 ?? "";
         IReadOnlyList<GateWords> sets = [];
@@ -232,6 +231,7 @@ public static class GrammarProgressCommand
             ? File.ReadAllBytes(project.FullFwDataPath) : []));
         var asOf = new GrammarProgressAsOf("stored corpus parse index", grammarSha, null, null, null, null);
         var (parse, missing) = ReadCorpusParse(project, source, corpusIndex);
+        if (parse is not null) parse = parse with { Patterns = PatternRead.Read(database, project) };
         IReadOnlyList<GateWords> sets = [];
         string? gateProblem = null;
         if (parse is not null)

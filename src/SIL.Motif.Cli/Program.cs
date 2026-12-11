@@ -3431,6 +3431,23 @@ try
                     next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit))));
                 break;
             }
+            if (positionals.Count == 1 && positionals[0] == "duplication")
+            {
+                if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor")) ||
+                    !flags.TryGetValue("project", out var duplicationProject))
+                    return Usage(UsageLineFor("grammar duplication"), asJson);
+                int? duplicationLimit = null;
+                if (flags.ContainsKey("limit"))
+                {
+                    if (!PagingFlags.TryLimit(flags, 0, out var duplicationLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    duplicationLimit = duplicationLimitNumber;
+                }
+                var duplicationNextFlags = flags.ToDictionary(flag => flag.Key, flag => flag.Value);
+                result = RenderCommand(GrammarDuplicationCommand.Run(new GrammarDuplicationRequest(duplicationProject, duplicationLimit,
+                    flags.GetValueOrDefault("cursor"),
+                    next => PagingFlags.NextCommand("grammar duplication", [], duplicationNextFlags, next, duplicationLimit))));
+                break;
+            }
             if (positionals.Count != 1 || positionals[0] != "check" ||
                 !flags.TryGetValue("project", out var grammarProject))
                 return Usage(UsageLineFor("grammar check"), asJson);

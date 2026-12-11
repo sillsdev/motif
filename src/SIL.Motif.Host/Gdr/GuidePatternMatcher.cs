@@ -13,7 +13,18 @@ public sealed class GuidePatternMatcher
 {
     private readonly IReadOnlyList<(GdrPattern Pattern, HashSet<string> Forms, IReadOnlyList<HashSet<Guid>> Carriers)> counting;
 
-    private GuidePatternMatcher(IReadOnlyList<(GdrPattern, HashSet<string>, IReadOnlyList<HashSet<Guid>>)> counting) => this.counting = counting;
+    private readonly Dictionary<Guid, List<(GdrPattern Pattern, Guid[] Form)>> starts = [];
+
+    private GuidePatternMatcher(IReadOnlyList<(GdrPattern, HashSet<string>, IReadOnlyList<HashSet<Guid>>)> counting)
+    {
+        this.counting = counting;
+        foreach (var (pattern, _, _) in counting)
+            foreach (var form in pattern.Forms.Where(form => form.Morphemes.Count > 0))
+            {
+                if (!starts.TryGetValue(form.Morphemes[0], out var list)) starts[form.Morphemes[0]] = list = [];
+                list.Add((pattern, [.. form.Morphemes]));
+            }
+    }
 
     /// <summary>How many patterns the Guide holds and how many count (<see cref="GuidePatternRules.Counts"/>).</summary>
     public int Total { get; private init; }
@@ -67,6 +78,28 @@ public sealed class GuidePatternMatcher
             covered.Add(pattern);
         }
         return covered;
+    }
+
+    /// <summary>
+    /// The patterns one of whose forms occurs in <paramref name="reading"/> as a run of analyses, whether or not the pattern covers the whole word: the words that have
+    /// "one form but not the other" (#1462). The same analysis identity as <see cref="Cover"/>, so the two cannot drift apart.
+    /// </summary>
+    public IReadOnlyList<GdrPattern> Matching(WordReading reading)
+    {
+        var msas = reading.Morphs.Select(morph => MsaGuid(morph.Msa)).ToArray();
+        var found = new List<GdrPattern>();
+        for (var at = 0; at < msas.Length; at++)
+        {
+            if (msas[at] is not { } first || !starts.TryGetValue(first, out var candidates)) continue;
+            foreach (var (pattern, form) in candidates)
+            {
+                if (at + form.Length > msas.Length || found.Contains(pattern)) continue;
+                var same = true;
+                for (var next = 0; next < form.Length && same; next++) same = msas[at + next] == form[next];
+                if (same) found.Add(pattern);
+            }
+        }
+        return found;
     }
 
     // Null when two readings leave one alternative (they differ below identity): no pattern covers the word.

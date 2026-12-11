@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "grammar duplication",
+  "slug": "grammar-duplication",
+  "title": "Show pattern duplication",
+  "description": "Counts the doubled words of the stored parse (accounted for, unaccounted, pattern-only) and lists, per applied ambiguity pattern, the words it covers, the words it excuses, its pattern-only words and the share of words that have one of its forms but not the other. It reads and never writes. Use it to see how much a pattern accepts; to list the covered words read \u0060query words --select form,pattern\u0060.",
+  "usage": [
+    "Usage: motif grammar duplication --project \u003Cfwdata\u003E [--limit \u003Cn\u003E] [--cursor \u003Ccursor\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/grammar-duplication/"
+}

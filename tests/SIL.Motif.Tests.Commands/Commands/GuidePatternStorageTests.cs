@@ -986,6 +986,39 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void TheDoubledWordStatisticsReadOnlyTheBaselinesAppliedPatternsAndAPersonsDisapproval()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        // A second pattern is staged and never applied: the Baseline's Guide does not hold it, so it cannot count.
+        Assert.True(Add(project, "GDR-2", project.Msas[3], project.Msas[4]).Succeeded);
+        var scratch = Directory.CreateTempSubdirectory("motif-dupl-").FullName;
+        SIL.Motif.Commands.Grammar.PatternRead? read = null;
+        IReadOnlySet<string>? disapproved = null;
+        var outcome = SIL.Motif.Commands.ProjectStoreCommand.Run<string>(project.Path, SIL.Motif.Host.MotifProductVersion.CurrentText, (database, located) =>
+        {
+            new SIL.Motif.Worker.Baselines.BaselineRepository(database).Record(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(located),
+                new SIL.Motif.Worker.Baselines.BaselinePublication(scratch, project.Path,
+                    new SIL.Motif.Contract.Baselines.BaselineToken("project", "sha256:" + new string('c', 64), "test", "2026-01-01T00:00:00Z", "sha256:" + new string('c', 64))),
+                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, SIL.Motif.Tests.TestFixtures.TestTextWords.Empty);
+            new SIL.Motif.Worker.Store.CorpusWordOpinionRepository(database).Record(
+                [new SIL.Motif.Worker.Store.CorpusWordOpinion("kitu", "kitu", System.Text.Json.JsonSerializer.Serialize(new SIL.Motif.Contract.HandAnalysis.ReadingSignature([])),
+                    SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Person, "disapprove", null, "p1", null)], DateTime.UtcNow);
+            read = SIL.Motif.Commands.Grammar.PatternRead.Read(database, located);
+            disapproved = read.DisapprovedOf!(["kitu", "other"]);
+            return SIL.Motif.Contract.Commands.CommandOutcome<string>.Success("");
+        });
+        try { Directory.Delete(scratch, true); } catch (IOException) { }
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Null(read!.Unavailable);
+        Assert.Equal(1, read.Matcher!.Counting);
+        Assert.Single(read.Patterns);
+        Assert.Equal(["kitu"], disapproved!);
+    }
+
+    [Fact]
     public void TheGuideAnswerHeaderCountsPatternsByStateWhenAPatternColumnIsSelected()
     {
         var project = Project();

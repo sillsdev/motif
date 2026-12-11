@@ -32,7 +32,11 @@ internal sealed record GateWords(string Id, string Role, IReadOnlyList<string> W
 /// <param name="ParserWorkLimit">The per-word parser work limit the run recorded, or null when unbounded or unrecorded.</param>
 internal sealed record StoredParse(string SelectionName, string SelectionSha256, IReadOnlyList<string> Words,
     IReadOnlyDictionary<string, int>? Tokens, IReadOnlyDictionary<string, AssessedWord> Measured, long? PerWordTimeoutMs,
-    long? ParserWorkLimit);
+    long? ParserWorkLimit)
+{
+    /// <summary>The Guide's applied ambiguity patterns as the doubled-word statistics read them; null when none was read.</summary>
+    internal PatternRead? Patterns { get; init; }
+}
 
 /// <summary>
 /// The measures of the progress report that read the stored corpus parse, the gate sets and the lexicon. Each is a pure
@@ -269,7 +273,7 @@ internal static class GrammarProgressMeasures
     private sealed record DoubledSplit(int Homograph, int Junk, int Ungraded);
 
     private sealed record DoubledValue(int ParsedTypes, int DoubledTypes, double? TypeShare, long ParsedTokens, long DoubledTokens,
-        double? TokenShare, DoubledSplit? Split, string Note);
+        double? TokenShare, DoubledSplit? Split, string Note, DoubledWordCounts DoubledWords);
 
     /// <summary>Measure 9: the share of parsed words with two or more readings, split into homographs and junk where approvals tell them apart.</summary>
     internal static MeasureResult DoubledShare(StoredParse parse)
@@ -294,7 +298,7 @@ internal static class GrammarProgressMeasures
             : "No approval or rejection distinguishes the doubled words' readings, so homographs and junk are one number here.";
         return MeasureResult.Of(new DoubledValue(parsed.Length, doubled.Length, Share(doubled.Length, parsed.Length),
             parsedTokens, doubledTokens, parse.Tokens is null ? null : Share(doubledTokens, parsedTokens),
-            distinguished ? new DoubledSplit(homograph, junk, ungraded) : null, note));
+            distinguished ? new DoubledSplit(homograph, junk, ungraded) : null, note, DoubledWords.Measure(parse).Counts));
     }
 
     private static int Readings(AssessedWord word) => Math.Max(word.Analyses.Count, word.Morphology?.Analyses.Count ?? 0);
