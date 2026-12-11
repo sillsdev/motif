@@ -387,8 +387,10 @@ public static class CorpusFormsQuery
     /// <summary>Keeps <paramref name="count"/> of the rows, the ones whose hash with the seed is smallest, so the choice ignores frequency and order; returned by tokens then form.</summary>
     public static IReadOnlyList<CorpusFormRow> Sample(IReadOnlyList<CorpusFormRow> rows, int count, long seed)
     {
-        var chosen = rows.Select(row => (Row: row, Hash: SampleHash(seed, row.Form))).OrderBy(pair => pair.Hash).ThenBy(pair => pair.Row.Form, StringComparer.Ordinal)
-            .Take(count).Select(pair => pair.Row);
+        // Rank by position so a lazy selection builds only the rows it keeps.
+        var chosen = Enumerable.Range(0, rows.Count).Select(at => (At: at, Form: rows is CorpusFormSelection selection ? selection.FormAt(at) : rows[at].Form))
+            .Select(pair => (pair.At, pair.Form, Hash: SampleHash(seed, pair.Form)))
+            .OrderBy(pair => pair.Hash).ThenBy(pair => pair.Form, StringComparer.Ordinal).Take(count).Select(pair => rows[pair.At]);
         return [.. chosen.OrderByDescending(row => row.Tokens).ThenBy(row => row.Form, StringComparer.Ordinal)];
     }
 
@@ -423,16 +425,18 @@ public static class CorpusFormsQuery
     }
 
     /// <summary>Runs the expression; the matches and the undecided words come back from <paramref name="phon"/>.</summary>
-    /// <returns>Every matching word, by token count then form.</returns>
-    public static IReadOnlyList<CorpusFormRow> Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParses = false, bool withCause = false, bool withMorphSeq = false, bool withAmbiguity = false)
+    /// <returns>Every matching word, by token count then form. Only the ordered word types are kept (references into the corpus); a <see cref="CorpusFormRow"/> is built when it is read, so a caller that streams a file or pages holds one row at a time.</returns>
+    public static CorpusFormSelection Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParses = false, bool withCause = false, bool withMorphSeq = false, bool withAmbiguity = false)
     {
         ArgumentNullException.ThrowIfNull(corpus);
-        var record = new QueryRecord(QuerySources.Forms, [], [], Examples: 0, Filter: where);
+        // Ids: the engine keeps each match's form, not its row view.
+        var record = new QueryRecord(QuerySources.Forms, [], [], Examples: 0, Ids: true, Filter: where);
         var rows = corpus.Words.Select(word => (IQueryRowView)new CorpusView(corpus.Row(word), readings, tests, twins, baseline));
         var outcome = QueryEngine.Execute(record, rows, Spec, phon: phon);
-        return [.. outcome.Selected.Cast<CorpusView>().Select(view => view.Row.Word)
-            .OrderByDescending(word => word.Tokens).ThenBy(word => word.Form, StringComparer.Ordinal)
-            .Select(word => new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : readings.Get(word.Form)?.State ?? "absent",
+        var entries = new List<CorpusEntry>(outcome.Ids.Count);
+        foreach (var form in outcome.Ids) if (corpus.TryGet(form, out var word)) entries.Add(word);
+        entries.Sort((left, right) => left.Tokens != right.Tokens ? right.Tokens.CompareTo(left.Tokens) : string.CompareOrdinal(left.Form, right.Form));
+        return new CorpusFormSelection(entries, word => new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : readings.Get(word.Form)?.State ?? "absent",
                 phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form),
                 Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition, Guide: word.Guide,
                 Parses: withParses && readings?.Get(word.Form) is { } parsed ? ParsesOf(parsed) : null,
@@ -440,7 +444,7 @@ public static class CorpusFormsQuery
                 CauseDetail: withCause ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,
                 MorphSeq: withMorphSeq && readings is not null ? ReadingColumns.Values(readings.Get(word.Form), ReadingColumns.MorphSeq) : null,
                 Ambiguity: withAmbiguity ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.Ambiguity) is [var signature] ? signature : null : null,
-                AmbiguityIds: withAmbiguity && ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.AmbiguityIds) is { Count: > 0 } ids ? ids : null))];
+                AmbiguityIds: withAmbiguity && ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.AmbiguityIds) is { Count: > 0 } ids ? ids : null));
     }
 
     // Each reading as its morphs in surface order, ids in the 22-character form.

@@ -446,10 +446,12 @@ public static class CorpusQueryCommand
         {
             var lowered = OnlyViaLowering.Lower(realizes is null ? where : realizes.Lowered);
             if (seqPlan is not null) lowered = OnlyViaLowering.Lower(seqPlan.Lowered);
-            var rows = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParses, request.WithCause, request.WithMorphSeq, request.WithAmbiguity);
-            if (realizes is not null) rows = [.. rows.Select(row => row with { Realizes = realizes.HitsFor(row.Form) })];
+            var selected = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParses, request.WithCause, request.WithMorphSeq, request.WithAmbiguity);
+            // Rows are built as they are read, so these stay lazy and no list of every row exists.
+            if (realizes is not null) selected = selected.Map(row => row with { Realizes = realizes.HitsFor(row.Form) });
             if (request.PatternOf is { } patternOf && readings is not null)
-                rows = [.. rows.Select(row => readings.Get(row.Form) is { } word && patternOf(word) is { Count: > 0 } covering ? row with { Pattern = covering } : row)];
+                selected = selected.Map(row => readings.Get(row.Form) is { } word && patternOf(word) is { Count: > 0 } covering ? row with { Pattern = covering } : row);
+            IReadOnlyList<CorpusFormRow> rows = selected;
             var summary = new CorpusSummary(sources.Count > 1 ? string.Join(",", sources.Select(source => source.Path)) : corpusPath, corpus.TypeCount, corpus.TokenCount,
                 phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin);
             var matched = rows.Count;
@@ -459,7 +461,7 @@ public static class CorpusQueryCommand
             if (groups is not null && realizes is not null && groupsColumns is [ReadingColumns.Realizes])
                 groups = groups with { Groups = [.. groups.Groups, .. realizes.Sets.Select(set => set.Morpheme).Distinct(StringComparer.Ordinal)
                     .Where(morpheme => groups.Groups.All(group => group.Key != morpheme)).Order(StringComparer.Ordinal).Select(morpheme => new ValueGroup(morpheme, [morpheme], 0, 0, null))] };
-            TypesTokens? totals = groups is not null || request.Sum is not null ? new TypesTokens(rows.Count, rows.Sum(row => row.Tokens)) : null;
+            TypesTokens? totals = groups is not null || request.Sum is not null ? new TypesTokens(rows.Count, selected.TokenSum()) : null;
             SampleInfo? sample = null;
             if (request.Sample is { } sampleSize)
             {
@@ -483,12 +485,14 @@ public static class CorpusQueryCommand
             if (request.Out is { } rowsPath && !wantsDraft)
             {
                 // A limit or cursor cuts the file as it cuts the page; with neither, the file holds every match.
-                var fileRows = request.Limit is null && offset == 0 ? matchedRows : [.. rows.Skip(offset).Take(request.Limit ?? int.MaxValue)];
+                var fileTake = request.Limit ?? int.MaxValue;
+                IEnumerable<CorpusFormRow> fileRows = request.Limit is null && offset == 0 ? matchedRows : PageOf(rows, offset, fileTake);
+                var fileCount = request.Limit is null && offset == 0 ? matchedRows.Count : (int)Math.Clamp((long)rows.Count - offset, 0, fileTake);
                 if (File.Exists(rowsPath) && !request.Force) return OutExists(rowsPath);
                 try { if (WriteRows(rowsPath, fileRows, request.Force, request.ProjectPath, request.Format == "tsv") is { } confinedRows) return CommandOutcome<CorpusFormsResponse>.Refused(confinedRows); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"out: '{rowsPath}' cannot be written: {exception.Message}"); }
-                rowsWritten = new WordsWritten(rowsPath, fileRows.Count, true, request.Where is null);
+                rowsWritten = new WordsWritten(rowsPath, fileCount, true, request.Where is null);
             }
             WhatIfReport? whatIf = null;
             if (readings is not null && retire.Count > 0)
@@ -518,7 +522,7 @@ public static class CorpusQueryCommand
             // A limit of 0 is a summary that lists no rows on purpose; any other cut names what it left out.
             int? cutBy = limit > 0 && (long)offset + limit < rows.Count ? offset + limit : null;
             return CommandOutcome<CorpusFormsResponse>.Success(new CorpusFormsResponse(CorpusFormsResponse.SchemaName, summary,
-                printed is null ? null : QueryExprText.Print(printed), matched, [.. rows.Skip(offset).Take(limit)], phon is { Ran: true } ? phon.Report : null,
+                printed is null ? null : QueryExprText.Print(printed), matched, [.. PageOf(rows, offset, limit)], phon is { Ran: true } ? phon.Report : null,
                 realizes?.Sets, readingsReport, whatIf, groups, totals, sample, written, baselineReport, approvedReport, draftReport,
                 Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
@@ -620,12 +624,16 @@ public static class CorpusQueryCommand
             $"write-words: '{path}' exists; nothing was written. Give --force to overwrite it or name another file."));
 
     /// <summary>Writes every matched row to the file as it is read; a refusal when the guard stops it.</summary>
-    private static Refusal? WriteRows(string path, IReadOnlyList<CorpusFormRow> rows, bool force, string? project, bool tsv = false) =>
+    private static Refusal? WriteRows(string path, IEnumerable<CorpusFormRow> rows, bool force, string? project, bool tsv = false) =>
         OutFileGuard.WriteWith(path, force, project, temp =>
         {
             using var writer = new StreamWriter(temp, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" };
             CorpusRowsOut.Write(writer, rows, tsv);
         });
+
+    // A page of the rows; a lazy selection builds only the rows of the page.
+    private static IEnumerable<CorpusFormRow> PageOf(IReadOnlyList<CorpusFormRow> rows, int skip, int take) =>
+        rows is CorpusFormSelection selection ? selection.Page(skip, take) : rows.Skip(skip).Take(take);
 
     // LF on every platform: WriteAllLines would use CRLF on Windows.
     private static Refusal? WriteWords(string path, IReadOnlyList<CorpusFormRow> rows, bool withCounts, bool force, string? project) =>
