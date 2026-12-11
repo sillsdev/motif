@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>invocation-writer</AssemblyName>
+    <RootNamespace>SIL.Motif.InvocationWriter</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- Below the tests' output rather than in it, as the fake parser is, so nothing here is found as the product's neighbour. -->
+    <OutputPath>$(MotifBinRoot)tests\invocation-writer\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SIL.Motif.Host\SIL.Motif.Host.csproj" />
+  </ItemGroup>
+</Project>

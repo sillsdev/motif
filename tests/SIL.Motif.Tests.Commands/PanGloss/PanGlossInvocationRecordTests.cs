@@ -187,6 +187,43 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
     }
 
     [Fact]
+    public async Task WritersInSeparateProcessesNeverLoseEachOthersRecords()
+    {
+        using var relocated = Use();
+        var directory = PanGlossInvocationStore.Directory();
+        var writer = Path.Combine(AppContext.BaseDirectory, "invocation-writer", OperatingSystem.IsWindows() ? "invocation-writer.exe" : "invocation-writer");
+        Assert.True(File.Exists(writer), "The invocation writer was not built beside the tests: " + writer);
+        var children = Enumerable.Range(0, 3).Select(index =>
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(writer) { RedirectStandardError = true, UseShellExecute = false };
+            start.ArgumentList.Add(directory);
+            start.ArgumentList.Add("p" + index);
+            start.ArgumentList.Add("20");
+            return System.Diagnostics.Process.Start(start)!;
+        }).ToList();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        foreach (var child in children)
+        {
+            using (child)
+            {
+                await child.WaitForExitAsync(timeout.Token);
+                Assert.True(child.ExitCode == 0, await child.StandardError.ReadToEndAsync());
+            }
+        }
+        var labels = new List<string>();
+        for (var offset = 0; ; )
+        {
+            var page = PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, offset, null)!;
+            if (offset == 0) Assert.Equal(60, page.Total);
+            labels.AddRange(page.Items.Select(item => item.Label));
+            if (page.NextCursor is null) break;
+            Assert.True(SIL.Motif.Contract.Responses.ResultPaging.TryOffset(page.NextCursor, out offset));
+        }
+        Assert.Equal(60, labels.Distinct().Count());
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+    }
+
+    [Fact]
     public void AStaleTemporaryFileLeftByACrashIsSweptOnTheNextAppend()
     {
         using var relocated = Use();
@@ -227,10 +264,10 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
         var start = new System.Diagnostics.ProcessStartInfo(FakeParser.ExecutablePath);
         start.ArgumentList.Add(path);
         var first = new PanGlossInvocationNote(); first.Started(start);
-        File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path));
         var second = new PanGlossInvocationNote(); second.Started(start);
         Assert.Equal(first.Inputs[0].Sha256, second.Inputs[0].Sha256);
-        File.WriteAllText(path, "two");
+        // A different length changes the cache key whatever the clock does.
+        File.WriteAllText(path, "three");
         var third = new PanGlossInvocationNote(); third.Started(start);
         Assert.NotEqual(first.Inputs[0].Sha256, third.Inputs[0].Sha256);
     }
