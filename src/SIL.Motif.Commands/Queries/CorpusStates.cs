@@ -62,8 +62,8 @@ internal sealed class CorpusStates : IDisposable
     /// <summary>The Trial whose frozen copy a state read, by flag; null for a state that read no Trial.</summary>
     internal Dictionary<string, string> TrialIds { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>The notes that name a scratch build, whose parse index cost is told once it is known.</summary>
-    internal bool HasScratch => Notes.Any(note => note.Label == "scratch");
+    /// <summary>True for a note whose --at state has its corpus parse index built when none is stored: a scratch build, the Baseline and a file: grammar.</summary>
+    internal static bool TellsCost(CorpusStateNote note) => note.Label == "scratch" || note.Label == "exact" && note.Flag == "at" && note.Note is not null;
 
     internal static CommandOutcome<CorpusStates> Resolve(CorpusFormsRequest request, CancellationToken cancellationToken)
     {
@@ -187,7 +187,7 @@ internal sealed class CorpusStates : IDisposable
             if (!File.Exists(state.Value))
                 return Fail(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused, $"--{flag} {state} names a file that does not exist.",
                     new Dictionary<string, string>(StringComparer.Ordinal) { ["next"] = $"motif query forms --{flag} file:<fwdata> (the path of an existing .fwdata file)" }));
-            Notes.Add(new CorpusStateNote(flag, state.ToString(), "exact", null));
+            Notes.Add(new CorpusStateNote(flag, state.ToString(), "exact", flag == "at" ? "the file's grammar; its corpus parse index is built when none is stored, never left blank" : null));
             return Ok(state.Value);
         }
         if (string.IsNullOrWhiteSpace(_projectPath))
@@ -244,7 +244,7 @@ internal sealed class CorpusStates : IDisposable
                 Notes.Add(new CorpusStateNote(flag, state.ToString(), "estimate", "the Baseline's corpus parse without the retired objects; no grammar is built"));
                 return Ok(baseline.FwDataPath, retire: state.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
             default:
-                Notes.Add(new CorpusStateNote(flag, state.ToString(), "exact", null));
+                Notes.Add(new CorpusStateNote(flag, state.ToString(), "exact", flag == "at" ? "the Baseline's grammar; its corpus parse index is built when none is stored, never left blank" : null));
                 return Ok(baseline.FwDataPath);
         }
     }
