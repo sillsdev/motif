@@ -274,6 +274,7 @@ public static class CommandCatalog
         new CommandDescriptor("guide source list", typeof(GuideSourceListRequest), typeof(GuideSourceListResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("guide pattern add", typeof(GuidePatternAddRequest), typeof(GuidePatternAddResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("guide pattern retire", typeof(GuidePatternRetireRequest), typeof(GuidePatternRetireResponse), CommandSurface.Released, AgentClass.Draft),
+        new CommandDescriptor("guide pattern approve", typeof(GuidePatternApproveRequest), typeof(GuidePatternApproveResponse), CommandSurface.Released, AgentClass.HumanOnly),
         new CommandDescriptor("guide reaffirm", typeof(GuideReaffirmRequest), typeof(GuideReaffirmResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("guide decide", typeof(GdrDecideRequest), typeof(GdrEditResponse), CommandSurface.Released, AgentClass.Draft),
 

@@ -39,6 +39,13 @@ public static class GuidePatternOperationKinds
     /// </summary>
     public const string Reaffirm = "guide/pattern/reaffirm";
 
+    /// <summary>
+    /// Approves a pattern (#1457): the target is the pattern item and <c>after</c> is <c>{by, at}</c>. It sets the block's version to the one that
+    /// carries an approval and inserts one <c>approved: by time</c> line before the closing fence, in place. Only a person stages it; approval is
+    /// the person tier and does not change whether the pattern counts.
+    /// </summary>
+    public const string Approve = "guide/pattern/approve";
+
 #pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
     [ModuleInitializer]
     internal static void Register()
@@ -61,6 +68,9 @@ public static class GuidePatternOperationKinds
         OperationKindRegistry.Register(Retire);
         OperationHandlerRegistry.Register(Retire, GuidePatternRetireHandler.Instance);
         OperationSlotRegistry.Register(Retire, operation => new OperationSlot(OperationSlotRegistry.Target(operation), SnapshotFields.GuideSections, "retired"));
+        OperationKindRegistry.Register(Approve);
+        OperationHandlerRegistry.Register(Approve, GuidePatternApproveHandler.Instance);
+        OperationSlotRegistry.Register(Approve, operation => new OperationSlot(OperationSlotRegistry.Target(operation), SnapshotFields.GuideSections, "approved"));
         OperationKindRegistry.Register(Reaffirm);
         OperationHandlerRegistry.Register(Reaffirm, GuidePatternReaffirmHandler.Instance);
         // One slot per operation: a pattern edited again after a reaffirm is reaffirmed again in the same Proposal.
@@ -240,7 +250,9 @@ internal sealed class GuidePatternReaffirmHandler : IOperationHandler
         var paragraphs = item.DiscussionOA!.ParagraphsOS.OfType<IStTxtPara>().ToList();
         var closing = paragraphs.LastOrDefault(paragraph => (paragraph.Contents?.Text ?? "").Trim() == GuidePatternBlock.ClosingFence) ??
             throw new InvalidOperationException($"'{Kind}': the pattern '{id.Value}' has no closing fence to reaffirm before.");
-        Replace(paragraphs, "version: ", "version: " + GuidePatternBlock.ReaffirmedVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), id);
+        // An approved pattern stays at the approval version: a reaffirm never lowers it.
+        if (!paragraphs.Any(paragraph => (paragraph.Contents?.Text ?? "").Trim() == "version: " + GuidePatternBlock.ApprovedVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            Replace(paragraphs, "version: ", "version: " + GuidePatternBlock.ReaffirmedVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), id);
         Replace(paragraphs, "stamp: ", "stamp: " + payload.Stamp, id);
         Replace(paragraphs, "morphemes: ", "morphemes: " + payload.Morphemes, id);
         var ws = closing.Contents.get_WritingSystem(0);
@@ -292,6 +304,72 @@ internal sealed class GuidePatternReaffirmHandler : IOperationHandler
     }
 
     // The block's paragraph texts in order, so the effect shows exactly the lines that changed.
+    private static Dictionary<string, string> Read(ICmPossibility item) => new(StringComparer.Ordinal)
+    {
+        ["block"] = string.Join("\n", item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph => paragraph.Contents?.Text ?? "") ?? []),
+    };
+
+    private static (CanonicalId Id, ICmPossibility Item) Resolve(LcmCache cache, OperationEnvelope operation)
+    {
+        var (id, item) = TargetResolution.Resolve<ICmPossibility>(cache, operation, Kind);
+        if (!GdrSectionSupport.IsPatternItem(item))
+            throw new InvalidOperationException($"'{Kind}': '{id.Value}' is not a Guide ambiguity pattern.");
+        return (id, item);
+    }
+}
+
+internal sealed class GuidePatternApproveHandler : IOperationHandler
+{
+    internal static readonly GuidePatternApproveHandler Instance = new();
+    private GuidePatternApproveHandler() { }
+
+    private const string Kind = GuidePatternOperationKinds.Approve;
+
+    public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
+    {
+        var (id, item) = Resolve(cache, operation);
+        var approval = Approval(operation);
+        var before = Read(item);
+        var paragraphs = item.DiscussionOA!.ParagraphsOS.OfType<IStTxtPara>().ToList();
+        if (paragraphs.Any(paragraph => (paragraph.Contents?.Text ?? "").StartsWith(GuidePatternBlock.ApprovedKey + ": ", StringComparison.Ordinal)))
+            throw new InvalidOperationException($"'{Kind}': the pattern '{id.Value}' is already approved.");
+        var closing = paragraphs.LastOrDefault(paragraph => (paragraph.Contents?.Text ?? "").Trim() == GuidePatternBlock.ClosingFence) ??
+            throw new InvalidOperationException($"'{Kind}': the pattern '{id.Value}' has no closing fence to approve before.");
+        var versionLine = paragraphs.SingleOrDefault(paragraph => (paragraph.Contents?.Text ?? "").StartsWith("version: ", StringComparison.Ordinal)) ??
+            throw new InvalidOperationException($"'{Kind}': the pattern '{id.Value}' has no single 'version' line to rewrite.");
+        versionLine.Contents = TsStringUtils.MakeString("version: " + GuidePatternBlock.ApprovedVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            versionLine.Contents.get_WritingSystem(0));
+        var ws = closing.Contents.get_WritingSystem(0);
+        var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+        item.DiscussionOA.ParagraphsOS.Insert(item.DiscussionOA.ParagraphsOS.IndexOf(closing), line);
+        line.StyleRules = closing.StyleRules;
+        line.Contents = TsStringUtils.MakeString(approval.Line(), ws);
+        touchedTargets.Add(id);
+        return new ExpectedEffect(id, SnapshotFields.GuideSections, before, Read(item));
+    }
+
+    public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
+    {
+        var (id, item) = Resolve(cache, operation);
+        var current = Read(item);
+        return new ExpectedEffect(id, SnapshotFields.GuideSections, current, current);
+    }
+
+    private static GuidePatternApproval Approval(OperationEnvelope operation)
+    {
+        var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
+        ClosedPayloadParsing.RequireObject(after, Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["by", "at"], Kind);
+        var by = ClosedPayloadParsing.GetRequiredString(after, "by", Kind);
+        var at = ClosedPayloadParsing.GetRequiredString(after, "at", Kind);
+        if (!DateTimeOffset.TryParseExact(at, GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var time))
+            throw new InvalidOperationException($"'{Kind}': 'at' is not a time like 2026-12-09T10:30:00Z: {at}");
+        if (!GuidePatternBlock.IsOneLine(by) || by.Trim() != by)
+            throw new InvalidOperationException($"'{Kind}': 'by' is one line without leading or trailing space.");
+        return new GuidePatternApproval(by, time);
+    }
+
     private static Dictionary<string, string> Read(ICmPossibility item) => new(StringComparer.Ordinal)
     {
         ["block"] = string.Join("\n", item.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph => paragraph.Contents?.Text ?? "") ?? []),

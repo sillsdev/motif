@@ -249,6 +249,12 @@
           "helpTopic": "motif help guide pattern add"
         },
         {
+          "name": "guide pattern approve",
+          "summary": "Stages a mark in an ambiguity pattern\u0027s block that records who approved it and when, which moves...",
+          "gate": "Released",
+          "helpTopic": "motif help guide pattern approve"
+        },
+        {
           "name": "guide pattern retire",
           "summary": "Stages a mark in an ambiguity pattern\u0027s block, so it counts for nothing; nothing is deleted and i...",
           "gate": "Released",

@@ -25,6 +25,9 @@ internal sealed record StagedGuidePattern(string Id, string Section, string Abbr
 /// <summary>What staging the retirement of a pattern decided.</summary>
 internal sealed record StagedGuidePatternRetirement(string Pattern, string DraftName, int Operations);
 
+/// <summary>What staging the approval of a pattern decided.</summary>
+internal sealed record StagedGuidePatternApproval(string Pattern, string DraftName, int Operations);
+
 /// <summary>What staging a reaffirm decided.</summary>
 internal sealed record StagedGuideReaffirm(IReadOnlyList<GuideReaffirmedPattern> Patterns, int Total, string DraftName, int Operations);
 
@@ -177,6 +180,70 @@ public static partial class ProposalCommands
         if (!outcome.Succeeded) return CommandOutcome<StagedGuidePatternRetirement>.Refused(outcome.Refusal!);
         var all = outcome.Value!;
         return CommandOutcome<StagedGuidePatternRetirement>.Success(staged! with
+        {
+            DraftName = all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName, Operations = all.Sum(item => item.Operations.Count),
+        });
+    }
+
+    /// <summary>
+    /// Stages one <c>guide/pattern/approve</c>: a mark in the pattern's block with who and when, which moves it to the person tier.
+    /// Only a person approves, so an agent is refused. Approval never changes whether a pattern counts.
+    /// </summary>
+    internal static CommandOutcome<StagedGuidePatternApproval> StageGuidePatternApprove(string projectPath, string pattern, string? namedDraft)
+    {
+        StagedGuidePatternApproval? staged = null;
+        var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
+        {
+            var draftName = namedDraft ?? PendingChanges.DraftName;
+            try
+            {
+                var steps = new List<ComposeStep>
+                {
+                    new(null, "ApproveGuidePattern", (cache, _) =>
+                    {
+                        if (!CanonicalId.TryParse(pattern, out var patternId) ||
+                            !cache.ServiceLocator.ObjectRepository.TryGetObject(patternId.ToGuid(), out var found) ||
+                            found is not ICmPossibility item || !GdrSectionSupport.IsPatternItem(item))
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotFound, FailureReason.NotFound,
+                                $"'{pattern}' is not a Guide ambiguity pattern. List them with query guide --select id,+patterns.");
+                        if (CallerIdentity.IsAgent)
+                            throw new GuidePatternRefusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
+                                "Only a person approves an ambiguity pattern. Stage the pattern with guide pattern add; a person approves it from the command line without --autonomous.");
+                        var read = GdrPatternReader.Scan(cache).Single(candidate => candidate.Id == item.Guid);
+                        if (read.Block is null || read.State is GdrPattern.Unreadable)
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, $"The pattern {pattern} cannot be read, so it cannot be approved: {string.Join(" ", read.Problems)}");
+                        if (read.Block.Retirement is not null)
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, $"The pattern {pattern} is retired; stage a new pattern to approve.");
+                        if (read.Block.Approval is not null)
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, $"The pattern {pattern} is already approved by {read.Block.Approval.By}.");
+                        if (read.State != GdrPattern.Ok)
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, $"The pattern {pattern} reads {read.State}, so it counts for nothing: {string.Join(" ", read.Problems)}");
+                        var now = DateTimeOffset.UtcNow;
+                        var at = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero);
+                        staged = new StagedGuidePatternApproval(CanonicalId.FromGuid(item.Guid).Value, "", 0);
+                        return (JsonSerializer.SerializeToElement(new { target = staged.Pattern }), new[]
+                        {
+                            new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Approve, target: CanonicalId.FromGuid(item.Guid),
+                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture) })),
+                        });
+                    }),
+                    new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
+                };
+                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+                return ComposeStepsIntoDraft(database, project, draftName, steps);
+            }
+            catch (Exception exception) when (SqliteConnections.IsBusy(exception))
+            {
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(ProjectStoreCommand.BusyBeforeSave(projectPath));
+            }
+            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            {
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftInvalidFrom(exception, ("draftName", draftName)));
+            }
+        });
+        if (!outcome.Succeeded) return CommandOutcome<StagedGuidePatternApproval>.Refused(outcome.Refusal!);
+        var all = outcome.Value!;
+        return CommandOutcome<StagedGuidePatternApproval>.Success(staged! with
         {
             DraftName = all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName, Operations = all.Sum(item => item.Operations.Count),
         });

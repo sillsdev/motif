@@ -213,6 +213,67 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AnAgentsPatternCountsOnceAppliedAndAPersonApprovesItToThePersonTierWithoutChangingWhatItCounts()
+    {
+        var project = Project();
+        using (Agent("lane-a")) Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var before = OnlyPattern(project.Path);
+        var id = before["id"]!.GetValue<string>();
+        Assert.Equal("agent", before["tier"]!.GetValue<string>());
+        Assert.Equal("ok", before["state"]!.GetValue<string>());
+
+        using (Agent("lane-a"))
+            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuidePatternNotFound, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, "nonsense")).Refusal!.Code);
+
+        var approved = GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id));
+        Assert.True(approved.Succeeded, approved.Refusal?.Message);
+        Applied(project.Path);
+        var after = OnlyPattern(project.Path);
+        Assert.Equal("approved", after["tier"]!.GetValue<string>());
+        Assert.Equal("agent", after["class"]!.GetValue<string>());
+        Assert.StartsWith("cli:", after["approved"]!.GetValue<string>());
+        Assert.Equal("ok", after["state"]!.GetValue<string>());
+        Assert.Equal(before["forms"]!.ToJsonString(), after["forms"]!.ToJsonString());
+        Assert.Equal(before["stamp"]!.GetValue<string>(), after["stamp"]!.GetValue<string>());
+
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Refusal!.Code);
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded);
+        Applied(project.Path);
+        Assert.Equal("retired", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void ARetiredPatternCannotBeApproved()
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var id = OnlyPattern(project.Path)["id"]!.GetValue<string>();
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded);
+        Applied(project.Path);
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Refusal!.Code);
+    }
+
+    [Fact]
+    public void AnApprovedBlockWritesVersionThreeAndReadsBackAndOlderVersionsRefuseTheLine()
+    {
+        var approval = new GuidePatternApproval("cli:person", new DateTimeOffset(2026, 12, 11, 8, 0, 0, TimeSpan.Zero));
+        var reaffirmation = new GuidePatternReaffirmation("cli:person", new DateTimeOffset(2026, 12, 10, 8, 0, 0, TimeSpan.Zero), "still holds");
+        var block = new GuidePatternBlock("a", GuidePatternBlock.AgentClass, new DateTimeOffset(2026, 12, 9, 8, 0, 0, TimeSpan.Zero), null, null, null,
+            "c1:0123456789abcdef", "c1:fedcba9876543210", ["en"], Reaffirmations: [reaffirmation], Approval: approval);
+        var lines = block.Lines(_ => "x");
+        Assert.Contains("version: 3", lines);
+        var back = GuidePatternBlock.TryParse([.. lines.Select(line => new GuidePatternLine(line, [], line))], out var problem);
+        Assert.Null(problem);
+        Assert.Equal(block, back);
+        var asVersionTwo = lines.Select(line => line == "version: 3" ? "version: 2" : line).ToList();
+        Assert.Null(GuidePatternBlock.TryParse([.. asVersionTwo.Select(line => new GuidePatternLine(line, [], line))], out var wrongVersion));
+        Assert.Contains("version 3", wrongVersion, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnAgentRetiresOnlyItsOwnPatternsAndAPersonRetiresAny()
     {
         var project = Project();
