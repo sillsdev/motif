@@ -41,6 +41,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "motif assess exited $LASTEXITCODE." }
 }
 finally {
-    foreach ($name in $saved.Keys) { Set-Item -Path "env:$name" -Value $saved[$name] -ErrorAction SilentlyContinue }
+    foreach ($name in $saved.Keys) {
+        if ($null -eq $saved[$name]) { Remove-Item -Path "env:$name" -ErrorAction SilentlyContinue } else { Set-Item -Path "env:$name" -Value $saved[$name] }
+    }
 }
 Assert-ParseSummary -Json ($output -join "`n") -WordCount $wordCount
