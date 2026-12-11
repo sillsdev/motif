@@ -224,6 +224,74 @@ public sealed class GenerateBatchQueryTests
     private static string NoneAt(int line) =>
         NoneRow.Replace("\"line\":1", "\"line\":" + line).Replace("\"id\":\"a\"", "\"id\":\"r" + line + "\"").Replace("\r", " ").Replace("\n", " ");
 
+    private static readonly ResolvedMorpheme Deriv = new(AffixEntry, "00000000-0000-0000-0000-000000000062", "MoDerivAffMsa", "-uvv");
+
+    private static GenerateBatchQuery.Planned PlanOfTwoMorphemeCell() => new(
+        [new GenerateBatchQuery.PlannedLine(1, "r1", Entry, null, Msa, [[Deriv, Affix]])], [], false);
+
+    private static string NoneForCell() =>
+        NoneAt(1).Replace("\"comboKey\":\"-\"", $"\"comboKey\":\"{Deriv.MsaGuid}+{AffixMsa}\"");
+
+    [Fact]
+    public void ACombinationListedInSurfaceOrderIsRefusedByNameWithTheOrderThatGeneratesAndNeverUsed()
+    {
+        var path = OutPath();
+        try
+        {
+            var requests = new List<string[]>();
+            var invoker = new FakeInvoker(request =>
+            {
+                requests.Add(request.Lines.ToArray());
+                File.WriteAllLines(request.OutPath, request.Lines.Count == 1 && requests.Count == 1 ? [NoneForCell()] : [OkRow.Replace("\r", " ").Replace("\n", " ")]);
+                return Completed();
+            });
+
+            var summary = Run(PlanOfTwoMorphemeCell(), invoker, path);
+
+            var row = Assert.Single(File.ReadAllLines(path));
+            using var document = JsonDocument.Parse(row);
+            Assert.Equal("none", document.RootElement.GetProperty("status").GetString());
+            Assert.Equal(GenerateBatchQuery.GeneratedEmptyOrderCode, document.RootElement.GetProperty("cause").GetProperty("code").GetString());
+            var message = document.RootElement.GetProperty("cause").GetProperty("message").GetString()!;
+            Assert.Contains("rannas", message);
+            Assert.Contains("\"-s\", \"-uvv\"", message);
+            Assert.Empty(document.RootElement.GetProperty("surfaces").EnumerateArray());
+            Assert.Equal(1, summary.Causes[GenerateBatchQuery.GeneratedEmptyOrderCode]);
+            Assert.Equal(0, summary.Surfaces);
+            Assert.Equal(2, requests.Count);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
+    public void ACombinationThatGeneratesNothingEitherWayKeepsPanGlossesCauseAndSendsOneProbe()
+    {
+        var path = OutPath();
+        try
+        {
+            var calls = 0;
+            var invoker = new FakeInvoker(request =>
+            {
+                calls++;
+                File.WriteAllLines(request.OutPath, calls == 1 ? [NoneForCell()] : []);
+                return Completed();
+            });
+
+            Run(PlanOfTwoMorphemeCell(), invoker, path);
+
+            using var document = JsonDocument.Parse(Assert.Single(File.ReadAllLines(path)));
+            Assert.Equal("generated_empty", document.RootElement.GetProperty("cause").GetProperty("code").GetString());
+            Assert.Equal(2, calls);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
     [Fact]
     public void RowsStreamToTheArtifactWhileTheSummaryKeepsOnlyCountersAndTheFirstFive()
     {
