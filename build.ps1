@@ -310,17 +310,12 @@ $buildNodes = Get-MotifBuildNodeLimit
 $nodeText = if ($buildNodes -gt 0) { "-m:$buildNodes" } else { 'no node cap' }
 $nodeArguments = @(if ($buildNodes -gt 0) { "-m:$buildNodes" })
 
-# Restore runs again when project, props or NuGet inputs, or any assets file it wrote, changed.
-$restoreInputsHash = if ($treeSnapshot) { Get-MotifSubsetHash -Snapshot $treeSnapshot -Pattern '(?i)(\.(csproj|props|targets)|(^|/)(nuget\.config|global\.json|packages\.lock\.json))$' } else { '' }
-$userNuGetConfig = Join-Path $profileRoot '.nuget/NuGet/NuGet.Config'
-$userNuGetHash = if (Test-Path -LiteralPath $userNuGetConfig -PathType Leaf) { (Get-FileHash -LiteralPath $userNuGetConfig).Hash } else { '' }
+# Restore runs again when a restore input or an assets file changed.
 $assetsFiles = if ($treeSnapshot) { @(Get-MotifAssetsFiles -Snapshot $treeSnapshot) } else { @() }
 function Invoke-StampedRestore {
     param([string] $Target, [string] $Label, [string] $FailureText)
     $relativeTarget = [IO.Path]::GetRelativePath($repoRoot, $Target) -replace '\\', '/'
-    $restoreKey = if ($treeSnapshot) {
-        Get-MotifGateKey -Part @('restore', $restoreInputsHash, $relativeTarget, $env:LOCAL_NUGET_REPO, $env:NUGET_PACKAGES, $userNuGetHash, $treeSnapshot.Ambient)
-    }
+    $restoreKey = if ($treeSnapshot) { Get-MotifRestoreGateKey -Snapshot $treeSnapshot -RelativeTarget $relativeTarget }
     $restoreGate = Start-MotifGate -RepoRoot $repoRoot -Name "restore-$($relativeTarget -replace '[/\\]', '_')" -Key $restoreKey -Force:$Force -TreeHash $treeHash
     if ($restoreGate.Skip) { Write-GateSkipped "dotnet restore $Label"; return }
     Write-Step "dotnet restore $Label ($nodeText)"

@@ -12,7 +12,7 @@ Set-StrictMode -Version Latest
   that steers a build. A miss (no seed, a stale key, a refused ancestor) leaves a cold worktree and is a normal outcome. A seed that is
   attempted and fails throws with the cause and the fix; MOTIF_BUILD_SEED=0 is the explicit opt-out.
 
-  Four things are done to the copy so MSBuild treats it as built here and up to date:
+  Five things are done to the copy so MSBuild treats it as built here and up to date:
     1. the old worktree root is rewritten to the new one in every text file that holds it (project.assets.json, the
        nuget props, FileListAbsolute.txt and so on); the *.AssemblyReference.cache files are binary and are deleted;
        the .dll and .pdb files also hold the old root (their pdb path) and are left alone, which only changes where a
@@ -22,6 +22,8 @@ Set-StrictMode -Version Latest
        a hash that covers absolute reference paths and so cannot be edited; the files it touched get their old mtimes back;
     4. for an ancestor seed, every file that differs between the seed's commit and HEAD is touched, so MSBuild
        recompiles exactly the projects those files reach; the project of a deleted file is touched through its csproj.
+    5. restore stamps (Write-MotifRestoreStamps) are written for the solution and each test project, so build.ps1 skips
+       restore until a csproj, props, targets or NuGet input changes; the solution restore in step 3 wrote the assets.
   A marker, bin/.seed-incomplete, is written before the copy and removed last; build.ps1 and the next restore clean up
   after a restore that was killed halfway.
   The seed is copied under a shared lock; the eviction that keeps the count at the cap takes the exclusive lock and so
@@ -478,8 +480,16 @@ function Restore-MotifBuildSeedCore {
         }
         $deletedProjects = $recompile.Count
         foreach ($project in $recompile) { [IO.File]::SetLastWriteTimeUtc((Join-Path $RepoRoot $project), $now) }
+        # The solution restore above wrote every project's assets; the stamps let build.ps1 skip its own restore (a
+        # restore of another target would rewrite the hash NuGet compares and restore every project again).
+        $stamped = 0
+        if (-not $SkipPrime) {
+            Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1') -Force
+            $targets = @('Motif.sln') + @(& git -C $RepoRoot ls-files -- 'tests/*.csproj' 'tools/SampleProjects/*.csproj')
+            $stamped = Write-MotifRestoreStamps -RepoRoot $RepoRoot -RelativeTarget $targets
+        }
         Remove-Item -LiteralPath (Get-MotifIncompleteMarker -RepoRoot $RepoRoot) -Force
-        $script:RestoreDetail = @{ result = $(if ($seed.Exact) { 'exact' } else { 'ancestor' }); seedSha = $seed.Sha; changedFiles = $changed.Count; deletedProjects = $deletedProjects }
+        $script:RestoreDetail = @{ result = $(if ($seed.Exact) { 'exact' } else { 'ancestor' }); seedSha = $seed.Sha; changedFiles = $changed.Count; deletedProjects = $deletedProjects; restoreStamps = $stamped }
         $kind = if ($seed.Exact) { 'exact' } else { "ancestor, $($changed.Count) changed files" }
         return "build seed: restored $($seed.Sha.Substring(0, 9)) ($kind; $deletedProjects hold deleted files, marked for recompile)"
     }
