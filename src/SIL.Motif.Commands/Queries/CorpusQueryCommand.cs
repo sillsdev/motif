@@ -619,8 +619,7 @@ public static class CorpusQueryCommand
         CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument,
             $"write-words: '{path}' exists; nothing was written. Give --force to overwrite it or name another file."));
 
-    // Written beside the target and moved into place, so a failed write never leaves half a word list.
-    /// <summary>Writes every matched row as one JSON line, or as TSV; a refusal when the guard stops it. Rows go to the file as they are read, never as one string.</summary>
+    /// <summary>Writes every matched row to the file as it is read; a refusal when the guard stops it.</summary>
     private static Refusal? WriteRows(string path, IReadOnlyList<CorpusFormRow> rows, bool force, string? project, bool tsv = false) =>
         OutFileGuard.WriteWith(path, force, project, temp =>
         {
