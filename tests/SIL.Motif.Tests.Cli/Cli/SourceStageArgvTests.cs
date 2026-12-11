@@ -217,6 +217,90 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.Empty(last.Value!.Changes);
     }
 
+    [Fact]
+    public void ABulkRemovalIsAllOrNothingAndNamesTheChangesThatNeedAPerson()
+    {
+        var path = ProjectWithBaseline();
+        string Stage(string id, bool agent)
+        {
+            var folder = Path.Combine(_root, id + ".txt");
+            File.WriteAllText(folder, "alpha\n");
+            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+            return PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
+                .Single(change => change.Word == id).ChangeId;
+        }
+        CommandOutcome<PendingChangesSnapshot> Remove(bool agent, IReadOnlyList<string>? ids, bool all)
+        {
+            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
+            return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision,
+                ChangeIds: ids, AllAgentStaged: all));
+        }
+        int Count() => PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes.Count;
+
+        var agentOne = Stage("AGENT1", true);
+        var person = Stage("PERSON", false);
+        var agentTwo = Stage("AGENT2", true);
+
+        var mixed = Remove(true, [agentOne, person], all: false);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, mixed.Refusal?.Code);
+        Assert.Equal(person, mixed.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);
+        Assert.Contains("nothing was removed", mixed.Refusal.Message);
+        var everything = Remove(true, null, all: true);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, everything.Refusal?.Code);
+        Assert.Equal(person, everything.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);
+        var missing = Remove(true, [agentOne, "no-such-change"], all: false);
+        Assert.Equal(RefusalCodes.ChangeNotFound, missing.Refusal?.Code);
+        Assert.Equal(3, Count());
+
+        var byPerson = Remove(false, null, all: true);
+        Assert.True(byPerson.Succeeded, byPerson.Refusal?.Message);
+        Assert.Equal([person], byPerson.Value!.Changes.Select(change => change.ChangeId));
+
+        Assert.True(Remove(false, [person], all: false).Succeeded);
+        Assert.Equal(0, Count());
+
+        var first = Stage("AGENT3", true);
+        var second = Stage("AGENT4", true);
+        var own = Remove(true, [first, second], all: false);
+        Assert.True(own.Succeeded, own.Refusal?.Message);
+        Assert.Empty(own.Value!.Changes);
+
+        Stage("AGENT5", true);
+        Stage("AGENT6", true);
+        var bulk = Remove(true, null, all: true);
+        Assert.True(bulk.Succeeded, bulk.Refusal?.Message);
+        Assert.Empty(bulk.Value!.Changes);
+    }
+
+    [Fact]
+    public void RemovingTheLastChangeOfAGroupDropsItsContractVersionSoTheNextStageWorks()
+    {
+        var path = ProjectWithBaseline();
+        string Stage(string id)
+        {
+            var folder = Path.Combine(_root, id + ".txt");
+            File.WriteAllText(folder, "alpha\n");
+            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+            return PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
+                .Single(change => change.Word == id).ChangeId;
+        }
+        var first = Stage("ONE");
+        var snapshot = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
+        var removed = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", snapshot.Revision, first));
+        Assert.True(removed.Succeeded, removed.Refusal?.Message);
+
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var stored = JsonNode.Parse(new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+            Assert.Empty(stored["contractVersions"]!.AsObject());
+        }
+        Stage("TWO");
+    }
+
     // Stages one word-list Source per id (as an agent or a person) and blanks the author of the ids named.
     private (string Path, Dictionary<string, string> Ids) StageForUnknownAuthor(
         (string Id, bool Agent, bool UnknownAuthor)[] changes)

@@ -82,10 +82,6 @@ if (-not $server.WaitForExit(60000)) { $server.Kill($true); throw 'motif mcp did
 if ($toolCount -lt 1) { throw "motif mcp answered tools/list with no tools. stderr: $($stderrTask.GetAwaiter().GetResult())" }
 Write-Host "motif mcp tools/list: $toolCount tools"
 
-& $motif texts list --project $Project --json | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'motif texts list could not read the project from the extracted package.' }
-Write-Host 'LibLCM-backed read of the project succeeded'
-
 & $motif baseline capture --project $Project --json | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'motif baseline capture failed.' }
 $queued = (& $motif jobs list --json) -join "`n" | ConvertFrom-Json
@@ -97,4 +93,8 @@ if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $workerLog; throw "The packa
 $job = (& $motif jobs show $jobId --project $Project --json) -join "`n" | ConvertFrom-Json
 if ($job.status -ne 'completed') { Get-Content -LiteralPath $workerLog; throw "Worker job $jobId ended as $($job.status)." }
 Write-Host "Worker job $jobId completed"
+& $motif texts list --project $Project --json | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'motif texts list could not read the captured Baseline from the extracted package.' }
+Write-Host 'LibLCM-backed read of the project succeeded'
+
 Write-Host "CLI-only package smoke passed for $Archive" -ForegroundColor Green

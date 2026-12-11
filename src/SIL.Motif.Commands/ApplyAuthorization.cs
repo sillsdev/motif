@@ -111,7 +111,9 @@ internal static class ApplyAuthorization
         var noun = names.Count == 1 ? "change" : "changes";
         var pronoun = names.Count == 1 ? "it" : "them";
         return new Refusal(RefusalCodes.ApplyPendingChanges, FailureReason.Refused,
-            $"You have {names.Count} {noun} not applied yet ({listed}). Apply or discard {pronoun} first.");
+            $"You have {names.Count} {noun} not applied yet ({listed}). " + (SIL.Motif.Host.CallerIdentity.IsAgent
+                ? $"'remove-pending-change --all-agent-staged' removes only changes an agent staged; a person must remove or apply any change a person staged."
+                : $"Apply {pronoun} with 'apply --all-pending', or remove {pronoun} with 'remove-pending-change --change-id'."));
     }
 
     /// <summary>The refusal for a Proposal holding an assistant's Correction of a person's decision that no person has recorded; null when none stands.</summary>

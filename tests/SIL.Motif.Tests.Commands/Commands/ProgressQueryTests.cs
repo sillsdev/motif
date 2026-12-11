@@ -119,7 +119,9 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
-        Assert.False(TextInventoryQuery.Query(new TextInventoryRequest(path)).Value!.HasBaseline);
+        Assert.Contains("The Baseline is now stale", applied.Value!.ResultNote, StringComparison.Ordinal);
+        Assert.Contains("baseline capture", applied.Value.ResultNote, StringComparison.Ordinal);
+        Assert.Equal("baseline.missing", TextInventoryQuery.Query(new TextInventoryRequest(path)).Refusal?.Code);
         var after = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.True(after.Succeeded, after.Refusal?.Message);
         Assert.True(after.Value!.Freshness.JudgementsCurrent);

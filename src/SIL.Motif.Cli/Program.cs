@@ -1186,13 +1186,21 @@ try
             break;
 
         case "remove-pending-change":
+            var removeIdsGiven = flags.TryGetValue("change-ids", out var removePendingIdsText);
+            var removeOneGiven = flags.TryGetValue("change-id", out var removePendingId);
+            var removeAllGiven = flags.ContainsKey("all-agent-staged");
+            var removePendingIds = removeIdsGiven
+                ? removePendingIdsText!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : null;
             if (!flags.TryGetValue("project", out var removePendingProject) ||
                 !flags.TryGetValue("expected-revision", out var removePendingRevision) ||
-                !flags.TryGetValue("change-id", out var removePendingId))
+                (removeIdsGiven ? 1 : 0) + (removeOneGiven ? 1 : 0) + (removeAllGiven ? 1 : 0) != 1 ||
+                removePendingIds is { Length: 0 })
                 return Usage("Usage: motif remove-pending-change --project <fwdata> " +
-                    "--expected-revision <revision> --change-id <id> [--json]", asJson);
+                    "--expected-revision <revision> (--change-id <id> | --change-ids <id,id,...> | --all-agent-staged) [--json]", asJson);
             result = RenderProposal(PendingChanges.Remove(new RemovePendingChangeRequest(
-                removePendingProject, CliProductVersion(), removePendingRevision, removePendingId)));
+                removePendingProject, CliProductVersion(), removePendingRevision, removeOneGiven ? removePendingId : null,
+                ChangeIds: removePendingIds, AllAgentStaged: removeAllGiven)));
             break;
 
         case "recheck-pending-changes":

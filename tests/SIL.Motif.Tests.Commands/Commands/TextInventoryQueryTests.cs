@@ -39,14 +39,15 @@ public sealed class TextInventoryQueryTests : IDisposable
     }
 
     [Fact]
-    public void BeforeAnyCaptureTheInventoryIsEmpty()
+    public void BeforeAnyCaptureTheInventoryRefusesAndNamesTheCaptureCommand()
     {
         var fwDataPath = _pristine.CopyProjectFile();
 
         var outcome = TextInventoryQuery.Query(new TextInventoryRequest(fwDataPath));
 
-        Assert.True(outcome.Succeeded);
-        Assert.Empty(outcome.Value!.Texts);
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("baseline.missing", outcome.Refusal!.Code);
+        Assert.Contains("baseline capture", outcome.Refusal.Message);
     }
 
     [Fact]

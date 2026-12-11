@@ -21,14 +21,13 @@ public sealed class SelectionSetupArgvTests : IDisposable
     private string Project => Path.Combine(_root, "project.fwdata");
 
     [Fact]
-    public void TextInventoryIsAvailableThroughTheCli()
+    public void TextInventoryWithoutABaselineRefusesWithBaselineMissingThroughTheCli()
     {
         var result = Run($"texts list --project \"{Project}\" --json");
 
-        Assert.Equal(0, result.ExitCode);
-        using var document = JsonDocument.Parse(result.Output);
-        Assert.False(document.RootElement.GetProperty("hasBaseline").GetBoolean());
-        Assert.Empty(document.RootElement.GetProperty("texts").EnumerateArray());
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("baseline.missing", result.Error);
+        Assert.Contains("baseline capture", result.Error);
     }
 
     [Fact]

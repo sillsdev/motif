@@ -620,9 +620,7 @@ public static class PendingChanges
         var removed = RemoveChange(draft, change.ChangeId);
         if (occupied.ChangeId is { } occupiedId && occupiedId != change.ChangeId)
             removed += RemoveChange(draft, occupiedId);
-        foreach (var group in draft.ContractVersions.Keys.ToArray())
-            if (!draft.Operations.Any(operation => OperationKind.GetGroup(operation.Kind) == group))
-                draft.ContractVersions.Remove(group);
+        PruneContractVersions(draft);
         if (operations.Count == 0 && removed == 0)
             return RefusePut("change.no-effect", "The chosen analysis already has that state.",
                 ("changeId", change.ChangeId));
@@ -702,24 +700,48 @@ public static class PendingChanges
     public static CommandOutcome<PendingChangesSnapshot> Remove(RemovePendingChangeRequest request) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
+            var selectors = (request.ChangeId is null ? 0 : 1) + (request.ChangeIds is null ? 0 : 1) + (request.AllAgentStaged ? 1 : 0);
+            if (selectors != 1 || request.ChangeIds is { Count: 0 })
+                return Refuse(RefusalCodes.ChangeScopeInvalid,
+                    "Name the changes to remove with exactly one of --change-id <id>, --change-ids <id,id,...> or --all-agent-staged.");
             var repository = new ProposalRepository(database);
             if (!TryResolve(repository, request.ProposalId, out var target, out var targetRefusal))
                 return CommandOutcome<PendingChangesSnapshot>.Refused(targetRefusal);
             var current = target.Current;
+            var label = request.ChangeId ?? (request.ChangeIds is { } named ? string.Join(",", named) : "--all-agent-staged");
             if (Revision(current?.ProposalJson) != request.ExpectedRevision)
                 return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again.",
-                    ("changeId", request.ChangeId), ("expectedRevision", request.ExpectedRevision));
+                    ("changeId", label), ("expectedRevision", request.ExpectedRevision));
             if (current is null)
                 return Refuse("change.not-found", "The change is not in the pending Draft.",
-                    ("changeId", request.ChangeId));
+                    ("changeId", label));
             var draft = ParseDraft(current.ProposalJson!);
+            string[] ids = request.AllAgentStaged ? AllChangeIds(draft)
+                : [.. (request.ChangeIds ?? [request.ChangeId!]).Distinct(StringComparer.Ordinal)];
             string[]? removedUnknownAuthor = null;
+            var person = new List<string>();
+            var unknown = new List<string>();
+            foreach (var id in ids)
+            {
+                var (p, u) = NotAgentStaged(draft, id);
+                person.AddRange(p);
+                unknown.AddRange(u);
+            }
+            if (request.AllAgentStaged && !SIL.Motif.Host.CallerIdentity.IsAgent)
+            {
+                // A person's bulk call takes what an agent staged and leaves the rest.
+                var excluded = person.Concat(unknown).ToHashSet(StringComparer.Ordinal);
+                ids = [.. ids.Where(id => !excluded.Contains(id))];
+                person.Clear();
+                unknown.Clear();
+            }
             if (SIL.Motif.Host.CallerIdentity.IsAgent)
             {
-                var (person, unknown) = NotAgentStaged(draft, request.ChangeId);
+                var personIds = person.Distinct(StringComparer.Ordinal).ToArray();
+                var unknownIds = unknown.Distinct(StringComparer.Ordinal).ToArray();
                 // A person's setting opens unknown-author changes only; a change a person staged still needs a person.
                 var mayRemoveUnknown = false;
-                if (unknown.Length > 0)
+                if (unknownIds.Length > 0)
                 {
                     try { mayRemoveUnknown = new ProjectConfigurationReader().Read(project).MayRemoveUnknownAuthor; }
                     catch (ProjectConfigurationException exception)
@@ -728,25 +750,29 @@ public static class PendingChanges
                             ("configPath", ProjectConfigurationReader.PathFor(project)));
                     }
                 }
-                if (person.Length > 0 || (unknown.Length > 0 && !mayRemoveUnknown))
+                if (personIds.Length > 0 || (unknownIds.Length > 0 && !mayRemoveUnknown))
                     return Refuse(RefusalCodes.AgentHumanOnly,
-                        "An agent removes only changes an agent staged. " +
-                        (person.Length > 0 ? $"Staged by a person: {string.Join(", ", person)}. " : "") +
-                        (unknown.Length > 0 ? $"No known author: {string.Join(", ", unknown)}. " : "") +
-                        "Ask the person to remove it" +
-                        (unknown.Length > 0 && !mayRemoveUnknown
+                        "An agent removes only changes an agent staged, and nothing was removed. " +
+                        (personIds.Length > 0 ? $"Staged by a person: {Bounded(personIds)}. " : "") +
+                        (unknownIds.Length > 0 ? $"No known author: {Bounded(unknownIds)}. " : "") +
+                        "Ask the person to remove " + (personIds.Length + unknownIds.Length == 1 ? "it" : "them") +
+                        (unknownIds.Length > 0 && !mayRemoveUnknown
                             ? $", or to set {RefusalFactNames.MayRemoveUnknownAuthorSetting} = true in the project's .motif.toml so an agent may remove changes with no known author."
                             : "."),
-                        ("changeId", request.ChangeId),
-                        (RefusalFactNames.PersonChangeIds, person.Length > 0 ? string.Join(",", person) : null),
-                        (RefusalFactNames.UnknownAuthorChangeIds, unknown.Length > 0 ? string.Join(",", unknown) : null),
-                        (RefusalFactNames.UnknownAuthorSetting, unknown.Length > 0 && !mayRemoveUnknown ? RefusalFactNames.MayRemoveUnknownAuthorSetting : null));
-                if (unknown.Length > 0) removedUnknownAuthor = unknown;
+                        ("changeId", label),
+                        (RefusalFactNames.PersonChangeIds, personIds.Length > 0 ? string.Join(",", personIds) : null),
+                        (RefusalFactNames.UnknownAuthorChangeIds, unknownIds.Length > 0 ? string.Join(",", unknownIds) : null),
+                        (RefusalFactNames.UnknownAuthorSetting, unknownIds.Length > 0 && !mayRemoveUnknown ? RefusalFactNames.MayRemoveUnknownAuthorSetting : null));
+                if (unknownIds.Length > 0) removedUnknownAuthor = unknownIds;
             }
-            var removed = RemoveChange(draft, request.ChangeId);
-            if (removed == 0)
-                return Refuse("change.not-found", "The change is not in the pending Draft.",
-                    ("changeId", request.ChangeId));
+            // Removal is in memory until the save, so a missing id leaves the stored Draft whole.
+            if (ids.Length == 0)
+                return Refuse("change.not-found", request.AllAgentStaged ? "The pending Draft holds no change an agent staged." : "The change is not in the pending Draft.",
+                    ("changeId", label));
+            foreach (var id in ids)
+                if (RemoveChange(draft, id) == 0)
+                    return Refuse("change.not-found", "The change is not in the pending Draft.", ("changeId", id));
+            PruneContractVersions(draft);
             // The record comes first: with no record of the grant's use, the removal does not happen.
             var discussion = new ProposalDiscussionRepository(database);
             CommentWrite? note = null;
@@ -765,7 +791,7 @@ public static class PendingChanges
                     return Refuse(RefusalCodes.ChangeHistoryUnwritable,
                         "The removal was not made: Motif could not record the agent's use of " +
                         $"{RefusalFactNames.MayRemoveUnknownAuthorSetting} in the Proposal's history ({(outcome?.ToString() ?? "store write failed")}).",
-                        ("changeId", request.ChangeId));
+                        ("changeId", label));
             }
             bool saved;
             try { saved = (note is not null ? SaveResultForTests : null) ?? TrySave(database, repository, target, JsonSerializer.Serialize(draft, JsonOptions)); }
@@ -783,9 +809,9 @@ public static class PendingChanges
                     return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again. " +
                         $"Its history note {written.CommentId} could not be taken back ({retractFailure.Message}); " +
                         "it records a removal that did not happen.",
-                        ("changeId", request.ChangeId), ("expectedRevision", request.ExpectedRevision));
+                        ("changeId", label), ("expectedRevision", request.ExpectedRevision));
                 return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again.",
-                    ("changeId", request.ChangeId), ("expectedRevision", request.ExpectedRevision));
+                    ("changeId", label), ("expectedRevision", request.ExpectedRevision));
             }
             var snapshot = Snapshot(database, project, repository, proposalId: request.ProposalId);
             return CommandOutcome<PendingChangesSnapshot>.Success(removedUnknownAuthor is null
@@ -1174,6 +1200,22 @@ public static class PendingChanges
         entry["stagedByAgent"] = SIL.Motif.Host.CallerIdentity.IsAgent;
         draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(entry));
     }
+
+    // The map must name exactly the groups the operations use, or the Draft cannot be staged into again.
+    private static void PruneContractVersions(DraftDocument draft)
+    {
+        foreach (var group in draft.ContractVersions.Keys.ToArray())
+            if (!draft.Operations.Any(operation => OperationKind.GetGroup(operation.Kind) == group))
+                draft.ContractVersions.Remove(group);
+    }
+
+    private static string Bounded(IReadOnlyList<string> ids) =>
+        string.Join(", ", ids.Take(10)) + (ids.Count > 10 ? $" and {ids.Count - 10} more" : "");
+
+    // Every change id the Draft holds, in the order it staged them.
+    private static string[] AllChangeIds(DraftDocument draft) =>
+        [.. draft.ComposerProvenance.Select(ChangeIdOf).Concat(draft.Operations.Select(ChangeIdOf))
+            .OfType<string>().Distinct(StringComparer.Ordinal)];
 
     // The change ids an agent may not remove: staged by a person, or by nobody on record.
     private static (string[] Person, string[] Unknown) NotAgentStaged(DraftDocument draft, string changeId)

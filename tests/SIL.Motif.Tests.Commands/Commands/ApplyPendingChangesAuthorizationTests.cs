@@ -37,7 +37,21 @@ public sealed class ApplyPendingChangesAuthorizationTests : IDisposable
         Save(fixture, draft);
         var refusal = ApplyAuthorization.PendingChangesRefusal(fixture.Database, target)!;
         Assert.Equal(RefusalCodes.ApplyPendingChanges, refusal.Code);
-        Assert.Equal("You have 1 change not applied yet (word 'cat'). Apply or discard it first.", refusal.Message);
+        Assert.Equal("You have 1 change not applied yet (word 'cat'). Apply it with 'apply --all-pending', or remove it with 'remove-pending-change --change-id'.", refusal.Message);
+    }
+
+    [Fact]
+    public void AnAgentIsToldTheVerbsAnAgentHas()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var target = fixture.SaveProposal().Id;
+        var draft = new DraftDocument { ProposalId = CanonicalId.Mint("proposal/").Value };
+        draft.Operations.Add(Operation("one", "approval"));
+        draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(new { changeId = "approval", word = "cat" }));
+        Save(fixture, draft);
+        using var caller = SIL.Motif.Host.CallerIdentity.EnterAutonomousCli();
+        var refusal = ApplyAuthorization.PendingChangesRefusal(fixture.Database, target)!;
+        Assert.Equal("You have 1 change not applied yet (word 'cat'). 'remove-pending-change --all-agent-staged' removes only changes an agent staged; a person must remove or apply any change a person staged.", refusal.Message);
     }
 
     [Fact]
@@ -54,7 +68,7 @@ public sealed class ApplyPendingChangesAuthorizationTests : IDisposable
         }));
         Save(fixture, draft);
         var refusal = ApplyAuthorization.PendingChangesRefusal(fixture.Database, target)!;
-        Assert.Equal("You have 4 changes not applied yet (GDR 'Plural', change 'two', change 'three' and 1 more). Apply or discard them first.", refusal.Message);
+        Assert.Equal("You have 4 changes not applied yet (GDR 'Plural', change 'two', change 'three' and 1 more). Apply them with 'apply --all-pending', or remove them with 'remove-pending-change --change-id'.", refusal.Message);
     }
 
     private static DraftOperation Operation(string id, string changeId) => new()
