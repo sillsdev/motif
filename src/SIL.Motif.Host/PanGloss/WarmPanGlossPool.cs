@@ -420,6 +420,7 @@ public sealed class WarmPanGlossPool : IDisposable
         }
         _sweeper.Dispose();
         foreach (var session in all) session.Kill(WarmSessionState.Idle, raise: false);
+        PanGlossServeRequestWriter.Flush();
         if (_ownsQueue) _queue.Dispose();
     }
 
@@ -543,6 +544,8 @@ public sealed class WarmPanGlossPool : IDisposable
         private DateTime _lastUsedUtc = DateTime.UtcNow;
         private DateTime _failedUtc;
         private int _pendingWords;
+        private string[] _serveArgv = [];
+        private string? _serveVersion;
         private bool _started;
         private bool _retired;
 
@@ -592,10 +595,11 @@ public sealed class WarmPanGlossPool : IDisposable
                 _started = true;
             }
             pool.Raise(ProjectKey, WarmSessionState.Loading);
-            _ = Task.Run(LoadAsync);
+            var frame = PanGlossInvocationStore.Capture();
+            _ = Task.Run(() => LoadAsync(frame));
         }
 
-        private async Task LoadAsync()
+        private async Task LoadAsync(PanGlossInvocationStore.Frame frame)
         {
             using var timeout = new CancellationTokenSource(pool._options.LoadTimeout);
             try
@@ -606,7 +610,7 @@ public sealed class WarmPanGlossPool : IDisposable
                     return;
                 }
                 await pool._queue.RunAsync("warm-load:" + Path.GetFileName(GrammarPath),
-                    (_, token) => StartAndAwaitReadyAsync(token), timeout.Token,
+                    (_, token) => StartAndAwaitReadyAsync(token, frame), timeout.Token,
                     jobClass: PanGlossJobClass.Small).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -642,7 +646,7 @@ public sealed class WarmPanGlossPool : IDisposable
             return detail.Append(']').ToString();
         }
 
-        private async Task<bool> StartAndAwaitReadyAsync(CancellationToken token)
+        private async Task<bool> StartAndAwaitReadyAsync(CancellationToken token, PanGlossInvocationStore.Frame frame)
         {
             var executable = pool._executable!;
             var job = PanGlossContainment.CreateJob(pool._options.MemoryCeilingBytes);
@@ -694,7 +698,7 @@ public sealed class WarmPanGlossPool : IDisposable
                 start.ArgumentList.Add(limit.ToWorkCapArgument());
             }
             PanGlossChildProcess process;
-            using var record = PanGlossSpawnRecord.Begin("serve", "serve", start);
+            using var record = PanGlossSpawnRecord.Begin("serve", "serve", start, frame);
             try { process = job.Start(start); }
             catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException
                                                   or IOException or UnauthorizedAccessException)
@@ -703,7 +707,9 @@ public sealed class WarmPanGlossPool : IDisposable
                 Fail("serve-start-failed", $"Could not start '{executable}': {exception.Message}");
                 return false;
             }
-            record.Resident();
+            record.Resident(process.Id);
+            _serveArgv = start.ArgumentList.Prepend(start.FileName).ToArray();
+            _serveVersion = ParserExecutableIdentity.CachedVersion(start.FileName);
             var reader = new TerminatedLineReader(process.InteractiveOutput!, PanGlossProcessEnvironment.StreamEncoding);
             lock (_lock)
             {
@@ -834,11 +840,13 @@ public sealed class WarmPanGlossPool : IDisposable
             Func<JsonElement, TimeSpan, T> read, Func<string, string, T> failed, Func<T> cancelled,
             CancellationToken cancellationToken, TimeSpan? timeout = null, int words = 1)
         {
+            // The queue lane may run the request on another async flow, so the job scope is captured here.
+            var frame = PanGlossInvocationStore.Capture();
             await _requests.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 return await pool._queue.RunAsync(label,
-                    (_, token) => RequestAsync(requestLine, read, failed, cancelled, token, timeout ?? pool._options.ParseTimeout), cancellationToken,
+                    (_, token) => RequestAsync(RecordedLabel(label), frame, requestLine, read, failed, cancelled, token, timeout ?? pool._options.ParseTimeout), cancellationToken,
                     jobClass: PanGlossInvoker.JobClassForWords(words),
                     words: words)
                     .ConfigureAwait(false);
@@ -849,8 +857,59 @@ public sealed class WarmPanGlossPool : IDisposable
             }
         }
 
-        private async Task<T> RequestAsync<T>(Func<string, string> requestLine, Func<JsonElement, TimeSpan, T> read,
-            Func<string, string, T> failed, Func<T> cancelled, CancellationToken token, TimeSpan limit)
+        // "warm-parse:word" is the queue's label; the record keeps the op only, never the word.
+        private static string RecordedLabel(string label) => label.Contains(':') ? label[..label.IndexOf(':')] : label;
+
+        private static (string Status, string? Stop, string? Detail) Classify(object? result) => result switch
+        {
+            WarmParseResult.Completed => ("completed", null, null),
+            WarmGenerateResult.Completed or WarmEffectsResult.Completed or WarmMatchResult.Completed => ("completed", null, null),
+            WarmParseResult.Cancelled or WarmGenerateResult.Cancelled or WarmEffectsResult.Cancelled or WarmMatchResult.Cancelled =>
+                ("cancelled", "cancelled", null),
+            WarmParseResult.Fallback f => FailureOf(f.Code, f.Message),
+            WarmGenerateResult.Failed f => FailureOf(f.Code, f.Message),
+            WarmEffectsResult.Failed f => FailureOf(f.Code, f.Message),
+            WarmMatchResult.Failed f => FailureOf(f.Code, f.Message),
+            WarmGenerateResult.Rejected r => ("refused", "failure", r.Code + ": " + r.Message),
+            WarmEffectsResult.Rejected r => ("refused", "failure", r.Code + ": " + r.Message),
+            WarmMatchResult.Rejected r => ("refused", "failure", r.Code + ": " + r.Message),
+            _ => ("incomplete", "failure", null),
+        };
+
+        private static (string Status, string? Stop, string? Detail) FailureOf(string code, string message) =>
+            code == ParseTimedOut.Code ? ("timed-out", "deadline", message) : ("unavailable", "failure", code + ": " + message);
+
+        private async Task<T> RequestAsync<T>(string recordLabel, PanGlossInvocationStore.Frame frame, Func<string, string> requestLine,
+            Func<JsonElement, TimeSpan, T> read, Func<string, string, T> failed, Func<T> cancelled, CancellationToken token, TimeSpan limit)
+        {
+            int processId;
+            lock (_lock) processId = _process?.Id ?? 0;
+            var record = PanGlossServeRequestRecord.Begin(frame, recordLabel, _serveArgv, _serveVersion, processId);
+            (string Status, string? Stop, string? Detail) outcome = ("failed", "failure", "the request ended without an answer");
+            try
+            {
+                var result = await ExchangeOnceAsync(id =>
+                {
+                    var line = requestLine(id);
+                    record.Sent(PanGlossProcessEnvironment.StreamEncoding.GetBytes(line));
+                    return line;
+                }, read, failed, cancelled, token, limit).ConfigureAwait(false);
+                outcome = Classify(result);
+                return result;
+            }
+            catch (Exception exception)
+            {
+                outcome = ("failed", "failure", exception.GetType().Name + ": " + exception.Message);
+                throw;
+            }
+            finally
+            {
+                record.End(outcome.Status, outcome.Stop, outcome.Detail);
+            }
+        }
+
+        private async Task<T> ExchangeOnceAsync<T>(Func<string, string> requestLine,
+            Func<JsonElement, TimeSpan, T> read, Func<string, string, T> failed, Func<T> cancelled, CancellationToken token, TimeSpan limit)
         {
             PanGlossChildProcess? process;
             TerminatedLineReader? reader;

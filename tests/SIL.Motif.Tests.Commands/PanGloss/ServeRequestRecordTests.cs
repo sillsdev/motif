@@ -1,0 +1,172 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.PanGloss;
+
+/// <summary>Each request a resident serve process answers leaves one record in the job's scope, tied to the serve start record.</summary>
+public sealed class ServeRequestRecordTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-serve-records-" + Guid.NewGuid().ToString("N"));
+
+    public ServeRequestRecordTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private WarmPanGlossPool Pool(WarmPanGlossOptions? options = null) => new(FakeParser.ExecutablePath,
+        new MachinePanGlossQueue(["Local\\MotifServeRec-" + Guid.NewGuid().ToString("N") + "-0", "Local\\MotifServeRec-" + Guid.NewGuid().ToString("N") + "-1"]),
+        ownsQueue: true, options);
+
+    private string Grammar(object? extra = null)
+    {
+        var grammar = Path.Combine(_root, "p.fwdata");
+        File.WriteAllText(grammar, "the fake parser never reads this.");
+        var values = new Dictionary<string, object?> { ["ServeStartLog"] = Path.Combine(_root, "starts.log") };
+        if (extra is not null)
+            foreach (var property in extra.GetType().GetProperties()) values[property.Name] = property.GetValue(extra);
+        FakeParser.Behave(_root, values);
+        return grammar;
+    }
+
+    [Fact]
+    public async Task ARequestIsRecordedWithOpDigestNotPayloadTimingOutcomeProcessAndJobScope()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        var grammar = Grammar();
+        using var pool = Pool();
+        using (PanGlossInvocationStore.BeginScope("job-7"))
+        {
+            Assert.IsType<WarmParseResult.Completed>(await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None));
+            Assert.IsType<WarmParseResult.Completed>(await pool.TryWordAsync(grammar, "t1", grammar, "motifb", true, CancellationToken.None));
+        }
+        PanGlossServeRequestWriter.Flush();
+
+        var page = PanGlossInvocationStore.Read("job-7", 0, null)!;
+        var starts = page.Items.Where(r => r.Subcommand == "serve").ToList();
+        var requests = page.Items.Where(r => r.Subcommand == "serve-request").OrderBy(r => r.Sequence).ToList();
+        Assert.Single(starts);
+        var start = starts[0];
+        Assert.Equal(2, requests.Count);
+        Assert.NotNull(start.ServeProcessId);
+        Assert.All(requests, r =>
+        {
+            Assert.Equal("warm-parse", r.Label);
+            Assert.Equal(start.ServeProcessId, r.ServeProcessId);
+            Assert.Equal("completed", r.Status);
+            Assert.Null(r.StopReason);
+            Assert.True(r.WallSeconds >= 0);
+            Assert.Equal("serve", r.Argv[1]);
+            var input = Assert.Single(r.Inputs);
+            Assert.Equal("request:parse", input.Path);
+            Assert.StartsWith("sha256:", input.Sha256);
+            Assert.DoesNotContain("motifa", string.Concat(r.Argv) + r.Label + r.Detail, StringComparison.Ordinal);
+        });
+        Assert.NotEqual(requests[0].Inputs[0].Sha256, requests[1].Inputs[0].Sha256);
+        Assert.False(PanGlossInvocationStore.Exists(PanGlossInvocationStore.Unscoped));
+    }
+
+    [Fact]
+    public async Task ATimedOutRequestIsRecordedAsTimedOutWithDeadline()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        var grammar = Grammar();
+        using var pool = Pool(new WarmPanGlossOptions { ParseTimeout = TimeSpan.FromMilliseconds(500) });
+        using (PanGlossInvocationStore.BeginScope("job-8"))
+        {
+            await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
+            await pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None);
+        }
+        PanGlossServeRequestWriter.Flush();
+        var stuck = PanGlossInvocationStore.Read("job-8", 0, null)!.Items.First(r => r.Subcommand == "serve-request");
+        Assert.Equal("timed-out", stuck.Status);
+        Assert.Equal("deadline", stuck.StopReason);
+    }
+
+    [Fact]
+    public void ThePerRequestCostIsOnlyAHashAndAQueuePush()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        var frame = PanGlossInvocationStore.Capture();
+        var line = new byte[200];
+        const int count = 20000;
+        for (var i = 0; i < 2000; i++) Begin(frame, line);
+        var clock = Stopwatch.StartNew();
+        for (var i = 0; i < count; i++) Begin(frame, line);
+        var microseconds = clock.Elapsed.TotalMilliseconds * 1000 / count;
+        PanGlossServeRequestWriter.Flush();
+        Assert.Equal(PanGlossInvocationStore.MaximumRecords, PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Total);
+        // A resident parse takes milliseconds; 100 microseconds is 1% of 10 ms.
+        Assert.True(microseconds < 100, $"recording cost {microseconds:0.0} microseconds per request");
+        Console.WriteLine($"SERVE-RECORD-OVERHEAD {microseconds:0.00} us per request");
+    }
+
+    [Fact]
+    public async Task DisposingThePoolWritesTheQueuedRecordsWithoutAnExplicitFlush()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        var grammar = Grammar();
+        var pool = Pool();
+        using (PanGlossInvocationStore.BeginScope("job-9"))
+            await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
+        pool.Dispose();
+        var page = PanGlossInvocationStore.Read("job-9", 0, null)!;
+        Assert.Contains(page.Items, r => r.Subcommand == "serve-request");
+    }
+
+    [Fact]
+    public void RecordsPastTheCapAreCountedAsDropped()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        var frame = PanGlossInvocationStore.Capture();
+        for (var i = 0; i < PanGlossInvocationStore.MaximumRecords + 5; i++) Begin(frame, new byte[8]);
+        PanGlossServeRequestWriter.Flush();
+        var page = PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!;
+        Assert.Equal(PanGlossInvocationStore.MaximumRecords, page.Total);
+        Assert.Equal(5, page.Dropped);
+    }
+
+    [Fact]
+    public void ABatchThatCannotBeWrittenIsCountedAsDroppedAndWarned()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        var frame = PanGlossInvocationStore.Capture();
+        var directory = PanGlossInvocationStore.Directory();
+        Directory.CreateDirectory(directory);
+        using var held = new FileStream(Path.Combine(directory, "unscoped.jsonl.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var listener = new WarningCapture();
+        System.Diagnostics.Trace.Listeners.Add(listener);
+        try
+        {
+            Begin(frame, new byte[8]);
+            PanGlossServeRequestWriter.Flush();
+        }
+        finally { System.Diagnostics.Trace.Listeners.Remove(listener); }
+        held.Dispose();
+        Assert.Contains("pangloss-invocations.batch-lost", listener.Text);
+        var dropped = File.ReadAllText(Path.Combine(directory, "unscoped.jsonl.dropped"));
+        Assert.Equal("1", dropped.Trim());
+    }
+
+    private sealed class WarningCapture : System.Diagnostics.TraceListener
+    {
+        private readonly System.Text.StringBuilder _text = new();
+        public string Text { get { lock (_text) return _text.ToString(); } }
+        public override void Write(string? message) { lock (_text) _text.Append(message); }
+        public override void WriteLine(string? message) { lock (_text) _text.AppendLine(message); }
+    }
+
+    private static void Begin(PanGlossInvocationStore.Frame frame, byte[] line)
+    {
+        var record = PanGlossServeRequestRecord.Begin(frame, "warm-parse", ["pangloss", "serve", "--project", "p"], "1", 1);
+        record.Sent(line);
+        record.End("completed", null, null);
+    }
+}
