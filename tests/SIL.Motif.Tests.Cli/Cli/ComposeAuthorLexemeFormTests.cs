@@ -179,8 +179,9 @@ public sealed class ComposeAuthorLexemeFormTests
         var objectJson = GetRevisionJson(proposalId, amendedDigest);
         var envelope = ProposalJsonParser.Parse(objectJson);
         Assert.NotNull(envelope.Extensions);
-        var provenance = Assert.Single(envelope.Extensions!.Value.GetProperty("composers").EnumerateArray());
-        Assert.Equal("AuthorLexemeForm", provenance.GetProperty("composer").GetString());
+        var composers = envelope.Extensions!.Value.GetProperty("composers").EnumerateArray()
+            .Select(entry => entry.GetProperty("composer").GetString()!).ToArray();
+        Assert.Equal(["AuthorLexemeForm", "AddSetGloss"], composers);
     }
 
     private string GetRevisionJson(string proposalId, string intentDigest)

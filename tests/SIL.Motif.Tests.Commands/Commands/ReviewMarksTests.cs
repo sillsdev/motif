@@ -72,6 +72,19 @@ public sealed class ReviewMarksTests : IDisposable
         Assert.Empty(ReviewMarks.Read(fixture.Database, id));
     }
 
+    [Fact]
+    public void AReviewThatCannotReadTheProjectSaysWhyTitlesNameNoEntry()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var operation = ProposalReviewTests.Op("lexical/lexSense/setGloss");
+        var id = ProposalReviewTests.Save(fixture,
+            ProposalReviewTests.Draft([operation], ProposalReviewTests.Provenance("AddPhoneme", operation)));
+
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, id).Value!;
+
+        Assert.Contains("could not be read", review.HeadwordNotice);
+    }
+
     private static (string Id, ReviewEntry Entry) OneEntry(TrialsTests.ProjectFixture fixture)
     {
         var operation = ProposalReviewTests.Op("lexical/lexSense/setGloss");

@@ -40,7 +40,7 @@
       ],
       "effectsSummary": {
         "byComposer": {
-          "unknown": "\u003Cnumber\u003E"
+          "put-pending-change": "\u003Cnumber\u003E"
         },
         "effectCount": "\u003Cnumber\u003E",
         "effectsFile": "\u003Cstring\u003E",

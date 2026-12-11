@@ -65,13 +65,13 @@ public static class SubjectRunner
         var projectName = string.IsNullOrWhiteSpace(projectPath) ? null : Path.GetFileNameWithoutExtension(projectPath);
         return Open(projectPath, state, (cache, stamp) =>
         {
-            var answers = queries.Select(query => Read(cache, query, output, stamp, projectName, attested)).ToList();
+            var answers = queries.Select(query => Read(cache, query, output, stamp, projectName, attested, projectPath)).ToList();
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Success(answers);
         }, cancellationToken);
     }
 
     private static CommandOutcome<JsonObject> Read(LcmCache cache, SubjectQuery query, SubjectOut? output, Action<JsonObject> stamp, string? projectName,
-        AllomorphAttestation? attested)
+        AllomorphAttestation? attested, string? projectPath)
     {
         var subject = ReadSubjects.Find(query.Subject);
         if (subject is null)
@@ -84,7 +84,7 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(subject, "affected reads one Proposal and does not batch: name it with --at <proposalId>.", "batch", [], subject.Example);
         if (subject.Name == ReadSubjects.Words.Name)
             return SubjectEngine.Refuse<JsonObject>(subject, "words reads one source and does not batch: give --in and --where.", "batch", [], subject.Example);
-        var evaluated = Evaluate(cache, subject, query, projectName, attested);
+        var evaluated = Evaluate(cache, subject, query, projectName, attested, projectPath);
         if (!evaluated.Succeeded) return CommandOutcome<JsonObject>.Refused(evaluated.Refusal!);
         var (plan, result, codePoints) = evaluated.Value!;
         var header = new JsonObject();
@@ -107,7 +107,7 @@ public static class SubjectRunner
 
     /// <summary>Plans and runs one subject query against an open project: the plan and every row it matched, before any page is cut.</summary>
     internal static CommandOutcome<SubjectEvaluation> Evaluate(LcmCache cache, SubjectDescriptor subject, SubjectQuery query,
-        string? projectName, AllomorphAttestation? attested)
+        string? projectName, AllomorphAttestation? attested, string? projectPath = null)
     {
         query = CanonicalWritingSystems(cache, query);
         var custom = CustomFieldRequests.Resolve(cache, subject, query);
@@ -136,11 +136,22 @@ public static class SubjectRunner
         var guides = isGuide || plan.Value!.Needed.Contains(GuideSubject.Column) ? GuideSubject.IndexOf(cache) : null;
         if (guides is not null && GuideSubject.Unknown(guides, query.Where, isGuide ? "id" : GuideSubject.Column) is { } unknown)
             return CommandOutcome<SubjectEvaluation>.Refused(unknown);
+        EntryOrigins? origins = null;
+        if (subject.Name == ReadSubjects.Entries.Name && plan.Value!.Needed.Contains(EntryOrigins.Column))
+        {
+            if (string.IsNullOrWhiteSpace(projectPath))
+                return SubjectEngine.Refuse<SubjectEvaluation>(subject, "origin is joined from the project's applied Receipts, so it needs the project: pass --project.",
+                    "select", [], $"{subject.Example} --select id,headword,origin");
+            var read = EntryOrigins.Read(projectPath, cache);
+            if (!read.Succeeded) return CommandOutcome<SubjectEvaluation>.Refused(read.Refusal!);
+            origins = read.Value;
+        }
         var codePoints = new SortedSet<string>(StringComparer.Ordinal);
         var rows = isGuide
             ? GuideSubject.Rows(cache, guides!, plan.Value!.Needed, GuideSubject.Named(query.Where, "cites"), GuideSubject.Named(query.Where, "pattern"))
             : SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed, projectName, attested, codePoints, customColumns);
         if (!isGuide && guides is not null) rows = GuideSubject.WithColumn(cache, rows, guides);
+        if (origins is not null) rows = origins.WithColumn(rows);
         var result = SubjectEngine.Run(plan.Value, rows);
         if (!result.Succeeded) return CommandOutcome<SubjectEvaluation>.Refused(result.Refusal!);
         return CommandOutcome<SubjectEvaluation>.Success(new SubjectEvaluation(plan.Value!, result.Value!, codePoints));

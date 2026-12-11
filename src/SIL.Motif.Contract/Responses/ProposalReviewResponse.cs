@@ -38,6 +38,9 @@ public sealed record ProposalReviewResponse(
 
     /// <summary>Whether the Proposal holds the pending changes, which the window never calls a Proposal.</summary>
     public bool IsPendingChanges { get; init; }
+
+    /// <summary>Why grammar change titles carry no entry headword, or null when they do.</summary>
+    public string? HeadwordNotice { get; init; }
 }
 
 /// <summary>One change in a Proposal's review list.</summary>
