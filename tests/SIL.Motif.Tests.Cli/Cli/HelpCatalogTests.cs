@@ -28,6 +28,21 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
+    public void NoHelpEntryOrUsageLineSaysGdrForAGuideSection()
+    {
+        var avoided = new Regex(@"GDR-n|GDR number|<GDR", RegexOptions.CultureInvariant);
+        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        foreach (var entry in catalog.Entries)
+        {
+            Assert.False(avoided.IsMatch(entry.Description ?? ""), entry.Code + " description");
+            Assert.False(avoided.IsMatch(entry.HelpPage ?? ""), entry.Code + " page");
+        }
+
+        foreach (var verb in CliVerbCatalog.All)
+            foreach (var line in verb.UsageLines) Assert.False(avoided.IsMatch(line), line);
+    }
+
+    [Fact]
     public void HelpTextNormalizesWindowsLineEndings()
     {
         Assert.Equal("# Title\n\nText\nMore", HelpCatalog.NormalizeLineEndings("# Title\r\n\r\nText\rMore"));

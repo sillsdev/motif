@@ -232,7 +232,7 @@
         },
         {
           "name": "guide list",
-          "summary": "Lists the sections of the project\u0027s Grammar Guide from the current Baseline, each with its GDR-n...",
+          "summary": "Lists the sections of the project\u0027s Grammar Guide from the current Baseline, each with its sectio...",
           "gate": "Released",
           "helpTopic": "motif help guide list"
         },
