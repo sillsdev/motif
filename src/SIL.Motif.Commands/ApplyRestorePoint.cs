@@ -5,7 +5,9 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
 
@@ -84,7 +86,7 @@ public static class ApplyRestorePoint
         try
         {
             var fwDataCopy = Path.Combine(staging, FwDataName);
-            SIL.Motif.Host.Store.StoreBackups.CopyShared(project.FullFwDataPath, fwDataCopy);
+            StoreBackups.CopyShared(project.FullFwDataPath, fwDataCopy);
             var rowsPath = Path.Combine(staging, RowsName);
             var schema = WriteRows(database, rowsPath, proposalId);
             var (fwBytes, fwSha) = StoreBackups.Measure(fwDataCopy);
@@ -198,8 +200,7 @@ public static class ApplyRestorePoint
         }
     }
 
-    // Replaces the changed rows from the point in one transaction: the Proposals it holds, the applied Proposal's Receipt rows
-    // and the progress pointer to a Receipt that no longer exists.
+    // One transaction puts back the Proposals, the applied Proposal's Receipt rows and the progress pointer.
     private static int ReplaceRows(SqliteConnection connection, string rowsPath, string proposalId)
     {
         using (var attach = connection.CreateCommand())
@@ -253,7 +254,7 @@ public static class ApplyRestorePoint
         command.ExecuteNonQuery();
     }
 
-    // Writes the changed rows into a new database file and returns the store's schema version.
+    // Copies the changed rows into a new file; returns the store schema.
     private static int WriteRows(MotifDatabase database, string rowsPath, string proposalId)
     {
         using var connection = database.OpenConnection();

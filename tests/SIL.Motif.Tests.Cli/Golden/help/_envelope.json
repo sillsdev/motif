@@ -824,6 +824,12 @@
           "summary": "Puts a Motif backup back beside the project after checking every file against its receipt.",
           "gate": "Released",
           "helpTopic": "motif help store restore"
+        },
+        {
+          "name": "store restore-point",
+          "summary": "Puts the project file and the store\u0027s Proposal and Receipt rows back to how they were just before...",
+          "gate": "Released",
+          "helpTopic": "motif help store restore-point"
         }
       ]
     },
