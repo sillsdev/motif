@@ -19,7 +19,8 @@ public sealed class ExposurePolicyTests
         string[] agentTools = ["guide show", "guide list", "guide check", "guide decide", "guide edit", "guide add", "guide move", "guide pattern add", "guide pattern retire", "guide reaffirm", "guide refresh-tables", "guide source add", "guide source link", "guide source list"];
         foreach (var command in commands)
         {
-            Assert.Equal(agentTools.Contains(command.Name) || command.Name == "guide pattern approve" ? CommandSurface.Released : CommandSurface.Autonomous, command.Surface);
+            Assert.Equal(agentTools.Contains(command.Name) || command.Agent == AgentClass.HumanOnly ? CommandSurface.Released : CommandSurface.Autonomous, command.Surface);
+            Assert.Equal(command.Name == "guide pattern approve", command.Agent == AgentClass.HumanOnly);
             Assert.Equal(agentTools.Contains(command.Name), command.IsAgentTool);
         }
         var routes = AgentTools.All.SelectMany(tool => tool.Routes).Where(route => route.Command.StartsWith("guide ", StringComparison.Ordinal));

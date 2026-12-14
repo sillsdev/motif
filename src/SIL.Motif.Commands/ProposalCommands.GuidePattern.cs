@@ -127,7 +127,7 @@ public static partial class ProposalCommands
 
     /// <summary>
     /// Stages one <c>guide/pattern/retire</c>: a mark in the pattern's block, so it counts for nothing. An agent may retire only a
-    /// pattern it staged itself and never a person's; a person may retire any. The pattern's section is the call's citation.
+    /// pattern it staged itself and never a person's or one a person approved; a person may retire any. The pattern's section is the call's citation.
     /// </summary>
     internal static CommandOutcome<StagedGuidePatternRetirement> StageGuidePatternRetire(string projectPath, string pattern, string? namedDraft)
     {
@@ -151,6 +151,9 @@ public static partial class ProposalCommands
                         var read = GdrPatternReader.Scan(cache).Single(candidate => candidate.Id == item.Guid);
                         if (read.Block?.Retirement is not null)
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, $"The pattern {pattern} is already retired.");
+                        if (CallerIdentity.IsAgent && read.Block?.Approval is not null)
+                            throw new GuidePatternRefusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
+                                "A person approved this pattern, so only a person retires it. Tell the person which pattern and why it should go; a person retires it from the command line without --autonomous.");
                         if (CallerIdentity.IsAgent && (read.Block is null || read.Block.Class != GuidePatternBlock.AgentClass || read.Block.By != CallerIdentity.Creator))
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotYours, FailureReason.Refused,
                                 "An agent retires only patterns it staged itself, and never a person's or one it cannot read. Ask the person to retire it, or stage a new pattern.");

@@ -239,6 +239,13 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal(before["stamp"]!.GetValue<string>(), after["stamp"]!.GetValue<string>());
 
         Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Refusal!.Code);
+        using (Agent("lane-a"))
+        {
+            var refused = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id));
+            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, refused.Refusal?.Code);
+        }
+        Applied(project.Path);
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
         Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded);
         Applied(project.Path);
         Assert.Equal("retired", OnlyPattern(project.Path)["state"]!.GetValue<string>());

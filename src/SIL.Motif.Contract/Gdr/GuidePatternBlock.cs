@@ -41,7 +41,7 @@ public sealed record GuidePatternBlock(string By, string Class, DateTimeOffset A
         && Reaffirmed.SequenceEqual(other.Reaffirmed) && Equals(Approval, other.Approval);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(By, Class, At, Pos, InflClass, Slot, Stamp, Morphemes);
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(By, Class, At, Pos, InflClass, Slot, Stamp, Morphemes), Approval);
 
     /// <summary>The tag after the opening fence.</summary>
     public const string Tag = "motif-pattern";
