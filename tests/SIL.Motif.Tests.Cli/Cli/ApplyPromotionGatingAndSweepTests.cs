@@ -352,9 +352,9 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     }
 
     [Fact]
-    public void ApplyWithPurgeOff_KeepsTheCurrentAssessmentAndReleasesTheRestOfTheAppliedTrialEvidence()
+    public void ApplyKeepsTheCurrentAssessmentAndReleasesTheRestOfTheAppliedTrialEvidence()
     {
-        WriteConfiguration(gateOnRegression: false, purgeOnApply: false);
+        WriteConfiguration(gateOnRegression: false);
         var proposalId = FinalizeAndTrial("trap-purge-off", "purge-off test gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         var candidateId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
@@ -374,7 +374,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void AnAutonomousRepeatOfAnAppliedProposalNeedsNoGateTrialAndItsReceiptKeepsTheFirstTrialTime()
     {
-        WriteConfiguration(gateOnRegression: false, purgeOnApply: false);
+        WriteConfiguration(gateOnRegression: false);
         var proposalId = FinalizeAndTrial("repeat-autonomous", "repeat autonomous gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
@@ -400,7 +400,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void AnAutonomousRepeatOfAnAppliedProposalTheProjectNoLongerHoldsIsRefusedAndWritesNothing()
     {
-        WriteConfiguration(gateOnRegression: false, purgeOnApply: false);
+        WriteConfiguration(gateOnRegression: false);
         var proposalId = FinalizeAndTrial("repeat-reverted", "repeat reverted gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
@@ -635,7 +635,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void RegressionGated_WithoutAnOverride_RefusesAndNamesTheRegression()
     {
-        WriteConfiguration(gateOnRegression: true, purgeOnApply: true);
+        WriteConfiguration(gateOnRegression: true);
         var proposalId = FinalizeAndTrial("regression-gated-refuse", "regression gated refuse gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         var previousId = PromotePrevious(("alpha", true));
@@ -655,7 +655,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ANewerNotReadyAssessmentDoesNotHideAnOlderReadyOne_AndTheSweepKeepsTheOneRead()
     {
-        WriteConfiguration(gateOnRegression: true, purgeOnApply: true);
+        WriteConfiguration(gateOnRegression: true);
         var proposalId = FinalizeAndTrial("older-ready", "older ready gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
@@ -678,7 +678,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void WhenBothAssessmentsAreReadyTheNewestIsTheOneRead()
     {
-        WriteConfiguration(gateOnRegression: true, purgeOnApply: true);
+        WriteConfiguration(gateOnRegression: true);
         var proposalId = FinalizeAndTrial("both-ready", "both ready gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
@@ -695,7 +695,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void WhenNoAssessmentIsReadyTheRefusalNamesTheNewestInItsFactsAndMessage()
     {
-        WriteConfiguration(gateOnRegression: true, purgeOnApply: true);
+        WriteConfiguration(gateOnRegression: true);
         var proposalId = FinalizeAndTrial("none-ready", "none ready gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
@@ -717,7 +717,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void RegressionGated_WithForce_AppliesAnyway()
     {
-        WriteConfiguration(gateOnRegression: true, purgeOnApply: true);
+        WriteConfiguration(gateOnRegression: true);
         var proposalId = FinalizeAndTrial("regression-gated-override", "regression gated override gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));

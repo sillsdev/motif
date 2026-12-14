@@ -2417,7 +2417,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var configuration = new ProjectConfiguration(
             [new AssessmentScopeConfiguration(AssessmentScopeConfiguration.DefaultName,
                 WordQueryResolver.ManualAnalysisQueryText, "pangloss", [], TimeSpan.FromSeconds(1))],
-            gateOnRegression: true, purgeOnApply: true);
+            gateOnRegression: true);
         var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]),
             configuration: new FixedConfigurationReader(configuration));
         var proposalId = CanonicalId.Mint("proposal/");

@@ -25,38 +25,6 @@ public sealed class TrialBeforePruneTests : IDisposable
     public void Dispose() => _project.Dispose();
 
     [Fact]
-    public void ALaterPartitionsPruneOverTheByteBudgetKeepsTheEarlierPartitionsBeforeAssessments()
-    {
-        AssessCommand.ByteBudgetForTests.Value = 1;
-        try
-        {
-            var first = Before(SeededProject.FirstForm, []);
-            var second = Before(SeededProject.SecondForm, first);
-
-            using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
-            var repository = new AssessmentRepository(database);
-            Assert.All(first, id => Assert.NotNull(repository.GetHeader(id)));
-            Assert.All(second, id => Assert.NotNull(repository.GetHeader(id)));
-        }
-        finally { AssessCommand.ByteBudgetForTests.Value = null; }
-    }
-
-    [Fact]
-    public void WithoutTheEarlierIdsTheByteBudgetPruneDeletesThem()
-    {
-        AssessCommand.ByteBudgetForTests.Value = 1;
-        try
-        {
-            var first = Before(SeededProject.FirstForm, []);
-            Before(SeededProject.SecondForm, []);
-
-            using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
-            Assert.All(first, id => Assert.Null(new AssessmentRepository(database).GetHeader(id)));
-        }
-        finally { AssessCommand.ByteBudgetForTests.Value = null; }
-    }
-
-    [Fact]
     public void ABusySecondPartitionRetriesWithTheFirstPartitionsAssessmentsStillProtectedAndKept()
     {
         var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "busy-prune", null));
@@ -69,7 +37,6 @@ public sealed class TrialBeforePruneTests : IDisposable
         Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _project.ManagedRoot).Succeeded);
         var seen = new List<string[]>();
         var firstIds = new List<string>();
-        AssessCommand.ByteBudgetForTests.Value = 1;
         TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10)];
         TrialBaselines.PartitionsForTests.Value =
         [
@@ -98,7 +65,6 @@ public sealed class TrialBeforePruneTests : IDisposable
         }
         finally
         {
-            AssessCommand.ByteBudgetForTests.Value = null;
             TrialBaselines.PartitionsForTests.Value = null;
             TrialBaselines.BusyBackoffForTests.Value = null;
         }
@@ -117,7 +83,6 @@ public sealed class TrialBeforePruneTests : IDisposable
         Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _project.ManagedRoot).Succeeded);
         var seen = new List<string[]>();
         var measured = new List<string>();
-        AssessCommand.ByteBudgetForTests.Value = 1;
         TrialBaselines.PartitionsForTests.Value =
         [
             new ReviewParsePartition("one", [SeededProject.FirstForm], []),
@@ -142,7 +107,6 @@ public sealed class TrialBeforePruneTests : IDisposable
         }
         finally
         {
-            AssessCommand.ByteBudgetForTests.Value = null;
             TrialBaselines.PartitionsForTests.Value = null;
         }
     }

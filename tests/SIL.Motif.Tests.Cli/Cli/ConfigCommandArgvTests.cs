@@ -34,7 +34,8 @@ public sealed class ConfigCommandArgvTests : IDisposable
         Assert.Equal(string.Empty, result.Error);
         using var document = JsonDocument.Parse(result.Output);
         Assert.True(document.RootElement.GetProperty("gateOnRegression").GetBoolean());
-        Assert.True(document.RootElement.GetProperty("purgeOnApply").GetBoolean());
+        Assert.False(document.RootElement.TryGetProperty("purgeOnApply", out _));
+        Assert.False(document.RootElement.TryGetProperty("standaloneAssessmentCount", out _));
         var scopes = document.RootElement.GetProperty("scopes");
         Assert.Equal(1, scopes.GetArrayLength());
         var scope = scopes[0];
@@ -55,7 +56,6 @@ public sealed class ConfigCommandArgvTests : IDisposable
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(string.Empty, result.Error);
         Assert.Contains("Regression gate: on", result.Output, StringComparison.Ordinal);
-        Assert.Contains("Purge on apply:  on", result.Output, StringComparison.Ordinal);
         Assert.Contains("default", result.Output, StringComparison.Ordinal);
     }
 
@@ -80,7 +80,7 @@ public sealed class ConfigCommandArgvTests : IDisposable
     {
         File.WriteAllText(
             Path.Combine(_root, "project.motif.toml"),
-            "[apply]\npurge-on-apply = true\nsweep-drafts = true\n");
+            "[regression]\nsweep-drafts = true\n");
 
         var result = Run($"config show --project \"{Project}\" --json");
 

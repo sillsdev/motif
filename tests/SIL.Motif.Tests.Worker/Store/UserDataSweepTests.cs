@@ -32,7 +32,7 @@ public sealed class UserDataSweepTests : IDisposable
     [Theory]
     [InlineData(".fwdata")]
     [InlineData(".json")]
-    public void ALeasedSourceSurvivesBudgetSweepUntilItsLeaseIsReleased(string extension)
+    public void ALeasedSourceSurvivesASweepUntilItsLeaseIsReleased(string extension)
     {
         var directory = Path.Combine(Data, "assessment-sources");
         Directory.CreateDirectory(directory);
@@ -40,13 +40,13 @@ public sealed class UserDataSweepTests : IDisposable
 
         using (var lease = StatsCacheLock.AcquireForFile(source))
         {
-            Sweep(new UserDataSweepOptions { BudgetBytes = 1, KeepNewest = 0 });
+            Sweep();
             Assert.True(File.Exists(source));
         }
 
         // The read was a use; let a month pass before the lease-free sweep.
         if (Directory.Exists(entry)) Age(entry, 30);
-        Sweep(new UserDataSweepOptions { BudgetBytes = 1, KeepNewest = 0 });
+        Sweep();
         Assert.False(File.Exists(source));
         Assert.False(Directory.Exists(entry) || File.Exists(entry));
     }
@@ -66,7 +66,7 @@ public sealed class UserDataSweepTests : IDisposable
         File.SetLastWriteTimeUtc(kept, Now.UtcDateTime.AddDays(-30));
         File.SetLastWriteTimeUtc(gone, Now.UtcDateTime.AddDays(-30));
 
-        var result = Sweep(new UserDataSweepOptions { BudgetBytes = 1, KeepNewest = 0 });
+        var result = Sweep();
 
         Assert.True(File.Exists(kept));
         Assert.False(File.Exists(gone));
@@ -83,7 +83,7 @@ public sealed class UserDataSweepTests : IDisposable
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
         using var second = await Task.Run(() => StatsCacheLock.AcquireForFile(source, timeout.Token));
-        Sweep(new UserDataSweepOptions { BudgetBytes = 1, KeepNewest = 0 });
+        Sweep();
 
         Assert.True(File.Exists(source));
     }
@@ -121,7 +121,6 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.Equal(1, result.RunsRemoved);
     }
 
-    private static readonly UserDataSweepOptions Squeeze = new() { SourcesBudgetBytes = 1, KeepNewest = 0 };
 
     // A run marked as owned by a store at the given path, aged by the injected clock like every other fixture.
     [Fact]
@@ -170,7 +169,7 @@ public sealed class UserDataSweepTests : IDisposable
         var youngRun = OwnedRun("run-dead-owner-0002", 3, dead);
         var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('b', 64), ".fwdata", "orphan");
 
-        var result = Sweep(Squeeze);
+        var result = Sweep();
 
         Assert.False(File.Exists(source));
         Assert.Equal(1, result.SourcesRemoved);
@@ -187,7 +186,7 @@ public sealed class UserDataSweepTests : IDisposable
         var run = OwnedRun("run-bad-owner-0003", 30, GarbageStore("bad"));
         var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('c', 64), ".fwdata", "kept");
 
-        var result = Sweep(Squeeze);
+        var result = Sweep();
 
         Assert.True(File.Exists(source));
         Assert.True(Directory.Exists(run));
@@ -209,7 +208,7 @@ public sealed class UserDataSweepTests : IDisposable
         {
             // Taking the lease touched the source with the real clock; put its time back on the injected one.
             Age(entry, 30);
-            result = Sweep(Squeeze);
+            result = Sweep();
         }
 
         Assert.True(File.Exists(source));
@@ -224,7 +223,7 @@ public sealed class UserDataSweepTests : IDisposable
         Run("run-orphan-0005", 30);
         NewSource(Path.Combine(Data, "assessment-sources"), new string('e', 64), ".fwdata", "kept");
 
-        var result = Sweep(Squeeze);
+        var result = Sweep();
 
         Assert.Equal(2, result.Kept!["projectFolderMissing"]);
         Assert.False(result.Kept.ContainsKey("unaccounted"));
@@ -268,7 +267,7 @@ public sealed class UserDataSweepTests : IDisposable
         File.CreateSymbolicLink(run + ".owner", target);
         var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('f', 64), ".fwdata", "kept");
 
-        var result = Sweep(Squeeze);
+        var result = Sweep();
 
         Assert.True(File.Exists(source));
         Assert.Equal(1, result.Kept!["markerLink"]);
@@ -276,7 +275,7 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
-    public void AnUnreferencedSourceAndBaselineGoOnlyUnderTheBudgetAndNeverAReferencedOne()
+    public void AnUnreferencedSourceAndBaselineGoAndAReferencedOneNever()
     {
         var digest = new string('a', 64);
         var orphanDigest = new string('b', 64);
@@ -291,10 +290,7 @@ public sealed class UserDataSweepTests : IDisposable
         Age(Path.Combine(Data, "baselines", digest), 30);
         Age(Path.Combine(Data, "baselines", orphanDigest), 30);
 
-        var idle = Sweep();
-        Assert.Equal(0, idle.BaselinesRemoved + idle.SourcesRemoved);
-
-        var result = Sweep(new UserDataSweepOptions { BudgetBytes = 10, KeepNewest = 0 });
+        var result = Sweep();
 
         Assert.True(Directory.Exists(Path.Combine(Data, "baselines", digest)));
         Assert.False(Directory.Exists(Path.Combine(Data, "baselines", orphanDigest)));
@@ -314,7 +310,7 @@ public sealed class UserDataSweepTests : IDisposable
         File.SetLastWriteTimeUtc(ldml, Now.UtcDateTime.AddDays(-30));
         Directory.SetLastWriteTimeUtc(folder, Now.UtcDateTime.AddDays(-30));
 
-        var result = Sweep(new UserDataSweepOptions { BudgetBytes = 1, KeepNewest = 0 });
+        var result = Sweep();
 
         Assert.False(Directory.Exists(folder));
         Assert.False(File.Exists(ldml));
@@ -322,7 +318,7 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
-    public void AnOldFlatSourceFileAgesOutUnderTheBudgetLikeAnyOtherEntry()
+    public void AnOldFlatSourceFileAgesOutLikeAnyOtherEntry()
     {
         var directory = Path.Combine(Data, "assessment-sources");
         Directory.CreateDirectory(directory);
@@ -331,8 +327,7 @@ public sealed class UserDataSweepTests : IDisposable
         File.SetLastWriteTimeUtc(flat, Now.UtcDateTime.AddDays(-30));
 
         Assert.True(File.Exists(flat));
-        Assert.Equal(0, Sweep().SourcesRemoved);
-        Assert.Equal(1, Sweep(new UserDataSweepOptions { BudgetBytes = 1, KeepNewest = 0 }).SourcesRemoved);
+        Assert.Equal(1, Sweep().SourcesRemoved);
         Assert.False(File.Exists(flat));
     }
 
@@ -365,7 +360,7 @@ public sealed class UserDataSweepTests : IDisposable
         File.WriteAllText(Path.Combine(baseline, "x.fwdata"), "kept");
         Age(baseline, 90);
         var run = Run("run-dormant-0016", 90);
-        var tight = new UserDataSweepOptions { BudgetBytes = 1, KeepNewest = 0 };
+        var tight = new UserDataSweepOptions();
 
         var first = Sweep(tight);
         var later = SweepAt(Now.AddDays(29), tight);
@@ -543,94 +538,19 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
-    public void WhenOverBudgetTheOldestUnreferencedEntriesGoFirstButNeverTheYoungerThanADay()
+    public void UnreferencedEntriesGoButNeverOnesYoungerThanADay()
     {
         var oldest = Run("run-oldest-eeee-0007", 3, 4000);
         var middle = Run("run-middle-ffff-0008", 2, 4000);
         var youngest = Run("run-youngest-gggg-0009", 0, 4000);
 
-        var result = Sweep(new UserDataSweepOptions { BudgetBytes = 5000, KeepNewest = 0 });
+        var result = Sweep();
 
         Assert.False(Directory.Exists(oldest));
         Assert.False(Directory.Exists(middle));
         Assert.True(Directory.Exists(youngest));
         Assert.Equal(2, result.RunsRemoved);
         Assert.Equal(4000, result.BytesKept);
-    }
-
-    [Fact]
-    public void CrossingTheSourcesCapEvictsTheOldestUnreferencedCopiesFirst()
-    {
-        var sources = Path.Combine(Data, "assessment-sources");
-        var oldest = Source('1', 6, 4000);
-        var older = Source('2', 5, 4000);
-        var middle = Source('3', 4, 4000);
-        var newest = Source('4', 3, 4000);
-
-        var result = Sweep(new UserDataSweepOptions { SourcesBudgetBytes = 9000, KeepNewest = 1 });
-
-        Assert.False(Directory.Exists(oldest));
-        Assert.False(Directory.Exists(older));
-        Assert.True(Directory.Exists(middle));
-        Assert.True(Directory.Exists(newest));
-        Assert.Equal(2, result.SourcesRemoved);
-        Assert.Equal(8000, result.BytesKept);
-        Assert.Empty(result.OverBudget!);
-        Assert.True(Directory.Exists(sources));
-    }
-
-    [Fact]
-    public void AReferencedCopySurvivesOverBudgetAndTheSweepReportsTheBudgetIsExceeded()
-    {
-        var referenced = Source('a', 9, 4000);
-        var orphan = Source('b', 8, 4000);
-        AddLiveProject("live", "run-referenced-0001", baselineDigest: new string('a', 64));
-
-        var result = Sweep(new UserDataSweepOptions { SourcesBudgetBytes = 1, KeepNewest = 0 });
-
-        Assert.True(Directory.Exists(referenced));
-        Assert.False(Directory.Exists(orphan));
-        Assert.Contains("assessment-sources", result.OverBudget!);
-        Assert.Equal(1, result.Kept!["referenced"]);
-    }
-
-    [Fact]
-    public void TheNewestCopiesOfAFamilyStayWhateverTheBudget()
-    {
-        var folders = new[] { Source('1', 9, 1000), Source('2', 8, 1000), Source('3', 7, 1000), Source('4', 6, 1000) };
-
-        var result = Sweep(new UserDataSweepOptions { SourcesBudgetBytes = 1, KeepNewest = 3 });
-
-        Assert.False(Directory.Exists(folders[0]));
-        Assert.All(folders.Skip(1), folder => Assert.True(Directory.Exists(folder)));
-        Assert.Equal(1, result.SourcesRemoved);
-        Assert.Equal(3, result.Kept!["newest"]);
-        Assert.Contains("assessment-sources", result.OverBudget!);
-    }
-
-    [Fact]
-    public void ReusingACopyRefreshesItsLastUseSoTheLessRecentlyUsedOneGoesFirst()
-    {
-        var sources = Path.Combine(Data, "assessment-sources");
-        var projectA = Path.Combine(_root, "a.fwdata");
-        var projectB = Path.Combine(_root, "b.fwdata");
-        File.WriteAllText(projectA, new string('a', 3000));
-        File.WriteAllText(projectB, new string('b', 3000));
-        var copyA = Path.GetDirectoryName(AssessmentSourceFolders.Publish(sources, projectA))!;
-        var copyB = Path.GetDirectoryName(AssessmentSourceFolders.Publish(sources, projectB))!;
-        var real = DateTime.UtcNow;
-        foreach (var (folder, days) in new[] { (copyA, 10), (copyB, 3) })
-        {
-            File.SetLastWriteTimeUtc(Path.Combine(folder, "source.fwdata"), real.AddDays(-days));
-            Directory.SetLastWriteTimeUtc(folder, real.AddDays(-days));
-        }
-
-        // A was created first and is the least recently used, until it is used again.
-        AssessmentSourceFolders.Publish(sources, projectA);
-        SweepAt(DateTimeOffset.UtcNow, new UserDataSweepOptions { SourcesBudgetBytes = 3500, KeepNewest = 0 });
-
-        Assert.True(Directory.Exists(copyA));
-        Assert.False(Directory.Exists(copyB));
     }
 
     [Fact]
@@ -645,7 +565,7 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
-    public void ARunHeldByAnotherWorkerIsNotEvictedOverTheRunsBudget()
+    public void ARunHeldByAnotherWorkerIsNotRemoved()
     {
         var held = Run("run-held-hhhh-0001", 5, 4000);
         var free = Run("run-free-iiii-0002", 4, 4000);
@@ -654,119 +574,12 @@ public sealed class UserDataSweepTests : IDisposable
         using (var lease = StatsCacheLock.Create(held))
         {
             Assert.True(lease.TryAcquire());
-            result = Sweep(new UserDataSweepOptions { RunsBudgetBytes = 1, KeepNewest = 0 });
+            result = Sweep();
         }
 
         Assert.True(Directory.Exists(held));
         Assert.False(Directory.Exists(free));
         Assert.Equal(1, result.Kept!["inUse"]);
-    }
-
-    [Fact]
-    public void TheRunnerOptionsReadTheBudgetsAndTheFloorFromTheEnvironment()
-    {
-        var options = UserDataSweepOptions.FromEnvironment(name => name switch
-        {
-            "MOTIF_ASSESSMENT_SOURCES_MAX_BYTES" => "123",
-            "MOTIF_ASSESSMENT_RUNS_MAX_BYTES" => "bad",
-            "MOTIF_ASSESSMENT_KEEP_NEWEST" => "5",
-            _ => null,
-        });
-
-        Assert.Equal(123, options.SourcesBudgetBytes);
-        Assert.Equal(1L << 30, options.RunsBudgetBytes);
-        Assert.Equal(5, options.KeepNewest);
-        Assert.Equal(3L << 30, new UserDataSweepOptions().SourcesBudgetBytes);
-        Assert.Equal(3, new UserDataSweepOptions().KeepNewest);
-    }
-
-    [Fact]
-    public void ANewlyRetainedCopyIsNoticedOnceAndTheFirstLookOnlySeeds()
-    {
-        var watch = new RetentionWatch(new Clock());
-        Source('d', 1, 10);
-        Assert.False(watch.Due(Data));
-        Assert.False(watch.Due(Data));
-        Source('e', 0, 10);
-        Assert.True(watch.Due(Data));
-        watch.Completed();
-        Assert.False(watch.Due(Data));
-    }
-
-    [Fact]
-    public void WatchSweepsAreAtLeastTheMinimumGapApart()
-    {
-        var clock = new Clock();
-        var watch = new RetentionWatch(clock);
-        Source('1', 1, 10);
-        Assert.False(watch.Due(Data));
-        Source('2', 1, 10);
-        Assert.True(watch.Due(Data));
-        watch.Completed();
-        Source('3', 1, 10);
-        clock.Now += TimeSpan.FromMinutes(14);
-        Assert.False(watch.Due(Data));
-        clock.Now += TimeSpan.FromMinutes(2);
-        Assert.True(watch.Due(Data));
-    }
-
-    [Fact]
-    public void ASweepThatDidNotFinishLeavesTheNewEntryToBeTriedAgain()
-    {
-        var clock = new Clock();
-        var watch = new RetentionWatch(clock);
-        Source('1', 1, 10);
-        watch.Due(Data);
-        Source('2', 1, 10);
-        Assert.True(watch.Due(Data));
-        clock.Now += RetentionWatch.MinimumGap;
-
-        // The sweep is cancelled, so nothing marks the entry seen.
-        using var cancelled = new CancellationTokenSource();
-        cancelled.Cancel();
-        Assert.False(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, cancelled.Token));
-        clock.Now += RetentionWatch.MinimumGap;
-        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None));
-        Assert.False(watch.Due(Data));
-    }
-
-    [Fact]
-    public void AnOverBudgetStateIsLoggedWithItsReasonsOnlyWhenItChanges()
-    {
-        var clock = new Clock();
-        var watch = new RetentionWatch(clock);
-        var kept = Source('a', 9, 4000);
-        AddLiveProject("live", "run-referenced-0001", baselineDigest: new string('a', 64));
-        var options = new UserDataSweepOptions { SourcesBudgetBytes = 1, KeepNewest = 0 };
-        var log = new List<string>();
-        watch.Due(Data);
-
-        Source('b', 9, 4000);
-        clock.Now += RetentionWatch.MinimumGap;
-        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None, log.Add, options));
-        Assert.Single(log);
-        Assert.Contains("still over budget after the sweep: assessment-sources", log[0]);
-        Assert.Contains("referenced 1", log[0]);
-
-        // An unreferenced arrival that goes the same way leaves the state as it was; nothing new is logged.
-        var gone = Source('c', 9, 4000);
-        clock.Now += RetentionWatch.MinimumGap;
-        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None, log.Add, options));
-        Assert.Equal(2, log.Count);
-        Assert.Contains("removed 0 runs, 1 sources", log[1]);
-        Assert.False(Directory.Exists(gone));
-        Assert.True(Directory.Exists(kept));
-
-        // A recent arrival adds a reason, which is a new state; a second one only changes a count.
-        Fresh(Source('d', 0, 10));
-        clock.Now += RetentionWatch.MinimumGap;
-        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None, log.Add, options));
-        Assert.Equal(3, log.Count);
-        Assert.True(log[2].Contains("recent 1"), log[2]);
-        Fresh(Source('e', 0, 10));
-        clock.Now += RetentionWatch.MinimumGap;
-        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None, log.Add, options));
-        Assert.Equal(3, log.Count);
     }
 
     [Fact]
@@ -786,29 +599,14 @@ public sealed class UserDataSweepTests : IDisposable
         finally { Console.SetError(original); }
         Assert.Equal(1, captured.ToString().Split("could not record a use").Length - 1);
 
-        var result = Sweep(new UserDataSweepOptions { SourcesBudgetBytes = 1, KeepNewest = 0 });
+        var result = Sweep();
 
         Assert.True(Directory.Exists(folder));
         Assert.False(Directory.Exists(other));
         Assert.Equal(1, result.SourcesRemoved);
         // The failure was for one sweep only.
         Age(folder, 30);
-        Assert.Equal(1, Sweep(new UserDataSweepOptions { SourcesBudgetBytes = 1, KeepNewest = 0 }).SourcesRemoved);
-    }
-
-    [Fact]
-    public void ABadEnvironmentValueIsWarnedAboutOnceAndTheDefaultStays()
-    {
-        var warnings = new List<string>();
-        string? Read(string name) => name == "MOTIF_ASSESSMENT_RUNS_MAX_BYTES" ? "12x-warn" : null;
-
-        var first = UserDataSweepOptions.FromEnvironment(Read, warnings.Add);
-        UserDataSweepOptions.FromEnvironment(Read, warnings.Add);
-
-        Assert.Equal(1L << 30, first.RunsBudgetBytes);
-        var warning = Assert.Single(warnings);
-        Assert.Contains("MOTIF_ASSESSMENT_RUNS_MAX_BYTES", warning);
-        Assert.Contains("12x-warn", warning);
+        Assert.Equal(1, Sweep().SourcesRemoved);
     }
 
     // The sweeps in these tests read the real clock, so a recent copy is stamped with the real time.
@@ -848,7 +646,7 @@ public sealed class UserDataSweepTests : IDisposable
         File.WriteAllText(orphan, "orphan snapshot, longer");
         File.SetLastWriteTimeUtc(pinned, Now.UtcDateTime.AddDays(-30));
         File.SetLastWriteTimeUtc(orphan, Now.UtcDateTime.AddDays(-30));
-        var options = new UserDataSweepOptions { BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0 };
+        var options = new UserDataSweepOptions();
 
         var result = new UserDataSweep(Data, _registry, new FixedClock(Now), options, dryRun: true).Sweep();
 
@@ -894,7 +692,7 @@ public sealed class UserDataSweepTests : IDisposable
         }
         var held = Run("run-held-by-parse-0001", 30, 400);
         var free = Run("run-free-of-parse-0002", 30, 200);
-        var options = new UserDataSweepOptions { BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0 };
+        var options = new UserDataSweepOptions();
 
         UserDataSweepResult result;
         using (var lease = StatsCacheLock.Create(held))
@@ -925,7 +723,7 @@ public sealed class UserDataSweepTests : IDisposable
         using (StatsCacheLock.AcquireForFile(source))
         {
             Age(entry, 30);
-            result = new UserDataSweep(Data, _registry, new FixedClock(Now), Squeeze, dryRun: true).Sweep();
+            result = new UserDataSweep(Data, _registry, new FixedClock(Now), new UserDataSweepOptions(), dryRun: true).Sweep();
         }
 
         Assert.Equal(0, result.SourcesRemoved);

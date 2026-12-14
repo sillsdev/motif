@@ -1862,7 +1862,6 @@
   "SIL.Motif.Tests.Store.SchemaVersionGateTests": 3.4,
   "SIL.Motif.Tests.Store.SourceIndexRepositoryTests": 1.3,
   "SIL.Motif.Tests.Store.SqliteCorpusStoreTests": 2.9,
-  "SIL.Motif.Tests.Store.StoreByteBudgetTests": 8.2,
   "SIL.Motif.Tests.Store.UserDataSweepTests": 4.7,
   "SIL.Motif.Tests.Store.WorkspaceCleanupTests": 0.1,
   "SIL.Motif.Tests.TestFixtures.PrivateStandardInputTests": 0.4,
