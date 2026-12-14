@@ -116,12 +116,22 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
         Assert.NotNull(failure);
         Assert.True(cleanup.MarkerDiscards > 0, "the throwing marker cleanup never ran");
         Assert.Contains(trace, line => line.Contains("run marker") && line.Contains("lock"));
-        if (cleanup.SourceReleases > 0)
-            Assert.Contains(trace, line => line.Contains("unretained source") && line.Contains("store version"));
+        Assert.True(cleanup.SourceReleases > 0, "the throwing source release never ran");
+        Assert.Contains(trace, line => line.Contains("unretained source") && line.Contains("store version"));
     }
 
     [Fact]
-    public void AFailedSourceReleaseLeavesATraceInTheReport()
+    public void ACleanupReportGoesToTheProjectLogBesideItsStore()
+    {
+        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
+
+        store.ReportCleanup("warning: a cleanup failed");
+
+        Assert.Contains("warning: a cleanup failed", File.ReadAllText(Path.Combine(_root, "project.motif.log")));
+    }
+
+    [Fact]
+    public void AnUnreadableMachineStoreMakesTheSourceReleaseALeftAloneNoOp()
     {
         var lines = new List<string>();
         var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"), lines.Add);
@@ -132,9 +142,8 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
 
         store.ReleaseUnretainedSource(digest);
 
-        var line = Assert.Single(lines);
-        Assert.Contains(digest, line);
-        Assert.Contains("warning", line);
+        Assert.Empty(lines);
+        Assert.True(Directory.Exists(folder));
     }
 
     private sealed class ThrowingCleanup(StatsCacheStore inner) : IAssessorCachePathResolver

@@ -224,7 +224,12 @@ public sealed class UserDataSweep
         // A cleanup path never creates or upgrades the machine store: with none, the next runner start sweeps instead.
         MachineDatabase machine;
         try { machine = MachineDatabase.OpenExistingReadOnly(root); }
-        catch (FileNotFoundException) { return 0; }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException
+            or SqliteException)
+        {
+            // A missing, older-schema or unreadable store is left alone by this cleanup.
+            return 0;
+        }
         using var open = machine;
         return new UserDataSweep(root, new KnownProjectRegistry(machine), alsoLive: storePath is null ? [] : [storePath])
             .ReleaseCandidates(present, cancellationToken);

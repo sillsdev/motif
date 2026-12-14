@@ -16,10 +16,12 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
 
     private readonly Action<string> _report;
 
-    /// <param name="report">Receives a line for each best-effort cleanup that failed; standard error when null.</param>
+    /// <param name="report">
+    /// Receives a line for each best-effort cleanup that failed; when null, <see cref="ReportCleanup"/>.
+    /// </param>
     public StatsCacheStore(IWorkspaceOwnership ownership, string? projectStorePath = null, Action<string>? report = null)
     {
-        _report = report ?? Console.Error.WriteLine;
+        _report = report ?? ReportCleanup;
         _ownership = ownership ?? throw new ArgumentNullException(nameof(ownership));
         _projectStorePath = projectStorePath is null ? null : Path.GetFullPath(projectStorePath);
     }
@@ -35,6 +37,27 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
         }
     }
 
+    /// <summary>
+    /// Records a failed best-effort cleanup in the project's <c>.motif.log</c>, beside its store and in the format
+    /// of the command log; with no project store, or when the log cannot be written, on standard error.
+    /// </summary>
+    public void ReportCleanup(string line)
+    {
+        const string StoreSuffix = ".motif.db";
+        if (_projectStorePath is not null && _projectStorePath.EndsWith(StoreSuffix, StringComparison.Ordinal))
+        {
+            try
+            {
+                var stamp = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+                File.AppendAllText(_projectStorePath[..^StoreSuffix.Length] + ".motif.log",
+                    $"{stamp} {line}{Environment.NewLine}");
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        Console.Error.WriteLine(line);
+    }
+
     /// <inheritdoc />
     public void ReleaseUnretainedSource(string sourceSha256)
     {
@@ -42,7 +65,8 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // Best effort: the next runner start sweeps what this left, but a leak that keeps failing must show.
-            _report($"warning: could not release the unretained source '{sourceSha256}': {exception.GetType().Name}: {exception.Message}");
+            try { _report($"warning: could not release the unretained source '{sourceSha256}': {exception.GetType().Name}: {exception.Message}"); }
+            catch (Exception reportFailure) when (reportFailure is not OutOfMemoryException) { }
         }
     }
 
