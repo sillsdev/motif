@@ -1070,9 +1070,6 @@ public static class CommandTextRenderer
         var text = string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneFormat,
             r.AssessmentsRemoved, r.BytesBefore, r.BytesAfter, r.InvocationDirectoriesRemoved,
             r.UnownedDirectoriesKept, r.UnownedBytesKept, r.InvocationParentPath);
-        if (r.ByteBudget > 0)
-            text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneBudgetFormat, r.ByteBudget,
-                r.BytesInUse, r.OverBudget ? CliStrings.StorePruneOverBudget : "");
         text += Reasons(CliStrings.StorePruneKeptAssessments, r.AssessmentsKept) +
             Reasons(CliStrings.StorePruneKeptRuns, r.RunDirectoriesKept);
         text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneTrialEvidenceFormat, r.ClosedProposalsEvicted,
