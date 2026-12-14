@@ -169,6 +169,10 @@ function Copy-MotifStagedIcu {
 $script:ScratchPeakBytesPerSlot = 1.5GB
 $script:ScratchMarginBytes = 1GB
 $script:ScratchRunPrefix = 'motif-run-'
+$script:ScratchLockName = '.run.lock'
+$script:ScratchLock = $null
+# tmpfs is RAM: the machine keeps this much available beyond the scratch, so earlyoom stays quiet.
+$script:ScratchMemoryReserveBytes = 6GB
 
 <#
   .SYNOPSIS
@@ -179,7 +183,7 @@ $script:ScratchRunPrefix = 'motif-run-'
   biggest writer on the machine. tmpfs is RAM, so the folder is used only when /dev/shm has free space for
   Slots x the measured peak per run plus a margin. The run folder is <shm>/motif-run-<pid>; it also holds the
   run's XDG_CACHE_HOME, so child pwsh starts keep a startup profile without writing it to disk.
-  Folders of dead runs are swept first. Returns the folder, or $null when /tmp is kept. Remove-MotifLinuxScratchRoot
+  Folders of dead runs (their lock is free) are swept first. Returns the folder, or $null when /tmp is kept. Remove-MotifLinuxScratchRoot
   deletes it at the end of the run.
 #>
 function Initialize-MotifLinuxScratchRoot {
@@ -188,48 +192,62 @@ function Initialize-MotifLinuxScratchRoot {
         [int] $Slots = 1,
         [string] $SharedMemoryRoot = '/dev/shm',
         [long] $PeakBytesPerSlot = $script:ScratchPeakBytesPerSlot,
-        [long] $MarginBytes = $script:ScratchMarginBytes
+        [long] $MarginBytes = $script:ScratchMarginBytes,
+        [long] $MemoryReserveBytes = $script:ScratchMemoryReserveBytes,
+        [long] $MemAvailableBytes = -1
     )
 
     if (-not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) {
         Write-Host "Test scratch: $SharedMemoryRoot is missing; using the system temporary folder."
         return $null
     }
+    # A run holds an exclusive lock on its folder's lock file for its whole life, so a lock that can be taken
+    # means the run is gone. This holds across PID namespaces that share the folder, which /proc/<pid> does not.
     foreach ($old in Get-ChildItem -LiteralPath $SharedMemoryRoot -Directory -Filter "$($script:ScratchRunPrefix)*" -ErrorAction SilentlyContinue) {
-        $processId = 0
-        if ([int]::TryParse($old.Name.Substring($script:ScratchRunPrefix.Length), [ref] $processId) -and
-            -not (Test-Path -LiteralPath "/proc/$processId")) {
-            Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        $probe = $null
+        try {
+            $probe = [IO.File]::Open((Join-Path $old.FullName $script:ScratchLockName), [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
         }
+        catch { continue }
+        try { Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+        finally { $probe.Dispose() }
     }
     $free = [long] (& df -B1 --output=avail $SharedMemoryRoot 2>$null | Select-Object -Last 1)
     $needed = [long] [Math]::Max(1, $Slots) * $PeakBytesPerSlot + $MarginBytes
-    if ($free -lt $needed) {
-        Write-Host ("Test scratch: /tmp ({0:N0} MB free in $SharedMemoryRoot, {1:N0} MB needed for {2} slot(s)); using the system temporary folder." -f
-            ($free / 1MB), ($needed / 1MB), [Math]::Max(1, $Slots))
+    if ($MemAvailableBytes -lt 0) {
+        $line = Get-Content -LiteralPath '/proc/meminfo' -ErrorAction SilentlyContinue | Where-Object { $_ -match '^MemAvailable:\s+(\d+) kB' } | Select-Object -First 1
+        $MemAvailableBytes = if ($line -match '(\d+) kB') { [long] $Matches[1] * 1024 } else { 0 }
+    }
+    if ($free -lt $needed -or $MemAvailableBytes -lt $needed + $MemoryReserveBytes) {
+        Write-Host ("Test scratch: /tmp ({0:N0} MB free in $SharedMemoryRoot, {1:N0} MB RAM available; {2:N0} MB needed for {3} slot(s) plus {4:N0} MB RAM reserve); using the system temporary folder." -f
+            ($free / 1MB), ($MemAvailableBytes / 1MB), ($needed / 1MB), [Math]::Max(1, $Slots), ($MemoryReserveBytes / 1MB))
         return $null
     }
     $directory = Join-Path $SharedMemoryRoot "$($script:ScratchRunPrefix)$PID"
-    [IO.Directory]::CreateDirectory($directory) | Out-Null
+    if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue }
+    $private = [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute
+    [IO.Directory]::CreateDirectory($directory, $private) | Out-Null
+    $script:ScratchLock = [IO.File]::Open((Join-Path $directory $script:ScratchLockName), [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     $env:TMPDIR = $directory
     # A preset XDG_CACHE_HOME is a developer's choice; only the per-checkout default moves.
     if ($env:XDG_CACHE_HOME -and (Split-Path -Leaf $env:XDG_CACHE_HOME) -like 'motif-xdg-cache-*') {
         $cache = Join-Path $directory 'xdg-cache'
-        [IO.Directory]::CreateDirectory($cache) | Out-Null
+        [IO.Directory]::CreateDirectory($cache, $private) | Out-Null
         $env:XDG_CACHE_HOME = $cache
     }
-    Write-Host ("Test scratch: tmpfs {0} ({1:N0} MB free, {2:N0} MB needed for {3} slot(s))." -f $directory, ($free / 1MB), ($needed / 1MB), [Math]::Max(1, $Slots))
+    Write-Host ("Test scratch: tmpfs {0} ({1:N0} MB free, {2:N0} MB RAM available, {3:N0} MB needed for {4} slot(s))." -f $directory, ($free / 1MB), ($MemAvailableBytes / 1MB), ($needed / 1MB), [Math]::Max(1, $Slots))
     return $directory
 }
 
 <#
   .SYNOPSIS
-  Delete the run folder Initialize-MotifLinuxScratchRoot made; a path outside a motif-run-* folder is left alone.
+  Release the run's lock and delete the run folder Initialize-MotifLinuxScratchRoot made; a path outside a motif-run-* folder is left alone.
 #>
 function Remove-MotifLinuxScratchRoot {
     [CmdletBinding()]
     param([string] $Directory)
 
+    if ($script:ScratchLock) { $script:ScratchLock.Dispose(); $script:ScratchLock = $null }
     if ($Directory -and (Split-Path -Leaf $Directory) -like "$($script:ScratchRunPrefix)*" -and (Test-Path -LiteralPath $Directory)) {
         Remove-Item -LiteralPath $Directory -Recurse -Force -ErrorAction SilentlyContinue
     }
