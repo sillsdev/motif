@@ -207,6 +207,149 @@ public sealed class UserDataSweep
             BudgetMinimumAge = minimumAge,
         }, alsoLive: [storePath], held: held, dryRun: dryRun);
 
+    /// <summary>
+    /// Releases the retained source folders named by <paramref name="sourceDigests"/> (the sha256 of each folder's
+    /// content) that no live store names, and touches nothing else. It takes the exclusive source lease without
+    /// waiting, so a source a parse still holds is kept; <paramref name="storePath"/> counts as live.
+    /// Returns how many folders it removed.
+    /// </summary>
+    public static int ReleaseSources(string root, string? storePath, IReadOnlyCollection<string> sourceDigests,
+        CancellationToken cancellationToken)
+    {
+        var hex = sourceDigests.Select(digest => digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest)
+            .Where(value => value.Length == 64 && value.All(char.IsAsciiHexDigit)).Distinct(StringComparer.Ordinal).ToArray();
+        var sources = Path.Combine(Path.GetFullPath(root), "assessment-sources");
+        var present = hex.Select(value => Path.Combine(sources, value)).Where(Directory.Exists).ToArray();
+        if (present.Length == 0) return 0;
+        using var machine = MachineDatabase.Open(root);
+        return new UserDataSweep(root, new KnownProjectRegistry(machine), alsoLive: storePath is null ? [] : [storePath])
+            .ReleaseCandidates(present, cancellationToken);
+    }
+
+    private int ReleaseCandidates(IReadOnlyList<string> folders, CancellationToken cancellationToken)
+    {
+        using var lease = StatsCacheLock.CreateSharedSourceLock(Path.GetDirectoryName(folders[0])!, exclusive: true);
+        if (!lease.TryAcquire()) return 0;
+        var tokens = TryReadCurrentTokens([], out _);
+        if (tokens is null) return 0;
+        var removed = 0;
+        foreach (var folder in folders)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (tokens.Contains(Path.GetFileName(folder))) continue;
+            try
+            {
+                Delete(folder);
+                removed++;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        return removed;
+    }
+
+    /// <summary>What <see cref="SweepOrphans"/> removed.</summary>
+    /// <param name="Trash">Folders renamed for deletion that a crash left behind.</param>
+    /// <param name="Staging">Half-published source folders (<c>.tmp-*</c>).</param>
+    /// <param name="Sources">Retained source folders no live store names and no parse holds.</param>
+    /// <param name="Runs">Run folders no live store names, older than <see cref="OrphanRunAge"/> and not held.</param>
+    /// <param name="Failures">Entries that could not be removed, with the reason.</param>
+    public sealed record OrphanSweepResult(int Trash, int Staging, int Sources, int Runs, IReadOnlyList<string> Failures);
+
+    /// <summary>
+    /// A run folder is a crash orphan only after this long, because its parse lock is released a moment before its
+    /// Assessment is recorded.
+    /// </summary>
+    public static readonly TimeSpan OrphanRunAge = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Removes what a crashed Assess or Trial left behind: trash and staging folders, retained sources no live store
+    /// names, and old unreferenced runs. It skips anything a live process holds by the existing locks, and removes
+    /// nothing at all when a store cannot be read. Baselines and the live state are never touched.
+    /// </summary>
+    public OrphanSweepResult SweepOrphans(CancellationToken cancellationToken = default)
+    {
+        var failures = new List<string>();
+        var trash = 0;
+        var staging = 0;
+        var sourcesRemoved = 0;
+        var runsRemoved = 0;
+        foreach (var family in Families)
+        {
+            var directory = Path.Combine(_root, family);
+            if (!Directory.Exists(directory)) continue;
+            foreach (var path in Directory.EnumerateFileSystemEntries(directory).Where(path =>
+                         Path.GetFileName(path).Contains(".trash-", StringComparison.Ordinal)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (TryRemove(path)) trash++;
+            }
+        }
+        var sources = Path.Combine(_root, "assessment-sources");
+        if (!Directory.Exists(sources) && !Directory.Exists(Path.Combine(_root, "assessment-runs")))
+            return new OrphanSweepResult(trash, 0, 0, 0, failures);
+        Directory.CreateDirectory(sources);
+        using var lease = StatsCacheLock.CreateSharedSourceLock(sources, exclusive: true);
+        // A parse that holds the shared lease may be publishing or reading, so nothing under it is touched.
+        if (!lease.TryAcquire()) return new OrphanSweepResult(trash, 0, 0, 0, failures);
+        var tokens = TryReadCurrentTokens([], out _);
+        if (tokens is null) return new OrphanSweepResult(trash, 0, 0, 0, failures);
+        foreach (var path in Directory.EnumerateDirectories(sources))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = Path.GetFileName(path);
+            if (name.StartsWith(".tmp-", StringComparison.Ordinal))
+            {
+                if (TryRemove(path)) staging++;
+            }
+            else if (!name.Contains(".trash-", StringComparison.Ordinal) && !tokens.Contains(name) && TryRemove(path))
+                sourcesRemoved++;
+        }
+        var runs = Path.Combine(_root, "assessment-runs");
+        if (Directory.Exists(runs))
+        {
+            var now = _clock.GetUtcNow().UtcDateTime;
+            foreach (var path in Directory.EnumerateDirectories(runs))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(path);
+                if (name.Contains(".trash-", StringComparison.Ordinal) || tokens.Contains(name)) continue;
+                if (!File.Exists(path + ".owner") || now - Directory.GetLastWriteTimeUtc(path) < OrphanRunAge) continue;
+                using var runLease = StatsCacheLock.Create(path);
+                if (!runLease.TryAcquire()) continue;
+                if (!TryRemove(path)) continue;
+                foreach (var sidecar in new[] { path + ".owner", path + ".prune" })
+                    if (File.Exists(sidecar)) File.Delete(sidecar);
+                runsRemoved++;
+            }
+            // A marker whose run folder never appeared or is already gone, left by a crash.
+            foreach (var sidecar in Directory.EnumerateFiles(runs).Where(IsSidecar))
+            {
+                var run = sidecar[..sidecar.LastIndexOf('.')];
+                if (Directory.Exists(run) || now - File.GetLastWriteTimeUtc(sidecar) < OrphanRunAge) continue;
+                try { File.Delete(sidecar); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    failures.Add(sidecar + ": " + exception.Message);
+                }
+            }
+        }
+        return new OrphanSweepResult(trash, staging, sourcesRemoved, runsRemoved, failures);
+
+        bool TryRemove(string path)
+        {
+            try
+            {
+                Delete(path);
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                failures.Add(path + ": " + exception.Message);
+                return false;
+            }
+        }
+    }
+
     /// <summary>Runs one sweep, checking <paramref name="cancellationToken"/> between entries.</summary>
     public UserDataSweepResult Sweep(CancellationToken cancellationToken = default)
     {
@@ -270,7 +413,7 @@ public sealed class UserDataSweep
             foreach (var path in Directory.EnumerateFileSystemEntries(directory))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (IsSidecar(path)) continue;
+                if (IsSidecar(path) || IsTransient(path)) continue;
                 try
                 {
                     var described = Describe(family, path, now);
@@ -455,57 +598,66 @@ public sealed class UserDataSweep
                 sourceLease.Dispose();
                 sourceLease = null;
             }
-            sourceRefusal = "storeUnreadable";
-            var currentTokens = new HashSet<string>(StringComparer.Ordinal);
-            var currentStores = new HashSet<string>(liveStores.Keys, PathComparer);
-            foreach (var project in _projects.List())
-            {
-                var store = Path.ChangeExtension(project.FullFwDataPath, ".motif.db");
-                if (File.Exists(store)) currentStores.Add(Path.GetFullPath(store));
-                else if (!Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
-                {
-                    sourceRefusal = "projectFolderMissing";
-                    return;
-                }
-            }
-            var runRoot = Path.Combine(_root, "assessment-runs");
-            if (Directory.Exists(runRoot))
-                foreach (var owner in Directory.EnumerateFiles(runRoot, "*.owner"))
-                {
-                    string store;
-                    try
-                    {
-                        if ((File.GetAttributes(owner) & FileAttributes.ReparsePoint) != 0)
-                        {
-                            sourceRefusal = "markerLink";
-                            return;
-                        }
-                        store = File.ReadAllText(owner).Trim();
-                    }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                    {
-                        sourceRefusal = "markerUnreadable";
-                        return;
-                    }
-                    if (!TryFullPath(store, out var fullStore))
-                    {
-                        sourceRefusal = "markerInvalid";
-                        return;
-                    }
-                    var presence = Probe(fullStore);
-                    // A store proven absent names nothing; one that may exist but cannot be seen blocks.
-                    if (presence == Presence.Absent) continue;
-                    if (presence != Presence.Present)
-                    {
-                        sourceRefusal = "ownerStoreUnreadable";
-                        return;
-                    }
-                    currentStores.Add(fullStore);
-                }
-            foreach (var store in currentStores)
-                if (!ReadStore(store, (_, _, text) => AddTokens(text, currentTokens))) return;
-            sourceTokens = currentTokens;
+            sourceTokens = TryReadCurrentTokens(liveStores.Keys, out var refusal);
+            sourceRefusal = refusal;
         }
+    }
+
+    // Everything a live store names now; null, with a reason, when a store cannot be vouched for.
+    private HashSet<string>? TryReadCurrentTokens(IEnumerable<string> knownStores, out string refusal)
+    {
+        refusal = "storeUnreadable";
+        var currentTokens = new HashSet<string>(StringComparer.Ordinal);
+        var currentStores = new HashSet<string>(knownStores, PathComparer);
+        foreach (var project in _projects.List())
+        {
+            var store = Path.ChangeExtension(project.FullFwDataPath, ".motif.db");
+            if (File.Exists(store)) currentStores.Add(Path.GetFullPath(store));
+            else if (!Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
+            {
+                refusal = "projectFolderMissing";
+                return null;
+            }
+        }
+        foreach (var store in _alsoLive)
+            if (TryFullPath(store, out var full) && File.Exists(full)) currentStores.Add(full);
+        var runRoot = Path.Combine(_root, "assessment-runs");
+        if (Directory.Exists(runRoot))
+            foreach (var owner in Directory.EnumerateFiles(runRoot, "*.owner"))
+            {
+                string store;
+                try
+                {
+                    if ((File.GetAttributes(owner) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        refusal = "markerLink";
+                        return null;
+                    }
+                    store = File.ReadAllText(owner).Trim();
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    refusal = "markerUnreadable";
+                    return null;
+                }
+                if (!TryFullPath(store, out var fullStore))
+                {
+                    refusal = "markerInvalid";
+                    return null;
+                }
+                var presence = Probe(fullStore);
+                // A store proven absent names nothing; one that may exist but cannot be seen blocks.
+                if (presence == Presence.Absent) continue;
+                if (presence != Presence.Present)
+                {
+                    refusal = "ownerStoreUnreadable";
+                    return null;
+                }
+                currentStores.Add(fullStore);
+            }
+        foreach (var store in currentStores)
+            if (!ReadStore(store, (_, _, text) => AddTokens(text, currentTokens))) return null;
+        return currentTokens;
     }
 
     private long FamilyBudget(string family) => family switch
@@ -553,6 +705,13 @@ public sealed class UserDataSweep
         }
     }
 
+    // A staging folder or a folder renamed for deletion: never a live entry.
+    private static bool IsTransient(string path)
+    {
+        var name = Path.GetFileName(path);
+        return name.StartsWith(".tmp-", StringComparison.Ordinal) || name.Contains(".trash-", StringComparison.Ordinal);
+    }
+
     private static bool IsSidecar(string path) => path.EndsWith(".owner", StringComparison.Ordinal) ||
         path.EndsWith(".prune", StringComparison.Ordinal);
 
@@ -584,8 +743,21 @@ public sealed class UserDataSweep
         return new Entry(family, path, key, bytes, newest, string.IsNullOrEmpty(owner) ? null : owner, markerUnreadable);
     }
 
-    // Bottom-up delete that stops at the first link.
+    // Rename to a trash name, then delete: a crash leaves trash, never a half-deleted live folder.
     private static void Delete(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+        {
+            File.Delete(path);
+            return;
+        }
+        var trash = path + ".trash-" + Guid.NewGuid().ToString("N");
+        Directory.Move(path, trash);
+        DeleteTree(trash);
+    }
+
+    // Bottom-up delete that stops at the first link.
+    private static void DeleteTree(string path)
     {
         if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
         {
@@ -596,7 +768,7 @@ public sealed class UserDataSweep
         {
             if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("A link inside the entry is refused.");
-            Delete(child);
+            DeleteTree(child);
         }
         Directory.Delete(path);
     }

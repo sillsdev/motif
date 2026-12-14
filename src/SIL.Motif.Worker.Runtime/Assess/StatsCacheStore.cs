@@ -32,6 +32,16 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
     }
 
     /// <inheritdoc />
+    public void ReleaseUnretainedSource(string sourceSha256)
+    {
+        try { UserDataSweep.ReleaseSources(_ownership.WorkerRoot, _projectStorePath, [sourceSha256], CancellationToken.None); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            // Best effort: the next runner start sweeps what this left.
+        }
+    }
+
+    /// <inheritdoc />
     public string DirectoryFor(string invocationId)
     {
         if (string.IsNullOrWhiteSpace(invocationId) ||

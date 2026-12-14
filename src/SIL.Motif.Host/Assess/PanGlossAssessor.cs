@@ -23,6 +23,11 @@ public interface IAssessorCachePathResolver
 
     /// <summary>Directory for shared immutable inputs, or null to retain inputs with each invocation.</summary>
     string? SharedArtifactDirectory => null;
+
+    /// <summary>
+    /// Releases the shared source folder with this sha256 when no live store names it; the caller holds no source lease.
+    /// </summary>
+    void ReleaseUnretainedSource(string sourceSha256) { }
 }
 
 /// <summary>Produces timing, statistics, and approved morphology comparisons from one batch invocation.</summary>
@@ -131,16 +136,20 @@ public sealed class PanGlossAssessor : IAssessor
             await Task.Delay(50, cancellationToken).ConfigureAwait(false);
         var cachePath = wanted.Contains(AssessmentKind.ObjectTiming) ? Path.Combine(directory, "stats.sqlite") : null;
         AssessmentArtifactLease? artifactLease = null;
+        string? publishedSource = null;
         try
         {
             var batch = new PanGlossRequest.Batch(
                 sources[0], requestedWords, wordsScope.PerWordLimit, cachePath, wordsScope.PerWordParserWorkLimit, directory)
                 { CollectAnalyses = true, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
-                    ImportedSnapshot = importedSnapshot, SharedArtifactDirectory = _paths.SharedArtifactDirectory };
+                    ImportedSnapshot = importedSnapshot, SharedArtifactDirectory = _paths.SharedArtifactDirectory,
+                    OnSourcePublished = digest => publishedSource = digest };
             var outcome = await _invoker.RunAsync(batch,
                 "assess:batch", cancellationToken).ConfigureAwait(false);
             artifactLease = (outcome as PanGlossOutcome.Completed)?.ArtifactLease;
+            if (artifactLease is not null && publishedSource is { } published)
+                artifactLease.OnDiscarded = () => _paths.ReleaseUnretainedSource(published);
             if (outcome is PanGlossOutcome.Cancelled)
                 throw new OperationCanceledException(cancellationToken);
             if (outcome is not PanGlossOutcome.Completed { BatchEvidence: { } evidence } completed)
@@ -304,7 +313,8 @@ public sealed class PanGlossAssessor : IAssessor
         }
         catch
         {
-            artifactLease?.Dispose();
+            if (artifactLease is not null) artifactLease.Dispose();
+            else if (publishedSource is { } leaked) _paths.ReleaseUnretainedSource(leaked);
             throw;
         }
     }
