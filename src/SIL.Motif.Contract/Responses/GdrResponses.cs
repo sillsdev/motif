@@ -235,8 +235,10 @@ public sealed record GdrDecidedRow(int Row, string Abbreviation, string Entry)
 /// <param name="Rows">Each row's result, in file order.</param>
 /// <param name="OperationCount">The Draft operations staged; zero on a dry run.</param>
 /// <param name="StylesCreated">The standard styles the Draft also creates; empty when the project had them all.</param>
+/// <param name="Warnings">Wording findings that do not stop the batch.</param>
 public sealed record GdrDecideBatchResponse(
-    string DraftName, bool Staged, IReadOnlyList<GdrDecidedRow> Rows, int OperationCount, IReadOnlyList<string> StylesCreated);
+    string DraftName, bool Staged, IReadOnlyList<GdrDecidedRow> Rows, int OperationCount, IReadOnlyList<string> StylesCreated,
+    IReadOnlyList<string> Warnings);
 
 /// <summary>What staging a new Grammar Guide item added to a Draft.</summary>
 /// <param name="DraftName">The Draft the item is staged in.</param>

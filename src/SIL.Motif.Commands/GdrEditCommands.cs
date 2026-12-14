@@ -188,14 +188,14 @@ public static class GdrEditCommands
         }
         var draftName = named ?? PendingChanges.DraftName;
         if (request.DryRun)
-            return CommandOutcome<GdrDecideBatchResponse>.Success(new GdrDecideBatchResponse(draftName, false, decided, 0, []));
+            return CommandOutcome<GdrDecideBatchResponse>.Success(new GdrDecideBatchResponse(draftName, false, decided, 0, [], GuideWordingRefusal.WarningLines(worded)));
         var created = new List<string>();
         var result = ProposalCommands.StageGdrMarkdownBatch(request.ProjectPath, edits, named, created, wordingChecked: true);
         if (!result.Succeeded)
             return CommandOutcome<GdrDecideBatchResponse>.Refused(new Refusal(result.Refusal!.Code, result.Refusal.Reason,
                 result.Refusal.Message + " The batch is staged in one save, so nothing was staged.", result.Refusal.Facts));
         return CommandOutcome<GdrDecideBatchResponse>.Success(new GdrDecideBatchResponse(
-            result.Value!.LastOrDefault()?.DraftName ?? draftName, true, decided, result.Value!.Sum(item => item.Operations.Count), created.Distinct().ToArray()));
+            result.Value!.LastOrDefault()?.DraftName ?? draftName, true, decided, result.Value!.Sum(item => item.Operations.Count), created.Distinct().ToArray(), GuideWordingRefusal.WarningLines(worded)));
     }
 
     private static Refusal RowRefusal(int row, string message, IReadOnlyDictionary<string, string>? located = null) => new(RefusalCodes.GdrDecisionsInvalid, FailureReason.InvalidArgument,

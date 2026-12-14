@@ -1958,6 +1958,7 @@ public static class CommandTextRenderer
         }
         if (response.StylesCreated.Count > 0)
             text.AppendLine($"Also creates the FieldWorks standard style(s) the project lacks: {string.Join(", ", response.StylesCreated)}.");
+        foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
         if (response.Staged) text.AppendLine($"Apply it with the rest of {response.DraftName}.");
         return text.ToString();
     }

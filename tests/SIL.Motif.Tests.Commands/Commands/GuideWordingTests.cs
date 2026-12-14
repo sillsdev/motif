@@ -221,6 +221,22 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ABatchDecideReportsWarnOnlyWordingAsWarningsOnDryRunAndStaged()
+    {
+        var path = ProjectWithGdrs();
+        var rows = new[] { new GdrDecisionRow(2, "GDR-2", "cl7 agreement", "none", "the trial reading shows it") };
+
+        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, null, DryRun: true));
+        var staged = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, null));
+
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.Contains(dry.Value!.Warnings, warning => warning.Contains("cl7", StringComparison.Ordinal));
+        Assert.Contains(staged.Value!.Warnings, warning => warning.Contains("cl7", StringComparison.Ordinal));
+        Assert.NotEqual("", Pending(path));
+    }
+
+    [Fact]
     public void AnEditThatLeavesOlderWordingAloneIsNotRefused()
     {
         var path = ProjectWithGdrs(cache => SeedLines(cache, "GDR-2", "The old gate cycle stays."));
