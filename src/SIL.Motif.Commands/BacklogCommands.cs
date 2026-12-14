@@ -113,7 +113,7 @@ public static partial class BacklogCommands
             var chosen = new[] { request.Done, !string.IsNullOrWhiteSpace(request.Answer), !string.IsNullOrWhiteSpace(request.Drop) }.Count(on => on);
             if (chosen == 0)
                 return Refused<BacklogItemResponse>(RefusalCodes.BacklogCloseOutcomeRequired, FailureReason.InvalidArgument,
-                    "Closing needs an outcome: --done, --answer TEXT [--guide section number] or --drop REASON [--superseded-by | --merged-into BI-n].");
+                    "Closing needs an outcome: --done, --answer TEXT [--guide <section-id>] or --drop REASON [--superseded-by | --merged-into BI-n].");
             if (chosen > 1) return Invalid<BacklogItemResponse>("Give one outcome: done, an answer or a drop reason.");
             var dropping = !string.IsNullOrWhiteSpace(request.Drop);
             if (!dropping && (request.SupersededBy is not null || request.MergedInto is not null || request.Cascade))
