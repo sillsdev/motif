@@ -209,6 +209,7 @@ public static class ReadSubjects
         Many("morph", "The entry id of each morph of the Reading, in order."),
         Many("entry", "The distinct entries the Reading names."),
         Many("slot", "The inflectional affix slots the Reading's affixes fill, read from the current Baseline."),
+        Many("form-class", "The inflection classes listed directly on the affix forms of the Reading's inflectional affixes (subclasses are not expanded; stems and derivational affixes name none), by canonical id, read from the current Baseline; multi-valued like slot, so group totals can exceed the entry totals; (no class) for an unrestricted allomorph and (unknown form) for one the Baseline lacks. Group by it to read a loss by the class set of the allomorph that carried it."),
         Text("change-id", "The change's id: the sha256 of the word in NFD, the bucket and the signature; a sense change's signature is the pair."),
         Text("group", "The signature group: the sha256 of the bucket and the signature, shared by every word's change of that bucket and signature."),
         Text("alert", "The Alert the change raises, from the project's approvals and spelling marks as they stand now, or empty when it raises none."),

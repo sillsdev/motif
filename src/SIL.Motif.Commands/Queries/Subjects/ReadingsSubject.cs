@@ -57,11 +57,11 @@ internal static class ReadingsSubject
         var subject = ReadSubjects.Readings;
         var next = subject.Example;
         var needed = plan.Needed;
-        return TrialReadingDelta.ReadMeasured(request.ProjectPath!, source.Value, new ManifestOptions(AliasCreated: false), needed.Contains("slot"),
+        return TrialReadingDelta.ReadMeasured(request.ProjectPath!, source.Value, new ManifestOptions(AliasCreated: false), needed.Contains("slot") || needed.Contains(FormClassColumn),
             request.Vs is not null, patterns: true, measure =>
             {
-                if (needed.Contains("slot") && measure.Causes is { CanNameSlots: false })
-                    return SubjectEngine.Refuse<JsonObject>(subject, "Slots are read from the current Baseline's project copy, which could not be opened. Group by entry, or take a new Baseline.", "group", [], next);
+                if ((needed.Contains("slot") || needed.Contains(FormClassColumn)) && measure.Causes is { CanNameSlots: false })
+                    return SubjectEngine.Refuse<JsonObject>(subject, "Slots and form classes are read from the current Baseline's project copy, which could not be opened. Group by entry, or take a new Baseline.", "group", [], next);
                 IReadOnlyDictionary<string, string>? alerts = null;
                 if (needed.Contains("alert"))
                 {
@@ -201,6 +201,7 @@ internal static class ReadingsSubject
             ["sense-before"] = before is null ? [] : [ReadingManifestFormat.Key(before)],
             ["sense-after"] = after is null ? [] : [ReadingManifestFormat.Key(after)],
             ["slot"] = measure.Causes is null ? [] : Slots(signature, measure.Causes),
+            [FormClassColumn] = measure.Causes is null ? [] : FormClasses(signature, measure.Causes),
         };
         if (guideOf is not null)
         {
@@ -215,6 +216,23 @@ internal static class ReadingsSubject
             flats[PatternColumn] = patterns;
         }
         return new SubjectRow($"{form.Word}\0{form.CaseKey}\0{side}\0{index:D6}", values, flats);
+    }
+
+    /// <summary>The column that names the inflection classes the Reading's affix allomorphs are restricted to (#977).</summary>
+    internal const string FormClassColumn = "form-class";
+
+    // Classes of inflectional affixes only; stems and derivational affixes name none, as HermitCrab ignores them.
+    internal static IReadOnlyList<string> FormClasses(SIL.Motif.Contract.HandAnalysis.ReadingSignature signature, IReadingCauseSource source)
+    {
+        var seen = new List<string>();
+        foreach (var morph in signature.Morphemes.Where(item => !item.IsStem))
+        {
+            if (morph.MsaId is { } msaId && source.Slots(msaId) is [{ Id: ReadingDeltaGroupings.Derivational }]) continue;
+            var classes = morph.AllomorphId is { } allomorph ? source.FormClasses(allomorph) : null;
+            if (classes is null || classes.Count == 0) seen.Add(classes is null ? ReadingDeltaGroupings.UnknownForm : ReadingDeltaGroupings.NoFormClass);
+            else seen.AddRange(classes.Select(cls => cls.Id));
+        }
+        return [.. seen.Distinct(StringComparer.Ordinal)];
     }
 
     // The distinct slots the Reading's affixes fill; a stem names none.

@@ -81,6 +81,12 @@ public static class ReadingDeltaGroupings
     /// <summary>The key of a derivational affix, which has no slot.</summary>
     public const string Derivational = "(derivational)";
 
+    /// <summary>The key of an affix allomorph restricted to no inflection class.</summary>
+    public const string NoFormClass = "(no class)";
+
+    /// <summary>The key of an allomorph the Baseline copy does not hold.</summary>
+    public const string UnknownForm = "(unknown form)";
+
     /// <summary>The key of an analysis the Baseline copy does not hold.</summary>
     public const string UnknownMsa = "(unknown msa)";
 

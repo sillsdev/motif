@@ -29,6 +29,12 @@ internal interface IReadingCauseSource
     /// derivational affix, or null when it is not in the Baseline.
     /// </summary>
     IReadOnlyList<(string Id, string? Name)>? Slots(string msaId);
+
+    /// <summary>
+    /// The inflection classes an affix form (an allomorph or an affix process) lists directly, empty when it names none, or null when
+    /// it is not in the Baseline or is not an affix form. Subclasses are not expanded.
+    /// </summary>
+    IReadOnlyList<(string Id, string? Name)>? FormClasses(string allomorphId);
 }
 
 /// <summary>Groups the Reading changes of the chosen forms by the entry or slot each changed Reading names.</summary>
@@ -160,6 +166,12 @@ internal sealed class BaselineCauseSource : IReadingCauseSource, IDisposable
         IMoMorphSynAnalysis => [],
         _ => null,
     };
+
+    public IReadOnlyList<(string Id, string? Name)>? FormClasses(string allomorphId) =>
+        Find(allomorphId) is IMoAffixForm form ? ClassesOf(form) : null;
+
+    internal static IReadOnlyList<(string Id, string? Name)> ClassesOf(IMoAffixForm form) =>
+        [.. form.InflectionClassesRC.Select(cls => (CanonicalId.FromGuid(cls.Guid).Value, (string?)cls.Name.BestAnalysisAlternative.Text))];
 
     private ICmObject? Find(string id) =>
         _reader is not null && CanonicalId.TryParse(id, out var parsed) &&
