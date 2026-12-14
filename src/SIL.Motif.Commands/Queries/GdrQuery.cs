@@ -147,7 +147,7 @@ public static class GdrQuery
         finally { after?.Dispose(); }
     }
 
-    /// <summary>Scans the Baseline's sections, or one Markdown file, for wording the don't-use rules refuse; it reports every hit and refuses nothing.</summary>
+    /// <summary>Reports the don't-use hits of every section, or of one Markdown file, and blocks nothing.</summary>
     private static CommandOutcome<GdrCheckResponse> WordingScan(GdrCheckRequest request)
     {
         if (request.Claims || request.At is not null || request.Approved is not null || request.BuildIndex || request.Limit is not null ||

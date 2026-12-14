@@ -27,3 +27,6 @@ This command edits a section that is in the Baseline or that `guide add` staged 
 Availability: `guide edit`, `guide show` and `guide decide` need no flag.
 
 The generated `motif_guide_edit` MCP tool takes `id`, `project`, `markdown` and an optional `draft`.
+
+
+Text that uses wording the don't-use rules refuse is refused as `guide.wording`, with every hit (the matched text, the rule, the reason and the wording to use instead) in the facts and nothing staged. `guide check --wording` runs the same check over an existing Guide.

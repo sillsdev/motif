@@ -1,8 +1,8 @@
 [
   {
     "id": "avoided-gdr",
-    "regex": "\\bGDRs?\\b|\\bGrammar Design Records?\\b",
-    "reason": "GDR and Grammar Design Record are old names; the Guide has sections, not records.",
+    "regex": "\\bGDRs?\\b(?!-\\d)|\\bGrammar Design Records?\\b",
+    "reason": "GDR and Grammar Design Record are old names for a Guide section; the stored id GDR-n is not flagged.",
     "instead": "Grammar Guide section"
   },
   {

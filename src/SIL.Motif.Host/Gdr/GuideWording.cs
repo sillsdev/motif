@@ -15,11 +15,11 @@ public static class GuideWording
 {
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
-    // Parsed once from the embedded data file; the rules are product data, not code.
-    private static readonly Lazy<IReadOnlyList<(GuideWordingRule Rule, Regex Pattern)>> Compiled = new(() => Compile(Rules));
-
     /// <summary>The don't-use rules the product ships, read from the embedded data file.</summary>
     public static IReadOnlyList<GuideWordingRule> Rules { get; } = LoadRules();
+
+    // Parsed once from the embedded data file; the rules are product data, not code.
+    private static readonly Lazy<IReadOnlyList<(GuideWordingRule Rule, Regex Pattern)>> Compiled = new(() => Compile(Rules));
 
     /// <summary>
     /// The short ids and terms the Guide itself defines, which pass the check. The Guide has no glossary structure yet,
@@ -68,8 +68,7 @@ public static class GuideWording
         return hits.OrderBy(item => item.Index).Select(item => item.Hit).ToArray();
     }
 
-    // Keeps only what a reader reads: front matter, fenced blocks, inline code, link targets and bare links become blanks
-    // of the same length, so match positions and line numbers still point at the original text.
+    // Blanks front matter, fences, inline code and links in place, so line numbers still match the text.
     private static string Prose(string markdown)
     {
         var text = markdown.TrimStart('﻿').Replace("\r\n", "\n", StringComparison.Ordinal);

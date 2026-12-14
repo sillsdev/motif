@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
@@ -8,7 +9,11 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Store;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Projects;
@@ -22,7 +27,8 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
 {
     public static TheoryData<string, string, string> Samples => new()
     {
-        { "avoided-gdr", "See GDR-8 for the plural.", "GDR" },
+        { "avoided-gdr", "The GDR number says so.", "GDR" },
+        { "avoided-gdr", "Both GDRs agree.", "GDRs" },
         { "avoided-gdr", "The Grammar Design Record says so.", "Grammar Design Record" },
         { "avoided-guide-format", "Paste the GDR Markdown here.", "GDR Markdown" },
         { "avoided-guide-check", "Run the Guide validation first.", "Guide validation" },
@@ -57,6 +63,21 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
             Assert.False(string.IsNullOrWhiteSpace(rule.Instead));
         });
         Assert.Equal(GuideWording.Rules.Select(rule => rule.Id).Order(), Samples.Select(row => (string)row[0]).Distinct().Order());
+    }
+
+    [Fact]
+    public void ASectionIdPassesButTheBareTermDoesNot()
+    {
+        Assert.Empty(GuideWording.Scan("See GDR-48 and GDR-8 for the plural."));
+        Assert.Equal("GDR", Assert.Single(GuideWording.Scan("The GDR says so, see GDR-48.")).Text);
+    }
+
+    [Fact]
+    public void HexLookingWordsPassAndAShaWithDigitsAndLettersDoesNot()
+    {
+        Assert.Empty(GuideWording.Scan("The deface, faced, beaded and effaced forms, and GDR-1234567."));
+        Assert.Equal("3f9a1c7e2b", Assert.Single(GuideWording.Scan("Fixed in 3f9a1c7e2b.")).Text);
+        Assert.Empty(GuideWording.Scan("The number 1234567 is not a hash."));
     }
 
     [Fact]
@@ -109,13 +130,13 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
     [Fact]
     public void TheRefusalListsEveryHitWithItsFacts()
     {
-        var refusal = GuideWordingRefusal.For(GuideWording.Scan("GDR-8 and the gate, then c11 and the gate again."))!;
+        var refusal = GuideWordingRefusal.For(GuideWording.Scan("The GDR and the gate, then c11 and the gate again."))!;
 
         Assert.Equal(RefusalCodes.GuideWording, refusal.Code);
-        Assert.Equal("4", refusal.Facts["distinctHits"]);
-        Assert.Equal("5", refusal.Facts["hitCount"]);
-        var texts = Enumerable.Range(1, 4).Select(i => refusal.Facts[$"hit{i}.text"]).ToArray();
-        Assert.Equal(["GDR", "gate", "c11"], texts.Take(3));
+        Assert.Equal("3", refusal.Facts["distinctHits"]);
+        Assert.Equal("4", refusal.Facts["hitCount"]);
+        var texts = Enumerable.Range(1, 3).Select(i => refusal.Facts[$"hit{i}.text"]).ToArray();
+        Assert.Equal(["GDR", "gate", "c11"], texts);
         Assert.Equal("avoided-gdr", refusal.Facts["hit1.rule"]);
         Assert.Equal("Grammar Guide section", refusal.Facts["hit1.instead"]);
         Assert.Equal("2", refusal.Facts["hit2.count"]);
@@ -129,7 +150,7 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs();
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural by the gate", Markdown: "### How it works\n\nThe lane uses GDR-8."));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural by the gate", Markdown: "### How it works\n\nThe lane uses the GDR."));
         var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "### How it works\n\nPinned by q32 and the gate."));
         var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "the gate", "the lane", "it was pinned"));
         var batch = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new GdrDecisionRow(3, "GDR-2", "a", "b", "the gate"), new GdrDecisionRow(7, "GDR-2", "c", "d", "q32")], null));
@@ -148,10 +169,10 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs(cache => SeedLines(cache, "GDR-2", "The old gate stays."));
         var markdown = new GdrMarkdownView(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2")).Value!, Path.GetFileNameWithoutExtension(path)).Text;
 
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown + "\n\nA new paragraph."));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.Replace("stays.", "stays here.", StringComparison.Ordinal)));
 
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
-        Assert.Equal(RefusalCodes.GuideWording, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown + "\n\nA second gate.")).Refusal?.Code);
+        Assert.Equal(RefusalCodes.GuideWording, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.Replace("stays.", "stays at the gate.", StringComparison.Ordinal))).Refusal?.Code);
     }
 
     [Fact]
@@ -211,8 +232,8 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         Assert.Equal(0, wording.HitCount);
     }
 
-    private static string Pending(string path) => SIL.Motif.Commands.Store.ProjectStoreCommand.Run(path, SIL.Motif.Host.MotifProductVersion.CurrentText,
-        (database, _) => CommandOutcome<string>.Success(new SIL.Motif.Worker.Store.ProposalRepository(database).FindPendingChangesDraft()?.ProposalJson ?? "")).Value!;
+    private static string Pending(string path) => ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText,
+        (database, _) => CommandOutcome<string>.Success(new ProposalRepository(database).FindPendingChangesDraft()?.ProposalJson ?? "")).Value!;
 
     private static void SeedLines(LcmCache cache, string abbreviation, params string[] lines) =>
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
