@@ -19,7 +19,7 @@ namespace SIL.Motif.Commands;
 /// <param name="ProjectPath">The saved project path whose store is pruned.</param>
 /// <param name="ByteBudget">Optional store size in bytes to prune down to, instead of the default budget.</param>
 /// <param name="DryRun">
-/// Runs the same reference walk and reports what would be removed and what each kept source's retainers are, writing nothing.
+/// Runs the same reference walk and reports what would be removed and what each kept source's retainers are, changing no store.
 /// </param>
 public sealed record StorePruneRequest(string ProjectPath, long? ByteBudget = null, bool DryRun = false);
 
@@ -78,8 +78,9 @@ public static class StorePruneCommand
             }
         });
 
-    /// <summary>Reports what a prune would remove, reading both stores read-only and writing nothing.</summary>
-    internal static CommandOutcome<StorePruneResponse> RunDry(StorePruneRequest request, string? managedRoot = null)
+    /// <summary>Reports what a prune would remove, reading both stores read-only and changing no store.</summary>
+    internal static CommandOutcome<StorePruneResponse> RunDry(StorePruneRequest request, string? managedRoot = null,
+        Func<string, long?>? tempFreeBytes = null)
     {
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
         if (!located.Succeeded) return CommandOutcome<StorePruneResponse>.Refused(located.Refusal!);
@@ -103,7 +104,8 @@ public static class StorePruneCommand
                 try
                 {
                     var count = new ProjectConfigurationReader().Read(project).StandaloneAssessmentCount;
-                    return PreviewHeld(database, project, machine, root, count, request.ByteBudget ?? StoreBudgetBytes);
+                    return PreviewHeld(database, project, machine, root, count, request.ByteBudget ?? StoreBudgetBytes,
+                        tempFreeBytes ?? TempFreeBytes);
                 }
                 catch (ProjectConfigurationException exception)
                 {
@@ -120,18 +122,54 @@ public static class StorePruneCommand
             "Run `store prune` without --dry-run, or any command that writes to it, to create or upgrade the store, then repeat the dry run.",
             new Dictionary<string, string>(StringComparer.Ordinal) { ["store"] = which, ["storePath"] = storePath });
 
+    private const string DryRunCopyPrefix = "motif-dryrun-";
+
+    // The walk deletes as it measures, so a dry run walks a private copy of the store in a temp file whose page cache is
+    // capped; memory stays bounded however large the store is.
     private static CommandOutcome<StorePruneResponse> PreviewHeld(MotifDatabase database, ProjectLocator project,
-        MachineDatabase machine, string root, int keepPerKind, long byteBudget)
+        MachineDatabase machine, string root, int keepPerKind, long byteBudget, Func<string, long?> tempFreeBytes)
+    {
+        var storeBytes = new FileInfo(database.FullPath).Length;
+        var copyPath = Path.Combine(Path.GetTempPath(), DryRunCopyPrefix + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            RemoveStaleCopies();
+            var free = tempFreeBytes(copyPath);
+            if (free is { } available && available < storeBytes + DryRunTempMargin)
+                return CommandOutcome<StorePruneResponse>.Refused(NoTempSpace(copyPath, storeBytes, available));
+            try
+            {
+                return PreviewOnCopy(database, project, machine, root, keepPerKind, byteBudget, copyPath);
+            }
+            catch (SqliteException exception) when (exception.SqliteErrorCode is 13 or 10)
+            {
+                return CommandOutcome<StorePruneResponse>.Refused(NoTempSpace(copyPath, storeBytes, tempFreeBytes(copyPath)));
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            DeleteCopy(copyPath);
+        }
+    }
+
+    private static CommandOutcome<StorePruneResponse> PreviewOnCopy(MotifDatabase database, ProjectLocator project,
+        MachineDatabase machine, string root, int keepPerKind, long byteBudget, string copyPath)
     {
         using var source = database.OpenConnection();
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        { DataSource = ":memory:", Pooling = false }.ToString());
+        { DataSource = copyPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
         connection.Open();
         source.BackupDatabase(connection);
-        using (var pragma = connection.CreateCommand())
+        foreach (var pragma in new[]
+                 {
+                     "PRAGMA journal_mode = DELETE;", "PRAGMA journal_mode = OFF;", "PRAGMA synchronous = OFF;",
+                     $"PRAGMA cache_size = -{DryRunCacheKiB};", "PRAGMA foreign_keys = ON;",
+                 })
         {
-            pragma.CommandText = "PRAGMA foreign_keys = ON;";
-            pragma.ExecuteNonQuery();
+            using var command = connection.CreateCommand();
+            command.CommandText = pragma;
+            command.ExecuteNonQuery();
         }
         var before = new FileInfo(database.FullPath).Length;
         using var transaction = connection.BeginTransaction();
@@ -150,6 +188,53 @@ public static class StorePruneCommand
             ClosedProposalsEvicted: walk.Closed.Proposals, TrialJobsRemoved: walk.Closed.Jobs, DryRun: true,
             AssessmentBytesRemoved: Math.Max(0, bytesBefore - bytesLeft), UserDataGroups: preview.Groups,
             Retained: preview.Retained));
+    }
+
+    /// <summary>The page cache the dry-run copy may use, in KiB.</summary>
+    private const int DryRunCacheKiB = 8 * 1024;
+
+    // Room the walk's temp tables and in-place writes may need beyond the copy itself.
+    private const long DryRunTempMargin = 16L * 1024 * 1024;
+
+    private static long? TempFreeBytes(string path)
+    {
+        try
+        {
+            return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace;
+        }
+        catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static Refusal NoTempSpace(string copyPath, long storeBytes, long? free) =>
+        new(RefusalCodes.StorePruneDryRunNoTempSpace, FailureReason.Refused,
+            $"A dry run walks a private copy of the {storeBytes}-byte project store in the temp folder, which has " +
+            $"{(free is { } available ? available.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes" : "an unknown amount")} free. " +
+            "Free space there or point TMPDIR (TEMP on Windows) at a larger disk, then repeat the dry run.",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["tempFolder"] = Path.GetDirectoryName(copyPath)!,
+                ["storeBytes"] = storeBytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            });
+
+    private static void DeleteCopy(string path)
+    {
+        foreach (var file in new[] { path, path + "-journal", path + "-wal", path + "-shm" })
+            try { File.Delete(file); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    // A crashed dry run leaves its copy behind; a later run removes copies a day old, skipping any still open.
+    private static void RemoveStaleCopies()
+    {
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.GetTempPath(), DryRunCopyPrefix + "*.db"))
+                if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-1)) DeleteCopy(file);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     private sealed record RetentionWalk(Refusal? Refusal, int Removed, IReadOnlyList<string> RemovedInvocations,

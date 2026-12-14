@@ -3,7 +3,7 @@
   "code": "store prune",
   "slug": "store-prune",
   "title": "Prune project store",
-  "description": "Removes older Assessments that are no longer needed by retained evidence. It also reclaims available space in the project store. With --dry-run it reports what would go and what keeps each large source, and writes nothing.",
+  "description": "Removes older Assessments that are no longer needed by retained evidence. It also reclaims available space in the project store. With --dry-run it reports what would go and what keeps each large source, and changes no store.",
   "usage": [
     "Usage: motif store prune --project \u003Cfwdata\u003E [--dry-run] [--json]"
   ],

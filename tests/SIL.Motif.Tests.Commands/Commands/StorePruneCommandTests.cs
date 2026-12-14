@@ -24,6 +24,8 @@ public sealed class StorePruneCommandTests : IDisposable
         var project = Path.Combine(_root, "project.fwdata");
         File.WriteAllText(project, "fixture");
         File.WriteAllText(Path.Combine(_root, "project.motif.toml"), "[retention]\nstandalone-assessments-per-kind = 1\n");
+        foreach (var run in new[] { "run-orphan-aaaa-0001", "run-orphan-bbbb-0002" })
+            AgedRun(data, run, 30, 300);
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
             var repository = new AssessmentRepository(database);
@@ -312,6 +314,8 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.Equal(before, Snapshot());
         Assert.Equal(2, dry.AssessmentsRemoved);
         Assert.Equal(2, dry.SourcesRemoved);
+        Assert.Equal(2, dry.InvocationDirectoriesRemoved);
+        Assert.True(dry.UserDataBytesRemoved >= 600);
         var retained = Assert.Single(dry.Retained!);
         Assert.Equal(kept + ".json", retained.Name);
         Assert.Contains("Assessment run invocation-stays-0002", Assert.Single(retained.RetainedBy));
@@ -324,19 +328,26 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.Equal(dry.UserDataBytesRemoved, real.UserDataBytesRemoved);
         Assert.Equal(dry.UserDataBytesKept, real.UserDataBytesKept);
         Assert.Equal(dry.UserDataKept, real.UserDataKept);
+        Assert.Empty(Directory.EnumerateDirectories(Path.Combine(data, "assessment-runs")));
         Assert.Equal([kept + ".json"], Directory.EnumerateFiles(sources).Select(Path.GetFileName));
         Assert.True(File.Exists(store));
     }
 
     [Fact]
-    public void ADryRunLeavesTheProjectStoreAndTheMachineStoreByteAndTimestampIdentical()
+    public void ADryRunLeavesTheProjectStoreAndTheMachineStoreByteAndTimestampIdenticalWhileReportingRemovals()
     {
-        var (project, data) = SeedStores("untouched");
+        var (project, data) = SeedStores("untouched", assessments: 4);
+        File.WriteAllText(Path.Combine(_root, "untouched.motif.toml"), "[retention]\nstandalone-assessments-per-kind = 1\n");
+        var source = Path.Combine(data, "assessment-sources", new string('e', 64) + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        File.WriteAllText(source, "orphan source");
+        File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddDays(-30));
+        AgedRun(data, "run-orphan-cccc-0003", 30, 300);
         var files = new[] { Path.ChangeExtension(project, ".motif.db"), Path.Combine(data, "motif.db") };
         string Fingerprint() => string.Join("|", files.Select(file =>
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))) + "@" +
             File.GetLastWriteTimeUtc(file).Ticks)) + "|" + string.Join(",",
-            new[] { _root, data }.SelectMany(Directory.EnumerateFileSystemEntries)
+            new[] { _root, data }.SelectMany(root => Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories))
                 .Where(entry => !entry.EndsWith("-wal") && !entry.EndsWith("-shm")).Order(StringComparer.Ordinal));
         var before = Fingerprint();
 
@@ -344,8 +355,52 @@ public sealed class StorePruneCommandTests : IDisposable
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.True(result.Value!.DryRun);
+        Assert.Equal(3, result.Value.AssessmentsRemoved);
+        Assert.Equal(1, result.Value.SourcesRemoved);
+        Assert.Equal(1, result.Value.InvocationDirectoriesRemoved);
         SqliteConnection.ClearAllPools();
         Assert.Equal(before, Fingerprint());
+        Assert.Empty(Directory.EnumerateFiles(Path.GetTempPath(), "motif-dryrun-*.db"));
+    }
+
+    [Fact]
+    public void ADryRunKeepsARunAndASourceAParseIsReadingAsInUse()
+    {
+        var (project, data) = SeedStores("inuse");
+        var run = AgedRun(data, "run-read-by-parse-0004", 30, 300);
+        var source = Path.Combine(data, "assessment-sources", new string('f', 64) + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        File.WriteAllText(source, "read by a parse");
+
+        StorePruneResponse response;
+        using (var runLease = StatsCacheLock.Create(run))
+        using (StatsCacheLock.AcquireForFile(source))
+        {
+            Assert.True(runLease.TryAcquire());
+            // Taking the source lease touched the file with the real clock; put it back so the age rule would remove it.
+            File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddDays(-30));
+            var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+            Assert.True(result.Succeeded, result.Refusal?.Message);
+            response = result.Value!;
+        }
+
+        Assert.Equal(2, response.UserDataKept!["inUse"]);
+        Assert.Equal(0, response.SourcesRemoved);
+        Assert.Equal(0, response.InvocationDirectoriesRemoved);
+        Assert.True(Directory.Exists(run));
+        Assert.True(File.Exists(source));
+        Assert.Contains(response.UserDataGroups!, g => g is { Family: "assessment-runs", Disposition: "kept", Reason: "inUse" });
+    }
+
+    [Fact]
+    public void ADryRunRefusesWhenTheTempDiskCannotHoldTheCopyAndLeavesNoCopyBehind()
+    {
+        var (project, data) = SeedStores("nospace");
+        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data, _ => 1024);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefusalCodes.StorePruneDryRunNoTempSpace, result.Refusal!.Code);
+        Assert.Empty(Directory.EnumerateFiles(Path.GetTempPath(), "motif-dryrun-*.db"));
     }
 
     [Fact]
@@ -416,24 +471,37 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     // A project with a saved Assessment and a machine store beside it, both closed so their files are at rest.
-    private (string Project, string Data) SeedStores(string name)
+    private (string Project, string Data) SeedStores(string name, int assessments = 1)
     {
         var project = Path.Combine(_root, name + ".fwdata");
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-" + name);
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
-            new AssessmentRepository(database).Record(new NewAssessmentRecord("assessment-0", null, null, "pangloss",
-                "ParseTime", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-                "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
-                DateTimeOffset.UtcNow.ToString("O")));
+            for (var i = 0; i < assessments; i++)
+                new AssessmentRepository(database).Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss",
+                    "ParseTime", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                    "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
+                    DateTimeOffset.UtcNow.AddMinutes(i - assessments).ToString("O")));
             return CommandOutcome<string>.Success("seeded");
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
         MachineDatabase.Open(data).Dispose();
         SqliteConnection.ClearAllPools();
         return (project, data);
+    }
+
+    // An unreferenced run directory under the per-user data folder, older than the minimum age.
+    private static string AgedRun(string data, string name, int ageDays, int bytes)
+    {
+        var directory = Path.Combine(data, "assessment-runs", name);
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(Path.Combine(directory, "stats.sqlite"), new byte[bytes]);
+        var when = DateTime.UtcNow.AddDays(-ageDays);
+        File.SetLastWriteTimeUtc(Path.Combine(directory, "stats.sqlite"), when);
+        Directory.SetLastWriteTimeUtc(directory, when);
+        return directory;
     }
 
     private static string[] Query(MotifDatabase database, string sql)

@@ -85,7 +85,7 @@ internal static class AssessmentRetention
 
     /// <summary>
     /// Prunes unreferenced standalone Assessments while the project parse lease is held. A <see langword="null"/> lease is
-    /// only for a dry run on a private in-memory copy of the store, which no parse can share.
+    /// only for a dry run on a private temp-file copy of the store, which no parse can share.
     /// </summary>
     public static int SweepStandalone(SqliteConnection connection, SqliteTransaction transaction,
         ProjectParseLease? lease, int keepPerKind, IReadOnlyCollection<string> currentEvidence) =>

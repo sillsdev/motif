@@ -32,7 +32,7 @@ public sealed class StorePruneRenderingTests
                 Retained: [new SweepRetained("assessment-sources", "abc.json", 5000,
                     ["koro.motif.db: Trial job job-1"], 2)])), asJson: false);
 
-        Assert.Contains("Dry run, nothing written. Would remove 2 Assessments (40 bytes)", result.Output);
+        Assert.Contains("Dry run, no store changed. Would remove 2 Assessments (40 bytes)", result.Output);
         Assert.Contains("assessment-sources would remove unreferenced: 1 entries, 900 bytes", result.Output);
         Assert.Contains("assessment-sources keep referenced: 1 entries, 5000 bytes", result.Output);
         Assert.Contains("abc.json (5000 bytes) is kept by: koro.motif.db: Trial job job-1 (and 2 more)", result.Output);
