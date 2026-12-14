@@ -12,7 +12,7 @@ public static partial class GuideClaimCheck
     private const string DiscussionField = "CmPossibility.Discussion";
 
     /// <summary>
-    /// The open Drafts (the pending changes included) that edit the Discussion of a Baseline section, as (Draft name, <c>GDR-n</c>) pairs. It reads
+    /// The open Drafts (the pending changes included) that edit the Discussion of a Baseline section, as (Draft name, section number) pairs. It reads
     /// operations only, so a section a Draft adds is not listed: it has no row in the Baseline's Guide.
     /// </summary>
     internal static IReadOnlyList<(string Draft, string Gdr)> StagedDiscussions(MotifDatabase database, IReadOnlyList<(string Gdr, Guid Id, int Decisions)> baseline)
@@ -33,7 +33,7 @@ public static partial class GuideClaimCheck
     }
 
     /// <summary>
-    /// Per <c>GDR-n</c>, the judgement calls the Baseline records and how many more an open Draft stages: each staged section is read as its Draft lays
+    /// Per section number, the judgement calls the Baseline records and how many more an open Draft stages: each staged section is read as its Draft lays
     /// it over the Baseline, and the most any one Draft holds beyond the Baseline's count is reported. Only the sections a Draft edits are read.
     /// </summary>
     internal static IReadOnlyDictionary<string, (int Recorded, int Staged)> Decisions(string projectPath, IReadOnlyList<(string Gdr, Guid Id, int Decisions)> baseline,

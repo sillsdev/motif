@@ -19,7 +19,7 @@ public sealed record RemoveProposalLabelRequest(string FwDataPath, string Produc
 /// <param name="BlockedBy">An item or external reference that blocks the Proposal, such as <c>BI-3</c> or <c>pangloss#891</c>; a flag only.</param>
 /// <param name="FoundDuring">The item, Proposal or external reference the Proposal was found during.</param>
 /// <param name="FollowUpOf">The item this Proposal follows up.</param>
-/// <param name="Guide">A Guide section the Proposal cites, as <c>GDR-n</c>.</param>
+/// <param name="Guide">A Guide section the Proposal cites, as section number.</param>
 /// <param name="NeedsDecision">The role that has to decide, such as <c>owner</c>; needs <paramref name="Question"/>.</param>
 /// <param name="Question">With needs-decision: the question the role decides.</param>
 public sealed record LinkProposalRequest(

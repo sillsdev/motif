@@ -40,4 +40,4 @@ $sign = [\u0BBE\u0BBF\u0BC0\u0BC1\u0BC2\u0BC6\u0BC7\u0BC8\u0BCA\u0BCB\u0BCC\u0BC
 
 The MCP tool `motif_forms_transduce` takes `from`, `to`, `converter`, `converter_rules`, `kinds`, `overwrite`, `write`, `draft` and `guide` and returns the `--json` document.
 
-With `--write`, an agent (MCP, `--autonomous` or `MOTIF_AUTONOMOUS`) must cite at least one Grammar Guide section: add `--guide <GDR-n>[,<GDR-n>...]` (MCP: the `guide` argument), or the call is refused with `guide.cite-required` and nothing is staged. A person may cite too, but need not.
+With `--write`, an agent (MCP, `--autonomous` or `MOTIF_AUTONOMOUS`) must cite at least one Grammar Guide section: add `--guide <section-id>[,<section-id>...]` (MCP: the `guide` argument), or the call is refused with `guide.cite-required` and nothing is staged. A person may cite too, but need not.

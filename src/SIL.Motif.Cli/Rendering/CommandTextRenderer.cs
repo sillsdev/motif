@@ -2019,7 +2019,7 @@ public static class CommandTextRenderer
         var text = new StringBuilder();
         text.AppendLine($"Staged the {response.Kind} source '{response.Title}' as {response.Id} in {response.DraftName} ({response.OperationCount} operation(s))" +
             (response.ListCreated ? "; it also creates the 'Guide Sources' list." : response.KindCreated ? "; it also adds the kind to the list." : "."));
-        text.AppendLine($"Cite it from a section: guide source link <GDR-n> {response.Id} --project <fwdata>. Apply, then run 'baseline capture --project <fwdata>'; 'guide source list' reads the Baseline.");
+        text.AppendLine($"Cite it from a section: guide source link <section-id> {response.Id} --project <fwdata>. Apply, then run 'baseline capture --project <fwdata>'; 'guide source list' reads the Baseline.");
         return text.ToString();
     }
 

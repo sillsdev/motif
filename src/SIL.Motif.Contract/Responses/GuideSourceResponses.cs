@@ -12,7 +12,7 @@ public sealed record GuideSourceAddResponse(string Id, string Kind, string Title
 
 /// <summary>The outcome of a <c>guide source link</c> call.</summary>
 /// <param name="Section">The Guide section's canonical id.</param>
-/// <param name="Abbreviation">The section's <c>GDR-n</c> number, or empty.</param>
+/// <param name="Abbreviation">The section number, or empty.</param>
 /// <param name="Source">The source's canonical id.</param>
 /// <param name="Title">The source's title.</param>
 /// <param name="At">The locator written on the citation line, or null.</param>
@@ -23,7 +23,7 @@ public sealed record GuideSourceLinkResponse(string Section, string Abbreviation
 
 /// <summary>A Guide section that cites a source.</summary>
 /// <param name="Id">The section's canonical id.</param>
-/// <param name="Abbreviation">The section's <c>GDR-n</c> number, or empty.</param>
+/// <param name="Abbreviation">The section number, or empty.</param>
 /// <param name="At">The locator on its citation line, or null.</param>
 public sealed record GuideSourceCitedBy(string Id, string Abbreviation, string? At);
 

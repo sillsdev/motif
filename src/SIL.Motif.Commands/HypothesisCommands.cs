@@ -198,7 +198,7 @@ public static class HypothesisCommands
                         "Record the test first.");
                 if (hypothesis.GdrId is null && hypothesis.GdrNone is null)
                     return Rule<HypothesisResponse>("A passed hypothesis names the Guide section its Proposal changes, or says " +
-                        "why none changed. Link it first: hypothesis link --guide GDR-n --guide-section <text>, or --guide-none <reason>.");
+                        "why none changed. Link it first: hypothesis link --guide section number --guide-section <text>, or --guide-none <reason>.");
                 var named = (request.Supersedes ?? []).Select(id => ledger.Get(id)?.HypothesisId).ToList();
                 if (named.Any(id => id is null))
                     return NotFound<HypothesisResponse>(request.Supersedes!.First(id => ledger.Get(id) is null));
@@ -235,10 +235,10 @@ public static class HypothesisCommands
             var gdrNone = Clean(request.GuideNone);
             if (proposals.Any(id => id.Length == 0) ||
                 proposals.Count == 0 && gdrId is null && gdrNone is null && gdrSection is null)
-                return Invalid<HypothesisResponse>("Name at least one Proposal id, or a Guide section (--guide GDR-n --guide-section <text>), " +
+                return Invalid<HypothesisResponse>("Name at least one Proposal id, or a Guide section (--guide section number --guide-section <text>), " +
                     "or the reason none changed (--guide-none <reason>).");
             if (gdrId is not null && !GdrIdPattern.IsMatch(gdrId))
-                return Invalid<HypothesisResponse>($"'{gdrId}' is not a Guide section id; use GDR-n, as guide list shows.");
+                return Invalid<HypothesisResponse>($"'{gdrId}' is not a Guide section id; use a section id, as guide list shows.");
             if (gdrId is null != gdrSection is null && gdrNone is null)
                 return Invalid<HypothesisResponse>("Give the Guide section id and the section together.");
             if (gdrNone is not null && (gdrId is not null || gdrSection is not null))

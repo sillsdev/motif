@@ -8,7 +8,7 @@ public sealed record GuidePatternFormStaged(string Id, string Name);
 /// <summary>The outcome of a <c>guide pattern add</c> call.</summary>
 /// <param name="Id">The canonical id the pattern item will have once the Draft is applied.</param>
 /// <param name="Section">The owning Guide section's canonical id.</param>
-/// <param name="Abbreviation">The section's <c>GDR-n</c> number, or empty.</param>
+/// <param name="Abbreviation">The section number, or empty.</param>
 /// <param name="Forms">The concurrent forms.</param>
 /// <param name="Stamp">The tagged hash of the section's claim parts the pattern records.</param>
 /// <param name="DraftName">The Draft the operation is staged in.</param>
@@ -31,7 +31,7 @@ public sealed record GuidePatternApproveResponse(string Pattern, string DraftNam
 /// <summary>One pattern a <c>guide reaffirm</c> restamped.</summary>
 /// <param name="Pattern">The pattern item's canonical id.</param>
 /// <param name="Section">The canonical id of the section that owns it.</param>
-/// <param name="Abbreviation">The section's GDR-n; empty when it has none.</param>
+/// <param name="Abbreviation">The section number; empty when it has none.</param>
 /// <param name="Why"><c>claim</c>, <c>morphemes</c> or <c>claim+morphemes</c>: what changed since the pattern was stamped.</param>
 public sealed record GuideReaffirmedPattern(string Pattern, string Section, string Abbreviation, string Why);
 

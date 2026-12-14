@@ -43,7 +43,7 @@ public static partial class ProposalCommands
     }
 
     /// <summary>
-    /// The operation that adds the Guide section named <paramref name="id"/> by its <c>GDR-n</c> number or canonical id, or
+    /// The operation that adds the Guide section named <paramref name="id"/> by its section number or canonical id, or
     /// null when <paramref name="operations"/> add no such section.
     /// </summary>
     internal static OperationEnvelope? FindStagedGdrSection(IReadOnlyList<OperationEnvelope> operations, string id)

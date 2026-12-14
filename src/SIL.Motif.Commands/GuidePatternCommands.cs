@@ -18,7 +18,7 @@ public static class GuidePatternCommands
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.Section))
             return Refuse<GuidePatternAddResponse>(RefusalCodes.GuideCiteRequired, FailureReason.InvalidArgument,
-                "Name the Guide section that explains the ambiguity: guide pattern add <GDR-n> <form> <form>.");
+                "Name the Guide section that explains the ambiguity: guide pattern add <section-id> <form> <form>.");
         if (request.Forms is null || request.Forms.Count < GuidePatternBlock.MinForms || request.Forms.Any(string.IsNullOrWhiteSpace))
             return Refuse<GuidePatternAddResponse>(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument,
                 $"Give at least {GuidePatternBlock.MinForms} concurrent forms, each the canonical ids of its analyses joined by +, or {GuidePatternBlock.NoneForm}.");

@@ -77,7 +77,7 @@ public sealed record DecideHypothesisRequest(
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="HypothesisId">The hypothesis linked.</param>
 /// <param name="ProposalIds">Proposals that carry the rule change.</param>
-/// <param name="GuideId">The Guide section changed, as <c>GDR-n</c>.</param>
+/// <param name="GuideId">The Guide section changed, as section number.</param>
 /// <param name="GuideSection">The section of that Guide section changed.</param>
 /// <param name="GuideNone">Why no Guide section changed; excludes <paramref name="GuideId"/>.</param>
 public sealed record LinkHypothesisRequest(

@@ -6,7 +6,7 @@ namespace SIL.Motif.Commands;
 
 /// <summary>
 /// Moves a Grammar Guide section, with its subtree, under another parent or to another place among its siblings by
-/// staging one operation a FieldWorks person could make (drag in the list). The section keeps its GDR number and id, so
+/// staging one operation a FieldWorks person could make (drag in the list). The section keeps its section number and id, so
 /// links to it stay valid (ADR 0005).
 /// </summary>
 public static class GdrMoveCommands
@@ -17,7 +17,7 @@ public static class GdrMoveCommands
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.Id))
             return CommandOutcome<GdrMoveResponse>.Refused(new Refusal(RefusalCodes.GdrEmptyId, FailureReason.InvalidArgument,
-                "Name the section to move, by GDR number or id."));
+                "Name the section to move, by section number or id."));
         var list = Queries.GdrQuery.ListWhole(new GdrListRequest(request.ProjectPath));
         if (!list.Succeeded) return CommandOutcome<GdrMoveResponse>.Refused(list.Refusal!);
         if (!list.Value!.HasBaseline)

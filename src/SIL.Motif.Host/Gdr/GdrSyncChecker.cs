@@ -28,14 +28,14 @@ public interface IGdrExampleEvidence
 public sealed record GdrLedgerLink(string HypothesisId, string GdrId, string? Section);
 
 /// <summary>One <c>motif-query</c> block of the Guide, with the section it sits in and the problems the block parser found in it.</summary>
-/// <param name="Gdr">The <c>GDR-n</c> of the record.</param>
+/// <param name="Gdr">The section number of the record.</param>
 /// <param name="Section">The heading it sits under; null before the first heading.</param>
 /// <param name="Query">The block; null for a problem that belongs to no query block (a <c>motif-show</c> naming no query).</param>
 /// <param name="Diagnostics">What the parser reported about this block.</param>
 public sealed record GdrQueryBlockSource(string Gdr, string? Section, GuideQueryDefinition? Query, IReadOnlyList<GuideBlockDiagnostic> Diagnostics);
 
 /// <summary>One <c>motif-claim</c> block of the Guide with the words its section lists under Examples and Exceptions.</summary>
-/// <param name="Gdr">The <c>GDR-n</c> of the record.</param>
+/// <param name="Gdr">The section number of the record.</param>
 /// <param name="Section">The heading it sits under; null before the first heading.</param>
 /// <param name="Claim">The block.</param>
 /// <param name="Words">The <c>motif-query</c> block its <c>words</c> key names, in the same section; null when there is none.</param>
@@ -122,7 +122,7 @@ public static class GdrSyncChecker
     }
 
     /// <summary>
-    /// Each Guide record's key, as a claim or a finding names it (its <c>GDR-n</c>, or its title when it has none), with its title, in Guide order.
+    /// Each Guide record's key, as a claim or a finding names it (its section number, or its title when it has none), with its title, in Guide order.
     /// It reads text only.
     /// </summary>
     public static IReadOnlyList<(string Gdr, string Title)> ReadRecordKeys(LcmCache cache)

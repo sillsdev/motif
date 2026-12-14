@@ -23,7 +23,7 @@ public static class GdrSectionOperationKinds
 {
     /// <summary>
     /// Adds a Guide item: {id, title, ws, parent?, after?}. The target is the language project; the entity is the new item.
-    /// <c>id</c> is its permanent <c>GDR-n</c> number, <c>title</c> its Name in <c>ws</c>, <c>parent</c> the item it goes
+    /// <c>id</c> is its permanent section number, <c>title</c> its Name in <c>ws</c>, <c>parent</c> the item it goes
     /// under (the top of the list when absent) and <c>after</c> the sibling it follows (the end when absent).
     /// The "Grammar Guide" list is created when the project has none.
     /// </summary>
@@ -190,7 +190,7 @@ public static class GdrSectionSupport
             value <= HighWater(cache, list)) return;
         var ws = cache.DefaultAnalWs;
         list.Description.set_String(ws, TsStringUtils.MakeString(
-            $"Motif numbers sections GDR-n and never reuses a number: highest GDR-{value} given out. Leave this line as it is.", ws));
+            $"Motif numbers sections and never reuses a number: highest GDR-{value} given out. Leave this line as it is.", ws));
     }
 
     /// <summary>
@@ -208,7 +208,7 @@ public static class GdrSectionSupport
         list.Depth = 127;
     }
 
-    /// <summary>The next permanent <c>GDR-n</c>: one more than the largest of the list's own mark, <paramref name="storedFloor"/> (Motif's store mark and open Drafts) and the numbers it holds, <c>GDR-1</c> for a new list.</summary>
+    /// <summary>The next permanent section number: one more than the largest of the list's own mark, <paramref name="storedFloor"/> (Motif's store mark and open Drafts) and the numbers it holds, <c>GDR-1</c> for a new list.</summary>
     public static string NextNumber(LcmCache cache, ICmPossibilityList? list, long storedFloor = 0)
     {
         var lists = AllGuideLists(cache).Concat(list is null ? [] : [list]).Distinct().ToArray();

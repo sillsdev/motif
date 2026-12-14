@@ -17,7 +17,7 @@ public sealed record GuideSourceAddRequest(string ProjectPath, string Kind, stri
 
 /// <summary>Stages a citation: a link from a Guide section to a typed source, the form the evidence commands look for.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Section">The Guide section, by <c>GDR-n</c> number or canonical id.</param>
+/// <param name="Section">The Guide section, by number or canonical id.</param>
 /// <param name="Source">The source, by canonical id from <c>guide source list</c>, or by its title when only one source has it. A source staged in the same pending changes counts.</param>
 /// <param name="At">Where in the source: <c>p. 214</c>, a section, a corpus range. Written on the citation line as <c>at: ...</c>.</param>
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
@@ -26,7 +26,7 @@ public sealed record GuideSourceLinkRequest(string ProjectPath, string Section, 
 /// <summary>Lists the typed sources in the current Baseline and the Guide sections that cite each.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Kind">Only sources of this kind.</param>
-/// <param name="Section">Only sources this Guide section cites, by <c>GDR-n</c> number or canonical id.</param>
+/// <param name="Section">Only sources this Guide section cites, by number or canonical id.</param>
 /// <param name="Source">Only this source, by canonical id or unique title.</param>
 /// <param name="Limit">The page size; null uses the default.</param>
 /// <param name="Cursor">The cursor a previous page returned; null starts at the beginning.</param>

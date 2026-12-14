@@ -11,7 +11,7 @@ public static class GdrWire
 
 /// <summary>One Grammar Guide section as the list shows it.</summary>
 /// <param name="Id">The record's canonical id.</param>
-/// <param name="Abbreviation">The <c>GDR-n</c> number a person says.</param>
+/// <param name="Abbreviation">The section number a person says.</param>
 /// <param name="Title">The record's name.</param>
 /// <param name="Description">The one-paragraph abstract; empty when the record has none.</param>
 /// <param name="ParentId">The canonical id of the record this is a sub-item of, or null at the top of the list.</param>
@@ -189,7 +189,7 @@ public sealed record GdrUnlinkedObject(string Id, IReadOnlyList<string> Operatio
 /// <summary>What staging a Grammar Guide edit added to a Draft.</summary>
 /// <param name="DraftName">The Draft the edit is staged in.</param>
 /// <param name="Id">The section's canonical id.</param>
-/// <param name="Abbreviation">The section's <c>GDR-n</c> number.</param>
+/// <param name="Abbreviation">The section number.</param>
 /// <param name="Fields">The fields the edit changed, such as discussion or title (ws); empty when nothing differed.</param>
 /// <param name="OperationCount">The Draft operations staged for the section.</param>
 /// <param name="Warnings">Findings from reading the Markdown that do not stop the edit.</param>
@@ -217,7 +217,7 @@ public static class GdrUnlinkedObjects
 
 /// <summary>One decision of a batch as it is or would be written.</summary>
 /// <param name="Row">The line of the file it came from.</param>
-/// <param name="Abbreviation">The section's permanent <c>GDR-n</c> number.</param>
+/// <param name="Abbreviation">The section's permanent section number.</param>
 /// <param name="Entry">The list item written under the section's Decisions heading.</param>
 /// <remarks>
 /// <see cref="UnlinkedProposalObjects"/> and <see cref="UnlinkedProposalObjectCount"/> are as on <see cref="GdrEditResponse"/>,
@@ -241,7 +241,7 @@ public sealed record GdrDecideBatchResponse(
 /// <summary>What staging a new Grammar Guide item added to a Draft.</summary>
 /// <param name="DraftName">The Draft the item is staged in.</param>
 /// <param name="Id">The new item's canonical id.</param>
-/// <param name="Abbreviation">The permanent <c>GDR-n</c> number it was given.</param>
+/// <param name="Abbreviation">The permanent section number it was given.</param>
 /// <param name="ParentId">The canonical id of the item it goes under, or null at the top of the list.</param>
 /// <param name="ListCreated">Whether the project had no Grammar Guide list, so the Draft also creates it.</param>
 /// <param name="Fields">The fields staged beyond the item itself, such as discussion.</param>
@@ -259,7 +259,7 @@ public sealed record GdrAddResponse(
 /// <summary>What staging a Grammar Guide section move added to a Draft.</summary>
 /// <param name="DraftName">The Draft the move is staged in.</param>
 /// <param name="Id">The section's canonical id, which the move keeps.</param>
-/// <param name="Abbreviation">The section's <c>GDR-n</c> number, which the move keeps.</param>
+/// <param name="Abbreviation">The section number, which the move keeps.</param>
 /// <param name="ParentId">The canonical id of the parent it goes under, or null at the top of the list.</param>
 /// <param name="PreviousParentId">The canonical id of the parent it leaves, or null when it was at the top of the list.</param>
 /// <param name="OperationCount">The Draft operations staged for the move.</param>

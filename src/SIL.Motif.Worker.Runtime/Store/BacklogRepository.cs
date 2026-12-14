@@ -33,7 +33,7 @@ public static class BacklogLinkKinds
     /// <summary>Held by a Proposal, whose reference is the item it resolves; the item is Done when the Proposal is applied.</summary>
     public const string Resolves = "resolves";
 
-    /// <summary>A Grammar Guide section, <c>GDR-n</c>, the item cites.</summary>
+    /// <summary>A Grammar Guide section, section number, the item cites.</summary>
     public const string Guide = "guide";
 
     /// <summary>A role has to decide; the reference is the role and the text is the question. It never blocks.</summary>

@@ -1570,7 +1570,7 @@ internal static class AgentTools
         var schema = shown.InputSchema.DeepClone().AsObject();
         var required = schema["required"]!.AsArray();
         required.Remove(required.Single(node => node!.GetValue<string>() == "id"));
-        schema["properties"]!["id"]!["description"] = "The section's GDR-n abbreviation or canonical id; leave out to list every section.";
+        schema["properties"]!["id"]!["description"] = "The section number or canonical id; leave out to list every section.";
         return shown with
         {
             InputSchema = schema,

@@ -1,6 +1,6 @@
 # Record a judgement call in a Grammar Guide section
 
-`guide decide --project <fwdata> <GDR-n> --choosing <A> --over <B> --because <reason> [--draft <name>]` stages one judgement call under the section's **Decisions** heading, written the way the Guide template asks:
+`guide decide --project <fwdata> <section-id> --choosing <A> --over <B> --because <reason> [--draft <name>]` stages one judgement call under the section's **Decisions** heading, written the way the Guide template asks:
 
 ```text
 - A or B, I am choosing A, because the reason.
@@ -12,11 +12,11 @@ The heading `### Decisions` is added at the end of the section when it has none,
 motif guide decide --project Koro.fwdata GDR-4 --choosing "plural -ng" --over "plural -ngo" --because "-ngo only appears after vowels in the Gospel of Mark"
 ```
 
-When the pending changes (or the named `--draft`) change objects of the project and the section links none of them, the decision is still staged, with a warning: the text output says `warning: GDR-n links none of the N object(s) this Proposal changes` and names up to ten of them by canonical id and operation kind, and the JSON result carries `unlinkedProposalObjects` (each with `id` and `operationKinds`) and `unlinkedProposalObjectCount`. It is a hint that the decision may be under the wrong section; link the objects from the section with `guide edit`, or file the decision under a section that links them. Other Guide-section edits and text Notes in the Proposal are not counted, and a section that links any one of the objects gets no warning. A link to an allomorph's entry or to an inflection class's category counts as linking the allomorph or class, because those are the objects FieldWorks opens for them.
+When the pending changes (or the named `--draft`) change objects of the project and the section links none of them, the decision is still staged, with a warning: the text output says `warning: section number links none of the N object(s) this Proposal changes` and names up to ten of them by canonical id and operation kind, and the JSON result carries `unlinkedProposalObjects` (each with `id` and `operationKinds`) and `unlinkedProposalObjectCount`. It is a hint that the decision may be under the wrong section; link the objects from the section with `guide edit`, or file the decision under a section that links them. Other Guide-section edits and text Notes in the Proposal are not counted, and a section that links any one of the objects gets no warning. A link to an allomorph's entry or to an inflection class's category counts as linking the allomorph or class, because those are the objects FieldWorks opens for them.
 
 The generated `motif_guide_decide` MCP tool takes `id`, `choosing`, `over`, `because`, `project` and an optional `draft`; it records one call per call (the `--from` batch is CLI only). Like every MCP write it runs as an agent, so the same check that guards `compose` refuses an approval, and a decision is only text in the Guide. A value flag left without a value is refused. The section must be in the Baseline or added earlier in the same Draft with `guide add` (a first Guide is one Proposal), and the project's styles must include Heading 3 and Bulleted List, which a FieldWorks project has.
 
-Any section takes a decision by its `GDR-n`, including the required section "Spelling variants and non-standard forms" under Orthography and segments, where the call about each deliberately unparsed attested form is recorded:
+Any section takes a decision by its section number, including the required section "Spelling variants and non-standard forms" under Orthography and segments, where the call about each deliberately unparsed attested form is recorded:
 
 ```text
 motif guide decide --project Koro.fwdata GDR-3 --choosing "nitakuitika is incorrect" --over "nitakuitika parses" --because "a non-standard form of nitakuitikia"

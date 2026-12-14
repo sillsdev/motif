@@ -11,9 +11,9 @@ namespace SIL.Motif.Contract.Query.Corpus;
 public sealed record CorpusEntry(string Form, long Tokens, string? ParseState = null, string? LedgerState = null, string? Disposition = null,
     IReadOnlyList<GuideRef>? Guide = null);
 
-/// <summary>A Grammar Guide section as a <c>guide</c> cell shows it: a filter matches its id or its name, the section's GDR-n.</summary>
+/// <summary>A Grammar Guide section as a <c>guide</c> cell shows it: a filter matches its id or its name, its number.</summary>
 /// <param name="Id">The section's canonical id.</param>
-/// <param name="Name">The section's GDR-n, or its title when it has none.</param>
+/// <param name="Name">The section number, or its title when it has none.</param>
 /// <param name="Title">The section's title.</param>
 public sealed record GuideRef(string Id, string Name, string Title);
 
