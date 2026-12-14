@@ -124,8 +124,7 @@ public static class StorePruneCommand
 
     private const string DryRunCopyPrefix = "motif-dryrun-";
 
-    // The walk deletes as it measures, so a dry run walks a private copy of the store in a temp file whose page cache is
-    // capped; memory stays bounded however large the store is.
+    // The walk deletes as it measures, so a dry run walks a temp-file copy with a capped page cache.
     private static CommandOutcome<StorePruneResponse> PreviewHeld(MotifDatabase database, ProjectLocator project,
         MachineDatabase machine, string root, int keepPerKind, long byteBudget, Func<string, long?> tempFreeBytes)
     {
