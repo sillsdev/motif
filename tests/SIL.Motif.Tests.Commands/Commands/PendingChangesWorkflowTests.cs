@@ -794,7 +794,6 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         Assert.Single(reopened.Changes);
     }
 
-    [Trait("Quarantine", "#609")]
     [Fact]
     public async Task CancellingAMeasurementCancelsTheTrialJob()
     {
@@ -814,10 +813,16 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var measuring = PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId!,
             pending.Revision, ["cancelled-trial"]), new Progress<MeasureProgress>(), cancellation.Token,
                 runnerLauncher: runner);
-        await runnerStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var jobId = await WaitForLatestJobAsync(path, JobCommands.TrialKind);
+        // Enqueue runs before the runner start and is as slow as the machine; the signal, not a clock, ends the wait.
+        var first = await Task.WhenAny(runnerStarted.Task, measuring).WaitAsync(Wait.Scaled(Wait.Default));
+        if (first != runnerStarted.Task)
+        {
+            var ended = await measuring;
+            Assert.Fail("The measure ended before it queued a Trial: " + ended.Refusal?.Message);
+        }
+        var jobId = await WaitForLatestJobAsync(path, JobCommands.TrialKind, Wait.Default);
         cancellation.Cancel();
-        var outcome = await measuring.WaitAsync(TimeSpan.FromSeconds(10));
+        var outcome = await measuring.WaitAsync(Wait.Scaled(Wait.Default));
 
         Assert.Equal("job.wait-cancelled", outcome.Refusal?.Code);
         Assert.Equal(JobStatus.Cancelled, JobCommands.Show(new ShowJobRequest(path, jobId, ProductVersion))
