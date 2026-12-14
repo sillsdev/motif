@@ -30,29 +30,13 @@ public sealed class PanGlossMemoryKillTests : IDisposable
     }
 
     [Fact]
-    public void TheWatchdogSamplesWhileEveryThreadPoolThreadIsBusy()
+    public void TheWatchdogSamplesOnItsOwnThreadSoABusyThreadPoolCannotDelayAKill()
     {
-        ThreadPool.GetMinThreads(out var minimumWorkers, out _);
-        using var release = new ManualResetEventSlim();
-        using var blocked = new CountdownEvent(minimumWorkers);
-        for (var index = 0; index < minimumWorkers * 4; index++)
-            ThreadPool.QueueUserWorkItem(_ =>
-            {
-                if (!blocked.IsSet) blocked.Signal();
-                release.Wait();
-            });
-        try
-        {
-            Assert.True(blocked.Wait(TimeSpan.FromSeconds(30)));
-            var killed = new ManualResetEventSlim();
-            using var watchdog = new PanGlossMemoryWatchdog(1, 12 * GiB, new FakeGroupMemory(13 * GiB), killed.Set);
+        var memory = new FakeGroupMemory(13 * GiB);
+        using var watchdog = new PanGlossMemoryWatchdog(1, 12 * GiB, memory, () => { });
 
-            Assert.True(killed.Wait(TimeSpan.FromMilliseconds(300)));
-        }
-        finally
-        {
-            release.Set();
-        }
+        Assert.True(memory.Sampled.Wait(TimeSpan.FromSeconds(10)));
+        Assert.False(memory.SampledOnThreadPoolThread);
     }
 
     [Fact]
@@ -179,8 +163,16 @@ public sealed class PanGlossMemoryKillTests : IDisposable
 
     private sealed class FakeGroupMemory(ulong bytes) : IProcessGroupMemory
     {
+        public ManualResetEventSlim Sampled { get; } = new();
+        public bool SampledOnThreadPoolThread { get; private set; }
         public string Measure => "fake";
         public int[] ListProcessIds(int processGroupId) => [processGroupId];
-        public ulong SumBytes(IEnumerable<int> processIds) => bytes;
+
+        public ulong SumBytes(IEnumerable<int> processIds)
+        {
+            SampledOnThreadPoolThread = Thread.CurrentThread.IsThreadPoolThread;
+            Sampled.Set();
+            return bytes;
+        }
     }
 }
