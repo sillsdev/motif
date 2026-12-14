@@ -71,9 +71,12 @@ public sealed class BaselineCapturePublisher
 
         var baselines = new BaselineRepository(_database);
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
+        var previousDigest = baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
         var recorded = baselines.Record(
             workspaceKey, outcome.Publication, _now(), sourceLastWriteUtc, textWordsProjection, projectSummary,
             progressSourceIdentity);
+        BaselineSupersede.ReleaseReplaced(_database, _managedRoot, workspaceKey, previousDigest, recorded.Token.BundleDigest,
+            cancellationToken);
 
         return new BaselineCapturePublication(recorded.Token, recorded.FwDataPath, !outcome.Created);
     }

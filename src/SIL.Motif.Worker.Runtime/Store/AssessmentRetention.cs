@@ -97,6 +97,9 @@ internal static class AssessmentRetention
     /// </summary>
     internal const int ObjectTimingsKept = 5;
 
+    /// <summary>How many standalone Assessments of each kind <c>store prune</c> and every release keep; not a setting.</summary>
+    internal const int StandalonePerKind = 20;
+
     internal const int ClosedProposalAssessmentsPerKind = 30;
     internal const int ComputedEvidenceDays = 90;
 
@@ -107,14 +110,12 @@ internal static class AssessmentRetention
     /// Removes the removable standalone Assessments one at a time, checking <paramref name="cancellationToken"/> between
     /// Assessments and reporting each removal to <paramref name="progress"/>. A stopped sweep has removed whole
     /// Assessments only, so the caller may commit what it did; <paramref name="removedInvocations"/> names only the
-    /// artifacts of Assessments that were removed. When <paramref name="byteBudget"/> is given and the store still
-    /// holds more than that many bytes of pages in use afterwards, the oldest Assessments nothing needs are removed
-    /// next, standalone or recorded against a closed Proposal, until the store fits or none is left.
+    /// artifacts of Assessments that were removed.
     /// </summary>
     public static int SweepStandalone(SqliteConnection connection, SqliteTransaction transaction,
         ProjectParseLease? lease, int keepPerKind, IReadOnlyCollection<string> currentEvidence,
         out IReadOnlyList<string> removedInvocations, CancellationToken cancellationToken = default,
-        Action<string>? progress = null, long? byteBudget = null)
+        Action<string>? progress = null)
     {
         removedInvocations = [];
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(keepPerKind);
@@ -148,20 +149,6 @@ internal static class AssessmentRetention
         var deleted = RemoveUnneeded(connection, transaction, removable, null, currentEvidence, all, artifacts,
             cancellationToken, progress, null);
         var count = deleted.Count;
-        if (byteBudget is { } budget && !cancellationToken.IsCancellationRequested && BytesInUse(connection, transaction) > budget)
-        {
-            var oldest = ReadOrderedIds(connection, transaction, $"""
-                SELECT a.AssessmentId FROM Assessments a LEFT JOIN Proposals p ON p.ProposalId = a.ProposalId
-                WHERE a.ProposalId IS NULL OR p.Status IN {ClosedStatuses}
-                ORDER BY a.SavedUtc, a.AssessmentId;
-                """).Where(id => !deleted.Contains(id)).ToList();
-            var survivors = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
-            var more = RemoveUnneeded(connection, transaction, oldest.ToHashSet(StringComparer.Ordinal), oldest,
-                currentEvidence, survivors, artifacts, cancellationToken, progress,
-                () => BytesInUse(connection, transaction) <= budget);
-            deleted.UnionWith(more);
-            count += more.Count;
-        }
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return count;

@@ -40,7 +40,21 @@ public sealed class EvidenceRetentionCleaner
     /// Retains current and pinned material plus the newest unpinned bundles up to the configured count; a candidate
     /// bundle of a closed Proposal goes whatever the count.
     /// </summary>
-    public EvidenceRetentionResult Clean(string projectKey)
+    public EvidenceRetentionResult Clean(string projectKey) => Clean(projectKey, null);
+
+    /// <summary>
+    /// Removes every unpinned bundle built on the Baseline whose bundle digest is <paramref name="baselineDigest"/>,
+    /// whatever the retained count: the Baseline was replaced, so nothing unpinned needs its material. A bundle a
+    /// Report, job, reader or the current Baseline's material still pins stays.
+    /// </summary>
+    public EvidenceRetentionResult CleanReplacedBaseline(string projectKey, string baselineDigest)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(baselineDigest);
+        return Clean(projectKey, baselineDigest.StartsWith("sha256:", StringComparison.Ordinal)
+            ? baselineDigest["sha256:".Length..] : baselineDigest);
+    }
+
+    private EvidenceRetentionResult Clean(string projectKey, string? replacedBaselineDigest)
     {
         _artifacts.ReleasePinsOfClosedProposals();
         var items = _artifacts.ListForRetention(projectKey);
@@ -60,8 +74,11 @@ public sealed class EvidenceRetentionCleaner
             .Where(item => item.Bundle.State is "available" or "deleting")
             .OrderByDescending(item => item.Bundle.CreatedUtc, StringComparer.Ordinal)
             .ThenByDescending(item => item.Bundle.BundleId, StringComparer.Ordinal).ToArray();
-        var eligible = unpinned.Where(item => item.OfClosedProposal)
-            .Concat(unpinned.Where(item => !item.OfClosedProposal).Skip(_retainedUnpinnedCount)).ToArray();
+        var eligible = replacedBaselineDigest is not null
+            ? unpinned.Where(item => StringComparer.OrdinalIgnoreCase.Equals(
+                item.Bundle.BaselineDigest.Replace("sha256:", "", StringComparison.Ordinal), replacedBaselineDigest)).ToArray()
+            : unpinned.Where(item => item.OfClosedProposal)
+                .Concat(unpinned.Where(item => !item.OfClosedProposal).Skip(_retainedUnpinnedCount)).ToArray();
         foreach (var item in eligible)
         {
             var bundle = item.Bundle;

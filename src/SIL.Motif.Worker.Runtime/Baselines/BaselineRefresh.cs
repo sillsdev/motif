@@ -97,8 +97,12 @@ public sealed class BaselineRefresh
                 sourceMetadata);
             var sourceIdentity = _loadedSidecars.TryGetValue(savedCache, out var loaded) &&
                 source?.SidecarDigest == loaded.Digest ? source.Serialize() : null;
-            _baselines.Record(ProjectWorkspaceKey.Compute(project), publication, _now(), savedUtc,
+            var workspaceKey = ProjectWorkspaceKey.Compute(project);
+            var previousDigest = _baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
+            var recorded = _baselines.Record(workspaceKey, publication, _now(), savedUtc,
                 textWords, summary, sourceIdentity);
+            BaselineSupersede.ReleaseReplaced(_baselines.Database, _root, workspaceKey, previousDigest,
+                recorded.Token.BundleDigest, cancellationToken);
             var sources = SIL.Motif.Scripture.SourceList.Read(savedCache);
             SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(_baselines.Database, sources);
             return publication.Token;
