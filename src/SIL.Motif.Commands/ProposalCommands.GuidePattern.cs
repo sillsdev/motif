@@ -152,7 +152,7 @@ public static partial class ProposalCommands
                         if (read.Block?.Retirement is not null)
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, $"The pattern {pattern} is already retired.");
                         if (CallerIdentity.IsAgent && read.Block?.Approval is not null)
-                            throw new GuidePatternRefusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
+                            throw new GuidePatternRefusal(RefusalCodes.GuidePatternApprovedPersonOnly, FailureReason.Refused,
                                 "A person approved this pattern, so only a person retires it. Tell the person which pattern and why it should go; a person retires it from the command line without --autonomous.");
                         if (CallerIdentity.IsAgent && (read.Block is null || read.Block.Class != GuidePatternBlock.AgentClass || read.Block.By != CallerIdentity.Creator))
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotYours, FailureReason.Refused,

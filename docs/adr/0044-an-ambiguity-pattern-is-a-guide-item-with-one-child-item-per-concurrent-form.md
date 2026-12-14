@@ -44,7 +44,7 @@ Matching is by exact set: a pattern covers the words whose differing alternative
 
 `guide/pattern/create` makes a pattern with all its forms in one operation. `guide/pattern/retire` inserts one `retired: <by> <time>` line before the closing fence, in place: the item keeps its guid and nothing is deleted, so Send/Receive merges the mark with every other edit (see D8). Two clones that each retire the same pattern both add a line; the first is kept. Motif never deletes or recreates a pattern; a person may still delete one in FieldWorks.
 
-An agent may retire only a pattern whose recorded `by` is its own creator, and never a `person` pattern or one it cannot read (`guide-pattern.not-yours`), as ADR 0041 D5 limits `wordform expect clear`. A person may retire any. Both are attribution, not proof of identity.
+An agent may retire only a pattern whose recorded `by` is its own creator, and never a `person` pattern or one it cannot read (`guide-pattern.not-yours`), as ADR 0041 D5 limits `wordform expect clear`. A person may retire any. Both are attribution, not proof of identity. Once a person approves a pattern (`guide pattern approve`), only a person retires it, whoever wrote it: an agent is refused with `guide-pattern.approved-person-only` when it stages the retirement, and again at Apply if the approval came after the retirement was staged. A retirement a person staged may be copied like any other operation.
 
 ### D6. Every other operation refuses them
 

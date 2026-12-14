@@ -137,4 +137,27 @@ public static partial class ProposalCommands
             (pendingChanges ? "motif apply --all-pending --project <fwdata>." : $"motif apply --proposal {id} --project <fwdata>."),
             Fact(("proposalId", id), ("operationIds", string.Join(",", uncited.Select(operation => operation.OperationId.Value)))));
     }
+
+    /// <summary>
+    /// An agent's Apply is refused a Proposal that retires a pattern a person has approved, however long ago the retirement was
+    /// staged; the approval may have come after it. A person applies it.
+    /// </summary>
+    internal static Refusal? AgentApplyRetireApprovedRefusal(ProjectLocator project, string proposalId,
+        IEnumerable<OperationEnvelope> operations, bool pendingChanges = false)
+    {
+        if (!IsAgentCall) return null;
+        var retired = operations.Where(operation => operation.Kind == GuidePatternOperationKinds.Retire && operation.Target is not null)
+            .Select(operation => operation.Target!.Value.ToGuid()).Distinct().ToArray();
+        if (retired.Length == 0) return null;
+        var approved = ProjectReadCache.ReadSaved(project, (_, cache) =>
+            GdrPatternReader.Scan(cache).Where(pattern => retired.Contains(pattern.Id) && pattern.Block?.Approval is not null)
+                .Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).ToArray());
+        if (approved.Length == 0) return null;
+        var id = NormalizeId(proposalId);
+        return new Refusal(RefusalCodes.GuidePatternApprovedPersonOnly, FailureReason.Refused,
+            $"Proposal {id} retires pattern(s) a person approved ({string.Join(", ", approved)}), so only a person applies it. " +
+            "Ask the person to run: " +
+            (pendingChanges ? "motif apply --all-pending --project <fwdata>." : $"motif apply --proposal {id} --project <fwdata>."),
+            Fact(("proposalId", id), ("patterns", string.Join(",", approved))));
+    }
 }

@@ -103,6 +103,20 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         }
     }
 
+    // The refusal code Apply gives the named Draft, or null when it applies.
+    private static string? ApplyRefusalCode(string path, string draft)
+    {
+        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
+        try
+        {
+            return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, draft, null, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner).Refusal?.Code;
+        }
+        finally
+        {
+            runner.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
     private static JsonObject Guide(string path, string where = "number is GDR-2", string select = "id,number,pattern-count,pattern-state,+patterns")
     {
         var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide", At: "file:" + path, Where: where, Select: select));
@@ -242,11 +256,35 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         using (Agent("lane-a"))
         {
             var refused = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id));
-            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, refused.Refusal?.Code);
+            Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, refused.Refusal?.Code);
         }
+        Assert.Contains("Nothing to apply", ApplyOutcome(project.Path, out var appliedAnything), StringComparison.Ordinal);
+        Assert.False(appliedAnything);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
         Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded);
         Applied(project.Path);
+        Assert.Equal("retired", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AnAgentCannotApplyARetirementItStagedBeforeAPersonApprovedThePattern()
+    {
+        var project = Project();
+        using (Agent("lane-a")) Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var id = OnlyPattern(project.Path)["id"]!.GetValue<string>();
+        using (Agent("lane-a"))
+            Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id, "retire-draft")).Succeeded);
+        Assert.True(GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Succeeded);
+        Applied(project.Path);
+        Assert.Equal("approved", OnlyPattern(project.Path)["tier"]!.GetValue<string>());
+
+        using (Agent("lane-a"))
+        {
+            Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, ApplyRefusalCode(project.Path, "retire-draft"));
+        }
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+        Applied(project.Path, "retire-draft");
         Assert.Equal("retired", OnlyPattern(project.Path)["state"]!.GetValue<string>());
     }
 
