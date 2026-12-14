@@ -1115,9 +1115,6 @@ public sealed class ProposalRepository : IProposalRepository
     /// <summary>Waits between recording attempts; a test replaces it to advance a fake clock instead of sleeping.</summary>
     internal Action<TimeSpan> RetryPause { get; init; } = Thread.Sleep;
 
-    /// <summary>Replaces one recording attempt; a test uses it to make an attempt fail busy after a chosen time.</summary>
-    internal Action<Receipt>? AttemptStep { get; init; }
-
     /// <inheritdoc />
     public void RecordAppliedReceipt(Receipt receipt)
     {
@@ -1130,8 +1127,7 @@ public sealed class ProposalRepository : IProposalRepository
             AttemptStarted?.Invoke(attempt);
             try
             {
-                if (AttemptStep is { } step) step(receipt);
-                else CommitAppliedReceipt(receipt);
+                CommitAppliedReceipt(receipt);
                 break;
             }
             catch (SqliteException failure) when (SqliteConnections.IsBusy(failure) &&

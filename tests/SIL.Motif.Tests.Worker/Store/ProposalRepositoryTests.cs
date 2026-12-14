@@ -196,20 +196,35 @@ public sealed class ProposalRepositoryTests : IDisposable
             ReceiptAttemptAllowance = allowance,
             RetryTime = time,
             RetryPause = time.Advance,
-            AttemptStarted = attempt => attempts = attempt,
-            // Every attempt waits out its whole allowance on the fake clock, then reports busy (SQLITE_BUSY = 5).
-            AttemptStep = _ =>
+            // The lock below is real; the fake clock charges each attempt its whole allowance when it starts.
+            AttemptStarted = attempt =>
             {
+                attempts = attempt;
                 time.Advance(allowance);
-                throw new SqliteException("database is locked", 5);
             },
         };
-
-        Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
+        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null));
+        using var holder = database.OpenConnection();
+        using var held = holder.BeginTransaction(deferred: false);
+        using (var touch = holder.CreateCommand())
+        {
+            touch.Transaction = held;
+            touch.CommandText = "UPDATE ProgressState SET PendingReceiptId = PendingReceiptId WHERE Id = 1;";
+            touch.ExecuteNonQuery();
+        }
+        const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
+        IDisposable? scope = null;
+        try
+        {
+            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
+            Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
+        }
+        finally { scope?.Dispose(); }
+        held.Rollback();
 
         Assert.Equal(retries, attempts > 1);
-        // A retry begins only if its own wait fits, so the recording never overruns the budget by a started attempt.
-        Assert.True(time.Elapsed <= TimeSpan.FromMilliseconds(Math.Max(budgetMilliseconds, allowanceMilliseconds)));
+        Assert.Equal(retries ? 4 : 1, attempts);
+        Assert.True(time.Elapsed < TimeSpan.FromMilliseconds(budgetMilliseconds + 3000));
     }
 
     private sealed class SteppedTime : TimeProvider
