@@ -87,6 +87,15 @@ public sealed class ScriptureLocalStoreTests : IDisposable
     }
 
     [Fact]
+    public void AMachineIdThatWasReadOnceIsNotReadAgainSoALoadedComputerCannotChangeTheFingerprint()
+    {
+        var first = InstallationMachine.Read();
+        if (first.IsWeak) return;
+
+        Assert.Same(first, InstallationMachine.Read());
+    }
+
+    [Fact]
     public void ThisComputersMachineIdIsReadWhereTheSystemHasOne()
     {
         var machine = InstallationMachine.Read();
