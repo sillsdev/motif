@@ -843,6 +843,73 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.Equal(0, retained.More);
     }
 
+    [Fact]
+    public void ADryRunNamesBaselineAndReviewReportRetainersAndKeepsARunAParseIsReadingInUse()
+    {
+        string baselineDigest = new('c', 64), reportDigest = new('d', 64);
+        var store = AddLiveProject("retainers", "run-retainers-0001");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+               { DataSource = store, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText =
+                "INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion, CapturedUtc, " +
+                "BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc) VALUES " +
+                $"('baseline-key', 'id', 'sem', 'v1', 'now', '{baselineDigest}', 'root', 'fw', 'now', 'now');" +
+                "INSERT INTO Reports (ReportId, ReportJson, CreatedUtc) VALUES " +
+                $"('report-one', '{{\"source\":\"{reportDigest}\"}}', 'now');";
+            command.ExecuteNonQuery();
+        }
+        var directory = Path.Combine(Data, "assessment-sources");
+        Directory.CreateDirectory(directory);
+        foreach (var digest in new[] { baselineDigest, reportDigest })
+        {
+            var file = Path.Combine(directory, digest + ".json");
+            File.WriteAllText(file, "snapshot " + digest);
+            File.SetLastWriteTimeUtc(file, Now.UtcDateTime.AddDays(-30));
+        }
+        var held = Run("run-held-by-parse-0001", 30, 400);
+        var free = Run("run-free-of-parse-0002", 30, 200);
+        var options = new UserDataSweepOptions { BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0 };
+
+        UserDataSweepResult result;
+        using (var lease = StatsCacheLock.Create(held))
+        {
+            Assert.True(lease.TryAcquire());
+            result = new UserDataSweep(Data, _registry, new FixedClock(Now), options, dryRun: true).Sweep();
+        }
+
+        Assert.True(Directory.Exists(held));
+        Assert.True(Directory.Exists(free));
+        Assert.Equal(1, result.RunsRemoved);
+        Assert.Equal(200, result.BytesRemoved);
+        Assert.Contains(result.Groups!, g => g is { Family: "assessment-runs", Disposition: "kept", Reason: "inUse", Count: 1, Bytes: 400 });
+        Assert.Contains(result.Groups!, g => g is { Family: "assessment-runs", Disposition: "removed", Count: 1 });
+        var name = Path.GetFileName(store);
+        Assert.Equal([name + ": Baseline baseline-key"],
+            Assert.Single(result.Retained!, r => r.Name == baselineDigest + ".json").RetainedBy);
+        Assert.Equal([name + ": ReviewReport report-one"],
+            Assert.Single(result.Retained!, r => r.Name == reportDigest + ".json").RetainedBy);
+    }
+
+    [Fact]
+    public void ADryRunKeepsEverySourceInUseWhileAParseHoldsTheSourceFolder()
+    {
+        AddLiveProject("live", "run-referenced-0001");
+        var (source, entry) = NewSource(Path.Combine(Data, "assessment-sources"), new string('d', 64), ".fwdata", "read");
+        UserDataSweepResult result;
+        using (StatsCacheLock.AcquireForFile(source))
+        {
+            Age(entry, 30);
+            result = new UserDataSweep(Data, _registry, new FixedClock(Now), Squeeze, dryRun: true).Sweep();
+        }
+
+        Assert.Equal(0, result.SourcesRemoved);
+        Assert.Equal(1, result.Kept!["inUse"]);
+        Assert.True(File.Exists(source));
+    }
+
     private UserDataSweepResult Sweep(UserDataSweepOptions? options = null) => SweepAt(Now, options);
 
     private UserDataSweepResult SweepAt(DateTimeOffset when, UserDataSweepOptions? options = null) =>

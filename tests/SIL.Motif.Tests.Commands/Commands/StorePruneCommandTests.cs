@@ -289,13 +289,22 @@ public sealed class StorePruneCommandTests : IDisposable
             string.Join(",", ProjectStoreCommand.Run<string[]>(project, MotifProductVersion.CurrentText, (database, _) =>
                 CommandOutcome<string[]>.Success(Query(database, "SELECT AssessmentId FROM Assessments ORDER BY 1;"))).Value!);
         var before = Snapshot();
-
-        StorePruneResponse Prune(bool dryRun) => ProjectStoreCommand.Run<StorePruneResponse>(project,
-            MotifProductVersion.CurrentText, (database, locator) =>
+        MachineDatabase.Open(data).Dispose();
+        SqliteConnection.ClearAllPools();
+        StorePruneResponse Prune(bool dryRun)
+        {
+            if (dryRun)
+            {
+                var outcome = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+                Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+                return outcome.Value!;
+            }
+            return ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
             {
                 using var lease = ProjectParseLease.TryAcquire(database)!;
-                return StorePruneCommand.RunHeld(database, locator, lease, 1, data, sweepUserData: true, dryRun: dryRun);
+                return StorePruneCommand.RunHeld(database, locator, lease, 1, data, sweepUserData: true);
             }).Value!;
+        }
 
         var dry = Prune(dryRun: true);
 
@@ -317,6 +326,114 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.Equal(dry.UserDataKept, real.UserDataKept);
         Assert.Equal([kept + ".json"], Directory.EnumerateFiles(sources).Select(Path.GetFileName));
         Assert.True(File.Exists(store));
+    }
+
+    [Fact]
+    public void ADryRunLeavesTheProjectStoreAndTheMachineStoreByteAndTimestampIdentical()
+    {
+        var (project, data) = SeedStores("untouched");
+        var files = new[] { Path.ChangeExtension(project, ".motif.db"), Path.Combine(data, "motif.db") };
+        string Fingerprint() => string.Join("|", files.Select(file =>
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))) + "@" +
+            File.GetLastWriteTimeUtc(file).Ticks)) + "|" + string.Join(",",
+            new[] { _root, data }.SelectMany(Directory.EnumerateFileSystemEntries)
+                .Where(entry => !entry.EndsWith("-wal") && !entry.EndsWith("-shm")).Order(StringComparer.Ordinal));
+        var before = Fingerprint();
+
+        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.True(result.Value!.DryRun);
+        SqliteConnection.ClearAllPools();
+        Assert.Equal(before, Fingerprint());
+    }
+
+    [Fact]
+    public void ADryRunDoesNotTakeTheParseLease()
+    {
+        var (project, data) = SeedStores("leaseless");
+        var held = ProjectStoreCommand.Run<ProjectParseLease>(project, MotifProductVersion.CurrentText,
+            (database, _) => CommandOutcome<ProjectParseLease>.Success(ProjectParseLease.TryAcquire(database)!));
+        using var lease = held.Value!;
+
+        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+    }
+
+    [Fact]
+    public void ADryRunRefusesAMissingProjectStoreWithoutCreatingIt()
+    {
+        var project = Path.Combine(_root, "nostore.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-nostore");
+        MachineDatabase.Open(data).Dispose();
+
+        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefusalCodes.StorePruneDryRunNoStore, result.Refusal!.Code);
+        Assert.Equal("project", result.Refusal.Facts["store"]);
+        Assert.False(File.Exists(Path.ChangeExtension(project, ".motif.db")));
+    }
+
+    [Fact]
+    public void ADryRunRefusesAMissingMachineStoreWithoutCreatingIt()
+    {
+        var (project, _) = SeedStores("nomachine");
+        var empty = Path.Combine(_root, "empty-root");
+        Directory.CreateDirectory(empty);
+
+        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), empty);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefusalCodes.StorePruneDryRunNoStore, result.Refusal!.Code);
+        Assert.Equal("machine", result.Refusal.Facts["store"]);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(empty));
+    }
+
+    [Fact]
+    public void ADryRunRefusesAnOlderMachineStoreWithoutUpgradingOrBackingItUp()
+    {
+        var (project, data) = SeedStores("oldmachine");
+        var machine = Path.Combine(data, "motif.db");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+               { DataSource = machine, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA user_version = 1;";
+            command.ExecuteNonQuery();
+        }
+        var bytes = File.ReadAllBytes(machine);
+
+        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefusalCodes.StorePruneDryRunNoStore, result.Refusal!.Code);
+        Assert.Equal(bytes, File.ReadAllBytes(machine));
+        Assert.False(Directory.Exists(MachineDatabase.BackupsRoot(data)));
+    }
+
+    // A project with a saved Assessment and a machine store beside it, both closed so their files are at rest.
+    private (string Project, string Data) SeedStores(string name)
+    {
+        var project = Path.Combine(_root, name + ".fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-" + name);
+        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            new AssessmentRepository(database).Record(new NewAssessmentRecord("assessment-0", null, null, "pangloss",
+                "ParseTime", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
+                DateTimeOffset.UtcNow.ToString("O")));
+            return CommandOutcome<string>.Success("seeded");
+        });
+        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+        MachineDatabase.Open(data).Dispose();
+        SqliteConnection.ClearAllPools();
+        return (project, data);
     }
 
     private static string[] Query(MotifDatabase database, string sql)

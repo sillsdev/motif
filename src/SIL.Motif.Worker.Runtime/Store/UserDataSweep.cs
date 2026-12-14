@@ -166,26 +166,46 @@ public sealed class UserDataSweep
     /// <summary>
     /// Sweeps right after a release: no byte budget, so every unreferenced source and run older than
     /// <paramref name="minimumAge"/> goes, counting <paramref name="storePath"/> as live. Cancelling stops the sweep.
-    /// With <paramref name="dryRun"/> the same walk runs and reports what would go, and nothing is written or deleted.
-    /// <paramref name="held"/> names the store a caller has open with changes it may yet roll back.
     /// </summary>
     public static UserDataSweepResult SweepAfterRelease(string root, string storePath, TimeSpan minimumAge,
-        CancellationToken cancellationToken, bool dryRun = false, HeldStore? held = null)
+        CancellationToken cancellationToken)
     {
         try
         {
             using var machine = MachineDatabase.Open(root);
-            return new UserDataSweep(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions
-            {
-                BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0,
-                BudgetMinimumAge = minimumAge,
-            }, alsoLive: [storePath], held: held, dryRun: dryRun).Sweep(cancellationToken);
+            return Release(machine, root, storePath, minimumAge, held: null, dryRun: false).Sweep(cancellationToken);
         }
         catch (OperationCanceledException)
         {
             return new UserDataSweepResult(0, 0, 0, 0, 0, 0, 0, ["stopped"]);
         }
     }
+
+    /// <summary>
+    /// Runs the walk of <see cref="SweepAfterRelease"/> and reports what would go, writing and deleting nothing.
+    /// <paramref name="machine"/> is the machine store opened read-only; <paramref name="held"/> names the project store
+    /// the caller reads, a private copy that it may change freely. A run or source a live parse is reading is kept as <c>inUse</c>.
+    /// </summary>
+    public static UserDataSweepResult PreviewAfterRelease(MachineDatabase machine, string root, string storePath,
+        TimeSpan minimumAge, CancellationToken cancellationToken, HeldStore held)
+    {
+        try
+        {
+            return Release(machine, root, storePath, minimumAge, held, dryRun: true).Sweep(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return new UserDataSweepResult(0, 0, 0, 0, 0, 0, 0, ["stopped"]);
+        }
+    }
+
+    private static UserDataSweep Release(MachineDatabase machine, string root, string storePath, TimeSpan minimumAge,
+        HeldStore? held, bool dryRun) =>
+        new(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions
+        {
+            BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0,
+            BudgetMinimumAge = minimumAge,
+        }, alsoLive: [storePath], held: held, dryRun: dryRun);
 
     /// <summary>Runs one sweep, checking <paramref name="cancellationToken"/> between entries.</summary>
     public UserDataSweepResult Sweep(CancellationToken cancellationToken = default)
@@ -381,7 +401,7 @@ public sealed class UserDataSweep
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                using var runLease = entry.Family == "assessment-runs" && !_dryRun ? StatsCacheLock.Create(entry.Path) : null;
+                using var runLease = entry.Family == "assessment-runs" ? StatsCacheLock.Create(entry.Path) : null;
                 if (runLease is not null && !runLease.TryAcquire())
                 {
                     keptBy[entry] = "inUse";
@@ -423,14 +443,17 @@ public sealed class UserDataSweep
         {
             sourceLease?.Dispose();
             sourceLease = null;
-            if (!_dryRun)
+            sourceLease = StatsCacheLock.CreateSharedSourceLock(Path.GetDirectoryName(sourcePath)!, exclusive: true);
+            if (!sourceLease.TryAcquire())
             {
-                sourceLease = StatsCacheLock.CreateSharedSourceLock(Path.GetDirectoryName(sourcePath)!, exclusive: true);
-                if (!sourceLease.TryAcquire())
-                {
-                    sourceRefusal = "inUse";
-                    return;
-                }
+                sourceRefusal = "inUse";
+                return;
+            }
+            // A dry run only probes the lease, so it does not keep a starting parse waiting while it reads the stores.
+            if (_dryRun)
+            {
+                sourceLease.Dispose();
+                sourceLease = null;
             }
             sourceRefusal = "storeUnreadable";
             var currentTokens = new HashSet<string>(StringComparer.Ordinal);

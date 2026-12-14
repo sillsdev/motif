@@ -29,8 +29,26 @@ public sealed class MachineDatabase : IDisposable
     {
         if (string.IsNullOrWhiteSpace(root)) throw new ArgumentException("A worker root is required.", nameof(root));
 
-        var path = Path.Combine(root, "motif.db");
-        var descriptor = new MotifSqliteStoreDescriptor
+        var path = Path.Combine(root, DatabaseName);
+        return new MachineDatabase(MotifSqliteStore.Open(path, Describe(path, clock)));
+    }
+
+    /// <summary>
+    /// Opens the machine store at <c>&lt;root&gt;/motif.db</c> for reads only: nothing is created, upgraded, rebuilt or backed up.
+    /// </summary>
+    /// <exception cref="FileNotFoundException">There is no machine store under <paramref name="root"/>.</exception>
+    /// <exception cref="InvalidDataException">The file is not a valid machine store, or has not been initialized.</exception>
+    /// <exception cref="NotSupportedException">The store is at another schema generation than this build writes.</exception>
+    public static MachineDatabase OpenExistingReadOnly(string root)
+    {
+        if (string.IsNullOrWhiteSpace(root)) throw new ArgumentException("A worker root is required.", nameof(root));
+        var path = Path.Combine(root, DatabaseName);
+        if (!File.Exists(path)) throw new FileNotFoundException("The machine store does not exist.", path);
+        return new MachineDatabase(MotifSqliteStore.OpenExistingReadOnly(path, Describe(path, null)));
+    }
+
+    private static MotifSqliteStoreDescriptor Describe(string path, TimeProvider? clock) =>
+        new MotifSqliteStoreDescriptor
         {
             Name = "Motif machine database",
             ApplicationId = MachineSchema.ApplicationId,
@@ -46,8 +64,6 @@ public sealed class MachineDatabase : IDisposable
             Retain = safety => StoreBackupRetention.Prune(
                 Path.GetDirectoryName(safety.Directory)!, StoreBackups.PreUpgrade, safety.Directory, MachineSchema.CurrentSchema)
         };
-        return new MachineDatabase(MotifSqliteStore.Open(path, descriptor));
-    }
 
     /// <summary>The folder that holds the machine store's pre-upgrade backups, beside <c>motif.db</c>.</summary>
     public static string BackupsRoot(string root) => Path.Combine(Path.GetFullPath(root), DatabaseName + "-backups");

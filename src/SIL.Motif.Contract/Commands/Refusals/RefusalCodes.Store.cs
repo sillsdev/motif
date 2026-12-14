@@ -2,6 +2,11 @@ namespace SIL.Motif.Contract.Commands;
 
 public static partial class RefusalCodes
 {
+    /// <summary>
+    /// <c>store prune --dry-run</c> only reads: the project store or the machine store is missing, older or unreadable, and a
+    /// dry run does not create or upgrade one. Its facts carry <c>store</c> (<c>project</c> or <c>machine</c>) and <c>storePath</c>.
+    /// </summary>
+    public const string StorePruneDryRunNoStore = "store.prune-dry-run-no-store";
     /// <summary><c>store backup</c> found no Motif store beside the project.</summary>
     public const string StoreBackupNoStore = "store.backup-no-store";
     /// <summary><c>store backup</c> was given a destination folder that already holds files; nothing was written.</summary>
