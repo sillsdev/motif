@@ -21,6 +21,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         var proposalId = FinalizeAndTrial("restore-point", "restore point gloss");
         var before = SHA256.HashData(File.ReadAllBytes(_fwDataPath));
         var intent = GetRecord(proposalId).IntentDigest!;
+        RecordAssessment(proposalId, intent, "Correctness", ("alpha", true));
 
         var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
 
@@ -75,17 +76,20 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         var proposalId = FinalizeAndTrial("restore-point-kill", "kill gloss");
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId)).Succeeded);
         var old = Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new SIL.Motif.Contract.Projects.ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
-
-        var staged = ApplyRestorePoint.Stage(database, project, "proposal/killed");
-        Assert.Throws<InvalidOperationException>(() =>
-            ApplyRestorePoint.Promote(staged, () => throw new InvalidOperationException("killed")));
-
-        Assert.Equal([old], ApplyRestorePoint.ListPoints(_fwDataPath));
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var staged = ApplyRestorePoint.Stage(database, project, "proposal/killed");
+            Assert.Throws<InvalidOperationException>(() =>
+                ApplyRestorePoint.Promote(staged, () => throw new InvalidOperationException("killed")));
+            Assert.Equal([old], ApplyRestorePoint.ListPoints(_fwDataPath));
+        }
         Assert.True(ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath)).Succeeded);
-        // The next stage clears the half-written folder the kill left.
-        ApplyRestorePoint.Stage(database, project, "proposal/next").Discard();
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            // The next stage clears the half-written folder the kill left.
+            ApplyRestorePoint.Stage(database, project, "proposal/next").Discard();
+        }
         Assert.Empty(Directory.GetDirectories(ApplyRestorePoint.FolderFor(_fwDataPath), "tmp-*"));
     }
 }
