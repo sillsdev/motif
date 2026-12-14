@@ -53,4 +53,6 @@ public static partial class RefusalCodes
     public const string GdrDecisionInvalid = "guide.decision-invalid";
     /// <summary>A row of a batch of judgement calls cannot be read or staged, so the whole batch was refused and nothing was staged.</summary>
     public const string GdrDecisionsInvalid = "guide.decisions-invalid";
+    /// <summary>The text for a Grammar Guide section uses wording the Guide's don't-use rules refuse; every hit is in the facts.</summary>
+    public const string GuideWording = "guide.wording";
 }

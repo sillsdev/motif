@@ -63,6 +63,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="PanGloss\DroppedGrammarCodes.txt" LogicalName="DroppedGrammarCodes.txt" />
+    <EmbeddedResource Include="Gdr\GuideWordingRules.json" LogicalName="GuideWordingRules.json" />
   </ItemGroup>
 
 </Project>

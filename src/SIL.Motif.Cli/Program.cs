@@ -2603,7 +2603,10 @@ try
                 flags.ContainsKey("as-of") && positionals[0] != "show")
                 return Usage(UsageLineFor("guide list") + " OR " + UsageLineFor("guide show") + " OR " + UsageLineFor("guide check") +
                     " OR " + UsageLineFor("guide edit") + " OR " + UsageLineFor("guide add") + " OR " + UsageLineFor("guide move") + " OR " + UsageLineFor("guide decide") + " OR " + UsageLineFor("guide refresh-tables"), asJson);
-            if (positionals[0] == "check" && (flags.Keys.Any(key => key is not ("project" or "json" or "autonomous" or "no-run" or "timeout" or "format" or "build" or "claims" or "approved" or "at" or "limit" or "cursor" or "out" or "force")) ||
+            if (positionals[0] == "check" && (flags.Keys.Any(key => key is not ("project" or "json" or "autonomous" or "no-run" or "timeout" or "format" or "build" or "claims" or "approved" or "at" or "limit" or "cursor" or "out" or "force" or "wording" or "file" or "allow")) ||
+                    flags.ContainsKey("wording") && flags.Keys.Any(key => key is not ("project" or "json" or "autonomous" or "wording" or "file" or "allow")) ||
+                    !flags.ContainsKey("wording") && flags.Keys.Any(key => key is "file" or "allow") ||
+                    flags.GetValueOrDefault("file", "x") == "true" || flags.GetValueOrDefault("allow", "x") == "true" || flags.GetValueOrDefault("wording", "true") != "true" ||
                     !flags.ContainsKey("claims") && flags.Keys.Any(key => key is "limit" or "cursor" or "out" or "force") || flags.ContainsKey("force") && !flags.ContainsKey("out") ||
                     flags.GetValueOrDefault("cursor", "x") == "true" || flags.GetValueOrDefault("out", "x") == "true" ||
                     flags.GetValueOrDefault("no-run", "true") != "true" || flags.ContainsKey("approved") && !flags.ContainsKey("claims") ||
@@ -2648,6 +2651,8 @@ try
                     BlockTimeoutSeconds: flags.TryGetValue("timeout", out var gdrBlockTimeout) ? int.Parse(gdrBlockTimeout, CultureInfo.InvariantCulture) : 60,
                     BuildIndex: flags.ContainsKey("build"), Claims: flags.ContainsKey("claims"), Approved: flags.GetValueOrDefault("approved"), At: flags.GetValueOrDefault("at"),
                     Limit: gdrCheckLimit, Cursor: flags.GetValueOrDefault("cursor"), Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force"),
+                    Wording: flags.ContainsKey("wording"), File: flags.GetValueOrDefault("file"),
+                    Allow: flags.TryGetValue("allow", out var gdrAllow) ? gdrAllow.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : null,
                     NextStep: next => PagingFlags.NextCommand("guide check", [], gdrCheckNextFlags, next, gdrCheckLimit)),
                     JobRunnerLaunchOptions.ResolveParserPath())),
                 _ => RenderCommand(GdrQuery.Show(new GdrShowRequest(gdrProject, positionals[1], AsOf: gdrAsOf, Limit: gdrLimit,

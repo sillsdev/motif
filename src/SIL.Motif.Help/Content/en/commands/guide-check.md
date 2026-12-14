@@ -68,3 +68,12 @@ The answer is one page of sections that fits 8 KB, with `sectionsTotal`, `nextCu
 motif guide check --project Koro.fwdata --no-run
 motif guide check --project Koro.fwdata --build
 ```
+
+## Wording: `--wording`
+
+`guide check --project <fwdata> --wording [--file <markdown file>] [--allow <term,...>] [--json]` reads the Guide's text for wording a reader of the grammar does not share, and reports every hit without refusing anything. It reads every section of the current Baseline, or the one Markdown file given with `--file`; with `--wording` it does not check the Guide against the grammar, so it takes no other option. The same check runs when `guide add`, `guide edit` or `guide decide` write text, and those verbs refuse text that fails with `guide.wording`.
+
+The check is a list of don't-use patterns kept as product data. Each entry has an id, a regex, the reason the wording is refused and the wording to use instead. The list covers the avoided names of the Guide and its text format, the shorthand of the work process (`gate`, `lane`, `Trial`, `gold`, `pinned`), commit hashes, and short ids such as `c11` that the Guide has not defined. Fenced blocks, inline code, link targets and the front matter are not read. `--allow` lets the terms you name pass, on top of the ones the Guide defines.
+
+The report lists each distinct hit once: its rule, the matched text, the section (or file) and line, how many times it matched there, the reason and the wording to use instead. A hit with line 0 is in the section's title. At most 20 hits are listed and `hitsOmitted` counts the rest; fix those and run it again. With `--json` the answer carries a `wording` object with `scanned`, `hitCount`, `hits` and `hitsOmitted`. The exit code stays 0.
+

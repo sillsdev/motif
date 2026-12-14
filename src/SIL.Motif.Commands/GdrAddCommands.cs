@@ -2,6 +2,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Gdr;
 
 namespace SIL.Motif.Commands;
 
@@ -21,6 +22,8 @@ public static class GdrAddCommands
         if (request.Markdown is { } markdown && markdown.TrimStart('﻿').StartsWith("---\nfwmd:", StringComparison.Ordinal))
             return CommandOutcome<GdrAddResponse>.Refused(new Refusal(RefusalCodes.GdrMarkdownInvalid, FailureReason.InvalidArgument,
                 "Give the body only, in the ADR 0005 template, without the front matter that 'guide show --format fw-md' prints."));
+        if (GuideWordingRefusal.For(GuideWording.Scan(request.Title + "\n" + request.Markdown, GuideWording.GlossaryAllowlist(request.ProjectPath))) is { } wording)
+            return CommandOutcome<GdrAddResponse>.Refused(wording);
         var list = GdrQuery.ListWhole(new GdrListRequest(request.ProjectPath));
         if (!list.Succeeded) return CommandOutcome<GdrAddResponse>.Refused(list.Refusal!);
         if (!list.Value!.HasBaseline)

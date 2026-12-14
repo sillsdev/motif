@@ -27,3 +27,6 @@ A project with no Grammar Guide list gets the list created by the same Draft, so
 Without `--draft` the item joins the pending changes. A named Draft must already exist. Adding two sections in one Draft numbers them in order.
 
 The generated `motif_guide_add` MCP tool takes `project`, `title`, and the optional `parent`, `after`, `markdown`, `writingSystem` and `draft`.
+
+
+Text that uses wording the don't-use rules refuse is refused as `guide.wording`, with every hit (the matched text, the rule, the reason and the wording to use instead) in the facts and nothing staged. `guide check --wording` runs the same check over an existing Guide.

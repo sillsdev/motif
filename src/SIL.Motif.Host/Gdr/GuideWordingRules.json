@@ -1,0 +1,62 @@
+[
+  {
+    "id": "avoided-gdr",
+    "regex": "\\bGDRs?\\b|\\bGrammar Design Records?\\b",
+    "reason": "GDR and Grammar Design Record are old names; the Guide has sections, not records.",
+    "instead": "Grammar Guide section"
+  },
+  {
+    "id": "avoided-guide-format",
+    "regex": "\\bGDR Markdown\\b|\\bGDR profile\\b|\\bagent Markdown\\b|\\bextended Markdown\\b|\\bFWMD\\b",
+    "reason": "These names for the Guide's text format are avoided in prose.",
+    "instead": "FieldWorks Markdown"
+  },
+  {
+    "id": "avoided-guide-check",
+    "regex": "\\bGDR sync check\\b|\\bGuide validation\\b",
+    "reason": "The advice about whether the Guide agrees with the grammar has one name.",
+    "instead": "Guide check"
+  },
+  {
+    "id": "rig-gate",
+    "regex": "\\b[Gg]ates?\\b",
+    "reason": "Work-process jargon; a reader of the grammar does not share it.",
+    "instead": "say what was checked and what it showed"
+  },
+  {
+    "id": "rig-lane",
+    "regex": "\\b[Ll]anes?\\b",
+    "reason": "Work-process jargon; a reader of the grammar does not share it.",
+    "instead": "name the language or the part of the grammar"
+  },
+  {
+    "id": "rig-trial",
+    "regex": "\\bTrials?\\b",
+    "reason": "Process talk; the Guide describes the language, not how a change was tested.",
+    "instead": "say what the parser does with the words"
+  },
+  {
+    "id": "rig-gold",
+    "regex": "(?i)\\bgold\\b",
+    "reason": "Work-process jargon for a checked answer; a reader of the grammar does not share it.",
+    "instead": "say who confirmed the analysis, or give the source"
+  },
+  {
+    "id": "rig-pinned",
+    "regex": "(?i)\\bpinned\\b",
+    "reason": "Work-process jargon; a reader of the grammar does not share it.",
+    "instead": "say what was fixed in place and why"
+  },
+  {
+    "id": "commit-sha",
+    "regex": "\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\\b",
+    "reason": "A commit hash means nothing to a reader of the grammar.",
+    "instead": "describe the change in words"
+  },
+  {
+    "id": "undefined-short-id",
+    "regex": "\\b[a-z]{1,2}\\d{1,4}\\b",
+    "reason": "A short id such as c11 or g124 is shorthand the Guide has not defined.",
+    "instead": "the full name, or define the id in the Guide's glossary"
+  }
+]

@@ -28,6 +28,9 @@ public static class GdrEditCommands
         ArgumentNullException.ThrowIfNull(request);
         var resolved = Resolve(request.ProjectPath, request.Id, request.Draft);
         if (!resolved.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(resolved.Refusal!);
+        var existing = new GdrMarkdownView(resolved.Value!.Current ?? resolved.Value.Base, Path.GetFileNameWithoutExtension(request.ProjectPath)).Text;
+        if (GuideWordingRefusal.For(GuideWording.Added(request.Markdown, existing, GuideWording.GlossaryAllowlist(request.ProjectPath))) is { } wording)
+            return CommandOutcome<GdrEditResponse>.Refused(wording);
         return Stage(request.ProjectPath, resolved.Value!.Base, request.Markdown, request.Draft, resolved.Value.Current);
     }
 
@@ -39,6 +42,8 @@ public static class GdrEditCommands
         if (Entry(request) is not { } entry)
             return CommandOutcome<GdrEditResponse>.Refused(new Refusal(RefusalCodes.GdrDecisionInvalid, FailureReason.InvalidArgument,
                 "Give the option chosen, the option set aside and the reason, each on one line."));
+        if (GuideWordingRefusal.For(GuideWording.Scan(entry, GuideWording.GlossaryAllowlist(request.ProjectPath))) is { } wording)
+            return CommandOutcome<GdrEditResponse>.Refused(wording);
         var resolved = Resolve(request.ProjectPath, request.Id, request.Draft);
         if (!resolved.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(resolved.Refusal!);
         var shown = resolved.Value!.Base;
@@ -124,12 +129,15 @@ public static class GdrEditCommands
         var unlinkedBySection = new Dictionary<string, IReadOnlyList<GdrUnlinkedObject>>(StringComparer.Ordinal);
         var byGiven = new Dictionary<string, string>(StringComparer.Ordinal);
         var decided = new List<GdrDecidedRow>();
+        var allowed = GuideWording.GlossaryAllowlist(request.ProjectPath);
+        var worded = new List<GuideWordingHit>();
         foreach (var row in request.Rows)
         {
             var one = Normalized(new GdrDecideRequest(request.ProjectPath, row.Section, row.Choosing, row.Over, row.Because, request.Draft));
             if (Entry(one) is not { } entry)
                 return CommandOutcome<GdrDecideBatchResponse>.Refused(RowRefusal(row.Row,
                     $"Line {row.Row}: give the option chosen, the option set aside and the reason, each on one line."));
+            worded.AddRange(GuideWording.Scan(entry, allowed).Select(hit => hit with { Line = row.Row }));
             if (!byGiven.TryGetValue(row.Section, out var id))
             {
                 var resolved = Resolve(request.ProjectPath, row.Section, request.Draft);
@@ -154,6 +162,8 @@ public static class GdrEditCommands
                 UnlinkedProposalObjects = unlinked.Take(GdrUnlinkedObjects.Shown).ToArray(), UnlinkedProposalObjectCount = unlinked.Count,
             });
         }
+        if (GuideWordingRefusal.For(worded, "of the batch (the line is the row's) ") is { } wording)
+            return CommandOutcome<GdrDecideBatchResponse>.Refused(wording);
         // One read per section; a failure is halved to the first row that breaks it.
         var edits = new List<GdrMarkdownEdits>();
         foreach (var (baseline, body, added) in sections.Values)
