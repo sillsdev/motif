@@ -929,12 +929,15 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     private sealed class FakeCauses(Dictionary<string, long> tokens, Dictionary<string, string> entries,
-        Dictionary<string, (string Id, string Name)[]> slots, bool canNameSlots = true) : IReadingCauseSource
+        Dictionary<string, (string Id, string Name)[]> slots, bool canNameSlots = true,
+        Dictionary<string, string[]>? formClasses = null) : IReadingCauseSource
     {
         public bool HasTokens => tokens.Count > 0;
         public bool CanNameSlots => canNameSlots;
         public long Tokens(string word) => tokens.GetValueOrDefault(word.ToLowerInvariant());
         public string? EntryLabel(string entryId) => entries.GetValueOrDefault(entryId);
+        public IReadOnlyList<(string Id, string? Name)>? FormClasses(string allomorphId) =>
+            formClasses is not null && formClasses.TryGetValue(allomorphId, out var found) ? [.. found.Select(cls => (cls, (string?)cls))] : null;
         public IReadOnlyList<(string Id, string? Name)>? Slots(string msaId) =>
             slots.TryGetValue(msaId, out var found) ? [.. found.Select(slot => (slot.Id, (string?)slot.Name))] : null;
     }
@@ -968,6 +971,97 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal((0, 1, 1, 20), (groups.Rows[1].Retired, groups.Rows[1].Added, groups.Rows[1].Words, groups.Rows[1].Tokens));
         Assert.All(delta.Classes, group => Assert.Empty(group.Rows));
         Assert.Equal(2, delta.Classes.Single(item => item.Class == "lost").Total);
+    }
+
+    [Fact]
+    public void FormClassColumnNamesTheClassesOfEachAffixAllomorphAndSkipsStems()
+    {
+        var affixA = Sig(1, stem: false);
+        var affixB = Sig(2, stem: false);
+        var affixC = Sig(3, stem: false);
+        var stem = Sig(4);
+        var causes = Causes();
+        var withClasses = new FakeCauses([], [], [], true, new()
+        {
+            [Id(201)] = [Id(50), Id(51)], [Id(202)] = [], [Id(203)] = [Id(50)],
+        });
+
+        Assert.Equal([Id(50), Id(51)], SIL.Motif.Commands.Queries.Subjects.ReadingsSubject.FormClasses(affixA, withClasses));
+        Assert.Equal([ReadingDeltaGroupings.NoFormClass], SIL.Motif.Commands.Queries.Subjects.ReadingsSubject.FormClasses(affixB, withClasses));
+        Assert.Equal([Id(50)], SIL.Motif.Commands.Queries.Subjects.ReadingsSubject.FormClasses(affixC, withClasses));
+        Assert.Empty(SIL.Motif.Commands.Queries.Subjects.ReadingsSubject.FormClasses(stem, withClasses));
+        Assert.Equal([ReadingDeltaGroupings.UnknownForm], SIL.Motif.Commands.Queries.Subjects.ReadingsSubject.FormClasses(affixA, causes));
+        Assert.Contains(SIL.Motif.Contract.Query.Subjects.ReadSubjects.Readings.Columns, column => column.Name == "form-class");
+    }
+
+    private static ReadingSignature ClassedReading(int stem, int allomorph) => StemAffix(stem, 10 + allomorph, 900002, 110 + allomorph, 210 + allomorph);
+
+    private static Dictionary<string, long> GroupCounts(string project, string job, FakeCauses causes, string group)
+    {
+        var plan = SIL.Motif.Contract.Query.Subjects.SubjectEngine.Plan(SIL.Motif.Contract.Query.Subjects.ReadSubjects.Readings,
+            new(SIL.Motif.Contract.Query.Subjects.ReadSubjects.Readings.Name, Group: [group])).Value!;
+        var outcome = TrialReadingDelta.ReadMeasured(project, job, new ManifestOptions(AliasCreated: false), false, false, false, measure =>
+        {
+            var rows = SIL.Motif.Commands.Queries.Subjects.ReadingsSubject.Rows(measure with { Causes = causes });
+            var result = SIL.Motif.Contract.Query.Subjects.SubjectEngine.Run(plan, rows).Value!;
+            return CommandOutcome<System.Text.Json.Nodes.JsonObject>.Success(SIL.Motif.Contract.Query.Subjects.SubjectEngine.Page(plan, result, new()));
+        });
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var key = SIL.Motif.Contract.Query.Subjects.SubjectNaming.CamelCase(group);
+        return outcome.Value!["groups"]!.AsArray().ToDictionary(item => item![key]!.ToString(), item => (long)item!["count"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void FormClassGroupsSumToTheRowTotalForOneClassAffixesAndCountATwoClassWordInBoth()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var (one, two) = (Id(50), Id(51));
+        var causes = new FakeCauses([], [], [], true, new() { [Id(211)] = [one], [Id(212)] = [two], [Id(213)] = [one, two] });
+
+        const string single = "job/00000000-0000-0000-0000-0000000000f1";
+        Change(fixture.Project, (database, located) => ProposalCompareExports.AddTrial(database, located,
+        [
+            new("w1", [], []) { BeforeSignatures = [ClassedReading(1, 1)], AfterSignatures = [] },
+            new("w2", [], []) { BeforeSignatures = [ClassedReading(2, 2)], AfterSignatures = [] },
+            new("w3", [], []) { BeforeSignatures = [ClassedReading(3, 1)], AfterSignatures = [] },
+        ], jobId: single));
+        Change(fixture.Project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located));
+
+        var byClass = GroupCounts(fixture.Project, single, causes, "form-class");
+        Assert.Equal(new Dictionary<string, long> { [one] = 2, [two] = 1 }, byClass);
+        Assert.Equal(GroupCounts(fixture.Project, single, causes, "bucket").Values.Sum(), byClass.Values.Sum());
+
+        const string multi = "job/00000000-0000-0000-0000-0000000000f2";
+        Change(fixture.Project, (database, located) => ProposalCompareExports.AddTrial(database, located,
+        [
+            new("w1", [], []) { BeforeSignatures = [ClassedReading(1, 1)], AfterSignatures = [] },
+            new("w4", [], []) { BeforeSignatures = [ClassedReading(4, 3)], AfterSignatures = [] },
+        ], jobId: multi, minute: 1));
+
+        var overlapping = GroupCounts(fixture.Project, multi, causes, "form-class");
+        Assert.Equal(new Dictionary<string, long> { [one] = 2, [two] = 1 }, overlapping);
+        Assert.Equal(3, overlapping.Values.Sum());
+        Assert.Equal(2, GroupCounts(fixture.Project, multi, causes, "bucket").Values.Sum());
+    }
+
+    [Fact]
+    public void AStemOnlyReadingHasNoFormClassAndAnAffixOfADerivationalMsaIsSkipped()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var causes = new FakeCauses([], [], new() { [Id(111)] = [(ReadingDeltaGroupings.Derivational, "d")] }, true,
+            new() { [Id(211)] = [Id(50)] });
+        const string job = "job/00000000-0000-0000-0000-0000000000f3";
+        Change(fixture.Project, (database, located) => ProposalCompareExports.AddTrial(database, located,
+        [
+            new("stem", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [] },
+            new("deriv", [], []) { BeforeSignatures = [ClassedReading(2, 1)], AfterSignatures = [] },
+        ], jobId: job));
+        Change(fixture.Project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located));
+
+        var byClass = GroupCounts(fixture.Project, job, causes, "form-class");
+
+        Assert.DoesNotContain(Id(50), byClass.Keys);
+        Assert.Equal(0, byClass.Values.Sum());
     }
 
     [Fact]
