@@ -14,8 +14,14 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
     private readonly IWorkspaceOwnership _ownership;
     private readonly string? _projectStorePath;
 
-    public StatsCacheStore(IWorkspaceOwnership ownership, string? projectStorePath = null)
+    private readonly Action<string> _report;
+
+    /// <param name="report">
+    /// Receives a line for each best-effort cleanup that failed; when null, <see cref="ReportCleanup"/>.
+    /// </param>
+    public StatsCacheStore(IWorkspaceOwnership ownership, string? projectStorePath = null, Action<string>? report = null)
     {
+        _report = report ?? ReportCleanup;
         _ownership = ownership ?? throw new ArgumentNullException(nameof(ownership));
         _projectStorePath = projectStorePath is null ? null : Path.GetFullPath(projectStorePath);
     }
@@ -31,13 +37,37 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
         }
     }
 
+    /// <summary>
+    /// Records a failed best-effort cleanup in the project's <c>.motif.log</c>, beside its store and in the format
+    /// of the command log. A command that answers in JSON on standard error must keep that stream clean, so with a
+    /// project store this never writes to it, and a log that cannot be written drops the line; only a store with
+    /// no project (a tool or test) falls back to standard error.
+    /// </summary>
+    public void ReportCleanup(string line)
+    {
+        const string StoreSuffix = ".motif.db";
+        if (_projectStorePath is null || !_projectStorePath.EndsWith(StoreSuffix, StringComparison.Ordinal))
+        {
+            if (_projectStorePath is null) Console.Error.WriteLine(line);
+            return;
+        }
+        try
+        {
+            var stamp = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            File.AppendAllText(_projectStorePath[..^StoreSuffix.Length] + ".motif.log", $"{stamp} {line}{Environment.NewLine}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <inheritdoc />
     public void ReleaseUnretainedSource(string sourceSha256)
     {
         try { UserDataSweep.ReleaseSources(_ownership.WorkerRoot, _projectStorePath, [sourceSha256], CancellationToken.None); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // Best effort: the next runner start sweeps what this left.
+            // Best effort: the next runner start sweeps what this left, but a leak that keeps failing must show.
+            try { _report($"warning: could not release the unretained source '{sourceSha256}': {exception.GetType().Name}: {exception.Message}"); }
+            catch (Exception reportFailure) when (reportFailure is not OutOfMemoryException) { }
         }
     }
 

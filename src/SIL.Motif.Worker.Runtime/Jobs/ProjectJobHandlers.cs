@@ -206,9 +206,10 @@ public static class ProjectJobHandlers
         try
         {
             var ownership = WorkspaceOwnership.Bootstrap(options.Root);
+            var cleanupStore = new StatsCacheStore(ownership, database.FullPath);
             catalog = new AssessorCatalog(new IAssessor[]
             {
-                new PanGlossAssessor(new StatsCacheStore(ownership, database.FullPath), invoker),
+                new PanGlossAssessor(cleanupStore, invoker, cleanupStore.ReportCleanup),
             });
         }
         catch (ArgumentException)

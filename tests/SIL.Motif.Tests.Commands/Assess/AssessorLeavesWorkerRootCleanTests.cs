@@ -107,21 +107,80 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
         FakeParser.BehaveBesideExecutable(parser, new { mode = "fail", exitCode = 3 });
         using var invoker = Invoker(parser);
 
+        var cleanup = new ThrowingCleanup(_paths);
+        var trace = new List<string>();
+
         var failure = await Assert.ThrowsAsync<AssessorUnavailableException>(() =>
-            new PanGlossAssessor(new ThrowingCleanup(_paths), invoker).ProduceAsync(Scope(), _candidate, CancellationToken.None));
+            new PanGlossAssessor(cleanup, invoker, trace.Add).ProduceAsync(Scope(), _candidate, CancellationToken.None));
 
         Assert.NotNull(failure);
+        Assert.True(cleanup.MarkerDiscards > 0, "the throwing marker cleanup never ran");
+        Assert.Contains(trace, line => line.Contains("run marker") && line.Contains("lock"));
+        Assert.True(cleanup.SourceReleases > 0, "the throwing source release never ran");
+        Assert.Contains(trace, line => line.Contains("unretained source") && line.Contains("store version"));
+    }
+
+    [Fact]
+    public void ACleanupReportNeverReachesStandardErrorWhileTheProjectHasAStore()
+    {
+        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
+        Directory.CreateDirectory(Path.Combine(_root, "project.motif.log"));
+        var original = Console.Error;
+        using var captured = new StringWriter();
+        Console.SetError(captured);
+        try { store.ReportCleanup("warning: cleanup-trace-marker-1593"); }
+        finally { Console.SetError(original); }
+
+        Assert.DoesNotContain("cleanup-trace-marker-1593", captured.ToString());
+    }
+
+    [Fact]
+    public void ACleanupReportGoesToTheProjectLogBesideItsStore()
+    {
+        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
+
+        store.ReportCleanup("warning: a cleanup failed");
+
+        Assert.Contains("warning: a cleanup failed", File.ReadAllText(Path.Combine(_root, "project.motif.log")));
+    }
+
+    [Fact]
+    public void AnUnreadableMachineStoreMakesTheSourceReleaseALeftAloneNoOp()
+    {
+        var lines = new List<string>();
+        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"), lines.Add);
+        var digest = new string('a', 64);
+        var folder = Path.Combine(_worker, "assessment-sources", digest);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(_worker, "motif.db"), "not a store");
+
+        store.ReleaseUnretainedSource(digest);
+
+        Assert.Empty(lines);
+        Assert.True(Directory.Exists(folder));
     }
 
     private sealed class ThrowingCleanup(StatsCacheStore inner) : IAssessorCachePathResolver
     {
+        public int SourceReleases { get; private set; }
+
+        public int MarkerDiscards { get; private set; }
+
         public string DirectoryFor(string invocationId) => inner.DirectoryFor(invocationId);
 
         public string? SharedArtifactDirectory => inner.SharedArtifactDirectory;
 
-        public void ReleaseUnretainedSource(string sourceSha256) => throw new InvalidDataException("store version");
+        public void ReleaseUnretainedSource(string sourceSha256)
+        {
+            SourceReleases++;
+            throw new InvalidDataException("store version");
+        }
 
-        public void DiscardRunMarker(string directory) => throw new InvalidOperationException("lock");
+        public void DiscardRunMarker(string directory)
+        {
+            MarkerDiscards++;
+            throw new InvalidOperationException("lock");
+        }
     }
 
     // Every path, length and hash under the worker root except the machine store, which changes when opened.

@@ -50,9 +50,16 @@ public sealed class PanGlossAssessor : IAssessor
     private readonly Func<string, string> _sourceDigest;
     private readonly Func<string, IReadOnlyList<string>, LowercasePass> _lowercasePass;
 
-    public PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker)
+    private readonly Action<string> _report;
+
+    /// <param name="report">
+    /// Receives a line for each best-effort cleanup that failed; none when null, because standard error may carry a
+    /// command's JSON answer.
+    /// </param>
+    public PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker, Action<string>? report = null)
         : this(paths, invoker, BatchInvocationEvidence.DigestSource)
     {
+        _report = report ?? (_ => { });
     }
 
     internal PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker,
@@ -63,6 +70,7 @@ public sealed class PanGlossAssessor : IAssessor
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _sourceDigest = sourceDigest ?? throw new ArgumentNullException(nameof(sourceDigest));
+        _report = _ => { };
     }
 
     public string Name => AssessorName;
@@ -330,9 +338,21 @@ public sealed class PanGlossAssessor : IAssessor
     {
         if (sourceSha256 is not null)
             try { _paths.ReleaseUnretainedSource(sourceSha256); }
-            catch (Exception exception) when (exception is not OutOfMemoryException) { }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                Trace($"could not release the unretained source '{sourceSha256}'", exception);
+            }
         try { _paths.DiscardRunMarker(directory); }
-        catch (Exception exception) when (exception is not OutOfMemoryException) { }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Trace($"could not drop the run marker of '{directory}'", exception);
+        }
+    }
+
+    private void Trace(string what, Exception exception)
+    {
+        try { _report($"warning: {what}: {exception.GetType().Name}: {exception.Message}"); }
+        catch (Exception reportFailure) when (reportFailure is not OutOfMemoryException) { }
     }
 
     private static ProducedAssessment Produced(
