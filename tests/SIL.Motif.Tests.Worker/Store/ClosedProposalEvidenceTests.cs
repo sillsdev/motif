@@ -74,9 +74,9 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
     }
 
     [Fact]
-    public void OnlyTheLastThreeAppliedProposalsKeepTheirEvidence()
+    public void AnAppliedProposalLosesItsEvidenceAtOnce()
     {
-        var applied = Enumerable.Range(0, 5).Select(index =>
+        var applied = Enumerable.Range(0, 3).Select(index =>
         {
             var seeded = Seed("applied");
             Execute($"INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES " +
@@ -87,12 +87,8 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         var eviction = Evict();
         ClosedProposalEvidence.SweepFiles(_database);
 
-        Assert.Equal(2, eviction.Proposals);
-        Assert.True(applied[0].Gone(this));
-        Assert.True(applied[1].Gone(this));
-        Assert.True(applied[2].Survives(this));
-        Assert.True(applied[3].Survives(this));
-        Assert.True(applied[4].Survives(this));
+        Assert.Equal(3, eviction.Proposals);
+        Assert.All(applied, proposal => Assert.True(proposal.Gone(this)));
     }
 
     [Fact]

@@ -352,7 +352,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     }
 
     [Fact]
-    public void ApplyWithPurgeOff_LeavesEveryAssessmentReadable()
+    public void ApplyWithPurgeOff_KeepsTheCurrentAssessmentAndReleasesTheRestOfTheAppliedTrialEvidence()
     {
         WriteConfiguration(gateOnRegression: false, purgeOnApply: false);
         var proposalId = FinalizeAndTrial("trap-purge-off", "purge-off test gloss");
@@ -367,8 +367,53 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var assessments = new AssessmentRepository(database);
         Assert.Equal(candidateId, assessments.GetCurrent()!.AssessmentId);
         Assert.Equal(candidateId, assessments.Get(candidateId).AssessmentId);
-        Assert.Equal(scratchId, assessments.Get(scratchId).AssessmentId);
-        Assert.Equal(2, assessments.ListByProposal(CanonicalId.Parse(proposalId)).Count);
+        Assert.Throws<KeyNotFoundException>(() => assessments.Get(scratchId));
+        Assert.Single(assessments.ListByProposal(CanonicalId.Parse(proposalId)));
+    }
+
+    [Fact]
+    public void AnAutonomousRepeatOfAnAppliedProposalNeedsNoGateTrialAndItsReceiptKeepsTheFirstTrialTime()
+    {
+        WriteConfiguration(gateOnRegression: false, purgeOnApply: false);
+        var proposalId = FinalizeAndTrial("repeat-autonomous", "repeat autonomous gloss");
+        var intentDigest = GetRecord(proposalId).IntentDigest!;
+        RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId)).Succeeded);
+
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM Jobs WHERE Kind = 'trial';";
+            Assert.Equal(0L, command.ExecuteScalar());
+            command.CommandText = "SELECT json_extract(ReceiptJson, '$.firstTrialUtc') FROM Receipts WHERE ProposalId = $id;";
+            command.Parameters.AddWithValue("$id", proposalId);
+            Assert.False(string.IsNullOrEmpty(command.ExecuteScalar() as string));
+        }
+
+        var again = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
+            Attribution: new ApplyAttribution(ApplyModes.Autonomous, "Repeat after a post-apply step failed")));
+
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+    }
+
+    [Fact]
+    public void AnAutonomousRepeatOfAnAppliedProposalTheProjectNoLongerHoldsIsRefusedAndWritesNothing()
+    {
+        WriteConfiguration(gateOnRegression: false, purgeOnApply: false);
+        var proposalId = FinalizeAndTrial("repeat-reverted", "repeat reverted gloss");
+        var intentDigest = GetRecord(proposalId).IntentDigest!;
+        RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
+        var beforeApply = File.ReadAllBytes(_fwDataPath);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId)).Succeeded);
+        File.WriteAllBytes(_fwDataPath, beforeApply);
+
+        var again = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
+            Attribution: new ApplyAttribution(ApplyModes.Autonomous, "Repeat after a restored backup")));
+
+        Assert.False(again.Succeeded);
+        Assert.Equal("apply.applied-not-in-project", again.Refusal!.Code);
+        Assert.Equal(beforeApply, File.ReadAllBytes(_fwDataPath));
     }
 
     [Fact]

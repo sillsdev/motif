@@ -30,14 +30,11 @@ internal sealed record SidecarSweep(long BytesRemoved, long BytesKept)
 /// <summary>
 /// Evicts the Trial evidence of closed Proposals (ADR 0023): their Trial Jobs, review reports, export bindings,
 /// Assessments, and the export, ledger and input files beside the store. A live Proposal (proposed, deferred or a
-/// Draft), the last <see cref="AppliedKept"/> applied, and anything a Receipt, Report, pin or active job still needs
+/// Draft), and anything a Receipt, Report, pin or active job still needs
 /// are never touched. Evicted evidence is derived; a Trial can be rerun.
 /// </summary>
 internal static class ClosedProposalEvidence
 {
-    /// <summary>The applied Proposals whose Trial evidence is kept, newest first; it matches the three pre-upgrade backups kept.</summary>
-    internal const int AppliedKept = 3;
-
     /// <summary>The bytes the sidecar folders (trial exports, review evidence and inputs) should hold: 1 GiB.</summary>
     internal const long SidecarBudgetBytes = 1024L * 1024 * 1024;
 
@@ -57,25 +54,17 @@ internal static class ClosedProposalEvidence
     /// <summary>The key a Trial Job's export and ledger files carry: the hex SHA-256 of its id.</summary>
     internal static string KeyOf(string jobId) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(jobId)));
 
-    /// <summary>The closed Proposals whose Trial evidence may go: not live, and not among the last applied.</summary>
+    /// <summary>The closed Proposals whose Trial evidence may go: every one that is not live, applied ones included.</summary>
     internal static IReadOnlyList<string> EvictableProposals(SqliteConnection connection, SqliteTransaction transaction)
     {
         var ids = new List<string>();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT ProposalId FROM (
-                SELECT p.ProposalId, p.Status, p.DraftName,
-                       ROW_NUMBER() OVER (PARTITION BY p.Status = 'applied' ORDER BY
-                           COALESCE((SELECT MAX(r.RecordedUtc) FROM Receipts r WHERE r.ProposalId = p.ProposalId), '') DESC,
-                           p.ProposalId DESC) AS rank
-                FROM Proposals p
-            )
-            WHERE DraftName IS NULL
-              AND (Status IN ('rejected', 'withdrawn', 'superseded') OR (Status = 'applied' AND rank > $kept))
+            SELECT ProposalId FROM Proposals
+            WHERE DraftName IS NULL AND Status IN ('rejected', 'withdrawn', 'superseded', 'applied')
             ORDER BY ProposalId;
             """;
-        command.Parameters.AddWithValue("$kept", AppliedKept);
         using var reader = command.ExecuteReader();
         while (reader.Read()) ids.Add(reader.GetString(0));
         return ids;

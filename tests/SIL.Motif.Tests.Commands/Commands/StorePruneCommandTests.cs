@@ -473,6 +473,234 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.False(Directory.Exists(MachineDatabase.BackupsRoot(data)));
     }
 
+    [Fact]
+    public void FiveApplyCyclesLeaveTheSourcesAndRunsOfOne()
+    {
+        var project = Path.Combine(_root, "cycles.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-cycles");
+        MachineDatabase.Open(data).Dispose();
+        SqliteConnection.ClearAllPools();
+        var counts = new List<(int Sources, int Runs, long Bytes)>();
+        for (var cycle = 1; cycle <= 5; cycle++)
+        {
+            var live = SeedTrialCycle(project, data, cycle);
+            Release(project, data, live);
+            counts.Add(Measure(data));
+        }
+
+        Assert.Equal((1, 1), (counts[0].Sources, counts[0].Runs));
+        foreach (var later in counts.Skip(1))
+        {
+            Assert.Equal(counts[0].Sources, later.Sources);
+            Assert.Equal(counts[0].Runs, later.Runs);
+            Assert.InRange(later.Bytes, counts[0].Bytes * 0.9, counts[0].Bytes * 1.1);
+        }
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(5))));
+    }
+
+    [Fact]
+    public void AnApplyReleaseRemovesWhatItSupersededAndKeepsWhatAPinOrAnOpenProposalNames()
+    {
+        var project = Path.Combine(_root, "pinned.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-pinned");
+        MachineDatabase.Open(data).Dispose();
+        SqliteConnection.ClearAllPools();
+        SeedTrialCycle(project, data, 1);
+        var pinned = SeedTrialCycle(project, data, 2);
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, $"INSERT INTO AssessmentPins VALUES ('{pinned}', 'person', '2026-01-01T00:00:00Z');");
+            return CommandOutcome<string>.Success("pinned");
+        });
+        AgedSource(data, Digest(90));
+        OwnedRun(project, data, "run-open-aaaa-0090");
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, "INSERT INTO Proposals (ProposalId, Status) VALUES ('open', 'proposed');" +
+                "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES ('run-open-aaaa-0090', " +
+                $"'{{\"source\":\"{Digest(90)}\"}}');");
+            return CommandOutcome<string>.Success("open");
+        });
+        SeedAssessment(project, "open-trial", "open", "run-open-aaaa-0090");
+        var live = SeedTrialCycle(project, data, 3);
+
+        var released = Release(project, data, live);
+
+        Assert.Equal(1, released.Sources);
+        Assert.False(Directory.Exists(AgedSourcePath(data, Digest(1))), "the superseded source goes");
+        Assert.False(Directory.Exists(Path.Combine(data, "assessment-runs", "run-cycle-0001-aaaa")), "the superseded run goes");
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(2))), "a pinned Assessment keeps its source");
+        Assert.True(Directory.Exists(Path.Combine(data, "assessment-runs", "run-cycle-0002-aaaa")));
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(90))), "an open Proposal's Trial keeps its source");
+        Assert.True(Directory.Exists(Path.Combine(data, "assessment-runs", "run-open-aaaa-0090")));
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(3))));
+    }
+
+    [Fact]
+    public void ASupersededRunsSourceThatAKeptRunStillNamesSurvivesTheRelease()
+    {
+        var project = Path.Combine(_root, "shared.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-shared");
+        MachineDatabase.Open(data).Dispose();
+        SqliteConnection.ClearAllPools();
+        SeedTrialCycle(project, data, 1);
+        OwnedRun(project, data, "run-open-aaaa-0091");
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, "INSERT INTO Proposals (ProposalId, Status) VALUES ('open', 'proposed');" +
+                "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES ('run-open-aaaa-0091', " +
+                $"'{{\"source\":\"{Digest(1)}\"}}');");
+            return CommandOutcome<string>.Success("open");
+        });
+        SeedAssessment(project, "open-trial", "open", "run-open-aaaa-0091");
+        var live = SeedTrialCycle(project, data, 3);
+
+        Release(project, data, live);
+
+        Assert.False(Directory.Exists(Path.Combine(data, "assessment-runs", "run-cycle-0001-aaaa")), "the superseded run goes");
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(1))), "a kept run still reads the source");
+    }
+
+    [Fact]
+    public void AReaderHoldingTheSourcesDefersTheirReleaseAndTheNextReleaseTakesThem()
+    {
+        var project = Path.Combine(_root, "reader.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-reader");
+        MachineDatabase.Open(data).Dispose();
+        SqliteConnection.ClearAllPools();
+        SeedTrialCycle(project, data, 1);
+        var live = SeedTrialCycle(project, data, 2);
+
+        StorePruneCommand.SupersededRelease held;
+        using (StatsCacheLock.AcquireForFile(AgedSourcePath(data, Digest(1))))
+            held = Release(project, data, live);
+
+        Assert.Equal(0, held.Sources);
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(1))), "a source a parse reads stays");
+        RunnerStartSweep(project, data);
+        Assert.False(Directory.Exists(AgedSourcePath(data, Digest(1))));
+    }
+
+    [Fact]
+    public void ACrashBetweenTheRowCommitAndTheFileReleaseLosesNothingLiveAndTheNextReleaseFinishes()
+    {
+        var project = Path.Combine(_root, "crash.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-crash");
+        MachineDatabase.Open(data).Dispose();
+        SqliteConnection.ClearAllPools();
+        var previous = SeedTrialCycle(project, data, 1);
+        var live = SeedTrialCycle(project, data, 2);
+
+        var crash = Assert.Throws<InvalidOperationException>(() => Release(project, data, live, () =>
+            throw new InvalidOperationException("killed after commit")));
+
+        Assert.Equal("killed after commit", crash.Message);
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(2))));
+        Assert.True(Directory.Exists(Path.Combine(data, "assessment-runs", "run-cycle-0002-aaaa")));
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(1))), "the unreferenced files wait for the next release");
+        Assert.Equal([live], ProjectStoreCommand.Run<string[]>(project, MotifProductVersion.CurrentText, (database, _) =>
+            CommandOutcome<string[]>.Success(Query(database, "SELECT AssessmentId FROM Assessments;"))).Value!);
+        _ = previous;
+
+        RunnerStartSweep(project, data);
+
+        Assert.False(Directory.Exists(AgedSourcePath(data, Digest(1))));
+        Assert.False(Directory.Exists(Path.Combine(data, "assessment-runs", "run-cycle-0001-aaaa")));
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(2))));
+        RunnerStartSweep(project, data);
+        Assert.Equal((1, 1), (Measure(data).Sources, Measure(data).Runs));
+    }
+
+    // What the runner does at start: it removes the files a release that never ran, or ran in part, left behind.
+    private static void RunnerStartSweep(string project, string data)
+    {
+        using var machine = MachineDatabase.Open(data);
+        new UserDataSweep(data, new KnownProjectRegistry(machine), alsoLive: [Path.ChangeExtension(project, ".motif.db")])
+            .SweepOrphans();
+    }
+
+    // A run directory with the owner marker a real parse writes, so the release treats it as this project's.
+    private static string OwnedRun(string project, string data, string name) =>
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            var directory = new SIL.Motif.Worker.Assess.StatsCacheStore(
+                WorkspaceOwnership.Bootstrap(data), database.FullPath).DirectoryFor(name);
+            Directory.CreateDirectory(directory);
+            File.WriteAllBytes(Path.Combine(directory, "stats.sqlite"), new byte[300]);
+            File.SetLastWriteTimeUtc(Path.Combine(directory, "stats.sqlite"), DateTime.UtcNow.AddDays(-2));
+            Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddDays(-2));
+            return CommandOutcome<string>.Success(directory);
+        }).Value!;
+
+    private static string Digest(int n) => n.ToString("D2") + new string('f', 62);
+
+    private static string AgedSourcePath(string data, string digest) =>
+        Path.Combine(data, "assessment-sources", digest);
+
+    private static string AgedSource(string data, string digest)
+    {
+        var file = AgedSourcePath(data, digest);
+        Directory.CreateDirectory(file);
+        File.WriteAllBytes(Path.Combine(file, "grammar.bin"), new byte[2000]);
+        return file;
+    }
+
+    private static (int Sources, int Runs, long Bytes) Measure(string data)
+    {
+        int Count(string family) => Directory.Exists(Path.Combine(data, family))
+            ? Directory.EnumerateFileSystemEntries(Path.Combine(data, family)).Count(path => !path.EndsWith(".owner") && !path.EndsWith(".prune")) : 0;
+        var bytes = new[] { "assessment-sources", "assessment-runs" }
+            .Where(family => Directory.Exists(Path.Combine(data, family)))
+            .Sum(family => new DirectoryInfo(Path.Combine(data, family)).EnumerateFiles("*", SearchOption.AllDirectories).Sum(file => file.Length));
+        return (Count("assessment-sources"), Count("assessment-runs"), bytes);
+    }
+
+    // One Assess, Trial and Apply of Proposal <cycle>: its source, run and Trial Assessment, left aged on disk.
+    private string SeedTrialCycle(string project, string data, int cycle)
+    {
+        AgedSource(data, Digest(cycle));
+        OwnedRun(project, data, $"run-cycle-{cycle:D4}-aaaa");
+        var invocation = $"run-cycle-{cycle:D4}-aaaa";
+        var proposal = $"proposal-{cycle}";
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, $"INSERT INTO Proposals (ProposalId, Status) VALUES ('{proposal}', 'applied');" +
+                $"INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES ('{invocation}', " +
+                $"'{{\"source\":\"{Digest(cycle)}\"}}');");
+            return CommandOutcome<string>.Success("seeded");
+        });
+        return SeedAssessment(project, $"trial-after-{cycle}", proposal, invocation);
+    }
+
+    private static string SeedAssessment(string project, string id, string proposal, string invocation)
+    {
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            new AssessmentRepository(database).Record(new NewAssessmentRecord(id, null, null, "pangloss", "ParseTime",
+                "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
+                DateTimeOffset.UtcNow.ToString("O")));
+            Execute(database, $"UPDATE Assessments SET ProposalId = '{proposal}', InvocationId = '{invocation}' " +
+                $"WHERE AssessmentId = '{id}';");
+            return CommandOutcome<string>.Success("seeded");
+        });
+        return id;
+    }
+
+    private static StorePruneCommand.SupersededRelease Release(string project, string data, string live, Action? afterRows = null) =>
+        ProjectStoreCommand.Run<StorePruneCommand.SupersededRelease>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            return CommandOutcome<StorePruneCommand.SupersededRelease>.Success(StorePruneCommand.ReleaseSuperseded(
+                database, locator, lease, 20, [live], data, afterRowsCommitted: afterRows));
+        }).Value!;
+
     // A project with a saved Assessment and a machine store beside it, both closed so their files are at rest.
     private (string Project, string Data) SeedStores(string name, int assessments = 1)
     {

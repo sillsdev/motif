@@ -1843,6 +1843,24 @@ public static partial class ProposalCommands
         return receipt with { Composers = composers };
     }
 
+    /// <summary>Records the first Trial's creation time in the Receipt; Apply releases the jobs.</summary>
+    private static SIL.Motif.Model.Receipts.Receipt WithFirstTrial(MotifDatabase database, ProjectLocator project,
+        CanonicalId proposal, SIL.Motif.Model.Receipts.Receipt receipt)
+    {
+        if (receipt.FirstTrialUtc is not null) return receipt;
+        try
+        {
+            var first = Trials.JobsFor(database, project, proposal).Select(job => job.CreatedUtc)
+                .OrderBy(created => DateTimeOffset.Parse(created, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind)).FirstOrDefault();
+            return first is null ? receipt : receipt with { FirstTrialUtc = first };
+        }
+        catch (Exception exception) when (exception is FormatException or Microsoft.Data.Sqlite.SqliteException or IOException)
+        {
+            return receipt;
+        }
+    }
+
     /// <summary>Adds a record-import Proposal's saved file digests to its Receipt.</summary>
     private static SIL.Motif.Model.Receipts.Receipt WithRecordFiles(SIL.Motif.Model.Receipts.Receipt receipt,
         SIL.Motif.Contract.Model.Proposal envelope, LcmCache applied)
@@ -2315,7 +2333,7 @@ public static partial class ProposalCommands
                 return CommandOutcome<ApplyProjection>.Refused(receiptRefusal);
 
             SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
-            if (attribution.Mode == ApplyModes.Autonomous &&
+            if (attribution.Mode == ApplyModes.Autonomous && record.Status != ManifestStatus.Applied &&
                 AutonomousTrialGate.Check(database, project, record, out _) is { } gateRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(gateRefusal);
 
@@ -2340,7 +2358,8 @@ public static partial class ProposalCommands
                 return CommandOutcome<ApplyProjection>.Refused(authorizationRefusal);
             var candidate = authorization.Candidate;
             var readiness = authorization.Readiness;
-            if (!authorization.Authorized(force))
+            // An applied Proposal's evidence is released at Apply; its repeat records nothing new, so it needs none.
+            if (record.Status != ManifestStatus.Applied && !authorization.Authorized(force))
             {
                 var guidance = candidate is null
                     ? "Apply requires a Correctness Assessment for this revision. Run a Trial that collects " +
@@ -2370,13 +2389,22 @@ public static partial class ProposalCommands
             try
             {
                 FwDataProjectLoader.RequireProjectPath(cache, project.FullFwDataPath);
+                // The skips above trust the store's Applied status; the project's own applied log must agree.
+                if (record.Status == ManifestStatus.Applied && ProposalApplier.FindAlreadyApplied(cache, envelope) is null)
+                    return CommandOutcome<ApplyProjection>.Refused(new Refusal(
+                        RefusalCodes.ApplyAppliedNotInProject, FailureReason.Refused,
+                        $"Proposal {id} is recorded as applied, but the project does not hold it (a restored backup or " +
+                        "a Send/Receive may have reverted it). Its Trial evidence is gone. Next: author a new Proposal " +
+                        "and run a Trial on it.",
+                        Fact(("proposalId", id))));
                 if (record.Status != ManifestStatus.Applied &&
                     RecordAlreadyAppliedFromLog(repository, project, id, envelope, cache) is { } recordedFromLog)
                 {
                     receiptRecorded = true;
                     return WithWarning(recordedFromLog, ClearMarkerIfNothingOutstanding(repository, project, cache));
                 }
-                if (attribution.Mode == ApplyModes.Autonomous &&
+                // Apply releases a Proposal's Trial evidence, so a repeat of its Apply has no gate Trial to read.
+                if (attribution.Mode == ApplyModes.Autonomous && record.Status != ManifestStatus.Applied &&
                     AutonomousTrialGate.Check(database, project, record, out gateWaiver, cache) is { } liveGateRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
                 if (attribution.ReceiptPath is not null &&
@@ -2455,7 +2483,7 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR", project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    repository.RecordAppliedReceipt(WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope));
+                    repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)));
                 }
                 catch (Exception ex)
                 {
@@ -2558,6 +2586,16 @@ public static partial class ProposalCommands
                     TryPostApplyStep("Assessment cleanup", cleanupNext, () =>
                         assessments.DeleteByProposal(canonicalId, candidate?.AssessmentId));
                 }
+
+                TryPostApplyStep("release of the Trial evidence and states this Apply superseded",
+                    "Run `motif store prune --project " + quotedProject + "` to release them.", () =>
+                {
+                    // A busy lease skips this release; the next Apply, `store prune` or runner start removes what it left.
+                    using var releaseLease = ProjectParseLease.TryAcquire(database);
+                    if (releaseLease is null) return;
+                    StorePruneCommand.ReleaseSuperseded(database, project, releaseLease, configuration.StandaloneAssessmentCount,
+                        candidate is null ? [] : [candidate.AssessmentId]);
+                });
 
                 var readinessProjection = authorization.ToProjection(force);
                 ApplyProjection projection;

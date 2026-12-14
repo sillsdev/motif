@@ -7,6 +7,7 @@ public static partial class RefusalCatalog
     private static IEnumerable<RefusalSpec> SpecsApply() =>
     [
         Spec(RefusalCodes.ApplyAppliedContentMismatch, FailureReason.Refused),
+        Spec(RefusalCodes.ApplyAppliedNotInProject, FailureReason.Refused),
         Spec(RefusalCodes.ApplyChangeNoLongerFits, FailureReason.Refused),
         Spec(RefusalCodes.ApplyChangeUncertain, FailureReason.Refused),
         Spec(RefusalCodes.ApplyChangesChanged, FailureReason.Refused),

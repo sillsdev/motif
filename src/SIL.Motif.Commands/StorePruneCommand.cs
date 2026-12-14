@@ -265,6 +265,91 @@ public static class StorePruneCommand
         return new RetentionWalk(null, removed, removedInvocations, AssessmentRetention.ExplainKept(connection, transaction, roots), closed);
     }
 
+    private sealed record ReleasedRows(Refusal? Refusal, int Removed, IReadOnlyList<string> RemovedInvocations,
+        IReadOnlyDictionary<string, int> Kept, ClosedEvidenceEviction Closed,
+        IReadOnlyList<string>? SourceCandidates = null);
+
+    private sealed record ReleasedFiles(SidecarSweep Sidecars, (IReadOnlyList<string> Removed, long Bytes) SchemaBackups,
+        (int Pruned, int UnownedCount, long UnownedBytes, bool SizeComplete, string Parent,
+            IReadOnlyDictionary<string, int> Kept) Reclaimed, UserDataSweepResult? Swept, bool Stopped);
+
+    // Step 1 of a release: the row removals, in one transaction. Nothing on disk changes until it has committed.
+    private static ReleasedRows ReleaseRows(SqliteConnection connection, MotifDatabase database, ProjectLocator project,
+        ProjectParseLease lease, int keepPerKind, long byteBudget, IReadOnlyCollection<string>? protectedAssessments,
+        bool fullPass, CancellationToken cancellationToken, Action<string> progress, bool collectSources = false)
+    {
+        using var transaction = connection.BeginTransaction();
+        lease.EnsureHeld(connection);
+        var sourcesOf = collectSources ? SourceDigestsByInvocation(connection, transaction) : null;
+        var walk = WalkRetention(database, project, connection, transaction, lease, keepPerKind, byteBudget,
+            protectedAssessments, fullPass, cancellationToken, progress);
+        if (walk.Refusal is not null) return new ReleasedRows(walk.Refusal, 0, [], walk.Kept, walk.Closed);
+        transaction.Commit();
+        var candidates = sourcesOf is null ? null
+            : walk.RemovedInvocations.SelectMany(name => sourcesOf.GetValueOrDefault(name) ?? []).Distinct(StringComparer.Ordinal).ToArray();
+        return new ReleasedRows(null, walk.Removed, walk.RemovedInvocations, walk.Kept, walk.Closed, candidates);
+    }
+
+    // The 64-hex folder digests each run's evidence names, read before the walk deletes the run's row.
+    private static Dictionary<string, string[]> SourceDigestsByInvocation(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var found = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT InvocationId, EvidenceJson FROM AssessmentInvocations;";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var digests = System.Text.RegularExpressions.Regex.Matches(reader.GetString(1), "(?<![0-9a-zA-Z])[0-9a-f]{64}(?![0-9a-zA-Z])")
+                .Select(match => match.Value).Distinct(StringComparer.Ordinal).ToArray();
+            if (digests.Length > 0) found[reader.GetString(0)] = digests;
+        }
+        return found;
+    }
+
+    // Step 2: the files the committed rows no longer name. Safe to repeat or skip; a later release redoes it.
+    private static ReleasedFiles ReleaseFiles(MotifDatabase database, ProjectLocator project, ProjectParseLease lease,
+        string? managedRoot, IReadOnlyList<string> removedInvocations, bool sweepUserData, CancellationToken cancellationToken)
+    {
+        var sidecars = ClosedProposalEvidence.SweepFiles(database);
+        var schemaBackups = StoreBackupRetention.RemoveSchemaBackups(database.FullPath,
+            StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema);
+        // A stopped sweep committed whole removals; the rest wait for the next release, so skip the slow compaction.
+        var stopped = cancellationToken.IsCancellationRequested;
+        var root = managedRoot ?? RunnerOptions.ResolveRoot();
+        var ownership = WorkspaceOwnership.Bootstrap(root);
+        var cache = new StatsCacheStore(ownership, database.FullPath);
+        // The held parse lease means no run of this project is unrecorded, so an hour covers clock and publish skew.
+        var reclaimed = cache.Reclaim(database, lease, removedInvocations, sweepUserData ? UnreferencedRunAge : null);
+        var swept = sweepUserData && !stopped ? SweepUserData(root, database.FullPath, cancellationToken) : null;
+        return new ReleasedFiles(sidecars, schemaBackups, reclaimed, swept, stopped);
+    }
+
+    /// <summary>What <see cref="ReleaseSuperseded"/> removed.</summary>
+    internal sealed record SupersededRelease(int Assessments, int Runs, int Sources);
+
+    /// <summary>
+    /// Releases what a committed Apply superseded, with the walk <c>store prune</c> makes but no compaction: the row
+    /// removals commit first, then the runs and the source folders of exactly those runs go, not a sweep of every store. A crash between the two leaves unreferenced
+    /// files only, which the next release or <c>store prune</c> removes. <paramref name="live"/> names the Assessments
+    /// the Apply just made current; they and anything a live Trial, Proposal or Baseline pin references stay.
+    /// </summary>
+    internal static SupersededRelease ReleaseSuperseded(MotifDatabase database, ProjectLocator project,
+        ProjectParseLease lease, int keepPerKind, IReadOnlyCollection<string> live, string? managedRoot = null,
+        CancellationToken cancellationToken = default, Action? afterRowsCommitted = null)
+    {
+        using var connection = database.OpenConnection();
+        var rows = ReleaseRows(connection, database, project, lease, keepPerKind, StoreBudgetBytes, live, fullPass: true,
+            cancellationToken, line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line), collectSources: true);
+        if (rows.Refusal is not null) throw new InvalidOperationException(rows.Refusal.Message);
+        afterRowsCommitted?.Invoke();
+        var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData: false,
+            cancellationToken);
+        var sources = UserDataSweep.ReleaseSources(managedRoot ?? RunnerOptions.ResolveRoot(), database.FullPath,
+            rows.SourceCandidates ?? [], cancellationToken);
+        return new SupersededRelease(rows.Removed, files.Reclaimed.Pruned, sources);
+    }
+
     internal static CommandOutcome<StorePruneResponse> RunHeld(MotifDatabase database, ProjectLocator project,
         ProjectParseLease lease, int keepPerKind, string? managedRoot = null,
         CancellationToken cancellationToken = default, Action<string>? progress = null,
@@ -284,35 +369,16 @@ public static class StorePruneCommand
             var before = new FileInfo(database.FullPath).Length;
             timeout.CommandText = $"PRAGMA busy_timeout = {previousTimeout};";
             timeout.ExecuteNonQuery();
-            int removed;
-            IReadOnlyList<string> removedInvocations;
-            IReadOnlyDictionary<string, int> kept;
-            ClosedEvidenceEviction closedEvicted;
-            using (var transaction = connection.BeginTransaction())
-            {
-                lease.EnsureHeld(connection);
-                var walk = WalkRetention(database, project, connection, transaction, lease, keepPerKind, byteBudget,
-                    protectedAssessments, fullPass: sweepUserData, cancellationToken, progress);
-                if (walk.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(walk.Refusal);
-                removed = walk.Removed;
-                removedInvocations = walk.RemovedInvocations;
-                kept = walk.Kept;
-                closedEvicted = walk.Closed;
-                transaction.Commit();
-            }
-            var sidecars = ClosedProposalEvidence.SweepFiles(database);
-            var schemaBackups = StoreBackupRetention.RemoveSchemaBackups(database.FullPath,
-                StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema);
-            // A stopped sweep committed whole removals; the rest wait for the next prune, so skip the slow compaction.
-            var stopped = cancellationToken.IsCancellationRequested;
-            var root = managedRoot ?? RunnerOptions.ResolveRoot();
-            var ownership = WorkspaceOwnership.Bootstrap(root);
-            var cache = new StatsCacheStore(ownership, database.FullPath);
-            // The held parse lease means no run of this project is unrecorded, so an hour covers clock and publish skew.
-            var reclaimed = cache.Reclaim(database, lease, removedInvocations,
-                sweepUserData ? UnreferencedRunAge : null);
-            var swept = sweepUserData && !stopped ? SweepUserData(root, database.FullPath, cancellationToken) : null;
-            if (stopped)
+            var rows = ReleaseRows(connection, database, project, lease, keepPerKind, byteBudget, protectedAssessments,
+                fullPass: sweepUserData, cancellationToken, progress);
+            if (rows.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(rows.Refusal);
+            var removed = rows.Removed;
+            var kept = rows.Kept;
+            var closedEvicted = rows.Closed;
+            var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData,
+                cancellationToken);
+            var (sidecars, schemaBackups, reclaimed, swept) = (files.Sidecars, files.SchemaBackups, files.Reclaimed, files.Swept);
+            if (files.Stopped)
                 return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
                     new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
                     reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent, ByteBudget: byteBudget,

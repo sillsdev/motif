@@ -2,6 +2,8 @@ namespace SIL.Motif.Contract.Commands;
 
 public static partial class RefusalCodes
 {
+    /// <summary>The store records the Proposal as applied but the project's own applied log does not hold it, so a repeat Apply would write ungated.</summary>
+    public const string ApplyAppliedNotInProject = "apply.applied-not-in-project";
     public const string ApplyAppliedContentMismatch = "apply.applied-content-mismatch";
     public const string ApplyChangeNoLongerFits = "apply.change-no-longer-fits";
     public const string ApplyChangeUncertain = "apply.change-uncertain";

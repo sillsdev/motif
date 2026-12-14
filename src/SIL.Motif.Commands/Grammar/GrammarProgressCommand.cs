@@ -362,12 +362,12 @@ public static class GrammarProgressCommand
     private static IEnumerable<GrammarProgressMeasure> ProcessMeasures(MotifDatabase database, ProjectLocator project, DateTimeOffset now)
     {
         const string source = "The project store's Receipts of applied Proposals, and Trial jobs.";
-        var applied = new List<(string Proposal, DateTimeOffset At)>();
+        var applied = new List<(string Proposal, DateTimeOffset At, DateTimeOffset? FirstTrial)>();
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
             command.CommandText = """
-                SELECT r.ProposalId, MAX(r.RecordedUtc) AS AppliedUtc FROM Receipts r
+                SELECT r.ProposalId, MAX(r.RecordedUtc) AS AppliedUtc, MIN(json_extract(r.ReceiptJson, '$.firstTrialUtc')) FROM Receipts r
                 JOIN Proposals p ON p.ProposalId = r.ProposalId
                 WHERE p.Status = 'applied'
                 GROUP BY r.ProposalId ORDER BY AppliedUtc DESC, r.ProposalId DESC LIMIT $n;
@@ -375,7 +375,8 @@ public static class GrammarProgressCommand
             command.Parameters.AddWithValue("$n", LastApplied);
             using var reader = command.ExecuteReader();
             while (reader.Read())
-                applied.Add((reader.GetString(0), DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+                applied.Add((reader.GetString(0), DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    reader.IsDBNull(2) ? null : DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
         }
         var newest = applied.Count == 0 ? (DateTimeOffset?)null : applied.Max(item => item.At);
         var asOf = new GrammarProgressAsOf("Apply records and Trial jobs", null, null, null, newest, newest is { } at ? Age(now, at) : null);
@@ -388,19 +389,20 @@ public static class GrammarProgressCommand
             GrammarProgressStatus.Current, null);
 
         var launches = new List<double>();
-        foreach (var (proposal, appliedAt) in applied)
+        foreach (var (proposal, appliedAt, recorded) in applied)
         {
-            var jobs = Trials.JobsFor(database, project, CanonicalId.Parse(proposal));
-            var first = jobs.Select(job => DateTimeOffset.Parse(job.CreatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind))
+            // The Receipt keeps the first Trial time, since Apply releases the Trial jobs.
+            var first = recorded ?? Trials.JobsFor(database, project, CanonicalId.Parse(proposal))
+                .Select(job => DateTimeOffset.Parse(job.CreatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind))
                 .Where(created => created <= appliedAt).OrderBy(created => created).Cast<DateTimeOffset?>().FirstOrDefault();
             if (first is { } launched) launches.Add((appliedAt - launched).TotalSeconds);
         }
         var result = applied.Count == 0 ? MeasureResult.None("No Proposal has been applied in this project.")
-            : launches.Count == 0 ? MeasureResult.None($"None of the last {applied.Count} applied Proposals has a Trial job on record to count from; " +
-                "the Trial evidence of older applied Proposals is evicted from the store.")
+            : launches.Count == 0 ? MeasureResult.None($"None of the last {applied.Count} applied Proposals has a first-Trial time on record to count from; " +
+                "a Proposal applied without a Trial, or before Receipts kept it, has none.")
             : MeasureResult.Of(Median(applied.Count, launches));
         yield return Row("13", "Launch to applied",
-            "The median time, over the last 10 applied Proposals that still have a Trial job, from its first Trial job to the Apply.",
+            "The median time, over the last 10 applied Proposals with a first-Trial time on record, from that Trial to the Apply.",
             source, asOf, result, GrammarProgressStatus.Current, null);
     }
 

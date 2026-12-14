@@ -190,7 +190,7 @@ public static class TrialReadingDelta
         var job = new JobRepository(database).Get(jobId);
         var why = job is null
             ? $"Trial {jobId} has no job in this project's store: it never ran here, its Proposal closed and its evidence was evicted " +
-              "(a rejected, withdrawn or superseded Proposal, or an applied one older than the last 3, loses its Trials), or a store upgrade dropped it."
+              "(a rejected, withdrawn, superseded or applied Proposal loses its Trials), or a store upgrade dropped it."
             : job.Kind != JobCommands.TrialKind
                 ? $"{jobId} is a {job.Kind} job, not a Trial."
                 : job.Status is JobStatus.Completed
