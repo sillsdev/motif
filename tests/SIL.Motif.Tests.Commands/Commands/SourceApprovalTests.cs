@@ -351,6 +351,13 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine) : 
     public void AnIntactProfileCopiedToASameNamedComputerWithAnotherMachineIdApprovesUnderItsOwnIdentityInEitherMergeDirection(
         bool theirsFirst)
     {
+        // Changing the machine rewrites installation-id, which other tests share; use a file of our own.
+        var privateFolder = TestTempDirectory.Create("source-approval-local-");
+        _folders.Add(privateFolder);
+        using var privateLocal = AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(privateFolder.FullName, "scripture-local.json"),
+        });
         var ourMachine = new InstallationMachine("SAME-HOST", "same-user", "machine-ours", "test");
         using var computer = InstallationMachine.Use(ourMachine);
         var world = World_();
