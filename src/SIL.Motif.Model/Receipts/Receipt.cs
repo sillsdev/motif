@@ -85,6 +85,14 @@ public sealed record Receipt(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public TrialGateWaiver? TrialGateWaiver { get; init; }
 
+    /// <summary>
+    /// When the Proposal's first Trial job was created, kept here because Apply releases the Trial jobs; null for a Proposal
+    /// applied without a Trial, and for a Receipt recorded before this was kept.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonPropertyName("firstTrialUtc")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? FirstTrialUtc { get; init; }
+
     /// <summary>How the Proposal was applied: <c>person</c> or <c>autonomous</c>.</summary>
     public string Mode => AppliedLogEntry.Mode;
 
@@ -95,7 +103,7 @@ public sealed record Receipt(
 /// <summary>
 /// The intended losses an Autonomous Apply let through, and the saved Trial report whose gate it judged.
 /// </summary>
-/// <param name="ReportId">The report the gate was read from.</param>
+/// <param name="ReportId">The report the gate was read from; Apply releases that report afterwards, so it names a record that no longer exists.</param>
 /// <param name="ReportDigest">That report's digest.</param>
 /// <param name="Losses">Each waived word.</param>
 /// <param name="GoldDoubled">The gold words declared as allowed to gain a Reading, each as the word, a tab and the reason; null when none.</param>

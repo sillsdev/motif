@@ -1869,7 +1869,7 @@ internal static class GeneratedArtifactReferences
                 var root = document.RootElement;
                 RequireObjectShape(root, "Apply Receipt",
                     ["ProposalId", "IntentDigest", "AlreadyApplied", "BaselineNote", "ResultNote", "ActualEffects",
-                        "EffectDigest", "AppliedLogEntry", "Mode", "Message", "TrialGateWaiver", "recordFiles"],
+                        "EffectDigest", "AppliedLogEntry", "Mode", "Message", "TrialGateWaiver", "recordFiles", "Composers", "firstTrialUtc"],
                     ["ProposalId", "IntentDigest", "AlreadyApplied", "BaselineNote", "ResultNote", "ActualEffects",
                         "EffectDigest", "AppliedLogEntry"]);
                 var effects = root.GetProperty("ActualEffects");

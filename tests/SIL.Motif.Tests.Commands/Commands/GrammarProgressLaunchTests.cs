@@ -30,17 +30,18 @@ public sealed class GrammarProgressLaunchTests : IDisposable
     private OverviewMeasuresFixture Fixture() => new(_root, new Dictionary<string, int> { ["a"] = 3 });
 
     // An Apply writes a Receipt and sets the status applied.
-    private static void Applied(OverviewMeasuresFixture fixture, CanonicalId proposal, string appliedUtc)
+    private static void Applied(OverviewMeasuresFixture fixture, CanonicalId proposal, string appliedUtc, string receiptJson = "{}")
     {
         using var connection = fixture.Database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO Proposals (ProposalId, Status) VALUES ($id, 'applied');
-            INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES ($receipt, $id, $digest, '{}', $utc);
+            INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES ($receipt, $id, $digest, $json, $utc);
             """;
         command.Parameters.AddWithValue("$id", proposal.Value);
         command.Parameters.AddWithValue("$receipt", "receipt/" + Guid.NewGuid().ToString("N"));
         command.Parameters.AddWithValue("$digest", "sha256:" + new string('b', 64));
+        command.Parameters.AddWithValue("$json", receiptJson);
         command.Parameters.AddWithValue("$utc", appliedUtc);
         command.ExecuteNonQuery();
     }
@@ -104,7 +105,7 @@ public sealed class GrammarProgressLaunchTests : IDisposable
     }
 
     [Fact]
-    public void LaunchToAppliedIsUnavailableWhenEveryTrialJobWasEvicted()
+    public void LaunchToAppliedIsUnavailableWhenNoReceiptKeptAFirstTrialTimeAndNoJobRemains()
     {
         using var fixture = Fixture();
         Applied(fixture, CanonicalId.Mint("proposal/"), "2026-09-24T12:00:00Z");
@@ -114,6 +115,21 @@ public sealed class GrammarProgressLaunchTests : IDisposable
 
         Assert.Equal(GrammarProgressStatus.Unavailable, measure.Status);
         Assert.Null(measure.Value);
-        Assert.Contains("None of the last 2 applied Proposals has a Trial job", measure.Reason);
+        Assert.Contains("None of the last 2 applied Proposals has a first-Trial time", measure.Reason);
+    }
+
+    [Fact]
+    public void LaunchToAppliedReadsTheReceiptsFirstTrialTimeAfterApplyReleasedTheTrialJobs()
+    {
+        using var fixture = Fixture();
+        Applied(fixture, CanonicalId.Mint("proposal/"), "2026-09-24T12:00:00Z", """{"firstTrialUtc":"2026-09-24T10:00:00Z"}""");
+        Applied(fixture, CanonicalId.Mint("proposal/"), "2026-09-24T18:00:00Z", """{"firstTrialUtc":"2026-09-24T14:00:00Z"}""");
+
+        var measure = Launch(fixture);
+
+        Assert.Equal(GrammarProgressStatus.Current, measure.Status);
+        var value = measure.Value!.Value;
+        Assert.Equal((2, 2), (value.GetProperty("applied").GetInt32(), value.GetProperty("withLaunch").GetInt32()));
+        Assert.Equal(10800d, value.GetProperty("medianSeconds").GetDouble());
     }
 }

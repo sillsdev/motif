@@ -321,8 +321,8 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             Assert.Equal("green", summary.RootElement.GetProperty("gate").GetProperty("state").GetString());
         }
         await AssertTheFourOutputsCarryTheAffectedAndCanaryRecords(Cli, path, laterId, trial.Output);
-        // Two jobs from the first Trial, then the Dry Run and Trial queued after Motif's own Apply.
-        Assert.Equal(4, CompletedMeasureJobs(path).Length);
+        // The first Trial's job went with its applied Proposal at Apply; the Dry Run and Trial after it stay.
+        Assert.Equal(3, CompletedMeasureJobs(path).Length);
         Assert.All(CompletedMeasureJobs(path), status => Assert.StartsWith("completed", status));
 
         // A save made outside Motif: `dry-run` is refused until a capture.
