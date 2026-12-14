@@ -276,6 +276,30 @@ public sealed record GdrSyncCounts(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GdrSyncTiming(long LoadMilliseconds, long CheckMilliseconds);
 
+/// <summary>One wording the don't-use rules refuse, in one place of the Guide.</summary>
+/// <param name="Rule">The id of the rule that matched.</param>
+/// <param name="Text">The text that matched.</param>
+/// <param name="Section">The Guide section's number, or the file name when a file was scanned.</param>
+/// <param name="Line">The first line of the section's Markdown where it matched; 0 for the section's title.</param>
+/// <param name="Count">How many times the same text matched in the same place.</param>
+/// <param name="Reason">Why the wording is refused.</param>
+/// <param name="Instead">The wording to use.</param>
+/// <param name="Severity"><c>refuse</c> when a write with this wording is refused, <c>warn</c> when it is only reported.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GdrWordingHit(string Rule, string Text, string Section, int Line, int Count, string Reason, string Instead, string Severity);
+
+/// <summary>What the wording scan found; the hits are the first of them in Guide order and <c>HitsOmitted</c> counts the rest.</summary>
+/// <param name="Scanned">How many sections, or files, were read.</param>
+/// <param name="HitCount">How many distinct hits there are in all.</param>
+/// <param name="Hits">The hits, at most <see cref="GdrWordingScan.Shown"/>.</param>
+/// <param name="HitsOmitted">How many hits are not listed.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GdrWordingScan(int Scanned, int HitCount, IReadOnlyList<GdrWordingHit> Hits, int HitsOmitted)
+{
+    /// <summary>The most hits a reply lists.</summary>
+    public const int Shown = 20;
+}
+
 /// <summary>The sync check of the Grammar Guide against the grammar in the current Baseline.</summary>
 /// <param name="HasBaseline">Whether the project has a Baseline to check.</param>
 /// <param name="InSync">True when there is no finding other than <see cref="GdrSyncCodes.FrameMissing"/> and <see cref="GdrSyncCodes.FrameSlotConflict"/>; the Finalize warning and the loop's completion test read this.</param>
@@ -295,6 +319,10 @@ public sealed record GdrCheckResponse(
 
     /// <summary>Load and check time; null when the check did not run.</summary>
     public GdrSyncTiming? Timing { get; init; }
+
+    /// <summary>The wording scan; null unless the check was asked for wording, and then nothing else of the response is filled in.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GdrWordingScan? Wording { get; init; }
 
     /// <summary>One entry per <c>motif-query</c> block, in Guide order; null when the response did not look at blocks (the Trial advisory).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

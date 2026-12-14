@@ -32,6 +32,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.GdrMoveStale, FailureReason.Refused,
             Command("guide show", Caller("project"), ("id", NextArg.Caller("id")), ("as_of", NextArg.Fact("draftName")))),
         Spec(RefusalCodes.GdrMovePosition, FailureReason.InvalidArgument, Command("guide list", Caller("project"))),
+        Spec(RefusalCodes.GuideWording, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.GdrStyleCycle, FailureReason.StoreInconsistent),
     ];
 }

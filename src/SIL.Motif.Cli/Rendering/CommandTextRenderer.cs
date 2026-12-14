@@ -1958,6 +1958,7 @@ public static class CommandTextRenderer
         }
         if (response.StylesCreated.Count > 0)
             text.AppendLine($"Also creates the FieldWorks standard style(s) the project lacks: {string.Join(", ", response.StylesCreated)}.");
+        foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
         if (response.Staged) text.AppendLine($"Apply it with the rest of {response.DraftName}.");
         return text.ToString();
     }
@@ -2087,10 +2088,24 @@ public static class CommandTextRenderer
         $"in {response.DraftName} ({response.OperationCount} operation(s)); its number and id do not change." + Environment.NewLine +
         $"Preview it with 'guide show {response.Abbreviation} --as-of {response.DraftName}'; Apply it with the rest of {response.DraftName}, then run 'baseline capture --project <fwdata>'." + Environment.NewLine;
 
+    private static string RenderGuideWording(GdrWordingScan scan)
+    {
+        var text = new StringBuilder();
+        text.AppendLine(scan.HitCount == 0
+            ? $"Read {scan.Scanned} section(s) or file(s); the wording is clean."
+            : $"Read {scan.Scanned} section(s) or file(s); {scan.HitCount} wording hit(s) a reader of the grammar may not share.");
+        foreach (var hit in scan.Hits)
+            text.AppendLine($"  {hit.Section}{(hit.Line > 0 ? ":" + hit.Line.ToString(CultureInfo.InvariantCulture) : " (title)")}  '{hit.Text}'" +
+                $"{(hit.Count > 1 ? $" x{hit.Count}" : "")}  {hit.Severity} {hit.Rule}: {hit.Reason} Use: {hit.Instead}.");
+        if (scan.HitsOmitted > 0) text.AppendLine($"  ... {scan.HitsOmitted} more hit(s) are not listed; fix these and run it again.");
+        return text.ToString();
+    }
+
     private static string RenderGdrCheck(GdrCheckResponse response)
     {
         if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline to check the Grammar Guide: motif baseline capture --project <fwdata>." + Environment.NewLine;
         var text = new StringBuilder();
+        if (response.Wording is { } wording) return RenderGuideWording(wording);
         var counts = response.Counts;
         text.AppendLine(response.InSync ? "The Grammar Guide is in sync with the grammar." : $"{response.Findings.Count + response.FindingsOmitted} Guide warning(s). The Grammar Guide is not in sync with the grammar.");
         text.AppendLine($"Read {counts.Records} record(s), {counts.Sections} section(s), {counts.Links} link(s); " +

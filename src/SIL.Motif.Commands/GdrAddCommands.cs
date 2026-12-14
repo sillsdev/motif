@@ -2,6 +2,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Gdr;
 
 namespace SIL.Motif.Commands;
 
@@ -21,6 +22,9 @@ public static class GdrAddCommands
         if (request.Markdown is { } markdown && markdown.TrimStart('﻿').StartsWith("---\nfwmd:", StringComparison.Ordinal))
             return CommandOutcome<GdrAddResponse>.Refused(new Refusal(RefusalCodes.GdrMarkdownInvalid, FailureReason.InvalidArgument,
                 "Give the body only, in the ADR 0005 template, without the front matter that 'guide show --format fw-md' prints."));
+        var wordingHits = GuideWording.Scan(request.Title + "\n" + request.Markdown, GuideWording.GlossaryAllowlist(request.ProjectPath));
+        if (GuideWordingRefusal.For(wordingHits) is { } wording)
+            return CommandOutcome<GdrAddResponse>.Refused(wording);
         var list = GdrQuery.ListWhole(new GdrListRequest(request.ProjectPath));
         if (!list.Succeeded) return CommandOutcome<GdrAddResponse>.Refused(list.Refusal!);
         if (!list.Value!.HasBaseline)
@@ -33,7 +37,7 @@ public static class GdrAddCommands
             request.Markdown, request.WritingSystem, string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
         return staged.Succeeded
             ? CommandOutcome<GdrAddResponse>.Success(new GdrAddResponse(staged.Value!.DraftName, staged.Value.Id, staged.Value.Abbreviation,
-                staged.Value.ParentId, staged.Value.ListCreated, staged.Value.Fields, staged.Value.OperationCount, staged.Value.Warnings) { StylesCreated = staged.Value.StylesCreated ?? [] })
+                staged.Value.ParentId, staged.Value.ListCreated, staged.Value.Fields, staged.Value.OperationCount, [.. staged.Value.Warnings, .. GuideWordingRefusal.WarningLines(wordingHits)]) { StylesCreated = staged.Value.StylesCreated ?? [] })
             : CommandOutcome<GdrAddResponse>.Refused(staged.Refusal!);
     }
 }

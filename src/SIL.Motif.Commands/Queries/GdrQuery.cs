@@ -139,9 +139,62 @@ public static class GdrQuery
     internal static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.Wording) return WordingScan(request);
+        if (request.File is not null || request.Allow is not null)
+            return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, "--file and --allow go with --wording."));
         ProposalAfterGrammar? after = null;
         try { return CheckAt(request, parserPath, afterLookup, a => after = a); }
         finally { after?.Dispose(); }
+    }
+
+    /// <summary>Reports the don't-use hits of every section, or of one Markdown file, and blocks nothing.</summary>
+    private static CommandOutcome<GdrCheckResponse> WordingScan(GdrCheckRequest request)
+    {
+        if (request.Claims || request.At is not null || request.Approved is not null || request.BuildIndex || request.Limit is not null ||
+            request.Cursor is not null || request.Out is not null || request.Force)
+            return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument,
+                "--wording stands alone: use it only with --file and --allow."));
+        var allowed = GuideWording.GlossaryAllowlist(request.ProjectPath).Concat(request.Allow ?? []).ToArray();
+        var found = new List<(string Section, GuideWordingHit Hit)>();
+        int scanned;
+        if (request.File is { } file)
+        {
+            if (!System.IO.File.Exists(file))
+                return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument,
+                    $"--file '{file}' does not exist."));
+            string text;
+            try { text = System.IO.File.ReadAllText(file); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument,
+                    $"--file '{file}' could not be read: {exception.Message}"));
+            }
+            found.AddRange(GuideWording.Scan(text, allowed).Select(hit => (Path.GetFileName(file), hit)));
+            scanned = 1;
+        }
+        else
+        {
+            var list = ListWhole(new GdrListRequest(request.ProjectPath));
+            if (!list.Succeeded) return CommandOutcome<GdrCheckResponse>.Refused(list.Refusal!);
+            if (!list.Value!.HasBaseline)
+                return CommandOutcome<GdrCheckResponse>.Success(new GdrCheckResponse(false, true, [], [], new GdrSyncCounts(0, 0, 0, 0, 0, [])));
+            var project = Path.GetFileNameWithoutExtension(request.ProjectPath);
+            foreach (var record in list.Value.Records)
+            {
+                found.AddRange(GuideWording.Scan(record.Title, allowed).Select(hit => (record.Abbreviation, hit with { Line = 0 })));
+                var shown = ShowWhole(new GdrShowRequest(request.ProjectPath, record.Id));
+                if (!shown.Succeeded) return CommandOutcome<GdrCheckResponse>.Refused(shown.Refusal!);
+                found.AddRange(GuideWording.Scan(new SIL.Motif.Host.Gdr.GdrMarkdownView(shown.Value!, project).Text, allowed)
+                    .Select(hit => (record.Abbreviation, hit)));
+            }
+            scanned = list.Value.Records.Count;
+        }
+        var hits = found.GroupBy(item => (item.Section, item.Hit.RuleId, item.Hit.Text))
+            .Select(group => new GdrWordingHit(group.Key.RuleId, group.Key.Text, group.Key.Section, group.First().Hit.Line, group.Count(),
+                group.First().Hit.Reason, group.First().Hit.Instead, group.First().Hit.Severity))
+            .OrderBy(hit => hit.Severity == GuideWording.Refuse ? 0 : 1).ToArray();
+        var wording = new GdrWordingScan(scanned, hits.Length, hits.Take(GdrWordingScan.Shown).ToArray(), Math.Max(0, hits.Length - GdrWordingScan.Shown));
+        return CommandOutcome<GdrCheckResponse>.Success(new GdrCheckResponse(true, true, [], [], new GdrSyncCounts(0, scanned, 0, 0, 0, [])) { Wording = wording });
     }
 
     private static CommandOutcome<GdrCheckResponse> CheckAt(GdrCheckRequest request, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup,

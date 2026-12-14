@@ -33,7 +33,7 @@ public sealed class GuideDecideUnlinkedWarningTests
 
         var batch = new GdrDecideBatchResponse("pending", true,
             [new GdrDecidedRow(1, "GDR-2", "- a") { UnlinkedProposalObjects = Objects, UnlinkedProposalObjectCount = 1 }, new GdrDecidedRow(2, "GDR-W", "- b")],
-            2, []);
+            2, [], []);
         var rendered = CommandTextRenderer.Render(CommandOutcome<GdrDecideBatchResponse>.Success(batch), asJson: false);
 
         Assert.Contains("warning: GDR-2 links none", rendered.Output, StringComparison.Ordinal);

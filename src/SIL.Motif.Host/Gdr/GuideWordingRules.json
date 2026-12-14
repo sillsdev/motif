@@ -1,0 +1,107 @@
+[
+  {
+    "id": "avoided-gdr",
+    "regex": "\\bGDRs?\\b(?!-\\d)|\\bGrammar Design Records?\\b",
+    "reason": "GDR and Grammar Design Record are old names for a Guide section; the stored id GDR-n is not flagged.",
+    "instead": "Grammar Guide section",
+    "severity": "refuse"
+  },
+  {
+    "id": "avoided-guide-format",
+    "regex": "\\bGDR Markdown\\b|\\bGDR profile\\b|\\bagent Markdown\\b|\\bextended Markdown\\b|\\bFWMD\\b",
+    "reason": "These names for the Guide's text format are avoided in prose.",
+    "instead": "FieldWorks Markdown",
+    "severity": "refuse"
+  },
+  {
+    "id": "avoided-guide-check",
+    "regex": "\\bGDR sync check\\b|\\bGuide validation\\b",
+    "reason": "The advice about whether the Guide agrees with the grammar has one name.",
+    "instead": "Guide check",
+    "severity": "refuse"
+  },
+  {
+    "id": "rig-gate",
+    "regex": "(?i)\\bgate cycles?\\b|\\bpast the gate\\b|\\bthe gate (?:refused|refusal|passes|passed|failed|check)\\b|\\bgate refusal\\b",
+    "reason": "Work-process jargon; a reader of the grammar does not share it.",
+    "instead": "say what was checked and what it showed",
+    "severity": "refuse"
+  },
+  {
+    "id": "rig-lane",
+    "regex": "(?i)\\blane scripts?\\b|\\blane leads?\\b|\\beach lane\\b|\\bthe grammar lane\\b",
+    "reason": "Work-process jargon; a reader of the grammar does not share it.",
+    "instead": "name the language or the part of the grammar",
+    "severity": "refuse"
+  },
+  {
+    "id": "rig-trial",
+    "regex": "\\bTrial evidence\\b|\\bdeclared-set Trial\\b|\\bTrial gates?\\b",
+    "reason": "Process talk; the Guide describes the language, not how a change was tested.",
+    "instead": "say what the parser does with the words",
+    "severity": "refuse"
+  },
+  {
+    "id": "rig-gold",
+    "regex": "(?i)\\bgold sets?\\b|\\bgold selections?\\b|\\bgold analys[ei]s\\b",
+    "reason": "Work-process jargon for a checked answer; a reader of the grammar does not share it.",
+    "instead": "say who confirmed the analysis, or give the source",
+    "severity": "refuse"
+  },
+  {
+    "id": "rig-pinned",
+    "regex": "(?i)\\bpinned (?:build|binary|Motif|release|version)\\b",
+    "reason": "Work-process jargon; a reader of the grammar does not share it.",
+    "instead": "say which version was used",
+    "severity": "refuse"
+  },
+  {
+    "id": "rig-gate-word",
+    "regex": "\\b[Gg]ates?\\b",
+    "reason": "Work-process jargon unless the word is about the language; check it reads to a grammar reader.",
+    "instead": "say what was checked and what it showed",
+    "severity": "warn"
+  },
+  {
+    "id": "rig-lane-word",
+    "regex": "\\b[Ll]anes?\\b",
+    "reason": "Work-process jargon unless the word is about the language; check it reads to a grammar reader.",
+    "instead": "name the language or the part of the grammar",
+    "severity": "warn"
+  },
+  {
+    "id": "rig-trial-word",
+    "regex": "\\bTrials?\\b",
+    "reason": "Process talk unless the word is about the language; check it reads to a grammar reader.",
+    "instead": "say what the parser does with the words",
+    "severity": "warn"
+  },
+  {
+    "id": "rig-gold-word",
+    "regex": "(?i)\\bgold\\b",
+    "reason": "Work-process jargon unless the word is about the language; check it reads to a grammar reader.",
+    "instead": "say who confirmed the analysis, or give the source",
+    "severity": "warn"
+  },
+  {
+    "id": "rig-pinned-word",
+    "regex": "(?i)\\bpinned\\b",
+    "reason": "Work-process jargon unless the word is about the language; check it reads to a grammar reader.",
+    "instead": "say what was fixed in place and why",
+    "severity": "warn"
+  },
+  {
+    "id": "commit-sha",
+    "regex": "\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\\b",
+    "reason": "A commit hash means nothing to a reader of the grammar.",
+    "instead": "describe the change in words",
+    "severity": "refuse"
+  },
+  {
+    "id": "undefined-short-id",
+    "regex": "\\b[a-z]{1,2}\\d{1,4}\\b",
+    "reason": "A short id such as c11 or g124 is shorthand the Guide has not defined.",
+    "instead": "the full name, or define the id in the Guide's glossary",
+    "severity": "warn"
+  }
+]

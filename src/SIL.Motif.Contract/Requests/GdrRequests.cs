@@ -105,10 +105,16 @@ public sealed record GdrLinkToPathRequest(string ProjectPath, string Path, Basel
 /// <param name="Cursor">With <c>claims</c>: the nextCursor of the page before.</param>
 /// <param name="Out">With <c>claims</c>: a file to write every section to, or the page when limit or cursor is given; the answer carries its receipt.</param>
 /// <param name="Force">Whether <c>out</c> may replace an existing file.</param>
+/// <param name="Wording">Whether to scan Guide text for wording the don't-use rules refuse, in place of the grammar check; it reads every section and blocks nothing.</param>
+/// <param name="File">With <c>wording</c>: a Markdown file to scan in place of the Baseline's sections; the command line only.</param>
+/// <param name="Allow">With <c>wording</c>: short ids and terms to let pass, on top of the ones the Guide defines; the command line only.</param>
 /// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
 public sealed record GdrCheckRequest(string ProjectPath, BaselineToken? ExpectedBaseline = null, bool RunBlocks = true, int BlockTimeoutSeconds = 60,
     bool BuildIndex = false, bool Claims = false, string? Approved = null, string? At = null, int? Limit = null, string? Cursor = null, string? Out = null,
-    bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
+    bool Force = false, bool Wording = false,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? File = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string>? Allow = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
 
 /// <summary>Stages the saved tables of a Grammar Guide section's query blocks, or of every section's, in a Draft (ADR 0005).</summary>
