@@ -318,7 +318,11 @@ public sealed class UserDataSweep
                 if (!runLease.TryAcquire()) continue;
                 if (!TryRemove(path)) continue;
                 foreach (var sidecar in new[] { path + ".owner", path + ".prune" })
-                    if (File.Exists(sidecar)) File.Delete(sidecar);
+                    try { File.Delete(sidecar); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        failures.Add(sidecar + ": " + exception.Message);
+                    }
                 runsRemoved++;
             }
             // A marker whose run folder never appeared or is already gone, left by a crash.
@@ -326,6 +330,9 @@ public sealed class UserDataSweep
             {
                 var run = sidecar[..sidecar.LastIndexOf('.')];
                 if (Directory.Exists(run) || now - File.GetLastWriteTimeUtc(sidecar) < OrphanRunAge) continue;
+                // An Assess waiting for admission holds the run lock and has no folder yet.
+                using var markerLease = StatsCacheLock.Create(run);
+                if (!markerLease.TryAcquire() || Directory.Exists(run)) continue;
                 try { File.Delete(sidecar); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {

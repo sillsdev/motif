@@ -122,6 +122,28 @@ public sealed class UserDataSweepTests : IDisposable
     private static readonly UserDataSweepOptions Squeeze = new() { SourcesBudgetBytes = 1, KeepNewest = 0 };
 
     // A run marked as owned by a store at the given path, aged by the injected clock like every other fixture.
+    [Fact]
+    public void AStartupSweepKeepsTheMarkerOfARunStillWaitingForAdmission()
+    {
+        var store = AddLiveProject("waiting", "run-live-wait001");
+        var waiting = Path.Combine(Data, "assessment-runs", "run-waiting-0001");
+        var stale = Path.Combine(Data, "assessment-runs", "run-stale-000002");
+        Directory.CreateDirectory(Path.GetDirectoryName(waiting)!);
+        foreach (var run in new[] { waiting, stale })
+        {
+            File.WriteAllText(run + ".owner", store);
+            File.SetLastWriteTimeUtc(run + ".owner", DateTime.UtcNow.AddHours(-5));
+        }
+
+        using (var lease = StatsCacheLock.Create(waiting))
+        {
+            Assert.True(lease.TryAcquire());
+            new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+            Assert.True(File.Exists(waiting + ".owner"));
+        }
+        Assert.False(File.Exists(stale + ".owner"));
+    }
+
     private string OwnedRun(string name, int ageDays, string ownerStore)
     {
         var run = Run(name, ageDays);

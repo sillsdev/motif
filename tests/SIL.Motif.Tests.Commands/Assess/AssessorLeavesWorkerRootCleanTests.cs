@@ -24,7 +24,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
         _candidate = Path.Combine(_root, "candidate");
         Directory.CreateDirectory(_candidate);
         File.WriteAllText(Path.Combine(_candidate, "project.fwdata"), "fake grammar bytes");
-        _paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker));
+        _paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
         Directory.CreateDirectory(Path.Combine(_worker, "assessment-runs"));
         Directory.CreateDirectory(Path.Combine(_worker, "assessment-sources"));
         MachineDatabase.Open(_worker).Dispose();
@@ -98,6 +98,30 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
         Assert.Equal(during, Fingerprint());
         Assert.Single(Directory.GetDirectories(Path.Combine(_worker, "assessment-sources")));
         Assert.Single(Directory.GetDirectories(Path.Combine(_worker, "assessment-runs")));
+    }
+
+    [Fact]
+    public async Task ACleanupThatThrowsNeverReplacesTheOriginalFailure()
+    {
+        var parser = FakeParser.Copy(Path.Combine(_root, "failing-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new { mode = "fail", exitCode = 3 });
+        using var invoker = Invoker(parser);
+
+        var failure = await Assert.ThrowsAsync<AssessorUnavailableException>(() =>
+            new PanGlossAssessor(new ThrowingCleanup(_paths), invoker).ProduceAsync(Scope(), _candidate, CancellationToken.None));
+
+        Assert.NotNull(failure);
+    }
+
+    private sealed class ThrowingCleanup(StatsCacheStore inner) : IAssessorCachePathResolver
+    {
+        public string DirectoryFor(string invocationId) => inner.DirectoryFor(invocationId);
+
+        public string? SharedArtifactDirectory => inner.SharedArtifactDirectory;
+
+        public void ReleaseUnretainedSource(string sourceSha256) => throw new InvalidDataException("store version");
+
+        public void DiscardRunMarker(string directory) => throw new InvalidOperationException("lock");
     }
 
     // Every path, length and hash under the worker root except the machine store, which changes when opened.

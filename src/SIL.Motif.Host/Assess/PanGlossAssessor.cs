@@ -28,6 +28,9 @@ public interface IAssessorCachePathResolver
     /// Releases the shared source folder with this sha256 when no live store names it; the caller holds no source lease.
     /// </summary>
     void ReleaseUnretainedSource(string sourceSha256) { }
+
+    /// <summary>Drops the run's owner marker once the run folder is gone, so a discarded run leaves nothing behind.</summary>
+    void DiscardRunMarker(string directory) { }
 }
 
 /// <summary>Produces timing, statistics, and approved morphology comparisons from one batch invocation.</summary>
@@ -131,14 +134,14 @@ public sealed class PanGlossAssessor : IAssessor
         requestedWords = parsedWords.ToArray();
         var invocationId = Guid.NewGuid().ToString("N");
         var directory = _paths.DirectoryFor(invocationId);
-        using var cacheLock = StatsCacheLock.Create(directory);
-        while (!cacheLock.TryAcquire())
-            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
         var cachePath = wanted.Contains(AssessmentKind.ObjectTiming) ? Path.Combine(directory, "stats.sqlite") : null;
         AssessmentArtifactLease? artifactLease = null;
         string? publishedSource = null;
         try
         {
+            using var cacheLock = StatsCacheLock.Create(directory);
+            while (!cacheLock.TryAcquire())
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             var batch = new PanGlossRequest.Batch(
                 sources[0], requestedWords, wordsScope.PerWordLimit, cachePath, wordsScope.PerWordParserWorkLimit, directory)
                 { CollectAnalyses = true, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
@@ -148,8 +151,11 @@ public sealed class PanGlossAssessor : IAssessor
             var outcome = await _invoker.RunAsync(batch,
                 "assess:batch", cancellationToken).ConfigureAwait(false);
             artifactLease = (outcome as PanGlossOutcome.Completed)?.ArtifactLease;
-            if (artifactLease is not null && publishedSource is { } published)
-                artifactLease.OnDiscarded = () => _paths.ReleaseUnretainedSource(published);
+            if (artifactLease is not null)
+                artifactLease.OnDiscarded = () =>
+                {
+                    DiscardBestEffort(publishedSource, directory);
+                };
             if (outcome is PanGlossOutcome.Cancelled)
                 throw new OperationCanceledException(cancellationToken);
             if (outcome is not PanGlossOutcome.Completed { BatchEvidence: { } evidence } completed)
@@ -314,9 +320,19 @@ public sealed class PanGlossAssessor : IAssessor
         catch
         {
             if (artifactLease is not null) artifactLease.Dispose();
-            else if (publishedSource is { } leaked) _paths.ReleaseUnretainedSource(leaked);
+            else DiscardBestEffort(publishedSource, directory);
             throw;
         }
+    }
+
+    // Cleanup never replaces the failure that caused it.
+    private void DiscardBestEffort(string? sourceSha256, string directory)
+    {
+        if (sourceSha256 is not null)
+            try { _paths.ReleaseUnretainedSource(sourceSha256); }
+            catch (Exception exception) when (exception is not OutOfMemoryException) { }
+        try { _paths.DiscardRunMarker(directory); }
+        catch (Exception exception) when (exception is not OutOfMemoryException) { }
     }
 
     private static ProducedAssessment Produced(

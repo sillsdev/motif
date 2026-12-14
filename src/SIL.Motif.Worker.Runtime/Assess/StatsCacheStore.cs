@@ -35,10 +35,20 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
     public void ReleaseUnretainedSource(string sourceSha256)
     {
         try { UserDataSweep.ReleaseSources(_ownership.WorkerRoot, _projectStorePath, [sourceSha256], CancellationToken.None); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // Best effort: the next runner start sweeps what this left.
         }
+    }
+
+    /// <inheritdoc />
+    public void DiscardRunMarker(string directory)
+    {
+        if (Directory.Exists(directory)) return;
+        var owner = OwnerPath(directory);
+        if (!File.Exists(owner)) return;
+        try { File.Delete(owner); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     /// <inheritdoc />
