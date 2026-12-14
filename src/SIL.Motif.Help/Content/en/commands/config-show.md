@@ -24,13 +24,6 @@ name = "default"
 timing-detail-words = 1000
 ```
 
-Motif keeps the newest 20 standalone Assessments per kind, as well as Assessments needed by current or cited evidence. To change the count, add this project setting:
-
-```toml
-[retention]
-standalone-assessments-per-kind = 20
-```
-
 ## Set a parser work limit for the project
 
 A word that needs more parser work than the limit stops, and a Trial reports it as capped, so the gate cannot measure it. To give every parse the same higher limit, add this project setting:

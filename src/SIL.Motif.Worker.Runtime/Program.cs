@@ -126,7 +126,7 @@ internal static class WorkerRuntime
         return 0;
     }
 
-    /// <summary>The least time between two sweeps of the per-user data folder.</summary>
+    /// <summary>The least time between two store compactions.</summary>
     internal static readonly TimeSpan CompactionInterval = TimeSpan.FromHours(24);
 
     // A minute: the loop then only checks whether compaction is due.

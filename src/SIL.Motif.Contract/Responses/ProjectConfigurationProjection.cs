@@ -6,14 +6,10 @@ namespace SIL.Motif.Contract.Responses;
 /// <summary>The <c>config show</c> report: a project's fully-resolved Assessment configuration.</summary>
 public sealed record ProjectConfigurationProjection(
     bool GateOnRegression,
-    bool PurgeOnApply,
     IReadOnlyList<AssessmentScopeProjection> Scopes)
 {
     /// <summary>Required word sets for Autonomous Apply; null means no declared gate.</summary>
     public IReadOnlyList<string>? GateWordSets { get; init; }
-
-    /// <summary>Recent standalone Assessments kept per kind alongside cited evidence.</summary>
-    public int StandaloneAssessmentCount { get; init; } = 20;
 
     /// <summary>Parsimony measure ids the project blocks on (<c>[parsimony] block-on</c>); empty means advisory.</summary>
     public IReadOnlyList<string> ParsimonyBlockOn { get; init; } = [];
