@@ -244,7 +244,6 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
             var refused = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id));
             Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, refused.Refusal?.Code);
         }
-        Applied(project.Path);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
         Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded);
         Applied(project.Path);
