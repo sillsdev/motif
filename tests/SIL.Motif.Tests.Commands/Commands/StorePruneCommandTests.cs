@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
@@ -24,8 +25,6 @@ public sealed class StorePruneCommandTests : IDisposable
         var project = Path.Combine(_root, "project.fwdata");
         File.WriteAllText(project, "fixture");
         File.WriteAllText(Path.Combine(_root, "project.motif.toml"), "[retention]\nstandalone-assessments-per-kind = 1\n");
-        foreach (var run in new[] { "run-orphan-aaaa-0001", "run-orphan-bbbb-0002" })
-            AgedRun(data, run, 30, 300);
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
             var repository = new AssessmentRepository(database);
@@ -254,7 +253,7 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
-    public void ADryRunWritesNothingAndReportsWhatARealPruneThenRemoves()
+    public void ADryRunChangesNoStoreAndReportsWhatARealPruneThenRemoves()
     {
         var project = Path.Combine(_root, "dry.fwdata");
         File.WriteAllText(project, "fixture");
@@ -269,6 +268,8 @@ public sealed class StorePruneCommandTests : IDisposable
             File.WriteAllText(file, "source " + digest);
             File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-30));
         }
+        foreach (var run in new[] { "run-orphan-aaaa-0001", "run-orphan-bbbb-0002" })
+            AgedRun(data, run, 30, 300);
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
             var repository = new AssessmentRepository(database);
