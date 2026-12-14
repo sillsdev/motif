@@ -247,7 +247,7 @@ public sealed class SourceIndexRefreshTests : IDisposable
         {
             using var gate = ProjectStartupGate.Enter(path);
             acquired.SetResult();
-            release.Task.WaitAsync(Wait.Scaled(Wait.Default)).GetAwaiter().GetResult();
+            Assert.True(release.Task.Wait(Wait.Scaled(Wait.Default)), "The gate holder was never released");
         });
         Task? opener = null;
         try
@@ -264,10 +264,17 @@ public sealed class SourceIndexRefreshTests : IDisposable
             }
             opener = Task.Run(() =>
             {
-                ProjectStartupGate.WaitingForWorkerRead.Value = () => waiting.TrySetResult();
+                // Releasing here keeps the release inside the opener's wait whatever the scheduler does.
+                ProjectStartupGate.WaitingForWorkerRead.Value = () =>
+                {
+                    waiting.TrySetResult();
+                    release.TrySetResult();
+                };
                 using var gate = ProjectStartupGate.Enter(Path.Combine(entryAlias, "Lexicon.fwdata"));
             });
-            Assert.Same(waiting.Task, await Task.WhenAny(opener, waiting.Task).WaitAsync(Wait.Scaled(Wait.Default)));
+            await Task.WhenAny(opener, waiting.Task).WaitAsync(Wait.Scaled(Wait.Default));
+            Assert.True(waiting.Task.IsCompletedSuccessfully, "The alias opener never waited behind the holder");
+            await opener.WaitAsync(Wait.Scaled(Wait.Default));
         }
         finally
         {
