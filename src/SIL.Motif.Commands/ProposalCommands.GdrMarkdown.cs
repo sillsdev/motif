@@ -34,14 +34,28 @@ public static partial class ProposalCommands
     /// <paramref name="namedDraft"/> the edit joins the pending changes; a named Draft must already exist.
     /// </summary>
     public static CommandOutcome<ComposedOperationsResponse[]> StageGdrMarkdown(string projectPath, GdrMarkdownEdits edits,
-        string? namedDraft = null, List<string>? stylesCreated = null) =>
-        StageGdrMarkdownBatch(projectPath, [edits], namedDraft, stylesCreated);
+        string? namedDraft = null, List<string>? stylesCreated = null, bool wordingChecked = false) =>
+        StageGdrMarkdownBatch(projectPath, [edits], namedDraft, stylesCreated, wordingChecked);
 
     /// <summary>
-    /// Stages the edits of several records in one Draft save: when any step fails, none of them is staged.
+    /// Stages the edits of several records in one Draft save: when any step fails, none of them is staged. The changed text
+    /// is checked against the wording rules unless the caller already judged it (<paramref name="wordingChecked"/>).
     /// </summary>
     public static CommandOutcome<ComposedOperationsResponse[]> StageGdrMarkdownBatch(string projectPath, IReadOnlyList<GdrMarkdownEdits> editList,
-        string? namedDraft = null, List<string>? stylesCreated = null) =>
+        string? namedDraft = null, List<string>? stylesCreated = null, bool wordingChecked = false)
+    {
+        if (!wordingChecked)
+        {
+            var changed = string.Join("\n", editList.SelectMany(edits => edits.RichStrings.SelectMany(payload => payload.Runs)
+                .Concat(edits.Paragraphs?.Changed.SelectMany(change => change.Runs) ?? [])).Select(run => run.Text));
+            if (GuideWordingRefusal.For(GuideWording.Scan(changed, GuideWording.GlossaryAllowlist(projectPath))) is { } wording)
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(wording);
+        }
+        return StageGdrMarkdownChecked(projectPath, editList, namedDraft, stylesCreated);
+    }
+
+    private static CommandOutcome<ComposedOperationsResponse[]> StageGdrMarkdownChecked(string projectPath, IReadOnlyList<GdrMarkdownEdits> editList,
+        string? namedDraft, List<string>? stylesCreated) =>
         ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = namedDraft ?? PendingChanges.DraftName;

@@ -11,9 +11,16 @@ public static class GuideWordingRefusal
     /// <summary>The most distinct hits the facts list; the rest are counted in <c>hitsOmitted</c>.</summary>
     public const int MaxListed = 15;
 
-    /// <summary>A refusal that names every distinct hit (rule, text), or null when there are none.</summary>
+    /// <summary>The warnings for the hits that do not block a write, one line each.</summary>
+    public static IReadOnlyList<string> WarningLines(IEnumerable<GuideWordingHit> hits) =>
+        GuideWording.Warnings(hits).GroupBy(hit => (hit.RuleId, hit.Text))
+            .Select(group => $"Wording: '{group.Key.Text}' ({group.Key.RuleId}, line {group.First().Line}): {group.First().Reason} Consider: {group.First().Instead}.")
+            .ToArray();
+
+    /// <summary>A refusal that names every distinct blocking hit (rule, text), or null when there are none.</summary>
     public static Refusal? For(IReadOnlyList<GuideWordingHit> hits, string where = "")
     {
+        hits = GuideWording.Blocking(hits);
         if (hits.Count == 0) return null;
         var invariant = CultureInfo.InvariantCulture;
         var distinct = hits.GroupBy(hit => (hit.RuleId, hit.Text)).Select(group => (First: group.First(), Count: group.Count())).ToArray();

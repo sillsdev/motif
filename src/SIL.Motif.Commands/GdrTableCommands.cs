@@ -64,7 +64,7 @@ public static class GdrTableCommands
             if (tables.Count == 0) continue;
             var edits = GdrMarkdownImport.FromParagraphs(shown.Value, projectName, GdrSavedTables.Replace(paragraphs, tables));
             if (edits is null) continue;
-            var staged = ProposalCommands.StageGdrMarkdown(request.ProjectPath, edits, named, created);
+            var staged = ProposalCommands.StageGdrMarkdown(request.ProjectPath, edits, named, created, wordingChecked: true);
             if (!staged.Succeeded) return CommandOutcome<GdrRefreshTablesResponse>.Refused(staged.Refusal!);
             draftName = staged.Value!.LastOrDefault()?.DraftName ?? draftName ?? named ?? PendingChanges.DraftName;
             operations += staged.Value!.Sum(item => item.Operations.Count);

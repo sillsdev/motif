@@ -191,7 +191,8 @@ public static class GdrQuery
         }
         var hits = found.GroupBy(item => (item.Section, item.Hit.RuleId, item.Hit.Text))
             .Select(group => new GdrWordingHit(group.Key.RuleId, group.Key.Text, group.Key.Section, group.First().Hit.Line, group.Count(),
-                group.First().Hit.Reason, group.First().Hit.Instead)).ToArray();
+                group.First().Hit.Reason, group.First().Hit.Instead, group.First().Hit.Severity))
+            .OrderBy(hit => hit.Severity == GuideWording.Refuse ? 0 : 1).ToArray();
         var wording = new GdrWordingScan(scanned, hits.Length, hits.Take(GdrWordingScan.Shown).ToArray(), Math.Max(0, hits.Length - GdrWordingScan.Shown));
         return CommandOutcome<GdrCheckResponse>.Success(new GdrCheckResponse(true, true, [], [], new GdrSyncCounts(0, scanned, 0, 0, 0, [])) { Wording = wording });
     }

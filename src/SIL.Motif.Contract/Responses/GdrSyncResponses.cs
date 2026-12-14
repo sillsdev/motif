@@ -284,8 +284,9 @@ public sealed record GdrSyncTiming(long LoadMilliseconds, long CheckMilliseconds
 /// <param name="Count">How many times the same text matched in the same place.</param>
 /// <param name="Reason">Why the wording is refused.</param>
 /// <param name="Instead">The wording to use.</param>
+/// <param name="Severity"><c>refuse</c> when a write with this wording is refused, <c>warn</c> when it is only reported.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record GdrWordingHit(string Rule, string Text, string Section, int Line, int Count, string Reason, string Instead);
+public sealed record GdrWordingHit(string Rule, string Text, string Section, int Line, int Count, string Reason, string Instead, string Severity);
 
 /// <summary>What the wording scan found; the hits are the first of them in Guide order and <c>HitsOmitted</c> counts the rest.</summary>
 /// <param name="Scanned">How many sections, or files, were read.</param>

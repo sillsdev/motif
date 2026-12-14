@@ -29,9 +29,10 @@ public static class GdrEditCommands
         var resolved = Resolve(request.ProjectPath, request.Id, request.Draft);
         if (!resolved.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(resolved.Refusal!);
         var existing = new GdrMarkdownView(resolved.Value!.Current ?? resolved.Value.Base, Path.GetFileNameWithoutExtension(request.ProjectPath)).Text;
-        if (GuideWordingRefusal.For(GuideWording.Added(request.Markdown, existing, GuideWording.GlossaryAllowlist(request.ProjectPath))) is { } wording)
+        var wordingHits = GuideWording.Added(request.Markdown, existing, GuideWording.GlossaryAllowlist(request.ProjectPath));
+        if (GuideWordingRefusal.For(wordingHits) is { } wording)
             return CommandOutcome<GdrEditResponse>.Refused(wording);
-        return Stage(request.ProjectPath, resolved.Value!.Base, request.Markdown, request.Draft, resolved.Value.Current);
+        return WithWordingWarnings(Stage(request.ProjectPath, resolved.Value!.Base, request.Markdown, request.Draft, resolved.Value.Current, wordingChecked: true), wordingHits);
     }
 
     /// <summary>Appends "A or B, I am choosing A, because ..." under the section's Decisions heading and stages the result.</summary>
@@ -42,7 +43,8 @@ public static class GdrEditCommands
         if (Entry(request) is not { } entry)
             return CommandOutcome<GdrEditResponse>.Refused(new Refusal(RefusalCodes.GdrDecisionInvalid, FailureReason.InvalidArgument,
                 "Give the option chosen, the option set aside and the reason, each on one line."));
-        if (GuideWordingRefusal.For(GuideWording.Scan(entry, GuideWording.GlossaryAllowlist(request.ProjectPath))) is { } wording)
+        var wordingHits = GuideWording.Scan(entry, GuideWording.GlossaryAllowlist(request.ProjectPath));
+        if (GuideWordingRefusal.For(wordingHits) is { } wording)
             return CommandOutcome<GdrEditResponse>.Refused(wording);
         var resolved = Resolve(request.ProjectPath, request.Id, request.Draft);
         if (!resolved.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(resolved.Refusal!);
@@ -53,7 +55,7 @@ public static class GdrEditCommands
         var section = resolved.Value.Current ?? shown;
         var body = new GdrMarkdownView(section, Path.GetFileNameWithoutExtension(request.ProjectPath)).Fields
             .Single(field => field.Name == "discussion").Body;
-        var staged = Stage(request.ProjectPath, shown, WithDecision(body, entry), request.Draft, null);
+        var staged = WithWordingWarnings(Stage(request.ProjectPath, shown, WithDecision(body, entry), request.Draft, null, wordingChecked: true), wordingHits);
         if (!staged.Succeeded) return staged;
         var unlinked = GdrDecisionLinks.Unlinked(section, resolved.Value.Operations, guids => GdrQuery.LinkTargets(request.ProjectPath, guids));
         return CommandOutcome<GdrEditResponse>.Success(staged.Value! with
@@ -188,7 +190,7 @@ public static class GdrEditCommands
         if (request.DryRun)
             return CommandOutcome<GdrDecideBatchResponse>.Success(new GdrDecideBatchResponse(draftName, false, decided, 0, []));
         var created = new List<string>();
-        var result = ProposalCommands.StageGdrMarkdownBatch(request.ProjectPath, edits, named, created);
+        var result = ProposalCommands.StageGdrMarkdownBatch(request.ProjectPath, edits, named, created, wordingChecked: true);
         if (!result.Succeeded)
             return CommandOutcome<GdrDecideBatchResponse>.Refused(new Refusal(result.Refusal!.Code, result.Refusal.Reason,
                 result.Refusal.Message + " The batch is staged in one save, so nothing was staged.", result.Refusal.Facts));
@@ -395,8 +397,13 @@ public static class GdrEditCommands
             current.Succeeded ? current.Value!.Section : null, current.Succeeded ? current.Value!.Operations : []));
     }
 
+    private static CommandOutcome<GdrEditResponse> WithWordingWarnings(CommandOutcome<GdrEditResponse> outcome, IReadOnlyList<GuideWordingHit> hits) =>
+        outcome.Succeeded && GuideWordingRefusal.WarningLines(hits) is { Count: > 0 } lines
+            ? CommandOutcome<GdrEditResponse>.Success(outcome.Value! with { Warnings = [.. outcome.Value.Warnings, .. lines] })
+            : outcome;
+
     private static CommandOutcome<GdrEditResponse> Stage(string projectPath, GdrShowResponse shown, string markdown, string? draft,
-        GdrShowResponse? staged)
+        GdrShowResponse? staged, bool wordingChecked = false)
     {
         var read = GdrMarkdownImport.Read(shown, Path.GetFileNameWithoutExtension(projectPath), markdown, staged);
         if (read.HasErrors)
@@ -407,7 +414,7 @@ public static class GdrEditCommands
                     : "")));
         var draftName = string.IsNullOrWhiteSpace(draft) ? null : draft.Trim();
         var stylesCreated = new List<string>();
-        var result = ProposalCommands.StageGdrMarkdown(projectPath, read.Edits!, draftName, stylesCreated);
+        var result = ProposalCommands.StageGdrMarkdown(projectPath, read.Edits!, draftName, stylesCreated, wordingChecked);
         if (!result.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(result.Refusal!);
         var response = result.Value!.LastOrDefault();
         return CommandOutcome<GdrEditResponse>.Success(new GdrEditResponse(response?.DraftName ?? draftName ?? PendingChanges.DraftName,

@@ -5,14 +5,20 @@ using System.Text.RegularExpressions;
 namespace SIL.Motif.Host.Gdr;
 
 /// <summary>One don't-use entry of the wording data file.</summary>
-public sealed record GuideWordingRule(string Id, string Regex, string Reason, string Instead);
+public sealed record GuideWordingRule(string Id, string Regex, string Reason, string Instead, string Severity = GuideWording.Refuse);
 
 /// <summary>One place Guide text matched a don't-use rule.</summary>
-public sealed record GuideWordingHit(string RuleId, string Text, int Line, string Reason, string Instead);
+public sealed record GuideWordingHit(string RuleId, string Text, int Line, string Reason, string Instead, string Severity = GuideWording.Refuse);
 
 /// <summary>The wording check for Guide text: a list of don't-use patterns, each with a reason and a wording to use instead.</summary>
 public static class GuideWording
 {
+    /// <summary>The severity of a rule that blocks a write.</summary>
+    public const string Refuse = "refuse";
+
+    /// <summary>The severity of a rule that is reported but never blocks a write.</summary>
+    public const string Warn = "warn";
+
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
     /// <summary>The don't-use rules the product ships, read from the embedded data file.</summary>
@@ -25,7 +31,16 @@ public static class GuideWording
     /// The short ids and terms the Guide itself defines, which pass the check. The Guide has no glossary structure yet,
     /// so this is empty; a glossary reader replaces its body here and every caller already passes it through.
     /// </summary>
+    // undefined-short-id warns while this is empty and becomes refuse once glossary entries exist.
     public static IReadOnlyCollection<string> GlossaryAllowlist(string projectPath) => [];
+
+    /// <summary>The hits that block a write.</summary>
+    public static IReadOnlyList<GuideWordingHit> Blocking(IEnumerable<GuideWordingHit> hits) =>
+        hits.Where(hit => hit.Severity == Refuse).ToArray();
+
+    /// <summary>The hits that are reported without blocking.</summary>
+    public static IReadOnlyList<GuideWordingHit> Warnings(IEnumerable<GuideWordingHit> hits) =>
+        hits.Where(hit => hit.Severity != Refuse).ToArray();
 
     /// <summary>Every hit of the product's rules in the Markdown, in text order; a term in <paramref name="allowed"/> passes.</summary>
     public static IReadOnlyList<GuideWordingHit> Scan(string markdown, IReadOnlyCollection<string>? allowed = null) =>
@@ -57,15 +72,19 @@ public static class GuideWording
         ArgumentNullException.ThrowIfNull(markdown);
         var prose = Prose(markdown);
         var pass = new HashSet<string>(allowed ?? [], StringComparer.OrdinalIgnoreCase);
-        var hits = new List<(int Index, GuideWordingHit Hit)>();
+        var found = new List<(int Index, int Length, GuideWordingHit Hit)>();
         foreach (var (rule, pattern) in rules)
             foreach (Match match in pattern.Matches(prose))
             {
                 if (pass.Contains(match.Value)) continue;
                 var line = 1 + prose.AsSpan(0, match.Index).Count('\n');
-                hits.Add((match.Index, new GuideWordingHit(rule.Id, match.Value, line, rule.Reason, rule.Instead)));
+                found.Add((match.Index, match.Length, new GuideWordingHit(rule.Id, match.Value, line, rule.Reason, rule.Instead, rule.Severity)));
             }
-        return hits.OrderBy(item => item.Index).Select(item => item.Hit).ToArray();
+        // A warning for a bare word is dropped when a blocking phrase already covers it.
+        var covers = found.Where(item => item.Hit.Severity == Refuse).ToArray();
+        return found.Where(item => item.Hit.Severity == Refuse ||
+                !covers.Any(other => other.Index <= item.Index && item.Index + item.Length <= other.Index + other.Length))
+            .OrderBy(item => item.Index).Select(item => item.Hit).ToArray();
     }
 
     // Blanks front matter, fences, inline code and links in place, so line numbers still match the text.

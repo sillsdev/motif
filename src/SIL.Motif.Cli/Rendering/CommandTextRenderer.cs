@@ -2095,7 +2095,7 @@ public static class CommandTextRenderer
             : $"Read {scan.Scanned} section(s) or file(s); {scan.HitCount} wording hit(s) a reader of the grammar may not share.");
         foreach (var hit in scan.Hits)
             text.AppendLine($"  {hit.Section}{(hit.Line > 0 ? ":" + hit.Line.ToString(CultureInfo.InvariantCulture) : " (title)")}  '{hit.Text}'" +
-                $"{(hit.Count > 1 ? $" x{hit.Count}" : "")}  {hit.Rule}: {hit.Reason} Use: {hit.Instead}.");
+                $"{(hit.Count > 1 ? $" x{hit.Count}" : "")}  {hit.Severity} {hit.Rule}: {hit.Reason} Use: {hit.Instead}.");
         if (scan.HitsOmitted > 0) text.AppendLine($"  ... {scan.HitsOmitted} more hit(s) are not listed; fix these and run it again.");
         return text.ToString();
     }

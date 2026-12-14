@@ -29,4 +29,4 @@ Without `--draft` the item joins the pending changes. A named Draft must already
 The generated `motif_guide_add` MCP tool takes `project`, `title`, and the optional `parent`, `after`, `markdown`, `writingSystem` and `draft`.
 
 
-Text that uses wording the don't-use rules refuse is refused as `guide.wording`, with every hit (the matched text, the rule, the reason and the wording to use instead) in the facts and nothing staged. `guide check --wording` runs the same check over an existing Guide.
+Text that breaks a `refuse` wording rule is refused as `guide.wording`, with every hit (the matched text, the rule, the reason and the wording to use instead) in the facts and nothing staged; a `warn` rule only adds a warning to the answer. `guide check --wording` runs the same check over an existing Guide.
