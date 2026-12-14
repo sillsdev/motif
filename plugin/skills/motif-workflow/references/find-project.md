@@ -16,7 +16,7 @@
      one entry, and `query senses` reads its senses and glosses.
    - `motif query words --project <p>.fwdata --in texts --where "form is <word>" --select form,+analyses,+positions`: one
      word's stored analyses, with where each is used. MCP `motif_query` (default), `from: "words"`, `in: "texts"`.
-   - `motif guide show --project <p>.fwdata GDR-<n>`: a Grammar Guide section. MCP `motif_guide` (default).
+   - `motif guide show --project <p>.fwdata <section-id>`: a Grammar Guide section. MCP `motif_guide` (default).
    - `motif query forms --project <p>.fwdata --where <selector>`: the corpus's words by pattern.
      MCP `motif_query` (default) takes a query document; with `from: "words"` and `in: "corpus:<words.tsv>"` it reads a corpus, taking the CLI's
      `--where` and the other flags as snake_case arguments. For questions about a corpus, use the table in

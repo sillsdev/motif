@@ -728,7 +728,7 @@ or reorder the declared morphs.
 
 ### Rich-text paragraph edits
 
-`text/setParagraphs` is a person's edit of one StText-valued field, such as a Grammar Design Record's Discussion
+`text/setParagraphs` is a person's edit of one StText-valued field, such as a Guide section's Discussion
 ([ADR 0006](adr/0006-rich-text-is-fieldworks-markdown-in-the-shared-textediting-field.md)). Unlike the generated kinds, it
 names its field at run time. It sits in its own `text` group, at contract version `1.0`. `target` is the object that
 owns the field. `after` is closed:
@@ -786,7 +786,7 @@ which replaces the operation, or takes the field's operation out of the Draft, w
 Draft whose every operation is `text/setParagraphs` or `text/setRichString` needs no Correctness Assessment, because
 the parser reads none of these fields. The same exemption covers those operations combined with
 `lists/cmPossibility/setName` or `lists/cmPossibility/clearName` when each name operation targets a Grammar Design
-Record; names of other possibilities do not qualify. A GDR title saved from whole-record Markdown carries its
+Record; names of other possibilities do not qualify. A Guide section title saved from whole-record Markdown carries its
 starting value with the Draft, so Apply refuses a title changed since editing began.
 
 ### Rich-text string edits

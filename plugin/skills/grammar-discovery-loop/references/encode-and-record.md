@@ -14,9 +14,9 @@ verdict, the count of tagged objects is stated against the alternatives, and any
 
 ## 7. Guide and ledger
 
-Follow [gdr-sync.md](gdr-sync.md): every rule or affix process the Proposal touches has its Guide section changed
-in the same Proposal (`motif_guide_edit(project: "<p>.fwdata", id: "<GDR-n>", markdown: "<section>", draft: "<d>")`), with live examples. Read
-[black-guidance.md](black-guidance.md) first. Then `motif_hypothesis_link(hypothesis_id: "<H-n>", project: "<p>.fwdata", proposal_ids: ["<id>"], guide_id: "<GDR-n>",
+Follow [guide-sync.md](guide-sync.md): every rule or affix process the Proposal touches has its Guide section changed
+in the same Proposal (`motif_guide_edit(project: "<p>.fwdata", id: "<section-id>", markdown: "<section>", draft: "<d>")`), with live examples. Read
+[black-guidance.md](black-guidance.md) first. Then `motif_hypothesis_link(hypothesis_id: "<H-n>", project: "<p>.fwdata", proposal_ids: ["<id>"], guide_id: "<section-id>",
 guide_section: "<text>")` and `motif_hypothesis_decide(hypothesis_id: "<H-n>", project: "<p>.fwdata", status: "passed" or "failed",
 decision: "<text>")`. The Guide
 and the decision name the rung chosen, the rungs tried and why a lower rung did not do.

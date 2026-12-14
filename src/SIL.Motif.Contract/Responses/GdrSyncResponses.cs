@@ -108,7 +108,7 @@ public static class GdrQueryBlockStatus
 
 /// <summary>What the Guide check found for one <c>motif-query</c> block.</summary>
 /// <param name="Id">The block's id.</param>
-/// <param name="Gdr">The <c>GDR-n</c> of the record holding it.</param>
+/// <param name="Gdr">The section number of the record holding it.</param>
 /// <param name="Section">The heading it sits under; null before the first heading.</param>
 /// <param name="Status">A <see cref="GdrQueryBlockStatus"/> value.</param>
 /// <param name="Code">The refusal code, for a refused or not-built block.</param>
@@ -132,7 +132,7 @@ public sealed record GdrQueryBlockRun(
 /// counts words a parsed reading meets while no approved reading settles which reading it is, a candidate and never evidence.
 /// </summary>
 /// <param name="Id">The claim's id.</param>
-/// <param name="Gdr">The <c>GDR-n</c> of the record holding it.</param>
+/// <param name="Gdr">The section number of the record holding it.</param>
 /// <param name="Section">The heading it sits under; null before the first heading.</param>
 /// <param name="Status">A <see cref="GdrQueryBlockStatus"/> value.</param>
 /// <param name="Code">The refusal code, for a refused or not-built claim.</param>
@@ -193,7 +193,7 @@ public static class GdrSectionDecision
 /// What <c>guide check --claims</c> found for one Grammar Guide section (a GDR), rolled up over its claims. The class counts add the claims' counts, so a
 /// word two claims of the section speak of is counted once for each. A section's claims that did not run contribute no word.
 /// </summary>
-/// <param name="Gdr">The <c>GDR-n</c> of the section.</param>
+/// <param name="Gdr">The section number of the section.</param>
 /// <param name="Title">The section's title.</param>
 /// <param name="Claims">How many <c>motif-claim</c> blocks the section holds.</param>
 /// <param name="ClaimsRun">How many of them ran and answered; the others are in <paramref name="ClaimsNotRun"/>, whose words are unknown.</param>
@@ -237,7 +237,7 @@ public sealed record GdrGuideRemainder(
 /// One claim a Trial's changed words touch (a changed word matches the claim's <c>words</c> block), as the Trial prints it: a bounded line, advisory only.
 /// </summary>
 /// <param name="Id">The claim's id.</param>
-/// <param name="Gdr">The <c>GDR-n</c> of the record holding it.</param>
+/// <param name="Gdr">The section number of the record holding it.</param>
 /// <param name="Section">The heading it sits under.</param>
 /// <param name="Words">How many changed words match the claim's words block.</param>
 /// <param name="Examples">At most three of them.</param>
@@ -248,7 +248,7 @@ public sealed record GdrClaimTouch(string Id, string? Gdr, string? Section, long
 /// <summary>One thing out of sync between the Grammar Guide and the grammar.</summary>
 /// <param name="Code">A <see cref="GdrSyncCodes"/> value.</param>
 /// <param name="Message">What is wrong and what to do, in a sentence.</param>
-/// <param name="Gdr">The <c>GDR-n</c> (or title) of the record concerned; null for a rule no record names.</param>
+/// <param name="Gdr">The section number (or title) of the record concerned; null for a rule no record names.</param>
 /// <param name="Section">The section heading concerned; null when the finding is about the whole record or none.</param>
 /// <param name="Kind">The kind of object concerned, in a person's words; null for an example.</param>
 /// <param name="Count">How many objects or examples the finding stands for.</param>

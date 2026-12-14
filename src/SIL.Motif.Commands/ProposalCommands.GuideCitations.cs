@@ -47,7 +47,7 @@ public static partial class ProposalCommands
             if (!agent) return null;
             throw new AnswerRefusal(RefusalCodes.GuideCiteRequired, FailureReason.InvalidArgument,
                 "An agent's grammar change must cite at least one Grammar Guide section, and this one cites none. " +
-                "Repeat the call with --guide <GDR-n>[,<GDR-n>...] (MCP: the guide argument, or guides on a compose or compose_batch " +
+                "Repeat the call with --guide <section-id>[,<section-id>...] (MCP: the guide argument, or guides on a compose or compose_batch " +
                 "row). List the sections with `guide list --project <fwdata>` (MCP: motif_guide_show without id).");
         }
         var sections = new List<Guid>();
@@ -64,7 +64,7 @@ public static partial class ProposalCommands
                 throw new AnswerRefusal(RefusalCodes.GuideCiteRequired, FailureReason.InvalidArgument,
                     $"No Grammar Guide section is named '{id}', so the change cites no section that resolves. " +
                     "Cite a section that exists: list them with `guide list --project <fwdata>` (MCP: motif_guide_show without id), " +
-                    "then repeat the call with --guide <GDR-n>[,<GDR-n>...].");
+                    "then repeat the call with --guide <section-id>[,<section-id>...].");
             if (!sections.Contains(section.Guid)) sections.Add(section.Guid);
         }
         return new OperationGuideRefs(who, sections);
@@ -80,7 +80,7 @@ public static partial class ProposalCommands
         return ProjectReadCache.ReadSaved(project, (_, cache) => ResolveGuideCitation(cache, null, agent, StagedSections(draftOperations)));
     }
 
-    // The Guide sections a Draft creates, by their GDR number and canonical id.
+    // The Guide sections a Draft creates, by their section number and canonical id.
     private static Dictionary<string, Guid> StagedSections(IEnumerable<DraftOperation> operations)
     {
         var staged = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
@@ -133,7 +133,7 @@ public static partial class ProposalCommands
         return new Refusal(RefusalCodes.ApplyAgentChangesUncited, FailureReason.Refused,
             $"Proposal {id} holds {uncited.Length} grammar change(s) an agent staged without citing a Grammar Guide section " +
             $"({string.Join(", ", uncited.Select(operation => operation.OperationId.Value).Take(5))}). " +
-            "An agent does not apply them. Restage them with --guide <GDR-n>, or ask the person to run: " +
+            "An agent does not apply them. Restage them with --guide <section-id>, or ask the person to run: " +
             (pendingChanges ? "motif apply --all-pending --project <fwdata>." : $"motif apply --proposal {id} --project <fwdata>."),
             Fact(("proposalId", id), ("operationIds", string.Join(",", uncited.Select(operation => operation.OperationId.Value)))));
     }

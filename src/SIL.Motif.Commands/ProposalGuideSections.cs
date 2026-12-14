@@ -17,7 +17,7 @@ namespace SIL.Motif.Commands;
 
 /// <summary>One Guide section a Proposal affects, with the objects it is affected through.</summary>
 /// <param name="Id">The section's canonical id.</param>
-/// <param name="Number">The section's <c>GDR-n</c>; empty when it has none.</param>
+/// <param name="Number">The section number; empty when it has none.</param>
 /// <param name="Title">The section's name.</param>
 /// <param name="Reason"><c>created</c>, <c>changed</c> or <c>links-changed-object</c>.</param>
 /// <param name="Via">The canonical id of each object an operation names that the section links, owns or sits under, in the order the operations name them.</param>

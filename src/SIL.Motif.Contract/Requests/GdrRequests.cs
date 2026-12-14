@@ -15,7 +15,7 @@ public sealed record GdrListRequest(string ProjectPath, BaselineToken? ExpectedB
 
 /// <summary>Reads one Grammar Guide section's Discussion from the current Baseline.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Id">The record's <c>GDR-n</c> abbreviation or its canonical id.</param>
+/// <param name="Id">The record's section number or its canonical id.</param>
 /// <param name="ExpectedBaseline">The required Baseline identity; null accepts the current Baseline.</param>
 /// <param name="AsOf">A Draft name or Proposal id whose edits of this section are shown as if applied; null shows the Baseline.</param>
 /// <param name="Limit">The most Discussion paragraphs one page holds, 1 to 200; with none, as many as fit the read budget.</param>
@@ -29,7 +29,7 @@ public sealed record GdrShowRequest(string ProjectPath, string Id, BaselineToken
 
 /// <summary>Stages an edit of one Grammar Guide section, given as FieldWorks Markdown, in a Draft.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Id">The record's <c>GDR-n</c> abbreviation or its canonical id.</param>
+/// <param name="Id">The record's section number or its canonical id.</param>
 /// <param name="Markdown">The whole record as <c>guide show --format fw-md</c> prints it, or the Discussion body alone.</param>
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
 public sealed record GdrEditRequest(string ProjectPath, string Id, string Markdown, string? Draft = null);
@@ -37,8 +37,8 @@ public sealed record GdrEditRequest(string ProjectPath, string Id, string Markdo
 /// <summary>Stages a new Grammar Guide section or part, with an optional body, in a Draft (ADR 0005).</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Title">The new item's title, plain text.</param>
-/// <param name="Parent">The <c>GDR-n</c> number or canonical id of the part or section it goes under; null for the top of the list.</param>
-/// <param name="After">The <c>GDR-n</c> number or canonical id of the sibling it follows; null puts it last under its parent.</param>
+/// <param name="Parent">The section number or canonical id of the part or section it goes under; null for the top of the list.</param>
+/// <param name="After">The section number or canonical id of the sibling it follows; null puts it last under its parent.</param>
 /// <param name="Markdown">The Discussion as FieldWorks Markdown, or null for an empty body.</param>
 /// <param name="WritingSystem">The title's writing system tag; null uses the project's default analysis writing system.</param>
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
@@ -47,17 +47,17 @@ public sealed record GdrAddRequest(string ProjectPath, string Title, string? Par
 
 /// <summary>Moves a Grammar Guide section, with its subtree, under another parent or to another place among its siblings.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Id">The section's <c>GDR-n</c> abbreviation or its canonical id; its number and id do not change.</param>
-/// <param name="Parent">The <c>GDR-n</c> number or canonical id of the new parent; null puts the section at the top of the list.</param>
-/// <param name="After">The <c>GDR-n</c> number or canonical id of the new sibling it follows; null puts it last (or first with <paramref name="Before"/>).</param>
-/// <param name="Before">The <c>GDR-n</c> number or canonical id of the new sibling it precedes; not given together with <paramref name="After"/>.</param>
+/// <param name="Id">The section number or its canonical id; its number and id do not change.</param>
+/// <param name="Parent">The section number or canonical id of the new parent; null puts the section at the top of the list.</param>
+/// <param name="After">The section number or canonical id of the new sibling it follows; null puts it last (or first with <paramref name="Before"/>).</param>
+/// <param name="Before">The section number or canonical id of the new sibling it precedes; not given together with <paramref name="After"/>.</param>
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
 public sealed record GdrMoveRequest(string ProjectPath, string Id, string? Parent = null, string? After = null,
     string? Before = null, string? Draft = null);
 
 /// <summary>Stages one judgement call, "A or B, I am choosing A, because ...", under a section's Decisions heading.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Id">The record's <c>GDR-n</c> abbreviation or its canonical id.</param>
+/// <param name="Id">The record's section number or its canonical id.</param>
 /// <param name="Choosing">The option taken.</param>
 /// <param name="Over">The option not taken.</param>
 /// <param name="Because">The reason, in one line.</param>
@@ -113,7 +113,7 @@ public sealed record GdrCheckRequest(string ProjectPath, BaselineToken? Expected
 
 /// <summary>Stages the saved tables of a Grammar Guide section's query blocks, or of every section's, in a Draft (ADR 0005).</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Id">The <c>GDR-n</c> number or canonical id of one section; null refreshes every section that has a query block.</param>
+/// <param name="Id">The section number or canonical id of one section; null refreshes every section that has a query block.</param>
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
 /// <param name="QueryId">The <c>id</c> of one query block to refresh; null refreshes every block of the section.</param>
 public sealed record GdrRefreshTablesRequest(string ProjectPath, string? Id = null, string? Draft = null, string? QueryId = null);

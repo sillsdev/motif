@@ -2,7 +2,7 @@
 
 `guide check --project <fwdata> [--no-run | --build] [--claims [--approved <file.jsonl>] [--at baseline|<proposal-id>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]]] [--timeout <seconds>] [--json]` reads the Grammar Guide of the current Baseline and reports what is out of step with the grammar: rules without a section, links to deleted objects, example words that no longer parse as their section says, and problems in the Guide's query blocks. Every finding is advisory; none blocks a Proposal, Apply or Trial.
 
-Each fenced `motif-query` block in the Guide is run read-only, through the same evaluator the window uses, for both `motif query` lines and `motif query words --in corpus:<paths>` lines. A block whose run line still uses the retired `corpus forms` query is refused with the retired verb and its `query words` replacement named, and nothing runs for it. A block that is refused, failed or cold is a finding, never a zero. The report lists one line per block: its id, its section (GDR-n and heading), its status, its row count and its time.
+Each fenced `motif-query` block in the Guide is run read-only, through the same evaluator the window uses, for both `motif query` lines and `motif query words --in corpus:<paths>` lines. A block whose run line still uses the retired `corpus forms` query is refused with the retired verb and its `query words` replacement named, and nothing runs for it. A block that is refused, failed or cold is a finding, never a zero. The report lists one line per block: its id, its section (section number and heading), its status, its row count and its time.
 
 - `ok`: the query answered. The count is word types; it reads "at least N" when the parse behind it is incomplete. For a `group-by` block the rows are groups, so the line also gives the words and tokens beneath them.
 - `refused`: the line was refused, and the finding carries the code (for example `guide-query.run-not-read-only` or `query.twin-needs-regex`).
@@ -53,7 +53,7 @@ Approved readings come from `--approved <file.jsonl>`, the file `query words --v
 
 ## Coverage by Guide section: `--claims`
 
-With `--claims` the answer also rolls the claims up by Guide section (GDR), so the Grammar Guide reads as a phenomenon checklist the engine measures. `--json` has a `sections` array with one entry per section in Guide order, and the text report has one line per section:
+With `--claims` the answer also rolls the claims up by Guide section, so the Grammar Guide reads as a phenomenon checklist the engine measures. `--json` has a `sections` array with one entry per section in Guide order, and the text report has one line per section:
 
 - `gdr`, `title`; `claims` (the `motif-claim` blocks the section holds), `claimsRun` and `claimsNotRun` (refused, failed, timed out, cold or skipped: their words are unknown, not zero).
 - `words` and `tokens` (the word types and tokens of the words blocks that ran), then the five classes of the claims above: `fits`, `fitsUnverified`, `doesNotFit`, `unknownPredicted`, `unknown`. The counts add the section's claims, so a word two claims of one section speak of is counted once for each.

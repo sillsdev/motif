@@ -89,7 +89,7 @@ public static partial class BacklogCommands
                     value = origin.ItemId;
                     break;
                 case BacklogLinkKinds.Guide:
-                    if (!GuidePattern.IsMatch(value)) return Invalid<ProposalMetaResponse>("A Guide section is named GDR-n, such as GDR-48.");
+                    if (!GuidePattern.IsMatch(value)) return Invalid<ProposalMetaResponse>("A Guide section id looks like GDR-48.");
                     value = value.ToUpperInvariant();
                     break;
                 case BacklogLinkKinds.NeedsDecision:

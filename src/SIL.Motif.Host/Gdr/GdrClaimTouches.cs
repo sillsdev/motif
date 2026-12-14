@@ -7,7 +7,7 @@ namespace SIL.Motif.Host.Gdr;
 
 /// <summary>What a Trial needs of one <c>motif-claim</c> block to tell whether a changed word touches it.</summary>
 /// <param name="Id">The claim's id.</param>
-/// <param name="Gdr">The <c>GDR-n</c> of the record holding it.</param>
+/// <param name="Gdr">The section number of the record holding it.</param>
 /// <param name="Section">The heading it sits under.</param>
 /// <param name="Pattern">The first <c>form ~ "..."</c> regex of its words block's run line; null when the block has none, so every changed word may belong to it.</param>
 public sealed record GdrClaimScope(string Id, string? Gdr, string? Section, string? Pattern);

@@ -17,7 +17,7 @@ public static partial class GuideClaimCheck
     /// <summary>
     /// One entry per record of <paramref name="records"/> in Guide order (a record with no claim is <see cref="GdrSectionStatus.Unclaimed"/>), rolled
     /// up over the claims in <paramref name="sources"/> whose runs are in <paramref name="runs"/> (same order). A claim whose record is not in
-    /// <paramref name="records"/> adds an entry at the end rather than being dropped. <paramref name="decisions"/> gives each <c>GDR-n</c> the judgement calls
+    /// <paramref name="records"/> adds an entry at the end rather than being dropped. <paramref name="decisions"/> gives each section number the judgement calls
     /// the Baseline records and how many more an open Draft stages; a section it omits has none.
     /// </summary>
     public static IReadOnlyList<GdrSectionCoverage> Sections(IReadOnlyList<(string Gdr, string Title)> records, IReadOnlyList<GdrClaimSource> sources,

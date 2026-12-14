@@ -45,7 +45,7 @@ public static partial class BacklogCommands
             if (request.Rung is < 1) return Invalid<BacklogItemResponse>("The rung counts from 1.");
             if (request.At is < 1) return Invalid<BacklogItemResponse>("The position counts from 1.");
             if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
-                return Invalid<BacklogItemResponse>("A Guide section is named GDR-n, such as GDR-48.");
+                return Invalid<BacklogItemResponse>("A Guide section id looks like GDR-48.");
             var repository = new BacklogRepository(database);
             string? parent = null;
             if (request.Parent is not null)
@@ -86,7 +86,7 @@ public static partial class BacklogCommands
             if (request.Parent is not null && request.NoParent) return Invalid<BacklogItemResponse>("Give a parent or no-parent, not both.");
             if (request.Rung is < 1 || request.At is < 1) return Invalid<BacklogItemResponse>("The rung and the position count from 1.");
             if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
-                return Invalid<BacklogItemResponse>("A Guide section is named GDR-n, such as GDR-48.");
+                return Invalid<BacklogItemResponse>("A Guide section id looks like GDR-48.");
             string? parent = null;
             if (request.Parent is not null)
             {
@@ -113,7 +113,7 @@ public static partial class BacklogCommands
             var chosen = new[] { request.Done, !string.IsNullOrWhiteSpace(request.Answer), !string.IsNullOrWhiteSpace(request.Drop) }.Count(on => on);
             if (chosen == 0)
                 return Refused<BacklogItemResponse>(RefusalCodes.BacklogCloseOutcomeRequired, FailureReason.InvalidArgument,
-                    "Closing needs an outcome: --done, --answer TEXT [--guide GDR-n] or --drop REASON [--superseded-by | --merged-into BI-n].");
+                    "Closing needs an outcome: --done, --answer TEXT [--guide <section-id>] or --drop REASON [--superseded-by | --merged-into BI-n].");
             if (chosen > 1) return Invalid<BacklogItemResponse>("Give one outcome: done, an answer or a drop reason.");
             var dropping = !string.IsNullOrWhiteSpace(request.Drop);
             if (!dropping && (request.SupersededBy is not null || request.MergedInto is not null || request.Cascade))
@@ -121,7 +121,7 @@ public static partial class BacklogCommands
             if (request.Guide is not null && string.IsNullOrWhiteSpace(request.Answer))
                 return Invalid<BacklogItemResponse>("A Guide section goes with an answer.");
             if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
-                return Invalid<BacklogItemResponse>("A Guide section is named GDR-n, such as GDR-48.");
+                return Invalid<BacklogItemResponse>("A Guide section id looks like GDR-48.");
             if (request.SupersededBy is not null && request.MergedInto is not null)
                 return Invalid<BacklogItemResponse>("Give superseded-by or merged-into, not both.");
             var repository = new BacklogRepository(database);
@@ -248,7 +248,7 @@ public static partial class BacklogCommands
                     value = origin.ItemId;
                     break;
                 case BacklogLinkKinds.Guide:
-                    if (!GuidePattern.IsMatch(value)) return Invalid<BacklogItemResponse>("A Guide section is named GDR-n, such as GDR-48.");
+                    if (!GuidePattern.IsMatch(value)) return Invalid<BacklogItemResponse>("A Guide section id looks like GDR-48.");
                     value = value.ToUpperInvariant();
                     break;
                 case BacklogLinkKinds.Resolves:
@@ -578,7 +578,7 @@ public static partial class BacklogCommands
                 throw new ImportRefusal(line, "closed/outcome", "is not done, answered or dropped");
             if (row.ClosedRef is not null && !ItemPattern.IsMatch(row.ClosedRef))
                 throw new ImportRefusal(line, "closed/" + (row.ClosedRefKind == "merged-into" ? "mergedInto" : "supersededBy"), "is not an item id");
-            if (row.ClosedGuide is not null && !GuidePattern.IsMatch(row.ClosedGuide)) throw new ImportRefusal(line, "closed/guide", "is not a GDR-n id");
+            if (row.ClosedGuide is not null && !GuidePattern.IsMatch(row.ClosedGuide)) throw new ImportRefusal(line, "closed/guide", "is not a Guide section id");
             foreach (var label in Field(line, "labels", () => node["labels"]?.AsArray().Select(l => (string?)l ?? "").ToList() ?? []))
             {
                 if (!IsLabelName(label)) throw new ImportRefusal(line, "labels", $"'{label}' is not one word with no spaces or commas");
@@ -590,7 +590,7 @@ public static partial class BacklogCommands
                 if (kind is null || !BacklogLinkKinds.All.Contains(kind)) throw new ImportRefusal(line, "links/kind", $"'{kind}' is not a link kind");
                 if (string.IsNullOrWhiteSpace(reference)) throw new ImportRefusal(line, "links/ref", "is empty");
                 if (kind == BacklogLinkKinds.Guide && !GuidePattern.IsMatch(reference))
-                    throw new ImportRefusal(line, "links/ref", $"'{reference}' is not a GDR-n id");
+                    throw new ImportRefusal(line, "links/ref", $"'{reference}' is not a Guide section id");
                 if (kind == BacklogLinkKinds.FollowUpOf && !ItemPattern.IsMatch(reference))
                     throw new ImportRefusal(line, "links/ref", $"'{reference}' is not an item id");
             }

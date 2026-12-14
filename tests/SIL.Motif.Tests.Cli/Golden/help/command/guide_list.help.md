@@ -1,6 +1,6 @@
 # List the Grammar Guide sections
 
-`guide list --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]` lists the sections of the Grammar Guide in the current Baseline, each with its `GDR-n` number, title and parent. It reads the Baseline only, so a project with no captured Baseline says "No Baseline yet" and lists nothing. Capture one with `motif baseline capture --project <fwdata>` after the first Guide is applied.
+`guide list --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]` lists the sections of the Grammar Guide in the current Baseline, each with its section number, title and parent. It reads the Baseline only, so a project with no captured Baseline says "No Baseline yet" and lists nothing. Capture one with `motif baseline capture --project <fwdata>` after the first Guide is applied.
 
 ## Paging
 

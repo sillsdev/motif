@@ -1,6 +1,6 @@
 # Grammar Guide and sync
 
-The Grammar Guide is the project's readable account of its grammar. Sections have stable `GDR-n` identities;
+The Grammar Guide is the project's readable account of its grammar. Sections have stable section number identities;
 Proposals explain changes. `motif_guide_check` shows where a section is out of sync with the grammar.
 
 When a Proposal changes a grammar object, read the relevant Guide section and record the chosen mechanism,

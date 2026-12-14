@@ -55,31 +55,31 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Project", "guide", "guide list",
             new[] { "guide list --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide show",
-            new[] { "guide show --project <fwdata> <GDR-n> [--as-of <draft-or-proposal>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json | --format fw-md]" }),
+            new[] { "guide show --project <fwdata> <section-id> [--as-of <draft-or-proposal>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json | --format fw-md]" }),
         new CliVerbDescriptor("Project", "guide", "guide edit",
-            new[] { "guide edit --project <fwdata> <GDR-n> --from-file <file.md | -> [--draft <name>] [--json]" }),
+            new[] { "guide edit --project <fwdata> <section-id> --from-file <file.md | -> [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide add",
-            new[] { "guide add --project <fwdata> --title <text> [--parent <GDR-n>] [--after <GDR-n>] [--from-file <file.md | ->] [--ws <tag>] [--draft <name>] [--json]" }),
+            new[] { "guide add --project <fwdata> --title <text> [--parent <section-id>] [--after <section-id>] [--from-file <file.md | ->] [--ws <tag>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide source add",
             new[] { "guide source add --project <fwdata> --kind <grammar|dictionary|corpus|analyser|article|person> --title <text> [--citation <text>] [--url <url>] [--repo <url>] [--revision <rev>] [--author <text>] [--edition <text>] [--license <text>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide source link",
-            new[] { "guide source link --project <fwdata> <GDR-n> <source-id-or-title> [--at <locator>] [--draft <name>] [--json]" }),
+            new[] { "guide source link --project <fwdata> <section-id> <source-id-or-title> [--at <locator>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide source list",
-            new[] { "guide source list --project <fwdata> [--kind <kind>] [--section <GDR-n>] [--source <id-or-title>] [--limit <n>] [--cursor <c>] [--json]" }),
+            new[] { "guide source list --project <fwdata> [--kind <kind>] [--section <section-id>] [--source <id-or-title>] [--limit <n>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide pattern add",
-            new[] { "guide pattern add --project <fwdata> <GDR-n> <form> <form> [<form>...] [--pos <id>] [--infl-class <id>] [--slot <id>] [--draft <name>] [--json]" }),
+            new[] { "guide pattern add --project <fwdata> <section-id> <form> <form> [<form>...] [--pos <id>] [--infl-class <id>] [--slot <id>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide pattern retire",
             new[] { "guide pattern retire --project <fwdata> <pattern-id> [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide pattern approve",
             new[] { "guide pattern approve --project <fwdata> <pattern-id> [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide reaffirm",
-            new[] { "guide reaffirm --project <fwdata> --reason <one line> [--section <GDR-n>] [--draft <name>] [--json]" }),
+            new[] { "guide reaffirm --project <fwdata> --reason <one line> [--section <section-id>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide move",
-            new[] { "guide move --project <fwdata> <GDR-n> [--parent <GDR-n>] [--after <GDR-n> | --before <GDR-n>] [--draft <name>] [--json]" }),
+            new[] { "guide move --project <fwdata> <section-id> [--parent <section-id>] [--after <section-id> | --before <section-id>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide refresh-tables",
-            new[] { "guide refresh-tables --project <fwdata> [<GDR-n>] [--query <id>] [--draft <name>] [--json]" }),
+            new[] { "guide refresh-tables --project <fwdata> [<section-id>] [--query <id>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide decide",
-            new[] { "guide decide --project <fwdata> <GDR-n> --choosing <A> --over <B> --because <reason> [--dry-run] [--draft <name>] [--json]",
+            new[] { "guide decide --project <fwdata> <section-id> --choosing <A> --over <B> --because <reason> [--dry-run] [--draft <name>] [--json]",
                 "guide decide --project <fwdata> --from <file.jsonl|-> [--dry-run] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide check",
             new[] { "guide check --project <fwdata> [--no-run | --build] [--claims [--approved <file.jsonl>] [--at <baseline|proposal-id>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]]] [--timeout <seconds>] [--json]" }),
@@ -574,7 +574,7 @@ public static class CliVerbCatalog
             "Trace", "forms", "forms transduce",
             new[]
             {
-                "forms transduce --from <ws> --to <ws> (--converter <icu-id> | --converter-rules <file>) [--kinds lexeme,allomorph,phoneme-code,wordform] --project <fwdata> [--overwrite] [--write --draft <name> [--guide <GDR-n>[,<GDR-n>...]]] [--json]",
+                "forms transduce --from <ws> --to <ws> (--converter <icu-id> | --converter-rules <file>) [--kinds lexeme,allomorph,phoneme-code,wordform] --project <fwdata> [--overwrite] [--write --draft <name> [--guide <section-id>[,<section-id>...]]] [--json]",
                 "Fills the --to writing system's forms from the --from forms with an ICU transliterator such as Tamil-Latin, once, as FieldWorks' Bulk Edit,",
                 "Transduce does (--converter-rules takes a file of custom ICU transform rules; --kinds limits which kinds convert, so phoneme codes can take their own rules in a second pass): lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it only counts what it would fill, skip (the target already",
                 "holds text, kept unless --overwrite, or already equals the result) and fail (the converter gave nothing). --write stages the writes in the Draft; a person Applies.",
@@ -657,7 +657,7 @@ public static class CliVerbCatalog
             new[] { "list requests --project <fwdata> [--status open|answered] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "backlog", "backlog add",
             new[] {
-                "backlog add --project <fwdata> --title <text> [--intent <text>] [--parent <BI-n> [--at <n>]] [--scope <text>] [--word-set <id>] [--words <w,...>] [--effect gain|change|lose] [--rung <n>] [--guide <GDR-n>] [--label <l,...>] [--blocked-by <BI-n|ref,...>] [--cite <text>] [--question] [--json]" }),
+                "backlog add --project <fwdata> --title <text> [--intent <text>] [--parent <BI-n> [--at <n>]] [--scope <text>] [--word-set <id>] [--words <w,...>] [--effect gain|change|lose] [--rung <n>] [--guide <section-id>] [--label <l,...>] [--blocked-by <BI-n|ref,...>] [--cite <text>] [--question] [--json]" }),
         new CliVerbDescriptor("Commands", "backlog", "backlog list",
             new[] {
                 "backlog list --project <fwdata> [--open | --closed] [--outcome done|answered|dropped] [--question] [--needs-decision [<role>]] [--stage draft|proposed] [--label <l>] [--parent <BI-n>] [--blocked] [--blocked-by <BI-n|ref>] [--found-during <BI-n|proposal>] [--cursor <c>] [--limit <n>] [--json]" }),
@@ -666,10 +666,10 @@ public static class CliVerbCatalog
                 "backlog show <BI-n> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "backlog", "backlog edit",
             new[] {
-                "backlog edit <BI-n> --project <fwdata> [--title <text>] [--intent <text>] [--scope <text>] [--parent <BI-n> | --no-parent] [--at <n>] [--rung <n>] [--guide <GDR-n>] [--json]" }),
+                "backlog edit <BI-n> --project <fwdata> [--title <text>] [--intent <text>] [--scope <text>] [--parent <BI-n> | --no-parent] [--at <n>] [--rung <n>] [--guide <section-id>] [--json]" }),
         new CliVerbDescriptor("Commands", "backlog", "backlog close",
             new[] {
-                "backlog close <BI-n> --project <fwdata> (--done | --answer <text> [--guide <GDR-n>] | --drop <reason> [--superseded-by <BI-n> | --merged-into <BI-n>] [--cascade]) [--json]" }),
+                "backlog close <BI-n> --project <fwdata> (--done | --answer <text> [--guide <section-id>] | --drop <reason> [--superseded-by <BI-n> | --merged-into <BI-n>] [--cascade]) [--json]" }),
         new CliVerbDescriptor("Commands", "backlog", "backlog label add",
             new[] {
                 "backlog label add <BI-n> <label>[,<label>...] --project <fwdata> [--json]" }),
@@ -684,10 +684,10 @@ public static class CliVerbCatalog
                 "backlog label list --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "backlog", "backlog link",
             new[] {
-                "backlog link <BI-n> --project <fwdata> (--blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <GDR-n> | --needs-decision <role> --ask <question>) [--json]" }),
+                "backlog link <BI-n> --project <fwdata> (--blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision <role> --ask <question>) [--json]" }),
         new CliVerbDescriptor("Commands", "backlog", "backlog unlink",
             new[] {
-                "backlog unlink <BI-n> --project <fwdata> (--blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <GDR-n> | --needs-decision [<role>] [--answer <text>]) [--json]" }),
+                "backlog unlink <BI-n> --project <fwdata> (--blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision [<role>] [--answer <text>]) [--json]" }),
         new CliVerbDescriptor("Commands", "backlog", "backlog export",
             new[] {
                 "backlog export --project <fwdata> [--out <items.jsonl> [--force]] [--json]" }),
@@ -711,7 +711,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis link",
             new[]
             {
-                "hypothesis link <H-n> --project <fwdata> [--proposal <id,...>] [--guide <GDR-n> --guide-section <text> | --guide-none <reason>] [--json]",
+                "hypothesis link <H-n> --project <fwdata> [--proposal <id,...>] [--guide <section-id> --guide-section <text> | --guide-none <reason>] [--json]",
             }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis grade",
             new[]
@@ -755,9 +755,9 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "proposal", "proposal label remove",
             new[] { "proposal label remove <proposalId|draftName> <label>[,<label>...] --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal link",
-            new[] { "proposal link <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --guide <GDR-n> | --needs-decision <role> --ask <question>) [--json]" }),
+            new[] { "proposal link <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --guide <section-id> | --needs-decision <role> --ask <question>) [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal unlink",
-            new[] { "proposal unlink <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --guide <GDR-n> | --needs-decision [<role>] [--answer <text>]) [--json]" }),
+            new[] { "proposal unlink <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --guide <section-id> | --needs-decision [<role>] [--answer <text>]) [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal looked-at",
             new[]
             {
@@ -787,7 +787,7 @@ public static class CliVerbCatalog
                                    "order-allomorphs";
         var guideSuffix = SIL.Motif.Commands.ProposalCommands.CitesGuideSections(descriptor.Verb) &&
                           !descriptor.UsageLines.Any(line => line.Contains("--guide", StringComparison.Ordinal))
-            ? " [--guide <GDR-n>[,<GDR-n>...]]" : "";
+            ? " [--guide <section-id>[,<section-id>...]]" : "";
         var citeSuffix = supportsCitation && !descriptor.UsageLines.Any(line => line.Contains("--cite-source", StringComparison.Ordinal))
             ? " [--cite-source <text> [--cite-locator <text>]]" : "";
         return guideSuffix + citeSuffix == "" ? descriptor : descriptor with

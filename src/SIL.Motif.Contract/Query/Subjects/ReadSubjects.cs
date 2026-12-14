@@ -37,7 +37,7 @@ public static class ReadSubjects
         Text("redundant", "true when another stem plus a derivational affix spells this stem's lexeme form (a redundant stem); an affix entry is never redundant."),
         Many("redundant-of", "The ids of the base entries that spell it with a derivational affix."),
         Text("redundancy", "The strongest candidate: strong (the base's category fits the affix's From category, the stem's fits its To category and the stem's gloss contains the base's), category (both categories fit) or form (spelling only)."),
-        Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or GDR-n, and exists. Read from the Guide of the state read."),
+        Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or section number, and exists. Read from the Guide of the state read."),
         Many("origin", "The applied Proposal that created or last changed the entry or an object it owns, as {id, proposal, composer, applied}: composer is the catalog verb that made the change (unknown for a Proposal applied before composers were kept) and applied is when its Receipt was recorded. Joined from the project's Receipts, so it needs --project; empty when no applied Proposal touched the entry, and test with is a Proposal id or composer, and exists."),
         Preset("bases", "Each candidate as {base, baseForm, affix, affixForm, direction, categoryCheck, glossMatch}, strongest first; direction is suffix or prefix by the affix's morph type, categoryCheck is match, open, from-only, to-only or mismatch. Allomorph environments are not checked.", SubjectColumnKind.Multi),
         Text("bibliography", "ILexEntry.Bibliography in the best analysis writing system; test with ~, such as --where 'bibliography ~ \"kaikki@\"'."),
@@ -65,7 +65,7 @@ public static class ReadSubjects
         Text("features-id", "The canonical id of the feature structure that features shows, the featStruc a compose-author-feature-value or compose-remove-feature-value call names; null when the analysis has none."),
         Text("to-features-id", "A derivation's ToMsFeatures structure id, the featStruc of side: to; null when it has none."),
         Text("to-features", "A derivation's ToMsFeatures in bracketed FieldWorks notation."),
-        Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or GDR-n, and exists. Read from the Guide of the state read."),
+        Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or section number, and exists. Read from the Guide of the state read."),
         Preset("guid", "The analysis's guid.", SubjectColumnKind.Text),
     ], ["id", "entry", "kind", "category", "class", "slots", "features", "exception-features"], "id", "motif query msas --project <fwdata>");
 
@@ -82,7 +82,7 @@ public static class ReadSubjects
         Text("search", "The headword and gloss folded to lower case without diacritics; test with ~."),
         Text("bibliography", "ILexSense.Bibliography in the best analysis writing system; test with ~."),
         Text("source", "ILexSense.Source, a single string; test with ~."),
-        Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or GDR-n, and exists. Read from the Guide of the state read."),
+        Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or section number, and exists. Read from the Guide of the state read."),
         Preset("guid", "The sense's guid.", SubjectColumnKind.Text),
     ], ["id", "entry", "msa", "gloss", "outline"], "entry", "motif query senses --project <fwdata>");
 
@@ -124,7 +124,7 @@ public static class ReadSubjects
         Text("stratum", "A compound rule's stratum, when it names one."),
         Text("inflect-before-compounding", "true when the compound rule lets its non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false when it does not; null for any other object. Recorded in the project's parser settings; The pinned PanGloss reads it but does not act on it yet: it loads the rule with the option off and warns grammar.compound-rule.before-compounding-not-honoured."),
         Text("derive-before-compounding", "true when the compound rule lets its non-head take derivational affixes before compounding (sillsdev/machine#676), false when it does not; null for any other object. Recorded and carried as inflect-before-compounding is."),
-        Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or GDR-n, and exists. Read from the Guide of the state read."),
+        Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or section number, and exists. Read from the Guide of the state read."),
         Preset("link", "The silfw: link that opens the object in FieldWorks, at its nearest owner a tool lists; null when no tool lists it, or when the read has no project name.", SubjectColumnKind.Text),
         Preset("detail", "The full grammar item of the object, with its kind-specific fields.", SubjectColumnKind.Text),
         Preset("guid", "The object's guid.", SubjectColumnKind.Text),
@@ -183,7 +183,7 @@ public static class ReadSubjects
         Text("disposition", "The category of the word type's standing disposition (name, loan, other-language, abbreviation, numeral, non-word or misspelling); absent when it has none; needs --project; test it with exists."),
         Many("matches", "Where each phon or env predicate of --where matched the word; added when the where has one."),
         Many("realizes", "The variants of each realizes predicate the word carries; added when the where has one."),
-        Many("guide", "The Guide sections that link a wordform spelled like the word, or whose evidence names it, each {id, number, title}; test with is a section id or GDR-n, and exists; needs --project, and reads the Guide of the state --at names: the Baseline (the default), a Proposal id (the Guide as the Proposal would leave it), trial:<jobId> (the Trial's frozen copy) or file: (draft: and retire: hold no Guide and are refused as guide.at-baseline-only)."),
+        Many("guide", "The Guide sections that link a wordform spelled like the word, or whose evidence names it, each {id, number, title}; test with is a section id or section number, and exists; needs --project, and reads the Guide of the state --at names: the Baseline (the default), a Proposal id (the Guide as the Proposal would leave it), trial:<jobId> (the Trial's frozen copy) or file: (draft: and retire: hold no Guide and are refused as guide.at-baseline-only)."),
         Preset("analyses", "The word's stored analyses in the project's current Baseline: each with its opinion (approved, disapproved or candidate), its id, how many positions in Texts use it (occurrences) and its morphs as form, gloss, category and link; the row also gets inFieldWorks (the Baseline holds a wordform with this spelling), wordLink (the Word Analyses link, absent when several wordforms share the spelling) and scriptSpelling (the spelling in the other vernacular writing system), and the answer gets baseline (the token and times) and isStale (the save is newer than the Baseline); needs --project and form in --select; read for the rows of the page only.", SubjectColumnKind.Multi),
         Preset("positions", "Where Texts use each stored analysis of the word, per analysis id as <segment guid>:<index> (the segment guid is the durable container); a page lists at most 12 per analysis and --out lists all, occurrences in analyses is the full count; needs --project and form in --select.", SubjectColumnKind.Multi),
         Preset("parses", "The readings the grammar at --at accepts for the word, parsed from its own parse of the project: a list with one list of morphs per reading, in surface order, each morph as text, entry (the lexical entry id), msa (the analysis id), form (the allomorph id) and slot (the template slot id the derivation filled with the affix; null when it fills none); empty when the word has no reading, null when the word is not in the parse index; needs --at and --project, and a page cuts to the 8 KB budget like any rows.", SubjectColumnKind.Multi),
@@ -213,7 +213,7 @@ public static class ReadSubjects
         Text("change-id", "The change's id: the sha256 of the word in NFD, the bucket and the signature; a sense change's signature is the pair."),
         Text("group", "The signature group: the sha256 of the bucket and the signature, shared by every word's change of that bucket and signature."),
         Text("alert", "The Alert the change raises, from the project's approvals and spelling marks as they stand now, or empty when it raises none."),
-        Many("guide", "The Guide sections that link an entry, MSA or allomorph of the Reading (or an owner of it), or a wordform spelled like the word, or whose evidence names the word, each {id, number, title}, read from the Trial's frozen copy: the Guide as the Proposal would leave it; test with is a section id or GDR-n, and exists; needs --project."),
+        Many("guide", "The Guide sections that link an entry, MSA or allomorph of the Reading (or an owner of it), or a wordform spelled like the word, or whose evidence names the word, each {id, number, title}, read from the Trial's frozen copy: the Guide as the Proposal would leave it; test with is a section id or section number, and exists; needs --project."),
     ], ["word", "case", "side", "signature", "count", "change", "mechanism"], "word", "motif query readings --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline");
 
     /// <summary>Affected: one row per word of the corpus a Proposal could change the parse of, by the marked screen of the Baseline and of the grammar after it.</summary>
@@ -230,7 +230,7 @@ public static class ReadSubjects
     public static readonly SubjectDescriptor Guide = new("guide", "Guide section", "One row per Grammar Guide section, with the objects its Discussion links (a link to an owner covers what it owns), the words its evidence names and the ambiguity patterns it owns; the other direction is the guide column of objects, entries, msas, senses, words and readings.",
     [
         Text("id", "The section's canonical id."),
-        Text("number", "The section's GDR-n; empty when it has none."),
+        Text("number", "The section number; empty when it has none."),
         Text("title", "The section's name."),
         Text("parent", "The canonical id of the section that owns it; empty for a top-level section."),
         Count("links", "How many distinct objects its Discussion links."),

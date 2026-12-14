@@ -260,7 +260,7 @@ public sealed record ComposeBatchRequest(
 /// <param name="As">An optional label a later step may write as <c>@label</c> in place of the id this step creates.</param>
 /// <param name="Cite">An optional source this step's changes were taken from.</param>
 /// <param name="Guides">
-/// Grammar Guide sections this step's changes rest on, each a GDR number or canonical id. They replace the call's default for
+/// Grammar Guide sections this step's changes rest on, each a section number or canonical id. They replace the call's default for
 /// this step; an agent's step must end with at least one that resolves.
 /// </param>
 public sealed record ComposeStepRequest(string Verb, JsonElement Intent, string? As = null, OperationCitation? Cite = null,

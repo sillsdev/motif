@@ -73,7 +73,7 @@ internal static class ApplyStaleLinks
         if (stale.Count > 0)
             text.Append("If they still hold, reopen the Proposal's Draft and reaffirm them in it with one command, then finalize, dry-run and apply again: " +
                 "motif guide reaffirm --project <fwdata> --reason \"<one line: why they still hold>\". It covers the patterns this Proposal touches; " +
-                "staleness this Proposal does not touch is cleared separately with --section <GDR-n>. ");
+                "staleness this Proposal does not touch is cleared separately with --section <section-id>. ");
         if (unrepairable.Count > 0)
             text.Append("A dangling or unreadable pattern cannot be reaffirmed: retire it in the Proposal with motif guide pattern retire <pattern-id> " +
                 $"(ids: {string.Join(", ", unrepairable.Take(5))}) and stage a new one if it should still cover words.");

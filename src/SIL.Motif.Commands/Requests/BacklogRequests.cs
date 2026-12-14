@@ -11,7 +11,7 @@ namespace SIL.Motif.Commands.Requests;
 /// <param name="Words">Target words.</param>
 /// <param name="Effect"><c>gain</c>, <c>change</c> or <c>lose</c>: what the change should do to the target words.</param>
 /// <param name="Rung">The mechanism-ladder rung planned, from 1.</param>
-/// <param name="Guide">A Guide section the item cites, as <c>GDR-n</c>; kept as a link.</param>
+/// <param name="Guide">A Guide section the item cites, as section number; kept as a link.</param>
 /// <param name="Labels">Labels to put on the item; each must be defined.</param>
 /// <param name="BlockedBy">Items or external references that block it, such as <c>BI-3</c> or <c>pangloss#891</c>.</param>
 /// <param name="Cites">Free-text citations.</param>
@@ -57,7 +57,7 @@ public sealed record ShowBacklogItemRequest(string FwDataPath, string ProductVer
 /// <param name="NoParent">Make the item a root.</param>
 /// <param name="At">A new place among the parent's children.</param>
 /// <param name="Rung">A new planned rung.</param>
-/// <param name="Guide">A Guide section to cite, as <c>GDR-n</c>; kept as a link.</param>
+/// <param name="Guide">A Guide section to cite, as section number; kept as a link.</param>
 public sealed record EditBacklogItemRequest(
     string FwDataPath, string ProductVersion, string ItemId, string? Title = null, string? Intent = null, string? Scope = null,
     string? Parent = null, bool NoParent = false, int? At = null, int? Rung = null, string? Guide = null);
@@ -67,7 +67,7 @@ public sealed record EditBacklogItemRequest(
 /// <param name="ItemId">The item, as <c>BI-n</c>.</param>
 /// <param name="Done">Close the item as Done by hand, when no Proposal resolves it.</param>
 /// <param name="Answer">The answer, which closes the item as Answered.</param>
-/// <param name="Guide">The Guide section an answer cites, as <c>GDR-n</c>.</param>
+/// <param name="Guide">The Guide section an answer cites, as section number.</param>
 /// <param name="Drop">The reason, which closes the item as Dropped.</param>
 /// <param name="SupersededBy">With a drop: the item that replaces this one.</param>
 /// <param name="MergedInto">With a drop: the item this one was merged into.</param>
@@ -105,7 +105,7 @@ public sealed record ListBacklogLabelsRequest(string FwDataPath, string ProductV
 /// <param name="FoundDuring">The item, or Proposal id, the item was found during.</param>
 /// <param name="FollowUpOf">The item this one follows up.</param>
 /// <param name="ResolvedBy">A Draft name or Proposal id that resolves the item: the item is Done when that Proposal is applied.</param>
-/// <param name="Guide">A Guide section the item cites, as <c>GDR-n</c>.</param>
+/// <param name="Guide">A Guide section the item cites, as section number.</param>
 /// <param name="NeedsDecision">The role that has to decide, such as <c>owner</c>; needs <paramref name="Question"/>.</param>
 /// <param name="Question">With needs-decision: the question the role decides.</param>
 public sealed record LinkBacklogItemRequest(

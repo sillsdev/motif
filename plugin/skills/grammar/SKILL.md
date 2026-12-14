@@ -62,3 +62,29 @@ Ask of every package: what broader rule was tried, and was a neighbour widened o
 `motif_hypothesis_test`, `motif_hypothesis_decide`, `motif_hypothesis_link`, `motif_hypothesis_answer` and
 `motif_hypothesis_report`, and lists them with `motif_list_hypotheses`. They are in the full profile and need no switch.
 The Guide check is `motif_guide_check` and the Guide's decide verb is `motif_guide_decide`; both are in the full profile and need no switch. `motif_guide_show` with no `id` lists the sections.
+
+## Writing a Guide section
+
+A Guide section is read by a field linguist who knows FLEx and has not seen your session. Write for that person.
+
+- Use full sentences with articles. Say "the plural suffix attaches to the noun stem", not "pl suffix on N stem".
+- Use FieldWorks terms: inflectional template, slot, affix allomorph, environment, natural class, stem name,
+  inflection class, exception feature, compound rule, ad hoc rule.
+- Keep process out of the grammar. Leave out commit shas, build or version numbers, and words from the work
+  process (gate, lane, Trial cost, pinned build). Do not describe the tool chain or the scripts you ran.
+- Use a short id (such as q31 or c11) only after the Guide's glossary defines it, and spell it out at first use.
+- Say what the grammar does and why. A reader should learn the rule, the words it covers and the exceptions.
+
+Before and after:
+
+- Before: "Native Guide write status: unavailable in pinned Motif a16a7887."
+  After: "This section was written by hand, because the Motif version in use could not yet write Guide sections."
+  (Better still, leave it out: how the section was written is not grammar.)
+- Before: "the gate refused the slot while they stayed"
+  After: "The locative-enclitic slot cannot be added while these two affixes still sit in the earlier slot."
+- Before: "GDR-8/GDR-9 (q32), on hold"
+  After: "The object-prefix section and the relative-suffix section are open questions for the speakers
+  (see the question list at the end of this part)."
+
+When the text is drafted, run the humanizer pass over it. It removes stock phrases, filler and forced contrasts,
+and keeps the wording plain.

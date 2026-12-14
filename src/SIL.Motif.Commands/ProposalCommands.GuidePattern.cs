@@ -283,7 +283,7 @@ public static partial class ProposalCommands
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNothingStale, FailureReason.Refused, scope is not null
                                 ? $"No ambiguity pattern of section {section} is stale in this Draft's state, so there is nothing to reaffirm."
                                 : "This Draft makes no ambiguity pattern stale. Staleness that was already in the project is cleared one section at a time: " +
-                                  "guide reaffirm --section <GDR-n> --reason \"<why>\"; find the sections with query guide --select id,number,pattern-state --where 'pattern-state has stale'.");
+                                  "guide reaffirm --section <section-id> --reason \"<why>\"; find the sections with query guide --select id,number,pattern-state --where 'pattern-state has stale'.");
                         ResolveGuideCitation(cache, [.. targets.Select(pattern => CanonicalId.FromGuid(pattern.Section).Value).Distinct()], IsAgentCall);
                         if (CallerIdentity.IsAgent && targets.Where(pattern => pattern.Block!.Class != GuidePatternBlock.AgentClass || pattern.Block.By != CallerIdentity.Creator)
                                 .Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).ToList() is { Count: > 0 } notOwn)

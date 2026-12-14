@@ -2554,12 +2554,12 @@
   },
   "guide add": {
     "title": "Add a Guide section",
-    "description": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent GDR-n number, a project with no Grammar Guide list gets the list too, and nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is guide add, apply, baseline capture, then guide check, because the Guide reads see only the Baseline.",
+    "description": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent section number, a project with no Grammar Guide list gets the list too, and nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is guide add, apply, baseline capture, then guide check, because the Guide reads see only the Baseline.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "title": "The new item's title, plain text on one line.",
-      "parent": "The GDR-n number or canonical id of the part or section it goes under; omit for the top of the list.",
-      "after": "The GDR-n number or canonical id of the sibling it follows; omit to put it last under its parent.",
+      "parent": "The section number or canonical id of the part or section it goes under; omit for the top of the list.",
+      "after": "The section number or canonical id of the sibling it follows; omit to put it last under its parent.",
       "markdown": "The Discussion body as FieldWorks Markdown, without front matter; omit for an empty body.",
       "writingSystem": "The title's writing system tag; omit for the project's default analysis writing system.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
@@ -2580,25 +2580,25 @@
     "description": "Stages an edit of one existing Grammar Guide section, given as FieldWorks Markdown, in a Draft: the whole record that guide show prints with format fw-md, or the Discussion body alone. Nothing reaches the FieldWorks project until a person applies the Draft, and a Guide edit changes no word, so its Trial is exempt from the Autonomous gate. A new section is added with guide add, and when the Draft already holds an edit of the section, start from guide show with asOf set to that Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
-      "id": "The section's GDR-n number or canonical id.",
+      "id": "The section number or canonical id.",
       "markdown": "The whole record as guide show prints it with format fw-md, or the Discussion body alone, as FieldWorks Markdown.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
   },
   "guide list": {
     "title": "List Grammar Guide sections",
-    "description": "Lists the sections of the project's Grammar Guide from the current Baseline, each with its GDR-n number. Reads nothing until a Baseline is captured, and pages within the 8 KB read budget (limit, cursor, out). Over MCP, motif_guide_show with no id lists the sections.",
+    "description": "Lists the sections of the project's Grammar Guide from the current Baseline, each with its section number. Reads nothing until a Baseline is captured, and pages within the 8 KB read budget (limit, cursor, out). Over MCP, motif_guide_show with no id lists the sections.",
     "source": "Hand-written from the Grammar Guide read command."
   },
   "guide move": {
     "title": "Move a Grammar Guide section",
-    "description": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to another place among its siblings in a Draft. The section keeps its GDR-n number and its id, so links to it stay valid. Nothing reaches the FieldWorks project until a person applies the Draft.",
+    "description": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to another place among its siblings in a Draft. The section keeps its section number and its id, so links to it stay valid. Nothing reaches the FieldWorks project until a person applies the Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
-      "id": "The section's GDR-n number or canonical id.",
-      "parent": "The GDR-n number or canonical id of the new parent; omit for the top of the list.",
-      "after": "The GDR-n number or canonical id of the new sibling it follows; omit to put it last under its parent.",
-      "before": "The GDR-n number or canonical id of the new sibling it precedes; not together with after.",
+      "id": "The section number or canonical id.",
+      "parent": "The section number or canonical id of the new parent; omit for the top of the list.",
+      "after": "The section number or canonical id of the new sibling it follows; omit to put it last under its parent.",
+      "before": "The section number or canonical id of the new sibling it precedes; not together with after.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
   },
@@ -2607,7 +2607,7 @@
     "description": "Stages an ambiguity pattern as an item under the Guide section that explains it, with one child item per concurrent form, each a line of links to the analyses in surface order. One Draft operation makes them all, and nothing reaches the FieldWorks project until a person applies the Draft. The section is the call's citation, so an agent must name one that exists, and a pattern approves no word; read patterns back with query guide and the patterns preset.",
     "source": "Hand-written from the ambiguity pattern storage design in #1455 and ADR 0044.",
     "fields": {
-      "section": "The Guide section that explains the ambiguity, by GDR-n number or canonical id.",
+      "section": "The Guide section that explains the ambiguity, by number or canonical id.",
       "forms": "The concurrent forms, at least two; each is the canonical ids of its analyses in surface order, joined by +, or (none) for the alternative that is only the shared morphs. A morph in every form is refused: a pattern is what differs.",
       "pos": "Narrows the pattern to one category, by canonical id.",
       "infl-class": "Narrows the pattern to one inflection class, by canonical id.",
@@ -2639,7 +2639,7 @@
     "source": "Hand-written from the Apply rule of the #1275 design and #1459.",
     "fields": {
       "reason": "One line, at most 200 characters, saying why the patterns still hold; required, and shown in the next Trial report.",
-      "section": "Narrows to the stale patterns of one Guide section, by GDR-n number or canonical id; omit for the patterns this Draft makes stale.",
+      "section": "Narrows to the stale patterns of one Guide section, by number or canonical id; omit for the patterns this Draft makes stale.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
   },
@@ -2648,7 +2648,7 @@
     "description": "Runs each corpus block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window's Save table write a table, and Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
-      "id": "The section's GDR-n number or canonical id; omit for every section with a query block.",
+      "id": "The section number or canonical id; omit for every section with a query block.",
       "queryId": "The id of one query block to refresh; omit for every block of the section.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
@@ -2680,7 +2680,7 @@
     "description": "Stages a citation line at the end of a Guide section's Discussion: 'Source: <link to the source>, at: <locator>'. The section then lists the source as cited by it. The section and the source are read as the Draft will leave the project, so a source staged just before counts, and a repeated citation is reported unchanged; no other paragraph changes.",
     "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
     "fields": {
-      "section": "The Guide section, by GDR-n number or canonical id.",
+      "section": "The Guide section, by number or canonical id.",
       "source": "The source, by canonical id from guide source list or by its title when only one source has it.",
       "at": "Where in the source: p. 214, a chapter, a corpus range. Written after 'at:' on the citation line.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
@@ -2692,7 +2692,7 @@
     "source": "Hand-written from the Guide Sources design in #1280 and ADR 0042.",
     "fields": {
       "kind": "Only sources of this kind.",
-      "section": "Only sources this section cites, by GDR-n number or canonical id.",
+      "section": "Only sources this section cites, by number or canonical id.",
       "source": "Only this source, by canonical id or unique title.",
       "limit": "The page size; the default is 25 and the most is 100.",
       "cursor": "The cursor a previous page returned; omit to start at the beginning."

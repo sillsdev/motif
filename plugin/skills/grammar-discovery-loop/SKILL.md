@@ -45,7 +45,7 @@ Tools marked **full** are reached only with `--profile full`; the rest are in th
    fewest objects. A list only after a FAIL on record or for a lexical fact.
    [references/encode-and-record.md](references/encode-and-record.md)
 7. **Update the Guide in the same Proposal** (`motif_guide_edit`, full), then `motif_hypothesis_link` and `motif_hypothesis_decide` (full).
-   Read [references/gdr-sync.md](references/gdr-sync.md) and [references/black-guidance.md](references/black-guidance.md) first.
+   Read [references/guide-sync.md](references/guide-sync.md) and [references/black-guidance.md](references/black-guidance.md) first.
    Spelling calls (variants, rejected non-standard forms) go in the Guide section "Spelling variants and non-standard forms"; its rejected list is `motif_query(from: "wordforms", where: "spelling-status=incorrect")`.
 8. **Sweep weekly**: disable, Trial, bisect, delete what a rule context already implies.
    [references/encode-and-record.md](references/encode-and-record.md)

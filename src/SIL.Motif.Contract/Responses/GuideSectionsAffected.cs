@@ -4,7 +4,7 @@ namespace SIL.Motif.Contract.Responses;
 
 /// <summary>One Grammar Guide section a Proposal affects.</summary>
 /// <param name="Id">The section's canonical id.</param>
-/// <param name="Number">The section's <c>GDR-n</c>; empty when it has none.</param>
+/// <param name="Number">The section number; empty when it has none.</param>
 /// <param name="Title">The section's name.</param>
 /// <param name="Reason"><c>created</c> or <c>changed</c> when the Proposal itself adds, edits, moves or deletes the section, <c>links-changed-object</c> when it only changes an object the section links or an owner of one.</param>
 public sealed record AffectedGuideSection(string Id, string Number, string Title, string Reason);

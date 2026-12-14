@@ -14,7 +14,7 @@ internal static class GuideArgument
     internal const string Name = "guide";
 
     internal const string Description =
-        "Grammar Guide sections this change rests on, as a comma list of GDR numbers or canonical ids, such as GDR-62,GDR-61. " +
+        "Grammar Guide sections this change rests on, as a comma list of section numbers or canonical ids, such as GDR-62,GDR-61. " +
         "Required: a change an agent stages must cite at least one section that exists (list them with motif_guide_show, leaving id out). " +
         "It is the default for every change the call stages; a compose or compose_batch row's guides replaces it for that row.";
 

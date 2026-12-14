@@ -16,7 +16,7 @@ public sealed record GuideSectionWord(string Form, Guid? WordId);
 
 /// <summary>One Guide section as the link index holds it.</summary>
 /// <param name="Id">The section's guid.</param>
-/// <param name="Number">The section's <c>GDR-n</c>, or empty when it has none.</param>
+/// <param name="Number">The section number, or empty when it has none.</param>
 /// <param name="Title">The section's name.</param>
 /// <param name="Parent">The guid of the section that owns it, or null for a top-level section.</param>
 /// <param name="Links">The objects its Discussion links to, distinct, in the order first linked; a picture is not a link.</param>
@@ -59,7 +59,7 @@ public sealed class GuideLinkIndex
     public GuideSection? ById(Guid id) => byId.GetValueOrDefault(id);
 
     /// <summary>
-    /// The sections named by <paramref name="idOrNumber"/>: the canonical id of one section, or a <c>GDR-n</c> number (any case), which two Guide
+    /// The sections named by <paramref name="idOrNumber"/>: the canonical id of one section, or a section number (any case), which two Guide
     /// lists can both hold. Empty when none matches.
     /// </summary>
     public IReadOnlyList<GuideSection> Find(string idOrNumber)

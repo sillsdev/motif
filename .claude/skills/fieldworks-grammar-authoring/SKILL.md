@@ -21,7 +21,7 @@ construct's spec so it maps one-to-one onto an operation later. The recipes are 
 exactly that migration.
 
 This skill is plumbing for synthetic samples. The method for building a real grammar (find patterns, test rules,
-record GDRs) is `grammar-discovery-loop`.
+record Guide sections) is `grammar-discovery-loop`.
 
 ## Steps
 

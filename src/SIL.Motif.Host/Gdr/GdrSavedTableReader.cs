@@ -4,7 +4,7 @@ using SIL.Motif.Contract.Gdr;
 namespace SIL.Motif.Host.Gdr;
 
 /// <summary>One saved table as the project stores it, with the query block it belongs to.</summary>
-/// <param name="Gdr">The <c>GDR-n</c> of the section.</param>
+/// <param name="Gdr">The section number of the section.</param>
 /// <param name="Query">The block's definition.</param>
 /// <param name="Caption">What the caption line says.</param>
 /// <param name="Columns">The header row's cells.</param>

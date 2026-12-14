@@ -60,7 +60,7 @@ public sealed record HypothesisGradeItem(
 /// <param name="Status"><c>proposed</c>, <c>passed</c>, <c>failed</c> or <c>superseded</c>.</param>
 /// <param name="Decision">The decision text; null while proposed.</param>
 /// <param name="SupersededBy">The hypothesis that replaces this one, or null.</param>
-/// <param name="GuideId">The Grammar Guide section this hypothesis changed, as <c>GDR-n</c>, or null.</param>
+/// <param name="GuideId">The Grammar Guide section this hypothesis changed, as section number, or null.</param>
 /// <param name="GuideSection">The section of that Guide section.</param>
 /// <param name="GuideNone">Why no Guide section changed, when none did.</param>
 /// <param name="Proposals">The Proposals that carry the hypothesis's rule change, oldest link first.</param>

@@ -71,7 +71,7 @@ public static class GuideSourceCommands
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.Section) || string.IsNullOrWhiteSpace(request.Source))
             return Refuse<GuideSourceLinkResponse>(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument,
-                "Name the Guide section and the source: guide source link <GDR-n> <source>.");
+                "Name the Guide section and the source: guide source link <section-id> <source>.");
         var at = request.At?.Trim();
         if (at is { Length: > GuideSourceBlock.MaxField } || at?.Contains('\n') == true || at?.Contains('\r') == true)
             return Refuse<GuideSourceLinkResponse>(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument,

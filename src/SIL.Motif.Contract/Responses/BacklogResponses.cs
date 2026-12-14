@@ -7,7 +7,7 @@ public sealed record BacklogWordItem(string Form, string? Effect);
 
 /// <summary>A link on a Backlog item.</summary>
 /// <param name="Kind"><c>blocked-by</c>, <c>found-during</c>, <c>follow-up-of</c>, <c>resolves</c>, <c>guide</c> or <c>needs-decision</c>.</param>
-/// <param name="Ref">A <c>BI-n</c>, an external reference such as <c>pangloss#891</c>, a Proposal id, a <c>GDR-n</c>, or for a needs-decision link the role.</param>
+/// <param name="Ref">A <c>BI-n</c>, an external reference such as <c>pangloss#891</c>, a Proposal id, a section number, or for a needs-decision link the role.</param>
 /// <param name="External">Whether the reference is text Motif does not resolve.</param>
 /// <param name="Text">For a needs-decision link, the question.</param>
 /// <param name="Cleared">Whether the link no longer holds: a decision answered, or a blocker closed.</param>

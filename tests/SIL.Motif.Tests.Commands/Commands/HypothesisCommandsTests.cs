@@ -256,7 +256,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         Assert.Contains("Record the test first", Decide(id, "passed").Refusal!.Message);
 
         Test(id, "PASS");
-        Assert.Contains("GDR", Decide(id, "passed").Refusal!.Message);
+        Assert.Contains("--guide <section-id>", Decide(id, "passed").Refusal!.Message);
 
         LinkGdr(id);
         var decided = Decide(id, "passed");
