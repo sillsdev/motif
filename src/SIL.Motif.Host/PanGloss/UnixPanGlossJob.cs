@@ -369,6 +369,8 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
         }
     }
 
+    public bool HasExited => _waitStatus.IsCompleted;
+
     public async Task WaitForExitAsync(CancellationToken cancellationToken) =>
         _ = await _waitStatus.WaitAsync(cancellationToken).ConfigureAwait(false);
 

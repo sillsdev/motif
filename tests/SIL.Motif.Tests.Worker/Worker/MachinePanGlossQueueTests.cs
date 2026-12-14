@@ -882,6 +882,58 @@ public sealed class MachinePanGlossQueueTests
             .WaitAsync(TimeSpan.FromSeconds(60)));
     }
 
+    [Fact]
+    public async Task RunAsync_ReportsACancelledJobOnlyAfterItsParserProcessHasExited()
+    {
+        using var queue = new MachinePanGlossQueue(UniqueSlotNames(1));
+        using var cancel = new CancellationTokenSource();
+        var exit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.JobFactory = () => new InertContainment(exit.Task);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var child = new PanGlossChildProcess(new ExitingLaterChild(exit.Task));
+
+        // The work leaves by cancellation without waiting for its process.
+        var run = queue.RunAsync("cancelled-while-parked", async (job, token) =>
+        {
+            job.Remember(child);
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return 0;
+        }, cancel.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        await cancel.CancelAsync();
+
+        await Task.Delay(Wait.Scaled(TimeSpan.FromMilliseconds(500)));
+        Assert.False(run.IsCompleted);
+
+        exit.SetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.True(child.HasExited);
+    }
+
+    private sealed class InertContainment(Task descendantsGone) : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
+    {
+        internal override Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken) =>
+            descendantsGone.WaitAsync(cancellationToken);
+
+        public override PanGlossChildProcess Start(ProcessStartInfo startInfo) => throw new NotSupportedException();
+        public override void Terminate(PanGlossChildProcess process) { }
+        public override void Dispose() { }
+    }
+
+    private sealed class ExitingLaterChild(Task exit) : IPanGlossChildProcess
+    {
+        public int Id => 1;
+        public int ExitCode => 0;
+        public bool HasExited => exit.IsCompleted;
+        public PanGlossMemoryKill? MemoryKill => null;
+        public Task WaitForExitAsync(CancellationToken cancellationToken) => exit.WaitAsync(cancellationToken);
+        public Task<string> ReadStandardOutputAsync() => Task.FromResult("");
+        public Task<string> ReadStandardErrorAsync() => Task.FromResult("");
+        public void KillProcessTree() { }
+        public void Dispose() { }
+    }
+
     [RequiresWindowsFact]
     public async Task MachinePanGlossQueue_RecoversASlotAbandonedByADeadOwner()
     {
