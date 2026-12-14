@@ -230,6 +230,8 @@
     "why": "The Dry Run did not complete, so the Draft has not been checked. Revise the Draft and run a new Dry Run.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "store.restore-point-missing": {"why": "The project has no restore point: Apply writes one each time it changes the project. Nothing was changed; a person can restore a `store backup` with `store restore` instead.", "source": "Hand-written from the Apply restore point behavior."},
+  "store.restore-point-invalid": {"why": "The restore point beside the project is damaged, was taken at another store schema, or the project has no store to restore into. Nothing was changed. Tell the person; do not retry.", "source": "Hand-written from the Apply restore point behavior."},
   "store.other-project": {
     "why": "The Motif file beside this project belongs to another project path: the project was copied, or the original was moved or renamed. Tell the linguist; do not retry and do not delete the file, because it may hold the only copy of that project's Proposals. While Motif is closed, move the '.motif.db' aside to give this project its own; its Proposals stay in that file and are not available here until it is put back beside the project it belongs to. Or copy the project without it.",
     "source": "Hand-written from the Motif store binding rules."

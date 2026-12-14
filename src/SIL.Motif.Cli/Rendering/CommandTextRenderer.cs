@@ -75,6 +75,9 @@ public static class CommandTextRenderer
             StoreRestoreResponse r => string.Format(CultureInfo.CurrentCulture, CliStrings.StoreRestoreFormat,
                 r.StorePath, r.SchemaVersion, r.BackupDirectory,
                 r.PreRestoreDirectory ?? "(there was no store to replace)", r.Quarantined.Count) + Environment.NewLine,
+            StoreRestorePointResponse r => string.Format(CultureInfo.CurrentCulture, CliStrings.StoreRestorePointFormat,
+                r.FwDataPath, r.ProposalId, r.PointCreatedUtc.ToString("u", CultureInfo.InvariantCulture), r.ProposalRows) +
+                Environment.NewLine,
             StoreRelocateResponse r => string.Format(CultureInfo.CurrentCulture,
                 r.Changed ? CliStrings.StoreRelocateFormat : CliStrings.StoreRelocateUnchangedFormat,
                 r.OldProjectPath, r.NewProjectPath, r.IdentityEvidence) +

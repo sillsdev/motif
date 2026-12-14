@@ -3317,6 +3317,11 @@
     "description": "Puts a Motif backup back beside the project after checking every file against its receipt. It refuses while the store is open or busy, when the backup is of a newer schema or a different project (unless --force is given), and when a file does not match its sha256. It never deletes: the old store, its -wal and -shm, and any owned file the backup lacks move into a pre-restore folder before the restored files are renamed in.",
     "source": "Hand-written from the store backup behavior."
   },
+  "store restore-point": {
+    "title": "Restore the project before its last Apply",
+    "description": "Puts the project file and the store's Proposal and Receipt rows back to how they were just before the last Apply, from the one restore point Apply keeps beside the project. A person runs it; it refuses while the store is open or busy, and when the point is damaged or from another store schema.",
+    "source": "Hand-written from the Apply restore point behavior."
+  },
   "supersede": {
     "title": "Supersede a Proposal",
     "description": "Closes one of your own Proposals as replaced by another. Another caller's Proposal is refused and the refusal names its creator.",
