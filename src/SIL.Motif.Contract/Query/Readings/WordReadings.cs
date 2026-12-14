@@ -49,9 +49,10 @@ public static class ReadingStates
 /// <param name="Kind">One of <see cref="MorphKinds"/> from the project lexicon; null when no project was named.</param>
 /// <param name="Signature">PanGloss's own signature of the morph when its batch gives one; null today.</param>
 /// <param name="Gloss">The entry's gloss from the project lexicon; null when none.</param>
+/// <param name="Slot">The template slot id the reading's derivation filled with this affix, from PanGloss's <c>--rules-fired</c>; null when it fills no slot or the parser did not say.</param>
 /// <param name="RootClasses">For a stem, the names and abbreviations of its analysis's part of speech and of every category above it; null for any other morph, a stem with no category, or when no project was named.</param>
 public sealed record ReadingMorph(string Form, string Msa, string Text, int Start, int End, string? InflType = null,
-    string? Entry = null, string? Kind = null, string? Signature = null, string? Gloss = null, [property: JsonIgnore] IReadOnlyList<string>? RootClasses = null)
+    string? Entry = null, string? Kind = null, string? Signature = null, string? Gloss = null, [property: JsonIgnore] IReadOnlyList<string>? RootClasses = null, [property: JsonIgnore] string? Slot = null)
 {
     /// <summary>The identity two readings compare a morph by.</summary>
     [JsonIgnore]
