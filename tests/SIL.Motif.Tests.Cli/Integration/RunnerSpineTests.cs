@@ -253,7 +253,8 @@ public sealed class RunnerSpineTests : IDisposable
     private JobView Show(string project, string jobId)
     {
         var shown = Cli($"jobs show {jobId} --project \"{project}\" --json");
-        Assert.Equal(0, shown.ExitCode);
+        Assert.True(shown.ExitCode == 0,
+            $"jobs show exited {shown.ExitCode}. Output: {shown.Output} Error: {shown.Error} Runner said: " + string.Join(" | ", _log));
         using var document = JsonDocument.Parse(shown.Output);
         return new JobView(document.RootElement.GetProperty("status").GetString()!,
             document.RootElement.GetProperty("attempt").GetInt32());
