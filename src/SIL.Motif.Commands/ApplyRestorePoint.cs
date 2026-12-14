@@ -147,7 +147,7 @@ public static class ApplyRestorePoint
     {
         ArgumentNullException.ThrowIfNull(staged);
         FaultForTest.Value?.Invoke("promote");
-        // The point is good only for a project still as this Apply left it, so the manifest records that file's digest.
+        // A restore is safe only for a project as this Apply left it, so record its digest.
         var manifestPath = Path.Combine(staged.Directory, ManifestName);
         var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath))!;
         File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest with { PostApplySha256 = StoreBackups.Measure(fwDataPath).Sha256 }));
@@ -247,7 +247,7 @@ public static class ApplyRestorePoint
                         $"The restore point was taken at store schema {manifest.StoreSchema} and the store is now at {schema}. " +
                         "Nothing was changed.", project, storePath, ("restorePoint", point));
             }
-            // The file goes first: a failed swap changes nothing, and a failed row commit puts the old file back.
+            // File first: a failed swap changes nothing; a failed row commit puts the old file back.
             File.Copy(fwData, old);
             File.Move(staged, fwData, overwrite: true);
             replaced = true;
