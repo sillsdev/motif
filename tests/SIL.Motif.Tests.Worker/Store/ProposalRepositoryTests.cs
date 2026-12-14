@@ -176,7 +176,6 @@ public sealed class ProposalRepositoryTests : IDisposable
         Assert.IsType<IOException>(reported);
     }
 
-    [Trait("Quarantine", "#575")]
     [Theory]
     [InlineData(2500, 200, true)]
     [InlineData(100, 200, false)]
@@ -188,12 +187,21 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var id = CanonicalId.Mint("proposal/");
         var digest = "sha256:" + new string('a', 64);
+        var time = new SteppedTime();
+        var allowance = TimeSpan.FromMilliseconds(allowanceMilliseconds);
         var attempts = 0;
         var repository = new ProposalRepository(database)
         {
             ReceiptBusyBudget = TimeSpan.FromMilliseconds(budgetMilliseconds),
-            ReceiptAttemptAllowance = TimeSpan.FromMilliseconds(allowanceMilliseconds),
-            AttemptStarted = attempt => attempts = attempt,
+            ReceiptAttemptAllowance = allowance,
+            RetryTime = time,
+            RetryPause = time.Advance,
+            // The lock below is real; the fake clock charges each attempt its whole allowance when it starts.
+            AttemptStarted = attempt =>
+            {
+                attempts = attempt;
+                time.Advance(allowance);
+            },
         };
         repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null));
         using var holder = database.OpenConnection();
@@ -206,7 +214,6 @@ public sealed class ProposalRepositoryTests : IDisposable
         }
         const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
         IDisposable? scope = null;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
@@ -216,7 +223,17 @@ public sealed class ProposalRepositoryTests : IDisposable
         held.Rollback();
 
         Assert.Equal(retries, attempts > 1);
-        Assert.True(clock.ElapsedMilliseconds < budgetMilliseconds + 3000);
+        Assert.Equal(retries ? 4 : 1, attempts);
+        Assert.True(time.Elapsed < TimeSpan.FromMilliseconds(budgetMilliseconds + 3000));
+    }
+
+    private sealed class SteppedTime : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        public TimeSpan Elapsed => TimeSpan.FromTicks(_ticks);
+        public void Advance(TimeSpan by) => _ticks += by.Ticks;
     }
 
     [Fact]

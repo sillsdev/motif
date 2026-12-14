@@ -1109,12 +1109,18 @@ public sealed class ProposalRepository : IProposalRepository
     /// <summary>Told as each recording attempt starts, so a test can count them.</summary>
     internal Action<int>? AttemptStarted { get; init; }
 
+    /// <summary>The clock the retry budget is measured on; a test replaces it so no assertion depends on the machine's speed.</summary>
+    internal TimeProvider RetryTime { get; init; } = TimeProvider.System;
+
+    /// <summary>Waits between recording attempts; a test replaces it to advance a fake clock instead of sleeping.</summary>
+    internal Action<TimeSpan> RetryPause { get; init; } = Thread.Sleep;
+
     /// <inheritdoc />
     public void RecordAppliedReceipt(Receipt receipt)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         // The project is saved, so busy is retried on a fresh connection; recording is idempotent.
-        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var started = RetryTime.GetTimestamp();
         for (var attempt = 1; ; attempt++)
         {
             var pause = TimeSpan.FromMilliseconds(Math.Min(250 * attempt, 2000));
@@ -1125,9 +1131,9 @@ public sealed class ProposalRepository : IProposalRepository
                 break;
             }
             catch (SqliteException failure) when (SqliteConnections.IsBusy(failure) &&
-                elapsed.Elapsed + pause + ReceiptAttemptAllowance <= ReceiptBusyBudget)
+                RetryTime.GetElapsedTime(started) + pause + ReceiptAttemptAllowance <= ReceiptBusyBudget)
             {
-                Thread.Sleep(pause);
+                RetryPause(pause);
             }
         }
         try
