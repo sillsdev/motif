@@ -30,6 +30,32 @@ public sealed class PanGlossMemoryKillTests : IDisposable
     }
 
     [Fact]
+    public void TheWatchdogSamplesWhileEveryThreadPoolThreadIsBusy()
+    {
+        ThreadPool.GetMinThreads(out var minimumWorkers, out _);
+        using var release = new ManualResetEventSlim();
+        using var blocked = new CountdownEvent(minimumWorkers);
+        for (var index = 0; index < minimumWorkers * 4; index++)
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                if (!blocked.IsSet) blocked.Signal();
+                release.Wait();
+            });
+        try
+        {
+            Assert.True(blocked.Wait(TimeSpan.FromSeconds(30)));
+            var killed = new ManualResetEventSlim();
+            using var watchdog = new PanGlossMemoryWatchdog(1, 12 * GiB, new FakeGroupMemory(13 * GiB), killed.Set);
+
+            Assert.True(killed.Wait(TimeSpan.FromMilliseconds(300)));
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact]
     public async Task TheWatchdogReportsNoMemoryKillForAGroupUnderItsLimit()
     {
         var memory = new FakeGroupMemory(GiB);
