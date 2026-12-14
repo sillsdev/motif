@@ -21,7 +21,6 @@ namespace SIL.Motif.Scripture;
 public sealed record InstallationMachine(string HostName, string UserName, string? SystemId, string SystemIdSource)
 {
     private static readonly AsyncLocal<InstallationMachine?> Injected = new();
-    private static volatile InstallationMachine? _read;
 
     /// <summary>
     /// Whether no machine id could be read, so the fingerprint is the host and user names only and two computers with
@@ -45,29 +44,13 @@ public sealed record InstallationMachine(string HostName, string UserName, strin
         return new Restore(previous);
     }
 
-    /// <summary>
-    /// Reads this computer's names and machine id. A read that found the machine id is kept for the life of the process:
-    /// the id cannot change under a running process, and on macOS each read starts <c>ioreg</c>, which can time out or
-    /// fail on a loaded computer. A failed read gives a fingerprint of host and user names only, which differs from the
-    /// stored one and would make <see cref="ScriptureLocalStore.InstallationId"/> set aside the real identity and make a
-    /// new one, so macOS tries three times before it gives up, and a read that gave up is never kept.
-    /// </summary>
+    /// <summary>Reads this computer's names and machine id.</summary>
     public static InstallationMachine Read()
     {
-        if (_read is { } known) return known;
         var (id, source) = OperatingSystem.IsWindows() ? WindowsMachineGuid()
-            : OperatingSystem.IsMacOS() ? MacPlatformUuidWithRetry()
+            : OperatingSystem.IsMacOS() ? MacPlatformUuid()
             : LinuxMachineId();
-        var machine = new InstallationMachine(Environment.MachineName, Environment.UserName, id, source);
-        if (!machine.IsWeak) _read = machine;
-        return machine;
-    }
-
-    private static (string?, string) MacPlatformUuidWithRetry()
-    {
-        var result = MacPlatformUuid();
-        for (var attempt = 1; attempt < 3 && result.Item1 is null && File.Exists("/usr/sbin/ioreg"); attempt++) result = MacPlatformUuid();
-        return result;
+        return new InstallationMachine(Environment.MachineName, Environment.UserName, id, source);
     }
 
     private const string NoMachineId = "none readable: host and user names only";
