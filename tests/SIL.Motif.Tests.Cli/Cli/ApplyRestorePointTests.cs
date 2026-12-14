@@ -74,6 +74,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
     public void AKillBetweenWritingTheNewPointAndSwappingItInLeavesTheOldOneValid()
     {
         var proposalId = FinalizeAndTrial("restore-point-kill", "kill gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId)).Succeeded);
         var old = Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
         var project = new SIL.Motif.Contract.Projects.ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));

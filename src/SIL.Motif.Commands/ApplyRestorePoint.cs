@@ -35,7 +35,7 @@ public static class ApplyRestorePoint
     private const string PointPrefix = "rp-";
     private const string StagingPrefix = "tmp-";
     private const string ManifestName = "restore-point.json";
-    private const string FwDataName = "project.copy";
+    private const string FwDataName = "projectfile";
     private const string RowsName = "rows.db";
 
     /// <summary>The folder that holds a project's restore point.</summary>
