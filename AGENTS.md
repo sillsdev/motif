@@ -170,6 +170,9 @@ yourself is kept. Three things stay outside, by design:
   tree's TEMP and TMP to `bin/t` in the checkout (or `MOTIF_TEST_TEMP`), because Windows Defender scans
   every file the suite churns through the user's Temp folder: the Worker, Commands and LibLcm suites took
   two to three times as long there as in a checkout excluded from scanning.
+  On Linux `test.ps1` puts the run's TMPDIR (and a per-run XDG_CACHE_HOME) under `/dev/shm/motif-run-<pid>` when
+  /dev/shm has room for the test slots x 1.5 GB (measured peak 1.01 GB) plus 1 GB, prints which root it chose, and
+  removes the folder at the end; otherwise it keeps /tmp.
 
 `tools/Test-HermeticBuild.ps1` enforces this on CI's Ubuntu jobs: linux-build runs the build, and
 linux-hermetic-test runs one test project against it, each with `HOME` read-only, so a tool that starts writing a new per-user cache fails there and

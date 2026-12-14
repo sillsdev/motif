@@ -164,6 +164,77 @@ function Copy-MotifStagedIcu {
     return $true
 }
 
+# Measured 2026-12-14 (issue #1602): the peak bytes of test scratch one test.ps1 run holds at once, summed over its
+# test processes, in a Worker + Commands -All run peaked at 1.01 GB over 6 test processes; 1.5 GB leaves room. The margin keeps the root from starving test hosts or tripping earlyoom.
+$script:ScratchPeakBytesPerSlot = 1.5GB
+$script:ScratchMarginBytes = 1GB
+$script:ScratchRunPrefix = 'motif-run-'
+
+<#
+  .SYNOPSIS
+  Linux: give this run's test scratch (TMPDIR) a folder on tmpfs when /dev/shm has room, else keep /tmp.
+
+  .DESCRIPTION
+  The suite makes thousands of short-lived project copies with SQLite wal/shm files; on the root SSD they are the
+  biggest writer on the machine. tmpfs is RAM, so the folder is used only when /dev/shm has free space for
+  Slots x the measured peak per run plus a margin. The run folder is <shm>/motif-run-<pid>; it also holds the
+  run's XDG_CACHE_HOME, so child pwsh starts keep a startup profile without writing it to disk.
+  Folders of dead runs are swept first. Returns the folder, or $null when /tmp is kept. Remove-MotifLinuxScratchRoot
+  deletes it at the end of the run.
+#>
+function Initialize-MotifLinuxScratchRoot {
+    [CmdletBinding()]
+    param(
+        [int] $Slots = 1,
+        [string] $SharedMemoryRoot = '/dev/shm',
+        [long] $PeakBytesPerSlot = $script:ScratchPeakBytesPerSlot,
+        [long] $MarginBytes = $script:ScratchMarginBytes
+    )
+
+    if (-not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) {
+        Write-Host "Test scratch: $SharedMemoryRoot is missing; using the system temporary folder."
+        return $null
+    }
+    foreach ($old in Get-ChildItem -LiteralPath $SharedMemoryRoot -Directory -Filter "$($script:ScratchRunPrefix)*" -ErrorAction SilentlyContinue) {
+        $processId = 0
+        if ([int]::TryParse($old.Name.Substring($script:ScratchRunPrefix.Length), [ref] $processId) -and
+            -not (Test-Path -LiteralPath "/proc/$processId")) {
+            Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $free = [long] (& df -B1 --output=avail $SharedMemoryRoot 2>$null | Select-Object -Last 1)
+    $needed = [long] [Math]::Max(1, $Slots) * $PeakBytesPerSlot + $MarginBytes
+    if ($free -lt $needed) {
+        Write-Host ("Test scratch: /tmp ({0:N0} MB free in $SharedMemoryRoot, {1:N0} MB needed for {2} slot(s)); using the system temporary folder." -f
+            ($free / 1MB), ($needed / 1MB), [Math]::Max(1, $Slots))
+        return $null
+    }
+    $directory = Join-Path $SharedMemoryRoot "$($script:ScratchRunPrefix)$PID"
+    [IO.Directory]::CreateDirectory($directory) | Out-Null
+    $env:TMPDIR = $directory
+    # A preset XDG_CACHE_HOME is a developer's choice; only the per-checkout default moves.
+    if ($env:XDG_CACHE_HOME -and (Split-Path -Leaf $env:XDG_CACHE_HOME) -like 'motif-xdg-cache-*') {
+        $cache = Join-Path $directory 'xdg-cache'
+        [IO.Directory]::CreateDirectory($cache) | Out-Null
+        $env:XDG_CACHE_HOME = $cache
+    }
+    Write-Host ("Test scratch: tmpfs {0} ({1:N0} MB free, {2:N0} MB needed for {3} slot(s))." -f $directory, ($free / 1MB), ($needed / 1MB), [Math]::Max(1, $Slots))
+    return $directory
+}
+
+<#
+  .SYNOPSIS
+  Delete the run folder Initialize-MotifLinuxScratchRoot made; a path outside a motif-run-* folder is left alone.
+#>
+function Remove-MotifLinuxScratchRoot {
+    [CmdletBinding()]
+    param([string] $Directory)
+
+    if ($Directory -and (Split-Path -Leaf $Directory) -like "$($script:ScratchRunPrefix)*" -and (Test-Path -LiteralPath $Directory)) {
+        Remove-Item -LiteralPath $Directory -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 <#
   .SYNOPSIS
   On Windows, point TEMP and TMP for the whole test process tree at a folder inside this checkout.
@@ -174,7 +245,7 @@ function Copy-MotifStagedIcu {
   user's Temp folder the Worker, Commands and LibLcm suites took two to three times as long as with TEMP
   inside a checkout under a folder Defender skips for build churn. A checkout is the place this
   repository already keeps every other per-run write. MOTIF_TEST_TEMP names another folder instead.
-  Linux and macOS keep the system folder: there is no on-access scanner, and /tmp is often in memory.
+  macOS keeps the system folder: there is no on-access scanner. Linux uses tmpfs when it has room (Initialize-MotifLinuxScratchRoot).
   On macOS that folder is reached through a symbolic link ($TMPDIR is /var/folders/..., and /var is a link to
   /private/var). The product refuses any path that passes through a link, so every test that builds a scratch
   path under $TMPDIR would be refused, and a path compared after the system resolves it would not match the one
@@ -186,7 +257,8 @@ function Initialize-MotifTestTemporaryDirectory {
     param(
         [Parameter(Mandatory)][string] $RepoRoot,
         [bool] $WindowsHost = $IsWindows,
-        [bool] $MacHost = $IsMacOS
+        [bool] $MacHost = $IsMacOS,
+        [int] $Slots = 1
     )
 
     if (-not $WindowsHost) {
@@ -195,8 +267,9 @@ function Initialize-MotifTestTemporaryDirectory {
             # pwd -P prints the physical directory, with every link resolved.
             $real = (& /bin/sh -c 'cd "$1" && pwd -P' sh $system 2>$null)
             if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($real)) { $env:TMPDIR = "$real".Trim() }
+            return $null
         }
-        return $null
+        return Initialize-MotifLinuxScratchRoot -Slots $Slots
     }
     $directory = $env:MOTIF_TEST_TEMP
     # A short name: tests build deep scratch paths below it and must stay under the Windows path limit.
@@ -209,4 +282,4 @@ function Initialize-MotifTestTemporaryDirectory {
 }
 
 Export-ModuleMember -Function Initialize-MotifToolEnvironment, Get-MotifToolArtifactsPath, Copy-MotifStagedIcu, Assert-MotifStagedIcu,
-    Initialize-MotifTestTemporaryDirectory
+    Initialize-MotifTestTemporaryDirectory, Remove-MotifLinuxScratchRoot, Initialize-MotifLinuxScratchRoot
