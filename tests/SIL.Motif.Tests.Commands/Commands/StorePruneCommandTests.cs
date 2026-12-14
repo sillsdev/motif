@@ -401,6 +401,8 @@ public sealed class StorePruneCommandTests : IDisposable
 
         Assert.False(result.Succeeded);
         Assert.Equal(RefusalCodes.StorePruneDryRunNoTempSpace, result.Refusal!.Code);
+        Assert.Equal(Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar), result.Refusal.Facts["tempFolder"].TrimEnd(Path.DirectorySeparatorChar));
+        Assert.True(long.Parse(result.Refusal.Facts["storeBytes"], System.Globalization.CultureInfo.InvariantCulture) > 0);
         Assert.Empty(Directory.EnumerateFiles(Path.GetTempPath(), "motif-dryrun-*.db"));
     }
 

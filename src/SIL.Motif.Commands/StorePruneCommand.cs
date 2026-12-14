@@ -140,7 +140,7 @@ public static class StorePruneCommand
             {
                 return PreviewOnCopy(database, project, machine, root, keepPerKind, byteBudget, copyPath);
             }
-            catch (SqliteException exception) when (exception.SqliteErrorCode is 13 or 10)
+            catch (SqliteException exception) when (exception.SqliteErrorCode is 13)
             {
                 return CommandOutcome<StorePruneResponse>.Refused(NoTempSpace(copyPath, storeBytes, tempFreeBytes(copyPath)));
             }
@@ -199,7 +199,9 @@ public static class StorePruneCommand
     {
         try
         {
-            return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace;
+            var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+            // Unix statvfs takes the folder itself, so a separate /tmp mount is measured; Windows needs a drive root.
+            return new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(folder)! : folder).AvailableFreeSpace;
         }
         catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException)
         {
