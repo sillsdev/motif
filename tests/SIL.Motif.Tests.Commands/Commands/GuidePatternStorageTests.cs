@@ -239,9 +239,46 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal(before["stamp"]!.GetValue<string>(), after["stamp"]!.GetValue<string>());
 
         Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Refusal!.Code);
+        using (Agent("lane-a"))
+        {
+            var refused = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id));
+            Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, refused.Refusal?.Code);
+        }
+        Assert.Contains("Nothing to apply", ApplyOutcome(project.Path, out var appliedAnything), StringComparison.Ordinal);
+        Assert.False(appliedAnything);
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
         Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded);
         Applied(project.Path);
         Assert.Equal("retired", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AnAgentCannotApplyARetirementItStagedBeforeAPersonApprovedThePattern()
+    {
+        var project = Project();
+        using (Agent("lane-a")) Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var id = OnlyPattern(project.Path)["id"]!.GetValue<string>();
+        var draftId = "";
+        using (Agent("lane-a"))
+        {
+            var created = ProposalCommands.New(new NewDraftRequest(project.Path, MotifProductVersion.CurrentText, "retire-draft", "Retire"));
+            Assert.True(created.Succeeded, created.Refusal?.Message);
+            draftId = created.Value!.ProposalId;
+            var staged = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id, "retire-draft"));
+            Assert.True(staged.Succeeded, staged.Refusal?.Code + ": " + staged.Refusal?.Message);
+        }
+        Assert.True(GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Succeeded);
+        Applied(project.Path);
+        Assert.Equal("approved", OnlyPattern(project.Path)["tier"]!.GetValue<string>());
+
+        using (Agent("lane-a"))
+        {
+            var refused = PendingChangesWorkflow.Apply(new ApplyRequest(project.Path, MotifProductVersion.CurrentText, draftId));
+            Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, refused.Refusal?.Code);
+        }
+        Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
+        Assert.Equal("approved", OnlyPattern(project.Path)["tier"]!.GetValue<string>());
     }
 
     [Fact]

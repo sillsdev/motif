@@ -2302,6 +2302,8 @@ public static partial class ProposalCommands
                 return CommandOutcome<ApplyProjection>.Refused(personApprovals);
             if (record.Status != ManifestStatus.Applied && AgentApplyUncitedRefusal(id, envelope.Operations, record.IsPendingChanges) is { } uncited)
                 return CommandOutcome<ApplyProjection>.Refused(uncited);
+            if (record.Status != ManifestStatus.Applied && AgentApplyRetireApprovedRefusal(project, id, envelope.Operations, record.IsPendingChanges) is { } retireApproved)
+                return CommandOutcome<ApplyProjection>.Refused(retireApproved);
             if (record.Status != ManifestStatus.Applied && ApplyMissingGuideRefusal(project, id, envelope.Operations, record.IsPendingChanges) is { } missingGuide)
                 return CommandOutcome<ApplyProjection>.Refused(missingGuide);
             if (record.Status != ManifestStatus.Applied &&

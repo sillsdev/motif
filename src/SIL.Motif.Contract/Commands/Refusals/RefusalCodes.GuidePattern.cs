@@ -8,6 +8,8 @@ public static partial class RefusalCodes
     public const string GuidePatternNotFound = "guide-pattern.not-found";
     /// <summary>An agent may retire only patterns it staged itself, and never a person's.</summary>
     public const string GuidePatternNotYours = "guide-pattern.not-yours";
+    /// <summary>A person approved the pattern, so only a person retires it: an agent is refused when it stages the retirement and when it applies one.</summary>
+    public const string GuidePatternApprovedPersonOnly = "guide-pattern.approved-person-only";
     /// <summary>A reaffirmation needs a one-line reason of at most 200 characters.</summary>
     public const string GuidePatternReasonRequired = "guide-pattern.reason-required";
     /// <summary>No ambiguity pattern is stale in the scope given, so there is nothing to reaffirm.</summary>
