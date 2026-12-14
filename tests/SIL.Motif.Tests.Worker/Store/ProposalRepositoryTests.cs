@@ -176,7 +176,6 @@ public sealed class ProposalRepositoryTests : IDisposable
         Assert.IsType<IOException>(reported);
     }
 
-    [Trait("Quarantine", "#575")]
     [Theory]
     [InlineData(2500, 200, true)]
     [InlineData(100, 200, false)]
@@ -188,35 +187,38 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var id = CanonicalId.Mint("proposal/");
         var digest = "sha256:" + new string('a', 64);
+        var time = new SteppedTime();
+        var allowance = TimeSpan.FromMilliseconds(allowanceMilliseconds);
         var attempts = 0;
         var repository = new ProposalRepository(database)
         {
             ReceiptBusyBudget = TimeSpan.FromMilliseconds(budgetMilliseconds),
-            ReceiptAttemptAllowance = TimeSpan.FromMilliseconds(allowanceMilliseconds),
+            ReceiptAttemptAllowance = allowance,
+            RetryTime = time,
+            RetryPause = time.Advance,
             AttemptStarted = attempt => attempts = attempt,
+            // Every attempt waits out its whole allowance on the fake clock, then reports busy (SQLITE_BUSY = 5).
+            AttemptStep = _ =>
+            {
+                time.Advance(allowance);
+                throw new SqliteException("database is locked", 5);
+            },
         };
-        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null));
-        using var holder = database.OpenConnection();
-        using var held = holder.BeginTransaction(deferred: false);
-        using (var touch = holder.CreateCommand())
-        {
-            touch.Transaction = held;
-            touch.CommandText = "UPDATE ProgressState SET PendingReceiptId = PendingReceiptId WHERE Id = 1;";
-            touch.ExecuteNonQuery();
-        }
-        const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
-        IDisposable? scope = null;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        try
-        {
-            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
-            Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
-        }
-        finally { scope?.Dispose(); }
-        held.Rollback();
+
+        Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
 
         Assert.Equal(retries, attempts > 1);
-        Assert.True(clock.ElapsedMilliseconds < budgetMilliseconds + 3000);
+        // A retry begins only if its own wait fits, so the recording never overruns the budget by a started attempt.
+        Assert.True(time.Elapsed <= TimeSpan.FromMilliseconds(Math.Max(budgetMilliseconds, allowanceMilliseconds)));
+    }
+
+    private sealed class SteppedTime : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        public TimeSpan Elapsed => TimeSpan.FromTicks(_ticks);
+        public void Advance(TimeSpan by) => _ticks += by.Ticks;
     }
 
     [Fact]
