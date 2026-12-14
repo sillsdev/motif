@@ -1,6 +1,7 @@
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -18,6 +19,23 @@ public sealed class StorePruneRenderingTests
         Assert.Contains("store: 300 to 200 bytes", result.Output);
         Assert.Contains("The unowned directory size is incomplete", result.Output);
         Assert.Contains("Reclamation is incomplete", result.Output);
+    }
+
+    [Fact]
+    public void DryRunTextSaysNothingWasWrittenAndListsRetainers()
+    {
+        var result = CommandTextRenderer.Render(CommandOutcome<StorePruneResponse>.Success(
+            new StorePruneResponse(2, 300, 300, true, DryRun: true, AssessmentBytesRemoved: 40, SourcesRemoved: 1,
+                UserDataBytesRemoved: 900, UserDataBytesKept: 5000, BytesInUse: 260,
+                UserDataGroups: [new SweepGroup("assessment-sources", "removed", "unreferenced", 1, 900),
+                    new SweepGroup("assessment-sources", "kept", "referenced", 1, 5000)],
+                Retained: [new SweepRetained("assessment-sources", "abc.json", 5000,
+                    ["koro.motif.db: Trial job job-1"], 2)])), asJson: false);
+
+        Assert.Contains("Dry run, no store changed. Would remove 2 Assessments (40 bytes)", result.Output);
+        Assert.Contains("assessment-sources would remove unreferenced: 1 entries, 900 bytes", result.Output);
+        Assert.Contains("assessment-sources keep referenced: 1 entries, 5000 bytes", result.Output);
+        Assert.Contains("abc.json (5000 bytes) is kept by: koro.motif.db: Trial job job-1 (and 2 more)", result.Output);
     }
 
     [Fact]

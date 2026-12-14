@@ -27,9 +27,23 @@ namespace SIL.Motif.Worker.Store;
 /// a parse reads the run or the shared sources, <c>newest</c> (one of the newest few of its family, kept whatever the
 /// budget), or <c>failed</c>.
 /// </param>
+/// <param name="Groups">Every entry counted by family, whether it went (or would go) or stayed, and reason, with bytes.</param>
+/// <param name="Retained">
+/// A dry run only: the largest referenced entries with the stores and records that name them, so the pin can be found.
+/// </param>
 public sealed record UserDataSweepResult(int RunsRemoved, int SourcesRemoved, int BaselinesRemoved,
     int ProjectsForgotten, long BytesRemoved, long BytesKept, int UnreadableStores, IReadOnlyList<string> Failures,
-    IReadOnlyDictionary<string, int>? Kept = null, IReadOnlyList<string>? OverBudget = null);
+    IReadOnlyDictionary<string, int>? Kept = null, IReadOnlyList<string>? OverBudget = null,
+    IReadOnlyList<SweepGroup>? Groups = null, IReadOnlyList<SweepRetained>? Retained = null);
+
+/// <summary>The entries of one family that share a disposition (<c>removed</c> or <c>kept</c>) and reason.</summary>
+public sealed record SweepGroup(string Family, string Disposition, string Reason, int Count, long Bytes);
+
+/// <summary>A kept entry and the records that name it: up to five as <c>store: kind id</c>, then how many more.</summary>
+public sealed record SweepRetained(string Family, string Name, long Bytes, IReadOnlyList<string> RetainedBy, int More);
+
+/// <summary>A store a caller already has open, so the sweep reads its references as that connection sees them.</summary>
+public sealed record HeldStore(string Path, SqliteConnection Connection, SqliteTransaction? Transaction);
 
 /// <summary>Tunes <see cref="UserDataSweep"/>; the defaults are what the worker uses.</summary>
 public sealed record UserDataSweepOptions
@@ -128,14 +142,19 @@ public sealed class UserDataSweep
     private readonly TimeProvider _clock;
     private readonly UserDataSweepOptions _options;
     private readonly IReadOnlyCollection<string> _alsoLive;
+    private readonly HeldStore? _held;
+    private readonly bool _dryRun;
 
     /// <summary>
     /// Creates a sweep of <paramref name="root"/>, the folder that holds the machine store. <paramref name="alsoLive"/>
     /// names stores that count as live even when no Known project lists them, such as the store a prune holds open.
     /// </summary>
     public UserDataSweep(string root, KnownProjectRegistry projects, TimeProvider? clock = null,
-        UserDataSweepOptions? options = null, IReadOnlyCollection<string>? alsoLive = null)
+        UserDataSweepOptions? options = null, IReadOnlyCollection<string>? alsoLive = null,
+        HeldStore? held = null, bool dryRun = false)
     {
+        _held = held;
+        _dryRun = dryRun;
         _alsoLive = alsoLive ?? [];
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         _root = Path.GetFullPath(root);
@@ -154,17 +173,39 @@ public sealed class UserDataSweep
         try
         {
             using var machine = MachineDatabase.Open(root);
-            return new UserDataSweep(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions
-            {
-                BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0,
-                BudgetMinimumAge = minimumAge,
-            }, alsoLive: [storePath]).Sweep(cancellationToken);
+            return Release(machine, root, storePath, minimumAge, held: null, dryRun: false).Sweep(cancellationToken);
         }
         catch (OperationCanceledException)
         {
             return new UserDataSweepResult(0, 0, 0, 0, 0, 0, 0, ["stopped"]);
         }
     }
+
+    /// <summary>
+    /// Runs the walk of <see cref="SweepAfterRelease"/> and reports what would go, writing and deleting nothing.
+    /// <paramref name="machine"/> is the machine store opened read-only; <paramref name="held"/> names the project store
+    /// the caller reads, a private copy that it may change freely. A run or source a live parse is reading is kept as <c>inUse</c>.
+    /// </summary>
+    public static UserDataSweepResult PreviewAfterRelease(MachineDatabase machine, string root, string storePath,
+        TimeSpan minimumAge, CancellationToken cancellationToken, HeldStore held)
+    {
+        try
+        {
+            return Release(machine, root, storePath, minimumAge, held, dryRun: true).Sweep(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return new UserDataSweepResult(0, 0, 0, 0, 0, 0, 0, ["stopped"]);
+        }
+    }
+
+    private static UserDataSweep Release(MachineDatabase machine, string root, string storePath, TimeSpan minimumAge,
+        HeldStore? held, bool dryRun) =>
+        new(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions
+        {
+            BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0,
+            BudgetMinimumAge = minimumAge,
+        }, alsoLive: [storePath], held: held, dryRun: dryRun);
 
     /// <summary>Runs one sweep, checking <paramref name="cancellationToken"/> between entries.</summary>
     public UserDataSweepResult Sweep(CancellationToken cancellationToken = default)
@@ -174,7 +215,7 @@ public sealed class UserDataSweep
         foreach (var workspace in Directory.EnumerateDirectories(_root))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!Directory.Exists(Path.Combine(workspace, "artifacts", "effects"))) continue;
+            if (_dryRun || !Directory.Exists(Path.Combine(workspace, "artifacts", "effects"))) continue;
             try
             {
                 var cleaner = new WorkspaceCleaner(new WorkspaceOwnership(_root));
@@ -195,21 +236,24 @@ public sealed class UserDataSweep
             var marker = MissingMarker(project.WorkspaceKey);
             if (File.Exists(store) || Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
             {
-                if (File.Exists(marker)) File.Delete(marker);
+                if (!_dryRun && File.Exists(marker)) File.Delete(marker);
                 if (File.Exists(store)) liveStores[Path.GetFullPath(store)] = false;
                 continue;
             }
             // The grace runs from the first sweep that saw the folder missing, not from the project's last use.
-            if (!File.Exists(marker))
+            if (!File.Exists(marker) && !_dryRun)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
                 File.WriteAllText(marker, project.FullFwDataPath);
                 File.SetLastWriteTimeUtc(marker, now);
             }
-            if (now - File.GetLastWriteTimeUtc(marker) >= _options.ProjectGrace)
+            if (File.Exists(marker) && now - File.GetLastWriteTimeUtc(marker) >= _options.ProjectGrace)
             {
-                _projects.Forget(project.WorkspaceKey);
-                File.Delete(marker);
+                if (!_dryRun)
+                {
+                    _projects.Forget(project.WorkspaceKey);
+                    File.Delete(marker);
+                }
                 forgotten++;
             }
             else missingProjects++;
@@ -249,7 +293,7 @@ public sealed class UserDataSweep
         foreach (var store in liveStores.Keys.ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (ReadTokens(store, tokens)) continue;
+            if (ReadStore(store, (_, _, text) => AddTokens(text, tokens))) continue;
             liveStores[store] = true;
             unreadableStores++;
         }
@@ -289,6 +333,7 @@ public sealed class UserDataSweep
         bool NeedsRoom(Entry entry) => remaining > _options.BudgetBytes ||
             familyBytes.GetValueOrDefault(entry.Family) > FamilyBudget(entry.Family);
         var removedSet = new HashSet<Entry>();
+        var removedBy = new Dictionary<Entry, string>();
         // One exclusive source lease covers every source removal, so the stores are reread once, not per source.
         WorkerMutexOwner? sourceLease = null;
         string? sourceRefusal = null;
@@ -298,13 +343,13 @@ public sealed class UserDataSweep
             // Only runs age out by themselves; a Baseline or source is removed under the budget alone.
             foreach (var entry in ordered.Where(entry => entry.Family == "assessment-runs" &&
                          now - entry.LastWriteUtc >= _options.MinimumAge))
-                Remove(entry);
+                Remove(entry, "unreferenced");
             foreach (var entry in ordered.Where(entry => !removedSet.Contains(entry) &&
                          now - entry.LastWriteUtc >= _options.BudgetMinimumAge))
             {
                 if (!NeedsRoom(entry)) continue;
                 if (newest.Contains(entry)) { keptBy[entry] = "newest"; continue; }
-                Remove(entry);
+                Remove(entry, "unreferenced");
             }
         }
         finally
@@ -315,14 +360,34 @@ public sealed class UserDataSweep
         var kept = new SortedDictionary<string, int>(StringComparer.Ordinal);
         foreach (var entry in entries.Where(entry => !removedSet.Contains(entry)))
         {
+            var reason = KeptReason(entry);
+            kept[reason] = kept.GetValueOrDefault(reason) + 1;
+        }
+        var groups = entries
+            .Select(entry => removedSet.Contains(entry)
+                ? (entry.Family, Disposition: "removed", Reason: removedBy[entry], entry.Bytes)
+                : (entry.Family, Disposition: "kept", Reason: KeptReason(entry), entry.Bytes))
+            .GroupBy(item => (item.Family, item.Disposition, item.Reason))
+            .OrderBy(group => group.Key.Family, StringComparer.Ordinal).ThenBy(group => group.Key.Disposition, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Reason, StringComparer.Ordinal)
+            .Select(group => new SweepGroup(group.Key.Family, group.Key.Disposition, group.Key.Reason, group.Count(),
+                group.Sum(item => item.Bytes)))
+            .ToList();
+        var retained = _dryRun
+            ? FindRetainers(entries.Where(entry => !removedSet.Contains(entry) && keptBy[entry] == "referenced"),
+                liveStores.Where(store => !store.Value).Select(store => store.Key).ToList())
+            : null;
+        return new UserDataSweepResult(counts.GetValueOrDefault("assessment-runs"),
+            counts.GetValueOrDefault("assessment-sources"), counts.GetValueOrDefault("baselines"), forgotten,
+            removedBytes, remaining, unreadable, failures, kept, OverBudgetFamilies(), groups, retained);
+
+        string KeptReason(Entry entry)
+        {
             var reason = keptBy[entry];
             if (reason == "withinBudget" && newest.Contains(entry)) reason = "newest";
             if (reason == "withinBudget" && now - entry.LastWriteUtc < _options.BudgetMinimumAge) reason = "recent";
-            kept[reason] = kept.GetValueOrDefault(reason) + 1;
+            return reason;
         }
-        return new UserDataSweepResult(counts.GetValueOrDefault("assessment-runs"),
-            counts.GetValueOrDefault("assessment-sources"), counts.GetValueOrDefault("baselines"), forgotten,
-            removedBytes, remaining, unreadable, failures, kept, OverBudgetFamilies());
 
         List<string> OverBudgetFamilies()
         {
@@ -331,7 +396,7 @@ public sealed class UserDataSweep
             return over;
         }
 
-        void Remove(Entry entry)
+        void Remove(Entry entry, string reason)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -353,9 +418,13 @@ public sealed class UserDataSweep
                     keptBy[entry] = "referenced";
                     if (sourceTokens.Contains(entry.Key)) return;
                 }
-                Delete(entry.Path);
-                foreach (var sidecar in new[] { entry.Path + ".owner", entry.Path + ".prune" })
-                    if (File.Exists(sidecar)) File.Delete(sidecar);
+                if (!_dryRun)
+                {
+                    Delete(entry.Path);
+                    foreach (var sidecar in new[] { entry.Path + ".owner", entry.Path + ".prune" })
+                        if (File.Exists(sidecar)) File.Delete(sidecar);
+                }
+                removedBy[entry] = reason;
                 removedBytes += entry.Bytes;
                 remaining -= entry.Bytes;
                 familyBytes[entry.Family] -= entry.Bytes;
@@ -373,11 +442,18 @@ public sealed class UserDataSweep
         void RecheckSources(string sourcePath)
         {
             sourceLease?.Dispose();
+            sourceLease = null;
             sourceLease = StatsCacheLock.CreateSharedSourceLock(Path.GetDirectoryName(sourcePath)!, exclusive: true);
             if (!sourceLease.TryAcquire())
             {
                 sourceRefusal = "inUse";
                 return;
+            }
+            // A dry run only probes the lease, so it does not keep a starting parse waiting while it reads the stores.
+            if (_dryRun)
+            {
+                sourceLease.Dispose();
+                sourceLease = null;
             }
             sourceRefusal = "storeUnreadable";
             var currentTokens = new HashSet<string>(StringComparer.Ordinal);
@@ -427,7 +503,7 @@ public sealed class UserDataSweep
                     currentStores.Add(fullStore);
                 }
             foreach (var store in currentStores)
-                if (!ReadTokens(store, currentTokens)) return;
+                if (!ReadStore(store, (_, _, text) => AddTokens(text, currentTokens))) return;
             sourceTokens = currentTokens;
         }
     }
@@ -525,9 +601,55 @@ public sealed class UserDataSweep
         Directory.Delete(path);
     }
 
-    // Reads every id, digest and path the store names; false when the store cannot be read as a Motif store.
-    private static bool ReadTokens(string storePath, HashSet<string> tokens)
+    // The kind and id column of each reference table, for naming what retains an entry.
+    private static readonly Dictionary<string, (string Kind, string IdColumn)> RetainerKinds = new(StringComparer.Ordinal)
     {
+        ["Assessments"] = ("Assessment", "AssessmentId"), ["AssessmentInvocations"] = ("Assessment run", "InvocationId"),
+        ["RetainedInvocations"] = ("Retained run", "InvocationId"), ["Baselines"] = ("Baseline", "ProjectKey"),
+        ["ParsimonyBundles"] = ("Baseline bundle", "BundleId"), ["ParsimonyBuildClaims"] = ("Baseline build", "BundleId"),
+        ["JobPayloads"] = ("Trial job", "JobId"), ["Jobs"] = ("Trial job", "JobId"), ["Reports"] = ("ReviewReport", "ReportId"),
+        ["Proposals"] = ("Proposal", "ProposalId"), ["ProposalRevisions"] = ("Proposal", "ProposalId"),
+        ["Receipts"] = ("Receipt", "ReceiptId"),
+    };
+
+    private const int RetainedEntriesReported = 10;
+    private const int RetainersPerEntry = 5;
+
+    // The largest referenced entries, each with the first few records that name it, so a lane can find the pin.
+    private IReadOnlyList<SweepRetained> FindRetainers(IEnumerable<Entry> referenced, IReadOnlyList<string> stores)
+    {
+        var top = referenced.OrderByDescending(entry => entry.Bytes).ThenBy(entry => entry.Path, StringComparer.Ordinal)
+            .Take(RetainedEntriesReported).ToList();
+        var byKey = top.GroupBy(entry => entry.Key).ToDictionary(group => group.Key, group => group.First());
+        var found = top.ToDictionary(entry => entry, _ => new List<string>());
+        foreach (var store in stores.OrderBy(store => store, StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(store);
+            ReadStore(store, (table, id, text) =>
+            {
+                var tokens = new HashSet<string>(StringComparer.Ordinal);
+                AddTokens(text, tokens);
+                foreach (var token in tokens)
+                {
+                    if (!byKey.TryGetValue(token, out var entry)) continue;
+                    var label = $"{name}: {RetainerKinds[table].Kind} {id}";
+                    if (!found[entry].Contains(label)) found[entry].Add(label);
+                }
+            }, withIds: true);
+        }
+        return top.Select(entry =>
+        {
+            var by = found[entry].Order(StringComparer.Ordinal).ToList();
+            return new SweepRetained(entry.Family, Path.GetFileName(entry.Path), entry.Bytes,
+                by.Take(RetainersPerEntry).ToList(), Math.Max(0, by.Count - RetainersPerEntry));
+        }).ToList();
+    }
+
+    // Visits each reference value with its table and record id; a held store counts uncommitted changes.
+    private bool ReadStore(string storePath, Action<string, string, string> visit, bool withIds = false)
+    {
+        if (_held is { } held && SamePath(held.Path, storePath))
+            return ReadFrom(held.Connection, held.Transaction, visit, withIds);
         try
         {
             using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -535,19 +657,40 @@ public sealed class UserDataSweep
                 DataSource = storePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 5,
             }.ToString());
             connection.Open();
-            if (Pragma(connection, "application_id") != MotifSchema.ApplicationId ||
-                Pragma(connection, "user_version") > MotifSchema.CurrentSchema)
+            return ReadFrom(connection, null, visit, withIds);
+        }
+        catch (SqliteException)
+        {
+            return false;
+        }
+    }
+
+    private static bool SamePath(string left, string right) =>
+        TryFullPath(left, out var a) && TryFullPath(right, out var b) && PathComparer.Equals(a, b);
+
+    private static bool ReadFrom(SqliteConnection connection, SqliteTransaction? transaction,
+        Action<string, string, string> visit, bool withIds)
+    {
+        try
+        {
+            if (Pragma(connection, transaction, "application_id") != MotifSchema.ApplicationId ||
+                Pragma(connection, transaction, "user_version") > MotifSchema.CurrentSchema)
                 return false;
             foreach (var (table, column) in ReferenceColumns)
             {
                 try
                 {
                     using var command = connection.CreateCommand();
-                    command.CommandText = $"SELECT {column} FROM {table} WHERE {column} IS NOT NULL;";
+                    command.Transaction = transaction;
+                    var id = RetainerKinds[table].IdColumn;
+                    command.CommandText = withIds
+                        ? $"SELECT {column}, {id} FROM {table} WHERE {column} IS NOT NULL;"
+                        : $"SELECT {column} FROM {table} WHERE {column} IS NOT NULL;";
                     using var reader = command.ExecuteReader();
                     while (reader.Read())
-                        AddTokens(reader.GetValue(0) is byte[] bytes ? System.Text.Encoding.UTF8.GetString(bytes)
-                            : Convert.ToString(reader.GetValue(0), CultureInfo.InvariantCulture)!, tokens);
+                        visit(table, withIds ? Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture)! : "",
+                            reader.GetValue(0) is byte[] bytes ? System.Text.Encoding.UTF8.GetString(bytes)
+                                : Convert.ToString(reader.GetValue(0), CultureInfo.InvariantCulture)!);
                 }
                 catch (SqliteException exception) when (exception.SqliteErrorCode == 1)
                 {
@@ -562,9 +705,10 @@ public sealed class UserDataSweep
         }
     }
 
-    private static long Pragma(SqliteConnection connection, string name)
+    private static long Pragma(SqliteConnection connection, SqliteTransaction? transaction, string name)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = $"PRAGMA {name};";
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }

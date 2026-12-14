@@ -1063,6 +1063,7 @@ public static class CommandTextRenderer
 
     private static string RenderStorePrune(StorePruneResponse r)
     {
+        if (r.DryRun) return RenderStorePruneDryRun(r);
         var text = string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneFormat,
             r.AssessmentsRemoved, r.BytesBefore, r.BytesAfter, r.InvocationDirectoriesRemoved,
             r.UnownedDirectoriesKept, r.UnownedBytesKept, r.InvocationParentPath);
@@ -1085,6 +1086,28 @@ public static class CommandTextRenderer
         static string Reasons(string format, IReadOnlyDictionary<string, int>? counts) =>
             counts is null || counts.Count == 0 ? "" : string.Format(CultureInfo.CurrentCulture, format,
                 string.Join(", ", counts.Select(pair => $"{pair.Key}={pair.Value}")));
+    }
+
+    private static string RenderStorePruneDryRun(StorePruneResponse r)
+    {
+        var lines = new List<string>
+        {
+            string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneDryRunFormat, r.AssessmentsRemoved,
+                r.AssessmentBytesRemoved, r.InvocationDirectoriesRemoved, r.SourcesRemoved, r.BaselinesRemoved,
+                r.UserDataBytesRemoved, r.UserDataBytesKept, r.BytesInUse),
+        };
+        if (r.AssessmentsKept is { Count: > 0 })
+            lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneKeptAssessments.TrimStart(),
+                string.Join(", ", r.AssessmentsKept.Select(pair => $"{pair.Key}={pair.Value}"))));
+        foreach (var group in r.UserDataGroups ?? [])
+            lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneDryRunGroup, group.Family,
+                group.Disposition == "removed" ? "would remove" : "keep", group.Reason, group.Count, group.Bytes));
+        foreach (var retained in r.Retained ?? [])
+            lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneDryRunRetained, retained.Family,
+                retained.Name, retained.Bytes,
+                retained.RetainedBy.Count == 0 ? CliStrings.StorePruneDryRunNoRetainer : string.Join("; ", retained.RetainedBy),
+                retained.More == 0 ? "" : string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneDryRunMore, retained.More)));
+        return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }
 
     private static string RenderCorpusAdded(CorpusAddedResponse r)

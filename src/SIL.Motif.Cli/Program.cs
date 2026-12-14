@@ -3765,9 +3765,11 @@ try
             }
             if (positionals is ["relocate"]) return Usage(UsageLineFor("store relocate"), asJson);
             if (positionals.Count != 1 || positionals[0] is not "prune" ||
-                !flags.TryGetValue("project", out var storeProject))
+                !flags.TryGetValue("project", out var storeProject) ||
+                flags.Keys.Any(key => key is not ("project" or "dry-run" or "json")))
                 return Usage(UsageLineFor("store prune"), asJson);
-            result = RenderCommand(StorePruneCommand.Run(new StorePruneRequest(storeProject)));
+            result = RenderCommand(StorePruneCommand.Run(new StorePruneRequest(storeProject,
+                DryRun: flags.TryGetValue("dry-run", out var pruneDry) && IsTruthyFlag(pruneDry))));
             break;
 
         case "assess":

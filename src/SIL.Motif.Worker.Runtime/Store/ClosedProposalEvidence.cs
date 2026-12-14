@@ -90,9 +90,9 @@ internal static class ClosedProposalEvidence
     /// </summary>
     /// <param name="currentEvidence">The Assessments the project's current Evidence Set needs; they stay.</param>
     internal static ClosedEvidenceEviction Evict(SqliteConnection connection, SqliteTransaction transaction,
-        ProjectParseLease lease, IReadOnlyCollection<string> currentEvidence, bool fullPass = false)
+        ProjectParseLease? lease, IReadOnlyCollection<string> currentEvidence, bool fullPass = false)
     {
-        lease.EnsureHeld(connection);
+        lease?.EnsureHeld(connection);
         var proposals = EvictableProposals(connection, transaction)
             .Where(id => AssessmentRetention.CountPhonologyExampleSetReferences(connection, transaction, id) == 0)
             .ToHashSet(StringComparer.Ordinal);
