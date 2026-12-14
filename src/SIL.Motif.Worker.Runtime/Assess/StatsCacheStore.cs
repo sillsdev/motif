@@ -39,23 +39,24 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
 
     /// <summary>
     /// Records a failed best-effort cleanup in the project's <c>.motif.log</c>, beside its store and in the format
-    /// of the command log; with no project store, or when the log cannot be written, on standard error.
+    /// of the command log. A command that answers in JSON on standard error must keep that stream clean, so with a
+    /// project store this never writes to it, and a log that cannot be written drops the line; only a store with
+    /// no project (a tool or test) falls back to standard error.
     /// </summary>
     public void ReportCleanup(string line)
     {
         const string StoreSuffix = ".motif.db";
-        if (_projectStorePath is not null && _projectStorePath.EndsWith(StoreSuffix, StringComparison.Ordinal))
+        if (_projectStorePath is null || !_projectStorePath.EndsWith(StoreSuffix, StringComparison.Ordinal))
         {
-            try
-            {
-                var stamp = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-                File.AppendAllText(_projectStorePath[..^StoreSuffix.Length] + ".motif.log",
-                    $"{stamp} {line}{Environment.NewLine}");
-                return;
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            if (_projectStorePath is null) Console.Error.WriteLine(line);
+            return;
         }
-        Console.Error.WriteLine(line);
+        try
+        {
+            var stamp = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            File.AppendAllText(_projectStorePath[..^StoreSuffix.Length] + ".motif.log", $"{stamp} {line}{Environment.NewLine}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     /// <inheritdoc />

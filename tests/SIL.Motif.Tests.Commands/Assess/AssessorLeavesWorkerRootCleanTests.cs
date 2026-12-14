@@ -121,6 +121,20 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
     }
 
     [Fact]
+    public void ACleanupReportNeverReachesStandardErrorWhileTheProjectHasAStore()
+    {
+        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
+        Directory.CreateDirectory(Path.Combine(_root, "project.motif.log"));
+        var original = Console.Error;
+        using var captured = new StringWriter();
+        Console.SetError(captured);
+        try { store.ReportCleanup("warning: cleanup-trace-marker-1593"); }
+        finally { Console.SetError(original); }
+
+        Assert.DoesNotContain("cleanup-trace-marker-1593", captured.ToString());
+    }
+
+    [Fact]
     public void ACleanupReportGoesToTheProjectLogBesideItsStore()
     {
         var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));

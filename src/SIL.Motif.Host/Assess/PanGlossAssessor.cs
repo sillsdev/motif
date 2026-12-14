@@ -52,11 +52,14 @@ public sealed class PanGlossAssessor : IAssessor
 
     private readonly Action<string> _report;
 
-    /// <param name="report">Receives a line for each best-effort cleanup that failed; standard error when null.</param>
+    /// <param name="report">
+    /// Receives a line for each best-effort cleanup that failed; none when null, because standard error may carry a
+    /// command's JSON answer.
+    /// </param>
     public PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker, Action<string>? report = null)
         : this(paths, invoker, BatchInvocationEvidence.DigestSource)
     {
-        _report = report ?? Console.Error.WriteLine;
+        _report = report ?? (_ => { });
     }
 
     internal PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker,
@@ -67,7 +70,7 @@ public sealed class PanGlossAssessor : IAssessor
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _sourceDigest = sourceDigest ?? throw new ArgumentNullException(nameof(sourceDigest));
-        _report = Console.Error.WriteLine;
+        _report = _ => { };
     }
 
     public string Name => AssessorName;
