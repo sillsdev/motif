@@ -251,6 +251,85 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.False(File.Exists(bak));
     }
 
+    [Fact]
+    public void ADryRunWritesNothingAndReportsWhatARealPruneThenRemoves()
+    {
+        var project = Path.Combine(_root, "dry.fwdata");
+        File.WriteAllText(project, "fixture");
+        File.WriteAllText(Path.Combine(_root, "dry.motif.toml"), "[retention]\nstandalone-assessments-per-kind = 1\n");
+        var data = Path.Combine(_root, "data");
+        var sources = Path.Combine(data, "assessment-sources");
+        Directory.CreateDirectory(sources);
+        string unreferenced = new('a', 64), kept = new('b', 64), unpinned = new('c', 64);
+        foreach (var digest in new[] { unreferenced, kept, unpinned })
+        {
+            var file = Path.Combine(sources, digest + ".json");
+            File.WriteAllText(file, "source " + digest);
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-30));
+        }
+        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            var repository = new AssessmentRepository(database);
+            for (var i = 0; i < 3; i++)
+                repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss", "ParseTime",
+                    "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                    "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
+                    DateTimeOffset.UtcNow.AddMinutes(i - 3).ToString("O")));
+            // The oldest Assessment, which the prune removes, is the only thing naming the third source.
+            Execute(database, "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES " +
+                $"('invocation-goes-0001', '{{\"source\":\"{unpinned}\"}}'), ('invocation-stays-0002', '{{\"source\":\"{kept}\"}}');" +
+                "UPDATE Assessments SET InvocationId = 'invocation-goes-0001' WHERE AssessmentId = 'assessment-0';" +
+                "UPDATE Assessments SET InvocationId = 'invocation-stays-0002' WHERE AssessmentId = 'assessment-2';");
+            return CommandOutcome<string>.Success("seeded");
+        });
+        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+        var store = Path.ChangeExtension(project, ".motif.db");
+        string Snapshot() => string.Join("|", Directory.EnumerateFiles(sources).Order().Select(Path.GetFileName)) + "|" +
+            string.Join(",", ProjectStoreCommand.Run<string[]>(project, MotifProductVersion.CurrentText, (database, _) =>
+                CommandOutcome<string[]>.Success(Query(database, "SELECT AssessmentId FROM Assessments ORDER BY 1;"))).Value!);
+        var before = Snapshot();
+
+        StorePruneResponse Prune(bool dryRun) => ProjectStoreCommand.Run<StorePruneResponse>(project,
+            MotifProductVersion.CurrentText, (database, locator) =>
+            {
+                using var lease = ProjectParseLease.TryAcquire(database)!;
+                return StorePruneCommand.RunHeld(database, locator, lease, 1, data, sweepUserData: true, dryRun: dryRun);
+            }).Value!;
+
+        var dry = Prune(dryRun: true);
+
+        Assert.True(dry.DryRun);
+        Assert.Equal(before, Snapshot());
+        Assert.Equal(2, dry.AssessmentsRemoved);
+        Assert.Equal(2, dry.SourcesRemoved);
+        var retained = Assert.Single(dry.Retained!);
+        Assert.Equal(kept + ".json", retained.Name);
+        Assert.Contains("Assessment run invocation-stays-0002", Assert.Single(retained.RetainedBy));
+
+        var real = Prune(dryRun: false);
+
+        Assert.False(real.DryRun);
+        Assert.Equal(dry.AssessmentsRemoved, real.AssessmentsRemoved);
+        Assert.Equal(dry.SourcesRemoved, real.SourcesRemoved);
+        Assert.Equal(dry.UserDataBytesRemoved, real.UserDataBytesRemoved);
+        Assert.Equal(dry.UserDataBytesKept, real.UserDataBytesKept);
+        Assert.Equal(dry.UserDataKept, real.UserDataKept);
+        Assert.Equal([kept + ".json"], Directory.EnumerateFiles(sources).Select(Path.GetFileName));
+        Assert.True(File.Exists(store));
+    }
+
+    private static string[] Query(MotifDatabase database, string sql)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        using var reader = command.ExecuteReader();
+        var rows = new List<string>();
+        while (reader.Read()) rows.Add(reader.GetString(0));
+        return [.. rows];
+    }
+
     private static void Execute(MotifDatabase database, string sql)
     {
         using var connection = database.OpenConnection();

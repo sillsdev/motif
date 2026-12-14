@@ -18,7 +18,10 @@ namespace SIL.Motif.Commands;
 /// </summary>
 /// <param name="ProjectPath">The saved project path whose store is pruned.</param>
 /// <param name="ByteBudget">Optional store size in bytes to prune down to, instead of the default budget.</param>
-public sealed record StorePruneRequest(string ProjectPath, long? ByteBudget = null);
+/// <param name="DryRun">
+/// Runs the same reference walk and reports what would be removed and what each kept source's retainers are, writing nothing.
+/// </param>
+public sealed record StorePruneRequest(string ProjectPath, long? ByteBudget = null, bool DryRun = false);
 
 /// <summary>
 /// The number of removed Assessments and project-store file sizes around reclamation. <c>FullyVacuumed</c> says the
@@ -31,7 +34,11 @@ public sealed record StorePruneRequest(string ProjectPath, long? ByteBudget = nu
 /// Proposals whose Trial evidence was dropped and the Trial Jobs that went with it; <c>SidecarBytesRemoved</c> and
 /// <c>SidecarBytesKept</c> are the export, review-evidence and review-input files beside the store, and
 /// <c>SidecarOverBudget</c> says live evidence alone holds more than the sidecar target. <c>SchemaBackupsRemoved</c> counts
-/// the <c>.schemaN.bak</c> copies older upgrades left.
+/// the <c>.schemaN.bak</c> copies older upgrades left. On a dry run (<c>DryRun</c>) every removed count and byte total says
+/// what would go and nothing was written; <c>AssessmentBytesRemoved</c> is the store bytes those Assessments hold,
+/// <c>UserDataGroups</c> counts the per-user runs, sources and Baselines by family, disposition and reason with bytes, and
+/// <c>Retained</c> names, for the largest kept entries, the stores and records that keep them. A dry run does not cover
+/// the sidecar files, schema backups or the in-use check of a running parse.
 /// </summary>
 public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore, long BytesAfter, bool CheckpointComplete,
     int InvocationDirectoriesRemoved = 0, int UnownedDirectoriesKept = 0, long UnownedBytesKept = 0,
@@ -41,7 +48,9 @@ public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore
     int SourcesRemoved = 0, int BaselinesRemoved = 0, long UserDataBytesRemoved = 0, long UserDataBytesKept = 0,
     IReadOnlyDictionary<string, int>? UserDataKept = null,
     int ClosedProposalsEvicted = 0, int TrialJobsRemoved = 0, long SidecarBytesRemoved = 0, long SidecarBytesKept = 0,
-    bool SidecarOverBudget = false, int SchemaBackupsRemoved = 0, long SchemaBackupBytesRemoved = 0);
+    bool SidecarOverBudget = false, int SchemaBackupsRemoved = 0, long SchemaBackupBytesRemoved = 0,
+    bool DryRun = false, long AssessmentBytesRemoved = 0, IReadOnlyList<SweepGroup>? UserDataGroups = null,
+    IReadOnlyList<SweepRetained>? Retained = null);
 
 /// <summary>Removes older unreferenced Assessments and reclaims their database pages.</summary>
 public static class StorePruneCommand
@@ -59,7 +68,8 @@ public static class StorePruneCommand
             {
                 var count = new ProjectConfigurationReader().Read(project).StandaloneAssessmentCount;
                 return RunHeld(database, project, lease, count,
-                    byteBudget: request.ByteBudget ?? StoreBudgetBytes, compact: true, sweepUserData: true);
+                    byteBudget: request.ByteBudget ?? StoreBudgetBytes, compact: !request.DryRun, sweepUserData: true,
+                    dryRun: request.DryRun);
             }
             catch (ProjectConfigurationException exception)
             {
@@ -72,7 +82,7 @@ public static class StorePruneCommand
         ProjectParseLease lease, int keepPerKind, string? managedRoot = null,
         CancellationToken cancellationToken = default, Action<string>? progress = null,
         long byteBudget = StoreBudgetBytes, bool compact = false, IReadOnlyCollection<string>? protectedAssessments = null,
-        bool sweepUserData = false)
+        bool sweepUserData = false, bool dryRun = false)
     {
         progress ??= line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line);
         using var connection = database.OpenConnection();
@@ -83,7 +93,7 @@ public static class StorePruneCommand
         {
             timeout.CommandText = "PRAGMA busy_timeout = 0;";
             timeout.ExecuteNonQuery();
-            var beforeCheckpoint = Checkpoint(connection);
+            var beforeCheckpoint = dryRun || Checkpoint(connection);
             var before = new FileInfo(database.FullPath).Length;
             timeout.CommandText = $"PRAGMA busy_timeout = {previousTimeout};";
             timeout.ExecuteNonQuery();
@@ -94,6 +104,7 @@ public static class StorePruneCommand
             using (var transaction = connection.BeginTransaction())
             {
                 lease.EnsureHeld(connection);
+                var bytesBefore = AssessmentRetention.BytesInUse(connection, transaction);
                 var current = EvidenceSets.ResolveCurrent(database, project, true, connection, transaction);
                 if (!current.Succeeded) return CommandOutcome<StorePruneResponse>.Refused(current.Refusal!);
                 var set = current.Value!.Set;
@@ -110,6 +121,23 @@ public static class StorePruneCommand
                 closedEvicted = closed;
                 ProposalDifferenceRetention.DropForClosedProposals(connection, transaction);
                 kept = AssessmentRetention.ExplainKept(connection, transaction, roots);
+                if (dryRun)
+                {
+                    // The walk ran against the real rows; rolling it back leaves the store as it was.
+                    var bytesLeft = AssessmentRetention.BytesInUse(connection, transaction);
+                    var dryRoot = managedRoot ?? RunnerOptions.ResolveRoot();
+                    var preview = UserDataSweep.SweepAfterRelease(dryRoot, database.FullPath, UnreferencedRunAge,
+                        cancellationToken, dryRun: true, held: new HeldStore(database.FullPath, connection, transaction));
+                    transaction.Rollback();
+                    return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before, before, true,
+                        ByteBudget: byteBudget, BytesInUse: bytesLeft, OverBudget: bytesLeft > byteBudget,
+                        AssessmentsKept: kept, SourcesRemoved: preview.SourcesRemoved, BaselinesRemoved: preview.BaselinesRemoved,
+                        UserDataBytesRemoved: preview.BytesRemoved, UserDataBytesKept: preview.BytesKept,
+                        UserDataKept: preview.Kept, InvocationDirectoriesRemoved: preview.RunsRemoved,
+                        ClosedProposalsEvicted: closed.Proposals, TrialJobsRemoved: closed.Jobs, DryRun: true,
+                        AssessmentBytesRemoved: Math.Max(0, bytesBefore - bytesLeft), UserDataGroups: preview.Groups,
+                        Retained: preview.Retained));
+                }
                 transaction.Commit();
             }
             var sidecars = ClosedProposalEvidence.SweepFiles(database);

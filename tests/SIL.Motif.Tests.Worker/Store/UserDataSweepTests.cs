@@ -811,6 +811,38 @@ public sealed class UserDataSweepTests : IDisposable
         return folder;
     }
 
+    [Fact]
+    public void ADryRunNamesWhatRetainsEachKeptSourceAndDeletesNothing()
+    {
+        var pinnedDigest = new string('a', 64);
+        var orphanDigest = new string('b', 64);
+        var store = AddLiveProject("pinning", "run-pinning-0001", baselineDigest: pinnedDigest);
+        var directory = Path.Combine(Data, "assessment-sources");
+        Directory.CreateDirectory(directory);
+        var pinned = Path.Combine(directory, pinnedDigest + ".json");
+        var orphan = Path.Combine(directory, orphanDigest + ".json");
+        File.WriteAllText(pinned, "pinned snapshot");
+        File.WriteAllText(orphan, "orphan snapshot, longer");
+        File.SetLastWriteTimeUtc(pinned, Now.UtcDateTime.AddDays(-30));
+        File.SetLastWriteTimeUtc(orphan, Now.UtcDateTime.AddDays(-30));
+        var options = new UserDataSweepOptions { BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0 };
+
+        var result = new UserDataSweep(Data, _registry, new FixedClock(Now), options, dryRun: true).Sweep();
+
+        Assert.True(File.Exists(pinned));
+        Assert.True(File.Exists(orphan));
+        Assert.Equal(1, result.SourcesRemoved);
+        Assert.Equal(new FileInfo(orphan).Length, result.BytesRemoved);
+        var group = Assert.Single(result.Groups!, g => g.Disposition == "removed");
+        Assert.Equal(("assessment-sources", "unreferenced", 1), (group.Family, group.Reason, group.Count));
+        var retained = Assert.Single(result.Retained!);
+        Assert.Equal(pinnedDigest + ".json", retained.Name);
+        Assert.Equal(new FileInfo(pinned).Length, retained.Bytes);
+        var by = Assert.Single(retained.RetainedBy);
+        Assert.StartsWith(Path.GetFileName(store) + ": Trial job job-aaaaaaaa", by);
+        Assert.Equal(0, retained.More);
+    }
+
     private UserDataSweepResult Sweep(UserDataSweepOptions? options = null) => SweepAt(Now, options);
 
     private UserDataSweepResult SweepAt(DateTimeOffset when, UserDataSweepOptions? options = null) =>
