@@ -2270,6 +2270,7 @@ public static partial class ProposalCommands
         var receiptRecorded = false;
         ApplyRestorePoint.Staged? restorePoint = null;
         Exception? restorePointFailure = null;
+        var saveStarted = false;
         attribution ??= new ApplyAttribution();
         if (ApplyAttributionCheck.Refusal(attribution, force) is { } attributionRefusal)
             return CommandOutcome<ApplyProjection>.Refused(attributionRefusal);
@@ -2459,6 +2460,8 @@ public static partial class ProposalCommands
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
                     {
                         restorePointFailure = exception;
+                        // An older point would otherwise stay the newest and be mistaken for this Apply's.
+                        ApplyRestorePoint.DropAll(project.FullFwDataPath);
                     }
                 }
                 var patternsBefore = ApplyStaleLinks.Snapshot(cache);
@@ -2470,6 +2473,7 @@ public static partial class ProposalCommands
                 // The core never saves; the host does, only after the unit of work has closed.
                 if (!receipt.AlreadyApplied)
                 {
+                    saveStarted = true;
                     try { loader.Save(cache, project.FullFwDataPath); }
                     catch (Exception ex)
                     {
@@ -2531,7 +2535,7 @@ public static partial class ProposalCommands
                     }
                 }
                 if (restorePointFailure is not null)
-                    NotePostApplyFailure("Apply completed, but no restore point was written, so `motif store restore-point` has nothing new to restore.", restorePointFailure);
+                    NotePostApplyFailure("Apply completed, but no restore point was written, and the earlier one was removed, so `motif store restore-point` has nothing to restore.", restorePointFailure);
                 var quotedProject = "\"" + project.FullFwDataPath + "\"";
                 var refreshVerb = $"Finish this stage with `motif baseline capture --project {quotedProject}`.";
                 var promoteNext = "The new Assessment was not made current; `motif assess --project " + quotedProject +
@@ -2541,8 +2545,15 @@ public static partial class ProposalCommands
                 var cleanupNext = "Older Assessments of this Proposal were not removed; they are harmless and may stay.";
 
                 if (restorePoint is not null)
-                    TryPostApplyStep("writing the restore point", "The previous restore point, if any, was kept.", () =>
-                        ApplyRestorePoint.Promote(restorePoint));
+                    TryPostApplyStep("writing the restore point", "The earlier restore point was removed, so `motif store restore-point` has nothing to restore.", () =>
+                    {
+                        try { ApplyRestorePoint.Promote(restorePoint, project.FullFwDataPath); }
+                        catch
+                        {
+                            ApplyRestorePoint.DropAll(project.FullFwDataPath);
+                            throw;
+                        }
+                    });
                 TryPostApplyStep("keeping the Answers about words the project does not hold",
                     $"Run `motif apply --proposal {canonicalId.Value} --project <fwdata>` again to keep them.", () =>
                     SIL.Motif.Commands.Answers.AnswerStoreWriter.Carry(database, canonicalId.Value, envelope));
@@ -2665,7 +2676,15 @@ public static partial class ProposalCommands
             }
             finally
             {
-                restorePoint?.Discard();
+                if (restorePoint is not null && saveStarted && !receiptRecorded)
+                {
+                    // The save may have failed partway: the staged copy is the one clean copy of the project.
+                    var kept = restorePoint.Keep();
+                    if (kept is not null)
+                        ProjectDiagnosticLog.AppendLine(project.FullFwDataPath,
+                            $"Apply of Proposal {proposalId} did not finish; the project as it was before it is saved in {kept}.");
+                }
+                else restorePoint?.Discard();
                 if (cache is { IsDisposed: false })
                 {
                     if (!receiptRecorded) cache.Dispose();

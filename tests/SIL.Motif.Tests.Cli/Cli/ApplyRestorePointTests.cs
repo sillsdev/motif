@@ -63,7 +63,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         var project = new SIL.Motif.Contract.Projects.ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
         for (var i = 0; i < 5; i++)
         {
-            ApplyRestorePoint.Promote(ApplyRestorePoint.Stage(database, project, "proposal/" + i));
+            ApplyRestorePoint.Promote(ApplyRestorePoint.Stage(database, project, "proposal/" + i), _fwDataPath);
         }
 
         Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
@@ -82,7 +82,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         {
             var staged = ApplyRestorePoint.Stage(database, project, "proposal/killed");
             Assert.Throws<InvalidOperationException>(() =>
-                ApplyRestorePoint.Promote(staged, () => throw new InvalidOperationException("killed")));
+                ApplyRestorePoint.Promote(staged, _fwDataPath, () => throw new InvalidOperationException("killed")));
             Assert.Equal([old], ApplyRestorePoint.ListPoints(_fwDataPath));
         }
         Assert.True(ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath)).Succeeded);
@@ -92,5 +92,98 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
             ApplyRestorePoint.Stage(database, project, "proposal/next").Discard();
         }
         Assert.Empty(Directory.GetDirectories(ApplyRestorePoint.FolderFor(_fwDataPath), "tmp-*"));
+    }
+
+    private string ApplyOne(string draft)
+    {
+        var proposalId = FinalizeAndTrial(draft, draft + " gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        return proposalId;
+    }
+
+    [Fact]
+    public void AFailedPointWriteDropsTheOlderPointSoRestoreRefusesAsMissing()
+    {
+        var project = new SIL.Motif.Contract.Projects.ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+            ApplyRestorePoint.Promote(ApplyRestorePoint.Stage(database, project, "proposal/older"), _fwDataPath);
+        Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
+        var proposalId = FinalizeAndTrial("restore-point-fault", "fault gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        ApplyRestorePoint.FaultForTest.Value = step => { if (step == "stage") throw new IOException("disk full"); };
+        try
+        {
+            var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+
+            Assert.True(applied.Succeeded, applied.Refusal?.Message);
+            Assert.Contains("earlier one was removed", applied.Value!.ResultNote, StringComparison.Ordinal);
+        }
+        finally { ApplyRestorePoint.FaultForTest.Value = null; }
+
+        Assert.Empty(ApplyRestorePoint.ListPoints(_fwDataPath));
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointMissing, restored.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ARestoreAfterTheProjectChangedSinceTheApplyIsRefusedAndChangesNothing()
+    {
+        ApplyOne("restore-point-stale");
+        File.AppendAllText(_fwDataPath, "\n");
+        var edited = SHA256.HashData(File.ReadAllBytes(_fwDataPath));
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointStale, restored.Refusal!.Code);
+        Assert.Equal(edited, SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
+    }
+
+    [Fact]
+    public void ARestoreWhileFieldWorksHoldsTheProjectIsRefused()
+    {
+        ApplyOne("restore-point-lock");
+        var applied = SHA256.HashData(File.ReadAllBytes(_fwDataPath));
+        File.WriteAllText(_fwDataPath + ".lock", "");
+        try
+        {
+            var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+            Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.ProjectInUse, restored.Refusal!.Code);
+            Assert.Equal(applied, SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
+        }
+        finally { File.Delete(_fwDataPath + ".lock"); }
+    }
+
+    [Fact]
+    public void ARestoreWhileAnApplyHoldsTheProjectLeaseIsRefusedAsBusy()
+    {
+        ApplyOne("restore-point-busy");
+        using var lease = ProjectApplyLease.TryAcquire(_fwDataPath);
+        Assert.NotNull(lease);
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.Equal("apply.in-progress", restored.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ARowsFailureAfterTheFileSwapPutsTheFileBackAndNamesTheCode()
+    {
+        var proposalId = ApplyOne("restore-point-rows");
+        var applied = SHA256.HashData(File.ReadAllBytes(_fwDataPath));
+        ApplyRestorePoint.FaultForTest.Value = step => { if (step == "rows") throw new InvalidOperationException("rows failed"); };
+        try
+        {
+            var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+            Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointRowsFailed, restored.Refusal!.Code);
+        }
+        finally { ApplyRestorePoint.FaultForTest.Value = null; }
+
+        Assert.Equal(applied, SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
+        Assert.Equal("applied", GetRecord(proposalId).Status);
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(_fwDataPath)!, "*.restore-*"));
     }
 }

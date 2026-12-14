@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 
@@ -31,7 +32,8 @@ namespace SIL.Motif.Commands;
 /// </remarks>
 public static class ApplyRestorePoint
 {
-    private const string FolderSuffix = ".motif-restore";
+    private const string FolderSuffix = StoreBackups.RestorePointFolderSuffix;
+    private const string KeptPrefix = "save-failed-";
     private const string PointPrefix = "rp-";
     private const string StagingPrefix = "tmp-";
     private const string ManifestName = "restore-point.json";
@@ -54,6 +56,22 @@ public static class ApplyRestorePoint
             .Order(StringComparer.Ordinal).Reverse().ToArray();
     }
 
+    // Raises a fault at a named step ("stage", "promote", "rows"); tests set it, nothing else does.
+    internal static readonly AsyncLocal<Action<string>?> FaultForTest = new();
+
+    /// <summary>Removes every restore point and staging folder, so no older point can be mistaken for the last Apply's.</summary>
+    public static void DropAll(string fwDataPath)
+    {
+        var folder = FolderFor(fwDataPath);
+        if (!Directory.Exists(folder)) return;
+        foreach (var each in Directory.EnumerateDirectories(folder))
+        {
+            var name = Path.GetFileName(each);
+            if (name.StartsWith(PointPrefix, StringComparison.Ordinal) || name.StartsWith(StagingPrefix, StringComparison.Ordinal))
+                TryDelete(each);
+        }
+    }
+
     /// <summary>A restore point written but not yet swapped in.</summary>
     public sealed class Staged
     {
@@ -61,6 +79,21 @@ public static class ApplyRestorePoint
         internal string Folder { get; }
         internal string Directory { get; }
         internal bool Done { get; set; }
+
+        /// <summary>
+        /// Keeps a staged point that was never promoted, under a name no restore or later Apply removes: it is the clean copy
+        /// of a project whose save failed partway.
+        /// </summary>
+        /// <returns>Where the copy is now.</returns>
+        public string? Keep()
+        {
+            if (Done) return null;
+            Done = true;
+            var kept = Path.Combine(Folder, KeptPrefix + DateTime.UtcNow.ToString("yyyyMMddTHHmmss", CultureInfo.InvariantCulture) +
+                "-" + Guid.NewGuid().ToString("N")[..8]);
+            try { Directory.Move(Directory, kept); return kept; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return Directory; }
+        }
 
         /// <summary>Removes a staged point that was never promoted.</summary>
         public void Discard()
@@ -85,13 +118,15 @@ public static class ApplyRestorePoint
         var staged = new Staged(folder, staging);
         try
         {
+            FaultForTest.Value?.Invoke("stage");
             var fwDataCopy = Path.Combine(staging, FwDataName);
             StoreBackups.CopyShared(project.FullFwDataPath, fwDataCopy);
             var rowsPath = Path.Combine(staging, RowsName);
             var schema = WriteRows(database, rowsPath, proposalId);
             var (fwBytes, fwSha) = StoreBackups.Measure(fwDataCopy);
             var (rowBytes, rowSha) = StoreBackups.Measure(rowsPath);
-            var manifest = new Manifest(1, proposalId, DateTimeOffset.UtcNow, schema, fwBytes, fwSha, rowBytes, rowSha);
+            var manifest = new Manifest(1, proposalId, DateTimeOffset.UtcNow, schema, fwBytes, fwSha, rowBytes, rowSha,
+                FwDataProjectGuid.TryRead(project.FullFwDataPath), null);
             File.WriteAllText(Path.Combine(staging, ManifestName), JsonSerializer.Serialize(manifest));
             return staged;
         }
@@ -108,9 +143,14 @@ public static class ApplyRestorePoint
     /// </summary>
     /// <param name="staged">The point <see cref="Stage"/> wrote.</param>
     /// <param name="beforeSwap">A test seam that runs after the new point is written and before it is renamed.</param>
-    public static void Promote(Staged staged, Action? beforeSwap = null)
+    public static void Promote(Staged staged, string fwDataPath, Action? beforeSwap = null)
     {
         ArgumentNullException.ThrowIfNull(staged);
+        FaultForTest.Value?.Invoke("promote");
+        // The point is good only for a project still as this Apply left it, so the manifest records that file's digest.
+        var manifestPath = Path.Combine(staged.Directory, ManifestName);
+        var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath))!;
+        File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest with { PostApplySha256 = StoreBackups.Measure(fwDataPath).Sha256 }));
         beforeSwap?.Invoke();
         var name = PointPrefix + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffff", CultureInfo.InvariantCulture) +
             "-" + Guid.NewGuid().ToString("N")[..8];
@@ -139,9 +179,25 @@ public static class ApplyRestorePoint
         if (read.Failure is { } failure) return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
             failure + " Nothing was changed.", project, storePath, ("restorePoint", point));
         var manifest = read.Manifest!;
+        if (manifest.ProjectGuid is not null && FwDataProjectGuid.TryRead(project.FullFwDataPath) is { } guid &&
+            !string.Equals(guid, manifest.ProjectGuid, StringComparison.OrdinalIgnoreCase))
+            return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
+                "The restore point was taken of a different project than the one at this path. Nothing was changed.",
+                project, storePath, ("restorePoint", point));
+        if (File.Exists(project.FullFwDataPath + ".lock"))
+            return Refuse(RefusalCodes.ProjectInUse, FailureReason.Busy,
+                ProjectStoreCommand.ProjectInUseMessage(project.FullFwDataPath, "restore the project") + " Nothing was changed.",
+                project, storePath);
         try
         {
-            return MotifDatabase.WithExclusiveStoreFiles(storePath, null, () => RestoreLocked(project, storePath, point, manifest));
+            using var lease = ProjectApplyLease.TryAcquire(project.FullFwDataPath);
+            if (lease is null) return CommandOutcome<StoreRestorePointResponse>.Refused(ProjectApplyLease.Busy(project.FullFwDataPath));
+            return ProjectFileExclusion.Run(project.FullFwDataPath, () => MotifDatabase.WithExclusiveStoreFiles(storePath, null,
+                () => RestoreLocked(project, storePath, point, manifest)));
+        }
+        catch (ProjectStartupBusyException exception)
+        {
+            return CommandOutcome<StoreRestorePointResponse>.Refused(exception.ToRefusal());
         }
         catch (MotifStoreLockException exception)
         {
@@ -157,46 +213,89 @@ public static class ApplyRestorePoint
         if (!File.Exists(storePath))
             return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
                 "The project has no Motif store to restore the Proposal rows into. Nothing was changed.", project, storePath);
-        var rowsPath = Path.Combine(point, RowsName);
-        var stagedFile = project.FullFwDataPath + ".restore-" + Guid.NewGuid().ToString("N");
+        var fwData = project.FullFwDataPath;
+        var directory = Path.GetDirectoryName(fwData)!;
+        foreach (var leftover in Directory.EnumerateFiles(directory, Path.GetFileName(fwData) + ".restore-*")) TryDeleteFile(leftover);
+        var current = StoreBackups.Measure(fwData).Sha256;
+        if (manifest.PostApplySha256 is null || !string.Equals(current, manifest.PostApplySha256, StringComparison.OrdinalIgnoreCase))
+            return Refuse(RefusalCodes.StoreRestorePointStale, FailureReason.Refused,
+                "The project changed since the Apply this restore point belongs to (a later edit, Send/Receive or Apply), so " +
+                "restoring it would lose that work. Nothing was changed. Next: use a FieldWorks backup, or `motif store restore` " +
+                "with a `motif store backup`, if you still want to go back.", project, storePath, ("restorePoint", point));
+        var staged = fwData + ".restore-" + Guid.NewGuid().ToString("N");
+        var old = fwData + ".restore-old-" + Guid.NewGuid().ToString("N");
+        var replaced = false;
         try
         {
-            StoreBackups.CopyShared(Path.Combine(point, FwDataName), stagedFile);
-            var (bytes, sha) = StoreBackups.Measure(stagedFile);
+            StoreBackups.CopyShared(Path.Combine(point, FwDataName), staged);
+            var (bytes, sha) = StoreBackups.Measure(staged);
             if (bytes != manifest.FwDataBytes || !string.Equals(sha, manifest.FwDataSha256, StringComparison.OrdinalIgnoreCase))
                 return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
                     "The project copy in the restore point changed after it was written. Nothing was changed.",
                     project, storePath, ("restorePoint", point));
-            int rows;
-            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            using (var check = new SqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = storePath, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 30,
             }.ToString()))
             {
-                connection.Open();
-                using var schemaCommand = connection.CreateCommand();
+                check.Open();
+                using var schemaCommand = check.CreateCommand();
                 schemaCommand.CommandText = "PRAGMA user_version;";
                 var schema = Convert.ToInt32(schemaCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
                 if (schema != manifest.StoreSchema)
                     return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
                         $"The restore point was taken at store schema {manifest.StoreSchema} and the store is now at {schema}. " +
                         "Nothing was changed.", project, storePath, ("restorePoint", point));
-                rows = ReplaceRows(connection, rowsPath, manifest.ProposalId);
             }
-            File.Move(stagedFile, project.FullFwDataPath, overwrite: true);
-            stagedFile = "";
+            // The file goes first: a failed swap changes nothing, and a failed row commit puts the old file back.
+            File.Copy(fwData, old);
+            File.Move(staged, fwData, overwrite: true);
+            replaced = true;
+            int rows;
+            try
+            {
+                FaultForTest.Value?.Invoke("rows");
+                using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                {
+                    DataSource = storePath, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 30,
+                }.ToString());
+                connection.Open();
+                rows = ReplaceRows(connection, Path.Combine(point, RowsName), manifest.ProposalId);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException
+                or InvalidOperationException)
+            {
+                string outcome;
+                try
+                {
+                    File.Move(old, fwData, overwrite: true);
+                    old = "";
+                    outcome = "The project file was put back as it was.";
+                }
+                catch (Exception putBack) when (putBack is IOException or UnauthorizedAccessException)
+                {
+                    outcome = $"The project file could not be put back; its previous content is in {old}.";
+                    old = "";
+                }
+                return Refuse(RefusalCodes.StoreRestorePointRowsFailed, FailureReason.Refused,
+                    "The store rows could not be restored: " + exception.Message + " " + outcome, project, storePath);
+            }
             return CommandOutcome<StoreRestorePointResponse>.Success(new StoreRestorePointResponse(
-                project.FullFwDataPath, storePath, manifest.ProposalId, manifest.CreatedUtc, DateTimeOffset.UtcNow,
+                fwData, storePath, manifest.ProposalId, manifest.CreatedUtc, DateTimeOffset.UtcNow,
                 manifest.FwDataBytes, rows));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException)
         {
+            if (replaced)
+                return Refuse(RefusalCodes.StoreRestorePointRowsFailed, FailureReason.Refused,
+                    "The restore failed after the project file was replaced: " + exception.Message, project, storePath);
             return Refuse(RefusalCodes.ProjectStoreIo, FailureReason.Busy,
-                "The restore point could not be restored: " + exception.Message, project, storePath);
+                "The restore point could not be restored; nothing was changed: " + exception.Message, project, storePath);
         }
         finally
         {
-            if (stagedFile.Length > 0) TryDeleteFile(stagedFile);
+            TryDeleteFile(staged);
+            if (old.Length > 0) TryDeleteFile(old);
         }
     }
 
@@ -336,5 +435,5 @@ public static class ApplyRestorePoint
     }
 
     private sealed record Manifest(int Version, string ProposalId, DateTimeOffset CreatedUtc, int StoreSchema,
-        long FwDataBytes, string FwDataSha256, long RowsBytes, string RowsSha256);
+        long FwDataBytes, string FwDataSha256, long RowsBytes, string RowsSha256, string? ProjectGuid, string? PostApplySha256);
 }
