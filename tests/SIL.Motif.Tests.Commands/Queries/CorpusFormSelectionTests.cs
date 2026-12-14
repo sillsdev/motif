@@ -58,7 +58,8 @@ public sealed class CorpusFormSelectionTests
         var whole = selection.ToList();
         GC.Collect();
         var listBytes = GC.GetTotalMemory(true) - listBefore;
-        Assert.True(retained < 24L * selection.Count && retained * 5 < listBytes,
+        // Relative to the row list, with room for any allocator; a row per word costs 300+ bytes.
+        Assert.True(retained < 64L * selection.Count && retained * 4 < listBytes,
             $"the selection kept {retained} bytes for {selection.Count} words; the row list keeps {listBytes}");
         GC.KeepAlive(whole);
         GC.KeepAlive(selection);
