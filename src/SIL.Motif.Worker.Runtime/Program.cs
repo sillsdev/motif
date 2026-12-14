@@ -137,6 +137,7 @@ internal static class WorkerRuntime
         Projects.ProjectRuntimeRegistry runtimes, CancellationToken cancellationToken)
     {
         var watch = new RetentionWatch();
+        SweepOrphansAtStart(root, knownProjects, cancellationToken, Console.Error.WriteLine);
         while (!cancellationToken.IsCancellationRequested)
         {
             EvictOnNewRetention(root, knownProjects, watch, cancellationToken, Console.Error.WriteLine);
@@ -146,6 +147,30 @@ internal static class WorkerRuntime
                 Console.Error.WriteLine);
             try { await Task.Delay(MaintenancePoll, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>
+    /// Removes what a crashed Assess or Trial left in the per-user data folder, once when a runner starts; true when
+    /// the sweep ran. Anything a live process holds, and anything a live store names, stays.
+    /// </summary>
+    internal static bool SweepOrphansAtStart(string root, KnownProjectRegistry knownProjects,
+        CancellationToken cancellationToken, Action<string>? report = null)
+    {
+        try
+        {
+            var result = new UserDataSweep(root, knownProjects).SweepOrphans(cancellationToken);
+            if (result.Trash + result.Staging + result.Sources + result.Runs > 0 || result.Failures.Count > 0)
+                report?.Invoke($"orphan sweep: removed {result.Trash} trash, {result.Staging} staging, " +
+                    $"{result.Sources} sources, {result.Runs} runs; {result.Failures.Count} failed.");
+            return true;
+        }
+        catch (OperationCanceledException) { return false; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            Microsoft.Data.Sqlite.SqliteException)
+        {
+            report?.Invoke("orphan sweep failed: " + exception.Message);
+            return false;
         }
     }
 

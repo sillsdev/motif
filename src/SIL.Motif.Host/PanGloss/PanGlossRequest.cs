@@ -95,6 +95,9 @@ public abstract record PanGlossRequest
 
         internal string? SharedArtifactDirectory { get; init; }
 
+        /// <summary>Receives the folder name (the source's sha256) when this batch published a shared source folder.</summary>
+        internal Action<string>? OnSourcePublished { get; init; }
+
         /// <summary>Optional provenance manifest binding the statistics cache to its exact grammar input bytes.</summary>
         public string? StatsManifestPath { get; init; }
 

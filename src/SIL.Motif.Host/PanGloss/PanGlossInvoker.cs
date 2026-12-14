@@ -321,6 +321,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         {
                             stagedSource = isFwData ? AssessmentSourceFolders.Publish(sharedDirectory, batch.ProjectFilePath)
                                 : SharedAssessmentArtifacts.Publish(sharedDirectory, batch.ProjectFilePath);
+                            if (isFwData) batch.OnSourcePublished?.Invoke(Path.GetFileName(Path.GetDirectoryName(stagedSource)!));
                         }
                         catch (InvalidDataException) { CopySource(batch.ProjectFilePath, stagedSource, isFwData); }
                     }

@@ -122,6 +122,28 @@ public sealed class UserDataSweepTests : IDisposable
     private static readonly UserDataSweepOptions Squeeze = new() { SourcesBudgetBytes = 1, KeepNewest = 0 };
 
     // A run marked as owned by a store at the given path, aged by the injected clock like every other fixture.
+    [Fact]
+    public void AStartupSweepKeepsTheMarkerOfARunStillWaitingForAdmission()
+    {
+        var store = AddLiveProject("waiting", "run-live-wait001");
+        var waiting = Path.Combine(Data, "assessment-runs", "run-waiting-0001");
+        var stale = Path.Combine(Data, "assessment-runs", "run-stale-000002");
+        Directory.CreateDirectory(Path.GetDirectoryName(waiting)!);
+        foreach (var run in new[] { waiting, stale })
+        {
+            File.WriteAllText(run + ".owner", store);
+            File.SetLastWriteTimeUtc(run + ".owner", DateTime.UtcNow.AddHours(-5));
+        }
+
+        using (var lease = StatsCacheLock.Create(waiting))
+        {
+            Assert.True(lease.TryAcquire());
+            new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+            Assert.True(File.Exists(waiting + ".owner"));
+        }
+        Assert.False(File.Exists(stale + ".owner"));
+    }
+
     private string OwnedRun(string name, int ageDays, string ownerStore)
     {
         var run = Run(name, ageDays);
@@ -908,6 +930,130 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.Equal(0, result.SourcesRemoved);
         Assert.Equal(1, result.Kept!["inUse"]);
         Assert.True(File.Exists(source));
+    }
+
+    [Fact]
+    public void ReleasingACandidateRemovesOnlyUnreferencedSourcesAndLeavesNoTrash()
+    {
+        var kept = new string('a', 64);
+        var gone = new string('b', 64);
+        var other = new string('c', 64);
+        var store = AddLiveProject("release", "run-release-0001", baselineDigest: kept);
+        var directory = Path.Combine(Data, "assessment-sources");
+        NewSource(directory, kept, ".fwdata", "referenced");
+        var (_, goneFolder) = NewSource(directory, gone, ".fwdata", "unreferenced");
+        NewSource(directory, other, ".fwdata", "not a candidate");
+
+        var removed = UserDataSweep.ReleaseSources(Data, store, ["sha256:" + kept, "sha256:" + gone], CancellationToken.None);
+
+        Assert.Equal(1, removed);
+        Assert.False(Directory.Exists(goneFolder));
+        Assert.True(Directory.Exists(Path.Combine(directory, kept)));
+        Assert.True(Directory.Exists(Path.Combine(directory, other)));
+        Assert.DoesNotContain(Directory.EnumerateFileSystemEntries(directory), path => path.Contains(".trash-"));
+    }
+
+    [Fact]
+    public void ReleasingACandidateKeepsASourceAParseStillHolds()
+    {
+        var digest = new string('d', 64);
+        var directory = Path.Combine(Data, "assessment-sources");
+        var (source, folder) = NewSource(directory, digest, ".fwdata", "held");
+        AddLiveProject("held", "run-held-0001");
+
+        using (StatsCacheLock.AcquireForFile(source))
+            Assert.Equal(0, UserDataSweep.ReleaseSources(Data, null, [digest], CancellationToken.None));
+        Assert.True(Directory.Exists(folder));
+
+        Assert.Equal(1, UserDataSweep.ReleaseSources(Data, null, [digest], CancellationToken.None));
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void ReleasingACandidateIgnoresAnythingThatIsNotADigest()
+    {
+        var directory = Path.Combine(Data, "assessment-sources");
+        var (_, folder) = NewSource(directory, new string('e', 64), ".fwdata", "kept");
+
+        Assert.Equal(0, UserDataSweep.ReleaseSources(Data, null, ["../assessment-sources", "sha256:short", ""], CancellationToken.None));
+        Assert.True(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void AStartupSweepRemovesWhatACrashLeftAndKeepsWhatIsLiveOrHeld()
+    {
+        var referenced = new string('a', 64);
+        var orphan = new string('b', 64);
+        var held = new string('c', 64);
+        var store = AddLiveProject("crash", "run-live-crash01", baselineDigest: referenced);
+        var sources = Path.Combine(Data, "assessment-sources");
+        NewSource(sources, referenced, ".fwdata", "referenced");
+        var (_, orphanFolder) = NewSource(sources, orphan, ".fwdata", "crash orphan");
+        var staging = Path.Combine(sources, ".tmp-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        File.WriteAllText(Path.Combine(staging, "source.fwdata"), "half published");
+        var trash = Path.Combine(sources, orphan + ".trash-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(trash, "WritingSystemStore"));
+        File.WriteAllText(Path.Combine(trash, "WritingSystemStore", "x.ldml"), "half deleted");
+        var baselines = Path.Combine(Data, "baselines", new string('f', 64));
+        Directory.CreateDirectory(baselines);
+        File.WriteAllText(Path.Combine(baselines, "b.fwdata"), "baseline in the middle of capture");
+        var crashedRun = OwnedRun("run-crashed-0001", store, ageHours: 5);
+        var youngRun = OwnedRun("run-young-000002", store, ageHours: 0);
+        var liveRun = OwnedRun("run-live-crash01", store, ageHours: 5);
+
+        var result = new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+
+        Assert.Equal((1, 1, 1, 1), (result.Trash, result.Staging, result.Sources, result.Runs));
+        Assert.False(Directory.Exists(orphanFolder));
+        Assert.False(Directory.Exists(staging));
+        Assert.False(Directory.Exists(trash));
+        Assert.False(Directory.Exists(crashedRun));
+        Assert.False(File.Exists(crashedRun + ".owner"));
+        Assert.True(Directory.Exists(Path.Combine(sources, referenced)));
+        Assert.True(Directory.Exists(youngRun));
+        Assert.True(Directory.Exists(liveRun));
+        Assert.True(Directory.Exists(baselines));
+        var (heldSource, heldFolder) = NewSource(sources, held, ".fwdata", "held");
+        using (StatsCacheLock.AcquireForFile(heldSource))
+        {
+            var again = new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+            Assert.Equal((0, 0, 0, 0), (again.Trash, again.Staging, again.Sources, again.Runs));
+            Assert.True(Directory.Exists(heldFolder));
+        }
+    }
+
+    [Fact]
+    public void AStartupSweepRemovesNothingWhileARunIsHeldOrAStoreCannotBeRead()
+    {
+        var store = AddLiveProject("unreadable", "run-live-unread1");
+        var run = OwnedRun("run-orphan-00003", store, ageHours: 5);
+        var heldRun = OwnedRun("run-orphan-00004", store, ageHours: 5);
+
+        using (var lease = StatsCacheLock.Create(heldRun))
+        {
+            Assert.True(lease.TryAcquire());
+            new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+            Assert.True(Directory.Exists(heldRun));
+        }
+        Assert.False(Directory.Exists(run));
+
+        var other = OwnedRun("run-orphan-00005", store, ageHours: 5);
+        File.WriteAllText(store, "not a store");
+        new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+        Assert.True(Directory.Exists(other));
+    }
+
+    private string OwnedRun(string name, string ownerStore, int ageHours)
+    {
+        var directory = Path.Combine(Data, "assessment-runs", name);
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "stats.sqlite"), "run");
+        File.WriteAllText(directory + ".owner", ownerStore);
+        var when = DateTime.UtcNow.AddHours(-ageHours).AddMinutes(-5);
+        File.SetLastWriteTimeUtc(Path.Combine(directory, "stats.sqlite"), when);
+        Directory.SetLastWriteTimeUtc(directory, when);
+        return directory;
     }
 
     private UserDataSweepResult Sweep(UserDataSweepOptions? options = null) => SweepAt(Now, options);
