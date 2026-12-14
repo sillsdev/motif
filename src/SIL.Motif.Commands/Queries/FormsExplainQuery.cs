@@ -27,7 +27,8 @@ public sealed record FormsExplainRequest(
 
 /// <summary>One set of morphemes to generate together.</summary>
 /// <param name="Morphemes">The root first, then the morphemes added to it, in request order.</param>
-internal sealed record FormsContextPlan(IReadOnlyList<ResolvedMorpheme> Morphemes)
+/// <param name="Alternate">When the order of <paramref name="Morphemes"/> is a guess (a word with affixes on both sides of the stem), the same morphemes in the other order worth trying if the first generates nothing; null otherwise.</param>
+internal sealed record FormsContextPlan(IReadOnlyList<ResolvedMorpheme> Morphemes, IReadOnlyList<ResolvedMorpheme>? Alternate = null)
 {
     internal string Key => string.Join(" ", Morphemes.Select(morpheme => morpheme.Id));
 }
@@ -161,10 +162,12 @@ public static class FormsExplainQuery
 
     private readonly record struct Planned(ResolvedPlan? Plan, Refusal? Refusal);
 
+    private static Planned AsPlanned(this (ResolvedPlan? Plan, Refusal? Refusal) pair) => new(pair.Plan, pair.Refusal);
+
     private static Planned Plan(SIL.LCModel.LcmCache cache, FormsExplainRequest request, IReadOnlyList<WordAnalysis>? analyses)
     {
         if (request.Word is { } word)
-            return PlanWord(cache, word, analyses ?? []);
+            return PlanWord(spec => FormsMorphemeResolver.Resolve(cache, spec, asRoot: false), word, analyses ?? []).AsPlanned();
         var root = FormsMorphemeResolver.Resolve(cache, request.Morpheme!, asRoot: true);
         if (root.Refusal is { } rootRefusal) return new Planned(null, rootRefusal);
         var with = new List<ResolvedMorpheme>();
@@ -178,7 +181,24 @@ public static class FormsExplainQuery
         return new Planned(new ResolvedPlan(request.Morpheme, null, planner.Plan(root.Morpheme!), []), null);
     }
 
-    private static Planned PlanWord(SIL.LCModel.LcmCache cache, string word, IReadOnlyList<WordAnalysis> analyses)
+    /// <summary>
+    /// Puts a parse's morphemes, listed in surface order, into the order generation takes them: outermost-applied first
+    /// (HermitCrab applies the last listed first). Prefixes stand left of the stem, so outermost-first is their surface order;
+    /// suffixes stand right of it, so outermost-first is the reverse of theirs. The parse does not record how prefixes and
+    /// suffixes interleave, so a word with both gets prefixes first and the suffix-first order as <see cref="FormsContextPlan.Alternate"/>.
+    /// </summary>
+    internal static FormsContextPlan ApplicationOrder(IReadOnlyList<ResolvedMorpheme> surfaceOrder, int stemIndex)
+    {
+        var stem = surfaceOrder[stemIndex];
+        var prefixes = surfaceOrder.Take(stemIndex).ToArray();
+        var suffixes = surfaceOrder.Skip(stemIndex + 1).Reverse().ToArray();
+        var primary = new FormsContextPlan([stem, .. prefixes, .. suffixes]);
+        return prefixes.Length > 0 && suffixes.Length > 0
+            ? primary with { Alternate = [stem, .. suffixes, .. prefixes] }
+            : primary;
+    }
+
+    internal static (ResolvedPlan? Plan, Refusal? Refusal) PlanWord(Func<string, MorphemeLookup> resolve, string word, IReadOnlyList<WordAnalysis> analyses)
     {
         var contexts = new Dictionary<string, FormsContextPlan>(StringComparer.Ordinal);
         var skipped = new List<FormsExplainSkipped>();
@@ -194,7 +214,7 @@ public static class FormsExplainQuery
                     why = $"'{form ?? "?"}' has no lexicon identity (the parser guessed it).";
                     break;
                 }
-                var found = FormsMorphemeResolver.Resolve(cache, entry + ":" + msa, asRoot: false);
+                var found = resolve(entry + ":" + msa);
                 if (found.Refusal is { } refusal)
                 {
                     why = refusal.Message;
@@ -204,20 +224,20 @@ public static class FormsExplainQuery
             }
             if (why is null && named.FindIndex(morpheme => morpheme.MsaClass == ResolvedMorpheme.StemClass) is var at and >= 0)
             {
-                var plan = new FormsContextPlan([named[at], .. named.Where((_, index) => index != at)]);
+                var plan = ApplicationOrder(named, at);
                 contexts.TryAdd(plan.Key, plan);
                 continue;
             }
             skipped.Add(new FormsExplainSkipped(analysis.Reading, why ?? "The analysis has no stem."));
         }
         if (contexts.Count == 0)
-            return new Planned(null, new Refusal(RefusalCodes.ExplainNoReading, FailureReason.NotFound,
+            return (null, new Refusal(RefusalCodes.ExplainNoReading, FailureReason.NotFound,
                 analyses.Count == 0
                     ? $"PanGloss gave '{word}' no analysis to generate from."
                     : $"None of the {analyses.Count.ToString(CultureInfo.InvariantCulture)} analyses of '{word}' could be named in the lexicon: " +
                       string.Join(" ", skipped.Select(item => $"[{item.Reading}] {item.Reason}")),
                 new Dictionary<string, string> { ["word"] = word }));
-        return new Planned(new ResolvedPlan(null, word, contexts.Values.OrderBy(plan => plan.Key, StringComparer.Ordinal).ToArray(),
+        return (new ResolvedPlan(null, word, contexts.Values.OrderBy(plan => plan.Key, StringComparer.Ordinal).ToArray(),
             skipped.OrderBy(item => item.Reading, StringComparer.Ordinal).ToArray()), null);
     }
 
@@ -228,6 +248,7 @@ public static class FormsExplainQuery
     {
         var contexts = new List<FormsExplainContext>();
         var skipped = new List<FormsExplainSkipped>(plan.Skipped);
+        var orderWarnings = new List<string>();
         Refusal? firstRejection = null;
         foreach (var context in plan.Contexts)
         {
@@ -242,6 +263,15 @@ public static class FormsExplainQuery
                         return Refuse(RefusalCodes.ExplainFormsMalformed, FailureReason.Refused,
                             "PanGloss's generate reply is malformed (" + error + "). This is a PanGloss reply-shape problem; report it to PanGloss with this field name.");
                     contexts.Add(projected!);
+                    if (plan.Word is not null && projected!.Surfaces.Count == 0 && projected.Complete)
+                    {
+                        // A stop skips the extra generate, as batch does.
+                        var stopped = cancellationToken.IsCancellationRequested || contexts.Any(earlier => !earlier.Complete);
+                        var (warning, probeCancelled) = EmptyOrderWarning(generator, context, wordTimeoutMs, maxWork, stopped, cancellationToken);
+                        if (probeCancelled)
+                            return Refuse(RefusalCodes.WordTraceCancelled, FailureReason.Cancelled, "The explanation was cancelled.");
+                        orderWarnings.Add(warning);
+                    }
                     break;
                 case WarmGenerateResult.Rejected rejected:
                     firstRejection ??= new Refusal(RefusalCodes.ExplainFormsParserRefused, FailureReason.Refused,
@@ -291,7 +321,56 @@ public static class FormsExplainQuery
             anyRejected ? ContextRejected
                 : contexts.Select(context => context.StopReason).FirstOrDefault(reason => reason is not null),
             grammarHash, generator.ParserVersion, tracedAgainst, skipped.Count == 0 ? null : skipped,
-            generator.VersionWarning is { } warning ? [warning] : null));
+            WarningsOf(generator.VersionWarning, orderWarnings)));
+    }
+
+    private static IReadOnlyList<string>? WarningsOf(string? versionWarning, List<string> orderWarnings)
+    {
+        var all = new List<string>();
+        if (versionWarning is not null) all.Add(versionWarning);
+        all.AddRange(orderWarnings);
+        return all.Count == 0 ? null : all;
+    }
+
+    /// <summary>Names the order a no-surface analysis used and what the other order gave.</summary>
+    private static (string Warning, bool Cancelled) EmptyOrderWarning(IFormsGenerator generator, FormsContextPlan context,
+        int wordTimeoutMs, long? maxWork, bool skipProbe, CancellationToken cancellationToken)
+    {
+        var order = string.Join(" ", context.Morphemes.Skip(1).Select(morpheme => morpheme.Form ?? morpheme.Id));
+        var head = $"[{ReadingOf(context)}] generated no surface, listed outermost-applied first as: {(order.Length == 0 ? "(root only)" : order)}.";
+        if (context.Alternate is not { } other)
+            return (head + " The parse names prefixes and suffixes in no open interleaving, so only this order was tried.", false);
+        var alternate = string.Join(" ", other.Skip(1).Select(morpheme => morpheme.Form ?? morpheme.Id));
+        var open = " The parse does not say how its prefixes and suffixes interleave;";
+        if (skipProbe)
+            return (head + open + $" the other order ({alternate}) was not checked because the run was cancelled or stopped early.", false);
+        var probe = new ServeGenerateRequest(other[0].ToRequest(), other.Skip(1).Select(morpheme => morpheme.ToRequest()).ToArray(),
+            MaxWork: maxWork, WordTimeoutMs: wordTimeoutMs);
+        var answer = generator.GenerateAsync(probe, cancellationToken).GetAwaiter().GetResult();
+        var unchecked_ = head + open + $" the other order ({alternate}) was not checked:";
+        switch (answer)
+        {
+            case WarmGenerateResult.Cancelled:
+                return ("", true);
+            case WarmGenerateResult.Completed completed:
+                if (!FormsExplainProjection.TryProject(completed.Json, other, out var projected, out var error))
+                    return (unchecked_ + $" PanGloss's reply to that probe was malformed ({error}).", false);
+                if (projected!.Surfaces.Count > 0)
+                    return (head + open + $" listing them as {alternate} generates " +
+                            string.Join(", ", projected.Surfaces.Select(surface => surface.Surface).Distinct(StringComparer.Ordinal)) +
+                            ". That order was not used.", false);
+                return projected.Complete
+                    ? (head + open + $" the other order ({alternate}) did not generate either.", false)
+                    : (unchecked_ + $" that probe stopped early ({projected.StopReason ?? "unknown"}) before finding a surface.", false);
+            case WarmGenerateResult.Rejected rejected:
+                return (unchecked_ + $" PanGloss refused that probe ({rejected.Code}): {rejected.Message}", false);
+            case WarmGenerateResult.Unsupported unsupported:
+                return (unchecked_ + $" PanGloss cannot run that probe: {unsupported.Detail}.", false);
+            case WarmGenerateResult.Failed failed:
+                return (unchecked_ + $" the probe failed ({failed.Code}): {failed.Message}", false);
+            default:
+                return (unchecked_ + " the probe gave no answer.", false);
+        }
     }
 
     private static string ReadingOf(FormsContextPlan context) =>

@@ -241,6 +241,151 @@ public sealed class FormsExplainQueryTests
         Assert.Equal([Root, Affix], context.Morphemes);
     }
 
+    private static readonly ResolvedMorpheme Prefix = new("cccccccc-cccc-cccc-cccc-cccccccccccc", "dddddddd-dddd-dddd-dddd-dddddddddddd", "MoInflAffMsa", "un-");
+    private static readonly ResolvedMorpheme Derive = new("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", "ffffffff-ffff-ffff-ffff-ffffffffffff", "MoDerivAffMsa", "-der");
+
+    [Fact]
+    public void AWordsSuffixesAreListedOutermostFirstWhichIsTheReverseOfSurfaceOrder()
+    {
+        // Surface order: stem, -der, -s. Generation applies the last listed first, so -s (outermost) is listed first.
+        var plan = FormsExplainQuery.ApplicationOrder([Root, Derive, Affix], 0);
+
+        Assert.Equal([Root, Affix, Derive], plan.Morphemes);
+        Assert.Null(plan.Alternate);
+    }
+
+    [Fact]
+    public void AWordsPrefixesKeepSurfaceOrderBecauseTheOutermostIsFirstThere()
+    {
+        var plan = FormsExplainQuery.ApplicationOrder([Prefix, Derive, Root], 2);
+
+        Assert.Equal([Root, Prefix, Derive], plan.Morphemes);
+        Assert.Null(plan.Alternate);
+    }
+
+    [Fact]
+    public void AWordWithPrefixesAndSuffixesNamesTheOtherInterleavingBecauseTheParseDoesNotSayWhichIsRight()
+    {
+        var plan = FormsExplainQuery.ApplicationOrder([Prefix, Root, Derive, Affix], 1);
+
+        Assert.Equal([Root, Prefix, Affix, Derive], plan.Morphemes);
+        Assert.Equal([Root, Affix, Derive, Prefix], plan.Alternate);
+    }
+
+    [Fact]
+    public void AWordAnalysisThatGeneratesNothingSaysSoAndNamesWhatTheOtherOrderWouldGiveWithoutUsingIt()
+    {
+        var plan = FormsExplainQuery.ApplicationOrder([Prefix, Root, Affix], 1);
+        var word = new FormsExplainQuery.ResolvedPlan(null, "unranna", [plan], []);
+        var generator = new Generator(request => request.Morphemes[0].MsaGuid == Prefix.MsaGuid
+            ? new WarmGenerateResult.Completed(RecordedGenerate.RootAlone)
+            : new WarmGenerateResult.Completed(RecordedGenerate.RootAffix));
+
+        var response = FormsExplainQuery.Run(generator, word, "g", "baseline", default).Value!;
+
+        Assert.Empty(Assert.Single(response.Contexts).Surfaces);
+        var warning = Assert.Single(response.Warnings!);
+        Assert.Contains("generated no surface", warning);
+        Assert.Contains("generates rannas", warning);
+        Assert.Contains("not used", warning);
+    }
+
+    private static FormsExplainQuery.ResolvedPlan MixedWordPlan() =>
+        new(null, "unranna", [FormsExplainQuery.ApplicationOrder([Prefix, Root, Affix], 1)], []);
+
+    private static Generator EmptyThen(Func<WarmGenerateResult> probe) =>
+        new(request => request.Morphemes[0].MsaGuid == Prefix.MsaGuid ? new WarmGenerateResult.Completed(RecordedGenerate.RootAlone) : probe());
+
+    [Fact]
+    public void ACancelledOrderProbeCancelsTheExplanationInsteadOfClaimingTheOtherOrderGeneratesNothing()
+    {
+        var generator = EmptyThen(() => new WarmGenerateResult.Cancelled());
+
+        var outcome = FormsExplainQuery.Run(generator, MixedWordPlan(), "g", "baseline", default);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.WordTraceCancelled, outcome.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AFailedOrderProbeSaysTheOtherOrderWasNotCheckedAndWhy()
+    {
+        var generator = EmptyThen(() => new WarmGenerateResult.Failed("session-died", "pangloss exited"));
+
+        var response = FormsExplainQuery.Run(generator, MixedWordPlan(), "g", "baseline", default).Value!;
+
+        var warning = Assert.Single(response.Warnings!);
+        Assert.Contains("was not checked", warning);
+        Assert.Contains("session-died", warning);
+        Assert.DoesNotContain("did not generate either", warning);
+    }
+
+    [Fact]
+    public void ARejectedOrderProbeSaysTheOtherOrderWasNotChecked()
+    {
+        var generator = EmptyThen(() => new WarmGenerateResult.Rejected("unknown_entry", "no such entry"));
+
+        var warning = Assert.Single(FormsExplainQuery.Run(generator, MixedWordPlan(), "g", "baseline", default).Value!.Warnings!);
+
+        Assert.Contains("was not checked", warning);
+        Assert.Contains("unknown_entry", warning);
+    }
+
+    [Fact]
+    public void AnOrderProbeThatAlsoGeneratesNothingSaysSo()
+    {
+        var generator = EmptyThen(() => new WarmGenerateResult.Completed(RecordedGenerate.RootAlone));
+
+        var warning = Assert.Single(FormsExplainQuery.Run(generator, MixedWordPlan(), "g", "baseline", default).Value!.Warnings!);
+
+        Assert.Contains("did not generate either", warning);
+    }
+
+    [Fact]
+    public void NoOrderProbeIsSentAfterTheCallerCancelsAndTheWarningSaysItWasNotChecked()
+    {
+        using var source = new CancellationTokenSource();
+        var generator = new Generator(_ =>
+        {
+            source.Cancel();
+            return new WarmGenerateResult.Completed(RecordedGenerate.RootAlone);
+        });
+
+        var response = FormsExplainQuery.Run(generator, MixedWordPlan(), "g", "baseline", source.Token).Value!;
+
+        Assert.Single(generator.Requests);
+        Assert.Contains("was not checked", Assert.Single(response.Warnings!));
+    }
+
+    [Fact]
+    public void AnOrderProbeIsSentExactlyOnceForAnEmptyMixedWordContext()
+    {
+        var generator = EmptyThen(() => new WarmGenerateResult.Completed(RecordedGenerate.RootAffix));
+
+        FormsExplainQuery.Run(generator, MixedWordPlan(), "g", "baseline", default);
+
+        Assert.Equal(2, generator.Requests.Count);
+    }
+
+    [Fact]
+    public void AWordsParseThroughPlanWordListsItsMorphemesOutermostFirstAndProbesTheOtherOrderOnAnEmptyAnswer()
+    {
+        // Wiring: parse morphs go through PlanWord, then Run.
+        ResolvedMorpheme[] surface = [Prefix, Root, Affix];
+        var analysis = new FormsExplainQuery.WordAnalysis("un ranna s",
+            surface.Select(morpheme => ((string?)morpheme.EntryGuid, (string?)morpheme.MsaGuid, morpheme.Form)).ToArray());
+        var (plan, refusal) = FormsExplainQuery.PlanWord(
+            spec => new MorphemeLookup(surface.Single(morpheme => spec == morpheme.EntryGuid + ":" + morpheme.MsaGuid), null), "unranna", [analysis]);
+        Assert.Null(refusal);
+        var generator = EmptyThen(() => new WarmGenerateResult.Completed(RecordedGenerate.RootAffix));
+
+        var response = FormsExplainQuery.Run(generator, plan!, "g", "baseline", default).Value!;
+
+        Assert.Equal(Prefix.MsaGuid, generator.Requests[0].Morphemes[0].MsaGuid);
+        Assert.Equal(Affix.MsaGuid, generator.Requests[1].Morphemes[0].MsaGuid);
+        Assert.Contains("generates rannas", Assert.Single(response.Warnings!));
+    }
+
     [Fact]
     public void ARecordedAffixContextProjectsTheAffixByItsRuleName()
     {
