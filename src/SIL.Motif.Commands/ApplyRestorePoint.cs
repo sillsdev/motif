@@ -142,6 +142,7 @@ public static class ApplyRestorePoint
     /// Receipt has committed.
     /// </summary>
     /// <param name="staged">The point <see cref="Stage"/> wrote.</param>
+    /// <param name="fwDataPath">The project file as Apply left it, whose digest the point records.</param>
     /// <param name="beforeSwap">A test seam that runs after the new point is written and before it is renamed.</param>
     public static void Promote(Staged staged, string fwDataPath, Action? beforeSwap = null)
     {
