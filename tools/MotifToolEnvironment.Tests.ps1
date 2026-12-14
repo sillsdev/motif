@@ -21,8 +21,8 @@ try {
     $env:MOTIF_TEST_TEMP = $null
     $env:TEMP = 'unchanged-temp'
     $env:TMP = 'unchanged-tmp'
-    $kept = Initialize-MotifTestTemporaryDirectory -RepoRoot $root -WindowsHost $false
-    Assert-Equal $null $kept 'Off Windows the system temporary folder is kept.'
+    $kept = Initialize-MotifTestTemporaryDirectory -RepoRoot $root -WindowsHost $false -MacHost $true
+    Assert-Equal $null $kept 'On macOS the system temporary folder is kept.'
     Assert-Equal 'unchanged-temp' $env:TEMP 'Off Windows TEMP is untouched.'
     Assert-Equal 'unchanged-tmp' $env:TMP 'Off Windows TMP is untouched.'
 
@@ -39,8 +39,40 @@ try {
             Assert-Equal $null $kept 'macOS keeps the system temporary folder.'
             Assert-Equal ((& /bin/sh -c 'cd "$1" && pwd -P' sh $real)) $env:TMPDIR 'macOS TMPDIR names the real folder.'
             $env:TMPDIR = $link
-            Initialize-MotifTestTemporaryDirectory -RepoRoot $root -WindowsHost $false -MacHost $false | Out-Null
-            Assert-Equal $link $env:TMPDIR 'Linux TMPDIR is untouched.'
+            # Linux: tmpfs only when the shared-memory folder has room for slots x peak + margin.
+            $shm = Join-Path $root 'shm'
+            [IO.Directory]::CreateDirectory($shm) | Out-Null
+            $freeMb = [long] ((& df -B1 --output=avail $shm | Select-Object -Last 1)) / 1MB
+            $short = Initialize-MotifLinuxScratchRoot -Slots 1000000 -SharedMemoryRoot $shm -PeakBytesPerSlot 1GB -MarginBytes 0
+            Assert-Equal $null $short 'Too little room keeps the system temporary folder.'
+            Assert-Equal $link $env:TMPDIR 'Linux TMPDIR is untouched when tmpfs has no room.'
+            $savedXdg = $env:XDG_CACHE_HOME
+            $env:XDG_CACHE_HOME = '/tmp/motif-xdg-cache-abc123'
+            $stale = Join-Path $shm 'motif-run-2147483000'
+            [IO.Directory]::CreateDirectory($stale) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $stale '.run.lock'), '')
+            # A live run in another PID namespace: its lock is held, so the sweep must keep its folder.
+            $live = Join-Path $shm 'motif-run-2147483001'
+            [IO.Directory]::CreateDirectory($live) | Out-Null
+            $liveLock = [IO.File]::Open((Join-Path $live '.run.lock'), [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+            $lowRam = Initialize-MotifLinuxScratchRoot -Slots 1 -SharedMemoryRoot $shm -PeakBytesPerSlot 1MB -MarginBytes 0 -MemoryReserveBytes 6GB -MemAvailableBytes 5GB
+            Assert-Equal $null $lowRam 'Too little available RAM keeps the system temporary folder.'
+            $run = Initialize-MotifLinuxScratchRoot -Slots 1 -SharedMemoryRoot $shm -PeakBytesPerSlot 1MB -MarginBytes 0 -MemoryReserveBytes 0 -MemAvailableBytes 64GB
+            $mode = [IO.File]::GetUnixFileMode($run)
+            Assert-Equal ([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) $mode 'The run folder is mode 0700.'
+            Assert-Equal (Join-Path $shm "motif-run-$PID") $run 'Room gives the run folder.'
+            Assert-Equal $run $env:TMPDIR 'TMPDIR names the run folder.'
+            Assert-Equal (Join-Path $run 'xdg-cache') $env:XDG_CACHE_HOME 'The default pwsh cache moves into the run folder.'
+            if (Test-Path -LiteralPath $stale) { throw 'The folder of a dead run is swept.' }
+            if (-not (Test-Path -LiteralPath $live)) { throw 'The folder of a run that holds its lock is kept.' }
+            $liveLock.Dispose()
+            Remove-MotifLinuxScratchRoot -Directory $run
+            if (Test-Path -LiteralPath $run) { throw 'The run folder is removed at the end.' }
+            $env:XDG_CACHE_HOME = '/preset/cache'
+            $run = Initialize-MotifLinuxScratchRoot -Slots 1 -SharedMemoryRoot $shm -PeakBytesPerSlot 1MB -MarginBytes 0 -MemoryReserveBytes 0 -MemAvailableBytes 64GB
+            Assert-Equal '/preset/cache' $env:XDG_CACHE_HOME 'A preset XDG_CACHE_HOME is kept.'
+            Remove-MotifLinuxScratchRoot -Directory $run
+            $env:XDG_CACHE_HOME = $savedXdg
         }
         finally { $env:TMPDIR = $savedTmpDir }
     }

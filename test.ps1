@@ -216,9 +216,9 @@ Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 # Slots are machine-wide, so their folder is fixed before TEMP moves into this checkout.
 Import-Module (Join-Path $repoRoot 'tools/MotifTestSlot.psm1') -Force
 $testSlotDirectory = Get-MotifTestSlotDirectory
-# Defender scans the user's Temp folder; a developer checkout usually sits where build churn goes unscanned.
-$testTemporaryDirectory = Initialize-MotifTestTemporaryDirectory -RepoRoot $repoRoot
-if ($testTemporaryDirectory) { Write-Host "Test temporary folder: $testTemporaryDirectory" }
+# Windows: a checkout folder Defender skips. Linux: tmpfs when /dev/shm has room (the choice is printed).
+$testTemporaryDirectory = Initialize-MotifTestTemporaryDirectory -RepoRoot $repoRoot -Slots (Get-MotifTestSlotCount)
+if ($testTemporaryDirectory -and $IsWindows) { Write-Host "Test temporary folder: $testTemporaryDirectory" }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Set-MotifBuildProcessPolicy
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
@@ -1029,6 +1029,7 @@ Exit-Run 0
 finally {
     Exit-MotifAdmission $script:admission
     if ($testSlot) { $testSlot.Dispose() }
+    if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
         mode = 'test'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
         admitWaitSeconds = $script:admitWait; buildSeconds = $script:buildSeconds; testSeconds = $script:testSeconds
