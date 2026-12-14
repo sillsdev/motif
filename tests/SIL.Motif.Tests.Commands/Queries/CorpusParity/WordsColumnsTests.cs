@@ -224,6 +224,10 @@ public sealed class WordsColumnsTests
         Assert.Equal(["tofaut", "i"], split.Select(morph => (string)morph!["text"]!));
         Assert.Equal(new[] { CorpusParityFixture.Root, CorpusParityFixture.Deriv }.Select(id => CanonicalId.FromGuid(Guid.Parse(id)).Value), split.Select(morph => (string)morph!["msa"]!));
         Assert.All(split, morph => Assert.False(string.IsNullOrEmpty((string?)morph!["entry"])));
+        // #949: the slot the derivation filled with the affix, in the same id form; a stem fills none.
+        Assert.Equal(CanonicalId.FromGuid(Guid.Parse(CorpusParityFixture.SlotId)).Value, (string)split[1]!["slot"]!);
+        Assert.Null((string?)split[0]!["slot"]);
+        Assert.Null((string?)fused["slot"]);
     }
 
     [Fact]

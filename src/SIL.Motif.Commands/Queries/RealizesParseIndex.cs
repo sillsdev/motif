@@ -72,9 +72,11 @@ internal readonly record struct IndexedRun(int Start, string Text);
 /// surface. <paramref name="Runs"/> is null when PanGloss could place no sound span, and <paramref name="Reason"/> then names why.
 /// <paramref name="Entry"/> and <paramref name="Signature"/> are the seam for a PanGloss batch that names the entry and the signature itself; the
 /// reader does not fill them today and the cache does not keep them, and readings queries prefer them over the project lexicon when set.
+/// <paramref name="Slot"/> is the template slot id the reading's derivation filled with this morph's affix, from <c>--rules-fired</c>; null for a
+/// morph that fills no slot and when the same affix filled different slots in one reading.
 /// </summary>
 internal sealed record IndexedMorph(string Form, string Msa, IReadOnlyList<IndexedRun>? Runs = null, string? Reason = null, string? InflType = null,
-    string? Entry = null, string? Signature = null);
+    string? Entry = null, string? Signature = null, string? Slot = null);
 
 /// <summary>
 /// One reading of a word. <paramref name="Surface"/> is the NFD lower-case surface its spans index; <paramref name="Problem"/> is null when
@@ -86,16 +88,16 @@ internal sealed record IndexedAnalysis(IReadOnlyList<IndexedMorph> Morphs, strin
 internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAnalysis> Analyses);
 
 /// <summary>
-/// Every word type of a corpus parsed once by <c>pangloss batch --analyses --morph-spans</c>: for each word, the morphs of each analysis
+/// Every word type of a corpus parsed once by <c>pangloss batch --analyses --morph-spans --rules-fired</c>: for each word, the morphs of each analysis
 /// with the surface text each occupies, and whether the parse finished. A morpheme's piece is read from here; nothing is traced.
 /// </summary>
 internal sealed class RealizesParseIndex
 {
     /// <summary>The format tag; a file with another header is not read, so an index of an older format is rebuilt, never misread.</summary>
-    internal const string Header = "motif-realizes-parse-index/v4";
+    internal const string Header = "motif-realizes-parse-index/v5";
 
     /// <summary>The cache file suffix for this format, so older formats are never opened under the same key.</summary>
-    internal const string FileTag = "v4";
+    internal const string FileTag = "v5";
 
     public RealizesParseIndex(IReadOnlyDictionary<string, IndexedWord> words) => Words = words;
 
@@ -151,8 +153,10 @@ internal sealed class RealizesParseIndex
         if (!analysis.TryGetProperty("morphSpans", out var spans) || spans.ValueKind != JsonValueKind.Object)
         {
             var why = spans.ValueKind == JsonValueKind.Null ? RealizesReasons.SpansNull : RealizesReasons.SpansAbsent;
-            return new IndexedAnalysis([.. morphs.Select(morph => new IndexedMorph(Text(morph, "form"), Text(morph, "msa"), null, why, Infl(morph)))]);
+            var slotsOfMsa = SlotsOf(analysis);
+            return new IndexedAnalysis([.. morphs.Select(morph => new IndexedMorph(Text(morph, "form"), Text(morph, "msa"), null, why, Infl(morph), Slot: slotsOfMsa.GetValueOrDefault(Text(morph, "msa"))))]);
         }
+        var slots = SlotsOf(analysis);
         var surface = spans.GetProperty("surface").GetString() ?? "";
         var bytes = Encoding.UTF8.GetBytes(surface);
         int CharIndex(int offset) => Encoding.UTF8.GetString(bytes, 0, offset).Length;
@@ -192,8 +196,23 @@ internal sealed class RealizesParseIndex
         return new IndexedAnalysis([.. morphs.Select((morph, at) =>
         {
             var (runs, reason) = runsOf.GetValueOrDefault(at, (null, RealizesReasons.MorphNotInSpans));
-            return new IndexedMorph(Text(morph, "form"), Text(morph, "msa"), runs, runs is null ? reason : null, Infl(morph));
+            return new IndexedMorph(Text(morph, "form"), Text(morph, "msa"), runs, runs is null ? reason : null, Infl(morph), Slot: slots.GetValueOrDefault(Text(morph, "msa")));
         })], surface, problem);
+    }
+
+    // The slot each affix MSA filled, from rulesFired; two different slots for one MSA leave it out.
+    private static Dictionary<string, string> SlotsOf(JsonElement analysis)
+    {
+        var found = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        if (analysis.TryGetProperty("rulesFired", out var fired) && fired.ValueKind == JsonValueKind.Array)
+            foreach (var rule in fired.EnumerateArray())
+            {
+                if (rule.ValueKind != JsonValueKind.Object || !rule.TryGetProperty("slot", out var slot) || slot.ValueKind != JsonValueKind.String ||
+                    !rule.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.String) continue;
+                var msa = key.GetString()!;
+                found[msa] = found.TryGetValue(msa, out var seen) && !string.Equals(seen, slot.GetString(), StringComparison.OrdinalIgnoreCase) ? null : slot.GetString();
+            }
+        return found.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
     }
 
     // The runs, in order, must leave no gap or overlap from the first byte to the last and spell the surface.
@@ -247,6 +266,7 @@ internal sealed class RealizesParseIndex
                         json.WriteString("f", morph.Form);
                         json.WriteString("i", morph.Msa);
                         if (morph.InflType is not null) json.WriteString("t", morph.InflType);
+                        if (morph.Slot is not null) json.WriteString("l", morph.Slot);
                         if (morph.Runs is null) json.WriteString("x", morph.Reason ?? RealizesReasons.SpansNull);
                         else
                         {
@@ -296,7 +316,8 @@ internal sealed class RealizesParseIndex
                             runs = [.. listed.EnumerateArray().Select(run => new IndexedRun(run[0].GetInt32(), run[1].GetString() ?? ""))];
                         morphs.Add(new IndexedMorph(morph.GetProperty("f").GetString() ?? "", morph.GetProperty("i").GetString() ?? "", runs,
                             runs is null && morph.TryGetProperty("x", out var reason) ? reason.GetString() : null,
-                            morph.TryGetProperty("t", out var infl) ? infl.GetString() : null));
+                            morph.TryGetProperty("t", out var infl) ? infl.GetString() : null,
+                            Slot: morph.TryGetProperty("l", out var slot) ? slot.GetString() : null));
                     }
                     analyses.Add(new IndexedAnalysis(morphs, analysis.GetProperty("u").GetString() ?? "",
                         analysis.TryGetProperty("p", out var problem) ? problem.GetString() : null));
@@ -363,7 +384,7 @@ internal interface IRealizesIndexBuilder
 internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed limits) : IRealizesIndexBuilder
 {
     // The batch options that can change an answer; the time net is not one.
-    private readonly string[] _answerOptions = [.. WorkOptions(limits.Work, null), "--morph-spans"];
+    private readonly string[] _answerOptions = [.. WorkOptions(limits.Work, null), "--morph-spans", "--rules-fired"];
 
     private static string[] WorkOptions(ParserWorkLimit work, int? timeoutMs) =>
     [
@@ -371,7 +392,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         .. timeoutMs is { } timeout ? new[] { "--word-timeout-ms", timeout.ToString(System.Globalization.CultureInfo.InvariantCulture) } : [],
     ];
 
-    private string[] PassOptions(ParseLimitsUsed first) => [.. WorkOptions(first.Work, first.TimeoutMs), "--morph-spans"];
+    private string[] PassOptions(ParseLimitsUsed first) => [.. WorkOptions(first.Work, first.TimeoutMs), "--morph-spans", "--rules-fired"];
 
     /// <summary>The net a timed-out word last ran under: the second pass's when there is one, else the first's.</summary>
     public long? TimeNetMs => (limits.SecondPass is { } second ? second.TimeoutMs : limits.TimeoutMs) is { } net ? net : long.MaxValue;

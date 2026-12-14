@@ -27,7 +27,8 @@ internal sealed class CorpusParityFixture : IDisposable
 
     public static readonly string Root = G(0xa1), Fused = G(0xa2), Deriv = G(0xa3), Sm = G(0xb1), Om = G(0xb2);
     public static readonly string[] Entries = Enumerable.Range(1, 5).Select(n => G(0xe0 + n)).ToArray();
-    private static readonly string Slot = G(0x51), Class = G(0x61), Template = G(0x71);
+    public static readonly string SlotId = G(0x51);
+    private static readonly string Slot = SlotId, Class = G(0x61), Template = G(0x71);
 
     /// <summary>The approved reading of <c>kulishana</c> that is also produced; <c>pend/root + wa/SM</c> is another.</summary>
     public const string Suffix = "form ~ \"(.*)ilirunthu$\"";
@@ -55,9 +56,14 @@ internal sealed class CorpusParityFixture : IDisposable
                 });
                 at = end;
             }
+            // PanGloss's --rules-fired: the derivational affix fills a template slot; a phonological rule fills none.
+            var fired = new JsonArray(new JsonObject { ["kind"] = "phonological", ["key"] = Class, ["quality"] = "authored", ["template"] = null, ["slot"] = null, ["slotIndex"] = null });
+            foreach (var morph in reading.Where(morph => morph.Msa == Deriv))
+                fired.Add(new JsonObject { ["kind"] = "affixProcess", ["key"] = morph.Msa, ["quality"] = "authored", ["template"] = Template, ["slot"] = Slot, ["slotIndex"] = 0 });
             analyses.Add(new JsonObject
             {
                 ["morphs"] = morphs,
+                ["rulesFired"] = fired,
                 ["morphSpans"] = new JsonObject { ["morphemes"] = spans, ["segmentCount"] = at + 1, ["surface"] = word, ["unattributed"] = new JsonArray() },
             });
         }

@@ -455,7 +455,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
                 using (var stream = File.Create(file))
                 using (var zip = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionLevel.Fastest))
                 using (var writer = new StreamWriter(zip))
-                    writer.Write("motif-realizes-parse-index/v4\n{not json\n");
+                    writer.Write("motif-realizes-parse-index/v5\n{not json\n");
                 break;
         }
         var outcome = Run(where, ["tikas", "itkas"], index, notices);

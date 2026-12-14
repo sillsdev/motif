@@ -153,7 +153,8 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
 /// <param name="Entry">The lexical entry id; null when neither the project nor the parser names it.</param>
 /// <param name="Msa">The morphosyntactic analysis id.</param>
 /// <param name="Form">The allomorph (form) id.</param>
-public sealed record ParseMorph(string Text, string? Entry, string Msa, string Form);
+/// <param name="Slot">The template slot id the reading's derivation filled with this morph; null when it fills no slot or the parser did not say.</param>
+public sealed record ParseMorph(string Text, string? Entry, string Msa, string Form, string? Slot = null);
 
 /// <summary>What the corpus parse behind a readings query covers, and whether its counts can be trusted.</summary>
 /// <param name="Complete">False when a word's parse was capped, timed out or got no answer, or a morph is unknown to the project, so its readings may be fewer than the grammar's.</param>
@@ -449,7 +450,7 @@ public static class CorpusFormsQuery
 
     // Each reading as its morphs in surface order, ids in the 22-character form.
     private static IReadOnlyList<IReadOnlyList<ParseMorph>> ParsesOf(WordReadings word) =>
-        [.. word.Readings.Select(reading => (IReadOnlyList<ParseMorph>)[.. reading.Morphs.Select(morph => new ParseMorph(morph.Text, Canonical(morph.Entry), Canonical(morph.Msa)!, Canonical(morph.Form)!))])];
+        [.. word.Readings.Select(reading => (IReadOnlyList<ParseMorph>)[.. reading.Morphs.Select(morph => new ParseMorph(morph.Text, Canonical(morph.Entry), Canonical(morph.Msa)!, Canonical(morph.Form)!, Canonical(morph.Slot)))])];
 
     private static string? Canonical(string? id) => Guid.TryParse(id, out var guid) ? CanonicalId.FromGuid(guid).Value : id;
 
