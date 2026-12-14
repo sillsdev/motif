@@ -41,7 +41,8 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
         _memoryLimitBytes = memoryLimitBytes;
         _memory = memory;
         _terminate = terminate;
-        _sampling = Task.Run(SampleAsync);
+        _sampling = Task.Factory.StartNew(Sample, CancellationToken.None, TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
     }
 
     internal string? FailureReason => Volatile.Read(ref _failureReason);
@@ -66,7 +67,7 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
             TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    private async Task SampleAsync()
+    private void Sample()
     {
         var emptySamples = 0;
         try
@@ -93,10 +94,9 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
                     }
                 }
 
-                await Task.Delay(SampleInterval, _stop.Token).ConfigureAwait(false);
+                _stop.Token.WaitHandle.WaitOne(SampleInterval);
             }
         }
-        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
         catch (Exception exception)
         {
             _failureReason = "The parser process group was stopped because its memory footprint could not be " +

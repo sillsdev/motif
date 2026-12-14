@@ -346,7 +346,8 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
         _stdout = stdout;
         _stderr = stderr;
         _kill = kill;
-        _waitStatus = Task.Run(() => WaitForExitStatus(processId));
+        _waitStatus = Task.Factory.StartNew(() => WaitForExitStatus(processId), CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
         // Closing the pipe once the parser has exited ends its watcher and any stray group member.
         _ = _waitStatus.ContinueWith(_ => _parentWatch?.Dispose(), TaskScheduler.Default);
         if (groupMemory is not null)
