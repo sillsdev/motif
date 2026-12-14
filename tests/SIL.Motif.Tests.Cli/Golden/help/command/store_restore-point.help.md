@@ -1,4 +1,4 @@
-# Restore the project before its last Apply
+# Restore before the last Apply
 
 Every Apply keeps one restore point beside the project, in `<project>.motif-restore`: the project file as it was just before the Apply, and the store rows the Apply changes (the Proposals, the applied Proposal's Receipt and the progress pending-receipt pointer). A later Apply replaces it, so there is never more than one. `store restore-point` puts it back.
 

@@ -24,6 +24,7 @@ public sealed class HumanOnlyListTests
         "remove-analysis",
         "source approve",
         "store restore",
+        "store restore-point",
     ];
 
     [Fact]

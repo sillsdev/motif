@@ -3318,7 +3318,7 @@
     "source": "Hand-written from the store backup behavior."
   },
   "store restore-point": {
-    "title": "Restore the project before its last Apply",
+    "title": "Restore before the last Apply",
     "description": "Puts the project file and the store's Proposal and Receipt rows back to how they were just before the last Apply, from the one restore point Apply keeps beside the project. A person runs it; it refuses while the store is open or busy, and when the point is damaged or from another store schema.",
     "source": "Hand-written from the Apply restore point behavior."
   },
