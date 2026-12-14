@@ -221,7 +221,11 @@ public sealed class UserDataSweep
         var sources = Path.Combine(Path.GetFullPath(root), "assessment-sources");
         var present = hex.Select(value => Path.Combine(sources, value)).Where(Directory.Exists).ToArray();
         if (present.Length == 0) return 0;
-        using var machine = MachineDatabase.Open(root);
+        // A cleanup path never creates or upgrades the machine store: with none, the next runner start sweeps instead.
+        MachineDatabase machine;
+        try { machine = MachineDatabase.OpenExistingReadOnly(root); }
+        catch (FileNotFoundException) { return 0; }
+        using var open = machine;
         return new UserDataSweep(root, new KnownProjectRegistry(machine), alsoLive: storePath is null ? [] : [storePath])
             .ReleaseCandidates(present, cancellationToken);
     }

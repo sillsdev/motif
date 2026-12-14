@@ -14,8 +14,12 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
     private readonly IWorkspaceOwnership _ownership;
     private readonly string? _projectStorePath;
 
-    public StatsCacheStore(IWorkspaceOwnership ownership, string? projectStorePath = null)
+    private readonly Action<string> _report;
+
+    /// <param name="report">Receives a line for each best-effort cleanup that failed; standard error when null.</param>
+    public StatsCacheStore(IWorkspaceOwnership ownership, string? projectStorePath = null, Action<string>? report = null)
     {
+        _report = report ?? Console.Error.WriteLine;
         _ownership = ownership ?? throw new ArgumentNullException(nameof(ownership));
         _projectStorePath = projectStorePath is null ? null : Path.GetFullPath(projectStorePath);
     }
@@ -37,7 +41,8 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
         try { UserDataSweep.ReleaseSources(_ownership.WorkerRoot, _projectStorePath, [sourceSha256], CancellationToken.None); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // Best effort: the next runner start sweeps what this left.
+            // Best effort: the next runner start sweeps what this left, but a leak that keeps failing must show.
+            _report($"warning: could not release the unretained source '{sourceSha256}': {exception.GetType().Name}: {exception.Message}");
         }
     }
 

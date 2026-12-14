@@ -970,6 +970,24 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
+    public void ReleasingACandidateNeverCreatesTheMachineStore()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "motif-release-nostore-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var digest = new string('f', 64);
+            var (_, folder) = NewSource(Path.Combine(root, "assessment-sources"), digest, ".fwdata", "kept");
+
+            Assert.Equal(0, UserDataSweep.ReleaseSources(root, null, [digest], CancellationToken.None));
+
+            Assert.False(File.Exists(Path.Combine(root, "motif.db")));
+            Assert.Empty(Directory.EnumerateFiles(root, "motif.db*"));
+            Assert.True(Directory.Exists(folder));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ReleasingACandidateIgnoresAnythingThatIsNotADigest()
     {
         var directory = Path.Combine(Data, "assessment-sources");
