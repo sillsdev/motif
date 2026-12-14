@@ -91,7 +91,7 @@ public static class ApplyRestorePoint
             Done = true;
             var kept = Path.Combine(Folder, KeptPrefix + DateTime.UtcNow.ToString("yyyyMMddTHHmmss", CultureInfo.InvariantCulture) +
                 "-" + Guid.NewGuid().ToString("N")[..8]);
-            try { Directory.Move(Directory, kept); return kept; }
+            try { System.IO.Directory.Move(Directory, kept); return kept; }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return Directory; }
         }
 
