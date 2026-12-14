@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "guide pattern approve",
+  "slug": "guide-pattern-approve",
+  "title": "Approve an ambiguity pattern",
+  "description": "Stages a mark in an ambiguity pattern\u0027s block that records who approved it and when, which moves it to the person tier. Only a person approves: the command is not an agent tool, and an agent that runs it with --autonomous is refused. A pattern counts once applied whoever stated it, so approval never changes what it excuses; it shows as approved in query guide.",
+  "usage": [
+    "Usage: motif guide pattern approve --project \u003Cfwdata\u003E \u003Cpattern-id\u003E [--draft \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/guide-pattern-approve/"
+}

@@ -58,7 +58,7 @@ public sealed class GuidePatternBlockTests
     }
 
     [Theory]
-    [InlineData("version: 3")]
+    [InlineData("version: 4")]
     [InlineData("class: robot")]
     [InlineData("at: yesterday")]
     [InlineData("colour: red")]

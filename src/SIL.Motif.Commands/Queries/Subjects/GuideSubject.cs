@@ -173,6 +173,8 @@ internal static class GuideSubject
             ["pos"] = Link(pattern.Block?.Pos), ["inflclass"] = Link(pattern.Block?.InflClass), ["slot"] = Link(pattern.Block?.Slot),
             ["stamp"] = pattern.Block?.Stamp, ["morphemes"] = pattern.Block?.Morphemes,
             ["retired"] = pattern.Block?.Retirement is { } retirement ? retirement.By + " " + retirement.At.UtcDateTime.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture) : null,
+            ["approved"] = pattern.Block?.Approval is { } approval ? approval.By + " " + approval.At.UtcDateTime.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture) : null,
+            ["tier"] = pattern.Block is null ? null : pattern.Block.Approval is not null ? "approved" : pattern.Block.Class,
             ["reaffirmed"] = new JsonArray([.. (pattern.Block?.Reaffirmed ?? []).Select(item => (JsonNode)(item.Line()[(GuidePatternBlock.ReaffirmedKey.Length + 2)..]))]),
             ["state"] = pattern.State,
             ["problems"] = new JsonArray([.. pattern.Problems.Select(problem => (JsonNode)problem)]),

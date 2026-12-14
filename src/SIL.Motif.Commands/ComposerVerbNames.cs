@@ -41,6 +41,7 @@ internal static class ComposerVerbNames
         ["LinkGuideSource"] = "guide source link",
         ["AddGuidePattern"] = "guide pattern add",
         ["RetireGuidePattern"] = "guide pattern retire",
+        ["ApproveGuidePattern"] = "guide pattern approve",
         ["ReaffirmGuidePatterns"] = "guide reaffirm",
         ["RecordParsimonyDisposition"] = "parsimony dispose",
         ["ReviseParsimonyDisposition"] = "parsimony revise",

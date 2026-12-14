@@ -64,7 +64,7 @@ public sealed class GuideSourceArgvTests : IDisposable
     {
         var unknown = Run("guide", "pattern", "remove-form", "--project", _project);
         Assert.NotEqual(0, unknown.ExitCode);
-        Assert.Contains("guide pattern (add | retire)", unknown.Output + unknown.Error, StringComparison.Ordinal);
+        Assert.Contains("guide pattern (add | retire | approve)", unknown.Output + unknown.Error, StringComparison.Ordinal);
 
         var tooFewForms = Run("guide", "pattern", "add", "GDR-1", "one", "--project", _project);
         Assert.NotEqual(0, tooFewForms.ExitCode);
