@@ -1,5 +1,7 @@
 using SIL.Motif.Host;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Host.Parser;
@@ -41,16 +43,21 @@ public static class CliProcess
     }
 
     /// <summary>
-    /// Gives this one CLI run its own PanGloss slot namespace, so no parallel test's parse makes it print a wait notice;
-    /// a start that already names a different namespace keeps it.
+    /// Gives the CLI runs on one worker root their own machine scope, so no other test's parse makes them print a wait
+    /// notice while a CLI and the Worker it starts, or a later CLI run on the same root, still share every lock; a start
+    /// that already names a different scope keeps it.
     /// </summary>
     public static void IsolateSlots(ProcessStartInfo start)
     {
-        var inherited = Environment.GetEnvironmentVariable(MotifSettings.TestPanGlossSlotNamespace);
-        if (start.Environment.TryGetValue(MotifSettings.TestPanGlossSlotNamespace, out var named) && named != inherited)
+        var inherited = Environment.GetEnvironmentVariable(MotifSettings.MachineScope);
+        if (start.Environment.TryGetValue(MotifSettings.MachineScope, out var named) && named != inherited)
             return;
-        start.Environment[MotifSettings.TestPanGlossSlotNamespace] =
-            inherited + "-" + Guid.NewGuid().ToString("N")[..12];
+        // Runs on one root the test chose belong to that test, so the root stands for it; any other run is alone.
+        var identity = start.Environment.TryGetValue(MotifSettings.WorkerRoot, out var root) && !string.IsNullOrWhiteSpace(root)
+            && root != Environment.GetEnvironmentVariable(MotifSettings.WorkerRoot)
+            ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(root))))[..12]
+            : Guid.NewGuid().ToString("N")[..12];
+        start.Environment[MotifSettings.MachineScope] = inherited + "-" + identity;
     }
 
     public static Task<CliProcessResult> RunAsync(
