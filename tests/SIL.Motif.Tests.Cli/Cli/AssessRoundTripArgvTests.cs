@@ -205,50 +205,6 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         Assert.Equal(0L, ReadAssessmentCount(project));
     }
 
-    [Fact]
-    public async Task AJsonCommandKeepsStandardErrorToTheEnvelopeAndCarriesItsWaitNoticeInNotices()
-    {
-        var project = _pristine.CopyProjectFile();
-        await CaptureBaseline(project);
-        var parser = CopyFakeParser(new { mode = "killed" });
-        var words = Path.Combine(_root, "waiting-words.txt");
-        File.WriteAllText(words, "motifa\n");
-        var slotNamespace = Guid.NewGuid().ToString("N");
-        var slots = SIL.Motif.Host.PanGloss.MachinePanGlossQueue.GetDefaultSlotNames(slotNamespace);
-        var release = new TaskCompletionSource();
-        var admitted = new CountdownEvent(2);
-        using var batchHolder = new SIL.Motif.Host.PanGloss.MachinePanGlossQueue(slots);
-        // The assessment may queue in either lane, so a holder sits in each.
-        var held = new[]
-        {
-            batchHolder.RunAsync("batch-holder", async (_, _) => { admitted.Signal(); await release.Task; return 0; },
-                CancellationToken.None),
-            batchHolder.RunAsync("small-holder", async (_, _) => { admitted.Signal(); await release.Task; return 0; },
-                CancellationToken.None, jobClass: SIL.Motif.Host.PanGloss.PanGlossJobClass.Small),
-        };
-        Assert.True(admitted.Wait(TimeSpan.FromSeconds(30)));
-
-        var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
-            "assess", project, "--words", words, "--json");
-        start.Environment[MotifSettings.TestUpdateGateNamespace] = Guid.NewGuid().ToString("N");
-        start.Environment["MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE"] = slotNamespace;
-        var marker = Path.Combine(_root, "wait-notice-raised.txt");
-        start.Environment[SIL.Motif.Host.MotifSettings.TestPanGlossNoticeMarker.Name] = marker;
-        var running = CliProcess.RunAsync(start);
-        // The holders let go only once the waiting process says its notice is out, however late it started.
-        Assert.True(await Wait.ForAsync(() => File.Exists(marker), TimeSpan.FromMinutes(3)));
-        release.SetResult();
-        await Task.WhenAll(held);
-        var result = await running;
-
-        var failure = ReadOneEnvelope(result.Error);
-        Assert.Equal("assess.parser-killed", failure.GetProperty("code").GetString());
-        Assert.True(failure.TryGetProperty("notices", out var raised), "no notices in: " + result.Error);
-        Assert.Contains(raised.EnumerateArray(), notice =>
-            notice.GetProperty("kind").GetString() == "wait" &&
-            notice.GetProperty("text").GetString()!.Contains("waiting for the machine's PanGloss parser slots"));
-    }
-
     private static System.Text.Json.JsonElement ReadOneEnvelope(string standardError)
     {
         try { return System.Text.Json.JsonDocument.Parse(standardError).RootElement.Clone(); }

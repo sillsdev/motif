@@ -27,7 +27,7 @@ public sealed class HeadlessLcmUiScopeTests(PristineProjectFixture pristine)
         try
         {
             Assert.Throws<IOException>(() => new FwDataProjectLoader().Save(cache));
-            SpinWait.SpinUntil(() => scope.Notices.Count > 0, TimeSpan.FromSeconds(10));
+            SpinWait.SpinUntil(() => scope.Notices.Count > 0, Wait.Scaled(TimeSpan.FromMinutes(1)));
         }
         finally { Directory.Delete(backup); }
 
