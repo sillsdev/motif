@@ -43,6 +43,12 @@ public sealed class SteppedLane(DateTimeOffset start) : ITimingLane, IDisposable
         return timer;
     }
 
+    /// <summary>The one-shot timers still armed, so a test can advance the clock only once the code under test has set its deadline.</summary>
+    public int ArmedTimers
+    {
+        get { lock (_watchers) return _shots.Count(shot => !shot.Spent); }
+    }
+
     public void Advance(TimeSpan elapsed)
     {
         var end = _clock.GetUtcNow() + elapsed;

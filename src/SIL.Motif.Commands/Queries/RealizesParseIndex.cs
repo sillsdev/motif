@@ -459,7 +459,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     private void ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
     {
-        var spec = new ProcessSpec(executable, ["import", grammarPath, "--out", output]) { EnvironmentSet = ParseSettings() };
+        var spec = new ProcessSpec(executable, ["import", grammarPath, "--out", output]) { EnvironmentSet = ParseSettings(), Deadline = ParseRunLimits.SecondPassFallbackNet };
         using var record = PanGlossSpawnRecord.Begin("realizes-import", "import", spec.ToStartInfo());
         PanGlossContainmentJob job;
         try { job = PanGlossContainment.CreateJob(); }
@@ -488,9 +488,9 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             case ProcessOutcome.MemoryKilled killed:
                 record.Ended(killed.ExitCode);
                 throw new RealizesIndexException($"pangloss {command} was stopped by the memory ceiling and wrote no result. " + killed.Kill.Describe());
-            case ProcessOutcome.TimedOut:
+            case ProcessOutcome.TimedOut timedOut:
                 record.TimedOut();
-                throw new RealizesIndexException($"pangloss {command} did not finish in time.");
+                throw new RealizesIndexException($"pangloss {command} did not finish within {timedOut.Deadline.TotalSeconds:0} s, so it was stopped and wrote no result.");
             default:
                 throw new RealizesIndexException($"pangloss {command} was still running after it was stopped, so the cancel is not complete.");
         }
@@ -572,6 +572,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         var spec = new ProcessSpec(executable, arguments)
         {
             EnvironmentSet = ParseSettings(),
+            Deadline = ParseRunLimits.SecondPassFallbackNet,
             Started = _ =>
             {
                 if (progress is not null)
