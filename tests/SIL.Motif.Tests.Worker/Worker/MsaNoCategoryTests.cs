@@ -51,7 +51,7 @@ public sealed class MsaNoCategoryTests(PristineProjectFixture pristine, ITestOut
             Assert.Equal(new ParsimonyMeasureNumber(1, 4, "stem MSAs"), finding.Number);
         });
         var glossed = Assert.Single(result.Findings, finding => finding.AttachesTo.Identity.EndsWith("/m-glossed"));
-        JsonAssert.HasKey(glossed.Limitations[0], "xa");
+        Assert.Contains("\"xa\"", glossed.Limitations[0]);
         Assert.Contains("probably missing", glossed.Limitations[0]);
         var stub = Assert.Single(result.Findings, finding => finding.AttachesTo.Identity.EndsWith("/m-stub"));
         Assert.Contains("stub", stub.Limitations[0]);

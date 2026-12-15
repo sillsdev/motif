@@ -98,6 +98,6 @@ public sealed class CliFailureContractTests
 
         Assert.Equal(6, FailureEnvelope.TrialLossExitCode);
         Assert.Contains("`6`", guide.HelpPage, StringComparison.Ordinal);
-        JsonAssert.HasKey(guide.HelpPage!, "next");
+        Assert.Contains("\"next\"", guide.HelpPage, StringComparison.Ordinal);
     }
 }

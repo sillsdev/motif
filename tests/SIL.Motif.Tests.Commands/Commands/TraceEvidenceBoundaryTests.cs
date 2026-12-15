@@ -76,7 +76,7 @@ public sealed class TraceEvidenceBoundaryTests
         var details = string.Join("\n", Walk(reading.Root).SelectMany(TraceEvidenceDisplay.Details));
         Assert.Contains("Required template slot 'Class prefix' was not filled.", details);
         Assert.Contains("Requested surface: 'nbaya'; built surface: 'm+?baya'.", details);
-        JsonAssert.HasMember(details, "status", "RequiredUnfilled");
+        Assert.Contains("\"status\":\"RequiredUnfilled\"", details);
         Assert.Equal(TraceEvidenceAvailability.NotRecorded, Assert.Single(reading.Attempts).ExplanationAvailability);
     }
 

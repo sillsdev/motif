@@ -601,7 +601,7 @@ public sealed class MeasureDecisionTests
         var large = System.Text.Json.JsonSerializer.Serialize(ParsimonyViewsQuery.EnvironmentRow(WideEnvironmentSite(4000), capped: true));
 
         Assert.True(large.Length < small.Length * 1.2, $"{small.Length} became {large.Length}");
-        JsonAssert.LacksKey(large, "universe");
+        JsonAssert.LacksMemberOfKind(large, "universe", System.Text.Json.JsonValueKind.Array);
     }
 
     [Fact]

@@ -115,7 +115,7 @@ public sealed class WhyNotTests : IDisposable
         Assert.Equal(["why-not", "g.fwdata", "kibakek", "--expect-json", Path.Combine(_root, "expect.json"), "--json",
             "--work-cap", "20000000", "--word-timeout-ms", "30000"], startInfo.ArgumentList);
         await request.PrepareAsync(_root, CancellationToken.None);
-        JsonAssert.HasKey(File.ReadAllText(Path.Combine(_root, "expect.json")), "kib");
+        JsonAssert.HasMember(File.ReadAllText(Path.Combine(_root, "expect.json")), "morpheme", "kib");
     }
 
     [Fact]

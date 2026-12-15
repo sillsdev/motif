@@ -6,18 +6,20 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// <summary>Asserts on parsed JSON, so a field is matched by name and value and never by a substring of the text.</summary>
 public static class JsonAssert
 {
-    /// <summary>Parses one JSON document, or one document per line (JSON Lines) into an array, and fails with the text when it is neither.</summary>
+    /// <summary>Parses one JSON document, or the JSON lines among prose lines into an array (empty text is an empty array), and fails with the text when there is none.</summary>
     public static JsonNode Parse(string text)
     {
+        if (string.IsNullOrWhiteSpace(text)) return new JsonArray();
         try { return JsonNode.Parse(text)!; }
         catch (System.Text.Json.JsonException) { }
-        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var rows = new JsonArray();
-        foreach (var line in lines)
+        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
+            if (line[0] is not ('{' or '[')) continue;
             try { rows.Add(JsonNode.Parse(line)); }
             catch (System.Text.Json.JsonException) { throw new Xunit.Sdk.XunitException($"Not JSON:{Environment.NewLine}{text}"); }
         }
+        Assert.True(rows.Count > 0, $"No JSON in:{Environment.NewLine}{text}");
         return rows;
     }
 
@@ -69,6 +71,14 @@ public static class JsonAssert
         var document = Parse(text);
         Assert.True(Members(document, name).Any(found => found?.GetValueKind() == kind),
             $"No \"{name}\" member of kind {kind} in:{Environment.NewLine}{document.ToJsonString()}");
+    }
+
+    /// <summary>No object in the document has a member of this name whose value is of this JSON kind.</summary>
+    public static void LacksMemberOfKind(string text, string name, System.Text.Json.JsonValueKind kind)
+    {
+        var document = Parse(text);
+        Assert.False(Members(document, name).Any(found => found?.GetValueKind() == kind),
+            $"A \"{name}\" member of kind {kind} is present in:{Environment.NewLine}{document.ToJsonString()}");
     }
 
     /// <summary>Some object in the document has a string member of this name that starts with this prefix.</summary>
