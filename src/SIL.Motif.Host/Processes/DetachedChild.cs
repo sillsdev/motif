@@ -34,15 +34,19 @@ internal static class DetachedChild
         }
     }
 
-    // A group of its own keeps the runner out of its caller's group kill.
+    // A session of its own keeps the runner out of its caller's group kill; without the tool it starts in the caller's group.
     private static void InOwnProcessGroup(ProcessStartInfo start)
     {
         if (!File.Exists(start.FileName)) throw new Win32Exception(2, $"The file '{start.FileName}' does not exist.");
         var arguments = start.ArgumentList.ToList();
+        string[] wrapper;
+        if (File.Exists("/usr/bin/setsid")) wrapper = ["/usr/bin/setsid", start.FileName];
+        else if (File.Exists("/usr/bin/perl"))
+            wrapper = ["/usr/bin/perl", "-e", "use POSIX qw(setsid); setsid(); exec @ARGV or exit 127", start.FileName];
+        else return;
         start.ArgumentList.Clear();
-        foreach (var argument in new[] { "-c", "set -m; \"$0\" \"$@\" &", start.FileName }.Concat(arguments))
-            start.ArgumentList.Add(argument);
-        start.FileName = "/bin/sh";
+        foreach (var argument in wrapper.Skip(1).Concat(arguments)) start.ArgumentList.Add(argument);
+        start.FileName = wrapper[0];
     }
 
     private static async Task DrainAndDisposeAsync(Process process, string? logPath)
