@@ -59,6 +59,22 @@ public sealed class TestHygieneTests
     [Fact]
     public void AQuarantineWithAnIssueNumberPasses() => Assert.Empty(Rules("[Trait(\"Quarantine\", \"#123\")]"));
 
+    [Theory]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "SqliteConnection.ClearAllPools();")]
+    [InlineData("src/SIL.Motif.Host/Store/Sample.cs", "Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();")]
+    public void ABannedSymbolFailsInSrcAndInTests(string path, string line) =>
+        Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("// SqliteConnection.ClearAllPools();")]
+    [InlineData("Run(); // SqliteConnection.ClearAllPools();")]
+    [InlineData("var text = \"SqliteConnection.ClearAllPools\";")]
+    public void ABannedSymbolInACommentOrAStringPasses(string line) => Assert.Empty(Rules(line));
+
+    [Fact]
+    public void ASrcFileIsNotHeldToTheTestWaitRules() =>
+        Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", "await task.WaitAsync(TimeSpan.FromSeconds(1));")], []));
+
     [Fact]
     public void AnAllowlistEntryExcusesOnlyTheLineItNames()
     {
