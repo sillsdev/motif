@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using SIL.Motif.Host.PanGloss;
 
 namespace SIL.Motif.Host.Processes;
@@ -13,6 +14,7 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
     /// <summary>Runs the child to its end; the task completes only after the root, every group member and both streams are done.</summary>
     internal async Task<ProcessOutcome> RunAsync(ProcessSpec spec, CancellationToken cancellationToken)
     {
+        if (cancellationToken.IsCancellationRequested) return new ProcessOutcome.Cancelled();
         PanGlossChildProcess process;
         try { process = Launch(spec.Describe(redirectInput: false)); }
         catch (Exception exception) when (IsStartFailure(exception))
@@ -22,37 +24,58 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
         using (process)
         using (PanGlossChildren.Track(process))
         {
-            spec.Started?.Invoke(process.Id);
-            var clock = Stopwatch.StartNew();
-            var error = process.ReadStandardErrorAsync();
-            var output = process.ReadStandardOutputAsync();
-            var drained = Task.WhenAll(output, error);
+            Task? drained = null;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            if (spec.Deadline is { } allowance) deadline.CancelAfter(allowance);
             try
             {
+                spec.Started?.Invoke(process.Id);
+                var clock = Stopwatch.StartNew();
+                var error = process.ReadStandardErrorAsync();
+                var output = process.ReadStandardOutputAsync();
+                drained = Task.WhenAll(output, error);
+                if (spec.Deadline is { } allowance) deadline.CancelAfter(allowance);
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
                 await job.WaitForTerminatedDescendantsAsync(process.Id, deadline.Token).ConfigureAwait(false);
                 await process.WaitForContainmentAsync(deadline.Token).ConfigureAwait(false);
                 await drained.WaitAsync(deadline.Token).ConfigureAwait(false);
+                var standardOutput = await output.ConfigureAwait(false);
+                var standardError = await error.ConfigureAwait(false);
+                if (process.ExitCode != 0 && process.MemoryKill is { } kill)
+                    return new ProcessOutcome.MemoryKilled(kill, process.ExitCode);
+                return new ProcessOutcome.Exited(process.ExitCode, process.TerminationSignal, standardOutput, standardError,
+                    clock.Elapsed);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested)
             {
-                try { await job.TerminateAndConfirmAsync(process, drained).ConfigureAwait(false); }
-                catch (Exception exception) when (exception is OperationCanceledException or Win32Exception or IOException)
-                {
+                if (!await ConfirmGoneAsync(process, drained).ConfigureAwait(false))
                     return new ProcessOutcome.TerminationUnconfirmed(
                         "Termination could not be confirmed after requesting cancellation.");
-                }
                 return cancellationToken.IsCancellationRequested
                     ? new ProcessOutcome.Cancelled()
                     : new ProcessOutcome.TimedOut(spec.Deadline!.Value);
             }
-            var standardOutput = await output.ConfigureAwait(false);
-            var standardError = await error.ConfigureAwait(false);
-            if (process.ExitCode != 0 && process.MemoryKill is { } kill) return new ProcessOutcome.MemoryKilled(kill, process.ExitCode);
-            return new ProcessOutcome.Exited(process.ExitCode, process.TerminationSignal, standardOutput, standardError,
-                clock.Elapsed);
+            catch (Exception failure)
+            {
+                // The child must not outlive this call, so a fault is rethrown only once the group is shown gone.
+                if (!await ConfirmGoneAsync(process, drained).ConfigureAwait(false))
+                    return new ProcessOutcome.TerminationUnconfirmed(
+                        $"Termination could not be confirmed after {failure.GetType().Name}: {failure.Message}");
+                ExceptionDispatchInfo.Capture(failure).Throw();
+                throw;
+            }
+        }
+    }
+
+    private async Task<bool> ConfirmGoneAsync(PanGlossChildProcess process, Task? drained)
+    {
+        try
+        {
+            await job.TerminateAndConfirmAsync(process, drained).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or Win32Exception or IOException)
+        {
+            return false;
         }
     }
 

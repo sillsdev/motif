@@ -10,6 +10,9 @@ internal sealed class ResidentChild : IDisposable
     private readonly IDisposable _tracked;
     private readonly object _gate = new();
     private Task<bool>? _stop;
+    private Task? _exited;
+    private int _unconfirmed;
+    private static readonly TimeSpan ContainmentWait = TimeSpan.FromSeconds(5);
 
     internal ResidentChild(PanGlossContainmentJob job, PanGlossChildProcess process)
     {
@@ -26,13 +29,45 @@ internal sealed class ResidentChild : IDisposable
 
     internal Task<string> ReadStandardErrorAsync() => _process.ReadStandardErrorAsync();
 
-    /// <summary>Completes when the root process has exited.</summary>
-    internal Task Exited => _process.WaitForExitAsync(CancellationToken.None);
+    /// <summary>
+    /// Completes when the root has exited and the rest of its group is shown gone, or the bounded confirmation ran out;
+    /// <see cref="GroupConfirmedGone"/> tells which.
+    /// </summary>
+    internal Task Exited
+    {
+        get { lock (_gate) return _exited ??= StartExited(); }
+    }
+
+    /// <summary>False when a group member could not be shown gone after the root exited; read it after <see cref="Exited"/>.</summary>
+    internal bool GroupConfirmedGone => Volatile.Read(ref _unconfirmed) == 0;
+
+    // The confirmation keeps its own budget, not the cleanup scope ambient when the session started.
+    private Task StartExited()
+    {
+        using (PanGlossCleanupScope.Use(null)) return ExitedCoreAsync();
+    }
+
+    private async Task ExitedCoreAsync()
+    {
+        try
+        {
+            await _process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            using (var containment = new CancellationTokenSource(ContainmentWait))
+                await _process.WaitForContainmentAsync(containment.Token).ConfigureAwait(false);
+            // A survivor would hold a job-wide wait open forever, so the group is ended and confirmed within the budget.
+            await _job.TerminateAndConfirmAsync(_process).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or IOException
+            or System.ComponentModel.Win32Exception or ObjectDisposedException)
+        {
+            Interlocked.Exchange(ref _unconfirmed, 1);
+        }
+    }
 
     /// <summary>What the memory ceiling did to the child, read after it exits.</summary>
     internal PanGlossMemoryKill? MemoryKill => _process.MemoryKill;
 
-    /// <summary>Stops the child and its group, then waits up to <paramref name="grace"/> for the root to be gone; false when it outlived the wait. Repeated calls share one stop.</summary>
+    /// <summary>Stops the child and its group, then waits up to <paramref name="grace"/> for the root and the group to be gone; false when either outlived the wait. Repeated calls share one stop.</summary>
     internal Task<bool> StopAsync(TimeSpan grace)
     {
         lock (_gate) return _stop ??= StopCoreAsync(grace);
@@ -44,7 +79,7 @@ internal sealed class ResidentChild : IDisposable
         try
         {
             await Exited.WaitAsync(grace).ConfigureAwait(false);
-            return true;
+            return GroupConfirmedGone;
         }
         catch (TimeoutException) { return false; }
     }
