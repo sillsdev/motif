@@ -5,10 +5,7 @@ namespace SIL.Motif.Tests.Contract.Process;
 
 public sealed class BannedSymbolTests
 {
-    /// <summary>
-    /// One line per banned token: add a row to ban another. The reason says what to use instead, and an allowed file
-    /// carries its own reason, because a ban with an unexplained exception is a ban nobody keeps.
-    /// </summary>
+    // One row per banned token; say what to use instead, and give any allowed file its own reason.
     private static readonly BannedToken[] Bans =
     [
         new("SqliteConnection.ClearAllPools",
