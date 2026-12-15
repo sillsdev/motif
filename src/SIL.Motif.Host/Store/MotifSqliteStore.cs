@@ -435,26 +435,26 @@ internal sealed class MotifSqliteStore : IDisposable
                 throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.BackupStep, schema, next, null, exception);
             }
             Step("backed-up");
-            SqliteConnection.ClearAllPools();
+            ClearPooledConnections(path);
             try
             {
                 // The new store is built and checked beside the old one, which stays until the new one is complete.
                 BuildRebuilt(pending, descriptor, Path.Combine(safety.Directory, StoreBackups.StoreName));
                 Step("carried");
-                SqliteConnection.ClearAllPools();
+                ClearPooledConnections(path);
                 DeleteWithSidecars(path);
                 Step("old-removed");
                 File.Move(pending, path);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException or InvalidDataException)
             {
-                SqliteConnection.ClearAllPools();
+                ClearPooledConnections(path);
                 if (File.Exists(path)) DeleteWithSidecars(pending);
                 throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.BuildStep, schema, next, safety, exception);
             }
             catch when (File.Exists(path))
             {
-                SqliteConnection.ClearAllPools();
+                ClearPooledConnections(path);
                 DeleteWithSidecars(pending);
                 throw;
             }
@@ -799,6 +799,16 @@ internal sealed class MotifSqliteStore : IDisposable
             string.Equals(Path.GetFullPath(testPath), Path.GetFullPath(path), comparison);
     }
 
+    // Only this store's pool: clearing every pool would close other open stores' pooled connections.
+    private static void ClearPooledConnections(string path) =>
+        ClearPool(ConnectionString(Path.GetFullPath(path), pooled: true));
+
+    private static void ClearPool(string connectionString)
+    {
+        using var pooled = new SqliteConnection(connectionString);
+        SqliteConnection.ClearPool(pooled);
+    }
+
     private static void RegisterPoolOwner(string connectionString)
     {
         lock (PoolOwnersGate)
@@ -823,8 +833,7 @@ internal sealed class MotifSqliteStore : IDisposable
             try
             {
                 // Clear the pool before releasing the last owner's use lease.
-                using var pooled = new SqliteConnection(connectionString);
-                SqliteConnection.ClearPool(pooled);
+                ClearPool(connectionString);
             }
             finally
             {

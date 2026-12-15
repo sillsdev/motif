@@ -100,7 +100,6 @@ public sealed class MachineDatabase : IDisposable
                 journal.CommandText = "PRAGMA journal_mode = DELETE;";
                 journal.ExecuteNonQuery();
             }
-            SqliteConnection.ClearAllPools();
             if (ReadSchema(copy) != schema) throw new InvalidDataException("The backup's store is not at the schema that was backed up.");
             var (bytes, sha) = StoreBackups.Measure(copy);
             var receiptPath = Path.Combine(destination, StoreBackups.ReceiptName);
