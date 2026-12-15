@@ -1,0 +1,92 @@
+# ADR 0046 — Motif builds grammars; PanGloss diagnoses the parser
+
+**Status:** Accepted, 2026-12-15 (owner grill, epic below).
+
+## Context
+
+Grammar lanes are paused while Vern and grammar deployment move ahead. Over the grammar program, Motif grew a
+second job: finding out why PanGloss was slow or wrong. That brought per-rule and per-morpheme timing, a stats verb,
+stats sidecars, several overlapping reports, a warm session pool with slots, a step-by-step store migration engine,
+and memory blow-ups (24 GB in review and Apply, about 50 GB in `query affected`) that were found only when a lane hit
+them. PanGloss already answers the parser questions itself (`pangloss stats --group word|object|allomorph|morpheme`,
+`ruleCosts` on parse and serve).
+
+Motif's job is building grammars. It keeps a full grammar-building surface and drops the parser-diagnosis surface.
+
+## Decisions
+
+### D1. Two numbers per word, nothing more
+
+Each parsed word keeps its **Parser work** and **Parse time**. Motif stores no other timing or cost: no per-rule,
+per-morpheme or per-object cost, no engine size, no `--stats` sidecars. The `stats` verb and `query timing` are
+removed.
+
+### D2. Parser diagnosis belongs to PanGloss
+
+To find out why the parser is slow or misbehaving, a person or agent hands PanGloss the grammar and the **Proposal**
+with a short informal report. Motif builds no diagnosis bundle and keeps no deeper statistics.
+
+### D3. Why a word does not parse is grammar-building
+
+Explaining a failed or wrong parse (rules tried, where it stopped, which environment blocked it) stays complete. A
+parse that differs between FieldWorks and PanGloss is shown as a difference; a PanGloss correctness bug goes to
+PanGloss as an issue. What is cut is speed and process: timing, work breakdowns beyond the one number, serve, pool,
+slot and queue state.
+
+### D4. One Proposal report
+
+`proposal report` is the only report, as JSON or Markdown, for people and agents. It holds the grammar change, the
+latest Trial's words gained, lost and changed, the parser-work line (the total plus up to `--words N` examples before
+and after), open warnings, and an optional Parsimony section. The Trial review report, `report --kind`, `compare` and
+`proposal review` are removed, with no aliases.
+
+### D5. Three Assessment kinds
+
+Coverage (each word's parses with its two numbers; formerly ParseTime), Correctness and Phonology examples.
+ObjectTiming, EngineSize, Completion and Difference are removed.
+
+### D6. Every upgrade keeps Proposals and Receipts and drops the rest
+
+An upgrade makes a fresh store and copies Proposals (with their Drafts) and Receipts into it: the pull requests and
+commits of a project's history. Trials, Assessments, Baselines, jobs and caches are the CI runs: they are dropped and
+rebuilt when needed. A Proposal whose Trial is gone reports "no Trial yet". The step-by-step migration engine is
+removed. Apply restore points are FieldWorks project copies, not store rows, and are left to the normal prune.
+
+### D7. Memory budget
+
+Every Motif process may use 1 GB for its own work on top of its first open of each project. Opening the same project
+again counts against the budget, so copies that are never retired are caught. Going over ends the command with a
+refusal naming the command, the operation and the memory in use against the budget: never a silent kill. Per-word
+data is streamed, never read as a whole set. A CI test runs a large corpus through Trial review, `query affected` and
+the parse index and fails above the budget. Measured 2026-12-15 on tam: normal commands peak under 300 MB.
+
+### D8. One warm PanGloss session per open project
+
+A cold PanGloss start costs 4-9 s (measured on tam), so single-word work keeps one warm session per open project. It
+closes after 10 minutes idle (the common default for compiler servers, VBCSCompiler and sccache). One caller uses it
+at a time; others wait their turn, with no slots or queue. The parser-work limit travels with each request. Batch
+work never uses it: screen first, then parse the chosen list in one cold batch. The keyed pool, its slots and its
+sweep are removed.
+
+### D9. Limits
+
+Only the parser work limit, plus one fixed wall-clock stop for a hang.
+
+### D10. Tests go with the code
+
+When a feature is removed, its tests, fixtures, test helpers and test-only hooks are removed in the same change. A
+test is never kept alive by recreating the removed thing in test code. Fixtures a test needs are provided by
+`test.ps1`, or the test skips with a reason.
+
+### D11. Also removed
+
+`backlog` and `hypothesis` (superseding ADR 0043 and ADR 0011), the GUI App (tagged `gui-paused-2026-12`), and help
+pages that no call log ever reached, after triage. Motif bumps its PanGloss pin only when a grammar lane needs a fix
+or a contract change forces it; it does not track releases.
+
+## Consequences
+
+- ADRs 0011 and 0043 are superseded. ADRs 0001, 0019, 0020, 0022, 0023 and 0034 are edited by the slice that changes
+  what they decide.
+- Agents lose Motif's timing views; `pangloss stats` and `ruleCosts` answer the same questions from PanGloss.
+- An upgrade loses Trials and Baselines; the first Trial after an upgrade rebuilds a Baseline.

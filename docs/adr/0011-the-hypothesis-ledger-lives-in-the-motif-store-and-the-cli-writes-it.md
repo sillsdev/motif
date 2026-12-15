@@ -1,6 +1,6 @@
 # 0011. The hypothesis ledger lives in the Motif store; the CLI writes it
 
-**Status:** Accepted, 2026-11-14.
+**Status:** Superseded by [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) (D11), 2026-12-15. Accepted, 2026-11-14.
 
 ## Context
 

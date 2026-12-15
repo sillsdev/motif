@@ -363,11 +363,10 @@ word, and a differing engine or corpus annotates that comparison rather than for
 _Avoid_: profile, config, settings, run options
 
 **Assessment kind**:
-What one Assessment measured — the compiled engine's size, the time to parse a set of words, per-rule
-and per-morpheme timing, correctness against manual analysis, the Trial summary of two Assessments,
-or which words now complete. A closed set, because a Report can only say it was never given what it
-needs if there is a fixed list of things it could have been given. Two Assessments compare only when
-they share a kind, alongside sharing an Assessor.
+What one Assessment measured: **Coverage** (each word's parses, with its **Parser work** and **Parse time**),
+correctness against approved analyses, or phonology examples. A closed set, because a Report can only say it
+was never given what it needs if there is a fixed list of things it could have been given. Motif keeps no
+per-rule or per-morpheme cost: that is **Parser diagnosis**, and PanGloss answers it.
 _Avoid_: type, category, measure, metric
 
 **Parser work**:
@@ -376,6 +375,18 @@ parsing, shown as a percent change against the Baseline, for example "about 12% 
 **parser work limit** is the per-word bound on it, 20,000,000 by default. It counts the same quantity, not analysis attempts.
 PanGloss's own names (`work_steps`, `--step-cap`) stay where Motif reads or passes them. The speed light is green, yellow or red; its hover may show the parser-step count.
 _Avoid_: work steps, steps, step cap, step limit, attempts
+
+**Parse time**:
+The wall-clock time the parser took for one word. With **Parser work** it is one of the only two cost numbers Motif keeps per word; being noisy, it is shown and never compared between runs.
+_Avoid_: latency, elapsed, duration, timing
+
+**Parser diagnosis**:
+Finding out why the parser is slow or misbehaving. PanGloss owns it: Motif's part is to hand over the grammar and the **Proposal** with a short informal report, and it keeps no deeper statistics of its own.
+_Avoid_: profiling, perf analysis, timing analysis
+
+**Memory budget**:
+How much memory a Motif process may use for its own work: 1 GB on top of its first open of each project. Opening the same project again counts against the budget, so a forgotten copy is caught. Going over it ends the command with a refusal that names the operation; it is never a silent kill.
+_Avoid_: memory ceiling (that is PanGloss's limit), heap limit, OOM guard
 
 **Parse completion**:
 Whether the parser finished its declared search for a word, independently of how many analyses or
@@ -781,11 +792,11 @@ The always-inspectable Parsimony recommendations kept or deferred under their ex
 Relevant new evidence returns a recommendation to the active list with its earlier reason.
 _Avoid_: deleted findings, dismissed warnings, hidden items
 
-**Report**:
-A query over stored evidence that produces statistics and findings. A Report can use an Assessment, frozen
-Parsimony evidence, or both; a Parsimony Report may have no Assessment and is always advisory. Configured
-regression behavior for other Report kinds follows [ADR 0020](docs/adr/0020-a-job-produces-assessments-and-scope-decides-comparability.md).
-_Avoid_: score, verdict, metric, dashboard, health check
+**Proposal report**:
+The one report on a **Proposal**, for a person or an agent, as JSON or Markdown: the grammar change, the
+latest Trial's words gained, lost and changed, the parser-work line (the total plus a few words before and
+after), and open warnings. Motif has no other report: what a Proposal did is read here.
+_Avoid_: Trial report, review report, assessment report, diff, comparison
 
 **Check Run**:
 A Report cited as evidence on a Proposal, which freezes its inputs and binds it to the state it was

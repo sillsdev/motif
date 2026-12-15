@@ -1,6 +1,6 @@
 # 0043. The Backlog is kept in the Motif store, and an item is never applied
 
-**Status:** Accepted, 2026-12-07. Slices 1 and 1b of #1334. It departs from the default in [ADR 0037](0037-fieldworks-already-has-the-answer.md), which keeps project knowledge in FieldWorks, for the reason in D1.
+**Status:** Superseded by [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) (D11), 2026-12-15. Accepted, 2026-12-07. Slices 1 and 1b of #1334. It departs from the default in [ADR 0037](0037-fieldworks-already-has-the-answer.md), which keeps project knowledge in FieldWorks, for the reason in D1.
 
 A grammar lane needs a list of the changes it plans and the questions it has open, with the order, the blockers and the progress of each. Today that list is a file a lane edits by hand, and nothing checks that a reason in an expect file points at a real item.
 
