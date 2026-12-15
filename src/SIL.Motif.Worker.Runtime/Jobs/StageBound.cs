@@ -1,3 +1,5 @@
+using SIL.Motif.Host.Timing;
+
 namespace SIL.Motif.Worker.Jobs;
 
 /// <summary>Bounds one parser stage of a job by wall-clock time.</summary>
@@ -11,8 +13,7 @@ internal static class StageBound
     internal static async Task<(T? Value, string? TimedOut)> RunAsync<T>(string stage, TimeSpan bound,
         Func<CancellationToken, Task<T>> run, CancellationToken cancellationToken)
     {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        linked.CancelAfter(bound);
+        using var linked = new Deadline(RealLane.Instance, bound, cancellationToken);
         try
         {
             return (await run(linked.Token).ConfigureAwait(false), null);

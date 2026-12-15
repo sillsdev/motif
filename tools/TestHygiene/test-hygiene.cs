@@ -47,9 +47,15 @@ internal static class TestHygiene
         ("tests/SIL.Motif.Tests.App/", "the GUI is paused, so its tests are left alone until it returns"),
     ];
 
+    private const string TimerReason =
+        "a deadline or wait on the shared thread pool can lag under load; use Timing After (Deadline), Watch or Block";
+
+    private const string TimedFolders =
+        "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Parsimony/|src/SIL.Motif.Worker.Runtime/Jobs/";
+
     /// <summary>
-    /// One row per banned token: what it is, why not (naming what to use instead), and the folder prefix it is banned under
-    /// (empty for everywhere). Add a row to ban another.
+    /// One row per banned token (a leading <c>~</c> makes it a regex): what it is, why not (naming what to use instead), and the folder prefix it is banned under
+    /// (empty for everywhere; several are separated by <c>|</c>). Add a row to ban another.
     /// </summary>
     internal static readonly (string Token, string Reason, string Scope)[] BannedSymbols =
     [
@@ -76,6 +82,12 @@ internal static class TestHygiene
             "a MOTIF_* variable is read through MotifSettings.Text(MotifSettings.<Setting>), so one registry names it and an in-process caller's AmbientEnvironment layers apply", "src/"),
         ("using static System.Environment",
             "importing Environment's members would hide an environment read from the rule above; call Environment members by name", "src/"),
+        (".CancelAfter(", TimerReason, TimedFolders),
+        (".ContinueWith(", TimerReason, TimedFolders),
+        ("~new CancellationTokenSource\\([^)\\s]", TimerReason, TimedFolders),
+        ("Task.Delay(", TimerReason, "src/SIL.Motif.Host/Processes/"),
+        ("Thread.Sleep(", TimerReason, "src/SIL.Motif.Host/Processes/"),
+        ("Task.Run(", TimerReason, "src/SIL.Motif.Host/Processes/"),
     ];
 
     /// <summary>
@@ -392,6 +404,12 @@ internal static class TestHygiene
         return kept;
     }
 
+    private static IEnumerable<int> Occurrences(string line, string token)
+    {
+        for (var at = line.IndexOf(token, StringComparison.Ordinal); at >= 0; at = line.IndexOf(token, at + token.Length, StringComparison.Ordinal))
+            yield return at;
+    }
+
     /// <summary>Every violation in one file, in line order.</summary>
     internal static IEnumerable<TestViolation> ScanFile(string path, IReadOnlyList<string> lines)
     {
@@ -403,12 +421,15 @@ internal static class TestHygiene
 
             foreach (var (token, reason, scope) in BannedSymbols)
             {
-                if (!path.StartsWith(scope, StringComparison.Ordinal)) continue;
+                if (!scope.Split('|').Any(prefix => path.StartsWith(prefix, StringComparison.Ordinal))) continue;
                 var comment = CommentStart(line);
-                for (var at = line.IndexOf(token, StringComparison.Ordinal); at >= 0; at = line.IndexOf(token, at + token.Length, StringComparison.Ordinal))
+                var hits = token.StartsWith('~')
+                    ? Regex.Matches(line, token[1..]).Select(match => match.Index)
+                    : Occurrences(line, token);
+                foreach (var at in hits)
                 {
                     if (at >= comment || InsideString(line, at)) continue;
-                    yield return new(path, number, "banned-symbol", $"{token} is banned: {reason}");
+                    yield return new(path, number, "banned-symbol", $"{token.TrimStart('~')} is banned: {reason}");
                 }
             }
 

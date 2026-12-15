@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -131,7 +132,7 @@ internal static class PanGlossServeRequestWriter
     {
         Interlocked.Increment(ref Rearms);
         if (Interlocked.Exchange(ref _scheduled, 1) != 0) return;
-        _ = Task.Delay(RetryDelay).ContinueWith(_ => { Interlocked.Exchange(ref _scheduled, 0); Flush(); }, TaskScheduler.Default);
+        RealLane.Instance.After(RetryDelay, () => { Interlocked.Exchange(ref _scheduled, 0); Flush(); });
     }
 
     internal static TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);

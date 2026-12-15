@@ -28,6 +28,8 @@ internal sealed class RealLane : ITimingLane
 
     public Task<T> Block<T>(string name, Func<T> call) => Run(name, call);
 
+    public IDisposable After(TimeSpan delay, Action fire) => Timers.Add(delay, fire);
+
     private static Task<T> Run<T>(string name, Func<T> work)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);

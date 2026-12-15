@@ -99,6 +99,23 @@ public sealed class TestHygieneTests
         Assert.Empty(TestHygiene.Check([new("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "process.Kill(entireProcessTree: true);")], []));
 
     [Theory]
+    [InlineData("src/SIL.Motif.Host/Processes/Sample.cs", "linked.CancelAfter(bound);")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "_ = task.ContinueWith(_ => Done(), TaskScheduler.Default);")]
+    [InlineData("src/SIL.Motif.Worker.Runtime/Jobs/Sample.cs", "using var timeout = new CancellationTokenSource(limit);")]
+    [InlineData("src/SIL.Motif.Host/Processes/Sample.cs", "await Task.Delay(50, token);")]
+    [InlineData("src/SIL.Motif.Host/Processes/Sample.cs", "Thread.Sleep(10);")]
+    public void APoolTimerFailsInTheTimedFolders(string path, string line) =>
+        Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("src/SIL.Motif.Host/Timing/Sample.cs", "linked.CancelAfter(bound);")]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "linked.CancelAfter(bound);")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "using var stop = new CancellationTokenSource();")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "await Task.Delay(50, token);")]
+    public void APoolTimerOutsideTheTimedFoldersOrAParameterlessSourcePasses(string path, string line) =>
+        Assert.Empty(TestHygiene.Check([new(path, line)], []));
+
+    [Theory]
     [InlineData("// SqliteConnection.ClearAllPools();")]
     [InlineData("Run(); // SqliteConnection.ClearAllPools();")]
     [InlineData("var text = \"SqliteConnection.ClearAllPools\";")]

@@ -3,6 +3,7 @@ using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -95,8 +96,7 @@ public static partial class ParsimonyViewsQuery
         Func<ParsimonyQuerySession, ParsimonyNamedViewRequest, ParsimonyViewResult> compute)
     {
         var definition = ParsimonyViewCatalog.Find(request.View)!;
-        using var page = CancellationTokenSource.CreateLinkedTokenSource(session.LeaseCancellationToken);
-        page.CancelAfter(FreezeDeadline);
+        using var page = new Deadline(RealLane.Instance, FreezeDeadline, session.LeaseCancellationToken);
         var registration = session.BeginPage(page.Token);
         try
         {

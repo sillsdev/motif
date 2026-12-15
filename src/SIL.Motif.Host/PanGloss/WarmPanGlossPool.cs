@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -600,7 +601,7 @@ public sealed class WarmPanGlossPool : IDisposable
 
         private async Task LoadAsync(PanGlossInvocationStore.Frame frame)
         {
-            using var timeout = new CancellationTokenSource(pool._options.LoadTimeout);
+            using var timeout = new Deadline(RealLane.Instance, pool._options.LoadTimeout);
             try
             {
                 if (pool._executable is null)
@@ -706,7 +707,12 @@ public sealed class WarmPanGlossPool : IDisposable
                 _reader = reader;
                 _stderr = child.ReadStandardErrorAsync();
             }
-            _ = child.Exited.ContinueWith(_ => OnExited(child), TaskScheduler.Default);
+            _ = RealLane.Instance.Block("exit-watch", () =>
+            {
+                try { child.Exited.GetAwaiter().GetResult(); }
+                catch (Exception) { }
+                OnExited(child);
+            });
             using var registration = token.Register(() => Kill(null, raise: false));
             string? line;
             try { line = await reader.ReadLineAsync().ConfigureAwait(false); }
@@ -908,7 +914,7 @@ public sealed class WarmPanGlossPool : IDisposable
             var clock = Stopwatch.StartNew();
             using var registration = token.Register(() => Kill(WarmSessionState.Idle, raise: true));
             var timedOut = false;
-            using var deadline = new CancellationTokenSource(limit);
+            using var deadline = new Deadline(RealLane.Instance, limit);
             using var deadlineRegistration = deadline.Token.Register(() =>
             {
                 timedOut = true;

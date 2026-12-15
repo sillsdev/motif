@@ -47,6 +47,98 @@ public sealed class TimingLaneContractTests
     }
 
     [Fact]
+    public async Task ARealAfterFiresOnTheOneTimerThreadNotThePool()
+    {
+        (bool OnPool, string? Name) fired = default;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var timer = RealLane.Instance.After(TimeSpan.FromMilliseconds(10), () =>
+        {
+            fired = (Thread.CurrentThread.IsThreadPoolThread, Thread.CurrentThread.Name);
+            done.SetResult();
+        });
+        await done.Task.WaitAsync(BoundedWait);
+
+        Assert.False(fired.OnPool);
+        Assert.Equal("mt-after", fired.Name);
+    }
+
+    [Fact]
+    public async Task ARealAfterThatThrowsLeavesTheTimerThreadServingTheNext()
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var first = RealLane.Instance.After(TimeSpan.FromMilliseconds(5), () => throw new InvalidOperationException());
+        using var second = RealLane.Instance.After(TimeSpan.FromMilliseconds(20), done.SetResult);
+
+        await done.Task.WaitAsync(BoundedWait);
+    }
+
+    [Fact]
+    public void ADisposedAfterNeverFires()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        var fired = 0;
+
+        lane.After(TimeSpan.FromSeconds(5), () => fired++).Dispose();
+        lane.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(0, fired);
+    }
+
+    [Fact]
+    public void ASteppedAfterFiresOnceWhenItsDelayHasPassed()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        var fired = 0;
+
+        using var timer = lane.After(TimeSpan.FromSeconds(5), () => fired++);
+        lane.Advance(TimeSpan.FromSeconds(4));
+        Assert.Equal(0, fired);
+        lane.Advance(TimeSpan.FromSeconds(1));
+        lane.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, fired);
+    }
+
+    [Fact]
+    public void AnAfterWithNoDelayFiresAtOnceOnTheCaller()
+    {
+        var fired = false;
+
+        using var timer = RealLane.Instance.After(TimeSpan.Zero, () => fired = true);
+
+        Assert.True(fired);
+    }
+
+    [Fact]
+    public void ADeadlineCancelsItsTokenWhenItsDelayHasPassed()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var parent = new CancellationTokenSource();
+        using var deadline = new Deadline(lane, TimeSpan.FromSeconds(3), parent.Token);
+
+        lane.Advance(TimeSpan.FromSeconds(2));
+        Assert.False(deadline.IsCancellationRequested);
+        lane.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(deadline.IsCancellationRequested);
+        Assert.False(parent.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void ADeadlineFollowsItsParentAndAnInfiniteOneNeverFires()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var parent = new CancellationTokenSource();
+        using var deadline = new Deadline(lane, Timeout.InfiniteTimeSpan, parent.Token);
+
+        lane.Advance(TimeSpan.FromDays(30));
+        Assert.False(deadline.IsCancellationRequested);
+        parent.Cancel();
+        Assert.True(deadline.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task ABlockThatThrowsFaultsItsTask()
     {
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
