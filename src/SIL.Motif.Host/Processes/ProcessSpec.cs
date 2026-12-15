@@ -1,0 +1,43 @@
+using System.Diagnostics;
+
+namespace SIL.Motif.Host.Processes;
+
+/// <summary>Which variables a child sees: PanGloss's fixed allowlist, or everything this process has.</summary>
+internal enum ProcessEnvironment
+{
+    PanGlossAllowlist,
+    Inherit,
+}
+
+/// <summary>What to run, as data; the module alone decides how it is started, contained, waited on and killed.</summary>
+internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Arguments)
+{
+    internal ProcessEnvironment Environment { get; init; } = ProcessEnvironment.PanGlossAllowlist;
+
+    internal string? WorkingDirectory { get; init; }
+
+    /// <summary>Wall-clock allowance for <see cref="ChildProcesses.RunAsync"/>; null means none.</summary>
+    internal TimeSpan? Deadline { get; init; }
+
+    /// <summary>Called with the process id once the child exists and before anything waits on it.</summary>
+    internal Action<int>? Started { get; init; }
+
+    /// <summary>The same command line as a start description, for the records that note what was run.</summary>
+    internal ProcessStartInfo ToStartInfo() => Describe(redirectInput: false);
+
+    internal ProcessStartInfo Describe(bool redirectInput)
+    {
+        var startInfo = new ProcessStartInfo(Executable)
+        {
+            RedirectStandardInput = redirectInput,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        if (Environment == ProcessEnvironment.PanGlossAllowlist) PanGloss.PanGlossProcessEnvironment.Configure(startInfo);
+        if (WorkingDirectory is not null) startInfo.WorkingDirectory = WorkingDirectory;
+        foreach (var argument in Arguments) startInfo.ArgumentList.Add(argument);
+        return startInfo;
+    }
+}

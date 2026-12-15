@@ -1,7 +1,6 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -11,66 +10,34 @@ internal static class PanGlossProbe
         PanGlossContainmentJob containment, TimeSpan cap, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var startInfo = new ProcessStartInfo(executable)
+        var outcome = await new ChildProcesses(containment)
+            .RunAsync(new ProcessSpec(executable, [argument]) { Deadline = cap }, cancellationToken).ConfigureAwait(false);
+        switch (outcome)
         {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        PanGlossProcessEnvironment.Configure(startInfo);
-        startInfo.ArgumentList.Add(argument);
-        PanGlossChildProcess? process;
-        try { process = containment.Start(startInfo); }
-        catch (Exception exception) when (
-            exception is Win32Exception or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
-        {
-            return new PanGlossOutcome.Unavailable($"could not start {argument}: {exception.Message}");
-        }
-        if (process is null) return new PanGlossOutcome.Unavailable($"could not start {argument}.");
-        containment.Remember(process);
-        using (process)
-        {
-            var elapsed = Stopwatch.StartNew();
-            var output = process.ReadStandardOutputAsync();
-            var error = process.ReadStandardErrorAsync();
-            var outputDrained = Task.WhenAll(output, error);
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(cap);
-            try
-            {
-                await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-                await containment.WaitForTerminatedDescendantsAsync(process.Id, deadline.Token).ConfigureAwait(false);
-                await process.WaitForContainmentAsync(deadline.Token).ConfigureAwait(false);
-                await outputDrained.WaitAsync(deadline.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                try
-                {
-                    await containment.TerminateAndConfirmAsync(process, outputDrained).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (exception is OperationCanceledException or Win32Exception or IOException)
-                {
-                    return new PanGlossOutcome.Incomplete(
-                        "Parser termination could not be confirmed after requesting cancellation.", string.Empty)
-                    { Cause = PanGlossIncompleteCause.Infrastructure };
-                }
+            case ProcessOutcome.FailedToStart failed:
+                return new PanGlossOutcome.Unavailable($"could not start {argument}: {failed.Message}");
+            case ProcessOutcome.TerminationUnconfirmed:
+                return new PanGlossOutcome.Incomplete(
+                    "Parser termination could not be confirmed after requesting cancellation.", string.Empty)
+                { Cause = PanGlossIncompleteCause.Infrastructure };
+            case ProcessOutcome.Cancelled:
                 cancellationToken.ThrowIfCancellationRequested();
+                throw new OperationCanceledException(cancellationToken);
+            case ProcessOutcome.TimedOut:
                 var seconds = cap.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
                 var unit = cap == TimeSpan.FromSeconds(1) ? "second" : "seconds";
                 return new PanGlossOutcome.TimedOut(cap, $"{argument} did not finish within {seconds} {unit}.");
-            }
-            var standardOutput = await output.ConfigureAwait(false);
-            var standardError = await error.ConfigureAwait(false);
-            if (process.MemoryKill is { } memoryKill)
-                return new PanGlossOutcome.MemoryLimit(memoryKill) { Containment = containment.Report };
-            return process.ExitCode != 0 || process.TerminationSignal is not null
-                ? new PanGlossOutcome.Refused(process.ExitCode, standardError, standardOutput,
-                    $"{argument} exited {process.ExitCode}: {standardError.Trim()}")
-                    { TerminationSignal = process.TerminationSignal, Containment = containment.Report }
-                : new PanGlossOutcome.Completed(standardOutput, standardError, elapsed.Elapsed)
-                    { Containment = containment.Report };
+            case ProcessOutcome.MemoryKilled killed:
+                return new PanGlossOutcome.MemoryLimit(killed.Kill) { Containment = containment.Report };
+            case ProcessOutcome.Exited exited:
+                return exited.ExitCode != 0 || exited.Signal is not null
+                    ? new PanGlossOutcome.Refused(exited.ExitCode, exited.StandardError, exited.StandardOutput,
+                        $"{argument} exited {exited.ExitCode}: {exited.StandardError.Trim()}")
+                        { TerminationSignal = exited.Signal, Containment = containment.Report }
+                    : new PanGlossOutcome.Completed(exited.StandardOutput, exited.StandardError, exited.Elapsed)
+                        { Containment = containment.Report };
+            default:
+                throw new InvalidOperationException("Unhandled process outcome " + outcome.GetType().Name);
         }
     }
 

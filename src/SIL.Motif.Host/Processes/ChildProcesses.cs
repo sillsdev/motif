@@ -1,0 +1,106 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
+using SIL.Motif.Host.PanGloss;
+
+namespace SIL.Motif.Host.Processes;
+
+/// <summary>
+/// Starts, contains, waits on, stops and reports the children of one admitted unit. Every child is remembered by
+/// the unit, so the queue can prove none still runs before it reports the unit finished.
+/// </summary>
+internal sealed class ChildProcesses(PanGlossContainmentJob job)
+{
+    /// <summary>Runs the child to its end; the task completes only after the root, every group member and both streams are done.</summary>
+    internal async Task<ProcessOutcome> RunAsync(ProcessSpec spec, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested) return new ProcessOutcome.Cancelled();
+        PanGlossChildProcess process;
+        try { process = Launch(spec.Describe(redirectInput: false)); }
+        catch (Exception exception) when (IsStartFailure(exception))
+        {
+            return new ProcessOutcome.FailedToStart(exception.Message);
+        }
+        using (process)
+        using (PanGlossChildren.Track(process))
+        {
+            Task? drained = null;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            try
+            {
+                spec.Started?.Invoke(process.Id);
+                var clock = Stopwatch.StartNew();
+                var error = process.ReadStandardErrorAsync();
+                var output = process.ReadStandardOutputAsync();
+                drained = Task.WhenAll(output, error);
+                if (spec.Deadline is { } allowance) deadline.CancelAfter(allowance);
+                await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+                await job.WaitForTerminatedDescendantsAsync(process.Id, deadline.Token).ConfigureAwait(false);
+                await process.WaitForContainmentAsync(deadline.Token).ConfigureAwait(false);
+                await drained.WaitAsync(deadline.Token).ConfigureAwait(false);
+                var standardOutput = await output.ConfigureAwait(false);
+                var standardError = await error.ConfigureAwait(false);
+                if (process.ExitCode != 0 && process.MemoryKill is { } kill)
+                    return new ProcessOutcome.MemoryKilled(kill, process.ExitCode);
+                return new ProcessOutcome.Exited(process.ExitCode, process.TerminationSignal, standardOutput, standardError,
+                    clock.Elapsed);
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+            {
+                if (!await ConfirmGoneAsync(process, drained).ConfigureAwait(false))
+                    return new ProcessOutcome.TerminationUnconfirmed(
+                        "Termination could not be confirmed after requesting cancellation.");
+                return cancellationToken.IsCancellationRequested
+                    ? new ProcessOutcome.Cancelled()
+                    : new ProcessOutcome.TimedOut(spec.Deadline!.Value);
+            }
+            catch (Exception failure)
+            {
+                // The child must not outlive this call, so a fault is rethrown only once the group is shown gone.
+                if (!await ConfirmGoneAsync(process, drained).ConfigureAwait(false))
+                    return new ProcessOutcome.TerminationUnconfirmed(
+                        $"Termination could not be confirmed after {failure.GetType().Name}: {failure.Message}");
+                ExceptionDispatchInfo.Capture(failure).Throw();
+                throw;
+            }
+        }
+    }
+
+    private async Task<bool> ConfirmGoneAsync(PanGlossChildProcess process, Task? drained)
+    {
+        try
+        {
+            await job.TerminateAndConfirmAsync(process, drained).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or Win32Exception or IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Starts a resident child that talks over its input and output until it is stopped.</summary>
+    /// <exception cref="ProcessStartFailedException">The child could not be started.</exception>
+    internal ResidentChild Start(ProcessSpec spec)
+    {
+        try { return new ResidentChild(job, Launch(spec.Describe(redirectInput: true))); }
+        catch (Exception exception) when (IsStartFailure(exception))
+        {
+            throw new ProcessStartFailedException(exception.Message, exception);
+        }
+    }
+
+    private PanGlossChildProcess Launch(ProcessStartInfo startInfo)
+    {
+        var process = job.Start(startInfo);
+        job.Remember(process);
+        return process;
+    }
+
+    private static bool IsStartFailure(Exception exception) =>
+        exception is Win32Exception or InvalidOperationException or ArgumentException or IOException
+            or UnauthorizedAccessException;
+}
+
+/// <summary>A child could not be started.</summary>
+internal sealed class ProcessStartFailedException(string message, Exception inner) : Exception(message, inner);

@@ -1,0 +1,439 @@
+using System.Diagnostics;
+using System.Globalization;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Processes;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Worker;
+
+/// <summary>An outcome other than Exited is reported only after the root process and every group member are gone.</summary>
+public sealed class ChildProcessesContractTests : IDisposable
+{
+    private static readonly TimeSpan BoundedWait = TimeSpan.FromSeconds(60);
+    private const ulong MemoryLimitBytes = 256UL * 1024 * 1024;
+    private readonly string _directory =
+        Path.Combine(Path.GetTempPath(), "motif-childproc-" + Guid.NewGuid().ToString("N"));
+
+    public ChildProcessesContractTests() => Directory.CreateDirectory(_directory);
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    // The shell and its grandchild both ignore the termination signals, so only an unstoppable kill ends them.
+    private ProcessSpec StubbornTree(out string grandchildPidPath, TimeSpan? deadline = null)
+    {
+        grandchildPidPath = Path.Combine(_directory, "grandchild.pid");
+        const string script =
+            "trap '' TERM INT HUP; (trap '' TERM INT HUP; sleep 120) & printf '%s' $! > \"$1\"; wait";
+        return new ProcessSpec("/bin/sh", ["-c", script, "contract-test", grandchildPidPath]) { Deadline = deadline };
+    }
+
+    private static bool IsGone(int processId)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            try { using var process = Process.GetProcessById(processId); return process.HasExited; }
+            catch (ArgumentException) { return true; }
+        }
+        if (!UnixProcessIdentity.ProcessExists(processId)) return true;
+        // kill(0) succeeds for an unreaped zombie, which is gone here; ps shows it as Z on Linux and macOS.
+        var start = new ProcessStartInfo("ps", ["-o", "stat=", "-p", processId.ToString(CultureInfo.InvariantCulture)])
+        {
+            RedirectStandardOutput = true,
+        };
+        using var ps = Process.Start(start)!;
+        var state = ps.StandardOutput.ReadToEnd().Trim();
+        ps.WaitForExit();
+        return state.Length == 0 || state.StartsWith('Z');
+    }
+
+    // How long the gate is held to show nothing was reported; fixed so it stays inside the 5 s budget.
+    private static readonly TimeSpan GateHold = TimeSpan.FromMilliseconds(250);
+
+    // A real parser process that holds for ten minutes unless something stops it.
+    private static ProcessSpec HeldRoot() => new(FakeParser.ExecutablePath, ["--allocate-memory", "1048576", "600000"]);
+
+    private async Task<int> GrandchildAsync(string path)
+    {
+        await Wait.UntilAsync(() => File.Exists(path) && new FileInfo(path).Length > 0, timeout: BoundedWait);
+        return int.Parse(await File.ReadAllTextAsync(path), CultureInfo.InvariantCulture);
+    }
+
+    [RequiresUnixFact]
+    public async Task CancelIsReportedOnlyAfterTheRootAndAGrandchildThatIgnoredTheFirstSignalAreGone()
+    {
+        var spec = StubbornTree(out var grandchildPath);
+        var rootId = 0;
+        spec = spec with { Started = id => rootId = id };
+        using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        using var cancel = new CancellationTokenSource();
+
+        var run = new ChildProcesses(job).RunAsync(spec, cancel.Token);
+        var grandchildId = await GrandchildAsync(grandchildPath);
+        await cancel.CancelAsync();
+        var outcome = await run.WaitAsync(BoundedWait);
+
+        Assert.IsType<ProcessOutcome.Cancelled>(outcome);
+        Assert.True(IsGone(rootId), "the root was still running when Cancelled was reported");
+        Assert.True(IsGone(grandchildId), "the grandchild was still running when Cancelled was reported");
+    }
+
+    [RequiresUnixFact]
+    public async Task TimeoutIsReportedOnlyAfterTheGroupIsShownGoneAndTheGrandchildIsGoneAtOnce()
+    {
+        var spec = StubbornTree(out var grandchildPath, deadline: TimeSpan.FromSeconds(3));
+        var rootId = 0;
+        spec = spec with { Started = id => rootId = id };
+        using var inner = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        var job = new GatedJob(inner);
+
+        var run = new ChildProcesses(job).RunAsync(spec, CancellationToken.None);
+        var grandchildId = await GrandchildAsync(grandchildPath);
+        await job.Blocked.WaitAsync(BoundedWait);
+        await Task.Delay(GateHold);
+        Assert.False(run.IsCompleted, "TimedOut was reported before the group was shown gone");
+        job.Release();
+        var outcome = await run.WaitAsync(BoundedWait);
+
+        Assert.IsType<ProcessOutcome.TimedOut>(outcome);
+        Assert.True(IsGone(rootId), "the root was still running when TimedOut was reported");
+        Assert.True(IsGone(grandchildId), "the grandchild was still running when TimedOut was reported");
+    }
+
+    [Fact]
+    public async Task ATimeoutWhoseGroupIsNeverShownGoneIsTerminationUnconfirmedNotTimedOut()
+    {
+        var rootId = 0;
+        var spec = HeldRoot() with { Deadline = TimeSpan.FromSeconds(2), Started = id => rootId = id };
+        using var inner = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        var job = new GatedJob(inner);
+        var scope = new PanGlossCleanupScope();
+        scope.SetDeadline(Stopwatch.GetTimestamp() + 3 * Stopwatch.Frequency);
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+
+        var run = new ChildProcesses(job).RunAsync(spec, CancellationToken.None);
+        await job.Blocked.WaitAsync(BoundedWait);
+        var outcome = await run.WaitAsync(BoundedWait);
+
+        Assert.IsType<ProcessOutcome.TerminationUnconfirmed>(outcome);
+        job.Release();
+    }
+
+    [Fact]
+    public async Task CancelOfARealRootIsReportedOnlyAfterTheRootIsGone()
+    {
+        var rootId = 0;
+        var spec = HeldRoot() with { Started = id => rootId = id };
+        using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        using var cancel = new CancellationTokenSource();
+
+        var run = new ChildProcesses(job).RunAsync(spec, cancel.Token);
+        await Wait.UntilAsync(() => rootId != 0, timeout: BoundedWait);
+        await cancel.CancelAsync();
+        var outcome = await run.WaitAsync(BoundedWait);
+
+        Assert.IsType<ProcessOutcome.Cancelled>(outcome);
+        Assert.True(IsGone(rootId), "the root was still running when Cancelled was reported");
+    }
+
+    [Fact]
+    public async Task ATokenCancelledBeforeTheStartStartsNothing()
+    {
+        var started = false;
+        using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
+
+        var outcome = await new ChildProcesses(job).RunAsync(HeldRoot() with { Started = _ => started = true },
+            new CancellationToken(canceled: true));
+
+        Assert.IsType<ProcessOutcome.Cancelled>(outcome);
+        Assert.False(started);
+    }
+
+    [Fact]
+    public async Task AFaultInTheStartedCallbackStopsTheChildBeforeItIsRethrown()
+    {
+        var rootId = 0;
+        var spec = HeldRoot() with
+        {
+            Started = id =>
+            {
+                rootId = id;
+                throw new InvalidOperationException("callback failed");
+            },
+        };
+        using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => new ChildProcesses(job).RunAsync(spec, CancellationToken.None).WaitAsync(BoundedWait));
+
+        Assert.True(IsGone(rootId), "the child was still running when the fault left RunAsync");
+    }
+
+    [Fact]
+    public async Task AFaultInTheExitWaitStopsTheGroupBeforeItIsRethrown()
+    {
+        var child = new ScriptedChild(failFirstWait: true);
+        using var job = new ScriptedJob(child);
+
+        await Assert.ThrowsAsync<IOException>(
+            () => new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), CancellationToken.None).WaitAsync(BoundedWait));
+
+        Assert.True(child.Terminated);
+        Assert.True(child.HasExited);
+    }
+
+    [Fact]
+    public async Task AFaultThatLeavesTheGroupUnconfirmedIsTerminationUnconfirmedNotAnException()
+    {
+        var child = new ScriptedChild(failFirstWait: true) { NeverExits = true };
+        using var job = new ScriptedJob(child);
+        var scope = new PanGlossCleanupScope();
+        scope.SetDeadline(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5);
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+
+        var outcome = await new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), CancellationToken.None)
+            .WaitAsync(BoundedWait);
+
+        Assert.IsType<ProcessOutcome.TerminationUnconfirmed>(outcome);
+    }
+
+    [RequiresUnixFact]
+    public async Task StoppingAResidentChildWaitsForAGrandchildThatIgnoredTheFirstSignal()
+    {
+        var spec = StubbornTree(out var grandchildPath);
+        using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        using var child = new ChildProcesses(job).Start(spec);
+        var rootId = child.Id;
+        var grandchildId = await GrandchildAsync(grandchildPath);
+
+        var stopped = await child.StopAsync(TimeSpan.FromSeconds(30)).WaitAsync(BoundedWait);
+        await child.Exited.WaitAsync(BoundedWait);
+
+        Assert.True(stopped);
+        Assert.True(IsGone(rootId), "the root was still running when the stop was confirmed");
+        Assert.True(IsGone(grandchildId), "the grandchild was still running when the stop was confirmed");
+    }
+
+    [Fact]
+    public async Task AResidentChildIsNotExitedOrStoppedWhileItsGroupIsStillHeldOpen()
+    {
+        using var inner = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        var job = new GatedJob(inner);
+        using var child = new ChildProcesses(job).Start(HeldRoot());
+
+        var stop = child.StopAsync(TimeSpan.FromSeconds(30));
+        await job.Blocked.WaitAsync(BoundedWait);
+        await Task.Delay(GateHold);
+        Assert.False(stop.IsCompleted, "the stop was confirmed before the group was shown gone");
+        Assert.False(child.Exited.IsCompleted);
+        job.Release();
+
+        Assert.True(await stop.WaitAsync(BoundedWait));
+        await child.Exited.WaitAsync(BoundedWait);
+        Assert.True(IsGone(child.Id));
+    }
+
+    [RequiresLinuxFact]
+    public async Task MemoryKilledIsReportedOnlyAfterTheRootIsGone()
+    {
+        const long allocation = 400L * 1024 * 1024;
+        using var job = UnixPanGlossJob.WithoutCgroup(MemoryLimitBytes, linux: true);
+        var rootId = 0;
+        var spec = new ProcessSpec(FakeParser.ExecutablePath, ["--allocate-memory", allocation.ToString(CultureInfo.InvariantCulture), "30000"])
+        {
+            Started = id => rootId = id,
+        };
+
+        var outcome = await new ChildProcesses(job).RunAsync(spec, CancellationToken.None).WaitAsync(BoundedWait);
+
+        var killed = Assert.IsType<ProcessOutcome.MemoryKilled>(outcome);
+        Assert.Equal(MemoryLimitBytes, killed.Kill.LimitBytes);
+        Assert.True(IsGone(rootId), "the root was still running when MemoryKilled was reported");
+    }
+
+    [Fact]
+    public async Task AGroupThatCannotBeShownGoneIsTerminationUnconfirmedNotCancelled()
+    {
+        var child = new StuckChild();
+        using var job = new StuckJob(child);
+        var scope = new PanGlossCleanupScope();
+        scope.SetDeadline(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5);
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+        using var cancel = new CancellationTokenSource();
+
+        var run = new ChildProcesses(job).RunAsync(new ProcessSpec("stuck", []), cancel.Token);
+        await cancel.CancelAsync();
+        var outcome = await run.WaitAsync(BoundedWait);
+
+        Assert.IsType<ProcessOutcome.TerminationUnconfirmed>(outcome);
+        Assert.True(scope.Unconfirmed);
+        // Every child the scope started is remembered, so the queue's proof still sees this one.
+        await Assert.ThrowsAsync<ParserTerminationUnconfirmedException>(job.ConfirmNoneRunningAsync);
+    }
+
+    [Fact]
+    public async Task AFailedStartIsAnOutcomeNotAnException()
+    {
+        using var job = new StuckJob(null);
+
+        var outcome = await new ChildProcesses(job).RunAsync(new ProcessSpec("missing", []), CancellationToken.None);
+
+        Assert.IsType<ProcessOutcome.FailedToStart>(outcome);
+    }
+
+    [Fact]
+    public async Task ADescendantThatOutlivesTheRootIsEndedSoExitedCompletesConfirmed()
+    {
+        var child = new ScriptedChild(failFirstWait: false);
+        using var job = new SurvivorJob(child, survivorEndsOnTerminate: true);
+        using var resident = new ChildProcesses(job).Start(new ProcessSpec("serve", []));
+        child.Terminate();
+
+        await resident.Exited.WaitAsync(BoundedWait);
+
+        Assert.True(resident.GroupConfirmedGone);
+        Assert.True(job.SurvivorTerminated);
+    }
+
+    [Fact]
+    public async Task ADescendantThatCannotBeEndedMakesExitedCompleteUnconfirmedAndTheStopFail()
+    {
+        var child = new ScriptedChild(failFirstWait: false);
+        using var job = new SurvivorJob(child, survivorEndsOnTerminate: false);
+        var scope = new PanGlossCleanupScope();
+        scope.SetDeadline(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5);
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+        using var resident = new ChildProcesses(job).Start(new ProcessSpec("serve", []));
+        child.Terminate();
+
+        await resident.Exited.WaitAsync(BoundedWait);
+
+        Assert.False(resident.GroupConfirmedGone);
+        Assert.False(await resident.StopAsync(BoundedWait));
+    }
+
+    [Fact]
+    public async Task ExitedUsesItsOwnBudgetNotTheCleanupScopeAmbientAtSessionStart()
+    {
+        var child = new ScriptedChild(failFirstWait: false);
+        using var job = new SurvivorJob(child, survivorEndsOnTerminate: true);
+        var scope = new PanGlossCleanupScope();
+        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+        using var resident = new ChildProcesses(job).Start(new ProcessSpec("serve", []));
+        child.Terminate();
+
+        await resident.Exited.WaitAsync(BoundedWait);
+
+        Assert.True(resident.GroupConfirmedGone);
+        Assert.False(scope.Unconfirmed);
+    }
+
+    // A job whose group holds a survivor after the root exits, as a Windows job object does.
+    private sealed class SurvivorJob(ScriptedChild child, bool survivorEndsOnTerminate)
+        : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
+    {
+        private readonly TaskCompletionSource _survivorGone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool SurvivorTerminated { get; private set; }
+
+        public override PanGlossChildProcess Start(ProcessStartInfo startInfo) => new(child);
+
+        public override void Terminate(PanGlossChildProcess process)
+        {
+            child.Terminate();
+            SurvivorTerminated = true;
+            if (survivorEndsOnTerminate) _survivorGone.TrySetResult();
+        }
+
+        internal override Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken) =>
+            _survivorGone.Task.WaitAsync(cancellationToken);
+
+        public override void Dispose() { }
+    }
+
+    private sealed class StuckJob(StuckChild? child) : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
+    {
+        public override PanGlossChildProcess Start(ProcessStartInfo startInfo) =>
+            child is null ? throw new InvalidOperationException("no such parser") : new PanGlossChildProcess(child);
+
+        public override void Terminate(PanGlossChildProcess process) { }
+
+        internal override Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken) =>
+            Task.Delay(Timeout.Infinite, cancellationToken);
+
+        public override void Dispose() { }
+    }
+
+    private sealed class StuckChild : IPanGlossChildProcess
+    {
+        public int Id => 4242;
+        public int ExitCode => 0;
+        public bool HasExited => false;
+        public PanGlossMemoryKill? MemoryKill => null;
+        public Task WaitForExitAsync(CancellationToken cancellationToken) => Task.Delay(Timeout.Infinite, cancellationToken);
+        public Task<string> ReadStandardOutputAsync() => Task.FromResult("");
+        public Task<string> ReadStandardErrorAsync() => Task.FromResult("");
+        public void KillProcessTree() { }
+        public void Dispose() { }
+    }
+
+    // Forwards to a real job, but holds the descendant wait open until released.
+    private sealed class GatedJob(PanGlossContainmentJob inner) : PanGlossContainmentJob(inner.Report)
+    {
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _blocked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Blocked => _blocked.Task;
+        public void Release() => _gate.TrySetResult();
+
+        public override PanGlossChildProcess Start(ProcessStartInfo startInfo) => inner.Start(startInfo);
+        public override void Terminate(PanGlossChildProcess process) => inner.Terminate(process);
+
+        internal override async Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken)
+        {
+            _blocked.TrySetResult();
+            await _gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await inner.WaitForTerminatedDescendantsAsync(processId, cancellationToken).ConfigureAwait(false);
+        }
+
+        public override void Dispose() { }
+    }
+
+    private sealed class ScriptedJob(ScriptedChild child) : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
+    {
+        public override PanGlossChildProcess Start(ProcessStartInfo startInfo) => new(child);
+        public override void Terminate(PanGlossChildProcess process) => child.Terminate();
+        public override void Dispose() { }
+    }
+
+    // Its first wait throws; later waits finish once the child was terminated, unless it never exits.
+    private sealed class ScriptedChild(bool failFirstWait) : IPanGlossChildProcess
+    {
+        private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _waits;
+
+        public bool NeverExits { get; init; }
+        public bool Terminated { get; private set; }
+        public int Id => 4243;
+        public int ExitCode => 0;
+        public bool HasExited => _exited.Task.IsCompleted;
+        public PanGlossMemoryKill? MemoryKill => null;
+
+        public void Terminate()
+        {
+            Terminated = true;
+            if (!NeverExits) _exited.TrySetResult();
+        }
+
+        public Task WaitForExitAsync(CancellationToken cancellationToken) =>
+            failFirstWait && Interlocked.Increment(ref _waits) == 1
+                ? Task.FromException(new IOException("wait failed"))
+                : _exited.Task.WaitAsync(cancellationToken);
+
+        public Task<string> ReadStandardOutputAsync() => Task.FromResult("");
+        public Task<string> ReadStandardErrorAsync() => Task.FromResult("");
+        public void KillProcessTree() { }
+        public void Dispose() { }
+    }
+}

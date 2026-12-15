@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -397,8 +398,6 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     /// <summary>The net a timed-out word last ran under: the second pass's when there is one, else the first's.</summary>
     public long? TimeNetMs => (limits.SecondPass is { } second ? second.TimeoutMs : limits.TimeoutMs) is { } net ? net : long.MaxValue;
 
-    private static readonly TimeSpan ExitWait = PanGlossContainmentJob.TerminationBudget;
-
     // The environment variables PanGloss documents as changing which parses are found; the child inherits them.
     private static readonly string[] ParseSettingEnvironment = ["HC_RSL"];
 
@@ -455,35 +454,40 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     private void ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
     {
-        var start = new ProcessStartInfo(executable) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in new[] { "import", grammarPath, "--out", output }) start.ArgumentList.Add(argument);
-        using var record = PanGlossSpawnRecord.Begin("realizes-import", "import", start);
+        var spec = new ProcessSpec(executable, ["import", grammarPath, "--out", output]) { Environment = ProcessEnvironment.Inherit };
+        using var record = PanGlossSpawnRecord.Begin("realizes-import", "import", spec.ToStartInfo());
         PanGlossContainmentJob job;
         try { job = PanGlossContainment.CreateJob(); }
         catch (PanGlossMemoryLimitSettingException exception) { record.NotStarted(exception.Message); throw new RealizesIndexException(exception.Message); }
         using var containment = job;
-        PanGlossChildProcess child;
-        try { child = job.Start(start); }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        var exited = RunToExit("import", spec, job, record, cancellationToken);
+        if (exited.ExitCode != 0 || !File.Exists(output))
+            throw new RealizesIndexException($"pangloss import exited {exited.ExitCode} and wrote no grammar. " + Tail(exited.StandardError));
+    }
+
+    /// <summary>Runs one contained child to its exit; any other ending is thrown once the record notes it.</summary>
+    private static ProcessOutcome.Exited RunToExit(string command, ProcessSpec spec, PanGlossContainmentJob job, PanGlossSpawnRecord record,
+        CancellationToken cancellationToken)
+    {
+        switch (new ChildProcesses(job).RunAsync(spec, cancellationToken).GetAwaiter().GetResult())
         {
-            record.NotStarted(exception.Message);
-            throw new RealizesIndexException($"pangloss import did not start: {exception.Message}");
-        }
-        using (child)
-        {
-            var errors = child.ReadStandardErrorAsync();
-            _ = child.ReadStandardOutputAsync();
-            try { child.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult(); }
-            catch (OperationCanceledException)
-            {
-                if (!WarmPanGlossPool.TerminateAndWait(job, child, ExitWait, "realizes", "import"))
-                    throw new RealizesIndexException("pangloss import was still running after it was stopped, so the cancel is not complete.");
+            case ProcessOutcome.Exited exited:
+                record.Ended(exited.ExitCode);
+                return exited;
+            case ProcessOutcome.FailedToStart failed:
+                record.NotStarted(failed.Message);
+                throw new RealizesIndexException($"pangloss {command} did not start: {failed.Message}");
+            case ProcessOutcome.Cancelled:
                 record.Cancelled();
-                throw;
-            }
-            record.Ended(child.ExitCode);
-            if (child.ExitCode != 0 || !File.Exists(output))
-                throw new RealizesIndexException($"pangloss import exited {child.ExitCode} and wrote no grammar. " + Tail(errors.GetAwaiter().GetResult()));
+                throw new OperationCanceledException(cancellationToken);
+            case ProcessOutcome.MemoryKilled killed:
+                record.Ended(killed.ExitCode);
+                throw new RealizesIndexException($"pangloss {command} was stopped by the memory ceiling and wrote no result. " + killed.Kill.Describe());
+            case ProcessOutcome.TimedOut:
+                record.TimedOut();
+                throw new RealizesIndexException($"pangloss {command} did not finish in time.");
+            default:
+                throw new RealizesIndexException($"pangloss {command} was still running after it was stopped, so the cancel is not complete.");
         }
     }
 
@@ -552,20 +556,25 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         var wordsPath = Path.Combine(folder, "words.txt");
         var analyses = Path.Combine(folder, "analyses.jsonl");
         File.WriteAllLines(wordsPath, words);
-        var start = new ProcessStartInfo(executable)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
         string[] arguments =
         [
             "batch", grammarPath, wordsPath, "--out", Path.Combine(folder, "out.tsv"),
             "--threads", Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString(), "--analyses", analyses,
             .. options,
         ];
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var record = PanGlossSpawnRecord.Begin("realizes-batch", "batch", start);
+        using var watching = new CancellationTokenSource();
+        Task? watcher = null;
+        var spec = new ProcessSpec(executable, arguments)
+        {
+            Environment = ProcessEnvironment.Inherit,
+            Started = _ =>
+            {
+                if (progress is not null)
+                    watcher = Task.Factory.StartNew(() => ReportProgress(Path.Combine(folder, "out.tsv"), words, progress, watching.Token),
+                        CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            },
+        };
+        using var record = PanGlossSpawnRecord.Begin("realizes-batch", "batch", spec.ToStartInfo());
         var kept = false;
         try
         {
@@ -574,37 +583,15 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             try { job = PanGlossContainment.CreateJob(); }
             catch (PanGlossMemoryLimitSettingException exception) { record.NotStarted(exception.Message); throw new RealizesIndexException(exception.Message); }
             using var containment = job;
-            PanGlossChildProcess child;
-            try { child = job.Start(start); }
-            catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+            ProcessOutcome.Exited exited;
+            try { exited = RunToExit("batch", spec, job, record, cancellationToken); }
+            finally
             {
-                record.NotStarted(exception.Message);
-                throw new RealizesIndexException($"pangloss batch did not start: {exception.Message}");
+                watching.Cancel();
+                watcher?.GetAwaiter().GetResult();
             }
-            using (child)
-            {
-                var errors = child.ReadStandardErrorAsync();
-                _ = child.ReadStandardOutputAsync();
-                using var watching = new CancellationTokenSource();
-                var watcher = progress is null ? null : Task.Factory.StartNew(() => ReportProgress(Path.Combine(folder, "out.tsv"), words, progress, watching.Token),
-                    CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-                try { child.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult(); }
-                catch (OperationCanceledException)
-                {
-                    if (!WarmPanGlossPool.TerminateAndWait(job, child, ExitWait, "realizes", "batch"))
-                        throw new RealizesIndexException("pangloss batch was still running after it was stopped, so the cancel is not complete.");
-                    record.Cancelled();
-                    throw;
-                }
-                finally
-                {
-                    watching.Cancel();
-                    watcher?.GetAwaiter().GetResult();
-                }
-                record.Ended(child.ExitCode);
-                if (child.ExitCode != 0 || !File.Exists(analyses))
-                    throw new RealizesIndexException($"pangloss batch exited {child.ExitCode} and wrote no analyses. " + Tail(errors.GetAwaiter().GetResult()));
-            }
+            if (exited.ExitCode != 0 || !File.Exists(analyses))
+                throw new RealizesIndexException($"pangloss batch exited {exited.ExitCode} and wrote no analyses. " + Tail(exited.StandardError));
             kept = true;
             return analyses;
         }
