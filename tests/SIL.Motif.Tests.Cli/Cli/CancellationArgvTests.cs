@@ -51,11 +51,10 @@ public sealed class CancellationArgvTests : IDisposable
         await AssertProcessStopped(parserId);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public async Task InterruptingStatsStartedWithInterruptIgnoredStillStopsTheParser()
     {
         // A background job in a POSIX shell script inherits SIGINT ignored; the CLI's Ctrl+C contract must hold anyway.
-        if (OperatingSystem.IsWindows()) return;
         var project = _pristine.CopyProjectFile();
         await CaptureBaseline(project);
         var selection = await CliProcess.RunAsync(_workerRoot, null, false, "selection", "set-default",
@@ -78,10 +77,9 @@ public sealed class CancellationArgvTests : IDisposable
         await AssertProcessStopped(parserId);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public async Task TerminatingStatsWithSigtermCancelsItAndStopsTheParserLikeCtrlC()
     {
-        if (OperatingSystem.IsWindows()) return;
         var project = _pristine.CopyProjectFile();
         await CaptureBaseline(project);
         var selection = await CliProcess.RunAsync(_workerRoot, null, false, "selection", "set-default",

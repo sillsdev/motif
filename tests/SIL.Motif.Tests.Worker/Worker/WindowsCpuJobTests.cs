@@ -2,18 +2,9 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Worker;
-
-/// <summary>Skips at discovery on a non-Windows host rather than fail on APIs that do not exist there.</summary>
-public sealed class RequiresWindowsFactAttribute : FactAttribute
-{
-    public RequiresWindowsFactAttribute()
-    {
-        if (!OperatingSystem.IsWindows())
-            Skip = "Windows Job Objects are only available on Windows.";
-    }
-}
 
 [SupportedOSPlatform("windows")]
 public sealed class WindowsCpuJobTests

@@ -158,7 +158,7 @@ public class CorpusTokenisationTests
         var tokens = tokeniser.Tokenise("Verse 23 says the 2nd house at v42 stood.").ToList();
 
         // A verse number or footnote marker is not a word form; keeping it would pollute a coverage figure.
-        Assert.DoesNotContain("23", tokens);
+        Assert.DoesNotContain(tokens, item => item == "23");
 
         // But a form that merely contains digits is not "entirely digits" — dropping it would be guessing.
         Assert.Contains("2nd", tokens);

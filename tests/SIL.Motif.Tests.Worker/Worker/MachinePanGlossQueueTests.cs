@@ -36,9 +36,9 @@ public sealed class MachinePanGlossQueueTests
             File.SetUnixFileMode(path, UnixFileMode.None);
             using var queue = new MachinePanGlossQueue(new[] { name });
             var waitEvents = new ConcurrentQueue<bool>();
-            var error = await Assert.ThrowsAsync<IOException>(() => queue.RunAsync("denied",
-                (_, _) => Task.FromResult(0), CancellationToken.None, waitEvents.Enqueue)
-                .WaitAsync(TimeSpan.FromSeconds(5)));
+            var error = await Assert.ThrowsAsync<IOException>(() => Wait.Bound(queue.RunAsync("denied",
+                (_, _) => Task.FromResult(0), CancellationToken.None, waitEvents.Enqueue),
+                "the denied slot was refused", TimeSpan.FromSeconds(5)));
 
             Assert.Contains(path, error.Message);
             Assert.Contains("read/write permissions", error.Message);
@@ -128,8 +128,8 @@ public sealed class MachinePanGlossQueueTests
         try
         {
             var waited = Stopwatch.StartNew();
-            var small = await smallUser.RunAsync("small", (_, _) => Task.FromResult(7), CancellationToken.None,
-                jobClass: PanGlossJobClass.Small).WaitAsync(TimeSpan.FromSeconds(5));
+            var small = await Wait.Bound(smallUser.RunAsync("small", (_, _) => Task.FromResult(7), CancellationToken.None,
+                jobClass: PanGlossJobClass.Small), "the small job ran beside the batch", TimeSpan.FromSeconds(5));
 
             Assert.Equal(7, small);
             Assert.False(batch.IsCompleted);
@@ -764,7 +764,7 @@ public sealed class MachinePanGlossQueueTests
             Enqueue(userB, "b-1"), Enqueue(userB, "b-2"),
         };
 
-        await oneJobStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(oneJobStarted.Task, "one job started", TimeSpan.FromSeconds(5));
         releaseAll.SetResult();
         await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(15));
 
@@ -884,8 +884,8 @@ public sealed class MachinePanGlossQueueTests
 
         using var queue = new MachinePanGlossQueue(new[] { abandonedSlotName });
 
-        var result = await queue.RunAsync("recovered", (_, _) => Task.FromResult(42), CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await Wait.Bound(queue.RunAsync("recovered", (_, _) => Task.FromResult(42), CancellationToken.None),
+            "the abandoned slot was recovered", TimeSpan.FromSeconds(5));
 
         Assert.Equal(42, result);
     }
@@ -908,8 +908,7 @@ public sealed class MachinePanGlossQueueTests
         });
         thread.IsBackground = true;
         thread.Start();
-        if (!acquired.Wait(TimeSpan.FromSeconds(5)))
-            throw new TimeoutException("The victim thread did not acquire the mutex in time.");
+        Wait.Bound(acquired, "the victim thread acquired the mutex", TimeSpan.FromSeconds(5));
         thread.Join(TimeSpan.FromSeconds(5));
     }
 }

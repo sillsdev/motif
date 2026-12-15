@@ -143,6 +143,55 @@ public static class Wait
             Assert.Fail(Describe(why ?? "Timed out waiting for " + conditionText, detail));
     }
 
+    /// <summary>
+    /// Awaits <paramref name="task"/> for at most the scaled <paramref name="timeout"/>, failing the test with
+    /// <paramref name="why"/> when it is still running. A hang guard: the awaited work signals completion itself.
+    /// </summary>
+    public static async Task Bound(Task task, string why, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        try
+        {
+            await task.WaitAsync(Scaled(timeout ?? Default)).ConfigureAwait(true);
+        }
+        catch (TimeoutException)
+        {
+            Assert.Fail(Describe(why, null));
+        }
+    }
+
+    /// <summary>The <see cref="Bound(Task, string, TimeSpan?)"/> of a task that has a result.</summary>
+    public static async Task<T> Bound<T>(Task<T> task, string why, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        try
+        {
+            return await task.WaitAsync(Scaled(timeout ?? Default)).ConfigureAwait(true);
+        }
+        catch (TimeoutException)
+        {
+            Assert.Fail(Describe(why, null));
+            throw;
+        }
+    }
+
+    /// <summary>Blocks for <paramref name="signal"/> for at most the scaled <paramref name="timeout"/>, failing with <paramref name="why"/>.</summary>
+    public static void Bound(ManualResetEventSlim signal, string why, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        if (!signal.Wait(Scaled(timeout ?? Default))) Assert.Fail(Describe(why, null));
+    }
+
+    /// <summary>
+    /// Blocks until <paramref name="process"/> exits or the scaled <paramref name="timeout"/> passes, and returns
+    /// whether it exited, for a caller that kills the process when it did not.
+    /// </summary>
+    public static bool Exited(System.Diagnostics.Process process, TimeSpan timeout)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        return process.WaitForExit(Scaled(timeout));
+    }
+
     /// <summary>The failure text: what was awaited, then the state <paramref name="detail"/> reads.</summary>
     internal static string Describe(string why, Func<string>? detail)
     {

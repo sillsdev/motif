@@ -78,7 +78,7 @@ public sealed class ParatextPassageTests
         var current = ParatextPassages.Tokenize(chapter, FieldWorksTokeniser.Create()).Select(word => word.Surface).ToArray();
         Assert.NotEqual(old, current);
         Assert.Contains("42", old);
-        Assert.DoesNotContain("42", current);
+        Assert.DoesNotContain(current, item => item == "42");
         Assert.Contains("a1b", old);
         Assert.Contains("a", current);
     }

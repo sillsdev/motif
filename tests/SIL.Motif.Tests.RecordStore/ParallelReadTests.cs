@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.RecordStore;
 using Xunit;
 using Store = SIL.Motif.RecordStore.RecordStore;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.RecordStore;
 
@@ -327,7 +328,7 @@ public sealed class ParallelReadTests : IDisposable
             store.DecodeChunkStarted = chunk =>
             {
                 if (chunk == 3) { failed.Set(); Thread.Sleep(200); }
-                if (chunk == 0) { failed.Wait(TimeSpan.FromSeconds(3)); Thread.Sleep(100); cancel.Cancel(); }
+                if (chunk == 0) { _ = failed.Wait(Wait.Scaled(TimeSpan.FromSeconds(3))); Thread.Sleep(100); cancel.Cancel(); }
             };
             var error = await Assert.ThrowsAnyAsync<Exception>(() => store.VerifiedPointAsync(cancel.Token));
             Assert.True(error is OperationCanceledException || error is InvalidDataException, error.GetType() + ": " + error.Message);

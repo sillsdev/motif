@@ -218,7 +218,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.True(captured.Succeeded, captured.Refusal?.Message);
             var inputs = ReviewInputArtifacts.Read(database, captured.Value!.ReviewInputs!).Inputs;
             Assert.Contains(inputs.Cases, item => item.Word == "goldword" && item.Memberships.Any(member => member.SetId == "gold"));
-            Assert.DoesNotContain("gold", inputs.OmittedSetIds);
+            Assert.DoesNotContain(inputs.OmittedSetIds, item => item == "gold");
             Assert.NotNull(inputs.DeclaredGate);
             Assert.NotEmpty(inputs.DeclaredGate.ScopeDigest);
         }
@@ -390,7 +390,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.Single(Directory.GetFiles(directory, "*.json"));
             using var started = new ManualResetEventSlim();
             var sweep = Task.Run(() => { started.Set(); ReviewInputArtifacts.Sweep(database); });
-            Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+            Wait.Bound(started, "the sweep thread started", TimeSpan.FromSeconds(5));
             Assert.NotSame(sweep, await Task.WhenAny(sweep, Task.Delay(100)));
             Assert.Single(Directory.GetFiles(directory, "*.json"));
             lease.Dispose();

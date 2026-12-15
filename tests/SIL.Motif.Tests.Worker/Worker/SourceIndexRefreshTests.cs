@@ -14,6 +14,7 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Sources;
 using Xunit;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.Worker;
 
@@ -115,10 +116,10 @@ public sealed class SourceIndexRefreshTests : IDisposable
         Assert.Single(jobs.ListActive());
     }
 
-    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    [RequiresNonWindowsFact]
     public void RestoringReadAccessToAWritingSystemFileQueuesOneRefresh()
     {
-        if (OperatingSystem.IsWindows()) return;
         var store = Directory.CreateDirectory(Path.Combine(_root, "WritingSystemStore"));
         var ldml = Path.Combine(store.FullName, "ar.ldml");
         File.WriteAllText(ldml, "<ldml/>");

@@ -486,7 +486,7 @@ public sealed class ProcessWritingSystemRepositoryTests
     {
         try
         {
-            return await capture.WaitAsync(TimeSpan.FromSeconds(5));
+            return await Wait.Bound(capture, "the child text was captured", TimeSpan.FromSeconds(5));
         }
         catch (TimeoutException)
         {

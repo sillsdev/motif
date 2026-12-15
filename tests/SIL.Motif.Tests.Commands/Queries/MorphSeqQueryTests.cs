@@ -266,8 +266,8 @@ public sealed class MorphSeqQueryTests : IDisposable
     [Fact]
     public void ARootWithNoCategoryHasNoRootClassSoItMatchesNoValueAndIsNeverAVerb()
     {
-        Assert.DoesNotContain("bare", Matched(RunRootClass("morph(root.class:verb)")));
-        Assert.DoesNotContain("bare", Matched(RunRootClass("morph(root.class:noun)")));
+        Assert.DoesNotContain(Matched(RunRootClass("morph(root.class:verb)")), item => item == "bare");
+        Assert.DoesNotContain(Matched(RunRootClass("morph(root.class:noun)")), item => item == "bare");
         Assert.Contains("bare", Matched(RunRootClass("not morph(root.class:verb) and not morph(root.class:noun)")));
     }
 

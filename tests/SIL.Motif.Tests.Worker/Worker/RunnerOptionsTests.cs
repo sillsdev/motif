@@ -62,10 +62,9 @@ public sealed class RunnerOptionsTests : IDisposable
         Assert.Null(RunnerOptions.Read(
             [RunnerOptions.ParserArgument, Path.Combine(_directory, "absent", FakeParser.ExecutableFileName)]).ParserPath);
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void TheDefaultRootFollowsAnAbsoluteXdgDataHomeFromTheAmbientEnvironment()
     {
-        if (OperatingSystem.IsWindows()) return;
         var dataHome = Path.Combine(_directory, "xdg-data-not-created-yet");
 
         using (AmbientEnvironment.Push(new Dictionary<string, string?>
@@ -73,10 +72,9 @@ public sealed class RunnerOptionsTests : IDisposable
             Assert.Equal(Path.Combine(dataHome, "SIL", "Motif"), RunnerOptions.ResolveRoot());
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void ThePerUserPreferenceFilesLiveUnderTheSameDataHomeAsTheBaselineStore()
     {
-        if (OperatingSystem.IsWindows()) return;
         var dataHome = Path.Combine(_directory, "xdg-data-not-created-yet");
 
         using (AmbientEnvironment.Push(new Dictionary<string, string?> { ["XDG_DATA_HOME"] = dataHome }))
@@ -86,10 +84,9 @@ public sealed class RunnerOptionsTests : IDisposable
         }
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void TheDefaultRootIgnoresARelativeXdgDataHome()
     {
-        if (OperatingSystem.IsWindows()) return;
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         using (AmbientEnvironment.Push(new Dictionary<string, string?>

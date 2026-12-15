@@ -403,10 +403,9 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
         Assert.IsType<PanGlossOutcome.TimedOut>(await invoker.RunAsync(Request(), "timeout", CancellationToken.None, TimeSpan.FromSeconds(1)));
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public async Task ChangedExecutableBytesAreRefused()
     {
-        if (OperatingSystem.IsWindows()) return;
         Configure(new { mode = "changeExecutable" });
         var outcome = await Run();
         Assert.IsType<PanGlossOutcome.Incomplete>(outcome);

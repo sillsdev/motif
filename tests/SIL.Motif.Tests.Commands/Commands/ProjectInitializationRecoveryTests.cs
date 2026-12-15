@@ -425,7 +425,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
     public void SuccessKeepingACopyNamesItWithoutTheRestoreStep(string status)
     {
         // The attribute already skips Windows; this guard is what the platform analyzer can see.
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The attribute skips this test on Windows.");
 
         string project;
         CommandOutcome<ProjectInitializationResponse> outcome;

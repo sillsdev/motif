@@ -43,7 +43,7 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
         catch (IOException) { }
     }
 
-    [Theory]
+    [RequiresNonWindowsTheory]
     [InlineData("/opt/motif/current", "/opt/motif/current/SIL.Motif.Worker", true)]
     [InlineData("/opt/motif/current/", "/opt/motif/current/SIL.Motif.Worker", true)]
     [InlineData("/opt/motif/current", "/opt/motif/current-old/SIL.Motif.Worker", false)]
@@ -52,7 +52,6 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
     public void ARunningFileMatchesOnlyAWorkerBeneathTheInstallDirectoryAtADirectoryBoundary(
         string install, string executable, bool expected)
     {
-        if (OperatingSystem.IsWindows()) return;
         Assert.Equal(expected, InstalledWorkerLocator.IsWorkerUnder(install, executable));
     }
 

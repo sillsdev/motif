@@ -2,24 +2,16 @@ using System.Diagnostics;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.PanGloss;
 
-public sealed class RequiresUnixFactAttribute : FactAttribute
-{
-    public RequiresUnixFactAttribute()
-    {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
-            Skip = "Unix capture permissions are only available on Linux and macOS.";
-    }
-}
-
 public sealed class UnixPanGlossCaptureTests
 {
+    [UnsupportedOSPlatform("windows")]
     [RequiresUnixFact]
     public async Task LiveCaptureFilesArePrivateAndRemovedWhenTheChildExits()
     {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
         var captureDirectory = Path.Combine(Path.GetTempPath(), "motif-pangloss-capture-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(captureDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var ready = Path.Combine(captureDirectory, "ready");

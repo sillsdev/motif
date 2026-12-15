@@ -161,7 +161,7 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(["cappedw"], viaForm.Select(row => row.Form));
         var negated = Run($"readings > 0 and not only-via(msa:{Root})").Value!.Rows.Select(row => row.Form);
         Assert.Contains("tofauti", negated);
-        Assert.DoesNotContain("solo", negated);
+        Assert.DoesNotContain(negated, item => item == "solo");
     }
 
     [Fact]

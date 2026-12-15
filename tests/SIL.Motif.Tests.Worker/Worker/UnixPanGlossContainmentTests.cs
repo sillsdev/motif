@@ -6,15 +6,6 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
 
-public sealed class RequiresUnixFactAttribute : FactAttribute
-{
-    public RequiresUnixFactAttribute()
-    {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
-            Skip = "POSIX process containment is only available on Linux and macOS.";
-    }
-}
-
 public sealed class RequiresMacFactAttribute : FactAttribute
 {
     public RequiresMacFactAttribute()
@@ -29,10 +20,9 @@ public sealed class UnixPanGlossContainmentTests
     private static readonly TimeSpan BoundedWait = TimeSpan.FromSeconds(15);
     private const ulong MemoryLimitBytes = 256UL * 1024 * 1024;
 
-    [Fact]
+    [RequiresLinuxFact]
     public void LinuxReportsTheCgroupQuotaOrTheApplicationThreadBudget()
     {
-        if (!OperatingSystem.IsLinux()) return;
 
         using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
 

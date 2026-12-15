@@ -295,7 +295,7 @@ public sealed class DroppedGrammarClassifierTests
         Assert.Equal(103, imports.Concat(health).Distinct(StringComparer.Ordinal).Count());
         Assert.DoesNotContain("error", imports);
         Assert.DoesNotContain("warning", imports);
-        Assert.DoesNotContain("info", imports);
+        Assert.DoesNotContain(imports, item => item == "info");
         Assert.Contains("grammar.stored-analysis.no-longer-parses", health);
         Assert.DoesNotContain("grammar.stored-analysis.no-longer-parses", imports);
     }

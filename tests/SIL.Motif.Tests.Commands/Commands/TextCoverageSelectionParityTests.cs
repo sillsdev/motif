@@ -59,7 +59,7 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
         Assert.True(resolved.Succeeded, resolved.Refusal?.Message);
         Assert.Equal(resolved.Value!.Selection.Words, composed.Value!.Selection.Words);
         Assert.Equal(resolved.Value.Selection.Sha256, composed.Value.Selection.Sha256);
-        Assert.DoesNotContain("1990", composed.Value.Selection.Words);
+        Assert.DoesNotContain(composed.Value.Selection.Words, item => item == "1990");
         Assert.DoesNotContain("explanation", composed.Value.Selection.Words);
     }
 

@@ -434,9 +434,9 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
             (_, _, _) => throw new Xunit.Sdk.XunitException("A parked Dry Run must never run."));
 
         // Close the barrier exactly as ProjectLaneTests does: a refresh whose capture fails.
-        await Assert.ThrowsAsync<IOException>(() => lane.EnqueueAsync(ProjectWorkItem.Refresh(
+        await Wait.Bound(Assert.ThrowsAsync<IOException>(() => lane.EnqueueAsync(ProjectWorkItem.Refresh(
             _ => Task.FromException<BaselineToken>(new IOException("capture failed"))),
-            CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(5));
+            CancellationToken.None)), "the failed refresh closed the barrier", TimeSpan.FromSeconds(5));
 
         var job = context.CreateJob("parked");
         var claim = DryRunJobTestHarness.Claim(context.Jobs, job.JobId);
@@ -447,7 +447,7 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
 
         // Drain deterministically instead of leaving the parked task to a bare using-dispose race.
         lanes.Dispose();
-        await runTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(runTask, "the parked Dry Run finished", TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -461,9 +461,9 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
             (_, _) => Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((Array.Empty<Guid>(), null)),
             (_, _, _) => Task.FromResult(DryRunTestSupport.FakeDryRun()));
 
-        await Assert.ThrowsAsync<IOException>(() => lane.EnqueueAsync(ProjectWorkItem.Refresh(
+        await Wait.Bound(Assert.ThrowsAsync<IOException>(() => lane.EnqueueAsync(ProjectWorkItem.Refresh(
             _ => Task.FromException<BaselineToken>(new IOException("capture failed"))),
-            CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(5));
+            CancellationToken.None)), "the failed refresh closed the barrier", TimeSpan.FromSeconds(5));
 
         var job = context.CreateJob("parked");
         var claim = DryRunJobTestHarness.Claim(context.Jobs, job.JobId);
@@ -471,10 +471,10 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
         Assert.Equal(JobStatus.WaitingForBaseline, context.Jobs.Get(job.JobId)!.Status);
 
         // Only a successful replacement opens the barrier; this releases the parked Dry Run above.
-        await lane.EnqueueAsync(ProjectWorkItem.Refresh(_ => Task.FromResult(context.Token)),
-            CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(lane.EnqueueAsync(ProjectWorkItem.Refresh(_ => Task.FromResult(context.Token)),
+            CancellationToken.None), "the successful refresh opened the barrier", TimeSpan.FromSeconds(5));
 
-        await runTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(runTask, "the parked Dry Run finished", TimeSpan.FromSeconds(5));
 
         var completed = context.Jobs.Get(job.JobId)!;
         Assert.Equal(JobStatus.CompletedDryRunOnly, completed.Status);

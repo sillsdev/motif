@@ -6,15 +6,6 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
 
-public sealed class RequiresLinuxFactAttribute : FactAttribute
-{
-    public RequiresLinuxFactAttribute()
-    {
-        if (!OperatingSystem.IsLinux())
-            Skip = "The cgroup-free Linux containment path exists only on Linux.";
-    }
-}
-
 public sealed class PanGlossMemoryCeilingTests
 {
     private static readonly TimeSpan BoundedWait = TimeSpan.FromSeconds(30);
@@ -38,7 +29,6 @@ public sealed class PanGlossMemoryCeilingTests
     [RequiresLinuxFact]
     public async Task ReservedThreadStacksDoNotCountAgainstTheCeilingWithoutACgroup()
     {
-        if (!OperatingSystem.IsLinux()) return;
         using var job = UnixPanGlossJob.WithoutCgroup(TenGiB, linux: true);
 
         var (exitCode, standardOutput, standardError) = await RunAsync(job, Threads, StackBytes);
@@ -52,7 +42,6 @@ public sealed class PanGlossMemoryCeilingTests
     [RequiresLinuxFact]
     public async Task WithoutACgroupTheCeilingStopsAProcessGroupThatWritesPastIt()
     {
-        if (!OperatingSystem.IsLinux()) return;
         const ulong limit = 256UL * 1024 * 1024;
         using var job = UnixPanGlossJob.WithoutCgroup(limit, linux: true);
         var parser = ShellQuote(FakeParser.ExecutablePath);

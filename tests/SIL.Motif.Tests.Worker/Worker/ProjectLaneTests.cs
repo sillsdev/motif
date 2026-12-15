@@ -288,8 +288,8 @@ public sealed class ProjectLaneTests
 
         cts.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued)
-            .WaitAsync(TimeSpan.FromSeconds(2));
+        await Wait.Bound(Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued),
+            "the cancelled queued work was refused", TimeSpan.FromSeconds(2));
         Assert.False(dryRunStarted);
     }
 
@@ -316,8 +316,8 @@ public sealed class ProjectLaneTests
 
         cts.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued)
-            .WaitAsync(TimeSpan.FromSeconds(2));
+        await Wait.Bound(Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued),
+            "the cancelled queued work was refused", TimeSpan.FromSeconds(2));
         Assert.False(queuedStarted);
 
         releaseRunning.SetResult();

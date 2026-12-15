@@ -79,12 +79,10 @@ public sealed class ProjectParseLeaseTests : IDisposable
         Assert.Null(ProjectParseLease.TryAcquireWithin(database, TimeSpan.FromMilliseconds(200)));
     }
 
-    [Fact]
-
+    [RequiresNonWindowsFact]
     [Trait("QuarantineOffLinux", "#1018")]
     public void ASymlinkedAncestorGivesTheSameLock()
     {
-        if (OperatingSystem.IsWindows()) return;
         using var database = Open();
         var alias = Path.Combine(Path.GetTempPath(), "motif-lease-alias-" + Guid.NewGuid().ToString("N"));
         Directory.CreateSymbolicLink(alias, _root);
@@ -98,12 +96,10 @@ public sealed class ProjectParseLeaseTests : IDisposable
         finally { File.Delete(alias); }
     }
 
-    [Fact]
-
+    [RequiresLinuxFact]
     [Trait("QuarantineOffLinux", "#1018")]
     public void ACrashedHoldersLeaseDoesNotBlockTheNextParse()
     {
-        if (!OperatingSystem.IsLinux()) return;
         using var database = Open();
         var lockPath = SIL.Motif.Host.PanGloss.UnixFileLock.GetLockPath(ProjectParseLease.LockName(database.OpenConnection().DataSource), true);
         var start = new ProcessStartInfo("bash")

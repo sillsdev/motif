@@ -3,6 +3,8 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Query.Corpus;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.Commands.Queries;
 
@@ -47,10 +49,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         return fwdata;
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void ASameSizeSameTimeRewriteOfASnapshotGrammarStillChangesTheDigest()
     {
-        if (OperatingSystem.IsWindows()) return;
         var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         var grammar = Path.Combine(_folder, "g.json");
         File.WriteAllText(grammar, Snapshot("tika"));
@@ -61,10 +62,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.NotEqual(before, DigestOf(builder, grammar));
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void AWritingSystemStoreEditChangesTheDigestAndATextEditDoesNot()
     {
-        if (OperatingSystem.IsWindows()) return;
         var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         var fwdata = Project("tika", "[a i k t]");
         var before = DigestOf(builder, fwdata);
@@ -75,10 +75,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Equal(before, DigestOf(builder, fwdata));
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void TheParserIsRunOnTheVeryGrammarThatWasDigestedEvenIfTheProjectChangesAfterwards()
     {
-        if (OperatingSystem.IsWindows()) return;
         var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         var fwdata = Project("tika", "[a]");
         using var prepared = builder.Prepare(fwdata, default);
@@ -90,10 +89,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.False(Directory.Exists(folder));
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void AFailedImportIsNoStoredParseForALookupAndAnIndexFailureForABuild()
     {
-        if (OperatingSystem.IsWindows()) return;
         var builder = new PanGlossIndexBuilder(FakeParser("echo 'fatal import issue' >&2\nexit 1\n"), Limits);
         var fwdata = Project("tika", "[a]");
         var cache = Path.Combine(_folder, "cache");
@@ -101,10 +99,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Throws<RealizesIndexException>(() => RealizesParseIndexCache.GetOrBuild(cache, fwdata, ["tikas"], builder, _ => { }, default));
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void TheParserSettingEnvironmentIsPartOfTheParserIdentity()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = FakeParser();
         var plain = new PanGlossIndexBuilder(exe, Limits).Identity;
         Environment.SetEnvironmentVariable("HC_RSL", "7");
@@ -113,10 +110,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Equal(plain, new PanGlossIndexBuilder(exe, Limits).Identity);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void TheParseLimitsArePartOfTheParserIdentity()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = FakeParser();
         var plain = new PanGlossIndexBuilder(exe, Limits).Identity;
         Assert.Equal(plain, new PanGlossIndexBuilder(exe, Limits with { Source = "elsewhere" }).Identity);
@@ -165,10 +161,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         return built.Index.Get("slowword")?.Status;
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void ABatchRunsUnderTheLimitsItWasGivenAndASlowWordCapsUnderTheTrialsLimitsOnly()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = LimitAwareParser();
 
         // A Trial's frozen limits cap the word; the project default does not, through one cache folder.
@@ -183,10 +178,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Contains("--word-timeout-ms 180000", batches[1]);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void AnUnboundedLimitPassesUnboundedAndNoWordTimeout()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = LimitAwareParser();
 
         Assert.Equal(IndexedStatus.Ok, StatusUnder(exe, new ParseLimitsUsed(ParserWorkLimit.Unbounded, null, "test")));
@@ -196,10 +190,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.DoesNotContain("--word-timeout-ms", batch);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void AWordCappedAtTheFirstLimitsButFinishedAtTheSecondPassesIsParsedNotCapped()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = LimitAwareParser();
         var twoPass = new ParseLimitsUsed(new ParserWorkLimit(500), 7000, "frozen by Trial job j") { SecondPass = new ParsePassLimits(new ParserWorkLimit(5000), 70_000) };
 
@@ -212,10 +205,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Contains("--word-timeout-ms 70000", batches[1]);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void AWordStillCappedAtTheSecondPassStaysCappedAndAFinishedWordIsNotParsedTwice()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = LimitAwareParser();
         var stillCapped = new ParseLimitsUsed(new ParserWorkLimit(500), 7000, "j") { SecondPass = new ParsePassLimits(new ParserWorkLimit(800), 70_000) };
         Assert.Equal(IndexedStatus.Capped, StatusUnder(exe, stillCapped));
@@ -226,10 +218,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Single(File.ReadAllLines(Path.Combine(_folder, "batch-args.txt")));
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void ANewTimeNetNeitherRebuildsTheIndexNorServesATimeoutParsedUnderAShorterOne()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = LimitAwareParser();
         var args = Path.Combine(_folder, "batch-args.txt");
 
@@ -248,10 +239,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Equal(2, File.ReadAllLines(args).Length);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void ATimeoutUnderTheSameNetIsServedAndParsedAgainOnTheNextHit()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = LimitAwareParser();
         var limits = new ParseLimitsUsed(ParserWorkLimit.Default, 500, "a");
 
@@ -262,10 +252,10 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Equal(2, File.ReadAllLines(Path.Combine(_folder, "batch-args.txt")).Length);
     }
 
-    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    [RequiresNonWindowsFact]
     public void AnUnansweredWordParsedAgainUnderAShorterNetIsNeverServedAsParsedUnderTheLongerOne()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = Path.Combine(_folder, "lost-word.sh");
         var words = _folder + "/words-seen.txt";
         File.WriteAllText(exe, "#!/bin/sh\n" +
@@ -289,10 +279,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Equal(IndexedStatus.Ok, Read(5000));
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void TheNetRecordIsWrittenThroughATempFileThatIsMovedAndNeverLeftBehind()
     {
-        if (OperatingSystem.IsWindows()) return;
         var exe = LimitAwareParser();
         Assert.Equal(IndexedStatus.TimedOut, StatusUnder(exe, new ParseLimitsUsed(ParserWorkLimit.Default, 500, "a")));
         var cache = Path.Combine(_folder, "cache");

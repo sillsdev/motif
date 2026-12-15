@@ -187,10 +187,9 @@ public sealed class BaselineScratchFactoryTests : IDisposable
         Assert.NotNull(scratch.PeekCache());
     }
 
-    [Fact]
+    [RequiresWindowsFact]
     public void WindowsExtendedPath_PrefixesDrivePathsAndKeepsUncAndExtendedPaths()
     {
-        if (!OperatingSystem.IsWindows()) return;
         Assert.Equal(@"\\?\C:\a\b.fwdata", BaselineScratchFactory.WindowsExtendedPath(@"C:\a\b.fwdata"));
         Assert.Equal(@"\\?\C:\a\b.fwdata", BaselineScratchFactory.WindowsExtendedPath(@"\\?\C:\a\b.fwdata"));
         Assert.Equal(@"\\?\UNC\host\share\b.fwdata", BaselineScratchFactory.WindowsExtendedPath(@"\\host\share\b.fwdata"));

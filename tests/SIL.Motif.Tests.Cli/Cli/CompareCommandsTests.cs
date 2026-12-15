@@ -205,7 +205,7 @@ public sealed class CompareCommandsTests : IDisposable
 
         var changedWords = stored.Words!.Select(w => w.Word).ToArray();
         Assert.Contains("alpha", changedWords);
-        Assert.DoesNotContain("beta", changedWords);
+        Assert.DoesNotContain(changedWords, item => item == "beta");
     }
 
     private static BatchInvocationEvidence Parser(string version, char digit) => new(
