@@ -117,10 +117,10 @@ internal static class AssessmentRetention
         ArgumentNullException.ThrowIfNull(lease);
         lease.EnsureHeld(connection);
         using var plan = new RetentionPlan(connection, transaction);
-        var count = PlanStandalone(connection, transaction, plan, keepPerKind, currentEvidence, out removedInvocations,
-            cancellationToken, progress);
-        plan.Replay(lease, cancellationToken, progress);
-        return count;
+        PlanStandalone(connection, transaction, plan, keepPerKind, currentEvidence, out _, cancellationToken, progress);
+        var replayed = plan.Replay(lease, cancellationToken, progress);
+        removedInvocations = replayed.RemovedInvocations;
+        return replayed.Assessments;
     }
 
     /// <summary>Records what a standalone sweep would remove, deleting nothing.</summary>
@@ -177,9 +177,10 @@ internal static class AssessmentRetention
         ArgumentNullException.ThrowIfNull(lease);
         lease.EnsureHeld(connection);
         using var plan = new RetentionPlan(connection, transaction);
-        var count = PlanSupersededTrials(connection, transaction, plan, out removedInvocations, cancellationToken);
-        plan.Replay(lease, cancellationToken, null);
-        return count;
+        PlanSupersededTrials(connection, transaction, plan, out _, cancellationToken);
+        var replayed = plan.Replay(lease, cancellationToken, null);
+        removedInvocations = replayed.RemovedInvocations;
+        return replayed.Assessments;
     }
 
     /// <summary>Records what <see cref="SweepSupersededTrials"/> would remove, deleting nothing.</summary>
@@ -213,9 +214,10 @@ internal static class AssessmentRetention
         ArgumentNullException.ThrowIfNull(lease);
         lease.EnsureHeld(connection);
         using var plan = new RetentionPlan(connection, transaction);
-        var count = PlanClosedProposals(connection, transaction, plan, proposalIds, currentEvidence, out removedInvocations);
-        plan.Replay(lease, default, null);
-        return count;
+        PlanClosedProposals(connection, transaction, plan, proposalIds, currentEvidence, out _);
+        var replayed = plan.Replay(lease, default, null);
+        removedInvocations = replayed.RemovedInvocations;
+        return replayed.Assessments;
     }
 
     /// <summary>Records what <see cref="SweepClosedProposals"/> would remove, deleting nothing.</summary>
