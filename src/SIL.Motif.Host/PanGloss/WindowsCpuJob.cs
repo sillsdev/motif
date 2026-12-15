@@ -176,14 +176,16 @@ public sealed class WindowsCpuJob : PanGlossContainmentJob
         return new UIntPtr(memoryLimitBytes.Value);
     }
 
-    private void ApplyKillOnClose(UIntPtr jobMemoryLimit)
+    internal override void LeaveDescendantsOnDispose() => ApplyKillOnClose(CreateNativeMemoryLimit(_memoryLimitBytes), killOnClose: false);
+
+    private void ApplyKillOnClose(UIntPtr jobMemoryLimit, bool killOnClose = true)
     {
         SetInformation(NativeMethods.JobObjectInfoClass.JobObjectExtendedLimitInformation,
             new NativeMethods.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
             {
                 BasicLimitInformation = new NativeMethods.JOBOBJECT_BASIC_LIMIT_INFORMATION
                 {
-                    LimitFlags = NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                    LimitFlags = (killOnClose ? NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE : 0)
                         | (_memoryLimitBytes is null ? 0 : NativeMethods.JOB_OBJECT_LIMIT_JOB_MEMORY),
                 },
                 JobMemoryLimit = jobMemoryLimit,

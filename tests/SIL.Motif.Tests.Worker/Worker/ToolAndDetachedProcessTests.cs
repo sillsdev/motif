@@ -81,6 +81,26 @@ public sealed class ToolAndDetachedProcessTests
         finally { File.Delete(pidPath); }
     }
 
+    [RequiresUnixFact]
+    public void AToolThatLeavesADetachedHelperAndExitsZeroIsNotWaitedOnForTheHelper()
+    {
+        var spec = new ProcessSpec("/bin/sh", ["-c", "setsid sleep 30 >/dev/null 2>&1 </dev/null & echo $!"])
+        {
+            Deadline = TimeSpan.FromSeconds(20), WaitForGroup = false,
+        };
+        var exited = Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec));
+        var helper = int.Parse(exited.StandardOutput.Trim());
+        try
+        {
+            Assert.Equal(0, exited.ExitCode);
+            Assert.True(UnixProcessIdentity.ProcessExists(helper) && !IsZombie(helper), "the helper was killed with the tool");
+        }
+        finally
+        {
+            System.Diagnostics.Process.GetProcessById(helper).Kill();
+        }
+    }
+
     private static bool IsZombie(int processId)
     {
         try { return File.ReadAllText($"/proc/{processId}/stat").Contains(") Z "); }

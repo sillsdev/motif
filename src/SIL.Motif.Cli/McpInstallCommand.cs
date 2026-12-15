@@ -260,7 +260,7 @@ internal static class McpInstallCommand
     {
         var spec = new ProcessSpec(tool, arguments)
         {
-            Environment = ProcessEnvironment.Inherit, Deadline = TimeSpan.FromSeconds(60),
+            Environment = ProcessEnvironment.Inherit, Deadline = TimeSpan.FromSeconds(60), WaitForGroup = false,
             EnvironmentSet = environment.TryGetValue("PATH", out var path) && path is not null
                 ? new Dictionary<string, string> { ["PATH"] = path } : null,
         };

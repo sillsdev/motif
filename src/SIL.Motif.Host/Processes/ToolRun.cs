@@ -5,7 +5,7 @@ namespace SIL.Motif.Host.Processes;
 /// <summary>Runs a short helper program (an installer client, <c>ps</c>, <c>ioreg</c>) to its end under the same containment as every other child.</summary>
 internal static class ToolRun
 {
-    /// <summary>Runs the tool with no input and a deadline; the call returns only once the tool and its group are gone.</summary>
+    /// <summary>Runs the tool with no input and a deadline; the call returns once the tool and its group are gone, unless the spec waits for the root only.</summary>
     internal static ProcessOutcome Run(ProcessSpec spec)
     {
         if (spec.Deadline is null) throw new ArgumentException("A tool run needs a deadline.", nameof(spec));

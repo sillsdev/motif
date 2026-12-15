@@ -8,21 +8,22 @@ namespace SIL.Motif.Host.Processes;
 /// <summary>Starts a child that outlives this process, such as the job runner, without letting it keep this process's handles or locks.</summary>
 internal static class DetachedChild
 {
-    /// <summary>Null when the child started; otherwise why it did not.</summary>
-    internal static string? Start(ProcessSpec spec)
+    /// <summary>Null when the child started; otherwise why it did not. A <paramref name="logPath"/> receives what the child writes to its output and error.</summary>
+    internal static string? Start(ProcessSpec spec, string? logPath = null)
     {
         try
         {
             var isWindows = OperatingSystem.IsWindows();
             if (isWindows) MakeOwnStandardHandlesNonInheritable();
             else MarkOpenDescriptorsCloseOnExec();
-            var start = spec.Describe(redirectInput: !isWindows);
-            start.RedirectStandardOutput = !isWindows;
-            start.RedirectStandardError = !isWindows;
+            var redirect = !isWindows || logPath is not null;
+            var start = spec.Describe(redirectInput: redirect);
+            start.RedirectStandardOutput = redirect;
+            start.RedirectStandardError = redirect;
             var process = Process.Start(start);
             if (process is null) return "the operating system returned no process";
-            if (isWindows) process.Dispose();
-            else _ = DrainAndDisposeAsync(process);
+            if (!redirect) process.Dispose();
+            else _ = DrainAndDisposeAsync(process, logPath);
             return null;
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or Win32Exception)
@@ -31,13 +32,15 @@ internal static class DetachedChild
         }
     }
 
-    private static async Task DrainAndDisposeAsync(Process process)
+    private static async Task DrainAndDisposeAsync(Process process, string? logPath)
     {
         try
         {
             process.StandardInput.Close();
-            await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync())
+            var text = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync())
                 .ConfigureAwait(false);
+            var output = string.Concat(text);
+            if (logPath is not null && output.Length > 0) await File.AppendAllTextAsync(logPath, output).ConfigureAwait(false);
         }
         catch (IOException) { }
         catch (InvalidOperationException) { }

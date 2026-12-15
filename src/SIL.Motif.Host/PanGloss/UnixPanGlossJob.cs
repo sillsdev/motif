@@ -191,12 +191,20 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
         return OperatingSystem.IsMacOS() && MacProcessGroupMemory.Instance.ListProcessIds(processId).Length != 0;
     }
 
+    private bool _leaveDescendants;
+
+    internal override void LeaveDescendantsOnDispose() => _leaveDescendants = true;
+
     public override void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        TerminateAll();
-        _cgroup?.Dispose();
+        if (_leaveDescendants) _cgroup?.RemoveIfEmpty();
+        else
+        {
+            TerminateAll();
+            _cgroup?.Dispose();
+        }
     }
 
     private void TerminateAll()
@@ -517,6 +525,11 @@ internal sealed class UnixCgroup(string path) : IDisposable
     public void Dispose()
     {
         Kill();
+        RemoveIfEmpty();
+    }
+
+    internal void RemoveIfEmpty()
+    {
         try { Directory.Delete(Path); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

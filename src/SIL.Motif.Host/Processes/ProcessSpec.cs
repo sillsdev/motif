@@ -25,6 +25,9 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
     /// <summary>Wall-clock allowance for <see cref="ChildProcesses.RunAsync"/>; null means none.</summary>
     internal TimeSpan? Deadline { get; init; }
 
+    /// <summary>False for a third-party tool: the run ends when its root exits, and a helper it leaves running is not waited for.</summary>
+    internal bool WaitForGroup { get; init; } = true;
+
     /// <summary>Called with the process id once the child exists and before anything waits on it.</summary>
     internal Action<int>? Started { get; init; }
 
