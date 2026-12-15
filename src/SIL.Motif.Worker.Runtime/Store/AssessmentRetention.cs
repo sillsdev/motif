@@ -172,7 +172,7 @@ internal static class AssessmentRetention
         removable.IntersectWith(SupersededTrials.Find(connection, transaction).SelectMany(trial => trial.AssessmentIds));
         if (removable.Count == 0) return 0;
         var artifacts = new List<(string Artifact, string[] Requires)>();
-        var deleted = RemoveUnneeded(connection, transaction, removable, [], all, artifacts, cancellationToken);
+        var deleted = RemoveUnneeded(connection, transaction, removable, [], all, artifacts, cancellationToken, null);
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return deleted.Count;
@@ -201,7 +201,7 @@ internal static class AssessmentRetention
                 if (owners.Contains(reader.GetString(1))) removable.Add(reader.GetString(0));
         if (removable.Count == 0) return 0;
         var artifacts = new List<(string Artifact, string[] Requires)>();
-        var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts, default);
+        var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts, default, null);
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return deleted.Count;
