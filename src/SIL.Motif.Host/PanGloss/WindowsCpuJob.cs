@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using SIL.Motif.Host.Timing;
 using Microsoft.Win32.SafeHandles;
 
 namespace SIL.Motif.Host.PanGloss;
@@ -253,8 +254,7 @@ internal sealed class WindowsPanGlossChildProcess(Process process, Func<int, Pan
 
     // The pipes are synchronous here, so ReadToEndAsync would hold a pool thread for the parser's whole run.
     private static Task<string> ReadToEndOnOwnThread(StreamReader reader) =>
-        Task.Factory.StartNew(reader.ReadToEnd, CancellationToken.None, TaskCreationOptions.LongRunning,
-            TaskScheduler.Default);
+        RealLane.Instance.Block("pipe-read", reader.ReadToEnd);
 
     public void KillProcessTree()
     {

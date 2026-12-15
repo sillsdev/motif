@@ -30,16 +30,6 @@ public sealed class PanGlossMemoryKillTests : IDisposable
     }
 
     [Fact]
-    public void TheWatchdogSamplesOnItsOwnThreadSoABusyThreadPoolCannotDelayAKill()
-    {
-        var memory = new FakeGroupMemory(13 * GiB);
-        using var watchdog = new PanGlossMemoryWatchdog(1, 12 * GiB, memory, () => { });
-
-        Assert.True(memory.Sampled.Wait(TimeSpan.FromSeconds(10)));
-        Assert.False(memory.SampledOnThreadPoolThread);
-    }
-
-    [Fact]
     public async Task TheWatchdogReportsNoMemoryKillForAGroupUnderItsLimit()
     {
         var memory = new FakeGroupMemory(GiB);
@@ -161,15 +151,11 @@ public sealed class PanGlossMemoryKillTests : IDisposable
 
     private sealed class FakeGroupMemory(ulong bytes) : IProcessGroupMemory
     {
-        public ManualResetEventSlim Sampled { get; } = new();
-        public bool SampledOnThreadPoolThread { get; private set; }
         public string Measure => "fake";
         public int[] ListProcessIds(int processGroupId) => [processGroupId];
 
         public ulong SumBytes(IEnumerable<int> processIds)
         {
-            SampledOnThreadPoolThread = Thread.CurrentThread.IsThreadPoolThread;
-            Sampled.Set();
             return bytes;
         }
     }

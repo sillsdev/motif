@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -570,8 +571,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             Started = _ =>
             {
                 if (progress is not null)
-                    watcher = Task.Factory.StartNew(() => ReportProgress(Path.Combine(folder, "out.tsv"), words, progress, watching.Token),
-                        CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    watcher = ReportProgress(Path.Combine(folder, "out.tsv"), words, progress, watching.Token);
             },
         };
         using var record = PanGlossSpawnRecord.Begin("realizes-batch", "batch", spec.ToStartInfo());
@@ -668,16 +668,16 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     }
 
     // Counts the finished rows once a second and republishes them as the heartbeat.
-    private static void ReportProgress(string path, IReadOnlyList<string> words, Action<int, int> progress, CancellationToken stop)
+    private static Task ReportProgress(string path, IReadOnlyList<string> words, Action<int, int> progress, CancellationToken stop)
     {
         var reader = new BatchProgressReader(words);
-        do
+        return RealLane.Instance.Watch("realprog", TimeSpan.FromSeconds(1), () =>
         {
             // Republished even when no word finished, so a slow word is not a silent holder.
             var done = reader.Read(path)?.Completed ?? 0;
             try { progress(done, words.Count); } catch (Exception) { }
-        }
-        while (!stop.WaitHandle.WaitOne(1000));
+            return true;
+        }, stop);
     }
 
     private static string Tail(string text) => text.Length <= 400 ? text.Trim() : "..." + text[^400..].Trim();

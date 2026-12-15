@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Worker.Jobs;
 
@@ -40,21 +41,21 @@ public sealed class JobRunnerLoop
     private readonly TimeSpan _lease;
     private readonly TimeSpan _poll;
     private readonly IReadOnlyDictionary<string, Handler> _handlers;
+    private readonly ITimingLane _lane;
     private readonly TimeProvider _timeProvider;
     private readonly Random _jitter = new();
 
     internal Func<JobRecord, Task>? AfterTerminal { get; set; }
 
     /// <summary>Creates a loop bound to one project's queue and the kinds it can run.</summary>
-    /// <param name="timeProvider">Clock used by claims and delays; defaults to system time.</param>
     public JobRunnerLoop(JobClaims claims, string projectKey, string ownerId, TimeSpan lease,
-        TimeSpan poll, IReadOnlyDictionary<string, Handler> handlers, TimeProvider? timeProvider = null)
-        : this((IJobClaimProtocol)claims, projectKey, ownerId, lease, poll, handlers, timeProvider)
+        TimeSpan poll, IReadOnlyDictionary<string, Handler> handlers)
+        : this((IJobClaimProtocol)claims, projectKey, ownerId, lease, poll, handlers)
     {
     }
 
     internal JobRunnerLoop(IJobClaimProtocol claims, string projectKey, string ownerId, TimeSpan lease,
-        TimeSpan poll, IReadOnlyDictionary<string, Handler> handlers, TimeProvider? timeProvider = null)
+        TimeSpan poll, IReadOnlyDictionary<string, Handler> handlers, ITimingLane? lane = null)
     {
         _claims = claims ?? throw new ArgumentNullException(nameof(claims));
         _projectKey = projectKey ?? throw new ArgumentNullException(nameof(projectKey));
@@ -63,7 +64,8 @@ public sealed class JobRunnerLoop
         _lease = lease;
         _poll = poll;
         _handlers = handlers ?? throw new ArgumentNullException(nameof(handlers));
-        _timeProvider = timeProvider ?? TimeProvider.System;
+        _lane = lane ?? RealLane.Instance;
+        _timeProvider = _lane.Clock;
     }
 
     /// <summary>Runs every job it can claim, then returns once the queue is empty.</summary>
@@ -205,14 +207,13 @@ public sealed class JobRunnerLoop
     }
 
     /// Cancels <paramref name="cancelIfRequested"/> the first heartbeat after <c>jobs cancel</c> sets the flag.
-    private async Task HeartbeatAsync(JobRecord claimed, CancellationToken stopping,
+    private Task HeartbeatAsync(JobRecord claimed, CancellationToken stopping,
         CancellationTokenSource cancelIfRequested, PanGlossCleanupScope? cleanup, Action claimLost)
     {
         var interval = _lease < HeartbeatShare * 3 ? _lease / 3 : HeartbeatShare;
-        while (!stopping.IsCancellationRequested)
+        // Its own thread: a lease renewal that waits for a pool thread can lapse the claim under load.
+        return _lane.Watch("heartbeat", interval, () =>
         {
-            try { await Task.Delay(interval, _timeProvider, stopping).ConfigureAwait(false); }
-            catch (OperationCanceledException) { return; }
             try
             {
                 if (!_claims.Renew(claimed.JobId, claimed.ClaimToken!, Now(), _lease))
@@ -220,7 +221,7 @@ public sealed class JobRunnerLoop
                     claimLost();
                     ReportHeartbeatFailure(claimed, new InvalidOperationException("The job lease is no longer held."));
                     cancelIfRequested.Cancel();
-                    return;
+                    return false;
                 }
                 var cancellation = _claims.ReadCancellation(claimed.JobId);
                 if (cancellation.Requested)
@@ -233,7 +234,8 @@ public sealed class JobRunnerLoop
             {
                 ReportHeartbeatFailure(claimed, exception);
             }
-        }
+            return true;
+        }, stopping, tickFirst: false);
     }
 
     private static void ReportHeartbeatFailure(JobRecord claimed, Exception exception)
