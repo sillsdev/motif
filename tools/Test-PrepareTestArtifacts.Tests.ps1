@@ -73,7 +73,7 @@ try {
         throw 'The validation record must name the runtime identifier.'
     }
 
-    # The real preparation writes the shared directory while this runs, so check that nothing there points at the private root.
+    # The real preparation writes the shared directory meanwhile, so only check it does not point here.
     $sharedValidation = Join-Path $defaultPreparedRoot 'portable-worker-package-validation.json'
     if ((Test-Path -LiteralPath $sharedValidation -PathType Leaf) -and
         (Get-Content -LiteralPath $sharedValidation -Raw).Contains($regressionRoot)) {
