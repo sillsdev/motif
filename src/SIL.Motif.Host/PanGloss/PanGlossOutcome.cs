@@ -19,7 +19,7 @@ public abstract record PanGlossOutcome
     public PanGlossContainmentReport? Containment { get; init; }
 
     /// <summary>The request wrote what it promised, including a grammar-health report that contains errors.</summary>
-    /// <param name="Output">What the subcommand produced: the JSONL or text rows of <c>stats</c>, the TSV rows of
+    /// <param name="Output">What the subcommand produced: the TSV rows of
     /// <c>batch</c>, nothing for <c>import</c>.</param>
     /// <param name="StandardError">Everything the parser wrote to its error stream, kept for its warnings.</param>
     /// <param name="Elapsed">Wall-clock time from process start to exit.</param>

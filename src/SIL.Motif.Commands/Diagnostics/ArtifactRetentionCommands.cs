@@ -757,7 +757,6 @@ public static class ArtifactRetentionCommands
                     break;
                 case CoverageReportProducer.KindName:
                 case CorrectnessReportProducer.KindName:
-                case DifferenceReportProducer.KindName:
                     if (assessmentId is null)
                         references.IncompleteReasons.Add("report-assessment-missing");
                     break;

@@ -146,13 +146,12 @@ internal static class ExpectedContextRepository
         command.CommandText = """
             SELECT AssessmentId, Kind FROM Assessments
             WHERE ProposalId IS NULL AND BaselineToken = $baseline AND InvocationId = $invocation
-                AND Kind IN ($correctness, $timing)
+                AND Kind = $correctness
             ORDER BY SavedUtc, AssessmentId;
             """;
         command.Parameters.AddWithValue("$baseline", BaselineTokenJson(expected));
         command.Parameters.AddWithValue("$invocation", invocationId);
         command.Parameters.AddWithValue("$correctness", AssessmentKind.Correctness.ToStoredKind());
-        command.Parameters.AddWithValue("$timing", AssessmentKind.ObjectTiming.ToStoredKind());
         RepositoryReadCounters.QueryExecuted();
         var latest = new Dictionary<string, string>(StringComparer.Ordinal);
         using var reader = command.ExecuteReader();

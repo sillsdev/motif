@@ -16,7 +16,6 @@
   "SIL.Motif.Tests.Assess.AssessmentComparerTests": 0.0,
   "SIL.Motif.Tests.Assess.AssessorCatalogTests": 0.0,
   "SIL.Motif.Tests.Assess.AssessorSeamTests": 0.0,
-  "SIL.Motif.Tests.Assess.DifferenceReportProducerTests": 0.0,
   "SIL.Motif.Tests.Assess.DroppedGrammarClassifierTests": 0.0,
   "SIL.Motif.Tests.Assess.PanGlossAssessorLowercasePassTests": 2.4,
   "SIL.Motif.Tests.Assess.PanGlossAssessorTests": 10.5,

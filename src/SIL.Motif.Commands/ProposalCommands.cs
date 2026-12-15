@@ -2189,11 +2189,8 @@ public static partial class ProposalCommands
             throw new IOException("Injected before-evidence binding failure.");
         var binding = new BeforeAssessmentBindingRepository(database);
         var identity = new BaselineSemanticIdentity(baseline.ProjectIdentity, digest, baseline.ProjectionVersion);
-        var timing = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.ObjectTiming)
-            .FirstOrDefault(record => record.ProposalId == proposalId);
         // One transaction, so a retry after a lock never repeats rows an earlier attempt wrote.
         var ids = new List<string> { candidate.AssessmentId, before.AssessmentId };
-        if (timing is not null) ids.Add(timing.AssessmentId);
         binding.BindAll(ids, identity);
         return new BeforeEvidenceReport(true, before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId);
     }

@@ -54,7 +54,7 @@ public static class AssessSummary
             response.InvocationId, response.SelectionDescriptor, response.Counts, response.InputWords, response.LowercaseWords,
             response.Measurements,
             response.TimingOverrideAssessmentIds, response.CompletionSummary, response.CorrectnessStatus,
-            response.GrammarWarnings, response.CorpusWritingSystemWarning, response.ObjectTimingNote,
+            response.GrammarWarnings, response.CorpusWritingSystemWarning,
             response.PerWordTimeLimitMs, response.PerWordParserWorkLimit,
             response.Population,
         })!.AsObject();

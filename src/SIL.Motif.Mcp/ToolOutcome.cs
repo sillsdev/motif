@@ -21,7 +21,6 @@ internal sealed record ToolOutcome(JsonNode? Value, Refusal? Refusal, string? Ne
     public static ToolOutcome From<T>(CommandOutcome<T> outcome, Func<T, string?>? next = null) where T : class =>
         outcome.Succeeded
             ? Ok(outcome.Value is OverviewResponse overview ? OverviewPresentation.Overview(overview)
-                : outcome.Value is TimingResponse timing ? OverviewPresentation.Timing(timing)
                 : JsonNode.Parse(ProjectionJson.Serialize(outcome.Value!))!, ComposeHint(outcome.Value!, next?.Invoke(outcome.Value!)))
             : Refused(outcome.Refusal!);
 

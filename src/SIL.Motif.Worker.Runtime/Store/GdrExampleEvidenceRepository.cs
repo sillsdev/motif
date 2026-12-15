@@ -28,11 +28,10 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
         var assessments = new List<string>();
         using (var list = connection.CreateCommand())
         {
-            list.CommandText = "SELECT AssessmentId FROM Assessments WHERE SubjectKind = 'words' AND Kind IN ($a, $b, $c) " +
+            list.CommandText = "SELECT AssessmentId FROM Assessments WHERE SubjectKind = 'words' AND Kind IN ($a, $b) " +
                 "ORDER BY SavedUtc DESC, AssessmentId DESC LIMIT $cap;";
             list.Parameters.AddWithValue("$a", AssessmentKind.Coverage.ToStoredKind());
             list.Parameters.AddWithValue("$b", AssessmentKind.Correctness.ToStoredKind());
-            list.Parameters.AddWithValue("$c", AssessmentKind.ObjectTiming.ToStoredKind());
             list.Parameters.AddWithValue("$cap", AssessmentCap);
             using var reader = list.ExecuteReader();
             while (reader.Read()) assessments.Add(reader.GetString(0));

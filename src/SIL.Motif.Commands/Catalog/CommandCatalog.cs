@@ -17,11 +17,11 @@ namespace SIL.Motif.Commands.Catalog;
 /// The sole enumeration of Motif's command handlers (ADR 0018 decision 2): one entry per public
 /// handler in <see cref="ProposalCommands"/>, <see cref="PendingChanges"/>,
 /// <see cref="CorpusCommands"/>, <see cref="ConfigCommands"/>,
-/// <see cref="ReportCommands"/>, <see cref="CompareCommands"/>, <see cref="ReviewNumbersCommand"/>,
+/// <see cref="ReportCommands"/>, <see cref="ReviewNumbersCommand"/>,
 /// <see cref="BaselineCaptureCommand"/>, <see cref="FindComposerCommand"/>,
-/// <see cref="Assess.AssessCommand"/>, <see cref="Assess.StatsCommand"/>, <see cref="SelectionCommands"/>,
+/// <see cref="Assess.AssessCommand"/>, <see cref="SelectionCommands"/>,
 /// <see cref="ProjectSetupCommands"/>, <see cref="Queries.TextInventoryQuery"/>, <see cref="OverviewCommand"/>,
-/// <see cref="TimingCommand"/>, <see cref="Queries.GrammarCheckQuery"/>,
+/// <see cref="Queries.GrammarCheckQuery"/>,
 /// <see cref="JobCommands"/>, <see cref="PendingChangesWorkflow"/>, <see cref="ReadStateCommands"/>,
 /// <see cref="PhonologyExampleCommands"/>,
 /// <see cref="Queries.WordContextQuery"/>, <see cref="Queries.WordTraceQuery"/>, <see cref="Queries.ObjectUsesQuery"/>,
@@ -203,17 +203,11 @@ public static class CommandCatalog
         new CommandDescriptor("parsimony negative retract", typeof(RetractReviewedNegativeRequest),
             typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.HumanOnly),
 
-        // CompareCommands
-        new CommandDescriptor("compare", typeof(ProduceComparisonRequest), typeof(CompareResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
-
         // BaselineCaptureCommand
         new CommandDescriptor("baseline capture", typeof(BaselineCaptureRequest), typeof(BaselineCaptureResponse), CommandSurface.Released, AgentClass.Evaluate),
 
         // AssessCommand
         new CommandDescriptor("assess", typeof(AssessRequest), typeof(AssessCommandResponse), CommandSurface.Released, AgentClass.Evaluate),
-
-        // StatsCommand
-        new CommandDescriptor("stats", typeof(StatsRequest), typeof(StatsCommandResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
 
         // Saved default Selection
         new CommandDescriptor("project create", typeof(ProjectCreateRequest),
@@ -309,7 +303,6 @@ public static class CommandCatalog
         new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
         new CommandDescriptor("grammar progress", typeof(GrammarProgressRequest), typeof(GrammarProgressResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("grammar duplication", typeof(GrammarDuplicationRequest), typeof(GrammarDuplicationResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("query timing", typeof(TimingRequest), typeof(TimingResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read),
 
 

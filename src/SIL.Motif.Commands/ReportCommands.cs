@@ -31,7 +31,6 @@ public static class ReportCommands
     {
         new CoverageReportProducer(),
         new CorrectnessReportProducer(),
-        new DifferenceReportProducer(),
         new ParsimonyReportProducer(),
     });
 

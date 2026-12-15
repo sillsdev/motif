@@ -88,12 +88,6 @@ internal static class AssessmentRetention
         ProjectParseLease lease, int keepPerKind, IReadOnlyCollection<string> currentEvidence) =>
         SweepStandalone(connection, transaction, lease, keepPerKind, currentEvidence, out _);
 
-    /// <summary>
-    /// The newest Object Timing Assessments kept as standalone evidence: each stores a per-object timing table of
-    /// about a megabyte and is read only while it is the latest, so it is capped below the general count.
-    /// </summary>
-    internal const int ObjectTimingsKept = 5;
-
     /// <summary>How many standalone Assessments of each kind <c>store prune</c> and every release keep; not a setting.</summary>
     internal const int StandalonePerKind = 20;
 
@@ -138,10 +132,8 @@ internal static class AssessmentRetention
                 SELECT AssessmentId, ROW_NUMBER() OVER (PARTITION BY Kind ORDER BY SavedUtc DESC, AssessmentId DESC) AS rank,
                        Kind
                 FROM Assessments WHERE ProposalId IS NULL
-            ) WHERE rank > CASE WHEN Kind = 'ObjectTiming' THEN MIN(CAST($keep AS INTEGER), CAST($timings AS INTEGER))
-                                ELSE CAST($keep AS INTEGER) END;
-            """, ("$keep", keepPerKind.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-            ("$timings", ObjectTimingsKept.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            ) WHERE rank > CAST($keep AS INTEGER);
+            """, ("$keep", keepPerKind.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         removable.UnionWith(ReadIds(connection, transaction, $"""
             SELECT AssessmentId FROM (
                 SELECT a.AssessmentId, a.SavedUtc,
@@ -560,7 +552,6 @@ internal static class AssessmentRetention
                     break;
                 case CoverageReportProducer.KindName:
                 case CorrectnessReportProducer.KindName:
-                case DifferenceReportProducer.KindName:
                     if (assessmentId is null)
                         throw new InvalidDataException(
                             $"Report '{reportId}' has no direct Assessment citation for kind '{kind}'.");

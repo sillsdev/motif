@@ -393,7 +393,6 @@ internal static class CatalogTools
                     ["nearestSubject"] = found.NearestSubjects?.FirstOrDefault()?.Id,
                 },
             };
-        if (value is TimingResponse timing) return ToolOutcome.Ok(OverviewPresentation.Timing(timing));
         if (value is OverviewResponse overview) return ToolOutcome.Ok(OverviewPresentation.Overview(overview));
         return ToolOutcome.Ok(JsonNode.Parse(ProjectionJson.Serialize(value))!);
     }
