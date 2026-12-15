@@ -1,6 +1,6 @@
-using System.Diagnostics;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Contract.Parsimony.RuleAttempts;
@@ -63,16 +63,20 @@ public sealed class RedundancyAndBlockingTests
     }
 
     [Fact]
-    public void CebScaleChecksRunWellUnderOneSecond()
+    public void CebScaleChecksDoLinearWork()
     {
         var entries = Enumerable.Range(0, 8000).Select(i => new LexemeForm($"e{i}", i % 50 == 0 ? $"Kumpaniya{i / 2}" : $"w{i}iy")).ToList();
         var variants = Enumerable.Range(0, 62000).Select(i => new AddedObjectShape($"v{i}", "t", ["e"], [],
             StringCorrespondence.Of("kata" + i + "a", "kata" + i + "-"))).ToList();
         var tags = Enumerable.Range(0, 1200).Select(i => new TagPolarityFacts($"t{i}", "r", 500, i % 500)).ToList();
-        var watch = Stopwatch.StartNew();
-        RedundancyMeasures.NearDuplicateLexemes(entries);
-        SameShapeGroups.Find(variants);
-        RedundancyMeasures.PolarityFlips(tags);
-        Assert.True(watch.ElapsedMilliseconds < 1000, $"took {watch.ElapsedMilliseconds} ms");
+        var reads = new ReadCounter();
+        var allocated = WorkBudget.Measure(() =>
+        {
+            RedundancyMeasures.NearDuplicateLexemes(new CountedList<LexemeForm>(entries, reads));
+            SameShapeGroups.Find(new CountedList<AddedObjectShape>(variants, reads));
+            RedundancyMeasures.PolarityFlips(new CountedList<TagPolarityFacts>(tags, reads));
+        });
+        WorkBudget.AssertReads(reads, entries.Count + variants.Count + tags.Count, 1, "the CEB-scale checks");
+        WorkBudget.AssertLinear(allocated, entries.Count + variants.Count + tags.Count, 2500, "the CEB-scale checks");
     }
 }

@@ -56,6 +56,18 @@ public sealed class TestHygieneTests
     [InlineData("[Trait(\"QuarantineOffLinux\", \"\")]")]
     public void AQuarantineWithoutAnIssueNumberFails(string line) => Assert.Equal(["quarantine-needs-issue"], Rules(line));
 
+    [Theory]
+    [InlineData("Assert.True(watch.ElapsedMilliseconds < 1000, \"slow\");")]
+    [InlineData("Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10));")]
+    [InlineData("Assert.InRange(Stopwatch.GetElapsedTime(start).TotalMilliseconds, 0, 300);")]
+    public void AnAssertionOnElapsedTimeFails(string line) => Assert.Equal(["test-wall-clock-bound"], Rules(line));
+
+    [Theory]
+    [InlineData("var watch = Stopwatch.StartNew();")]
+    [InlineData("output.WriteLine($\"took {watch.ElapsedMilliseconds} ms\");")]
+    [InlineData("WorkBudget.AssertLinear(allocated, items, 64, \"the query\");")]
+    public void ATimerThatOnlyReportsPasses(string line) => Assert.Empty(Rules(line));
+
     [Fact]
     public void AQuarantineWithAnIssueNumberPasses() => Assert.Empty(Rules("[Trait(\"Quarantine\", \"#123\")]"));
 

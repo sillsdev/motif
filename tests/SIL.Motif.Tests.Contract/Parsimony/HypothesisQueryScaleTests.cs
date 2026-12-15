@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Tests.QueryScale;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -15,7 +15,7 @@ public sealed class HypothesisQueryScaleTests(ITestOutputHelper output)
         new(id, [[form], ["e-" + id], ["Verb"], tag.Length == 0 ? [] : [tag], ["g"], [msas.ToString(CultureInfo.InvariantCulture)], ["0"]]);
 
     [SlowScaleFact]
-    public void ThirtyFourThousandStemsAgainstSixtyThousandWordsEvaluateWithinThreeHundredMilliseconds()
+    public void ThirtyFourThousandStemsAgainstSixtyThousandWordsEvaluateInLinearWork()
     {
         var stems = new List<QueryRow>();
         var words = new List<string>();
@@ -33,12 +33,10 @@ public sealed class HypothesisQueryScaleTests(ITestOutputHelper output)
         var query = new QueryRecord(QuerySources.Stems, [], [], Change: change, Score: ["reliability", "tolerance", "control"], Examples: 5);
         var inputs = new QueryHypothesisInputs(words, words.Take(1000).ToList(), words.Skip(1000).Take(20000).ToList(), forms, null);
         FormQuery.RunHypothesis(query, stems, [], inputs);
-        var clock = Stopwatch.StartNew();
-        var result = FormQuery.RunHypothesis(query, stems, [], inputs);
-        clock.Stop();
-        output.WriteLine($"evaluate {clock.ElapsedMilliseconds} ms over {stems.Count} stems, {words.Count} words");
+        var (result, allocated) = WorkBudget.Measure(() => FormQuery.RunHypothesis(query, stems, [], inputs));
+        output.WriteLine($"evaluate allocated {allocated} bytes over {stems.Count} stems, {words.Count} words");
         Assert.NotNull(result.Scores);
-        Assert.True(clock.ElapsedMilliseconds <= 300, $"{clock.ElapsedMilliseconds} ms");
+        WorkBudget.AssertLinear(allocated, stems.Count + words.Count, 7000, "evaluating the hypothesis");
     }
 
     [SlowScaleFact]
@@ -61,17 +59,13 @@ public sealed class HypothesisQueryScaleTests(ITestOutputHelper output)
             Exceptions: [new("features", "has", "KEEP")]);
         FormQuery.RunHypothesis(evidence, stems, [], inputs);
         FormQuery.RunHypothesis(split, stems, [], inputs);
-        var clock = Stopwatch.StartNew();
-        var composite = FormQuery.RunHypothesis(evidence, stems, [], inputs);
-        var evidenceMs = clock.ElapsedMilliseconds;
-        clock.Restart();
-        var splitResult = FormQuery.RunHypothesis(split, stems, [], inputs);
-        var splitMs = clock.ElapsedMilliseconds;
-        output.WriteLine($"evidence {evidenceMs} ms, split {splitMs} ms over {stems.Count} stems");
+        var (composite, evidenceBytes) = WorkBudget.Measure(() => FormQuery.RunHypothesis(evidence, stems, [], inputs));
+        var (splitResult, splitBytes) = WorkBudget.Measure(() => FormQuery.RunHypothesis(split, stems, [], inputs));
+        output.WriteLine($"evidence {evidenceBytes} bytes, split {splitBytes} bytes over {stems.Count} stems");
         Assert.NotNull(composite.Evidence);
         Assert.NotNull(splitResult.Scores);
-        Assert.True(evidenceMs <= 600, $"evidence {evidenceMs} ms");
-        Assert.True(splitMs <= 1000, $"split {splitMs} ms");
+        WorkBudget.AssertLinear(evidenceBytes, stems.Count, 18000, "the evidence query");
+        WorkBudget.AssertLinear(splitBytes, stems.Count, 8000, "the split query");
     }
 
     // Runs only with exported CEB files in MOTIF_QUERY_REPRO_DIR.

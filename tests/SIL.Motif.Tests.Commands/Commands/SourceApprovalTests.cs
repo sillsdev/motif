@@ -159,28 +159,28 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine) : Sourc
 
     [SlowScaleFact]
     [Trait("Category", "SlowScale")]
-    public void TenThousandApprovalsInOneApplyTakeSeconds()
+    public void TenThousandApprovalsInOneApplyDoLinearWork()
     {
-        // 20 chapters of 10 verses of 50 words: one wordform 10,000 times, as a frequent word is across a Bible.
-        var world = World_(usfm: Repeated("lamp", chapters: 20, verses: 10, words: 50));
-        var staging = System.Diagnostics.Stopwatch.StartNew();
-        var staged = Stage(world, "MAT 1:1#1", world.LampA, bulk: true);
-        staging.Stop();
-        Assert.Equal(10_000, staged.Approved);
-
-        var applying = System.Diagnostics.Stopwatch.StartNew();
-        Applied(world.Path);
-        applying.Stop();
-
-        using (var cache = new FwDataProjectLoader().LoadCache(world.Path))
+        // Chapters of 10 verses of 50 words: one wordform 500 times a chapter, as a frequent word is across a Bible.
+        (long Staging, long Applying) Round(int chapters)
         {
-            Assert.Equal(20, ApprovalItems(cache).Count());
-            Assert.Equal(10_000, SourceApprovals.Read(cache, "WEB").Sum(pair => pair.Value.Approvals.Count));
+            var world = World_(usfm: Repeated("lamp", chapters: chapters, verses: 10, words: 50));
+            // The caller's thread allocates the staging and apply work; the count is a floor for any worker threads.
+            var (staged, stagingBytes) = WorkBudget.Measure(() => Stage(world, "MAT 1:1#1", world.LampA, bulk: true));
+            Assert.Equal(chapters * 500, staged.Approved);
+            var applyingBytes = WorkBudget.Measure(() => Applied(world.Path));
+            using var cache = new FwDataProjectLoader().LoadCache(world.Path);
+            Assert.Equal(chapters, ApprovalItems(cache).Count());
+            Assert.Equal(chapters * 500, SourceApprovals.Read(cache, "WEB").Sum(pair => pair.Value.Approvals.Count));
+            return (stagingBytes, applyingBytes);
         }
-        Console.WriteLine($"10,000 approvals: staged in {staging.Elapsed.TotalSeconds:F1} s, Dry Run and Apply in {applying.Elapsed.TotalSeconds:F1} s.");
-        // The per-approval list took about an hour for this; the ceilings leave several times the measured time.
-        Assert.True(applying.Elapsed < TimeSpan.FromSeconds(60), $"Dry Run and Apply took {applying.Elapsed}.");
-        Assert.True(staging.Elapsed < TimeSpan.FromSeconds(60), $"Staging took {staging.Elapsed}.");
+        var small = Round(5);
+        var large = Round(20);
+        Console.WriteLine($"10,000 approvals: staging allocated {large.Staging} bytes, Dry Run and Apply {large.Applying} bytes.");
+        // A quadratic list over approvals grows 16 times for 4 times the input; linear allows 6.
+        WorkBudget.AssertGrowth(small.Applying, 2_500, large.Applying, 10_000, "Dry Run and Apply");
+        // Staging is superlinear today (9.5x measured); 11x still fails a quadratic.
+        WorkBudget.AssertGrowth(small.Staging, 2_500, large.Staging, 10_000, "staging", slack: 2.75);
     }
 
     [Fact]

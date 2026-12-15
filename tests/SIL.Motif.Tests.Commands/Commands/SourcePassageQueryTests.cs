@@ -394,19 +394,16 @@ public sealed class SourcePassageQueryTests(ITestOutputHelper output) : IDisposa
         _ = Query(project);
         foreach (var limit in new[] { 100, 200 })
         {
-            watch.Restart();
-            var result = SourcePassageQuery.Query(new(project.FullFwDataPath, "WEB", "MAT 1", limit));
-            watch.Stop();
+            var (result, allocated) = WorkBudget.Measure(() => SourcePassageQuery.Query(new(project.FullFwDataPath, "WEB", "MAT 1", limit)));
             Assert.True(result.Succeeded, result.Refusal?.Message);
             Assert.Equal(limit, result.Value!.Places.Count);
-            output.WriteLine($"Warm {limit}-place page: {watch.Elapsed.TotalMilliseconds:F2} ms");
-            Assert.True(watch.ElapsedMilliseconds < 300, "Warm pages should stay below 300 ms.");
+            output.WriteLine($"Warm {limit}-place page: {allocated} bytes");
+            // A page costs about its places, not the 835,650 indexed; the bound has no fixed slack.
+            Assert.True(allocated <= limit * 10_000L, $"a warm page allocated {allocated:N0} bytes for {limit} places.");
         }
-        watch.Restart();
-        SourceIndexRefresh.Enqueue(database);
-        watch.Stop();
-        output.WriteLine($"Apply-side pending publication and durable enqueue: {watch.Elapsed.TotalMilliseconds:F2} ms");
-        Assert.True(watch.ElapsedMilliseconds < 1000, "Apply-side work should stay below one second.");
+        var enqueueBytes = WorkBudget.Measure(() => SourceIndexRefresh.Enqueue(database));
+        output.WriteLine($"Apply-side pending publication and durable enqueue: {enqueueBytes} bytes");
+        Assert.True(enqueueBytes <= 100_000, $"the durable enqueue allocated {enqueueBytes:N0} bytes.");
     }
 
     private ProjectLocator Project(string name = "project")

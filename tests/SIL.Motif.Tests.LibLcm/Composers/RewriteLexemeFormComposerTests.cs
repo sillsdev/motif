@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -128,25 +127,28 @@ public sealed class RewriteLexemeFormComposerTests(PristineProjectFixture pristi
     }
 
     [Fact]
-    public void AThousandEntriesComposeQuickly()
+    public void AThousandEntriesComposeInLinearWork()
     {
-        var entries = new List<(ILexEntry, string, string)>();
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        long ComposeBytes(int count, int first)
         {
-            for (var i = 0; i < 1000; i++)
+            var entries = new List<(ILexEntry, string, string)>();
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             {
-                var form = $"ba\u0301g{i}o";
-                entries.Add((CreateEntry(form), form, $"bag{i}o"));
-            }
-        });
-        var intent = Intent(entries, setCitation: true);
-
-        var clock = Stopwatch.StartNew();
-        var operations = RewriteLexemeFormComposer.Build(_cache, intent);
-        clock.Stop();
-
-        Assert.Equal(2000, operations.Count);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"Composing 1,000 entries took {clock.Elapsed}.");
+                for (var i = first; i < first + count; i++)
+                {
+                    var form = $"ba\u0301g{i}o";
+                    entries.Add((CreateEntry(form), form, $"bag{i}o"));
+                }
+            });
+            var intent = Intent(entries, setCitation: true);
+            var (operations, bytes) = WorkBudget.Measure(() => RewriteLexemeFormComposer.Build(_cache, intent));
+            Assert.Equal(2 * count, operations.Count);
+            return bytes;
+        }
+        var small = ComposeBytes(250, 10_000);
+        var large = ComposeBytes(1000, 0);
+        // A quadratic composer grows 16 times for 4 times the entries; linear allows 6.
+        WorkBudget.AssertGrowth(small, 250, large, 1000, "composing the entries");
     }
 
     private string Ws => _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Tests.TestFixtures;
@@ -73,7 +72,7 @@ public sealed class GlossEchoesFormTests(PristineProjectFixture pristine, ITestO
     }
 
     [Fact]
-    public async Task GlossEchoesFormAtCebScaleRunsInUnderASecond()
+    public async Task GlossEchoesFormAtCebScaleDoesLinearWork()
     {
         using var session = await _harness.OpenAsync(seed =>
         {
@@ -88,21 +87,11 @@ public sealed class GlossEchoesFormTests(PristineProjectFixture pristine, ITestO
             }
         });
 
-        var timer = Stopwatch.StartNew();
-        var result = MeasureRunner.Execute("P-gloss-echoes-form", session, session.BundleId);
-        timer.Stop();
+        var (result, allocated) = WorkBudget.Measure(() => MeasureRunner.Execute("P-gloss-echoes-form", session, session.BundleId));
 
         output.WriteLine($"P-gloss-echoes-form over {result.Run.EligibleItems} glossed senses: " +
-            $"{timer.ElapsedMilliseconds} ms, {result.Run.FindingItems} findings");
+            $"{allocated} bytes, {result.Run.FindingItems} findings");
         Assert.Equal(17, result.Run.FindingItems);
-        var readTimer = Stopwatch.StartNew();
-        var input = session.ReadGlossEchoCandidates();
-        readTimer.Stop();
-        var context = session.ReadMeasureContext(session.BundleId);
-        var decideTimer = Stopwatch.StartNew();
-        MeasureRunner.DecideGlossEchoesForm(MeasureCatalog.Find("P-gloss-echoes-form")!, input, context);
-        decideTimer.Stop();
-        output.WriteLine($"P-gloss-echoes-form split: read {readTimer.ElapsedMilliseconds} ms, decide and build findings {decideTimer.ElapsedMilliseconds} ms");
-        Assert.True(timer.ElapsedMilliseconds < 1000, $"took {timer.ElapsedMilliseconds} ms");
+        WorkBudget.AssertLinear(allocated, result.Run.EligibleItems!.Value, 100, "P-gloss-echoes-form");
     }
 }

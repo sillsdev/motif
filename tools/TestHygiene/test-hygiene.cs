@@ -21,8 +21,10 @@ return TestHygiene.Run(args);
 /// <c>test-raw-wait</c> (a literal wait of 5 s or less outside <c>Wait.Bound</c>),
 /// <c>test-hex-needle</c> and <c>test-short-needle</c> (a <c>DoesNotContain</c> needle short enough to occur inside
 /// a random id), <c>test-silent-os-guard</c> (an early return in place of a skip attribute) and
-/// <c>quarantine-needs-issue</c> (a quarantine trait that names no issue). <c>banned-symbol</c> scans src as well as tests,
-/// skips comments and string literals, and takes one row of <see cref="BannedSymbols"/> per banned token.
+/// <c>quarantine-needs-issue</c> (a quarantine trait that names no issue), <c>test-wall-clock-bound</c> (an assertion on
+/// elapsed time: a test proves work with a count, and a test that measures speed belongs in a perf harness) and
+/// <c>banned-symbol</c>, which scans src as well as tests, skips comments and string literals, and takes one row of
+/// <see cref="BannedSymbols"/> per banned token.
 /// </para>
 /// </remarks>
 internal static class TestHygiene
@@ -98,6 +100,38 @@ internal static class TestHygiene
             "the store file holds literal fixture passage ids; P is not hex"),
         new("tests/SIL.Motif.Tests.Worker/Worker/PanGlossMemoryKillTests.cs", "DoesNotContain(\"peak\"",
             "the sentence is composed from literal numbers and prose"),
+        new("tests/SIL.Motif.Tests.Commands/Commands/AssessParseWaitTests.cs", "clock.Elapsed < TimeSpan.FromSeconds(20)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/Jobs/TrialBaselineLimitsTests.cs", "clock.Elapsed < TimeSpan.FromSeconds(20)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/Jobs/TrialBaselineLimitsTests.cs", "watch.Elapsed < TimeSpan.FromSeconds(30)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/Review/TrialAffectedFreezeTests.cs", "clock.Elapsed < TimeSpan.FromMinutes(2)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/Commands/ExplainQueryTests.cs", "clock.Elapsed < TimeSpan.FromSeconds(20)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Mcp/ParsimonyRunCancellationTests.cs", "started.Elapsed < TimeSpan.FromSeconds(30)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/Affected/AffectedBudgetTests.cs", "clock.Elapsed < TimeSpan.FromSeconds(30)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/Commands/PendingChangesWorkflowTests.cs", "waited.Elapsed < TimeSpan.FromSeconds(30)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/Commands/PendingChangesWorkflowTests.cs", "waited.Elapsed >= TimeSpan.FromMilliseconds(350)",
+            "a lower bound on a deliberate 400 ms lock wait; a slow machine can only lengthen the wait, so it cannot fail the check"),
+        new("tests/SIL.Motif.Tests.Commands/Jobs/TrialDraftRevisionTests.cs", "started.Elapsed < Wait.Scaled(TimeSpan.FromSeconds(10))",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Worker/Worker/ParsimonyBaselineReportTests.cs", "started.Elapsed < TimeSpan.FromSeconds(30)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/Commands/ParsimonyCommandsTests.cs", "started.Elapsed < TimeSpan.FromSeconds(30)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/PanGloss/ServeRequestRecordTests.cs", "watch.Elapsed < Wait.Scaled(TimeSpan.FromSeconds(5))",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Commands/PanGloss/WarmPanGlossPoolTests.cs", "clock.Elapsed < TimeSpan.FromSeconds(20)",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Worker/Worker/StoreFileIdentityTests.cs", "started.Elapsed < Wait.Scaled(TimeSpan.FromSeconds(10))",
+            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
+        new("tests/SIL.Motif.Tests.Worker/Worker/ClaimedJobTests.cs", "timer.Elapsed + TimeSpan.FromSeconds(1)",
+            "compares the claim timer to the same timer a moment later; there is no wall-clock budget in it"),
     ];
 
     private static readonly Regex RawWait = new(
@@ -116,6 +150,9 @@ internal static class TestHygiene
 
     private static readonly Regex SilentOsGuard = new(
         @"^\s*if\s*\(\s*" + OsTerm + @"(?:\s*(?:&&|\|\|)\s*" + OsTerm + @")*\s*\)\s*return\s*;");
+
+    private static readonly Regex ElapsedAssert = new(
+        @"\bAssert\.\w+\(.*(?:\.Elapsed(?:Milliseconds|Ticks)?\b|\bGetElapsedTime\()");
 
     private static readonly Regex QuarantineTrait = new(@"Trait\(\s*""Quarantine(?:OffLinux)?""\s*,\s*""(?<issue>[^""]*)""");
 
@@ -246,6 +283,10 @@ internal static class TestHygiene
 
             if (SilentOsGuard.IsMatch(line))
                 yield return new(path, number, "test-silent-os-guard", "an early return on the wrong platform reports a pass; use a Requires...Fact or Requires...Theory attribute");
+
+            var elapsed = ElapsedAssert.Match(line);
+            if (elapsed.Success && !InsideString(line, elapsed.Index))
+                yield return new(path, number, "test-wall-clock-bound", "an assertion on elapsed time fails on a loaded machine; assert a work count (WorkBudget, a row or statement count) or use Wait.Bound for a hang guard");
 
             var quarantine = QuarantineTrait.Match(line);
             if (quarantine.Success && !InsideString(line, quarantine.Index) && !IssueNumber.IsMatch(quarantine.Groups["issue"].Value))

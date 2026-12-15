@@ -65,7 +65,7 @@ jobs:
           $selections = @(
             # Query scale tests.
             @{ Project = 'SIL.Motif.Tests.Worker'; Filter = 'Category=SlowScale' }
-            @{ Project = 'SIL.Motif.Tests.Commands'; Filter = 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyTakeSeconds' }
+            @{ Project = 'SIL.Motif.Tests.Commands'; Filter = 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork' }
             @{ Project = 'SIL.Motif.Tests.Contract'; Filter = 'Category=SlowScale' }
           )
           $kept = 'bin/slow-results'

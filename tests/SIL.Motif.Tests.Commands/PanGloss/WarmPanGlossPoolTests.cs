@@ -122,11 +122,9 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         var changes = new List<WarmSessionPhase>();
         pool.StateChanged += (_, args) => { lock (changes) changes.Add(args.State.Phase); };
 
-        var clock = Stopwatch.StartNew();
         var first = pool.Prewarm(grammar, "t1", grammar);
         var second = pool.Prewarm(grammar, "t1", grammar);
-        Assert.True(clock.ElapsedMilliseconds < 500, "Prewarm must not wait for the load.");
-        Assert.False(first.IsCompleted);
+        Assert.False(first.IsCompleted, "Prewarm must not wait for the load.");
         Assert.Equal(WarmSessionPhase.Loading, pool.GetState(grammar).Phase);
 
         Assert.Equal(WarmSessionState.Ready, await first);

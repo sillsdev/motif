@@ -21,13 +21,13 @@ try {
 public sealed class SourceApprovalTests
 {
     [Fact]
-    public void TenThousandApprovalsInOneApplyTakeSeconds() { }
+    public void TenThousandApprovalsInOneApplyDoLinearWork() { }
 }
 '@
     $failure = Get-Failure { & $script -ListOnly -TestsRoot $root }
-    if ($failure -notmatch 'TenThousandApprovalsInOneApplyTakeSeconds \(not marked Category=SlowScale\)') {
+    if ($failure -notmatch 'TenThousandApprovalsInOneApplyDoLinearWork \(not marked Category=SlowScale\)') {
         throw "An untagged test was not named: $failure"
     }
-    if ($failure -match 'TenThousandApprovalsInOneApplyTakeSeconds \(no such test\)') { throw 'An existing test was called missing.' }
+    if ($failure -match 'TenThousandApprovalsInOneApplyDoLinearWork \(no such test\)') { throw 'An existing test was called missing.' }
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 Write-Output 'Assert-SlowScaleRan list regression passed.'

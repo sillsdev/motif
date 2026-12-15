@@ -2,6 +2,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Projects;
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
@@ -151,7 +152,7 @@ public sealed class StoreFileIdentityTests
             var started = System.Diagnostics.Stopwatch.StartNew();
             MotifSchema.EnsureStoreId(second);
 
-            Assert.True(started.Elapsed < TimeSpan.FromSeconds(10));
+            Assert.True(started.Elapsed < Wait.Scaled(TimeSpan.FromSeconds(10)));
             Exec(holder, "COMMIT;");
             Assert.Null(MotifDatabase.TryReadStoreId(path));
         }

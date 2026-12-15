@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
@@ -256,17 +255,24 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     [Fact]
     public void ThirteenHundredEntriesAreRewrittenAndTheDryRunListsEveryPair()
     {
-        var world = Seed(Enumerable.Range(0, 1400).Select(i => ($"w{i}" + Marked, (string?)(i < 1343 ? "strip" : "keep"))).ToArray());
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Many")).Succeeded);
-
-        var clock = Stopwatch.StartNew();
-        var staged = Compose(world, "d", Strip(world));
-        clock.Stop();
+        long StagingBytes(int count, int stripped, out World world, out CommandOutcome<ComposedOperationsResponse> staged)
+        {
+            world = Seed(Enumerable.Range(0, count).Select(i => ($"w{i}" + Marked, (string?)(i < stripped ? "strip" : "keep"))).ToArray());
+            Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Many")).Succeeded);
+            var owned = world;
+            // The caller's thread does the staging; other threads would only add to the count.
+            var (result, bytes) = WorkBudget.Measure(() => Compose(owned, "d", Strip(owned)));
+            staged = result;
+            return bytes;
+        }
+        var smallBytes = StagingBytes(350, 336, out _, out _);
+        var allocated = StagingBytes(1400, 1343, out var world, out var staged);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var proposal = Final(world, "d");
         Assert.Equal(1343, proposal.Operations.Count(op => op.Kind == MoFormFormOperationKinds.SetForm));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), $"staging took {clock.Elapsed}");
+        // A quadratic rewrite grows 16 times for 4 times the entries; linear allows 6.
+        WorkBudget.AssertGrowth(smallBytes, 350, allocated, 1400, "staging the rewrite");
         var pairs = DryRunPairs(world, proposal);
         Assert.Equal(1343, pairs.Length);
         Assert.All(pairs, pair => Assert.Equal(pair.Before[..^Marked.Length], pair.After));

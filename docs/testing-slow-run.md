@@ -34,9 +34,9 @@ measurement below stays out:
 | Test | What it pins |
 |---|---|
 | `SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts` | page and publication costs of a CEB-sized Source index |
-| `SourceApprovalTests.TenThousandApprovalsInOneApplyTakeSeconds` | staging 10,000 approvals takes under 60 seconds, and so does their Dry Run and Apply together |
+| `SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork` | staging, Dry Run and Apply of 10,000 approvals grow linearly in allocated bytes against a quarter-size run |
 
-The approvals test carries `[SlowScaleFact]` because its wall-clock limits flaked on loaded machines in the gate.
+The approvals test carries `[SlowScaleFact]` because it runs the work at two sizes and takes minutes.
 The gate keeps `SourceApprovalTests.EachChapterIsReadAndWrittenOnceAnApplyAlsoWhenItEditsChaptersThatHaveApprovals`,
 which counts chapter reads and writes and so holds without a clock.
 
@@ -103,7 +103,7 @@ finishes with a known peak.
 $env:MOTIF_SLOW_SCALE = '1'
 ./test.ps1 -All -Project SIL.Motif.Tests.App -Filter 'Category=SlowScale|FullyQualifiedName~LayoutInvariantSystemTests.EveryPageAndApplicableStateSatisfiesTheFullLightGrid'
 ./tools/Assert-SlowScaleRan.ps1 -ResultsDirectory bin/Debug/test-results   # every test above passed
-./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyTakeSeconds'
+./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork'
 ./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows'   # the Difference measurement, by hand only
 ```
 

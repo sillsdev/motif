@@ -23,17 +23,13 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [Fact]
-    public Task CebScaleCopyServesSummaryAndPage() => RunCapacityCase(enforceTimeLimit: false);
+    public Task CebScaleCopyServesSummaryAndPage() => RunCapacityCase();
 
     [ProgressSlowScaleFact]
     [Trait("Category", "SlowScale")]
-    public Task CebScaleCopyServesSummaryAndPageWithinOneSecond() => RunCapacityCase(enforceTimeLimit: true);
+    public Task SixtyTwoThousandTypesUpdateWithBoundedRows() => RunCapacityCase(large: true);
 
-    [ProgressSlowScaleFact]
-    [Trait("Category", "SlowScale")]
-    public Task SixtyTwoThousandTypesUpdateWithinOneSecond() => RunCapacityCase(enforceTimeLimit: true, large: true);
-
-    private async Task RunCapacityCase(bool enforceTimeLimit, bool large = false)
+    private async Task RunCapacityCase(bool large = false)
     {
         var path = pristine.CopyProjectFile();
         var root = Path.Combine(Path.GetTempPath(), "motif-progress-capacity", Guid.NewGuid().ToString("N"));
@@ -93,8 +89,6 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
                     Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(result.Value) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
                 }
                 output.WriteLine($"{detail} in-process: {watch.Elapsed.TotalMilliseconds:F1} ms");
-                if (enforceTimeLimit && !large)
-                    Assert.True(watch.ElapsedMilliseconds <= 1000, $"{detail} in-process took {watch.ElapsedMilliseconds} ms");
 
                 var start = CliProcess.CreateStartInfo(root, null, false,
                     "progress", "--project", path, "--detail", detail, "--json");
@@ -103,8 +97,8 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
                 watch.Stop();
                 Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
                 output.WriteLine($"{detail} cold CLI: {watch.Elapsed.TotalMilliseconds:F1} ms");
-                if (enforceTimeLimit && !large)
-                    Assert.True(watch.ElapsedMilliseconds <= 1000, $"{detail} cold CLI took {watch.ElapsedMilliseconds} ms");
+                Assert.True(System.Text.Encoding.UTF8.GetByteCount(cli.Output) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes,
+                    $"the {detail} cold CLI printed more than the read budget.");
             }
 
             var selectedRows = 0;
@@ -135,7 +129,10 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
             });
             Assert.True(marked.Succeeded, marked.Refusal?.Message);
             var deltaWatch = Stopwatch.StartNew();
-            var published = ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText, (database, _) =>
+            var deltaRows = 0;
+            ProgressRepository.TextRowsRead.Value = count => deltaRows += count;
+            (CommandOutcome<string> Outcome, long Bytes) delta;
+            try { delta = WorkBudget.Measure(() => ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText, (database, _) =>
             {
                 var pending = ProgressRepository.ReadPending(database, "receipt/capacity");
                 Assert.NotNull(pending);
@@ -146,17 +143,18 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
                 ProgressRepository.PublishApplied(database, updated, "receipt/capacity", File.GetLastWriteTimeUtc(path),
                     pending.Value.State.ContentRevision, pending.Value.Projection);
                 return CommandOutcome<string>.Success("published");
-            });
+            })); }
+            finally { ProgressRepository.TextRowsRead.Value = null; }
+            var (published, deltaBytes) = delta;
             deltaWatch.Stop();
+            Assert.True(deltaRows <= texts.Count, $"the delta read {deltaRows} text rows for {texts.Count} texts.");
+            WorkBudget.AssertLinear(deltaBytes, texts.Count, 110_000, "the common-word delta");
             Assert.True(published.Succeeded, published.Refusal?.Message);
             var after = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
             Assert.True(after.Succeeded, after.Refusal?.Message);
             Assert.Equal(2378, after.Value!.Totals!.Tokens.Approved);
             Assert.Equal(large ? 2238000 : 780000, after.Value.Totals.Tokens.Total);
             output.WriteLine($"common-word delta and publication: {deltaWatch.Elapsed.TotalMilliseconds:F1} ms");
-            if (enforceTimeLimit)
-                Assert.True(deltaWatch.ElapsedMilliseconds <= 1000,
-                    $"common-word delta and publication took {deltaWatch.ElapsedMilliseconds} ms");
         }
         finally
         {

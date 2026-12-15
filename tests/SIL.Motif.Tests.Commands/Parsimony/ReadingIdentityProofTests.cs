@@ -7,6 +7,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Projection.Retirement;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Parsimony;
@@ -134,15 +135,23 @@ public sealed class ReadingIdentityProofTests
     public void AWholeCorpusIsComparedInOnePassOverTheTrialRows()
     {
         var words = Enumerable.Range(0, 62_000).Select(i => $"w{i}").ToArray();
-        var before = Run(words.Select(word => Word(word, Reading(Stem, Retired), Reading(Other))).ToArray());
-        var after = Run(words.Select(word => Word(word, Reading(Stem, Survivor), Reading(Other))).ToArray());
+        var readings = new ReadCounter();
+        var wordReads = new ReadCounter();
+        AssessedWord Counted(AssessedWord word) => word with { Morphology = word.Morphology! with
+            { Analyses = new CountedList<ParseAnalysis>(word.Morphology.Analyses, readings) } };
+        RecipeVerificationRun Counting(AssessedWord[] rows)
+        {
+            var run = Run(rows);
+            return run with { Assessment = run.Assessment with { Words = new CountedList<AssessedWord>([.. rows.Select(Counted)], wordReads) } };
+        }
+        var before = Counting(words.Select(word => Word(word, Reading(Stem, Retired), Reading(Other))).ToArray());
+        var after = Counting(words.Select(word => Word(word, Reading(Stem, Survivor), Reading(Other))).ToArray());
 
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var proof = ReadingIdentityProof.Prove(before, after, words, Mappings);
-        clock.Stop();
-
+        var (proof, allocated) = WorkBudget.Measure(() => ReadingIdentityProof.Prove(before, after, words, Mappings));
+        WorkBudget.AssertReads(readings, 4L * words.Length, 1, "reading the analyses");
+        WorkBudget.AssertReads(wordReads, 2L * words.Length, 1, "reading the words");
         Assert.Equal(ReadingIdentityStatus.Identical, proof.Status);
-        Assert.True(clock.ElapsedMilliseconds < 10_000, $"took {clock.ElapsedMilliseconds} ms");
+        WorkBudget.AssertLinear(allocated, words.Length, 15000, "comparing the corpus");
     }
 
     [Fact]

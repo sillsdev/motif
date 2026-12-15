@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Tests.QueryScale;
 using Xunit;
 using Xunit.Abstractions;
@@ -132,13 +133,14 @@ public sealed class QuerySourceStoreTests(ITestOutputHelper output)
 
     [SlowScaleFact]
     [Trait("Category", "SlowScale")]
-    public void EachNewSourceReadsAndQueriesWithinFourHundredMilliseconds()
+    public void EachNewSourceReadsAndQueriesInLinearWork()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sqlite");
         try
         {
             Write(path, Rows(34000, 100000, 5000));
-            var slow = new List<string>();
+            const long rows = 34000 + 100000 + 5000;
+            var heavy = new List<string>();
             foreach (var (source, query) in new[]
                      {
                          (QuerySources.Stems, new QueryRecord("stems", [new("final:2", "~", "^[aiu]d$")], ["shape"])),
@@ -147,18 +149,19 @@ public sealed class QuerySourceStoreTests(ITestOutputHelper output)
                          (QuerySources.Objects, new QueryRecord("objects", [new("class", "is", "environment")], ["key"], MinCount: 2)),
                      })
             {
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                var stored = Read(path, [source], query.Where.FirstOrDefault(c => c.Col == "target-kind")?.Value.Split(',')).Stored.Snapshot;
-                var readMs = watch.ElapsedMilliseconds;
-                var result = FormQuery.RunRows(query, source switch
+                // The caller's thread reads and queries; the count is a floor for any worker threads.
+                var (groups, bytes) = WorkBudget.Measure(() =>
                 {
-                    QuerySources.Stems => stored.Stems!, QuerySources.Uses => stored.Uses!, _ => stored.Objects!,
-                }, stored.Graphemes);
-                watch.Stop();
-                output.WriteLine($"{source} {string.Join(",", query.Group)} read_query_ms={watch.ElapsedMilliseconds} groups={result.Groups.Count}");
-                if (watch.ElapsedMilliseconds >= 400) slow.Add($"{source} {string.Join(",", query.Group)} took {watch.ElapsedMilliseconds} ms (read {readMs})");
+                    var stored = Read(path, [source], query.Where.FirstOrDefault(c => c.Col == "target-kind")?.Value.Split(',')).Stored.Snapshot;
+                    return FormQuery.RunRows(query, source switch
+                    {
+                        QuerySources.Stems => stored.Stems!, QuerySources.Uses => stored.Uses!, _ => stored.Objects!,
+                    }, stored.Graphemes).Groups.Count;
+                });
+                output.WriteLine($"{source} {string.Join(",", query.Group)} bytes={bytes} groups={groups}");
+                if (bytes - WorkBudget.FixedBytes > 2_500L * rows) heavy.Add($"{source} {string.Join(",", query.Group)} allocated {bytes:N0} bytes for {rows:N0} rows");
             }
-            Assert.True(slow.Count == 0, string.Join("; ", slow));
+            Assert.True(heavy.Count == 0, string.Join("; ", heavy));
         }
         finally { File.Delete(path); }
     }
