@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Contract.Requests;
@@ -46,8 +47,20 @@ public sealed class ExplainParityTests : IDisposable
 
         var summary = Run(managed, parser, "explain", "--batch", rows, "--project", fwdata, "--out", rowsOut, "--json");
 
-        Assert.Equal(Golden("batch.sum.json"), Normalize(summary));
+        var document = (JsonObject)JsonNode.Parse(Normalize(summary))!;
+        AssertOnlyWaitNotices(document);
+        document.Remove("notices");
+        var golden = JsonNode.Parse(Golden("batch.sum.json"))!;
+        Assert.True(JsonNode.DeepEquals(golden, document), document.ToJsonString());
         Assert.Equal(Golden("batch.rows.jsonl"), Normalize(File.ReadAllText(rowsOut)));
+    }
+
+    // A parser slot taken by a parallel test makes the call say it waited, which is not a difference in the answer.
+    private static void AssertOnlyWaitNotices(JsonObject document)
+    {
+        if (document["notices"] is not JsonArray notices) return;
+        var others = notices.Where(notice => notice?["kind"]?.GetValue<string>() != "wait").ToList();
+        Assert.True(others.Count == 0, string.Join('\n', others.Select(notice => notice?.ToJsonString())));
     }
 
     private string Work() { Directory.CreateDirectory(_work); return _work; }

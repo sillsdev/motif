@@ -302,7 +302,7 @@ public sealed class WordTraceQueryTests : IDisposable
             var state = await TryWordSessions.Prewarm(path, FakeParser.ExecutablePath);
             Assert.Equal(WarmSessionPhase.Ready, state.Phase);
             Assert.Equal(WarmSessionPhase.Ready, TryWordSessions.GetState(path, FakeParser.ExecutablePath).Phase);
-            await Task.Delay(300);
+            await Wait.UntilAsync(() => seen.Contains(WarmSessionPhase.Ready), "the Ready state change is raised");
             Assert.Contains(WarmSessionPhase.Loading, seen);
             Assert.Contains(WarmSessionPhase.Ready, seen);
         }

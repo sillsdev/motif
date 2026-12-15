@@ -606,9 +606,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var measuring = PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId!,
             "sha256:stale", ["stale-measure"]), new Progress<MeasureProgress>(), cancellation.Token,
                 runnerLauncher: runner);
-        if (await Task.WhenAny(measuring, Task.Delay(TimeSpan.FromSeconds(2))) != measuring)
-            cancellation.Cancel();
-        var outcome = await measuring.WaitAsync(TimeSpan.FromSeconds(10));
+        var outcome = await Wait.Bound(measuring, "the stale revision is refused before any trial is queued");
 
         Assert.Equal("trial.changes-changed", outcome.Refusal?.Code);
         Assert.Equal(0L, CountJobs(path, JobCommands.TrialKind));
