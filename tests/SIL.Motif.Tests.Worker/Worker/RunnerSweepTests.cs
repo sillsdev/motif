@@ -11,8 +11,6 @@ using SIL.Motif.Worker.Scheduling;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
-using SIL.Motif.Tests.Store;
-
 namespace SIL.Motif.Tests.Worker;
 
 /// <summary>
@@ -20,7 +18,6 @@ namespace SIL.Motif.Tests.Worker;
 /// each tick and claiming the globally first job among projects with none running, rather than draining one
 /// project before looking at the next.
 /// </summary>
-[Collection(SqlitePoolClearingCollection.Name)]
 public sealed class RunnerSweepTests : IDisposable
 {
     private const string OwnerId = "sweep-test-runner";

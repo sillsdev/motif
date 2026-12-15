@@ -7,7 +7,6 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Store;
 
-[Collection(SqlitePoolClearingCollection.Name)]
 public sealed class ProjectTagRegistryTests : IDisposable
 {
     private const int TaggedMachineSchema = 3;
