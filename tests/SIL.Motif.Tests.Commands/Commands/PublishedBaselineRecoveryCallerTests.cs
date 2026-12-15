@@ -349,7 +349,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
     private static IDisposable UseRoot(CapturedProject project) =>
         AmbientEnvironment.Push(new Dictionary<string, string?>
         {
-            [SIL.Motif.Worker.RunnerOptions.RootVariable] = ManagedRootOf(project.Baseline.FwDataPath),
+            [SIL.Motif.Host.MotifSettings.WorkerRoot] = ManagedRootOf(project.Baseline.FwDataPath),
         });
 
     // The published path is <root>/baselines/<digest>/<file>.
