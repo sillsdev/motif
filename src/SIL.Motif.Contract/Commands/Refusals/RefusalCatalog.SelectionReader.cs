@@ -16,16 +16,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.SelectionReaderProjectPathRequired, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SelectionReaderPresentationChanged, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesSelectionReader() =>
-    [
-        RefusalCodes.SelectionReaderBusy,
-        RefusalCodes.SelectionReaderCancelled,
-        RefusalCodes.SelectionReaderDisposed,
-        RefusalCodes.SelectionReaderInvalid,
-        RefusalCodes.SelectionReaderNoBaseline,
-        RefusalCodes.SelectionReaderOwnershipLimit,
-        RefusalCodes.SelectionReaderProjectPathRequired,
-        RefusalCodes.SelectionReaderRangeInvalid,
-    ];
 }

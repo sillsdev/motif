@@ -14,14 +14,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.BaselineMissing, FailureReason.NotFound,
             Command("baseline capture", Caller("project"))),
     ];
-
-    private static IEnumerable<string> WindowCodesBaseline() =>
-    [
-        RefusalCodes.BaselineBusy,
-        RefusalCodes.BaselineMissing,
-        RefusalCodes.BaselineCopyUnloadable,
-        RefusalCodes.BaselineOwnedRootViolation,
-        RefusalCodes.BaselineSourceIncomplete,
-        RefusalCodes.BaselineTextWordsUnreadable,
-    ];
 }

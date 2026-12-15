@@ -11,10 +11,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.LexicalEntryTooManyIds, FailureReason.InvalidArgument),
         Spec(RefusalCodes.LexicalEntryBaselineUnavailable, FailureReason.StoreInconsistent),
     ];
-
-    private static IEnumerable<string> WindowCodesLexicalEntry() =>
-    [
-        RefusalCodes.LexicalEntryBaselineUnavailable,
-        RefusalCodes.LexicalEntryInvalidId,
-    ];
 }

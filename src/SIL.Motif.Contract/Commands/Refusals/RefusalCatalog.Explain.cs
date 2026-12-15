@@ -29,28 +29,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ExplainPathsMalformed, FailureReason.Refused),
         Spec(RefusalCodes.ExplainPathsCaptureLimit, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesExplain() =>
-    [
-        RefusalCodes.ExplainExpectInvalid,
-        RefusalCodes.ExplainParserUnsupported,
-        RefusalCodes.ExplainInputRefused,
-        RefusalCodes.ExplainMalformed,
-        RefusalCodes.ExplainUnfinished,
-        RefusalCodes.ExplainVsInvalid,
-        RefusalCodes.ExplainIncomparable,
-        RefusalCodes.ExplainMorphemeInvalid,
-        RefusalCodes.ExplainFormsParserUnsupported,
-        RefusalCodes.ExplainMorphemeUnresolved,
-        RefusalCodes.ExplainMorphemeAmbiguous,
-        RefusalCodes.ExplainFormsParserRefused,
-        RefusalCodes.ExplainFormsMalformed,
-        RefusalCodes.ExplainFormsUnfinished,
-        RefusalCodes.ExplainNoReading,
-        RefusalCodes.ExplainPathsInvalid,
-        RefusalCodes.ExplainPathsUnsupported,
-        RefusalCodes.ExplainPathsCaptureRefused,
-        RefusalCodes.ExplainPathsMalformed,
-        RefusalCodes.ExplainPathsCaptureLimit,
-    ];
 }

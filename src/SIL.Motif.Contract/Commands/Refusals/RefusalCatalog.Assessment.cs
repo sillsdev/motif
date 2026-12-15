@@ -11,11 +11,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.AssessmentExpired, FailureReason.NotFound),
         Spec(RefusalCodes.AssessmentInvalidEvidence, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesAssessment() =>
-    [
-        RefusalCodes.AssessmentCancelled,
-        RefusalCodes.AssessmentExpired,
-        RefusalCodes.AssessmentStoppedByBudget,
-    ];
 }

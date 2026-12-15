@@ -9,9 +9,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ParseAlreadyRunning, FailureReason.Busy,
             NextStep.Repeat()),
     ];
-
-    private static IEnumerable<string> WindowCodesParse() =>
-    [
-        RefusalCodes.ParseAlreadyRunning,
-    ];
 }

@@ -56,12 +56,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.QueryPhonPatternRefused, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryPhonFailed, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesQuery() =>
-    [
-        RefusalCodes.QueryStateUnavailable,
-        RefusalCodes.QueryStateInvalid,
-        RefusalCodes.QueryInvalid,
-        RefusalCodes.QueryNoTrialRows,
-    ];
 }

@@ -15,15 +15,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.WordTraceParserUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.WordTraceDiagnosticUnreadable, FailureReason.NotFound),
     ];
-
-    private static IEnumerable<string> WindowCodesWordtrace() =>
-    [
-        RefusalCodes.WordTraceAfterUnavailable,
-        RefusalCodes.WordTraceCancelled,
-        RefusalCodes.WordTraceMalformedDiagnostic,
-        RefusalCodes.WordTraceMalformedOutput,
-        RefusalCodes.WordTraceNoBaseline,
-        RefusalCodes.WordTraceParserRefused,
-        RefusalCodes.WordTraceParserUnavailable,
-    ];
 }

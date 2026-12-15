@@ -15,14 +15,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.GrammarCheckUnsupportedSchema, FailureReason.Refused),
         Spec(RefusalCodes.GrammarCheckNotRun, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesGrammarcheck() =>
-    [
-        RefusalCodes.GrammarCheckCancelled,
-        RefusalCodes.GrammarCheckMalformedFindings,
-        RefusalCodes.GrammarCheckParserRefused,
-        RefusalCodes.GrammarCheckParserUnavailable,
-        RefusalCodes.GrammarCheckTimedOut,
-        RefusalCodes.GrammarCheckUnsupportedSchema,
-    ];
 }

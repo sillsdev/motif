@@ -33,20 +33,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.DifferenceUnexpectedOpinion, FailureReason.StoreInconsistent),
         Spec(RefusalCodes.DifferenceUnreadable, FailureReason.StoreInconsistent),
     ];
-
-    private static IEnumerable<string> WindowCodesDifference() =>
-    [
-        RefusalCodes.DifferenceBaselineChanged,
-        RefusalCodes.DifferenceCancelled,
-        RefusalCodes.DifferenceDuplicateParseRows,
-        RefusalCodes.DifferenceNoBaseline,
-        RefusalCodes.DifferenceNoBefore,
-        RefusalCodes.DifferenceNoParseAssessment,
-        RefusalCodes.DifferenceNoTrial,
-        RefusalCodes.DifferenceProposalDecided,
-        RefusalCodes.DifferenceTextNotFound,
-        RefusalCodes.DifferenceTrialIncomplete,
-        RefusalCodes.DifferenceUnexpectedOpinion,
-        RefusalCodes.DifferenceUnreadable,
-    ];
 }

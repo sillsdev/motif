@@ -43,18 +43,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProjectWritingSystemMissing, FailureReason.Refused,
             NextStep.PersonStep()),
     ];
-
-    private static IEnumerable<string> WindowCodesProject() =>
-    [
-        RefusalCodes.ProjectBackupUnreadable,
-        RefusalCodes.ProjectBusy,
-        RefusalCodes.ProjectStartupBusy,
-        RefusalCodes.ProjectInUse,
-        RefusalCodes.ProjectInvalid,
-        RefusalCodes.ProjectNotFound,
-        RefusalCodes.ProjectOperationIo,
-        RefusalCodes.ProjectStoreIo,
-        RefusalCodes.ProjectUnloadable,
-        RefusalCodes.ProjectWaitCancelled,
-    ];
 }

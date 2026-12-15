@@ -41,13 +41,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.StoreRelocateNoStore, FailureReason.NotFound),
         Spec(RefusalCodes.StoreUnsupported, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesStore() =>
-    [
-        RefusalCodes.StoreInconsistent,
-        RefusalCodes.StoreOtherProject,
-        RefusalCodes.StoreOtherVersion,
-        RefusalCodes.StoreUpgradeFailed,
-        RefusalCodes.StoreUnsupported,
-    ];
 }

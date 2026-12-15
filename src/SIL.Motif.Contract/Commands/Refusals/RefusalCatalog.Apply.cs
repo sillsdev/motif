@@ -41,23 +41,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ApplyReceiptInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ApplyReceiptStale, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesApply() =>
-    [
-        RefusalCodes.ApplyAppliedContentMismatch,
-        RefusalCodes.ApplyChangeNoLongerFits,
-        RefusalCodes.ApplyChangeUncertain,
-        RefusalCodes.ApplyChangesChanged,
-        RefusalCodes.ApplyDrift,
-        RefusalCodes.ApplyDroppedGrammar,
-        RefusalCodes.ApplyDryRunMissing,
-        RefusalCodes.ApplyPendingChanges,
-        RefusalCodes.ApplyNotReady,
-        RefusalCodes.ApplyNotSaved,
-        RefusalCodes.ApplyPreconditionFailed,
-        RefusalCodes.ApplyProjectInUse,
-        RefusalCodes.ApplyReconciliationNeeded,
-        RefusalCodes.ApplyRegression,
-        RefusalCodes.ApplyReopenFailed,
-    ];
 }

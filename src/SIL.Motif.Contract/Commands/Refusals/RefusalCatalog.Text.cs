@@ -9,10 +9,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TextFieldStale, FailureReason.Refused),
         Spec(RefusalCodes.TextStyleUnknown, FailureReason.InvalidArgument),
     ];
-
-    private static IEnumerable<string> WindowCodesText() =>
-    [
-        RefusalCodes.TextFieldStale,
-        RefusalCodes.TextStyleUnknown,
-    ];
 }

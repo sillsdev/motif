@@ -18,16 +18,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.StatsWrongAssessment, FailureReason.InvalidArgument),
         Spec(RefusalCodes.StatsWrongKind, FailureReason.InvalidArgument),
     ];
-
-    private static IEnumerable<string> WindowCodesStats() =>
-    [
-        RefusalCodes.StatsCancelled,
-        RefusalCodes.StatsInvalidEvidence,
-        RefusalCodes.StatsNoAssessment,
-        RefusalCodes.StatsNoCache,
-        RefusalCodes.StatsNoEvidence,
-        RefusalCodes.StatsParserRefused,
-        RefusalCodes.StatsParserUnavailable,
-        RefusalCodes.StatsTimedOut,
-    ];
 }

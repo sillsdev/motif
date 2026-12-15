@@ -28,11 +28,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.JobNotFinished, FailureReason.Refused),
         Spec(RefusalCodes.JobNotFound, FailureReason.NotFound),
     ];
-
-    private static IEnumerable<string> WindowCodesJob() =>
-    [
-        RefusalCodes.JobParserUnavailable,
-        RefusalCodes.JobWaitCancelled,
-        RefusalCodes.JobWaitTimeout,
-    ];
 }

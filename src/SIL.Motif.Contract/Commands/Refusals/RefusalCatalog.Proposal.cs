@@ -47,19 +47,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProposalAppliedStatusConflict, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProposalUnreadable, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesProposal() =>
-    [
-        RefusalCodes.ProposalClosed,
-        RefusalCodes.ProposalCommentInvalid,
-        RefusalCodes.ProposalInvalidId,
-        RefusalCodes.ProposalInvalidStatus,
-        RefusalCodes.ProposalNotFound,
-        RefusalCodes.ProposalPictureInvalid,
-        RefusalCodes.ProposalRationaleEmpty,
-        RefusalCodes.ProposalRationaleFindings,
-        RefusalCodes.ProposalRationaleStale,
-        RefusalCodes.ProposalRationaleUnchecked,
-        RefusalCodes.ProposalUnreadable,
-    ];
 }

@@ -17,14 +17,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TimingInvalidWordSet, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TimingWrongAssessment, FailureReason.NotFound),
     ];
-
-    private static IEnumerable<string> WindowCodesTiming() =>
-    [
-        RefusalCodes.TimingInvalidOverride,
-        RefusalCodes.TimingNoAssessment,
-        RefusalCodes.TimingNoBaseline,
-        RefusalCodes.TimingOverrideNotFound,
-        RefusalCodes.TimingWordSetNotFound,
-        RefusalCodes.TimingWrongKind,
-    ];
 }
