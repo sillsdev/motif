@@ -11,7 +11,7 @@ public static class TestChildren
     // A hang guard, not a speed check: a loaded machine runs a real CLI slowly, so it is long and scaled.
     public static readonly TimeSpan CliDeadline = Wait.Scaled(TimeSpan.FromMinutes(30));
 
-    /// <summary>Runs <paramref name="start"/> and returns its exit code and both streams; the root's end ends the run and a runner it kicked keeps going.</summary>
+    /// <summary>Runs <paramref name="start"/> and returns its exit code and both streams; the root's end ends the run.</summary>
     /// <exception cref="TimeoutException">The child outlived <paramref name="deadline"/> and was killed with its group; the message carries what it wrote.</exception>
     public static CliProcessResult Run(ProcessStartInfo start, TimeSpan deadline) =>
         RunAsync(start, deadline).GetAwaiter().GetResult();
@@ -22,7 +22,7 @@ public static class TestChildren
     {
         using var job = PanGlossContainment.CreateJob(memoryLimitBytes: null);
         var outcome = await new ChildProcesses(job)
-            .RunAsync(Describe(start) with { Deadline = deadline, WaitForGroup = false, LeaveGroup = true }, cancellationToken)
+            .RunAsync(Describe(start) with { Deadline = deadline, WaitForGroup = false }, cancellationToken)
             .ConfigureAwait(false);
         return outcome switch
         {

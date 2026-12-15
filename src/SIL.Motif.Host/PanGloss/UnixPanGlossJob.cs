@@ -255,7 +255,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
 
     // A group watcher, off the parser's stdio, reads the watch fd to EOF (parent gone or done) and ends the group.
     private static string ParentWatchScript(int fd, bool interactive) =>
-        $"{{ read -r _w <&{fd}; [ "$_w" = leave ] || kill -9 -$$ 2>/dev/null; }} </dev/null >/dev/null 2>&1 & exec \"$0\" \"$@\" {fd}<&-{(interactive ? "" : " </dev/null")}";
+        $"{{ read -r _ <&{fd}; kill -9 -$$ 2>/dev/null; }} </dev/null >/dev/null 2>&1 & exec \"$0\" \"$@\" {fd}<&-{(interactive ? "" : " </dev/null")}";
 
     private static List<string> BuildEnvironment(ProcessStartInfo startInfo)
     {
@@ -389,17 +389,6 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
             finally
             {
                 // A failed close must not replace the exit status the waiters need.
-                try
-                {
-                    // A caller that asked for the group to outlive the root tells the watcher so before the pipe closes.
-                    if (_leaveGroup && _parentWatch is not null)
-                    {
-                        _parentWatch.Write("leave\n"u8);
-                        _parentWatch.Flush();
-                    }
-                }
-                catch (IOException) { }
-                catch (ObjectDisposedException) { }
                 try { _parentWatch?.Dispose(); }
                 catch (IOException) { }
                 catch (ObjectDisposedException) { }
@@ -408,10 +397,6 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
         if (groupMemory is not null)
             _memoryWatchdog = new PanGlossMemoryWatchdog(processId, memoryLimitBytes, groupMemory, kill);
     }
-
-    private volatile bool _leaveGroup;
-
-    public void LeaveGroupAtExit() => _leaveGroup = true;
 
     public int Id { get; }
     public Stream? InteractiveInput { get; init; }
