@@ -217,7 +217,9 @@ public sealed partial class TrialReadingDeltaTests
         var retired = File.ReadAllLines(Path.Combine(directory, "expect-retired.jsonl"));
         Assert.Equal(["changed", "lost", "partial"], retired.Select(line => line[10..line.IndexOf('"', 10)]));
         Assert.Equal(ReadingManifestFormat.Row("partial", Sig(7), 1, null, ReadingMechanisms.Unclassified), retired[2]);
-        Assert.EndsWith("\"count\": 1, \"mechanism\": \"unclassified\"}", retired[2]);
+        var partial = System.Text.Json.Nodes.JsonNode.Parse(retired[2])!.AsObject();
+        Assert.Equal(1, (int)partial["count"]!);
+        Assert.Equal(ReadingMechanisms.Unclassified, (string?)partial["mechanism"]);
         Assert.Single(File.ReadAllLines(Path.Combine(directory, "expect-added.jsonl")));
         Assert.Equal(3, result.Value!.Manifests[0].Rows);
         Assert.Equal(1, result.Value.Manifests[1].Rows);
@@ -243,8 +245,8 @@ public sealed partial class TrialReadingDeltaTests
         var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        string Mechanism(string file, string word) => System.Text.Json.JsonDocument.Parse(Rows(directory, file)
-            .Single(line => line.StartsWith("{\"word\": \"" + word + "\"", StringComparison.Ordinal))).RootElement.GetProperty("mechanism").GetString()!;
+        string Mechanism(string file, string word) => Rows(directory, file).Select(line => System.Text.Json.Nodes.JsonNode.Parse(line)!)
+            .Single(row => (string?)row["word"] == word)["mechanism"]!.GetValue<string>();
         Assert.Equal("ghost-collapse", Mechanism("expect-retired.jsonl", "collapse"));
         Assert.Equal("ghost-collapse", Mechanism("expect-added.jsonl", "collapse"));
         Assert.Equal("msa-retarget", Mechanism("expect-retired.jsonl", "retarget"));
@@ -715,7 +717,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.True(real.Succeeded, real.Refusal?.Message);
         var added = File.ReadAllText(Path.Combine(fixture.Root, "real", "expect-added.jsonl"));
         Assert.DoesNotContain("created:", added);
-        Assert.StartsWith("{\"word\": \"Kata\"", added);
+        Assert.Equal("Kata", (string?)System.Text.Json.Nodes.JsonNode.Parse(added.Split('\n')[0])!["word"]);
     }
 
     // A Proposal that adds sense 504 to entry 1: "pata" gains it, "kata" has its sense become ambiguous with it.

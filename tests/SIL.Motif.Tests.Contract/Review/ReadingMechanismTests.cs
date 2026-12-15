@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Contract.Review;
@@ -71,7 +72,9 @@ public sealed class ReadingMechanismTests
         var signature = Reading(Morph(1));
         var row = ReadingManifestFormat.Row("w", signature, 2, null, ReadingMechanisms.MsaRetarget);
 
-        Assert.EndsWith(", \"count\": 2, \"mechanism\": \"msa-retarget\"}", row);
+        Assert.Equal(["word", "signature", "count", "mechanism"], JsonAssert.Parse(row).AsObject().Select(member => member.Key));
+        JsonAssert.HasMember(row, "count", 2);
+        JsonAssert.HasMember(row, "mechanism", "msa-retarget");
         Assert.True(ReadingManifestFormat.TryParseRow(row, out _, out var key, out _));
         Assert.Equal(ReadingManifestFormat.Key(signature), key);
         Assert.False(ReadingManifestFormat.TryParseRow(row.Replace("msa-retarget", "invented", StringComparison.Ordinal), out _, out _, out _));

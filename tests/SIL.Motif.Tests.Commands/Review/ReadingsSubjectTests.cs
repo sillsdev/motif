@@ -85,10 +85,11 @@ public sealed class ReadingsSubjectTests
         var line = JsonNode.Parse(lines[0])!.AsObject();
         Assert.Equal(["word", "before", "after", "count", "jobId"], line.Select(pair => pair.Key));
         Assert.Equal("kata", line["word"]!.ToString());
+        Assert.NotEmpty(line["before"]!.AsArray());
+        Assert.All(line["before"]!.AsArray(), reading => Assert.IsAssignableFrom<JsonObject>(reading));
         Assert.Equal(1, (long)line["count"]!);
         Assert.Equal(TrialReadingDeltaTests.ParityJob, line["jobId"]!.ToString());
         Assert.NotEqual(line["before"]!.ToJsonString(), line["after"]!.ToJsonString());
-        Assert.StartsWith("{\"word\": \"kata\", \"before\": [{", lines[0]);
     }
 
     [Fact]

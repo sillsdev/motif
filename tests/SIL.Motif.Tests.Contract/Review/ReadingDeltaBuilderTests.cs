@@ -3,6 +3,7 @@ using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Contract.Review;
@@ -61,9 +62,19 @@ public sealed class ReadingDeltaBuilderTests
     {
         var row = ReadingManifestFormat.Row("k\"á", Copy(1).Signature, 2);
 
-        Assert.StartsWith("{\"word\": \"k\\\"á\", \"signature\": [{\"allomorphId\": \"", row);
-        Assert.Contains("\"features\": {}, \"isStem\": true, \"msaId\": \"", row);
-        Assert.EndsWith(", \"count\": 2}", row);
+        var parsed = JsonAssert.Parse(row).AsObject();
+        Assert.Equal(["word", "signature", "count"], parsed.Select(member => member.Key));
+        Assert.Equal("k\"á", (string?)parsed["word"]);
+        var morpheme = parsed["signature"]![0]!.AsObject().Select(member => member.Key).ToArray();
+        Assert.Equal(morpheme.Order(StringComparer.Ordinal), morpheme);
+        Assert.Subset(morpheme.ToHashSet(), new HashSet<string> { "allomorphId", "features", "isStem", "msaId" });
+        var first = parsed["signature"]![0]!.AsObject();
+        Assert.Empty(first["features"]!.AsObject());
+        Assert.True((bool)first["isStem"]!);
+        Assert.Equal(2, (int)parsed["count"]!);
+        // No compact separator survives once the lane ones are removed.
+        Assert.DoesNotContain("\":", row.Replace("\": ", string.Empty, StringComparison.Ordinal));
+        Assert.DoesNotContain(",\"", row.Replace(", \"", string.Empty, StringComparison.Ordinal));
         Assert.True(ReadingManifestFormat.TryParseRow(row, out var word, out var key, out var count));
         Assert.Equal(("k\"á", 2), (word, count));
         Assert.Equal(ReadingManifestFormat.Key(Copy(1).Signature), key);
