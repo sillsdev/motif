@@ -51,6 +51,15 @@ internal sealed class LockHolderProcess : IDisposable
             Environment.NewLine + await _output + Environment.NewLine + await _error);
     }
 
+    /// <summary>Waits for the holder to end after its release file appears, and fails with its output unless it ended cleanly.</summary>
+    internal async Task AssertExitedCleanlyAsync()
+    {
+        await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        await Task.WhenAll(_output, _error).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(_process.ExitCode == 0,
+            "The lock holder exited with code " + _process.ExitCode + ". stdout: " + await _output + " stderr: " + await _error);
+    }
+
     internal void Kill() => _process.Kill(entireProcessTree: true);
 
     public void Dispose()
