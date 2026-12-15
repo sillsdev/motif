@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Baselines;
@@ -122,7 +123,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [InlineData("not-executable", "not executable")]
     public void AutonomousApplyNamesAnUnavailableParserAndTheFix(string kind, string verdict)
     {
-        if (kind == "not-executable" && OperatingSystem.IsWindows()) return;
+        if (kind == "not-executable" && HostPlatform.IsWindows) return;
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("autonomous-gate-" + kind, "gate protected gloss");
         using var parser = StandInParserWhenAbsent();

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Store;
 using Xunit;
 
@@ -127,7 +128,7 @@ public sealed class StoreBackupRetentionTests : IDisposable
     [InlineData("pre-upgrade-schema1-20261101T000000000Z\n")]
     public void ANameThatIsNotExactlyOursIsNeverTouchedAndNeverThrows(string name)
     {
-        if (name.EndsWith('\n') && OperatingSystem.IsWindows()) return;
+        if (name.EndsWith('\n') && HostPlatform.IsWindows) return;
         var odd = Path.Combine(_root, name);
         Directory.CreateDirectory(odd);
         var dirs = Enumerable.Range(1, 4).Select(n => Make(Stamp(n))).ToArray();

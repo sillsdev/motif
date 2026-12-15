@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Baselines;
@@ -205,7 +206,7 @@ public abstract class ApplyPromotionGatingFixtureBase
     // A launchable stand-in parser when none is installed, so the report's parser pin can be current.
     protected IDisposable StandInParserWhenAbsent()
     {
-        if (OperatingSystem.IsWindows() || PanGlossExecutable.TryLocate() is not null) return new NoScope();
+        if (HostPlatform.IsWindows || PanGlossExecutable.TryLocate() is not null) return new NoScope();
         var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "pangloss");
         File.WriteAllText(path, "#!/bin/sh\nexit 0\n");
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);

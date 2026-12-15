@@ -148,7 +148,7 @@ public static class OutFileGuard
         if (Directory.Exists(full))
             return (full, new Refusal(RefusalCodes.ReadOutIsDirectory, FailureReason.InvalidArgument,
                 $"--out '{full}' is a directory. Name a file inside it.", Facts(("out", full))), false);
-        if (HasStreamSyntax(full, OperatingSystem.IsWindows()))
+        if (HasStreamSyntax(full, HostPlatform.IsWindows))
             return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
                 $"--out '{full}' names an NTFS alternate data stream (a ':' after the drive), which no call may write. Choose a plain file name.", Facts(("out", full))), false);
         if (IsLedgerName(Path.GetFileName(full)))

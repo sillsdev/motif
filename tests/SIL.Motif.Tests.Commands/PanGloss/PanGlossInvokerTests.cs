@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Collections.Concurrent;
@@ -1063,7 +1064,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     [InlineData(-1073741558)]
     public async Task AKilledParserHasATerminationDiagnostic(int exitCode)
     {
-        if (OperatingSystem.IsWindows() && exitCode > 0) return;
+        if (HostPlatform.IsWindows && exitCode > 0) return;
         var project = Project("killed-health");
         using var containment = new MemoryKilledJob(null, exitCode);
         var outcome = await PanGlossInvoker.LaunchAsync(FakeParser.ExecutablePath,
@@ -1121,7 +1122,7 @@ public sealed class PanGlossInvokerTests : IDisposable
 
         var failure = Assert.IsType<PanGlossOutcome.Refused>(outcome);
         Assert.Equal(JobFailureCategory.OutOfMemory, failure.FailureCategory);
-        if (!OperatingSystem.IsWindows()) Assert.Equal(9, failure.TerminationSignal);
+        if (!HostPlatform.IsWindows) Assert.Equal(9, failure.TerminationSignal);
         var refusal = SIL.Motif.Commands.Queries.ParserExecutionRefusal.From("assess.parser-unavailable", "probe", failure);
         Assert.Equal("assess.out-of-memory", refusal.Code);
     }
@@ -1549,7 +1550,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.NotNull(admitted);
         Assert.True(File.Exists(heartbeat), "The parser did not start under its admitted containment job.");
         Assert.NotNull(admitted!.Report);
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
             Assert.True(Assert.IsType<WindowsCpuJob>(admitted).QueryTotalProcessCount() >= 1,
                 "No process was assigned to the admitted job.");
         else

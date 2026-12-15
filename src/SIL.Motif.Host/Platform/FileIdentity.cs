@@ -36,9 +36,9 @@ public readonly partial record struct FileIdentity(ulong Volume, ulong Index, ul
     public static FileIdentity? Read(string path, bool followLinks = true, bool pathFallback = false)
     {
         path = Path.GetFullPath(path);
-        if (OperatingSystem.IsWindows()) return ReadWindows(path, pathFallback);
-        if (OperatingSystem.IsLinux()) return ReadLinux(AtCurrentWorkingDirectory, path, followLinks ? 0 : AtSymlinkNoFollow, path);
-        if (OperatingSystem.IsMacOS()) return ReadMac(path, followLinks);
+        if (HostPlatform.IsWindows) return ReadWindows(path, pathFallback);
+        if (HostPlatform.IsLinux) return ReadLinux(AtCurrentWorkingDirectory, path, followLinks ? 0 : AtSymlinkNoFollow, path);
+        if (HostPlatform.IsMacOS) return ReadMac(path, followLinks);
         throw new PlatformNotSupportedException(Unavailable);
     }
 
@@ -49,12 +49,12 @@ public readonly partial record struct FileIdentity(ulong Volume, ulong Index, ul
         try
         {
             handle.DangerousAddRef(ref added);
-            if (OperatingSystem.IsWindows()) return ReadWindowsHandle(handle);
+            if (HostPlatform.IsWindows) return ReadWindowsHandle(handle);
             var descriptor = handle.DangerousGetHandle().ToInt32();
-            if (OperatingSystem.IsLinux())
+            if (HostPlatform.IsLinux)
                 return ReadLinux(descriptor, string.Empty, AtEmptyPath | AtSymlinkNoFollow, "an open file")
                     ?? throw new IOException("Could not read the identity of an open file.");
-            if (OperatingSystem.IsMacOS()) return ReadMacDescriptor(descriptor);
+            if (HostPlatform.IsMacOS) return ReadMacDescriptor(descriptor);
             throw new PlatformNotSupportedException(Unavailable);
         }
         finally

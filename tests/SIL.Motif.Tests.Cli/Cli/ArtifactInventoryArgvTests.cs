@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -86,7 +87,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
             command.ExecuteNonQuery();
         }
         Assert.True(File.Exists(_store + "-wal"));
-        if (OperatingSystem.IsLinux()) File.Delete(_store + "-shm");
+        if (HostPlatform.IsLinux) File.Delete(_store + "-shm");
 
         var before = SnapshotTree(_root);
         var result = RunInventory();
@@ -875,7 +876,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
 
     private static void CreateHardLink(string existingPath, string linkPath)
     {
-        Assert.True(OperatingSystem.IsLinux());
+        Assert.True(HostPlatform.IsLinux);
         if (CreateLinuxHardLink(existingPath, linkPath) != 0)
         {
             var error = Marshal.GetLastPInvokeError();
@@ -996,6 +997,6 @@ public sealed class RequiresLinuxHardLinkIdentityFactAttribute : FactAttribute
 {
     public RequiresLinuxHardLinkIdentityFactAttribute()
     {
-        if (!OperatingSystem.IsLinux()) Skip = "The current physical file identity gate is Linux-only.";
+        if (!HostPlatform.IsLinux) Skip = "The current physical file identity gate is Linux-only.";
     }
 }

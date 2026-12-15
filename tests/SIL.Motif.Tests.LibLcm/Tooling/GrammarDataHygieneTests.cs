@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
@@ -287,7 +288,7 @@ public sealed class GrammarDataHygieneTests
         {
             InitGit(temp);
             // A line feed is not a legal file-name character on Windows; Unix keeps it to cover NUL-delimited git output.
-            var oddName = OperatingSystem.IsWindows() ? "space and-ñ line.txt" : "space and-ñ\nline.txt";
+            var oddName = HostPlatform.IsWindows ? "space and-ñ line.txt" : "space and-ñ\nline.txt";
             File.WriteAllBytes(Path.Combine(temp, oddName), RuntimePayload(temp));
             RunGit(temp, "add", "--", oddName);
             Assert.Equal(1, RunGuard("--index", temp));

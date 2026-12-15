@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Text;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
@@ -29,7 +30,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         var exe = Path.Combine(_folder, "fake-pangloss.sh");
         File.WriteAllText(exe, "#!/bin/sh\n" + (body ?? "form=$(head -n1 \"$2\")\nldml=$(tr -d '\"\\n' < \"$(dirname \"$2\")/WritingSystemStore/se.ldml\" 2>/dev/null)\n" +
             "printf '{\"schema\":\"pangloss.snapshot\",\"schemaVersion\":3,\"project\":{\"name\":\"%s\",\"exemplars\":\"%s\"},\"lexicon\":{\"form\":\"%s\"}}' \"$(basename \"$2\")\" \"$ldml\" \"$form\" > \"$4\"\n"));
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!HostPlatform.IsWindows) File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return exe;
     }
 
@@ -148,7 +149,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
             "cap=''\ntime=''\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --work-cap) cap=\"$2\";; --word-timeout-ms) time=\"$2\";; --analyses) out=\"$2\";; esac\n  shift\ndone\n" +
             "timed=false\nif [ -n \"$time\" ] && [ \"$time\" -le 1000 ]; then timed=true; fi\ncapped=false\nif [ \"$cap\" != unbounded ] && [ \"$cap\" -le 1000 ]; then capped=true; fi\n" +
             "printf '{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"slowword\",\"elapsedMs\":0,\"capped\":%s,\"timedOut\":%s,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}\\n' \"$capped\" \"$timed\" > \"$out\"\n");
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!HostPlatform.IsWindows) File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return exe;
     }
 

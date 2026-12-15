@@ -303,8 +303,8 @@ public sealed class KnownProjectsQueryTests : IDisposable
             foreach (var name in new[] { "SQLitePCLRaw.core.dll", "SQLitePCLRaw.provider.e_sqlite3.dll",
                          "SQLitePCLRaw.batteries_v2.dll", "Microsoft.Data.Sqlite.dll" })
                 File.Copy(Path.Combine(AppContext.BaseDirectory, name), Path.Combine(assemblyDirectory, name));
-            var nativeName = OperatingSystem.IsWindows() ? "e_sqlite3.dll"
-                : OperatingSystem.IsMacOS() ? "libe_sqlite3.dylib" : "libe_sqlite3.so";
+            var nativeName = HostPlatform.IsWindows ? "e_sqlite3.dll"
+                : HostPlatform.IsMacOS ? "libe_sqlite3.dylib" : "libe_sqlite3.so";
             File.Copy(Path.Combine(AppContext.BaseDirectory, nativeName),
                 Path.Combine(assemblyDirectory, nativeName));
         }

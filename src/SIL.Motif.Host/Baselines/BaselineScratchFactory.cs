@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -225,7 +226,7 @@ public sealed class BaselineScratchFactory
     {
         try
         {
-            if (OperatingSystem.IsWindows())
+            if (HostPlatform.IsWindows)
                 return CreateHardLinkW(WindowsExtendedPath(link), WindowsExtendedPath(existing), IntPtr.Zero)
                     ? 0 : Marshal.GetLastPInvokeError();
             return LinkUnix(existing, link) == 0 ? 0 : Marshal.GetLastPInvokeError();

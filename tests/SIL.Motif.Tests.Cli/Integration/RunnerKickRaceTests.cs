@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Commands;
@@ -114,7 +115,7 @@ public sealed class RunnerKickRaceTests : IDisposable
         return Wait.UntilAsync(() =>
         {
             // A fresh namespace lets us observe the waiter without competing for its one acquisition attempt.
-            if (!OperatingSystem.IsWindows()) return File.Exists(MachineScope.GetLockPath(name, machineWide: false));
+            if (!HostPlatform.IsWindows) return File.Exists(MachineScope.GetLockPath(name, machineWide: false));
             if (!Mutex.TryOpenExisting(name, out var waiter)) return false;
             waiter.Dispose();
             return true;

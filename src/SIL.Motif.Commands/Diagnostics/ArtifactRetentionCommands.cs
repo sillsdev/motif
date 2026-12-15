@@ -40,7 +40,7 @@ public static class ArtifactRetentionCommands
 
     // A live store is open for writing; Windows denies a read that does not share that access.
     private static readonly FileShare StoreReadShare =
-        OperatingSystem.IsWindows() ? FileShare.ReadWrite | FileShare.Delete : FileShare.Read;
+        HostPlatform.IsWindows ? FileShare.ReadWrite | FileShare.Delete : FileShare.Read;
     private static readonly string[] Families = ["assessment-runs", "assessment-sources", "baselines", "after-grammars"];
 
     /// <summary>Reads named database snapshots and the generated-artifact families without changing them.</summary>
@@ -390,19 +390,19 @@ public static class ArtifactRetentionCommands
             BufferSize = 81920,
             Options = FileOptions.SequentialScan,
         };
-        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        if (HostPlatform.IsLinux || HostPlatform.IsMacOS)
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        else if (!OperatingSystem.IsWindows())
+        else if (!HostPlatform.IsWindows)
             throw new PlatformNotSupportedException("Private artifact snapshots are not supported on this platform.");
 
         FileStream? file = null;
         try
         {
             file = new FileStream(path, options);
-            if (OperatingSystem.IsWindows())
+            if (HostPlatform.IsWindows)
                 EnsureWindowsSnapshotAccess(path, isDirectory: false, requireProtectedRules: false,
                     CurrentWindowsUser(), allowTokenOwner: true);
-            else if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+            else if (HostPlatform.IsLinux || HostPlatform.IsMacOS)
                 EnsureUnixOwnerOnly(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             else
                 throw new PlatformNotSupportedException("Private artifact snapshots are not supported on this platform.");
@@ -424,8 +424,8 @@ public static class ArtifactRetentionCommands
     private static DirectoryInfo CreatePrivateSnapshotRoot(string path)
     {
         if (EntryExists(path)) throw new IOException("The private snapshot path already exists.");
-        if (OperatingSystem.IsWindows()) return CreateWindowsPrivateSnapshotRoot(path);
-        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        if (HostPlatform.IsWindows) return CreateWindowsPrivateSnapshotRoot(path);
+        if (HostPlatform.IsLinux || HostPlatform.IsMacOS)
         {
             var ownerMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
             var directory = Directory.CreateDirectory(path, ownerMode);

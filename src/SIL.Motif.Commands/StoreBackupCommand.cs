@@ -312,7 +312,7 @@ public static partial class StoreBackupCommand
 
     private static string? OwnedFolderHolding(string destination, string storePath, ProjectLocator project)
     {
-        var windows = OperatingSystem.IsWindows();
+        var windows = HostPlatform.IsWindows;
         var parent = Path.GetDirectoryName(storePath)!;
         var real = ResolveRealPath(destination, windows);
         foreach (var owned in OwnedPaths(storePath, parent, Path.GetFileNameWithoutExtension(project.FullFwDataPath)))
@@ -540,7 +540,7 @@ public static partial class StoreBackupCommand
     /// <summary>True for a Windows sharing or lock violation in the exception chain.</summary>
     private static bool IsSharingViolation(Exception? exception)
     {
-        if (!OperatingSystem.IsWindows()) return false;
+        if (!HostPlatform.IsWindows) return false;
         for (; exception is not null; exception = exception.InnerException)
             if (exception is IOException && (exception.HResult & 0xFFFF) is 32 or 33) return true;
         return false;

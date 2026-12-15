@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -133,7 +134,7 @@ internal sealed class UnixFileLock : IDisposable
 
     internal UnixFileLock(string name, bool machineWide, WorkerLockAccess access)
     {
-        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
         _machineWide = machineWide;
         _access = access;
         _lockPath = GetLockPath(name, machineWide);
@@ -236,7 +237,7 @@ internal sealed class UnixFileLock : IDisposable
 
     private static int OpenFile(string path, bool machineWide, string description)
     {
-        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var mode = machineWide ? (UnixFileMode)0x1b6 : (UnixFileMode)0x180;
         CreateIfMissing(path, mode);
@@ -278,6 +279,6 @@ internal sealed class UnixFileLock : IDisposable
         return descriptor;
     }
 
-    private static int CloseOnExec => OperatingSystem.IsLinux() ? 0x80000 : 0x1000000;
-    private static int NoFollow => OperatingSystem.IsLinux() ? 0x20000 : 0x100;
+    private static int CloseOnExec => HostPlatform.IsLinux ? 0x80000 : 0x1000000;
+    private static int NoFollow => HostPlatform.IsLinux ? 0x20000 : 0x100;
 }

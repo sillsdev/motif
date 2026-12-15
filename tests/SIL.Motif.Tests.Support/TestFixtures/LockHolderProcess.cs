@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using Xunit;
 
@@ -22,7 +23,7 @@ internal sealed class LockHolderProcess : IDisposable
     internal static LockHolderProcess Start(string lockName, string readyFile, string? releaseFile = null)
     {
         var executable = Path.Combine(AppContext.BaseDirectory, "lock-holder",
-            OperatingSystem.IsWindows() ? "lock-holder.exe" : "lock-holder");
+            HostPlatform.IsWindows ? "lock-holder.exe" : "lock-holder");
         Assert.True(File.Exists(executable), "The lock holder was not built beside the tests: " + executable);
         var start = new ProcessStartInfo(executable)
         {

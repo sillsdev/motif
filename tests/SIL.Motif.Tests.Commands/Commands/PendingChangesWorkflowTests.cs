@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
 using SIL.LCModel;
@@ -455,8 +456,8 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public void TheUnixWouldBlockErrnoMeansHeldOnlyOnThePlatformThatUsesThatNumber()
     {
-        Assert.Equal(OperatingSystem.IsLinux(), ProjectFileHeldException.IsSharingViolation(new IOException("flock", 11)));
-        Assert.Equal(OperatingSystem.IsMacOS(), ProjectFileHeldException.IsSharingViolation(new IOException("flock", 35)));
+        Assert.Equal(HostPlatform.IsLinux, ProjectFileHeldException.IsSharingViolation(new IOException("flock", 11)));
+        Assert.Equal(HostPlatform.IsMacOS, ProjectFileHeldException.IsSharingViolation(new IOException("flock", 35)));
     }
 
     [Fact]

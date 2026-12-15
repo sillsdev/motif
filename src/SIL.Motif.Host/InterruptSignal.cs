@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Runtime.InteropServices;
 
 namespace SIL.Motif.Host;
@@ -32,7 +33,7 @@ public static partial class InterruptSignal
     /// <returns>True when SIGINT had been ignored and is now delivered.</returns>
     public static bool RestoreIfIgnored()
     {
-        if (OperatingSystem.IsWindows()) return false;
+        if (HostPlatform.IsWindows) return false;
         var current = Marshal.AllocHGlobal(SigactionBufferSize);
         try
         {

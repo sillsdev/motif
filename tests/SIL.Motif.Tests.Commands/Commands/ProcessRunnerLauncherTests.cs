@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -75,7 +76,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         {
             var parser = Path.Combine(directory, FakeParser.ExecutableFileName);
             File.WriteAllText(parser, "");
-            var executable = Path.Combine(directory, OperatingSystem.IsWindows() ? "runner.exe" : "runner");
+            var executable = Path.Combine(directory, HostPlatform.IsWindows ? "runner.exe" : "runner");
             var options = new JobRunnerLaunchOptions(Path.Combine(directory, "root"), parser)
             {
                 WorkerExecutable = executable,
@@ -107,7 +108,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         var launcher = new ProcessRunnerLauncher(IsolatedRunner.Options(root) with
         {
             WorkerExecutable = Path.Combine(root, "absent",
-                OperatingSystem.IsWindows() ? "SIL.Motif.Worker.exe" : "SIL.Motif.Worker"),
+                HostPlatform.IsWindows ? "SIL.Motif.Worker.exe" : "SIL.Motif.Worker"),
         });
         var warnings = new List<string>();
 
@@ -169,7 +170,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     [Fact]
     public void ALaunchedRunnerDoesNotInheritALockTheCallerHolds()
     {
-        if (!OperatingSystem.IsLinux())
+        if (!HostPlatform.IsLinux)
             return;
         var directory = Path.Combine(Path.GetTempPath(), "motif-fd-leak-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);

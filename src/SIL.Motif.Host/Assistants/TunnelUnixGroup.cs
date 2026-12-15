@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Host.Processes;
 using System.Runtime.InteropServices;
@@ -11,16 +12,16 @@ public static partial class TunnelUnixGroup
     /// <summary>Creates a new session before starting the tunnel, and adopts orphaned descendants on Linux.</summary>
     public static void StartSession()
     {
-        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
         if (SetSession() < 0) throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
-        if (OperatingSystem.IsLinux() && Prctl(36, 1, 0, 0, 0) != 0)
+        if (HostPlatform.IsLinux && Prctl(36, 1, 0, 0, 0) != 0)
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
     }
 
     /// <summary>Resolves a bundled client directory while it exists, for later recovery after an update.</summary>
     public static string CanonicalDirectory(string directory)
     {
-        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
         var resolved = RealPath(directory, IntPtr.Zero);
         if (resolved == IntPtr.Zero) return string.Empty;
         try { return Marshal.PtrToStringUTF8(resolved) ?? string.Empty; }
@@ -30,7 +31,7 @@ public static partial class TunnelUnixGroup
     /// <summary>Stops a verified group, or only verified bundled executables when its leader cannot be identified.</summary>
     public static bool Stop(int groupId, long leaderStart, bool supervisor = false, string bundledDirectory = "")
     {
-        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
         if (groupId <= 1 || (!supervisor && groupId == GetProcessGroup(0))) return false;
         if (!LeaderMatches(groupId, leaderStart)) return StopBundledMembers(groupId, bundledDirectory);
         var exclude = supervisor ? Environment.ProcessId : 0;
@@ -141,7 +142,7 @@ public static partial class TunnelUnixGroup
         {
             if (GetProcessGroup(pid) != groupId) return false;
             string? path;
-            if (OperatingSystem.IsLinux())
+            if (HostPlatform.IsLinux)
             {
                 var stat = File.ReadAllText($"/proc/{pid}/stat");
                 var end = stat.LastIndexOf(')');
@@ -161,7 +162,7 @@ public static partial class TunnelUnixGroup
 
     private static IEnumerable<int> GroupMembers(int groupId)
     {
-        if (OperatingSystem.IsLinux())
+        if (HostPlatform.IsLinux)
             return Directory.EnumerateDirectories("/proc").Select(Path.GetFileName)
                 .Select(name => int.TryParse(name, out var pid) ? pid : 0).Where(pid => pid > 0).ToArray();
         return MacGroupMembers(groupId);
@@ -194,8 +195,8 @@ public static partial class TunnelUnixGroup
     /// <summary>Reports whether a group still has a running member, excluding an optional supervisor.</summary>
     public static bool HasMembers(int groupId, int excludePid = 0)
     {
-        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        if (OperatingSystem.IsLinux())
+        if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
+        if (HostPlatform.IsLinux)
         {
             foreach (var directory in Directory.EnumerateDirectories("/proc"))
             {

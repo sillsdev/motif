@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -31,7 +32,7 @@ public static class TestScriptStandardInput
         var expectedToken = ExpectedToken;
         if (expectedToken is null) return null;
         cancellationToken.ThrowIfCancellationRequested();
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
         {
             var raw = GetStdHandle(StdInputHandle);
             if (raw == -1 || raw == 0) return null;

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -445,7 +446,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
         File.WriteAllText(Path.Combine(outside, "sentinel.txt"), "outside");
         var linkId = Guid.NewGuid().ToString("N");
         var link = Path.Combine(CopiesRoot, linkId);
-        if (!OperatingSystem.IsWindows())
+        if (!HostPlatform.IsWindows)
         {
             Directory.CreateSymbolicLink(link, outside);
             File.WriteAllText(link + ".owner", OwnerJson(linkId, 40003, 14, Now - TimeSpan.FromDays(2)));
@@ -455,7 +456,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
 
         Assert.True(Directory.Exists(unrelated));
         Assert.True(File.Exists(Path.Combine(outside, "sentinel.txt")));
-        if (!OperatingSystem.IsWindows())
+        if (!HostPlatform.IsWindows)
         {
             Assert.True(Directory.Exists(link));
             Assert.Equal(outside, new DirectoryInfo(link).LinkTarget is { } target

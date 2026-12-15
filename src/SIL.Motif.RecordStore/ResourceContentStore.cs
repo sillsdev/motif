@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
@@ -43,7 +44,7 @@ public sealed class ResourceContentStore(string storePath)
     // The new name must survive a power cut too; Windows has no directory handle to flush.
     private static void SyncDirectory(string directory)
     {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
+        if (!HostPlatform.IsUnix) return;
         try
         {
             var descriptor = Open(directory, 0);

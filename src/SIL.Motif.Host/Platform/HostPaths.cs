@@ -43,7 +43,7 @@ public static class HostPaths
     internal static bool IgnoresCase(OSPlatform platform) => platform == OSPlatform.Windows || platform == OSPlatform.OSX;
 
     private static OSPlatform CurrentPlatform() =>
-        OperatingSystem.IsWindows() ? OSPlatform.Windows : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux;
+        HostPlatform.IsWindows ? OSPlatform.Windows : HostPlatform.IsMacOS ? OSPlatform.OSX : OSPlatform.Linux;
 
     private sealed class Restore(Action undo) : IDisposable
     {

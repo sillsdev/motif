@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Runtime.InteropServices;
 
 namespace SIL.Motif.Host;
@@ -28,7 +29,7 @@ public static class CrashDialogs
     /// <summary>Turns the crash dialog off for this process and every process it starts afterwards.</summary>
     public static void Suppress()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!HostPlatform.IsWindows) return;
         SetErrorMode(GetErrorMode() | SemFailCriticalErrors | SemNoGpFaultErrorBox | SemNoOpenFileErrorBox);
         WerSetFlags(WerFaultReportingNoUi);
     }

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -15,7 +16,7 @@ public static class ProjectInitializationRecovery
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
         var fullProjectPath = Path.GetFullPath(projectPath);
-        var pathIdentity = OperatingSystem.IsWindows() ? fullProjectPath.ToUpperInvariant() : fullProjectPath;
+        var pathIdentity = HostPaths.Key(fullProjectPath);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pathIdentity))).ToLowerInvariant();
         return Path.Combine(Path.GetFullPath(workerRoot), RecoveryDirectoryName, digest + ".fwdata");
     }
@@ -31,7 +32,7 @@ public static class ProjectInitializationRecovery
         var recoveryDirectory = Path.GetDirectoryName(Path.GetFullPath(recoveryCopyPath))
             ?? throw new IOException("The project-initialization recovery path has no parent directory.");
         Directory.CreateDirectory(recoveryDirectory);
-        if (!OperatingSystem.IsWindows())
+        if (!HostPlatform.IsWindows)
             File.SetUnixFileMode(recoveryDirectory,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
@@ -50,7 +51,7 @@ public static class ProjectInitializationRecovery
                     BufferSize = CopyBufferSize,
                     Options = FileOptions.SequentialScan,
                 };
-                if (!OperatingSystem.IsWindows())
+                if (!HostPlatform.IsWindows)
                     options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
                 using var destination = new FileStream(temporaryPath, options);
                 source.CopyTo(destination, CopyBufferSize);

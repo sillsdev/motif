@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -27,7 +28,7 @@ public sealed class UnixPanGlossCaptureTests
             startInfo.ArgumentList.Add($"printf '%s' {ShellQuote(outputToken)}; " +
                 $"printf '%s' {ShellQuote(errorToken)} >&2; : > {ShellQuote(ready)}; sleep 60");
             using var containment = new UnixPanGlossJob(4UL * 1024 * 1024 * 1024,
-                OperatingSystem.IsLinux(), captureDirectory);
+                HostPlatform.IsLinux, captureDirectory);
             var process = containment.Start(startInfo);
             try
             {

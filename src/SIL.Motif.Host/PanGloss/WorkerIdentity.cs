@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 
@@ -9,9 +10,9 @@ public static partial class WorkerIdentity
     /// <summary>Returns the current Windows SID or Unix effective-user id namespace.</summary>
     public static string GetCurrentUserNamespace()
     {
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
             return WindowsIdentity.GetCurrent().User?.Value ?? "unknown-user";
-        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        if (HostPlatform.IsLinux || HostPlatform.IsMacOS)
             return "uid-" + GetEffectiveUserId().ToString(System.Globalization.CultureInfo.InvariantCulture);
         return "unknown-user";
     }

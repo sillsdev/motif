@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
 
@@ -21,7 +22,7 @@ public sealed class TunnelProcessRegistry(string directory)
             try { record = JsonSerializer.Deserialize<TunnelProcessRecord>(File.ReadAllText(path)); }
             catch (JsonException) { continue; }
             if (record is null || IsOwnerAlive(record.OwnerPid, record.OwnerStart)) continue;
-            if (!OperatingSystem.IsWindows() && record.Pgid > 1)
+            if (!HostPlatform.IsWindows && record.Pgid > 1)
             {
                 if (TunnelUnixGroup.Stop(record.Pgid, record.LeaderStart, bundledDirectory: record.BundledDirectory)) File.Delete(path);
                 continue;
@@ -130,7 +131,7 @@ public sealed class TunnelProcessRegistry(string directory)
 
     private FileStream Acquire()
     {
-        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(_directory);
+        if (HostPlatform.IsWindows) Directory.CreateDirectory(_directory);
         else Directory.CreateDirectory(_directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var path = Path.Combine(_directory, "tunnels.lock");
         while (true)

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text.Json;
 using SIL.LCModel;
@@ -86,7 +87,7 @@ internal static class FixtureDiskCache
             }
 
             // An open descendant can deny the rename on Windows even though the fixture is readable.
-            var renameDenied = OperatingSystem.IsWindows() &&
+            var renameDenied = HostPlatform.IsWindows &&
                 exception.HResult is WindowsAccessDenied or WindowsSharingViolation;
             if (renameDenied || Directory.Exists(final)) return new(staging, metadata, false);
             throw;

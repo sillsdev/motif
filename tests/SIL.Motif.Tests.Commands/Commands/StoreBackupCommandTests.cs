@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -640,7 +641,7 @@ public sealed class StoreBackupCommandTests : IDisposable
         command.ExecuteNonQuery();
         Assert.True(new FileInfo(Store + "-wal").Length > 0, "the committed row must be only in the WAL");
         // Windows cannot rename a file a handle holds open, so close the holder there.
-        if (closeOnWindows && OperatingSystem.IsWindows())
+        if (closeOnWindows && HostPlatform.IsWindows)
         {
             _walHolder.Dispose();
             _walHolder = null;
@@ -674,7 +675,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     }
 
     /// <summary>True where the holder stays open, so the WAL and shm remain to be moved.</summary>
-    private static bool SidecarsSurviveTheHolder => !OperatingSystem.IsWindows();
+    private static bool SidecarsSurviveTheHolder => !HostPlatform.IsWindows;
 
     private StoreBackupResponse BackupThenDiverge()
     {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -201,7 +202,7 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
         var specPath = Path.Combine(root, "sample.json");
         await RuntimeSampleProjectFixture.WriteSampleAsync(specPath, fixture.Sample);
         var builder = Path.Combine(BuildOutput.ProductDirectory,
-            OperatingSystem.IsWindows() ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+            HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
         var build = new ProcessStartInfo(builder);
         build.ArgumentList.Add("build");
         build.ArgumentList.Add(specPath);

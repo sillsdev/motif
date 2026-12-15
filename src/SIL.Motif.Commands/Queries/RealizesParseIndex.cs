@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -1216,7 +1217,7 @@ internal sealed class BuildLock : IDisposable
     /// error from flock on Unix. Any other failure (a missing folder, a read-only one, a full disk) is not a wait.
     /// </summary>
     internal static bool IsLockHeld(IOException exception) =>
-        OperatingSystem.IsWindows() ? (exception.HResult & 0xFFFF) is 32 or 33 : exception.HResult is 11 or 35;
+        HostPlatform.IsWindows ? (exception.HResult & 0xFFFF) is 32 or 33 : exception.HResult is 11 or 35;
 
     /// <summary>True when nobody holds the lock file, so it may be deleted.</summary>
     internal static bool IsFree(string lockPath)

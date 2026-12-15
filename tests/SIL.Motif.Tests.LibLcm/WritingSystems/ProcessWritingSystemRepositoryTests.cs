@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.Motif.Host.LcmUtils;
@@ -35,14 +36,14 @@ public sealed class ProcessWritingSystemRepositoryTests
         var root = Path.Combine(BuildOutput.ProductDirectory, "RepositoryLockIdentity",
             Guid.NewGuid().ToString("N"));
         var repositoryPath = Path.Combine(root, "WritingSystems");
-        var aliasPath = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+        var aliasPath = HostPlatform.IsWindows || HostPlatform.IsMacOS
             ? Path.Combine(root, "WRITINGSYSTEMS")
             : Path.Combine(root, "writing-systems-link");
         Directory.CreateDirectory(repositoryPath);
 
         try
         {
-            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+            if (!HostPlatform.IsWindows && !HostPlatform.IsMacOS)
                 Directory.CreateSymbolicLink(aliasPath, repositoryPath);
 
             Assert.Equal(
@@ -175,7 +176,7 @@ public sealed class ProcessWritingSystemRepositoryTests
 
             Assert.DoesNotContain(created, name => name.EndsWith(".localrepoupdate", StringComparison.Ordinal));
             // Only Linux's watcher is relied on to report a rename over the file as a non-delete.
-            if (OperatingSystem.IsLinux()) Assert.DoesNotContain(fileName, deleted);
+            if (HostPlatform.IsLinux) Assert.DoesNotContain(fileName, deleted);
             Assert.Contains("2002", File.ReadAllText(Path.Combine(folder, fileName)));
         }
         finally
@@ -256,7 +257,7 @@ public sealed class ProcessWritingSystemRepositoryTests
             Guid.NewGuid().ToString("N"));
         var repositoryRoot = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
         var builderPath = Path.Combine(BuildOutput.ProductDirectory,
-            OperatingSystem.IsWindows() ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+            HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
         var samplePath = Path.Combine(SyntheticSampleInputs.SampleDirectory(repositoryRoot, "synthetic-turkic"), "sample.json");
         Directory.CreateDirectory(root);
 

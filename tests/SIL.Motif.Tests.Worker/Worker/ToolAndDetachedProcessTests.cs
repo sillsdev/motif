@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
 using SIL.Motif.Tests.TestFixtures;
@@ -102,7 +103,7 @@ public sealed class ToolAndDetachedProcessTests
             Assert.True(int.TryParse(exited.StandardOutput.Trim(), out var helper),
                 $"the helper reported no pid: exit {exited.ExitCode}, output '{exited.StandardOutput}', error '{exited.StandardError}'");
             Assert.Equal(0, exited.ExitCode);
-            Assert.True(UnixProcessIdentity.ProcessExists(helper) && !(OperatingSystem.IsLinux() && IsZombie(helper)),
+            Assert.True(UnixProcessIdentity.ProcessExists(helper) && !(HostPlatform.IsLinux && IsZombie(helper)),
                 "the helper was killed with the tool");
             File.WriteAllText(release, "go");
         }

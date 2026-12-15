@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Installation;
 using Xunit;
 
@@ -8,10 +9,10 @@ public sealed class InstallRegistrationTests
     [Fact]
     public void AddingAnExistingInstallDirectoryDoesNotDuplicateTheUserPathEntry()
     {
-        var current = OperatingSystem.IsWindows()
+        var current = HostPlatform.IsWindows
             ? @"C:\tools;C:\Apps\Motif"
             : "/usr/bin:/home/user/.local/opt/motif";
-        var installDirectory = OperatingSystem.IsWindows() ? @"c:\apps\motif" : "/home/user/.local/opt/motif";
+        var installDirectory = HostPlatform.IsWindows ? @"c:\apps\motif" : "/home/user/.local/opt/motif";
 
         var updated = InstallRegistration.AddUserPathEntry(current, installDirectory);
 
@@ -21,11 +22,11 @@ public sealed class InstallRegistrationTests
     [Fact]
     public void RemovingAnInstallDirectoryPreservesUnrelatedUserPathEntries()
     {
-        var current = OperatingSystem.IsWindows()
+        var current = HostPlatform.IsWindows
             ? @"C:\tools;C:\Apps\Motif;D:\helpers"
             : "/usr/bin:/home/user/.local/opt/motif:/opt/helpers";
-        var installDirectory = OperatingSystem.IsWindows() ? @"c:\apps\motif" : "/home/user/.local/opt/motif";
-        var expected = OperatingSystem.IsWindows() ? @"C:\tools;D:\helpers" : "/usr/bin:/opt/helpers";
+        var installDirectory = HostPlatform.IsWindows ? @"c:\apps\motif" : "/home/user/.local/opt/motif";
+        var expected = HostPlatform.IsWindows ? @"C:\tools;D:\helpers" : "/usr/bin:/opt/helpers";
 
         var updated = InstallRegistration.RemoveUserPathEntry(current, installDirectory);
 

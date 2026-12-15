@@ -24,7 +24,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         var workspacePath = Path.GetFullPath(Path.Combine(Path.GetTempPath(),
             "motif-portable-worker-" + Guid.NewGuid().ToString("N")));
         var package = Path.Combine(workspacePath, "package");
-        var suffix = OperatingSystem.IsWindows() ? ".exe" : "";
+        var suffix = HostPlatform.IsWindows ? ".exe" : "";
         var workerHost = Path.Combine(package, "SIL.Motif.Worker" + suffix);
         var workerAssets = new[]
         {
@@ -283,14 +283,14 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
     private static string RuntimeIdentifier()
     {
         var architecture = RuntimeInformation.ProcessArchitecture;
-        if (OperatingSystem.IsWindows() && architecture == Architecture.X64) return "win-x64";
-        if (OperatingSystem.IsLinux() && architecture == Architecture.X64) return "linux-x64";
-        if (OperatingSystem.IsMacOS() && architecture == Architecture.Arm64) return "osx-arm64";
-        if (OperatingSystem.IsMacOS() && architecture == Architecture.X64) return "osx-x64";
+        if (HostPlatform.IsWindows && architecture == Architecture.X64) return "win-x64";
+        if (HostPlatform.IsLinux && architecture == Architecture.X64) return "linux-x64";
+        if (HostPlatform.IsMacOS && architecture == Architecture.Arm64) return "osx-arm64";
+        if (HostPlatform.IsMacOS && architecture == Architecture.X64) return "osx-x64";
         throw new PlatformNotSupportedException("No portable package RID is defined for this platform.");
     }
 
-    private static string WorkerProcessName(string executable) => OperatingSystem.IsWindows()
+    private static string WorkerProcessName(string executable) => HostPlatform.IsWindows
         ? Path.GetFileNameWithoutExtension(executable)
         : Path.GetFileName(executable);
 

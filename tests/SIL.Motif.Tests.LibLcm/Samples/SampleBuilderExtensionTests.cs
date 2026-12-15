@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
 using SIL.Motif.Host.LcmUtils;
@@ -276,7 +277,7 @@ public sealed class SampleBuilderExtensionTests
     private static async Task<JsonDocument> BuildAsync(string root, string samplePath, string bugsPath, string[] bugIds)
     {
         var builder = Path.Combine(BuildOutput.ProductDirectory,
-            OperatingSystem.IsWindows() ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+            HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
         var start = new ProcessStartInfo(builder) { RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add("build");
         start.ArgumentList.Add(samplePath);

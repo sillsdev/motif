@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Runtime.Versioning;
@@ -54,7 +55,7 @@ public sealed class ArtifactInventorySnapshotPrivacyTests : IDisposable
         var normalized = ArtifactRetentionCommands.RequireDirectoryPath(filesystemRoot, "root");
 
         Assert.Equal(filesystemRoot, normalized);
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
             Assert.Equal(Path.DirectorySeparatorChar, filesystemRoot[^1]);
         else
             Assert.Equal(Path.DirectorySeparatorChar.ToString(), filesystemRoot);
@@ -80,7 +81,7 @@ public sealed class ArtifactInventorySnapshotPrivacyTests : IDisposable
 
     private static void AssertOwnerOnly(string path, bool isDirectory)
     {
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
         {
             AssertWindowsOwnerOnly(path, isDirectory);
             return;

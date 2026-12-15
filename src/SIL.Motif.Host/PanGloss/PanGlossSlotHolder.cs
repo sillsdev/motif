@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -28,7 +29,7 @@ internal sealed record PanGlossSlotHolder(
     internal static string PathFor(IReadOnlyList<string> slotNames)
     {
         var lockPath = MachineScope.GetLockPath(slotNames[0], machineWide: true);
-        if (!OperatingSystem.IsWindows() ||
+        if (!HostPlatform.IsWindows ||
             !string.IsNullOrWhiteSpace(MotifSettings.Text(MotifSettings.TestWorkerLockNamespace)))
             return lockPath + ".holder";
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),

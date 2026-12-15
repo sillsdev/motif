@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Parser;
 using Xunit;
 
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.Parser;
 /// </summary>
 public sealed class PanGlossNotFoundMessageTests
 {
-    private static readonly string ParserFileName = OperatingSystem.IsWindows() ? "pangloss.exe" : "pangloss";
+    private static readonly string ParserFileName = HostPlatform.IsWindows ? "pangloss.exe" : "pangloss";
     private static readonly string ApplicationDirectory = Path.Combine(Path.GetTempPath(), "motif-app");
     private static readonly string RepositoryRoot = Path.Combine(Path.GetTempPath(), "motif-repo");
 

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host;
 using System.Collections.ObjectModel;
 using System.Text;
@@ -121,7 +122,7 @@ public sealed class WorkspaceOwnership : IWorkspaceOwnership
 
     private static bool IsMacOsPrivateDirectoryAlias(string path)
     {
-        if (!OperatingSystem.IsMacOS()) return false;
+        if (!HostPlatform.IsMacOS) return false;
         var normalized = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
         var targetPath = normalized switch
         {

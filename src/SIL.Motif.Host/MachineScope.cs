@@ -32,9 +32,9 @@ public static class MachineScope
     internal static string GetLockPath(string name, bool machineWide)
     {
         var identity = machineWide ? "machine:" + name :
-            OperatingSystem.IsWindows() ? "user:" + Environment.UserName + ":" + name :
+            HostPlatform.IsWindows ? "user:" + Environment.UserName + ":" + name :
                 "user:" + UnixNative.GetEffectiveUserId() + ":" + name;
-        var directory = machineWide && !OperatingSystem.IsWindows() ? "/tmp" : TempRoot;
+        var directory = machineWide && !HostPlatform.IsWindows ? "/tmp" : TempRoot;
         var testNamespace = MotifSettings.Text(MotifSettings.TestWorkerLockNamespace);
         if (!string.IsNullOrWhiteSpace(testNamespace))
         {
@@ -54,7 +54,7 @@ public static class MachineScope
             return Scratch("SIL.Motif.Tests.WorkerLockRegistries", Sha256Lower(scope + testNamespace), "registry");
         }
 
-        var directory = machineWide && !OperatingSystem.IsWindows() ? "/tmp" : TempRoot;
+        var directory = machineWide && !HostPlatform.IsWindows ? "/tmp" : TempRoot;
         var name = machineWide ? "motif-lock-registry-machine" :
             "motif-lock-registry-user-" + UnixNative.GetEffectiveUserId();
         return Path.Combine(directory, name);
@@ -70,7 +70,7 @@ public static class MachineScope
     internal static string PanGlossSmallLane(IReadOnlyList<string> slotNames) => slotNames[0] + "-small";
 
     /// <summary>The runner-ownership lock for one user, before any worker root.</summary>
-    internal static string WorkerOwner(string userNamespace) => OperatingSystem.IsWindows()
+    internal static string WorkerOwner(string userNamespace) => HostPlatform.IsWindows
         ? @"Local\SIL.Motif.Worker.Owner." + userNamespace
         : "SIL.Motif.Worker.Owner." + userNamespace;
 
@@ -116,7 +116,7 @@ public static class MachineScope
     {
         var path = RealPath(Path.GetFullPath(dataSource), 0);
         var foldCase = HostPaths.IgnoreCase ||
-            (OperatingSystem.IsLinux() && path.StartsWith("/mnt/", StringComparison.Ordinal));
+            (HostPlatform.IsLinux && path.StartsWith("/mnt/", StringComparison.Ordinal));
         if (foldCase) path = path.ToUpperInvariant();
         return "Global\\Motif.ParseLease." + Sha256Lower(path);
     }

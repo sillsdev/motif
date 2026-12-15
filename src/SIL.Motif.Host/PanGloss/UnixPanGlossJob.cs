@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -187,8 +188,8 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
     {
         if (_cgroup?.IsPopulated == true) return true;
         if (Signal(-processId, 0) != 0 && UnixNative.LastError == 3) return false;
-        if (OperatingSystem.IsLinux()) return LinuxProcessGroupMemory.HasLiveMember(processId);
-        return OperatingSystem.IsMacOS() && MacProcessGroupMemory.Instance.ListProcessIds(processId).Length != 0;
+        if (HostPlatform.IsLinux) return LinuxProcessGroupMemory.HasLiveMember(processId);
+        return HostPlatform.IsMacOS && MacProcessGroupMemory.Instance.ListProcessIds(processId).Length != 0;
     }
 
     private bool _leaveDescendants;
@@ -222,8 +223,8 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
 
     private IProcessGroupMemory GroupMemory()
     {
-        if (_linux && OperatingSystem.IsLinux()) return new LinuxProcessGroupMemory();
-        if (!_linux && OperatingSystem.IsMacOS()) return MacProcessGroupMemory.Instance;
+        if (_linux && HostPlatform.IsLinux) return new LinuxProcessGroupMemory();
+        if (!_linux && HostPlatform.IsMacOS) return MacProcessGroupMemory.Instance;
         throw new PlatformNotSupportedException("Parser memory sampling requires Linux or macOS.");
     }
 
@@ -267,7 +268,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
 
     private static FileStream CreateCaptureStream(string? captureDirectory)
     {
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
             throw new PlatformNotSupportedException("Private parser captures require a Unix platform.");
         var options = new FileStreamOptions
         {

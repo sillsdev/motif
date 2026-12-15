@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using Xunit;
 
 namespace SIL.Motif.Tests.TestFixtures;
@@ -18,7 +19,7 @@ internal static class ReadOnlyDirectory
 {
     // Root bypasses directory permission checks, so the directory never becomes read-only to this process.
     internal static string? SkipReason =>
-        OperatingSystem.IsWindows()
+        HostPlatform.IsWindows
             ? "A read-only directory is modelled with Unix file modes, which Windows does not have."
             : Environment.IsPrivilegedProcess
                 ? "Running as root (effective user id 0) ignores directory write permissions, so a read-only " +

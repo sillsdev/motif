@@ -52,12 +52,25 @@ internal static class TestHygiene
     private const string TimerReason =
         "a deadline or wait on the shared thread pool can lag under load; use Timing After (Deadline), Watch or Block";
 
+    private const string OsCheckReason =
+        "the OS is asked through HostPlatform (IsWindows, IsLinux, IsMacOS, IsUnix) and a path's case rule through HostPaths, so one module owns each platform decision";
+
+    private const string NativeImportReason =
+        "a native import is declared in the interop seam (Host/Platform, Host/Processes, UnixNative, WindowsCpuJob or Tests.Support) and called through its wrapper, so each OS call has one declaration";
+
+    private const string NativeImportScope =
+        "src/|tests/SIL.Motif.Tests.|!src/SIL.Motif.App/|!src/SIL.Motif.Host/Platform/|!src/SIL.Motif.Host/Processes/|!src/SIL.Motif.Host/PanGloss/UnixNative.cs|!src/SIL.Motif.Host/PanGloss/WindowsCpuJob.cs|!tests/SIL.Motif.Tests.App|!tests/SIL.Motif.Tests.Support/";
+
+    // The paused App and the stand-alone generator (which cannot reach Host) are out of scope; HostPlatform is the seam.
+    private const string OsCheckScope =
+        "src/|tests/SIL.Motif.Tests.|!src/SIL.Motif.App/|!src/SIL.Motif.Generator/|!src/SIL.Motif.Host/Platform/HostPlatform.cs|!tests/SIL.Motif.Tests.App";
+
     private const string TimedFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Parsimony/|src/SIL.Motif.Worker.Runtime/Jobs/";
 
     /// <summary>
     /// One row per banned token (a leading <c>~</c> makes it a regex): what it is, why not (naming what to use instead), and the folder prefix it is banned under
-    /// (empty for everywhere; several are separated by <c>|</c>). Add a row to ban another.
+    /// (empty for everywhere; several are separated by <c>|</c>, and a prefix marked <c>!</c> is carved out of the others). Add a row to ban another.
     /// </summary>
     internal static readonly (string Token, string Reason, string Scope)[] BannedSymbols =
     [
@@ -92,6 +105,10 @@ internal static class TestHygiene
             "a machine-wide lock is a MachineScope name held by a WorkerMutexOwner; a raw named wait handle can miss its peer", "src/"),
         ("using static System.Environment",
             "importing Environment's members would hide an environment read from the rule above; call Environment members by name", "src/"),
+        ("[DllImport(", NativeImportReason, NativeImportScope),
+        ("[LibraryImport(", NativeImportReason, NativeImportScope),
+        ("OperatingSystem.Is", OsCheckReason, OsCheckScope),
+        ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),
         (".CancelAfter(", TimerReason, TimedFolders),
         (".ContinueWith(", TimerReason, TimedFolders),
         ("~new CancellationTokenSource\\([^)\\s]", TimerReason, TimedFolders),
@@ -485,6 +502,14 @@ internal static class TestHygiene
         return text.ToString();
     }
 
+    /// <summary>Whether a path is under one of the scope's folders and under none of the ones marked <c>!</c>.</summary>
+    private static bool InScope(string path, string scope)
+    {
+        var prefixes = scope.Split('|');
+        return prefixes.Any(prefix => !prefix.StartsWith('!') && path.StartsWith(prefix, StringComparison.Ordinal)) &&
+            !prefixes.Any(prefix => prefix.StartsWith('!') && path.StartsWith(prefix[1..], StringComparison.Ordinal));
+    }
+
     /// <summary>Every violation in one file, in line order.</summary>
     internal static IEnumerable<TestViolation> ScanFile(string path, IReadOnlyList<string> lines)
     {
@@ -496,7 +521,7 @@ internal static class TestHygiene
 
             foreach (var (token, reason, scope) in BannedSymbols)
             {
-                if (!scope.Split('|').Any(prefix => path.StartsWith(prefix, StringComparison.Ordinal))) continue;
+                if (!InScope(path, scope)) continue;
                 var comment = CommentStart(line);
                 var hits = token.StartsWith('~')
                     ? Regex.Matches(line, token[1..]).Select(match => match.Index)

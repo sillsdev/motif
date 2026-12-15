@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Requests;
@@ -242,7 +243,7 @@ public sealed class OutFileGuardTests : IDisposable
         var own = Path.Combine(_root, "own.json");
         Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("one"), false, null));
         var linked = Path.Combine(_root, "linked.json");
-        if (OperatingSystem.IsWindows()) return;
+        if (HostPlatform.IsWindows) return;
         using (var link = System.Diagnostics.Process.Start("ln", [own, linked])!) { link.WaitForExit(); if (link.ExitCode != 0) return; }
         Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("two"), true, null));
         Assert.Equal("two", File.ReadAllText(own));

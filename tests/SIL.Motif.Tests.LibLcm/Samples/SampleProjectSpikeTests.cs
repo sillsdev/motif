@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -526,7 +527,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
         string root, string specPath, string bugsPath, string[] bugIds, string variant)
     {
         var builder = Path.Combine(BuildOutput.ProductDirectory,
-            OperatingSystem.IsWindows() ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+            HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
         var start = new ProcessStartInfo(builder) { RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add("build");
         start.ArgumentList.Add(specPath);
@@ -721,7 +722,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
     private static async Task<ProcessResult> RunBuilderAsync(string root, string specPath)
     {
         var builder = Path.Combine(BuildOutput.ProductDirectory,
-            OperatingSystem.IsWindows() ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+            HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
         Assert.True(File.Exists(builder), "Build the solution before running the sample spikes.");
         var start = new ProcessStartInfo(builder) { RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add("build");

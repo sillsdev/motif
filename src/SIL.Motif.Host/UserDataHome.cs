@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 namespace SIL.Motif.Host;
 
 /// <summary>
@@ -17,7 +18,7 @@ public static class UserDataHome
     {
         get
         {
-            if (OperatingSystem.IsWindows())
+            if (HostPlatform.IsWindows)
                 return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var xdg = AmbientEnvironment.Get("XDG_DATA_HOME");
             if (!string.IsNullOrWhiteSpace(xdg) && System.IO.Path.IsPathRooted(xdg))

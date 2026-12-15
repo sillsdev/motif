@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Reflection.PortableExecutable;
@@ -107,7 +108,7 @@ public sealed record ParserIdentity(string Version, string Sha256, string Path)
 
     private static bool LooksExecutable(FileStream file, string path)
     {
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
         {
             using var executable = OpenExecutable(path, 0x20, FileShare.ReadWrite | FileShare.Delete,
                 IntPtr.Zero, FileMode.Open, 0, IntPtr.Zero);
@@ -119,7 +120,7 @@ public sealed record ParserIdentity(string Version, string Sha256, string Path)
                 !flags.HasFlag(Characteristics.Dll) && headers.CoffHeader.Machine is Machine.Amd64 or Machine.Arm64;
         }
 
-        if ((!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Access(path, 1) != 0) return false;
+        if ((!HostPlatform.IsLinux && !HostPlatform.IsMacOS) || Access(path, 1) != 0) return false;
         Span<byte> header = stackalloc byte[64];
         var read = file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
         if (read >= 2 && header[0] == '#' && header[1] == '!')
@@ -137,7 +138,7 @@ public sealed record ParserIdentity(string Version, string Sha256, string Path)
             return !interpreter.IsEmpty && interpreter[0] == '/' && Access(interpreter.ToString(), 1) == 0;
         }
 
-        if (OperatingSystem.IsMacOS())
+        if (HostPlatform.IsMacOS)
             return read >= 32 && BinaryPrimitives.ReadUInt32BigEndian(header) is 0xfeedfacf or 0xcffaedfe or
                 0xcafebabe or 0xbebafeca or 0xcafebabf or 0xbfbafeca;
 
