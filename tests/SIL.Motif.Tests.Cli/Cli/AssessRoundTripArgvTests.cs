@@ -189,11 +189,81 @@ public sealed class AssessRoundTripArgvTests : IDisposable
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
         Assert.True(string.IsNullOrWhiteSpace(result.Output), result.Output);
-        var failure = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
+        FailureEnvelope failure;
+        try
+        {
+            failure = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
+        }
+        catch (System.Text.Json.JsonException exception)
+        {
+            throw new Xunit.Sdk.XunitException(
+                $"Standard error was not a failure envelope ({exception.Message}). It was: [{result.Error}]");
+        }
         Assert.Equal(expectedCode, failure.Code);
         Assert.Equal(FailureReason.Refused, failure.Reason);
         Assert.Equal(exitCode.ToString(CultureInfo.InvariantCulture), failure.Detail!["exitCode"]);
         Assert.Equal(0L, ReadAssessmentCount(project));
+    }
+
+    [Fact]
+    public async Task AJsonCommandKeepsStandardErrorToTheEnvelopeAndLogsWhatElseItWroteThere()
+    {
+        var project = _pristine.CopyProjectFile();
+        await CaptureBaseline(project);
+        var parser = CopyFakeParser(new { mode = "killed" });
+        var words = Path.Combine(_root, "waiting-words.txt");
+        File.WriteAllText(words, "motifa\n");
+        var slotNamespace = Guid.NewGuid().ToString("N");
+        var slots = SIL.Motif.Host.PanGloss.MachinePanGlossQueue.GetDefaultSlotNames(slotNamespace);
+        var release = new TaskCompletionSource();
+        var admitted = new CountdownEvent(2);
+        using var batchHolder = new SIL.Motif.Host.PanGloss.MachinePanGlossQueue(slots);
+        // The assessment may queue in either lane, so a holder sits in each.
+        var held = new[]
+        {
+            batchHolder.RunAsync("batch-holder", async (_, _) => { admitted.Signal(); await release.Task; return 0; },
+                CancellationToken.None),
+            batchHolder.RunAsync("small-holder", async (_, _) => { admitted.Signal(); await release.Task; return 0; },
+                CancellationToken.None, jobClass: SIL.Motif.Host.PanGloss.PanGlossJobClass.Small),
+        };
+        Assert.True(admitted.Wait(TimeSpan.FromSeconds(30)));
+
+        var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
+            "assess", project, "--words", words, "--json");
+        start.Environment[SIL.Motif.Host.Installation.MotifUpdateGate.TestNamespaceVariable] = Guid.NewGuid().ToString("N");
+        start.Environment["MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE"] = slotNamespace;
+        var running = CliProcess.RunAsync(start);
+        var log = Path.ChangeExtension(project, ".motif.log");
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (!(File.Exists(log) && File.ReadAllText(log).Contains("waiting for the machine's PanGloss parser slots")) &&
+               DateTime.UtcNow < deadline)
+            await Task.Delay(100);
+        release.SetResult();
+        await Task.WhenAll(held);
+        var result = await running;
+
+        Assert.True(File.Exists(log) && File.ReadAllText(log).Contains("waiting for the machine's PanGloss parser slots"),
+            "The log did not receive the wait line. " + result.Error + result.Output);
+        var failure = System.Text.Json.JsonDocument.Parse(result.Error);
+        Assert.Equal("assess.parser-killed", failure.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task AJsonCommandWithAnUnresolvableProjectPathStillAnswersWithOneEnvelope()
+    {
+        var tooLong = Path.Combine(_root, new string('p', 6000), "x.fwdata");
+        var start = CliProcess.CreateStartInfo(_workerRoot, null, false, "assess", tooLong, "--json");
+        var result = await CliProcess.RunAsync(start);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(result.Output), result.Output);
+        System.Text.Json.JsonDocument envelope;
+        try { envelope = System.Text.Json.JsonDocument.Parse(result.Error); }
+        catch (System.Text.Json.JsonException exception)
+        {
+            throw new Xunit.Sdk.XunitException($"Standard error was not one envelope ({exception.Message}): [{result.Error}]");
+        }
+        Assert.False(envelope.RootElement.GetProperty("ok").GetBoolean());
     }
 
     [Fact]

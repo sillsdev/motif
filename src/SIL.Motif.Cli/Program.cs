@@ -85,8 +85,23 @@ public static int Main(string[] args)
     var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
     foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
         environment[(string)entry.Key] = entry.Value?.ToString();
-    return CliCallNote.Run(environment, args, () => Run(args, Console.Out, Console.Error, environment,
-        static (project, reportWarning) => ProcessRunnerLauncher.FromEnvironment().Start(project, reportWarning)));
+    var envelopeStream = Console.Error;
+    JsonModeDiagnosticWriter? diagnostics = null;
+    if (Array.IndexOf(args, "--json") >= 0)
+    {
+        diagnostics = JsonModeDiagnosticWriter.For(args, environment.TryGetValue(RunnerOptions.RootVariable, out var runnerRoot)
+            && !string.IsNullOrWhiteSpace(runnerRoot) ? runnerRoot : RunnerOptions.DefaultRoot);
+        Console.SetError(diagnostics);
+    }
+    try
+    {
+        return CliCallNote.Run(environment, args, () => Run(args, Console.Out, envelopeStream, environment,
+            static (project, reportWarning) => ProcessRunnerLauncher.FromEnvironment().Start(project, reportWarning)));
+    }
+    finally
+    {
+        diagnostics?.Flush();
+    }
 }
 
 /// <summary>The exit code <c>jobs wait</c> gives a job that ended without completing, or <see langword="null"/> when it completed.</summary>
