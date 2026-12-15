@@ -60,6 +60,22 @@ public static class InvocationOutput
         return scope;
     }
 
+    /// <summary>The scope open in this async flow, for work that runs later on a flow that never saw it.</summary>
+    internal static object? Capture() => Current.Value;
+
+    /// <summary>Makes a <see cref="Capture"/>d scope the open one until the returned handle is disposed.</summary>
+    internal static IDisposable Reinstate(object? captured)
+    {
+        var previous = Current.Value;
+        Current.Value = (Scope?)captured;
+        return new Restore(previous);
+    }
+
+    private sealed class Restore(Scope? previous) : IDisposable
+    {
+        public void Dispose() => Current.Value = previous;
+    }
+
     /// <summary>Opens standard input: the innermost open scope's own stream when it brought one, else the process's.</summary>
     internal static Stream OpenStandardInput()
     {

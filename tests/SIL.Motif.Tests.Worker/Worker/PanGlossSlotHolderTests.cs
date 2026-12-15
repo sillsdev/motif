@@ -154,4 +154,89 @@ public sealed class PanGlossSlotHolderTests : IDisposable
             File.Delete(recordPath);
         }
     }
+
+    [Fact]
+    public async Task AWaitWhoseDeadlineHasPassedBeforeItsFirstLookStillNamesTheHolder()
+    {
+        var (names, recordPath) = NewNames();
+        var release = new TaskCompletionSource();
+        var admitted = new TaskCompletionSource();
+        using var holder = new MachinePanGlossQueue(names);
+        using var waiter = new MachinePanGlossQueue(names);
+        var notices = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        waiter.WaitNotice = notices.Enqueue;
+        waiter.NoticeDelay = TimeSpan.Zero;
+        try
+        {
+            var held = holder.RunAsync("held", async (_, _) =>
+            {
+                admitted.SetResult();
+                await release.Task;
+                return 1;
+            }, CancellationToken.None);
+            await admitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Task<int> blocked;
+            using (PanGlossSlotWait.Begin("trial", "/work/tam/tam.fwdata", TimeSpan.Zero))
+                blocked = waiter.RunAsync("blocked", (_, _) => Task.FromResult(2), CancellationToken.None);
+            await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => blocked.WaitAsync(TimeSpan.FromSeconds(10)));
+
+            Assert.Contains(notices, line => line.Contains("holder:"));
+            release.SetResult();
+            await held.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            release.TrySetResult();
+            File.Delete(recordPath);
+        }
+    }
+
+    [Fact]
+    public async Task AWaitNoticeReachesTheInvocationThatQueuedTheJobEvenWhenTheQueueOutlivesIt()
+    {
+        var (names, recordPath) = NewNames();
+        var release = new TaskCompletionSource();
+        var admitted = new TaskCompletionSource();
+        using var holder = new MachinePanGlossQueue(names);
+        // The queue exists before any invocation opens its output scope, as a long-lived server's does.
+        using var waiter = new MachinePanGlossQueue(names);
+        waiter.NoticeDelay = TimeSpan.Zero;
+        try
+        {
+            var held = holder.RunAsync("held", async (_, _) =>
+            {
+                admitted.SetResult();
+                await release.Task;
+                return 1;
+            }, CancellationToken.None);
+            await admitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            using var output = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect);
+            Task<int> blocked;
+            using (PanGlossSlotWait.Begin("trial", "/work/tam/tam.fwdata", TimeSpan.Zero))
+                blocked = waiter.RunAsync("blocked", (_, _) => Task.FromResult(2), CancellationToken.None);
+            await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => blocked.WaitAsync(TimeSpan.FromSeconds(10)));
+
+            Assert.Contains(output.Notices, notice => notice.Kind == SIL.Motif.Host.Output.NoticeKinds.Wait &&
+                notice.Text.Contains("waiting for the machine's PanGloss parser slots"));
+            release.SetResult();
+            await held.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            release.TrySetResult();
+            File.Delete(recordPath);
+        }
+    }
+
+    private static (string[] Names, string RecordPath) NewNames()
+    {
+        var names = new[]
+        {
+            "Global\\MotifPanGlossHolderTest-" + Guid.NewGuid().ToString("N") + "-0",
+            "Global\\MotifPanGlossHolderTest-" + Guid.NewGuid().ToString("N") + "-1",
+        };
+        return (names, PanGlossSlotHolder.PathFor(names));
+    }
 }

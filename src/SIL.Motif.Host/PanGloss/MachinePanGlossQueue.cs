@@ -130,6 +130,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             Lane = jobClass == PanGlossJobClass.Small ? _smallLane : _batchLane,
             Words = words,
             Log = PanGlossSlotWait.CurrentLog,
+            Output = InvocationOutput.Capture(),
         };
         lock (_gate)
         {
@@ -195,7 +196,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             MachineSlotLease lease;
             try
             {
-                lease = await AcquireMachineCapacityAsync(lane, job.JobId, linked.Token, job.OnAdmissionWait, job.Scope)
+                lease = await AcquireMachineCapacityAsync(lane, job.JobId, linked.Token, job.OnAdmissionWait, job.Scope, job.Output)
                     .ConfigureAwait(false);
             }
             catch (PanGlossSlotsBusyException exception)
@@ -259,7 +260,7 @@ public sealed class MachinePanGlossQueue : IDisposable
     }
 
     private async Task<MachineSlotLease> AcquireMachineCapacityAsync(Lane lane, string jobId, CancellationToken cancellationToken,
-        Action<bool>? onAdmissionWait, PanGlossSlotWait.Scope? scope)
+        Action<bool>? onAdmissionWait, PanGlossSlotWait.Scope? scope, object? output)
     {
         // One owner per slot per wait: ownership is per-thread, and per-poll owners would churn threads.
         var slotNames = lane.SlotNames;
@@ -309,16 +310,17 @@ public sealed class MachinePanGlossQueue : IDisposable
                     NotifyAdmissionWait(onAdmissionWait, waiting: true);
                     SlotWaitStarted?.Invoke(jobId);
                 }
-                if (scope?.DeadlineTimestamp is { } deadline && System.Diagnostics.Stopwatch.GetTimestamp() >= deadline)
-                    throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
-                        waited.Elapsed, PanGlossSlotHolder.Read(_holderPath), DateTime.UtcNow));
+                // The notice goes first: a wait whose deadline passed before its first look still names the holder.
                 if (waited.Elapsed >= nextHolderCheck && waited.Elapsed >= NoticeDelay)
                 {
                     nextHolderCheck = waited.Elapsed + TimeSpan.FromMilliseconds(500);
                     var holder = PanGlossSlotHolder.Read(_holderPath);
                     if (reporter.Observe(waited.Elapsed, holder, DateTime.UtcNow) is { } notice)
-                        NotifyNotice(notice);
+                        NotifyNotice(notice, output);
                 }
+                if (scope?.DeadlineTimestamp is { } deadline && System.Diagnostics.Stopwatch.GetTimestamp() >= deadline)
+                    throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
+                        waited.Elapsed, PanGlossSlotHolder.Read(_holderPath), DateTime.UtcNow));
                 await Task.Delay(SlotPollInterval, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -330,8 +332,10 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
     }
 
-    private void NotifyNotice(string notice)
+    private void NotifyNotice(string notice, object? output)
     {
+        // The lane runs on a flow that began before any invocation, so the job's own scope is put back for the line.
+        using var scope = InvocationOutput.Reinstate(output);
         try
         {
             WaitNotice(notice);
@@ -438,6 +442,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         public Lane Lane { get; init; } = null!;
         public int Words { get; init; }
         public PanGlossAdmissionLog? Log { get; init; }
+        public object? Output { get; init; }
         public CancellationTokenRegistration Registration { get; set; }
 
         public abstract Task ExecuteAsync(PanGlossContainmentJob cpuJob, CancellationToken linkedToken, Action finishing);
