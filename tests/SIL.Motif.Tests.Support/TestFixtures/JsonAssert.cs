@@ -23,6 +23,27 @@ public static class JsonAssert
         return rows;
     }
 
+    /// <summary>Parses the JSON object that follows <paramref name="marker"/> in prose; a literal {...} placeholder inside it reads as null.</summary>
+    public static JsonNode ParseAfter(string text, string marker)
+    {
+        var start = text.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"\"{marker}\" is not in:{Environment.NewLine}{text}");
+        start += marker.Length;
+        Assert.True(start < text.Length && text[start] == '{', $"No JSON object follows \"{marker}\" in:{Environment.NewLine}{text}");
+        var depth = 0;
+        var inString = false;
+        for (var at = start; at < text.Length; at++)
+        {
+            var c = text[at];
+            if (inString) { if (c == '\\') at++; else if (c == '"') inString = false; continue; }
+            if (c == '"') inString = true;
+            else if (c == '{') depth++;
+            else if (c == '}' && --depth == 0)
+                return Parse(text[start..(at + 1)].Replace("{...}", "null", StringComparison.Ordinal));
+        }
+        throw new Xunit.Sdk.XunitException($"The JSON object after \"{marker}\" is not closed in:{Environment.NewLine}{text}");
+    }
+
     /// <summary>Some object in the document has a member of this name with exactly this value; a JsonNode value is compared deeply, null means JSON null.</summary>
     public static void HasMember(JsonNode document, string name, object? value) =>
         Assert.True(Members(document, name).Any(found => Same(found, value)),

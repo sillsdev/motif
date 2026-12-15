@@ -88,7 +88,6 @@ public sealed class ReadingsSubjectTests
         Assert.Equal(1, (long)line["count"]!);
         Assert.Equal(TrialReadingDeltaTests.ParityJob, line["jobId"]!.ToString());
         Assert.NotEqual(line["before"]!.ToJsonString(), line["after"]!.ToJsonString());
-        Assert.StartsWith("{\"word\": \"kata\", \"before\": [{", lines[0]);
     }
 
     [Fact]

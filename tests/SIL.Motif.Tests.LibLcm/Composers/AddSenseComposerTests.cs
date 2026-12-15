@@ -66,7 +66,7 @@ public sealed class AddSenseComposerTests : IDisposable
         Assert.Contains(_verbMsa.Value, refused.Message, StringComparison.Ordinal);
         Assert.Contains(second.Value, refused.Message, StringComparison.Ordinal);
         Assert.Contains("(stem, Particle)", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("compose-add-sense with {\"entry\":", refused.Message, StringComparison.Ordinal);
+        JsonAssert.HasMember(JsonAssert.ParseAfter(refused.Message, "compose-add-sense with "), "entry", _stem.Value);
 
         ApplyOps(_cache, AddSenseComposer.Build(_cache, new(_stem, "thus", Anal(_cache), Analysis: second)));
         Assert.Equal(second.ToGuid(), Get<ILexEntry>(_cache, _stem).SensesOS.Last().MorphoSyntaxAnalysisRA.Guid);
@@ -146,8 +146,9 @@ public sealed class AddSenseComposerTests : IDisposable
             SetSenseMsaComposer.Build(_cache, new(sense, other.Msa)));
         Assert.Contains("is not an analysis of the sense's entry", foreign.Message, StringComparison.Ordinal);
         Assert.Contains(_verbMsa.Value, foreign.Message, StringComparison.Ordinal);
-        Assert.Contains("compose-add-morphosyntax-analysis with {\"entry\":\"" + _stem.Value, foreign.Message, StringComparison.Ordinal);
-        Assert.Contains("\"senses\":[\"" + sense.Value + "\"]", foreign.Message, StringComparison.Ordinal);
+        var retry = JsonAssert.ParseAfter(foreign.Message, "compose-add-morphosyntax-analysis with ");
+        JsonAssert.HasMember(retry, "entry", _stem.Value);
+        JsonAssert.HasMember(retry, "senses", new System.Text.Json.Nodes.JsonArray(sense.Value));
 
         var same = Assert.Throws<InvalidOperationException>(() =>
             SetSenseMsaComposer.Build(_cache, new(sense, _verbMsa)));

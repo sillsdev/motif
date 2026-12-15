@@ -345,6 +345,12 @@ internal static class TestHygiene
 
     private static readonly Regex AbsenceNeedle = new(@"Assert\.DoesNotContain\(\s*""(?<needle>[^""\\]*)""\s*,(?<haystack>.*)$");
 
+    private static readonly Regex JsonKeyCall = new(@"(?:Assert\.(?:Contains|DoesNotContain|StartsWith|EndsWith)|\.(?:Contains|StartsWith|EndsWith))\(");
+
+    // A first argument holding a quoted key and its colon matches JSON output by substring.
+    private static readonly Regex JsonKeyNeedle = new(
+        @"(?:Assert\.(?:Contains|DoesNotContain|StartsWith|EndsWith)|\.(?:Contains|StartsWith|EndsWith))\(\s*[$@]*""(?:[^""\\]|\\.)*?\\""[A-Za-z_][\w-]*\\""\s*:");
+
     // A collection is matched by element, so a short needle is an exact name there, not a substring.
     private static readonly Regex CollectionHaystack = new(@"\.(?:Select|Keys|Values|Split|ToArray|ToList|Elements|EnumerateObject|AsArray)\b");
 
@@ -540,6 +546,10 @@ internal static class TestHygiene
                 else if (text.Length is >= 1 and <= ShortNeedleLimit && LettersAndDigits.IsMatch(text))
                     yield return new(path, number, "test-short-needle", $"DoesNotContain(\"{text}\") can match inside a random id; assert on a parsed field or a longer anchored needle");
             }
+
+            var jsonKey = JsonKeyNeedle.Match(Statement(lines, index));
+            if (jsonKey.Success && JsonKeyCall.IsMatch(line) && !InsideString(line, jsonKey.Index))
+                yield return new(path, number, "test-json-key-needle", "a substring match on a JSON key hides a wrong value or nesting; parse the text and assert with JsonAssert");
 
             if (SilentOsGuard.IsMatch(line))
                 yield return new(path, number, "test-silent-os-guard", "an early return on the wrong platform reports a pass; use a Requires...Fact or Requires...Theory attribute");
