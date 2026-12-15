@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Tests.QueryScale;
@@ -113,25 +112,15 @@ public sealed class EntryDuplicateTests(PristineProjectFixture pristine, ITestOu
 
     [SlowScaleFact]
     [Trait("Category", "SlowScale")]
-    public async Task EntryDuplicateAtCebScaleRunsInUnderASecond()
+    public async Task EntryDuplicateAtCebScaleDoesLinearWork()
     {
         using var session = await OpenCebScaleAsync();
 
-        var timer = Stopwatch.StartNew();
-        var result = MeasureRunner.Execute("P-entry-duplicate", session, session.BundleId);
-        timer.Stop();
+        var (result, allocated) = WorkBudget.Measure(() => MeasureRunner.Execute("P-entry-duplicate", session, session.BundleId));
 
         output.WriteLine($"P-entry-duplicate over {result.Run.EligibleItems} entries: " +
-            $"{timer.ElapsedMilliseconds} ms, {result.Run.FindingItems} redundant entries");
-        var readTimer = Stopwatch.StartNew();
-        var input = session.ReadLexicon();
-        readTimer.Stop();
-        var context = session.ReadMeasureContext(session.BundleId);
-        var decideTimer = Stopwatch.StartNew();
-        MeasureRunner.DecideDuplicateEntries(MeasureCatalog.Find("P-entry-duplicate")!, input, context);
-        decideTimer.Stop();
-        output.WriteLine($"P-entry-duplicate split: read {readTimer.ElapsedMilliseconds} ms, decide and build findings {decideTimer.ElapsedMilliseconds} ms");
-        Assert.True(timer.ElapsedMilliseconds < 1000, $"took {timer.ElapsedMilliseconds} ms");
+            $"{allocated} bytes, {result.Run.FindingItems} redundant entries");
+        WorkBudget.AssertLinear(allocated, result.Run.EligibleItems!.Value, 10000, "P-entry-duplicate");
     }
 
     private Task<ParsimonyQuerySession> OpenCebScaleAsync() => _harness.OpenAsync(seed =>

@@ -285,7 +285,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
         var waited = JobCommands.WaitForJob(new WaitForJobRequest(_fwDataPath, queued.Value!.JobId,
             ProductVersion, TimeSpan.FromSeconds(60)));
 
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(10), "the wait took " + started.Elapsed);
+        Assert.True(started.Elapsed < Wait.Scaled(TimeSpan.FromSeconds(10)), "the wait took " + started.Elapsed);
         Assert.True(waited.Succeeded, waited.Refusal?.Message);
         Assert.Equal(SIL.Motif.Contract.Jobs.JobStatus.Failed, waited.Value!.Status);
         Assert.Equal("job.parser-unavailable", waited.Value.FailureCode);

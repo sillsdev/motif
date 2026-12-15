@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Tests.TestFixtures;
@@ -84,7 +83,7 @@ public sealed class MsaNoCategoryTests(PristineProjectFixture pristine, ITestOut
     }
 
     [Fact]
-    public async Task MsaNoCategoryAtCebScaleRunsInUnderASecond()
+    public async Task MsaNoCategoryAtCebScaleDoesLinearWork()
     {
         using var session = await _harness.OpenAsync(seed =>
         {
@@ -102,13 +101,11 @@ public sealed class MsaNoCategoryTests(PristineProjectFixture pristine, ITestOut
             }
         });
 
-        var timer = Stopwatch.StartNew();
-        var result = MeasureRunner.Execute("P-msa-no-category", session, session.BundleId);
-        timer.Stop();
+        var (result, allocated) = WorkBudget.Measure(() => MeasureRunner.Execute("P-msa-no-category", session, session.BundleId));
 
-        output.WriteLine($"P-msa-no-category at {result.Run.EligibleItems} stem MSAs: {timer.ElapsedMilliseconds} ms, " +
+        output.WriteLine($"P-msa-no-category at {result.Run.EligibleItems} stem MSAs: {allocated} bytes, " +
             $"{result.Run.FindingItems} findings");
         Assert.True(result.Run.FindingItems > 100);
-        Assert.True(timer.ElapsedMilliseconds < 1000, $"took {timer.ElapsedMilliseconds} ms");
+        WorkBudget.AssertLinear(allocated, result.Run.EligibleItems!.Value, 1000, "P-msa-no-category");
     }
 }

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Tests.TestFixtures;
@@ -140,7 +139,7 @@ public sealed class ParsimonyEnvironmentLiteralHostTests(PristineProjectFixture 
     }
 
     [Fact]
-    public async Task P_env_literal_host_runs_in_under_a_second_at_CEB_scale()
+    public async Task P_env_literal_host_does_linear_work_at_CEB_scale()
     {
         using var harness = new PatchedFactsHarness(pristine);
         await harness.RunAsync(Measure, (connection, transaction) =>
@@ -154,14 +153,12 @@ public sealed class ParsimonyEnvironmentLiteralHostTests(PristineProjectFixture 
             for (var index = 0; index < 150; index++) RewriteRule(facts, index, "p i m", "[C]");
         }, (session, bundleId) =>
         {
-            var clock = Stopwatch.StartNew();
-            var result = MeasureRunner.Execute(Measure, session, bundleId);
-            clock.Stop();
-            output.WriteLine($"P-env-literal-host at 3150 sides, 26000 allomorphs: {clock.ElapsedMilliseconds} ms");
+            var (result, allocated) = WorkBudget.Measure(() => MeasureRunner.Execute(Measure, session, bundleId));
+            output.WriteLine($"P-env-literal-host at 3150 sides, 26000 allomorphs: {allocated} bytes");
 
             Assert.Equal(ParsimonyMeasureStatus.Computed, result.Run.Status);
             Assert.Equal(15 + 150, result.Findings.Count);
-            Assert.True(clock.ElapsedMilliseconds < 1000, $"took {clock.ElapsedMilliseconds} ms");
+            WorkBudget.AssertLinear(allocated, 26000 + 3150, 2500, "P-env-literal-host");
         });
     }
 }

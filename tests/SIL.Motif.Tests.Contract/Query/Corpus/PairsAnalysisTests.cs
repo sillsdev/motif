@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -102,7 +102,7 @@ public sealed class PairsAnalysisTests(ITestOutputHelper output)
             PairsAnalysis.Run(Corpus(Words), new PairsOptions(PairsDiffer.Suffix, XPattern: "("))).Message);
 
     [Fact]
-    public void OneHundredThousandTypesRunInWellUnderASecond_NotQuadratic()
+    public void OneHundredThousandTypesRunInLinearWork_NotQuadratic()
     {
         // 100,000 types are the target; this runs 100,000 so a quadratic scan (10^10 comparisons) would never finish.
         var random = new Random(7);
@@ -117,12 +117,12 @@ public sealed class PairsAnalysisTests(ITestOutputHelper output)
             if (random.Next(2) == 0) forms.Add(stem + affixes[random.Next(affixes.Length)]);
         }
         var corpus = CorpusWordList.FromCounts(forms.Select(form => new CorpusEntry(form, 1 + random.Next(20))));
-        var watch = Stopwatch.StartNew();
-        var result = PairsAnalysis.Run(corpus, new PairsOptions(PairsDiffer.Suffix, MaxXLength: 4));
-        watch.Stop();
-        output.WriteLine($"pairs over {corpus.TypeCount} types: {watch.ElapsedMilliseconds} ms, {result.PairCount} pairs, {result.Xs.Count} Xs shown");
+        var (result, allocated) = WorkBudget.Measure(() => PairsAnalysis.Run(corpus, new PairsOptions(PairsDiffer.Suffix, MaxXLength: 4)));
+        Assert.True(corpus.Lookups > 0, "the analysis never probed the counted corpus.");
+        Assert.True(corpus.Lookups <= corpus.TypeCount * 8L, $"{corpus.Lookups:N0} lookups for {corpus.TypeCount:N0} types; the budget is 8 per type.");
+        output.WriteLine($"pairs over {corpus.TypeCount} types: {allocated} bytes, {result.PairCount} pairs, {result.Xs.Count} Xs shown");
         Assert.Equal(affixes.Order().ToArray(), result.Xs.Take(10).Select(x => x.X).Intersect(affixes).Order().ToArray());
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
+        WorkBudget.AssertLinear(allocated, corpus.TypeCount, 6000, "the pairs analysis");
     }
 
     [Fact]

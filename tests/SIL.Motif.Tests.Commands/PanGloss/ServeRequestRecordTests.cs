@@ -174,7 +174,7 @@ public sealed class ServeRequestRecordTests : IDisposable
             Begin(frame, new byte[8]);
             var watch = Stopwatch.StartNew();
             PanGlossServeRequestWriter.Flush(TimeSpan.FromMilliseconds(50));
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+            Assert.True(watch.Elapsed < Wait.Scaled(TimeSpan.FromSeconds(5)));
         }
         finally
         {

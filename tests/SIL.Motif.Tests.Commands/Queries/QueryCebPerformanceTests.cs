@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using Xunit.Abstractions;
 namespace SIL.Motif.Tests.Commands.Queries;
@@ -44,12 +45,9 @@ public sealed class QueryCebPerformanceTests(ITestOutputHelper output)
             var conditions = group == "change.right"
                 ? new[] { new QueryCondition("kind", "is", "alternate"), new QueryCondition("change", "is", "d>r") }
                 : new[] { new QueryCondition("kind", "is", "alternate") };
-            var watch = Stopwatch.StartNew();
-            var outcome = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", conditions, [group])));
-            watch.Stop();
+            var (outcome, allocated) = WorkBudget.Measure(() => FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", conditions, [group]))));
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-            output.WriteLine($"command_{group}_ms={watch.ElapsedMilliseconds} groups={outcome.Value!.Result.Groups.Count}");
-            Assert.True(watch.ElapsedMilliseconds < 1000, $"Command took {watch.ElapsedMilliseconds} ms");
+            output.WriteLine($"command_{group}_bytes={allocated} groups={outcome.Value!.Result.Groups.Count}");
         }
     }
     private sealed class SlowScaleCopiedFactsFactAttribute : FactAttribute

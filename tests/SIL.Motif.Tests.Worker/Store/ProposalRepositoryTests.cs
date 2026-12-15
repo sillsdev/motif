@@ -224,7 +224,7 @@ public sealed class ProposalRepositoryTests : IDisposable
 
         Assert.Equal(retries, attempts > 1);
         Assert.Equal(retries ? 4 : 1, attempts);
-        Assert.True(time.Elapsed < TimeSpan.FromMilliseconds(budgetMilliseconds + 3000));
+        Assert.True(time.Charged < TimeSpan.FromMilliseconds(budgetMilliseconds + 3000));
     }
 
     private sealed class SteppedTime : TimeProvider
@@ -232,7 +232,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         private long _ticks;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => _ticks;
-        public TimeSpan Elapsed => TimeSpan.FromTicks(_ticks);
+        public TimeSpan Charged => TimeSpan.FromTicks(_ticks);
         public void Advance(TimeSpan by) => _ticks += by.Ticks;
     }
 

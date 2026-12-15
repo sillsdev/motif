@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Contract.Review;
@@ -96,7 +97,7 @@ public sealed class GrammarSizeDeltaCounterTests
     }
 
     [Fact]
-    public void CountingCebScaleOperationsTakesUnderOneSecond()
+    public void CountingCebScaleOperationsDoesLinearWork()
     {
         var operations = new List<OperationEnvelope>();
         var features = Enumerable.Range(0, 200).Select(_ => Id()).ToArray();
@@ -109,12 +110,12 @@ public sealed class GrammarSizeDeltaCounterTests
             operations.Add(Child("lexical/lexEntry/createLexemeForm", entry));
             operations.Add(Host("grammar/moStemMsa/addRefProdRestrict", Id(), features[i % features.Length]));
         }
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var delta = GrammarSizeDeltaCounter.Count(operations);
-        watch.Stop();
+        var reads = new ReadCounter();
+        var (delta, allocated) = WorkBudget.Measure(() => GrammarSizeDeltaCounter.Count(new CountedList<OperationEnvelope>(operations, reads)));
+        WorkBudget.AssertReads(reads, operations.Count, 1, "counting operations");
         Assert.Equal(20_000, delta.Entries);
         Assert.Equal(20_000, delta.ExceptionFeatureHosts);
-        Assert.True(watch.ElapsedMilliseconds < 1000, $"took {watch.ElapsedMilliseconds} ms for {operations.Count} operations");
+        WorkBudget.AssertLinear(allocated, operations.Count, 1000, "counting operations");
     }
 
     private static CanonicalId Id() => CanonicalId.Mint("x/");

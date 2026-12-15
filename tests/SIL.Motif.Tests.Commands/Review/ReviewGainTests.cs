@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker.Runtime.Review;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Review;
@@ -102,19 +103,19 @@ public sealed class ReviewGainTests
         finally { Directory.Delete(root, true); }
     }
 
-    [Trait("Quarantine", "#577")]
     [Fact]
-    public void AccumulatingGainsForCebScaleWordsTakesUnderOneSecond()
+    public void AccumulatingGainsForCebScaleWordsDoesLinearWork()
     {
         var accumulator = new ReviewSummaryAccumulator();
         var cases = Enumerable.Range(0, 62_000).Select(i => Case("w" + i, false, i % 3 != 0,
             i % 4 == 0 ? [Token("t" + i)] : [Cell("c" + i)])).ToArray();
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        foreach (var item in cases) accumulator.Add(item);
-        var facts = accumulator.Snapshot();
-        watch.Stop();
+        var (facts, allocated) = WorkBudget.Measure(() =>
+        {
+            foreach (var item in cases) accumulator.Add(item);
+            return accumulator.Snapshot();
+        });
         Assert.Equal(facts.AttestedGained + facts.GeneratedGained, cases.Count(item => item.After.Parsed == true));
-        Assert.True(watch.ElapsedMilliseconds < 1000, $"took {watch.ElapsedMilliseconds} ms for {cases.Length} cases");
+        WorkBudget.AssertLinear(allocated, cases.Length, 1000, "accumulating gains");
     }
 
     private static ReviewMembership Token(string id) => new("tokens", id, "sampled-tokens", 1, null, null, []);

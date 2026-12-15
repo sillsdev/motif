@@ -127,13 +127,11 @@ public sealed class MachinePanGlossQueueTests
 
         try
         {
-            var waited = Stopwatch.StartNew();
             var small = await Wait.Bound(smallUser.RunAsync("small", (_, _) => Task.FromResult(7), CancellationToken.None,
                 jobClass: PanGlossJobClass.Small), "the small job ran beside the batch", TimeSpan.FromSeconds(5));
 
             Assert.Equal(7, small);
             Assert.False(batch.IsCompleted);
-            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(5));
         }
         finally
         {

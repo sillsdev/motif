@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Tests.QueryScale;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Contract.Parsimony;
@@ -136,16 +137,16 @@ public sealed class FormQueryTests
 
     [SlowScaleFact]
     [Trait("Category", "SlowScale")]
-    public void ThirtyOneThousandFormsGroupWithinOneSecond()
+    public void ThirtyOneThousandFormsGroupInLinearWork()
     {
         var rows = Enumerable.Range(0, 31000).Select(i => new QueryForm(i.ToString(), "sarang", "sadang",
             "alternate", i.ToString(), "stem", "", [], [], i)).ToArray();
         var query = new QueryRecord("forms", [new("change", "is", "d>r")], ["change.right"], Examples: 5);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var result = FormQuery.Run(query, rows, ["ng"]);
-        watch.Stop();
+        var reads = new ReadCounter();
+        var (result, allocated) = WorkBudget.Measure(() => FormQuery.Run(query, new CountedList<QueryForm>(rows, reads), ["ng"]));
+        WorkBudget.AssertReads(reads, rows.Length, 1.5, "grouping the forms");
         Assert.Equal(31000, Assert.Single(result.Groups).Count);
-        Assert.True(watch.ElapsedMilliseconds < 1000, $"Query took {watch.ElapsedMilliseconds} ms");
+        WorkBudget.AssertLinear(allocated, rows.Length, 8000, "grouping the forms");
     }
 
 }

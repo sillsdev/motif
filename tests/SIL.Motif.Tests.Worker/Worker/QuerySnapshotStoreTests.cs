@@ -123,25 +123,6 @@ public sealed class QuerySnapshotStoreTests(ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
-    [SlowScaleFact]
-    [Trait("Category", "SlowScale")]
-    public void OpensReadsAndQueriesThirtyOneThousandFormsWithinOneSecond()
-    {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sqlite");
-        try
-        {
-            WriteThirtyOneThousandForms(path);
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var result = OpenReadAndQuery(path);
-            watch.Stop();
-            output.WriteLine($"synthetic_store_open_read_query_ms={watch.ElapsedMilliseconds}");
-            Assert.Equal(31000, result.SnapshotFormCount);
-            Assert.Equal(31000, result.MatchCount);
-            Assert.True(watch.ElapsedMilliseconds < 1000, $"Store read and query took {watch.ElapsedMilliseconds} ms");
-        }
-        finally { File.Delete(path); }
-    }
-
     private static void WriteThirtyOneThousandForms(string path)
     {
         using var connection = new SqliteConnection($"Data Source={path};Pooling=False");

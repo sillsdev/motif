@@ -288,17 +288,16 @@ public sealed class WordTypeDispositionFileTests : IDisposable
     }
 
     [Fact]
-    public void ALaneSizedBatchOfTwoAndAHalfThousandRowsWithContradictionsFinishesQuickly()
+    public void ALaneSizedBatchOfTwoAndAHalfThousandRowsWithContradictionsDoesLinearWork()
     {
         Disposed(Write("seed.tsv", "form\tcategory\tevidence\n" + string.Join("", Enumerable.Range(0, 100).Select(i => $"Name{i * 25}\tloan\tseeded\n"))));
         var text = new StringBuilder("form\tcategory\tintended\tevidence\n");
         for (var i = 0; i < 2_500; i++)
             text.Append(i % 10 == 0 ? $"misspelt{i}\tmisspelling\tword{i}\ttypo {i}\n" : $"Name{i}\tname\t\tseen in the corpus {i}\n");
-        var clock = Stopwatch.StartNew();
 
-        var response = Disposed(Write("lane.tsv", text.ToString()), detail: true);
+        var (response, allocated) = WorkBudget.Measure(() => Disposed(Write("lane.tsv", text.ToString()), detail: true));
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed}");
+        WorkBudget.AssertLinear(allocated, 2_500, 16000, "recording the batch");
         Assert.Equal((2_500, 2_500 - 50, 50, true), (response.Rows, response.Results.Count(r => r.Result == "recorded"), response.Refused, response.Written));
         Assert.Equal("word10", Standing("misspelt10")!.Intended);
     }

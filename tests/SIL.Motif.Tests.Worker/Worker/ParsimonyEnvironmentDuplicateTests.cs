@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Tests.TestFixtures;
@@ -67,7 +66,7 @@ public sealed class ParsimonyEnvironmentDuplicateTests(PristineProjectFixture pr
     }
 
     [Fact]
-    public async Task P_env_duplicate_runs_in_under_a_second_at_CEB_scale()
+    public async Task P_env_duplicate_does_linear_work_at_CEB_scale()
     {
         using var harness = new PatchedFactsHarness(pristine);
         await harness.RunAsync(Measure, (connection, transaction) =>
@@ -83,14 +82,12 @@ public sealed class ParsimonyEnvironmentDuplicateTests(PristineProjectFixture pr
                     ("phone", $"20000000-0000-0000-0000-{index % 2000:D12}"));
         }, (session, bundleId) =>
         {
-            var clock = Stopwatch.StartNew();
-            var result = MeasureRunner.Execute(Measure, session, bundleId);
-            clock.Stop();
-            output.WriteLine($"P-env-duplicate at 2000 environments, 26000 allomorphs: {clock.ElapsedMilliseconds} ms");
+            var (result, allocated) = WorkBudget.Measure(() => MeasureRunner.Execute(Measure, session, bundleId));
+            output.WriteLine($"P-env-duplicate at 2000 environments, 26000 allomorphs: {allocated} bytes");
 
             Assert.Equal(ParsimonyMeasureStatus.Computed, result.Run.Status);
             Assert.Equal(new ParsimonyMeasureNumber(3, 2000, "environments"), Assert.Single(result.Findings).Number);
-            Assert.True(clock.ElapsedMilliseconds < 1000, $"took {clock.ElapsedMilliseconds} ms");
+            WorkBudget.AssertLinear(allocated, 26000 + 2000, 1500, "P-env-duplicate");
         });
     }
 }

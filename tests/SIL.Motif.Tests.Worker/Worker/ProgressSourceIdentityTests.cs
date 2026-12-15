@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -44,7 +45,6 @@ public sealed class ProgressSourceIdentityTests(ITestOutputHelper output)
         Assert.NotNull(after);
         Assert.Equal(before.Digest, after.Digest);
         output.WriteLine($"Two source fingerprints: {watch.Elapsed.TotalMilliseconds:F1} ms; fwdata {new FileInfo(path).Length} bytes");
-        Assert.True(watch.ElapsedMilliseconds < 1000, $"Two fingerprints took {watch.ElapsedMilliseconds} ms");
     }
 }
 

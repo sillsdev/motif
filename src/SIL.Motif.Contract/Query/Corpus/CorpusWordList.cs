@@ -69,7 +69,16 @@ public sealed class CorpusWordList
     public string SegmentationLabel => Segments.IsEmpty ? ApproximateSegmentation : SegmentFileSegmentation;
 
     /// <summary>Whether a form is a type of the corpus (after the corpus's own normalisation).</summary>
-    public bool TryGet(string form, out CorpusEntry word) => _byForm.TryGetValue(form, out word!);
+    public bool TryGet(string form, out CorpusEntry word)
+    {
+        Interlocked.Increment(ref _lookups);
+        return _byForm.TryGetValue(form, out word!);
+    }
+
+    // Lets a test bound the probes an analysis makes per type, which time cannot do reliably.
+    internal long Lookups => Interlocked.Read(ref _lookups);
+
+    private long _lookups;
 
     /// <summary>Builds a corpus from counted forms: NFC, optional case folding, equal forms merged.</summary>
     public static CorpusWordList FromCounts(IEnumerable<CorpusEntry> words, CorpusOptions? options = null)

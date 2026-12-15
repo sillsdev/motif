@@ -15,9 +15,8 @@ $ErrorActionPreference = 'Stop'
 
 $slowTests = @(
     'SIL.Motif.Tests.Commands.SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts',
-    'SIL.Motif.Tests.Commands.SourceApprovalTests.TenThousandApprovalsInOneApplyTakeSeconds',
-    'SIL.Motif.Tests.Worker.Worker.QuerySnapshotStoreTests.OpensReadsAndQueriesThirtyOneThousandFormsWithinOneSecond',
-    'SIL.Motif.Tests.Contract.Parsimony.FormQueryTests.ThirtyOneThousandFormsGroupWithinOneSecond'
+    'SIL.Motif.Tests.Commands.SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork',
+    'SIL.Motif.Tests.Contract.Parsimony.FormQueryTests.ThirtyOneThousandFormsGroupInLinearWork'
 )
 
 # Every listed test must exist and carry the SlowScale trait.

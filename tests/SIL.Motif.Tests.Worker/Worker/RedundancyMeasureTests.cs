@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Parsimony;
@@ -182,7 +181,7 @@ public sealed class RedundancyMeasureTests(PristineProjectFixture pristine, ITes
     }
 
     [Fact]
-    public async Task RedundancyMeasuresAtCebScaleEachRunInUnderASecond()
+    public async Task RedundancyMeasuresAtCebScaleEachDoLinearWork()
     {
         var tag = G('f', 1);
         var session = await _harness.RunAsync(path => EditFacts(path, Sections, c =>
@@ -201,11 +200,9 @@ public sealed class RedundancyMeasureTests(PristineProjectFixture pristine, ITes
             var timings = new List<string>();
             foreach (var measure in new[] { "P-lexeme-near-duplicate", "P-variant-same-shape", "P-tag-polarity-majority" })
             {
-                var timer = Stopwatch.StartNew();
-                var result = MeasureRunner.Execute(measure, session, bundle);
-                timer.Stop();
-                timings.Add($"{measure}: {timer.ElapsedMilliseconds} ms, eligible {result.Run.EligibleItems}, findings {result.Run.FindingItems}");
-                Assert.True(timer.ElapsedMilliseconds < 1000, $"{measure} took {timer.ElapsedMilliseconds} ms");
+                var (result, allocated) = WorkBudget.Measure(() => MeasureRunner.Execute(measure, session, bundle));
+                timings.Add($"{measure}: {allocated} bytes, eligible {result.Run.EligibleItems}, findings {result.Run.FindingItems}");
+                WorkBudget.AssertLinear(allocated, Math.Max(1, result.Run.EligibleItems ?? 0), 3000, measure);
             }
             return timings;
         });
