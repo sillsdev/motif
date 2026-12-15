@@ -16,13 +16,13 @@ namespace SIL.Motif.Worker.Store;
 public sealed class WordTypeDispositionRepository
 {
     private readonly MotifDatabase _database;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
 
     /// <summary>Opens the dispositions of one store.</summary>
-    public WordTypeDispositionRepository(MotifDatabase database, IJobClock? clock = null)
+    public WordTypeDispositionRepository(MotifDatabase database, TimeProvider? clock = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
     }
 
     private const string Columns = "FormKey, Form, Category, Evidence, Intended, RecordedBy, RecordedUtc";
@@ -105,15 +105,15 @@ public sealed class WordTypeDispositionRepository
 
     /// <summary>The statuses a dry run reports against a store that does not exist yet, which holds no dispositions.</summary>
     public static BulkOutcome PlanOnEmptyStore(IReadOnlyList<Entry> entries, string by, bool replace) =>
-        RecordCore(null, new SystemJobClock(), entries, by, replace, 0, false, true);
+        RecordCore(null, TimeProvider.System, entries, by, replace, 0, false, true);
 
-    private static BulkOutcome RecordCore(MotifDatabase? database, IJobClock clock, IReadOnlyList<Entry> entries,
+    private static BulkOutcome RecordCore(MotifDatabase? database, TimeProvider clock, IReadOnlyList<Entry> entries,
         string by, bool replace, int priorRefusals, bool skipRefused, bool dryRun)
     {
         var write = !dryRun && database is not null;
         using var connection = database?.OpenConnection();
         using var transaction = write ? connection!.BeginTransaction() : null;
-        var now = clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        var now = clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         using var lookup = Prepare(connection, transaction,
             $"SELECT {Columns} FROM WordTypeDispositions WHERE FormKey = $key AND EndedUtc IS NULL;", "$key");
         var seen = new Dictionary<string, (string Category, string? Intended)>(StringComparer.Ordinal);
@@ -351,5 +351,5 @@ public sealed class WordTypeDispositionRepository
 
     private static string? Str(SqliteDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetString(index);
 
-    private string Now() => _clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+    private string Now() => _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 }

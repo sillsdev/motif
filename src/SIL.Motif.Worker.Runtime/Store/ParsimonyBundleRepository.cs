@@ -21,13 +21,13 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         "j.ClaimToken=c.ClaimToken AND j.LeaseUntilUtc>$now, 0)";
 
     private readonly MotifDatabase _database;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
 
     /// <summary>Creates an artifact repository over an opened project database.</summary>
-    public EvidenceArtifactRepository(MotifDatabase database, IJobClock? clock = null)
+    public EvidenceArtifactRepository(MotifDatabase database, TimeProvider? clock = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>Finds one bundle descriptor by its opaque identity.</summary>
@@ -69,7 +69,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         command.Parameters.AddWithValue("$claim", claim.ClaimToken);
         command.Parameters.AddWithValue("$baseline", Path.GetFullPath(claim.BaselineRootDirectory));
         command.Parameters.AddWithValue("$working", Path.GetFullPath(claim.WorkingDirectory));
-        command.Parameters.AddWithValue("$created", Stamp(_clock.UtcNow));
+        command.Parameters.AddWithValue("$created", Stamp(_clock.GetUtcNow()));
         command.ExecuteNonQuery();
     }
 
@@ -99,7 +99,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
     /// <summary>Lists attempts whose owning job no longer holds the recorded claim.</summary>
     public IReadOnlyList<ParsimonyBuildClaim> ListExpiredBuildClaims(string projectKey)
     {
-        var now = Stamp(_clock.UtcNow);
+        var now = Stamp(_clock.GetUtcNow());
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT c.BundleId, c.ProjectKey, c.JobId, c.ClaimToken, c.BaselineRootDirectory, " +
@@ -144,7 +144,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
     /// <summary>Returns the full working directories still owned by a running job with an unexpired lease.</summary>
     public IReadOnlySet<string> ListLiveBuildClaimWorkingDirectories(string projectKey)
     {
-        var now = Stamp(_clock.UtcNow);
+        var now = Stamp(_clock.GetUtcNow());
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT c.WorkingDirectory FROM ParsimonyBuildClaims AS c " +
@@ -184,7 +184,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         using var transaction = connection.BeginTransaction();
         if (bundle.InputKind == "baseline" && requireCurrentBaseline)
             EnsureBaselineStillCurrent(connection, transaction, bundle);
-        var now = Stamp(_clock.UtcNow);
+        var now = Stamp(_clock.GetUtcNow());
         string? jobId = null;
         using (var build = connection.CreateCommand())
         {
@@ -378,7 +378,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         if (bundle.State != "available" || bundle.InputKind != "baseline")
             throw new InvalidDataException("Only an available Baseline bundle can be reused.");
         EnsureBaselineStillCurrent(connection, transaction, bundle);
-        var now = Stamp(_clock.UtcNow);
+        var now = Stamp(_clock.GetUtcNow());
         using (var job = connection.CreateCommand())
         {
             job.Transaction = transaction;
@@ -432,7 +432,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
             if (state is null) throw new KeyNotFoundException($"Parsimony bundle '{bundleId}' was not found.");
             if (state != "available") throw new InvalidDataException("The Parsimony bundle is not available for reading.");
         }
-        var now = _clock.UtcNow;
+        var now = _clock.GetUtcNow();
         using (var insert = connection.CreateCommand())
         {
             insert.Transaction = transaction;
@@ -453,7 +453,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
     /// <summary>Renews a live reader lease; an expired or deleting bundle cannot be revived.</summary>
     public bool RenewReaderLease(string leaseId)
     {
-        var now = _clock.UtcNow;
+        var now = _clock.GetUtcNow();
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
@@ -505,7 +505,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         command.Parameters.AddWithValue("$bundle", bundleId);
         command.Parameters.AddWithValue("$kind", referenceKind);
         command.Parameters.AddWithValue("$id", referenceId);
-        command.Parameters.AddWithValue("$created", Stamp(_clock.UtcNow));
+        command.Parameters.AddWithValue("$created", Stamp(_clock.GetUtcNow()));
         command.ExecuteNonQuery();
         transaction.Commit();
     }
@@ -633,14 +633,14 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
             while (reader.Read()) records.Add((ReadBundle(reader), reader.GetInt32(19) == 1, reader.GetInt32(20) == 1));
         }
         return records.Select(item => new ParsimonyBundleRetentionItem(item.Bundle, item.IsCurrent,
-            ReadBundlePinReasons(connection, item.Bundle.BundleId, _clock.UtcNow), item.Closed)).ToArray();
+            ReadBundlePinReasons(connection, item.Bundle.BundleId, _clock.GetUtcNow()), item.Closed)).ToArray();
     }
 
     /// <summary>Returns human-readable reasons that keep one published bundle alive.</summary>
     public IReadOnlyList<string> GetPinReasons(string bundleId, DateTimeOffset? now = null)
     {
         using var connection = _database.OpenConnection();
-        return ReadBundlePinReasons(connection, bundleId, now ?? _clock.UtcNow);
+        return ReadBundlePinReasons(connection, bundleId, now ?? _clock.GetUtcNow());
     }
 
     /// <summary>Claims an unpinned, non-current bundle for deletion in the same transaction as the pin check.</summary>
@@ -729,7 +729,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
                     AND j.LeaseUntilUtc>$now LIMIT 1;
                 """;
             jobs.Parameters.AddWithValue("$path", full);
-            jobs.Parameters.AddWithValue("$now", Stamp(_clock.UtcNow));
+            jobs.Parameters.AddWithValue("$now", Stamp(_clock.GetUtcNow()));
             if (jobs.ExecuteScalar() is not null) reasons |= BaselinePinSources.ParsimonyJob;
         }
         using (var references = connection.CreateCommand())
@@ -871,7 +871,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
 public sealed class ParsimonyBundleRepository : EvidenceArtifactRepository
 {
     /// <summary>Creates a repository over an opened project database.</summary>
-    public ParsimonyBundleRepository(MotifDatabase database, IJobClock? clock = null) : base(database, clock) { }
+    public ParsimonyBundleRepository(MotifDatabase database, TimeProvider? clock = null) : base(database, clock) { }
 }
 
 /// <summary>One immutable bundle descriptor and its project/source material keys.</summary>

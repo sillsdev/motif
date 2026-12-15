@@ -43,17 +43,17 @@ public sealed class BaselineRefresh
 {
     private readonly BaselineRepository _baselines;
     private readonly string _root;
-    private readonly Func<DateTimeOffset> _now;
+    private readonly TimeProvider _clock;
     private readonly ConditionalWeakTable<LcmCache, ProgressSidecarIdentity> _loadedSidecars = new();
 
     /// <summary>Creates a refresh that publishes into one runner-owned Baseline root.</summary>
-    internal BaselineRefresh(BaselineRepository baselines, string root, Func<DateTimeOffset>? now = null)
+    internal BaselineRefresh(BaselineRepository baselines, string root, TimeProvider? clock = null)
     {
         _baselines = baselines ?? throw new ArgumentNullException(nameof(baselines));
         if (string.IsNullOrWhiteSpace(root))
             throw new ArgumentException("A Baseline root is required.", nameof(root));
         _root = root;
-        _now = now ?? (() => DateTimeOffset.UtcNow);
+        _clock = clock ?? TimeProvider.System;
     }
 
     internal LcmCache LoadProject(ProjectLocator project)
@@ -112,7 +112,7 @@ public sealed class BaselineRefresh
                     source?.SidecarDigest == loaded.Digest ? source.Serialize() : null;
                 previousDigest = _baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
                 BaselineSupersede.MarkReplacement(_root, workspaceKey, previousDigest, publication.Token.BundleDigest);
-                recorded = _baselines.Record(workspaceKey, publication, _now(), savedUtc,
+                recorded = _baselines.Record(workspaceKey, publication, _clock.GetUtcNow(), savedUtc,
                     textWords, summary, sourceIdentity);
             }
             BaselineSupersede.ReleaseReplaced(_baselines.Database, _root, workspaceKey, previousDigest,

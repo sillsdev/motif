@@ -55,7 +55,7 @@ public sealed class JobClaims : IJobClaimProtocol
     /// The <see cref="SIL.Motif.Host.PanGloss.ParserIdentity.Key"/> of this runner's parser, or null when it has
     /// none; a job pinned to any other parser is left queued for the runner that has it.
     /// </param>
-    public JobClaims(MotifDatabase database, IJobClock? clock = null, string? parserKey = null)
+    public JobClaims(MotifDatabase database, TimeProvider? clock = null, string? parserKey = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
         _jobs = new JobRepository(database, clock);

@@ -108,7 +108,7 @@ public sealed class WorkspaceCleanupTests : IDisposable
         {
             LastUsed = DateTimeOffset.Parse("2026-07-01T00:00:00Z")
         };
-        var clock = new FixedClock("2026-08-23T00:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T00:00:00Z"));
         var worker = WorkspaceOwnership.Bootstrap(_root);
         var unclaimed = Path.Combine(project, "unclaimed");
         File.WriteAllText(Path.Combine(unclaimed, "copied.motif.db"), "derived");
@@ -154,10 +154,5 @@ public sealed class WorkspaceCleanupTests : IDisposable
             string.Equals(path, work, StringComparison.OrdinalIgnoreCase) ? [outside] : [];
         public void DeleteFile(string path) => Deleted = true;
         public void DeleteDirectory(string path) => Deleted = true;
-    }
-
-    private sealed class FixedClock(string value) : IJobClock
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.Parse(value);
     }
 }

@@ -12,7 +12,7 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="Clock">The clock that orders use, or null for the system clock.</param>
 internal sealed record AfterGrammarCaching(string ParserIdentity, string BuildIdentity,
     long MaxBytes = AfterGrammarCache.DefaultMaxBytes, int MaxEntries = AfterGrammarCache.DefaultMaxEntries,
-    Func<DateTime>? Clock = null)
+    TimeProvider? Clock = null)
 {
     /// <summary>The located parser's content digest and this build's module ids; read once per process, on first use.</summary>
     internal static AfterGrammarCaching Default => _default.Value;

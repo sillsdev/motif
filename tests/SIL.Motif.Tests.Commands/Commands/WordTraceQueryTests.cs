@@ -572,11 +572,11 @@ public sealed class WordTraceQueryTests : IDisposable
         var path = _pristine.CopyProjectFile();
         var root = NewManagedRoot();
         var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root,
-            new FixedClock(DateTimeOffset.Parse("2026-01-01T01:00:00Z"))).Value!;
+            new SteppedClock(DateTimeOffset.Parse("2026-01-01T01:00:00Z"))).Value!;
         var request = new WordTraceRequest(path, "sagd");
         if (!sameSave) File.SetLastWriteTimeUtc(path, first.SourceLastWriteUtc.UtcDateTime.AddMinutes(1));
         var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root,
-            new FixedClock(DateTimeOffset.Parse("2026-01-01T02:00:00Z"))).Value!;
+            new SteppedClock(DateTimeOffset.Parse("2026-01-01T02:00:00Z"))).Value!;
         if (sameSave)
         {
             Assert.True(second.ReusedExistingBytes);

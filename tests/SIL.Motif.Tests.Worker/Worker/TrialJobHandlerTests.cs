@@ -458,11 +458,11 @@ public sealed class TrialJobHandlerTests : IDisposable
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "budget test");
         SaveCommittedProposal(proposalId, proposalJson);
         var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false);
-        var claimed = new JobClaims(_database).Claim(ProjectWorkspaceKey.Compute(_project), "budget-worker",
-            JobTimestamp.FormatUtc(DateTimeOffset.UtcNow), TimeSpan.FromMinutes(5))!;
+        using var lane = new SteppedLane(DateTimeOffset.UtcNow);
+        var claimed = new JobClaims(_database, lane.Clock).Claim(ProjectWorkspaceKey.Compute(_project), "budget-worker",
+            JobTimestamp.FormatUtc(lane.Clock.GetUtcNow()), TimeSpan.FromMinutes(5))!;
         Assert.Equal(job.JobId, claimed.JobId);
         TrialJobHandler.BudgetDurationForTests.Value = TimeSpan.FromSeconds(12);
-        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         using var installed = TimingLanes.Use(lane);
         try
         {
@@ -2452,10 +2452,10 @@ public sealed class TrialJobHandlerTests : IDisposable
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "stale trial text");
         SaveCommittedProposal(proposalId, proposalJson);
         var job = CreateTrialJob(proposalJson, startRunning: false);
-        var clock = new TrialTestClock(DateTimeOffset.Parse("2026-08-29T01:00:00Z"));
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-29T01:00:00Z"));
         var jobs = new JobRepository(_database, clock);
         var claims = new JobClaims(_database, clock);
-        var held = claims.Claim(ProjectWorkspaceKey.Compute(_project), "runner-old", clock.UtcNow.ToString("O"),
+        var held = claims.Claim(ProjectWorkspaceKey.Compute(_project), "runner-old", clock.GetUtcNow().ToString("O"),
             TimeSpan.FromSeconds(2))!;
         var claim = new ClaimedJob(jobs, held);
         var assessor = new TrialArtifactAssessor(Path.Combine(_root, "stale-trial-artifacts"));
@@ -2477,8 +2477,8 @@ public sealed class TrialJobHandlerTests : IDisposable
             jobs.CancelActive(job.JobId);
             if (recover)
             {
-                clock.UtcNow = clock.UtcNow.AddSeconds(3);
-                new WorkerRecovery(jobs, clock, ownerId: "runner-new").RecoverInterruptedJobs(clock.UtcNow);
+                clock.Advance(TimeSpan.FromSeconds(3));
+                new WorkerRecovery(jobs, clock, ownerId: "runner-new").RecoverInterruptedJobs(clock.GetUtcNow());
             }
             cancelled = jobs.Get(job.JobId)!;
             afterRecovery = ReadAssessmentPublicationSnapshot();
@@ -2535,11 +2535,11 @@ public sealed class TrialJobHandlerTests : IDisposable
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "commit first text");
         SaveCommittedProposal(proposalId, proposalJson);
         var job = CreateTrialJob(proposalJson, startRunning: false);
-        var clock = new TrialTestClock(DateTimeOffset.Parse("2026-08-29T01:00:00Z"));
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-29T01:00:00Z"));
         var jobs = new JobRepository(_database, clock);
         var claims = new JobClaims(_database, clock);
         var held = claims.Claim(ProjectWorkspaceKey.Compute(_project), "runner-commit-first",
-            clock.UtcNow.ToString("O"), TimeSpan.FromSeconds(2))!;
+            clock.GetUtcNow().ToString("O"), TimeSpan.FromSeconds(2))!;
         var claim = new ClaimedJob(jobs, held);
         var assessor = new TrialArtifactAssessor(Path.Combine(_root, "commit-first-artifacts"));
         CreateJobBundlePin(job.JobId);
@@ -2558,10 +2558,10 @@ public sealed class TrialJobHandlerTests : IDisposable
         try
         {
             jobs.CancelActive(job.JobId);
-            clock.UtcNow = clock.UtcNow.AddSeconds(3);
-            new WorkerRecovery(jobs, clock, ownerId: "runner-after-commit").RecoverInterruptedJobs(clock.UtcNow);
+            clock.Advance(TimeSpan.FromSeconds(3));
+            new WorkerRecovery(jobs, clock, ownerId: "runner-after-commit").RecoverInterruptedJobs(clock.GetUtcNow());
             cancellation.Cancel();
-            Assert.False(claims.Renew(job.JobId, held.ClaimToken!, clock.UtcNow.ToString("O"), TimeSpan.FromMinutes(1)));
+            Assert.False(claims.Renew(job.JobId, held.ClaimToken!, clock.GetUtcNow().ToString("O"), TimeSpan.FromMinutes(1)));
             Assert.False(claims.Finish(job.JobId, held.ClaimToken!, JobStatus.Completed,
                 JobFailureCategory.None, resultJson));
         }
@@ -2810,10 +2810,10 @@ public sealed class TrialJobHandlerTests : IDisposable
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "current trial text");
         SaveCommittedProposal(proposalId, proposalJson);
         var job = CreateTrialJob(proposalJson, startRunning: false);
-        var clock = new TrialTestClock(DateTimeOffset.Parse("2026-08-29T01:00:00Z"));
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-29T01:00:00Z"));
         var jobs = new JobRepository(_database, clock);
         var claims = new JobClaims(_database, clock);
-        var held = claims.Claim(ProjectWorkspaceKey.Compute(_project), "runner-live", clock.UtcNow.ToString("O"),
+        var held = claims.Claim(ProjectWorkspaceKey.Compute(_project), "runner-live", clock.GetUtcNow().ToString("O"),
             TimeSpan.FromMinutes(2))!;
         var claim = new ClaimedJob(jobs, held);
         var assessor = new TrialArtifactAssessor(Path.Combine(_root, "current-trial-artifacts"));
@@ -3310,11 +3310,6 @@ public sealed class TrialJobHandlerTests : IDisposable
 
     private sealed record AssessmentPublicationSnapshot(long AssessmentCount, long InvocationCount,
         string? CurrentAssessmentId);
-
-    private sealed class TrialTestClock(DateTimeOffset initial) : IJobClock
-    {
-        public DateTimeOffset UtcNow { get; set; } = initial;
-    }
 
     public class AssessmentRepositoryBarrier : DispatchProxy
     {

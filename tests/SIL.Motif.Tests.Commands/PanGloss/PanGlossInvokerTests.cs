@@ -1841,7 +1841,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var parser = FakeParser.Copy(Path.Combine(_root, "slow-version"));
         FakeParser.BehaveInPhasesBesideExecutable(parser, "version", new { DelayMilliseconds = 5000 });
-        var clock = new MovableClock();
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
 
         var check = ParserExecutableIdentity.CheckVersion(parser, TimeSpan.FromMilliseconds(300), clock);
 
@@ -1864,14 +1864,6 @@ public sealed class PanGlossInvokerTests : IDisposable
         var warmed = ParserExecutableIdentity.CheckVersion(parser, TimeSpan.FromMinutes(2), clock);
         Assert.NotEqual("unavailable", warmed.Version);
         Assert.Equal(warmed.Version, ParserExecutableIdentity.CachedVersion(parser));
-    }
-
-    private sealed class MovableClock : TimeProvider
-    {
-        private long _ticks;
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => _ticks;
-        public void Advance(TimeSpan by) => _ticks += by.Ticks;
     }
 
     [Fact]

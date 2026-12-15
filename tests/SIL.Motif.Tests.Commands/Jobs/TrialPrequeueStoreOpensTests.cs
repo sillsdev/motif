@@ -104,17 +104,13 @@ public sealed class TrialPrequeueStoreOpensTests : IDisposable
             {
                 other = nested;
                 return CommandOutcome<object>.Success(new object());
-            }, timeProvider: new FixedClock());
+            }, timeProvider: new SteppedClock(DateTimeOffset.UtcNow));
         });
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Same(outer, system);
         Assert.NotNull(other);
         Assert.NotSame(outer, other);
-    }
-
-    private sealed class FixedClock : TimeProvider
-    {
     }
 
     [Fact]

@@ -180,10 +180,10 @@ public sealed class JobRunnerHostOwnershipTests
         Assert.True(exiting.TryAcquireOwnership());
 
         using var kicked = JobRunnerHost.ForNamespace(ns);
-        var clock = new RetryTimeProvider(DateTimeOffset.UtcNow);
+        var clock = new SteppedClock(DateTimeOffset.UtcNow);
         var retrying = SIL.Motif.Worker.WorkerRuntime.TryAcquireOwnershipWithRetryAsync(kicked, clock);
 
-        await clock.WaitForTimerAsync();
+        await clock.WaitForTimersAsync(1);
         Assert.True(exiting.IsOwner);
         Assert.False(kicked.IsOwner);
         exiting.Dispose();
@@ -230,7 +230,7 @@ public sealed class JobRunnerHostOwnershipTests
 
             var disposalEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseDisposal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var clock = new RetryTimeProvider(DateTimeOffset.UtcNow);
+            var clock = new SteppedClock(DateTimeOffset.UtcNow);
             Task? disposing = null;
             Task<bool>? retrying = null;
             try
@@ -254,9 +254,9 @@ public sealed class JobRunnerHostOwnershipTests
 
                 retrying = WorkerRuntime.TryAcquireOwnershipWithRetryAsync(kicked, clock,
                     wakeProjectPath: path);
-                await clock.WaitForTimerAsync();
+                await clock.WaitForTimersAsync(1);
                 clock.Advance(TimeSpan.FromSeconds(3));
-                await clock.WaitForSecondTimerAsync();
+                await clock.WaitForTimersAsync(2);
 
                 Assert.False(retrying.IsCompleted);
                 Assert.False(kicked.IsOwner);
@@ -316,10 +316,10 @@ public sealed class JobRunnerHostOwnershipTests
             var kicked = Enumerable.Range(0, 3).Select(_ => JobRunnerHost.ForNamespace(ns)).ToArray();
             try
             {
-                var clocks = kicked.Select(_ => new RetryTimeProvider(DateTimeOffset.UtcNow)).ToArray();
+                var clocks = kicked.Select(_ => new SteppedClock(DateTimeOffset.UtcNow)).ToArray();
                 var attempts = kicked.Select((host, index) => WorkerRuntime.TryAcquireOwnershipWithRetryAsync(
                     host, clocks[index], path, extraWaitLimit: TimeSpan.FromSeconds(10))).ToArray();
-                await Task.WhenAll(clocks.Select(clock => clock.WaitForTimerAsync()));
+                await Task.WhenAll(clocks.Select(clock => clock.WaitForTimersAsync(1)));
                 foreach (var clock in clocks) clock.Advance(TimeSpan.FromSeconds(3));
 
                 // Wait for the two losers to return; a fixed delay raced thread-pool scheduling under load.
@@ -333,7 +333,7 @@ public sealed class JobRunnerHostOwnershipTests
                 owner.Dispose();
                 var waiter = Array.FindIndex(attempts, attempt => !attempt.IsCompleted);
                 // An advance before the waiter re-arms its poll timer finds none due and is lost.
-                await clocks[waiter].WaitForSecondTimerAsync();
+                await clocks[waiter].WaitForTimersAsync(2);
                 clocks[waiter].Advance(TimeSpan.FromMilliseconds(50));
                 Assert.True(await attempts[waiter].WaitAsync(TimeSpan.FromSeconds(10)));
             }
@@ -356,7 +356,7 @@ public sealed class JobRunnerHostOwnershipTests
         using var owner = JobRunnerHost.ForNamespace(ns);
         using var kicked = JobRunnerHost.ForNamespace(ns);
         Assert.True(owner.TryAcquireOwnership());
-        var clock = new RetryTimeProvider(DateTimeOffset.UtcNow);
+        var clock = new SteppedClock(DateTimeOffset.UtcNow);
         var warnings = new List<string>();
         var attempts = 0;
         var retrying = WorkerRuntime.TryAcquireOwnershipWithRetryAsync(kicked, clock,
@@ -368,9 +368,9 @@ public sealed class JobRunnerHostOwnershipTests
                 throw new MotifStoreLockException("persistent lock", new IOException("locked"));
             });
 
-        await clock.WaitForTimerAsync();
+        await clock.WaitForTimersAsync(1);
         clock.Advance(TimeSpan.FromSeconds(3));
-        await clock.WaitForSecondTimerAsync();
+        await clock.WaitForTimersAsync(2);
         Assert.False(retrying.IsCompleted);
         clock.Advance(TimeSpan.FromSeconds(4));
 
@@ -386,119 +386,5 @@ public sealed class JobRunnerHostOwnershipTests
         while (current is not null && !File.Exists(Path.Combine(current.FullName, "Motif.sln")))
             current = current.Parent;
         return current?.FullName ?? throw new DirectoryNotFoundException("Could not find Motif.sln.");
-    }
-
-    private sealed class RetryTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        private readonly object _gate = new();
-        private readonly TaskCompletionSource _timerCreated =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _secondTimerCreated =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _timerCount;
-        private DateTimeOffset _now = now;
-        private RetryTimer? _timer;
-
-        public override DateTimeOffset GetUtcNow()
-        {
-            lock (_gate) return _now;
-        }
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp()
-        {
-            lock (_gate) return _now.UtcTicks;
-        }
-
-        public async Task WaitForTimerAsync() => await _timerCreated.Task.WaitAsync(TimeSpan.FromSeconds(10));
-
-        public async Task WaitForSecondTimerAsync() =>
-            await _secondTimerCreated.Task.WaitAsync(TimeSpan.FromSeconds(10));
-
-        public void Advance(TimeSpan elapsed)
-        {
-            TimerCallback? callback = null;
-            object? state = null;
-            lock (_gate)
-            {
-                _now += elapsed;
-                if (_timer is not null && _timer.TakeDue(_now, out var dueCallback, out var dueState))
-                {
-                    callback = dueCallback;
-                    state = dueState;
-                }
-            }
-            callback?.Invoke(state);
-        }
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state,
-            TimeSpan dueTime, TimeSpan period)
-        {
-            RetryTimer timer;
-            lock (_gate)
-            {
-                timer = new RetryTimer(this, callback, state);
-                timer.Schedule(_now, dueTime, period);
-                _timer = timer;
-            }
-            _timerCreated.TrySetResult();
-            if (Interlocked.Increment(ref _timerCount) >= 2) _secondTimerCreated.TrySetResult();
-            return timer;
-        }
-
-        private bool Change(RetryTimer timer, TimeSpan dueTime, TimeSpan period)
-        {
-            lock (_gate)
-            {
-                if (timer.IsDisposed) return false;
-                timer.Schedule(_now, dueTime, period);
-                return true;
-            }
-        }
-
-        private void Dispose(RetryTimer timer)
-        {
-            lock (_gate) timer.MarkDisposed();
-        }
-
-        private sealed class RetryTimer(RetryTimeProvider owner, TimerCallback callback, object? state) : ITimer
-        {
-            private DateTimeOffset? _dueAt;
-            private TimeSpan _period;
-
-            internal bool IsDisposed { get; private set; }
-
-            public bool Change(TimeSpan dueTime, TimeSpan period) => owner.Change(this, dueTime, period);
-
-            public void Dispose() => owner.Dispose(this);
-
-            public ValueTask DisposeAsync()
-            {
-                Dispose();
-                return ValueTask.CompletedTask;
-            }
-
-            internal void Schedule(DateTimeOffset current, TimeSpan dueTime, TimeSpan period)
-            {
-                _dueAt = dueTime == Timeout.InfiniteTimeSpan ? null : current + dueTime;
-                _period = period;
-            }
-
-            internal bool TakeDue(DateTimeOffset current, out TimerCallback timerCallback, out object? timerState)
-            {
-                timerCallback = callback;
-                timerState = state;
-                if (IsDisposed || _dueAt is not { } dueAt || dueAt > current) return false;
-                _dueAt = _period > TimeSpan.Zero ? dueAt + _period : null;
-                return true;
-            }
-
-            internal void MarkDisposed()
-            {
-                IsDisposed = true;
-                _dueAt = null;
-            }
-        }
     }
 }

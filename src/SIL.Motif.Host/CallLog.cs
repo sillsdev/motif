@@ -47,7 +47,7 @@ public sealed class CallLog
     private readonly string? _directory;
     private readonly bool _full;
     private readonly string _lane, _agent, _session;
-    private readonly Func<DateTimeOffset> _clock;
+    private readonly TimeProvider _clock;
     // One gate for the whole process: two logs in one process share a shard file, so they must not interleave.
     private static readonly object Gate = new();
     private string? _previousId;
@@ -55,14 +55,14 @@ public sealed class CallLog
 
     /// <summary>A log writing to <paramref name="directory"/>, or none when it is <see langword="null"/>.</summary>
     public CallLog(string? directory, bool full = false, string? lane = null, string? agent = null,
-        string? session = null, Func<DateTimeOffset>? clock = null, Func<string>? derivedSession = null)
+        string? session = null, TimeProvider? clock = null, Func<string>? derivedSession = null)
     {
         _directory = directory;
         _full = full;
         _lane = Identity(lane) ?? "unknown";
         _agent = Identity(agent) ?? "unknown";
         _session = Identity(session) ?? Identity((derivedSession ?? NewSessionId)()) ?? NewSessionId();
-        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        _clock = clock ?? TimeProvider.System;
     }
 
     private static string? Identity(string? text) =>
@@ -166,7 +166,7 @@ public sealed class CallLog
         {
             lock (Gate)
             {
-                var now = _clock();
+                var now = _clock.GetUtcNow();
                 var id = Guid.CreateVersion7(now).ToString("N");
                 var line = Serialize(record, now, id, _previousId);
                 _previousId = id;

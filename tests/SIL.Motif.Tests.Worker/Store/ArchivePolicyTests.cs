@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Contract.Jobs;
@@ -38,7 +39,7 @@ public sealed class ArchivePolicyTests
                 MotifSchema.CurrentSchema, new Version(1, 0));
             var id = CanonicalId.Mint("proposal/");
             var repository = new ProposalRepository(database,
-                new FixedClock("2026-08-23T12:00:00Z"));
+                new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z")));
             repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:archive",
                 "{\"proposalId\":\"" + id.Value + "\"}", "applied", null, null, null));
             Assert.Equal("2026-08-23T12:00:00.0000000+00:00", repository.Get(id).ArchivedUtc);
@@ -61,7 +62,7 @@ public sealed class ArchivePolicyTests
             var locator = new ProjectLocator(Path.Combine(root, "project.fwdata"), "project");
             using var database = MotifDatabase.OpenOwned(Path.Combine(root, "project.motif.db"), locator,
                 MotifSchema.CurrentSchema, new Version(1, 0));
-            var repository = new ProposalRepository(database, new FixedClock("2020-01-01T00:00:00Z"));
+            var repository = new ProposalRepository(database, new SteppedClock(DateTimeOffset.Parse("2020-01-01T00:00:00Z")));
             var id = CanonicalId.Mint("proposal/");
             repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:rejected", "{}", "rejected", null, null, null));
             var now = DateTimeOffset.Parse("2026-08-23T12:00:00Z");
@@ -90,7 +91,7 @@ public sealed class ArchivePolicyTests
             using var database = MotifDatabase.OpenOwned(Path.Combine(root, "project.motif.db"), locator,
                 MotifSchema.CurrentSchema, new Version(1, 0));
             var now = DateTimeOffset.Parse("2026-08-23T12:00:00Z");
-            var repository = new ProposalRepository(database, new FixedClock("2026-08-23T12:00:00Z"));
+            var repository = new ProposalRepository(database, new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z")));
             var archived = new List<CanonicalId>();
             foreach (var status in new[] { "applied", "rejected", "superseded", "withdrawn" })
             {
@@ -130,7 +131,7 @@ public sealed class ArchivePolicyTests
             var locator = new ProjectLocator(Path.Combine(root, "project.fwdata"), "project");
             using var database = MotifDatabase.OpenOwned(Path.Combine(root, "project.motif.db"), locator,
                 MotifSchema.CurrentSchema, new Version(1, 0));
-            var clock = new FixedClock("2026-08-23T12:00:00Z");
+            var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
             var jobs = new JobRepository(database, clock);
             var queued = jobs.Create(new JobRecord("ready", "project", "dry-run", JobStatus.Queued, 1,
                 "{}", null, "2026-08-23T11:00:00Z", "2026-08-23T11:00:00Z"));
@@ -153,10 +154,5 @@ public sealed class ArchivePolicyTests
         {
             try { Directory.Delete(root, true); } catch (DirectoryNotFoundException) { }
         }
-    }
-
-    private sealed class FixedClock(string value) : SIL.Motif.Contract.Jobs.IJobClock
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.Parse(value);
     }
 }

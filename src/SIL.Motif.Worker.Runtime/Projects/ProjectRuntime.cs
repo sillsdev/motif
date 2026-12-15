@@ -89,7 +89,7 @@ public sealed class ProjectRuntime : IDisposable
     internal static ProjectRuntime Open(ProjectLocator project, string workspaceKey,
         ProjectDatabaseCatalog catalog,
         Func<JobRepository, string, WorkerRecoveryCoordinator> recoveryFactory,
-        Func<DateTimeOffset>? now = null,
+        TimeProvider? clock = null,
         Func<bool>? hasLiveHost = null, Func<bool>? hasPendingEvents = null)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -104,7 +104,7 @@ public sealed class ProjectRuntime : IDisposable
         {
             runtime.Admission = ProjectRuntimeAdmission.Recovering;
             recoveryFactory(jobs, workspaceKey).RecoverStartup(workspaceKey,
-                (now ?? (() => DateTimeOffset.UtcNow))());
+                (clock ?? TimeProvider.System).GetUtcNow());
             runtime.Admission = ProjectRuntimeAdmission.Ready;
             return runtime;
         }

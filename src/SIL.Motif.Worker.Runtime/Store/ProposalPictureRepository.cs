@@ -48,13 +48,13 @@ public sealed class ProposalPictureRepository
     public const int MaxPicturesPerProposal = 10;
 
     private readonly MotifDatabase _database;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
 
     /// <summary>Opens the pictures of one store.</summary>
-    public ProposalPictureRepository(MotifDatabase database, IJobClock? clock = null)
+    public ProposalPictureRepository(MotifDatabase database, TimeProvider? clock = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>Adds a picture to an open Proposal, attached to one of its Comments when a Comment is named.</summary>
@@ -88,7 +88,7 @@ public sealed class ProposalPictureRepository
         insert.Parameters.AddWithValue("$height", height);
         insert.Parameters.AddWithValue("$bytes", bytes);
         insert.Parameters.AddWithValue("$caption", (object?)caption ?? DBNull.Value);
-        insert.Parameters.AddWithValue("$now", _clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        insert.Parameters.AddWithValue("$now", _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
         var pictureId = Convert.ToInt64(insert.ExecuteScalar(), CultureInfo.InvariantCulture);
         transaction.Commit();
         return new PictureWrite(PictureWriteOutcome.Written, pictureId);

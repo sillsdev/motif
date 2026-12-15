@@ -31,16 +31,16 @@ public sealed class BaselineCapturePublisher
 {
     private readonly MotifDatabase _database;
     private readonly string _managedRoot;
-    private readonly Func<DateTimeOffset> _now;
+    private readonly TimeProvider _clock;
 
     /// <summary>Creates a publisher over one project's paired database and one managed Baseline root.</summary>
-    public BaselineCapturePublisher(MotifDatabase database, string managedRoot, Func<DateTimeOffset>? now = null)
+    public BaselineCapturePublisher(MotifDatabase database, string managedRoot, TimeProvider? clock = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
         if (string.IsNullOrWhiteSpace(managedRoot))
             throw new ArgumentException("A managed Baseline root is required.", nameof(managedRoot));
         _managedRoot = managedRoot;
-        _now = now ?? (() => DateTimeOffset.UtcNow);
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -86,7 +86,7 @@ public sealed class BaselineCapturePublisher
             previousDigest = baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
             BaselineSupersede.MarkReplacement(_managedRoot, workspaceKey, previousDigest, outcome.Publication.Token.BundleDigest);
             recorded = baselines.Record(
-                workspaceKey, outcome.Publication, _now(), sourceLastWriteUtc, textWordsProjection, projectSummary,
+                workspaceKey, outcome.Publication, _clock.GetUtcNow(), sourceLastWriteUtc, textWordsProjection, projectSummary,
                 progressSourceIdentity);
             reused = !outcome.Created;
         }

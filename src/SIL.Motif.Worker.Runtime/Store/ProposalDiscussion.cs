@@ -72,13 +72,13 @@ public sealed class ProposalDiscussionRepository
         "(DraftName IS NOT NULL OR Status NOT IN ('applied', 'rejected', 'superseded', 'withdrawn'))";
 
     private readonly MotifDatabase _database;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
 
     /// <summary>Opens the discussion on the Proposals of one store.</summary>
-    public ProposalDiscussionRepository(MotifDatabase database, IJobClock? clock = null)
+    public ProposalDiscussionRepository(MotifDatabase database, TimeProvider? clock = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>Adds a Comment to an open Proposal, stamped with the Proposal's current content digest.</summary>
@@ -370,5 +370,5 @@ public sealed class ProposalDiscussionRepository
     private static string? Text(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 
-    private string Now() => _clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+    private string Now() => _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 }

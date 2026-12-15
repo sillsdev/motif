@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Jobs;
@@ -29,7 +30,7 @@ public sealed class JobStateMachineTests : IDisposable
     [InlineData(JobStatus.WaitingForProjectHost)]
     public void WaitingStatesResumeDirectlyOrRequeueAndTerminalsDoNotReopen(JobStatus waiting)
     {
-        var machine = new JobStateMachine(new FixedClock("2026-08-22T12:00:00Z"));
+        var machine = new JobStateMachine(new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
         var job = NewJob();
         Assert.Throws<InvalidOperationException>(() => machine.Transition(job, waiting, "{\"tooSoon\":true}"));
         var parked = machine.Transition(job, waiting);
@@ -52,7 +53,7 @@ public sealed class JobStateMachineTests : IDisposable
     [Fact]
     public void EveryStatusPairMatchesTheClosedTransitionTable()
     {
-        var machine = new JobStateMachine(new FixedClock("2026-08-22T12:00:00Z"));
+        var machine = new JobStateMachine(new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
         foreach (var from in Enum.GetValues<JobStatus>())
         foreach (var to in Enum.GetValues<JobStatus>())
         {
@@ -71,7 +72,7 @@ public sealed class JobStateMachineTests : IDisposable
     [Fact]
     public void CancellationRequestIsIdempotentAndPublishedDryRunResultSurvivesCancellation()
     {
-        var machine = new JobStateMachine(new FixedClock("2026-08-22T12:00:00Z"));
+        var machine = new JobStateMachine(new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
         var job = NewJob() with { Status = JobStatus.Running };
         job = machine.PublishDryRun(job, "{\"dryRun\":true}");
         job = machine.RequestCancellation(job);
@@ -93,7 +94,7 @@ public sealed class JobStateMachineTests : IDisposable
     [Fact]
     public void AssessmentOutcomeStatusesRequirePublishedDryRun()
     {
-        var machine = new JobStateMachine(new FixedClock("2026-08-22T12:00:00Z"));
+        var machine = new JobStateMachine(new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
         var running = NewJob() with { Status = JobStatus.Running };
         Assert.Throws<InvalidOperationException>(() => machine.Transition(running, JobStatus.CompletedDryRunOnly));
         Assert.Throws<InvalidOperationException>(() => machine.Transition(running, JobStatus.CompletedWithAssessmentFailure));
@@ -104,7 +105,7 @@ public sealed class JobStateMachineTests : IDisposable
     [Fact]
     public void DryRunPublicationCannotFollowCancellationOrOverwriteExistingPublication()
     {
-        var machine = new JobStateMachine(new FixedClock("2026-08-22T12:00:00Z"));
+        var machine = new JobStateMachine(new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
         var cancelled = machine.RequestCancellation(NewJob() with { Status = JobStatus.Running });
         Assert.Throws<InvalidOperationException>(() => machine.PublishDryRun(cancelled, "{\"dryRun\":true}"));
         var published = machine.PublishDryRun(NewJob() with { Status = JobStatus.Running }, "{\"first\":true}");
@@ -114,7 +115,7 @@ public sealed class JobStateMachineTests : IDisposable
     [Fact]
     public void RetryCreatesNewLineageAttemptWithoutChangingTerminalHistory()
     {
-        var machine = new JobStateMachine(new FixedClock("2026-08-22T12:00:00Z"));
+        var machine = new JobStateMachine(new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
         var terminal = NewJob() with { Status = JobStatus.Failed, Attempt = 2, LineageId = "lineage" };
         var retry = machine.Retry(terminal, "retry-id");
         Assert.Equal("retry-id", retry.JobId);
@@ -134,7 +135,7 @@ public sealed class JobStateMachineTests : IDisposable
         JobRecord created;
         using (var database = MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0)))
         {
-            var repository = new JobRepository(database, new FixedClock("2026-08-22T12:00:00Z"));
+            var repository = new JobRepository(database, new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
             created = repository.Create(NewJob());
             var first = repository.Transition(created.JobId, JobStatus.Running, created.Version);
             var cancellation = repository.RequestCancellation(first.JobId, first.Version);
@@ -144,7 +145,7 @@ public sealed class JobStateMachineTests : IDisposable
         }
 
         using var reopened = MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0));
-        var reopenedJob = new JobRepository(reopened, new FixedClock("2026-08-22T12:01:00Z")).Get(created.JobId);
+        var reopenedJob = new JobRepository(reopened, new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:01:00Z"))).Get(created.JobId);
         Assert.NotNull(reopenedJob);
         Assert.Equal(JobStatus.Running, reopenedJob!.Status);
         Assert.True(reopenedJob.CancellationRequested);
@@ -158,7 +159,7 @@ public sealed class JobStateMachineTests : IDisposable
         var path = Path.Combine(_root, "immutable.motif.db");
         using (var database = MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0)))
         {
-            var repository = new JobRepository(database, new FixedClock("2026-08-22T12:00:00Z"));
+            var repository = new JobRepository(database, new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
             var running = repository.Transition(repository.Create(NewJob()).JobId, JobStatus.Running);
             var published = repository.PublishDryRun(running.JobId, "{\"dryRun\":true}", running.Version);
             var progressed = repository.UpdateProgress(published.JobId, "{\"assessmentProgress\":50}", published.Version);
@@ -216,7 +217,7 @@ public sealed class JobStateMachineTests : IDisposable
         var path = Path.Combine(_root, "queued-cancel.motif.db");
         using (var database = MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0)))
         {
-            var repository = new JobRepository(database, new FixedClock("2026-08-22T12:00:00Z"));
+            var repository = new JobRepository(database, new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
             var created = repository.Create(NewJob());
             repository.RequestCancellation(created.JobId, created.Version);
         }
@@ -290,7 +291,7 @@ public sealed class JobStateMachineTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "apply.fwdata"), "apply");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "apply.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var repository = new JobRepository(database, new FixedClock("2026-08-22T12:00:00Z"));
+        var repository = new JobRepository(database, new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
         Assert.Throws<InvalidOperationException>(() => repository.Create(NewJob() with { Kind = JobKinds.Apply }));
         Assert.Throws<ArgumentException>(() => repository.Create(NewJob() with { InputJson = "true" }));
         Assert.Throws<ArgumentException>(() => repository.Create(NewJob() with { DryRunJson = "{\"dryRun\":true}" }));
@@ -299,7 +300,7 @@ public sealed class JobStateMachineTests : IDisposable
     [Fact]
     public void TimestampsRemainUtcAndUpdatedIsMonotonic()
     {
-        var machine = new JobStateMachine(new FixedClock("2026-08-22T10:00:00Z"));
+        var machine = new JobStateMachine(new SteppedClock(DateTimeOffset.Parse("2026-08-22T10:00:00Z")));
         var current = NewJob() with { UpdatedUtc = "2026-08-22T11:00:00Z" };
         var changed = machine.Transition(current, JobStatus.Running);
         Assert.Equal(DateTimeOffset.Parse(current.UpdatedUtc), DateTimeOffset.Parse(changed.UpdatedUtc));
@@ -352,7 +353,7 @@ public sealed class JobStateMachineTests : IDisposable
         string lineage;
         using (var database = MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0)))
         {
-            var repository = new JobRepository(database, new FixedClock("2026-08-22T12:00:00Z"));
+            var repository = new JobRepository(database, new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
             var created = repository.Create(NewJob() with { JobId = "attempt-1" });
             var failed = repository.Transition(created.JobId, JobStatus.Running, created.Version);
             failed = repository.Transition(failed.JobId, JobStatus.Failed, failed.Version, "{\"error\":true}");
@@ -385,10 +386,5 @@ public sealed class JobStateMachineTests : IDisposable
     {
         try { Directory.Delete(_root, true); }
         catch (DirectoryNotFoundException) { }
-    }
-
-    private sealed class FixedClock(string value) : IJobClock
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.Parse(value);
     }
 }

@@ -149,7 +149,7 @@ public sealed class JobRunnerHost : IDisposable
     /// <summary>Creates the runtime registry and the per-project lanes bound to it.</summary>
     internal ProjectRuntimeRegistry CreateRuntimeRegistry(ProjectDatabaseCatalog catalog,
         Func<JobRepository, string, WorkerRecoveryCoordinator> recoveryFactory,
-        Func<DateTimeOffset>? now = null)
+        TimeProvider? clock = null)
     {
         lock (_gate)
         {
@@ -158,7 +158,7 @@ public sealed class JobRunnerHost : IDisposable
                 throw new InvalidOperationException("Runtime composition is closed after the runner starts.");
             if (_runtimeRegistry is not null)
                 throw new InvalidOperationException("The runner runtime registry is already composed.");
-            _runtimeRegistry = new ProjectRuntimeRegistry(catalog, recoveryFactory, now, _hostRegistry);
+            _runtimeRegistry = new ProjectRuntimeRegistry(catalog, recoveryFactory, clock, _hostRegistry);
             _projectLanes = new ProjectLaneRegistry(key =>
             {
                 if (!_runtimeRegistry.TryGet(key, out var runtime))

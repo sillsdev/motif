@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
@@ -32,7 +33,7 @@ public sealed class StoreRelocateCommandTests : IDisposable
         CopyProject(ProjectGuid);
         var at = new DateTimeOffset(2026, 11, 16, 9, 30, 0, TimeSpan.Zero);
 
-        var result = StoreRelocateCommand.Run(Confirmed(Copy), new FixedClock(at));
+        var result = StoreRelocateCommand.Run(Confirmed(Copy), new SteppedClock(at));
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.True(result.Value!.Changed);
@@ -158,7 +159,7 @@ public sealed class StoreRelocateCommandTests : IDisposable
         }
         var at = new DateTimeOffset(2026, 11, 16, 9, 30, 0, TimeSpan.Zero);
 
-        var relocated = StoreRelocateCommand.Run(Confirmed(Copy), new FixedClock(at));
+        var relocated = StoreRelocateCommand.Run(Confirmed(Copy), new SteppedClock(at));
 
         Assert.True(relocated.Succeeded, relocated.Refusal?.Message);
         var opened = ProjectStoreCommand.Run(Copy, MotifProductVersion.CurrentText,
@@ -329,10 +330,5 @@ public sealed class StoreRelocateCommandTests : IDisposable
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 }

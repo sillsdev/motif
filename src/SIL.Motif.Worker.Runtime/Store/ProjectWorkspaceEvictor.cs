@@ -34,7 +34,7 @@ public sealed class ProjectWorkspaceEvictor
     private readonly IProjectWorkspaceReferences _references;
     private readonly IProjectWorkspaceLastUsed _lastUsed;
     private readonly IWorkspaceFileSystem _fileSystem;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
     private readonly TimeSpan _disuse;
 
     public ProjectWorkspaceEvictor(
@@ -42,7 +42,7 @@ public sealed class ProjectWorkspaceEvictor
         IProjectWorkspaceLease leases,
         IProjectWorkspaceReferences references,
         IProjectWorkspaceLastUsed lastUsed,
-        IJobClock? clock = null,
+        TimeProvider? clock = null,
         TimeSpan? disuse = null,
         IWorkspaceFileSystem? fileSystem = null)
     {
@@ -50,7 +50,7 @@ public sealed class ProjectWorkspaceEvictor
         _leases = leases ?? throw new ArgumentNullException(nameof(leases));
         _references = references ?? throw new ArgumentNullException(nameof(references));
         _lastUsed = lastUsed ?? throw new ArgumentNullException(nameof(lastUsed));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
         _disuse = disuse ?? TimeSpan.FromDays(30);
         if (_disuse < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(disuse));
         _fileSystem = fileSystem ?? new ReflectionWorkspaceFileSystem();
@@ -65,7 +65,7 @@ public sealed class ProjectWorkspaceEvictor
         if (!_ownership.IsOwned(workspace)) return new([], [new(workspace, "Workspace is outside the owned root.")]);
         if (_leases.HasLiveLease(projectKey) || _references.HasDurableReference(projectKey)) return new(evicted, failures);
         var last = _lastUsed.LastUsedUtc(projectKey);
-        if (last is null || _clock.UtcNow < last.Value.ToUniversalTime().Add(_disuse)) return new(evicted, failures);
+        if (last is null || _clock.GetUtcNow() < last.Value.ToUniversalTime().Add(_disuse)) return new(evicted, failures);
         try
         {
             if (!_fileSystem.Exists(workspace)) return new(evicted, failures);

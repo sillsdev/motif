@@ -294,6 +294,7 @@ public sealed class StoreCoreTests : IDisposable
         }
     }
 
+    // Keeps the instant's offset as given, so a store that reads Ticks instead of UtcTicks is caught.
     private sealed class FixedClock(DateTimeOffset time) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => time;

@@ -71,7 +71,7 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
         {
             calls++;
             throw new SqliteException("database is locked", 5);
-        }, "job-1", TimeSpan.FromMilliseconds(700), CancellationToken.None, new SteppingClock(TimeSpan.FromMilliseconds(300)));
+        }, "job-1", TimeSpan.FromMilliseconds(700), CancellationToken.None, new SteppedClock(DateTimeOffset.UnixEpoch, readStep: TimeSpan.FromMilliseconds(300)));
 
         Assert.Equal(3, calls);
         Assert.Equal(RefusalCodes.JobWaitTimeout, outcome.Refusal!.Code);
@@ -99,19 +99,5 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
         var text = new QueueBlocker(0, null, 4242, RunnerStarted: now.AddSeconds(-95)).Describe(now);
 
         Assert.Contains("pid 4242, started 95 seconds ago", text);
-    }
-
-    private sealed class SteppingClock(TimeSpan step) : TimeProvider
-    {
-        private long _ticks;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp()
-        {
-            var now = _ticks;
-            _ticks += step.Ticks;
-            return now;
-        }
     }
 }

@@ -186,18 +186,6 @@ public sealed record JobRecord(
         string.CompareOrdinal(LeaseUntilUtc, nowUtc) > 0;
 }
 
-/// <summary>Injectable UTC clock used to make durable transitions deterministic.</summary>
-public interface IJobClock
-{
-    DateTimeOffset UtcNow { get; }
-}
-
-/// <summary>System clock used by production job repositories.</summary>
-public sealed class SystemJobClock : IJobClock
-{
-    public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-}
-
 /// <summary>Names of kinds that have special lifecycle policy.</summary>
 public static class JobKinds
 {
