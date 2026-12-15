@@ -164,6 +164,8 @@ public sealed class JobVerbArgvTests : IDisposable
                     return null;
                 },
             });
+        // The runner process opens a scope on its own standard error; a loop run here needs the same.
+        using var runnerScope = SIL.Motif.Host.Output.InvocationOutput.Begin(TextWriter.Null, SIL.Motif.Host.Output.NoticeMode.Text);
         var worker = loop.RunUntilIdleAsync(deadline.Token);
         Task<CliRun>? waiter = null;
         try

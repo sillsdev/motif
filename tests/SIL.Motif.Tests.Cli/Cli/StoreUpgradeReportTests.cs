@@ -43,6 +43,7 @@ public sealed class StoreUpgradeReportTests
     [Fact]
     public void UnderJsonTheResultCarriesAnUpgradeObjectAndStdoutStaysOneDocument()
     {
+        using var notices = InvocationOutput.Begin(null, NoticeMode.Collect);
         var result = StoreUpgradeReport.Apply([Notice], new CommandResult(0, "{\"words\":[]}"), asJson: true);
 
         var document = JsonNode.Parse(result.Output)!.AsObject();

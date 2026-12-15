@@ -241,7 +241,8 @@ public sealed class AssessRoundTripArgvTests : IDisposable
 
         var failure = ReadOneEnvelope(result.Error);
         Assert.Equal("assess.parser-killed", failure.GetProperty("code").GetString());
-        Assert.Contains(failure.GetProperty("notices").EnumerateArray(), notice =>
+        Assert.True(failure.TryGetProperty("notices", out var raised), "no notices in: " + result.Error);
+        Assert.Contains(raised.EnumerateArray(), notice =>
             notice.GetProperty("kind").GetString() == "wait" &&
             notice.GetProperty("text").GetString()!.Contains("waiting for the machine's PanGloss parser slots"));
     }
