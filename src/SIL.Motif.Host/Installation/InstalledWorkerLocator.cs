@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Installation;
 
@@ -33,19 +34,16 @@ internal static class InstalledWorkerLocator
     {
         var root = Path.GetFullPath(installDirectory).TrimEnd(Path.DirectorySeparatorChar,
             Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var comparison = PathComparison;
+        var comparison = HostPaths.Comparison;
         var full = Path.GetFullPath(executablePath);
         return full.StartsWith(root, comparison) && IsWorkerFile(full);
     }
 
-    private static StringComparison PathComparison =>
-        OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-
     private static bool IsWorkerFile(string path)
     {
         var name = Path.GetFileName(path);
-        return string.Equals(name, WorkerFileName, PathComparison) ||
-            (OperatingSystem.IsWindows() && string.Equals(name, WorkerFileName + ".exe", PathComparison));
+        return string.Equals(name, WorkerFileName, HostPaths.Comparison) ||
+            (OperatingSystem.IsWindows() && string.Equals(name, WorkerFileName + ".exe", HostPaths.Comparison));
     }
 
     internal static IReadOnlyList<MotifUpdateGate.WorkerProcessInfo> FindOnLinux(

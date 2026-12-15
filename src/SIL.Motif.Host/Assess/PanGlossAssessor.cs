@@ -2,6 +2,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 
@@ -180,8 +181,7 @@ public sealed class PanGlossAssessor : IAssessor
                 ? Path.Combine(Path.GetFullPath(directory), "source.fwdata")
                 : Path.Combine(Path.GetFullPath(shared), evidence.SourceBytesSha256.Replace("sha256:", "", StringComparison.Ordinal),
                     AssessmentSourceFolders.FwDataName);
-            var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var comparison = HostPaths.Comparison;
             var actualSource = Path.GetFullPath(evidence.SourcePath);
             var matchingArtifacts = evidence.InvocationId == invocationId &&
                 (string.Equals(actualSource, expectedSource, comparison) ||

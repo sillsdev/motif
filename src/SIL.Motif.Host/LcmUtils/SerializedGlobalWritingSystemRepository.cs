@@ -3,6 +3,7 @@ using System.Text;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.WritingSystems;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.LcmUtils;
 
@@ -70,8 +71,7 @@ internal class SerializedGlobalWritingSystemRepository : CoreGlobalWritingSystem
     internal static string GetRepositoryLockName(string repositoryPath)
     {
         var normalizedPath = ResolveRepositoryPath(repositoryPath);
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
-            normalizedPath = normalizedPath.ToUpperInvariant();
+        normalizedPath = HostPaths.Key(normalizedPath);
         var repositoryIdentity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedPath)));
         return "Motif.SerializedGlobalWritingSystemRepository." + repositoryIdentity;
     }

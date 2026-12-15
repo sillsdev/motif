@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Worker.Store;
@@ -59,7 +60,7 @@ public static class ReviewInputArtifacts
     private static WorkerMutexOwner NewOwner(string databasePath)
     {
         var path = Path.GetFullPath(databasePath);
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) path = path.ToUpperInvariant();
+        path = HostPaths.Key(path);
         var key = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)));
         return WorkerMutexOwner.ForRoot("Global\\Motif.ReviewInputs." + key);
     }

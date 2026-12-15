@@ -4,6 +4,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Worker.Assess;
 
@@ -113,8 +114,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
         }
         catch (IOException) when (File.Exists(owner))
         {
-            var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var comparison = HostPaths.Comparison;
             if ((File.GetAttributes(owner) & FileAttributes.ReparsePoint) != 0 ||
                 !string.Equals(File.ReadAllText(owner), projectStorePath, comparison))
                 throw new InvalidOperationException("The invocation directory has another project owner.");
@@ -318,8 +318,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
         (!File.Exists(cache) || File.GetLastWriteTimeUtc(cache) < cutoff);
 
     private static bool SamePath(string? first, string? second) => first is not null && second is not null &&
-        string.Equals(first, second, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        string.Equals(first, second, HostPaths.Comparison);
 
     private enum ReferenceState { Unknown, Referenced, Unreferenced }
 
@@ -375,8 +374,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
             using var reader = command.ExecuteReader();
             var prefix = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
-            var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var comparison = HostPaths.Comparison;
             while (reader.Read())
             {
                 if (reader.IsDBNull(0)) continue;

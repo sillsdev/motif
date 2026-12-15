@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Worker.Store;
 
@@ -868,8 +869,7 @@ public sealed class UserDataSweep
         }
     }
 
-    private static StringComparer PathComparer => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private static StringComparer PathComparer => HostPaths.Comparer;
 
     private sealed record Entry(string Family, string Path, string Key, long Bytes, DateTime LastWriteUtc,
         string? OwnerStore, bool MarkerUnreadable);

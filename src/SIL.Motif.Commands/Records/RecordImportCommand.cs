@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
 using SIL.TextEditing.Markdown.Records;
 using SIL.TextEditing.Project;
 
@@ -408,8 +409,7 @@ public static partial class RecordImportCommand
         {
             return Unreadable(filePath);
         }
-        var ignoreCase = OperatingSystem.IsWindows();
-        return roots.Any(root => OutFileGuard.Inside(real, root, ignoreCase, Path.DirectorySeparatorChar)) ? null : Unreadable(filePath);
+        return roots.Any(root => OutFileGuard.Inside(real, root, HostPaths.IgnoreCase, Path.DirectorySeparatorChar)) ? null : Unreadable(filePath);
     }
 
     private static Refusal Unreadable(string filePath) => new(

@@ -4,6 +4,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Worker.Store;
 
@@ -64,7 +65,7 @@ internal static class ReviewRowArtifacts
     internal static WorkerMutexOwner Lock(MotifDatabase database, string reportId)
     {
         var path = Path.GetFullPath(database.FullPath);
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) path = path.ToUpperInvariant();
+        path = HostPaths.Key(path);
         var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path + "\n" + reportId)));
         return WorkerMutexOwner.ForRoot("Global\\Motif.ReviewReading." + key);
     }

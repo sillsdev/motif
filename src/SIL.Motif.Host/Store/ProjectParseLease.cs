@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Store;
 
@@ -50,7 +51,7 @@ public sealed class ProjectParseLease : IDisposable
     private static string LockKey(string dataSource)
     {
         dataSource = RealPath(dataSource, 0);
-        var foldCase = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ||
+        var foldCase = HostPaths.IgnoreCase ||
             (OperatingSystem.IsLinux() && dataSource.StartsWith("/mnt/", StringComparison.Ordinal));
         if (foldCase) dataSource = dataSource.ToUpperInvariant();
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dataSource))).ToLowerInvariant();
@@ -106,8 +107,7 @@ public sealed class ProjectParseLease : IDisposable
     public void EnsureHeld(SqliteConnection connection)
     {
         ObjectDisposedException.ThrowIf(_owner is null, this);
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         if (!string.Equals(Path.GetFullPath(connection.DataSource), _dataSource, comparison))
             throw new InvalidOperationException("The parse lease belongs to another project store.");
     }

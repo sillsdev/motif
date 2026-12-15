@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -96,7 +97,7 @@ public static class StatsCacheLock
     public static WorkerMutexOwner Create(string directory)
     {
         var path = Path.GetFullPath(directory);
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) path = path.ToUpperInvariant();
+        path = HostPaths.Key(path);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)));
         return WorkerMutexOwner.ForTransientRoot("Global\\Motif.StatsCache." + digest);
     }
@@ -105,7 +106,7 @@ public static class StatsCacheLock
     public static WorkerMutexOwner CreateSharedSourceLock(string directory, bool exclusive)
     {
         var path = Path.GetFullPath(directory);
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) path = path.ToUpperInvariant();
+        path = HostPaths.Key(path);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)));
         return new WorkerMutexOwner("Global\\Motif.AssessmentSources." + digest, true,
             exclusive ? WorkerLockAccess.Exclusive : WorkerLockAccess.Shared);

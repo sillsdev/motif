@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using SIL.Machine.Corpora;
 using SIL.Motif.Scripture;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Worker.Sources;
 
@@ -74,8 +75,7 @@ internal sealed class CorpusSourceInput
             ? _files is null ? new[] { Path.GetFileName(_locator) }
                 : throw new InvalidDataException("An ordered file list requires a Source folder.")
             : _files ?? Enumerate(_locator).Order(StringComparer.Ordinal).ToArray();
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var comparison = HostPaths.Comparer;
         var seen = new HashSet<string>(comparison);
         foreach (var name in paths)
         {

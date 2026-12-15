@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Projection.Grammar;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
@@ -114,9 +115,7 @@ internal sealed class BaselineReadSession : IDisposable
 
     private static bool SameIdentity(ReadIdentity left, ReadIdentity right)
     {
-        var pathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var pathComparison = HostPaths.Comparison;
         return string.Equals(left.ProjectKey, right.ProjectKey, StringComparison.Ordinal) &&
             left.BaselineToken == right.BaselineToken &&
             string.Equals(left.Path, right.Path, pathComparison);

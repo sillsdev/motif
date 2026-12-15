@@ -10,6 +10,7 @@ using System.Threading;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Scheduling;
@@ -207,8 +208,7 @@ public sealed class JobRunnerHost : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(userNamespace);
         var root = ResolvePhysicalPath(workerRoot);
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
-            root = root.ToUpperInvariant();
+        root = HostPaths.Key(root);
         var rootDigest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root)));
         return GetOwnerMutexNameForNamespace(userNamespace) + ".Root." + rootDigest;
     }

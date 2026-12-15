@@ -1,4 +1,5 @@
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Query;
@@ -567,7 +568,7 @@ public static class CorpusQueryCommand
     }
 
     private static bool SameFile(string first, string second) =>
-        string.Equals(Path.GetFullPath(first), Path.GetFullPath(second), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        string.Equals(Path.GetFullPath(first), Path.GetFullPath(second), HostPaths.Comparison);
 
     // The target report, incomplete when the baseline has a word that did not finish.
     private static ReadingsReport WithBaseline(ReadingsReport target, ReadingsReport baseline, int unknownWords)

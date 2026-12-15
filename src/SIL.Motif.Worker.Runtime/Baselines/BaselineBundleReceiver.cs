@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 
 using SIL.Motif.LiveHost.Baselines;
 
@@ -196,8 +197,7 @@ internal sealed class BaselineBundleReceiver
     private static string PublicationOwnerName(string baselineRoot)
     {
         var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baselineRoot));
-        if (OperatingSystem.IsWindows())
-            normalizedRoot = normalizedRoot.ToUpperInvariant();
+        normalizedRoot = HostPaths.Key(normalizedRoot);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedRoot)))
             .ToLowerInvariant();
         return PublicationOwnerPrefix + digest;

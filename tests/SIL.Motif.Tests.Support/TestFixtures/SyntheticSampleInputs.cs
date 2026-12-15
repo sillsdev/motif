@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
@@ -53,7 +54,7 @@ internal static class SyntheticSampleInputs
             var relative = portablePath["samples/".Length..].Replace('/', Path.DirectorySeparatorChar);
             var path = Path.GetFullPath(Path.Combine(root, relative));
             var prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
-            if (!path.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            if (!path.StartsWith(prefix, HostPaths.Comparison))
                 throw new InvalidDataException($"Synthetic sample path escapes its root: {portablePath}");
             if (!File.Exists(path)) throw MissingFile(path, manifest.GetProperty("release").GetString()!);
             RejectLink(path);

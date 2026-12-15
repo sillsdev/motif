@@ -4,6 +4,7 @@ using System.Text;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Worker.Jobs;
 
@@ -274,7 +275,7 @@ public sealed class JobClaims : IJobClaimProtocol
 
     internal static WorkerMutexOwner ExecutionLock(string databasePath, string jobId)
     {
-        var path = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? databasePath.ToUpperInvariant() : databasePath;
+        var path = HostPaths.Key(databasePath);
         var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path + "\n" + jobId)));
         return WorkerMutexOwner.ForTransientRoot("Global\\Motif.JobExecution." + key);
     }

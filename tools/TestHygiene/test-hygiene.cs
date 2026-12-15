@@ -1,3 +1,4 @@
+using System.Text;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -22,8 +23,9 @@ return TestHygiene.Run(args);
 /// <c>test-hex-needle</c> and <c>test-short-needle</c> (a <c>DoesNotContain</c> needle short enough to occur inside
 /// a random id), <c>test-silent-os-guard</c> (an early return in place of a skip attribute) and
 /// <c>quarantine-needs-issue</c> (a quarantine trait that names no issue), <c>test-wall-clock-bound</c> (an assertion on
-/// elapsed time: a test proves work with a count, and a test that measures speed belongs in a perf harness) and
-/// <c>banned-symbol</c>, which scans src as well as tests, skips comments and string literals, and takes one row of
+/// elapsed time: a test proves work with a count, and a test that measures speed belongs in a perf harness),
+/// <c>path-case-policy</c> (an OS test that picks a path's case rule: use <c>HostPaths</c>), <c>file-identity-import</c> (a native stat or
+/// file-id import outside <c>FileIdentity</c>) and <c>banned-symbol</c>, which scans src as well as tests, skips comments and string literals, and takes one row of
 /// <see cref="BannedSymbols"/> per banned token.
 /// </para>
 /// </remarks>
@@ -226,6 +228,28 @@ internal static class TestHygiene
             "a build-time dev tool outside the product, exempt from the module"),
         new("src/SIL.Motif.Generator/Descriptions/Harvest/CompiledHelpExtractor.cs", ".WaitForExit(",
             "a build-time dev tool outside the product, exempt from the module"),
+        new("src/SIL.Motif.App/Services/ApplicationFacts.cs", "OperatingSystem.IsWindows()",
+            "the GUI is paused, so its path comparisons are left alone until it returns"),
+        new("src/SIL.Motif.App/Services/MotifTrace.cs", "OperatingSystem.IsWindows()",
+            "the GUI is paused, so its path comparisons are left alone until it returns"),
+        new("src/SIL.Motif.App/Services/UserPreferenceViewState.cs", "OperatingSystem.IsLinux()",
+            "the GUI is paused, so its path comparisons are left alone until it returns"),
+        new("src/SIL.Motif.App/ViewModels/ProjectFreshness.cs", "OperatingSystem.IsLinux()",
+            "the GUI is paused, so its path comparisons are left alone until it returns"),
+        new("src/SIL.Motif.App/ViewModels/WorkspaceShellViewModel.ProjectIdentity.cs", "OperatingSystem.IsLinux()",
+            "the GUI is paused, so its path comparisons are left alone until it returns"),
+        new("src/SIL.Motif.App/ViewModels/WorkspaceShellViewModel.cs", "OperatingSystem.Is",
+            "the GUI is paused, so its path comparisons are left alone until it returns"),
+        new("src/SIL.Motif.App/Walkthroughs/ReleasePathwayReplay.cs", "OperatingSystem.IsWindows()",
+            "the GUI is paused, so its path comparisons are left alone until it returns"),
+        new("src/SIL.Motif.Host/LcmUtils/FwDataProjectLoader.cs", "\"icuuc\" : \"libicuuc\"",
+            "this matches a native library's file name, not a path, and that name is case-insensitive on every OS"),
+        new("src/SIL.Motif.LiveHost/HumanJudgments/ProjectInitializationRecovery.cs", "OperatingSystem.IsWindows()",
+            "LiveHost cannot reference Host, and the digest names a recovery copy already on disk, so it moves with the module's lowering to a shared layer"),
+        new("src/SIL.Motif.RecordStore/HandAnalysis/HandAnalysisHost.cs", "OperatingSystem.IsWindows()",
+            "RecordStore cannot reference Host, so this scope key moves with the module's lowering to a shared layer"),
+        new("tests/FakePanGloss/Program.cs", "OperatingSystem.IsWindows()",
+            "a stand-in executable that references no Motif assembly, so it cannot call HostPaths"),
         new("tests/SIL.Motif.Tests.Commands/Commands/OutFileGuardTests.cs", "if (OperatingSystem.IsWindows()) return;",
             "the assertions above the guard run on every platform; only the hard-link tail is Unix-only"),
         new("tests/SIL.Motif.Tests.Cli/Cli/AssessmentCostPresentationTests.cs", "DoesNotContain(\"9876\"",
@@ -311,6 +335,16 @@ internal static class TestHygiene
     private static readonly Regex HexOnly = new(@"^[0-9A-Fa-f]+$");
 
     private static readonly Regex LettersAndDigits = new(@"^[A-Za-z0-9]+$");
+
+    private const string FileIdentityModule = "src/SIL.Motif.Host/Platform/FileIdentity.cs";
+
+    private static readonly Regex IdentityImport = new(
+        @"EntryPoint\s*=\s*""(?:statx|l?f?stat(?:\$INODE64)?|SystemNative_[LF]?Stat|GetFileInformationByHandle(?:Ex)?)""");
+
+    private static readonly Regex CaseOsTerm = new(@"OperatingSystem\.Is(?:Windows|MacOS|Linux)\(\)");
+
+    // Folds case: an ignore-case comparison, an upper-cased key, or a ternary's exact branch.
+    private static readonly Regex CaseFold = new(@"OrdinalIgnoreCase|ToUpperInvariant|ToLowerInvariant|:\s*String(?:Comparison|Comparer)\.Ordinal\b");
 
     private static readonly Regex OsTerm = new(@"!?\s*OperatingSystem\.Is\w+\([^)]*\)");
 
@@ -414,6 +448,18 @@ internal static class TestHygiene
             yield return at;
     }
 
+    /// <summary>The source from a line to its statement end, at most four lines.</summary>
+    private static string Statement(IReadOnlyList<string> lines, int index)
+    {
+        var text = new StringBuilder();
+        for (var at = index; at < lines.Count && at < index + 4; at++)
+        {
+            text.Append(lines[at]).Append(' ');
+            if (lines[at].Contains(';', StringComparison.Ordinal)) break;
+        }
+        return text.ToString();
+    }
+
     /// <summary>Every violation in one file, in line order.</summary>
     internal static IEnumerable<TestViolation> ScanFile(string path, IReadOnlyList<string> lines)
     {
@@ -436,6 +482,16 @@ internal static class TestHygiene
                     yield return new(path, number, "banned-symbol", $"{token.TrimStart('~')} is banned: {reason}");
                 }
             }
+
+            if (path != FileIdentityModule && IdentityImport.IsMatch(line))
+                yield return new(path, number, "file-identity-import",
+                    "a file's device, inode or file id is read through FileIdentity.Read, the one reader of it");
+
+            var osTerm = CaseOsTerm.Match(line);
+            if (osTerm.Success && osTerm.Index < CommentStart(line) && !InsideString(line, osTerm.Index) &&
+                CaseFold.IsMatch(Statement(lines, index)))
+                yield return new(path, number, "path-case-policy",
+                    "a path's case rule is chosen per OS here; use HostPaths.Comparison, HostPaths.Comparer or HostPaths.Key, which fold case on Windows and macOS");
 
             if (!path.StartsWith("tests/", StringComparison.Ordinal)) continue;
 

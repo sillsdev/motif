@@ -496,7 +496,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     [InlineData("/p/Koro.motif.db.trial-exports", "/p/koro.motif.db.trial-exports/x", false, false)]
     [InlineData("/p/Koro.motif.db.trial-exports", "/p/Koro.motif.db.trial-exports/x", false, true)]
     public void TheOwnedFolderCheckIsBySegmentAndFollowsTheFileSystemCaseRule(string owned, string path, bool windows, bool inside) =>
-        Assert.Equal(inside, StoreBackupCommand.IsInside(path, owned, windows));
+        Assert.Equal(inside, StoreBackupCommand.IsInside(path, owned, windows, ignoreCase: windows));
 
     [Theory]
     [InlineData("store.sqlite", true)]

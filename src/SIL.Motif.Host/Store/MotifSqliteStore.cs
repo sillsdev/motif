@@ -1,6 +1,7 @@
 using System.Threading;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Store;
 
@@ -778,8 +779,7 @@ internal sealed class MotifSqliteStore : IDisposable
     private static bool HasShortTestTimeout(string path)
     {
         var testPath = AmbientEnvironment.Get("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR");
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         return !string.IsNullOrWhiteSpace(testPath) &&
             string.Equals(Path.GetFullPath(testPath), Path.GetFullPath(path), comparison);
     }

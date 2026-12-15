@@ -31,6 +31,7 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
@@ -987,7 +988,7 @@ public static class AssessCommand
     {
         var requested = MotifSettings.Text(MotifSettings.TestBusyParserRefusalClearFor);
         if (requested is not null && string.Equals(Path.GetFullPath(requested), Path.GetFullPath(projectPath),
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                HostPaths.Comparison))
             throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
         new ParserRefusalRepository(database).Clear(token);
     }

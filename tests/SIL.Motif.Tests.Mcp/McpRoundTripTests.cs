@@ -27,6 +27,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Mcp;
 using SIL.Motif.Projection.HumanJudgments;
 using SIL.Motif.Runner.Operations;
@@ -2426,7 +2427,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     private static string HashProject(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
 
     private static bool SamePath(string left, string right) => string.Equals(Path.GetFullPath(left),
-        Path.GetFullPath(right), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        Path.GetFullPath(right), HostPaths.Comparison);
 
     private static Dictionary<string, byte[]> CaptureStoreFiles(string store)
     {

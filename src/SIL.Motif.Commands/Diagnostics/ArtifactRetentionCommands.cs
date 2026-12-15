@@ -18,6 +18,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 
@@ -36,7 +37,7 @@ public static class ArtifactRetentionCommands
     private const long MaximumSnapshotTotalBytes = 4L * 1024 * 1024 * 1024;
     private const string WorkerMarker = "SIL.Motif.WorkerRoot.v1";
     private const string PhysicalAliasRefused = "physical-alias-refused";
-    private const string FileIdentityUnavailable = "file-identity-unavailable";
+    private const string FileIdentityUnavailable = FileIdentity.Unavailable;
 
     // A live store is open for writing; Windows denies a read that does not share that access.
     private static readonly FileShare StoreReadShare =
@@ -115,10 +116,10 @@ public static class ArtifactRetentionCommands
             long? bytes = inventoryComplete && referenceDomainComplete ? SumLogicalBytes(artifacts) : null;
             return new ArtifactInventoryResponse(root, manifest.Sha256,
                 manifest.ReferenceDomainComplete, referenceDomainComplete, inventoryComplete, bytes,
-                storeResults.OrderBy(item => item.DatabasePath, PathComparer).ToArray(), artifacts, diagnostics
+                storeResults.OrderBy(item => item.DatabasePath, HostPaths.Comparer).ToArray(), artifacts, diagnostics
                     .Distinct()
                     .OrderBy(item => item.Code, StringComparer.Ordinal)
-                    .ThenBy(item => item.Path, PathComparer)
+                    .ThenBy(item => item.Path, HostPaths.Comparer)
                     .ToArray());
         }
         finally
@@ -148,7 +149,7 @@ public static class ArtifactRetentionCommands
         ArtifactInventoryStore[] storeResults, List<ArtifactInventoryDiagnostic> diagnostics)
     {
         var failures = new Dictionary<int, string>();
-        var owners = new Dictionary<(ulong VolumeId, ulong FileId), HashSet<int>>();
+        var owners = new Dictionary<(ulong Volume, ulong Index, ulong IndexHigh), HashSet<int>>();
         var identityUnavailable = false;
         for (var index = 0; index < stores.Count; index++)
         {
@@ -174,7 +175,7 @@ public static class ArtifactRetentionCommands
                 {
                     var identity = ReadPhysicalFileIdentity(path);
                     if (identity.LinkCount > 1) failures[index] = PhysicalAliasRefused;
-                    var fileObject = (identity.VolumeId, identity.FileId);
+                    var fileObject = (identity.Volume, identity.Index, identity.IndexHigh);
                     if (!owners.TryGetValue(fileObject, out var priorOwners))
                         owners[fileObject] = priorOwners = [];
                     if (priorOwners.Count > 0)
@@ -225,7 +226,7 @@ public static class ArtifactRetentionCommands
         ArtifactInventoryStore[] storeResults, List<ArtifactInventoryDiagnostic> diagnostics)
     {
         var ordered = stores.Select((store, index) => (store, index))
-            .OrderBy(item => item.store.DatabasePath, PathComparer).ToArray();
+            .OrderBy(item => item.store.DatabasePath, HostPaths.Comparer).ToArray();
         foreach (var item in ordered)
         {
             var lockPath = item.store.DatabasePath + ".use.lock";
@@ -374,7 +375,7 @@ public static class ArtifactRetentionCommands
             physicalBefore));
     }
 
-    private static void RequireSingleLink(PhysicalFileIdentity identity)
+    private static void RequireSingleLink(FileIdentity identity)
     {
         if (identity.LinkCount > 1) throw new IOException(PhysicalAliasRefused);
         if (identity.LinkCount != 1) throw new IOException("snapshot-source-changed");
@@ -512,210 +513,26 @@ public static class ArtifactRetentionCommands
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
-    private static PhysicalFileIdentity ReadPhysicalFileIdentity(string path)
-    {
-        if (OperatingSystem.IsLinux()) return ReadLinuxPhysicalFileIdentity(path);
-        if (OperatingSystem.IsMacOS()) return ReadMacPhysicalFileIdentity(path);
-        if (OperatingSystem.IsWindows()) return ReadWindowsPhysicalFileIdentity(path);
-        throw new PlatformNotSupportedException(FileIdentityUnavailable);
-    }
+    private static FileIdentity ReadPhysicalFileIdentity(string path) =>
+        FileIdentity.Read(path, followLinks: false) ?? throw new FileNotFoundException("A named store file disappeared.", path);
 
-    private static PhysicalFileIdentity ReadPhysicalFileIdentity(SafeFileHandle handle)
-    {
-        if (OperatingSystem.IsLinux()) return ReadLinuxPhysicalFileIdentity(handle);
-        if (OperatingSystem.IsMacOS()) return ReadMacPhysicalFileIdentity(handle);
-        if (OperatingSystem.IsWindows()) return ReadWindowsPhysicalFileIdentity(handle);
-        throw new PlatformNotSupportedException(FileIdentityUnavailable);
-    }
+    private static FileIdentity ReadPhysicalFileIdentity(SafeFileHandle handle) => FileIdentity.Read(handle);
 
-    [SupportedOSPlatform("linux")]
-    private static PhysicalFileIdentity ReadLinuxPhysicalFileIdentity(string path) =>
-        ReadLinuxPhysicalFileIdentity(AtCurrentWorkingDirectory, path, AtSymlinkNoFollow);
-
-    [SupportedOSPlatform("linux")]
-    private static PhysicalFileIdentity ReadLinuxPhysicalFileIdentity(SafeFileHandle handle)
-    {
-        var addedReference = false;
-        try
-        {
-            handle.DangerousAddRef(ref addedReference);
-            return ReadLinuxPhysicalFileIdentity(handle.DangerousGetHandle().ToInt32(), string.Empty,
-                AtEmptyPath | AtSymlinkNoFollow);
-        }
-        finally
-        {
-            if (addedReference) handle.DangerousRelease();
-        }
-    }
-
-    [SupportedOSPlatform("linux")]
-    private static PhysicalFileIdentity ReadLinuxPhysicalFileIdentity(int directory, string path, int flags)
-    {
-        LinuxStatxBuffer result;
-        try
-        {
-            if (LinuxStatx(directory, path, flags, StatxBasicStats, out result) != 0)
-            {
-                var error = Marshal.GetLastPInvokeError();
-                if (error is 22 or 38 or 95)
-                    throw new PlatformNotSupportedException(FileIdentityUnavailable, new Win32Exception(error));
-                throw new IOException("Could not read Linux file identity.", new Win32Exception(error));
-            }
-        }
-        catch (EntryPointNotFoundException exception)
-        {
-            throw new PlatformNotSupportedException(FileIdentityUnavailable, exception);
-        }
-        if ((result.Mask & (StatxInode | StatxLinkCount)) != (StatxInode | StatxLinkCount))
-            throw new PlatformNotSupportedException(FileIdentityUnavailable);
-        return new PhysicalFileIdentity(((ulong)result.DeviceMajor << 32) | result.DeviceMinor,
-            result.Inode, result.LinkCount);
-    }
-
-    // macOS has no statx; the 64-bit-inode stat is plain lstat on Apple silicon and $INODE64 on Intel.
-    [SupportedOSPlatform("macos")]
-    private static PhysicalFileIdentity ReadMacPhysicalFileIdentity(string path)
-    {
-        MacStatBuffer result;
-        var status = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
-            ? MacLstatArm64(path, out result)
-            : MacLstatIntel(path, out result);
-        return ReadMacPhysicalFileIdentity(status, Marshal.GetLastPInvokeError(), result);
-    }
-
-    [SupportedOSPlatform("macos")]
-    private static PhysicalFileIdentity ReadMacPhysicalFileIdentity(SafeFileHandle handle)
-    {
-        var addedReference = false;
-        try
-        {
-            handle.DangerousAddRef(ref addedReference);
-            var descriptor = handle.DangerousGetHandle().ToInt32();
-            MacStatBuffer result;
-            var status = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
-                ? MacFstatArm64(descriptor, out result)
-                : MacFstatIntel(descriptor, out result);
-            return ReadMacPhysicalFileIdentity(status, Marshal.GetLastPInvokeError(), result);
-        }
-        finally
-        {
-            if (addedReference) handle.DangerousRelease();
-        }
-    }
-
-    [SupportedOSPlatform("macos")]
-    private static PhysicalFileIdentity ReadMacPhysicalFileIdentity(int status, int error, MacStatBuffer result)
-    {
-        if (status != 0)
-        {
-            if (error is 22 or 45 or 78)
-                throw new PlatformNotSupportedException(FileIdentityUnavailable, new Win32Exception(error));
-            throw new IOException("Could not read macOS file identity.", new Win32Exception(error));
-        }
-        return new PhysicalFileIdentity((uint)result.Device, result.Inode, result.LinkCount);
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static PhysicalFileIdentity ReadWindowsPhysicalFileIdentity(string path)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.None);
-        return ReadWindowsPhysicalFileIdentity(stream.SafeFileHandle);
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static PhysicalFileIdentity ReadWindowsPhysicalFileIdentity(SafeFileHandle handle)
-    {
-        if (!GetFileInformationByHandle(handle, out var result))
-        {
-            var error = Marshal.GetLastPInvokeError();
-            if (error is 1 or 50 or 120)
-                throw new PlatformNotSupportedException(FileIdentityUnavailable, new Win32Exception(error));
-            throw new IOException("Could not read Windows file identity.", new Win32Exception(error));
-        }
-        return new PhysicalFileIdentity(result.VolumeSerialNumber,
-            ((ulong)result.FileIndexHigh << 32) | result.FileIndexLow, result.NumberOfLinks);
-    }
-
-    private const int AtCurrentWorkingDirectory = -100;
-    private const int AtSymlinkNoFollow = 0x100;
-    private const int AtEmptyPath = 0x1000;
-    private const uint StatxBasicStats = 0x7ff;
-    private const uint StatxLinkCount = 0x4;
-    private const uint StatxInode = 0x100;
-
-    [StructLayout(LayoutKind.Explicit, Size = 256)]
-    private struct LinuxStatxBuffer
-    {
-        [FieldOffset(0)] public uint Mask;
-        [FieldOffset(16)] public uint LinkCount;
-        [FieldOffset(32)] public ulong Inode;
-        [FieldOffset(136)] public uint DeviceMajor;
-        [FieldOffset(140)] public uint DeviceMinor;
-    }
-
-    [StructLayout(LayoutKind.Explicit, Size = 144)]
-    private struct MacStatBuffer
-    {
-        [FieldOffset(0)] public int Device;
-        [FieldOffset(6)] public ushort LinkCount;
-        [FieldOffset(8)] public ulong Inode;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WindowsFileInformation
-    {
-        public uint FileAttributes;
-        public uint CreationTimeLow;
-        public uint CreationTimeHigh;
-        public uint LastAccessTimeLow;
-        public uint LastAccessTimeHigh;
-        public uint LastWriteTimeLow;
-        public uint LastWriteTimeHigh;
-        public uint VolumeSerialNumber;
-        public uint FileSizeHigh;
-        public uint FileSizeLow;
-        public uint NumberOfLinks;
-        public uint FileIndexHigh;
-        public uint FileIndexLow;
-    }
-
-    [DllImport("libc", EntryPoint = "statx", SetLastError = true, CharSet = CharSet.Ansi)]
-    private static extern int LinuxStatx(int directory, string path, int flags, uint mask,
-        out LinuxStatxBuffer result);
-
-    [DllImport("libc", EntryPoint = "lstat", SetLastError = true, CharSet = CharSet.Ansi)]
-    private static extern int MacLstatArm64(string path, out MacStatBuffer result);
-
-    [DllImport("libc", EntryPoint = "fstat", SetLastError = true)]
-    private static extern int MacFstatArm64(int descriptor, out MacStatBuffer result);
-
-    [DllImport("libc", EntryPoint = "lstat$INODE64", SetLastError = true, CharSet = CharSet.Ansi)]
-    private static extern int MacLstatIntel(string path, out MacStatBuffer result);
-
-    [DllImport("libc", EntryPoint = "fstat$INODE64", SetLastError = true)]
-    private static extern int MacFstatIntel(int descriptor, out MacStatBuffer result);
-
-    [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandle", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetFileInformationByHandle(SafeFileHandle handle,
-        out WindowsFileInformation result);
-
-    private static FileIdentity ReadIdentity(string path)
+    private static FileStamp ReadIdentity(string path)
     {
         var info = new FileInfo(path);
         info.Refresh();
         if (!info.Exists) throw new FileNotFoundException("A named store file disappeared.", path);
-        return new FileIdentity(info.Length, info.CreationTimeUtc.Ticks, info.LastWriteTimeUtc.Ticks,
+        return new FileStamp(info.Length, info.CreationTimeUtc.Ticks, info.LastWriteTimeUtc.Ticks,
             info.Attributes);
     }
 
-    private static FileIdentity ReadDirectoryIdentity(string path)
+    private static FileStamp ReadDirectoryIdentity(string path)
     {
         var info = new DirectoryInfo(path);
         info.Refresh();
         if (!info.Exists) throw new DirectoryNotFoundException("A generated-artifact directory disappeared.");
-        return new FileIdentity(0, info.CreationTimeUtc.Ticks, info.LastWriteTimeUtc.Ticks, info.Attributes);
+        return new FileStamp(0, info.CreationTimeUtc.Ticks, info.LastWriteTimeUtc.Ticks, info.Attributes);
     }
 
     private static StoreReferences ReadSnapshot(StoreLocator locator, string snapshotPath,
@@ -1236,7 +1053,7 @@ public static class ArtifactRetentionCommands
     private static ArtifactInventoryEntry[] ScanArtifacts(string root, ArtifactReferences references,
         bool domainComplete, List<ArtifactInventoryDiagnostic> diagnostics, int scanEntryBudget)
     {
-        var rows = new Dictionary<string, ArtifactInventoryEntry>(PathComparer);
+        var rows = new Dictionary<string, ArtifactInventoryEntry>(HostPaths.Comparer);
         var entriesSeen = 0;
         foreach (var family in Families)
         {
@@ -1259,7 +1076,7 @@ public static class ArtifactRetentionCommands
                 diagnostics, rows, scanEntryBudget);
         }
 
-        return rows.Values.OrderBy(item => item.Path, PathComparer).ToArray();
+        return rows.Values.OrderBy(item => item.Path, HostPaths.Comparer).ToArray();
     }
 
     private static void Walk(string workerRoot, string familyRoot, string directory, string family, int depth,
@@ -1282,7 +1099,7 @@ public static class ArtifactRetentionCommands
             return;
         }
 
-        FileIdentity directoryBefore;
+        FileStamp directoryBefore;
         try
         {
             directoryBefore = ReadDirectoryIdentity(directory);
@@ -1297,7 +1114,7 @@ public static class ArtifactRetentionCommands
         try
         {
             children = Directory.EnumerateFileSystemEntries(directory)
-                .Take(remaining + 1).Order(PathComparer).ToArray();
+                .Take(remaining + 1).Order(HostPaths.Comparer).ToArray();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -1398,7 +1215,7 @@ public static class ArtifactRetentionCommands
         CheckDirectoryStable(directory, directoryBefore, family, domainComplete, diagnostics, rows);
     }
 
-    private static void CheckDirectoryStable(string directory, FileIdentity before, string family,
+    private static void CheckDirectoryStable(string directory, FileStamp before, string family,
         bool domainComplete, List<ArtifactInventoryDiagnostic> diagnostics,
         Dictionary<string, ArtifactInventoryEntry> rows)
     {
@@ -1485,7 +1302,7 @@ public static class ArtifactRetentionCommands
         value.AsSpan(7).IndexOfAnyExcept("0123456789abcdef") < 0;
 
     private static bool IsAbsolutePath(string? value) => !string.IsNullOrWhiteSpace(value) &&
-        Path.IsPathFullyQualified(value) && string.Equals(Path.GetFullPath(value), value, PathComparer == StringComparer.Ordinal
+        Path.IsPathFullyQualified(value) && string.Equals(Path.GetFullPath(value), value, HostPaths.Comparer == StringComparer.Ordinal
             ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     private static ParsedManifest ReadManifest(string path)
@@ -1527,7 +1344,7 @@ public static class ArtifactRetentionCommands
         if (storesElement.ValueKind != JsonValueKind.Array || storesElement.GetArrayLength() is < 1 or > MaximumStores)
             throw new InvalidDataException("The manifest must name between one and one hundred exact project stores.");
         var stores = new List<StoreLocator>();
-        var paths = new HashSet<string>(PathComparer);
+        var paths = new HashSet<string>(HostPaths.Comparer);
         foreach (var element in storesElement.EnumerateArray())
         {
             RequireObject(element, "store locator");
@@ -1674,10 +1491,6 @@ public static class ArtifactRetentionCommands
         _ => "snapshot-failed",
     };
 
-    private static StringComparer PathComparer => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-        ? StringComparer.OrdinalIgnoreCase
-        : StringComparer.Ordinal;
-
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly JsonSerializerOptions ParsimonyJsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -1690,11 +1503,10 @@ public static class ArtifactRetentionCommands
     private sealed record StoreLocator(string DatabasePath, ProjectLocator Project);
     private sealed record BaselineReference(string RootDirectory, string FwDataPath);
     private sealed record StoreSnapshot(string DatabasePath, string Sha256);
-    internal sealed record SnapshotFile(string SourcePath, string Name, string Sha256, FileIdentity Identity,
-        PhysicalFileIdentity PhysicalIdentity);
-    internal sealed record FileIdentity(long Length, long CreationUtcTicks, long LastWriteUtcTicks,
+    internal sealed record SnapshotFile(string SourcePath, string Name, string Sha256, FileStamp Identity,
+        FileIdentity PhysicalIdentity);
+    internal sealed record FileStamp(long Length, long CreationUtcTicks, long LastWriteUtcTicks,
         FileAttributes Attributes);
-    internal readonly record struct PhysicalFileIdentity(ulong VolumeId, ulong FileId, uint LinkCount);
 
     private sealed class ReferenceBudget
     {
@@ -1752,11 +1564,11 @@ public static class ArtifactRetentionCommands
         public HashSet<string> KnownInvocations { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, HashSet<string>> InvocationRetainers { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, HashSet<string>> InvocationReasons { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, HashSet<string>> PathOwners { get; } = new(PathComparer);
-        public Dictionary<string, HashSet<string>> PathRetainers { get; } = new(PathComparer);
-        public Dictionary<string, HashSet<string>> PathReasons { get; } = new(PathComparer);
-        public Dictionary<string, HashSet<string>> BaselinePathRetainers { get; } = new(PathComparer);
-        public Dictionary<string, HashSet<string>> BaselinePathReasons { get; } = new(PathComparer);
+        public Dictionary<string, HashSet<string>> PathOwners { get; } = new(HostPaths.Comparer);
+        public Dictionary<string, HashSet<string>> PathRetainers { get; } = new(HostPaths.Comparer);
+        public Dictionary<string, HashSet<string>> PathReasons { get; } = new(HostPaths.Comparer);
+        public Dictionary<string, HashSet<string>> BaselinePathRetainers { get; } = new(HostPaths.Comparer);
+        public Dictionary<string, HashSet<string>> BaselinePathReasons { get; } = new(HostPaths.Comparer);
         public HashSet<string> IncompleteReasons { get; } = new(StringComparer.Ordinal);
 
         public bool CountRecord()
@@ -1836,11 +1648,11 @@ public static class ArtifactRetentionCommands
         private readonly HashSet<string> _knownInvocations = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _invocationRetainers = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _invocationReasons = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, HashSet<string>> _pathOwners = new(PathComparer);
-        private readonly Dictionary<string, HashSet<string>> _pathRetainers = new(PathComparer);
-        private readonly Dictionary<string, HashSet<string>> _pathReasons = new(PathComparer);
-        private readonly Dictionary<string, HashSet<string>> _baselinePathRetainers = new(PathComparer);
-        private readonly Dictionary<string, HashSet<string>> _baselinePathReasons = new(PathComparer);
+        private readonly Dictionary<string, HashSet<string>> _pathOwners = new(HostPaths.Comparer);
+        private readonly Dictionary<string, HashSet<string>> _pathRetainers = new(HostPaths.Comparer);
+        private readonly Dictionary<string, HashSet<string>> _pathReasons = new(HostPaths.Comparer);
+        private readonly Dictionary<string, HashSet<string>> _baselinePathRetainers = new(HostPaths.Comparer);
+        private readonly Dictionary<string, HashSet<string>> _baselinePathReasons = new(HostPaths.Comparer);
         private readonly HashSet<string> _incompleteReasons = new(StringComparer.Ordinal);
 
         public IReadOnlyCollection<string> IncompleteReasons => _incompleteReasons;
@@ -1941,7 +1753,7 @@ public static class ArtifactRetentionCommands
             var segments = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
                 StringSplitOptions.RemoveEmptyEntries);
             return segments.Length > 1 && string.Equals(segments[0], "assessment-runs",
-                PathComparer == StringComparer.Ordinal ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)
+                HostPaths.Comparison)
                 ? segments[1] : null;
         }
 
@@ -1949,8 +1761,7 @@ public static class ArtifactRetentionCommands
         {
             var relative = Path.GetRelativePath(parent, path);
             return relative == "." || relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar,
-                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                    ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && !Path.IsPathRooted(relative);
+                HostPaths.Comparison) && !Path.IsPathRooted(relative);
         }
     }
 }
