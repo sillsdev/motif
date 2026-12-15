@@ -108,7 +108,7 @@ public static class MotifInstallLifecycle
             return;
         }
 
-        if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APPIMAGE")))
+        if (InstallLayout.AppImagePath() is not null)
         {
             InstallRegistration.RegisterCurrent();
             return;

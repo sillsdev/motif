@@ -21,8 +21,10 @@ public static class InstallLayout
 
     /// <summary>The path of the running AppImage, or null off Linux or outside an AppImage.</summary>
     public static string? AppImagePath() =>
-        OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable(AppImageVariable) is { } value &&
-        !string.IsNullOrWhiteSpace(value) ? value : null;
+        AppImagePath(Environment.GetEnvironmentVariable(AppImageVariable), OperatingSystem.IsLinux());
+
+    internal static string? AppImagePath(string? variable, bool linux) =>
+        linux && !string.IsNullOrWhiteSpace(variable) ? variable : null;
 
     /// <summary>The user-level folder a command shim goes in off Windows.</summary>
     public static string UserShimPath(string home) => Path.Combine(home, ".local", "bin", "motif");
@@ -75,6 +77,12 @@ public static class InstallLayout
         return Path.Combine([root, .. application]);
     }
 
-    /// <summary>The folder Motif's per-user data lives under: the user data home with <c>SIL/Motif</c> inside it.</summary>
-    public static string DataFolder() => Path.Combine(UserDataHome.Path, "SIL", "Motif");
+    /// <summary>The folder the installed assistant package and its client record live in; it ignores <c>XDG_DATA_HOME</c>.</summary>
+    // Installed clients are recorded here, so moving it would lose them on upgrade.
+    public static string AgentPackageFolder() => AgentPackageFolder(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), OperatingSystem.IsWindows());
+
+    internal static string AgentPackageFolder(string home, bool windows) => windows
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SIL", "Motif")
+        : Path.Combine(home, ".local", "share", "SIL", "Motif");
 }

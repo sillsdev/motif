@@ -131,7 +131,7 @@ public sealed class MotifAgentPackageStore
     /// <summary>Builds the store using the running package and the operating system's per-user data location.</summary>
     public static MotifAgentPackageStore ForInstallation()
     {
-        return new MotifAgentPackageStore(AppContext.BaseDirectory, InstallLayout.DataFolder(),
+        return new MotifAgentPackageStore(AppContext.BaseDirectory, InstallLayout.AgentPackageFolder(),
             InstallLayout.CliPath(AppContext.BaseDirectory), InstallLayout.AppImagePath());
     }
 

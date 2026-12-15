@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using Xunit;
 
@@ -59,4 +60,26 @@ public sealed class InstallLayoutTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void TheAgentPackageFolderStaysUnderHomeWhateverXdgDataHomeSays()
+    {
+        var home = Path.GetFullPath("home-folder");
+        Assert.Equal(Path.Combine(home, ".local", "share", "SIL", "Motif"), InstallLayout.AgentPackageFolder(home, windows: false));
+        var before = InstallLayout.AgentPackageFolder();
+        using (AmbientEnvironment.Push(new Dictionary<string, string?> { ["XDG_DATA_HOME"] = Path.GetFullPath("xdg-data") }))
+            Assert.Equal(before, InstallLayout.AgentPackageFolder());
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("  ", true)]
+    [InlineData(null, true)]
+    [InlineData("/apps/Motif.AppImage", false)]
+    public void OnlyANonEmptyVariableOnLinuxNamesAnAppImage(string? variable, bool linux) =>
+        Assert.Null(InstallLayout.AppImagePath(variable, linux));
+
+    [Fact]
+    public void ANonEmptyVariableOnLinuxNamesTheAppImage() =>
+        Assert.Equal("/apps/Motif.AppImage", InstallLayout.AppImagePath("/apps/Motif.AppImage", linux: true));
 }

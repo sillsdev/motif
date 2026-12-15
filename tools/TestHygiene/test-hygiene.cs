@@ -168,8 +168,6 @@ internal static class TestHygiene
             "an operating-system variable, not a Motif setting: the XDG data folder"),
         new("src/SIL.Motif.Host/Installation/MotifAssistantClientLifecycle.cs", "Environment.GetEnvironmentVariable(\"PATH\")",
             "an operating-system variable, not a Motif setting: the search path"),
-        new("src/SIL.Motif.Host/Installation/MotifInstallLifecycle.cs", "Environment.GetEnvironmentVariable(\"APPIMAGE\")",
-            "an operating-system variable, not a Motif setting: the AppImage path"),
         new("src/SIL.Motif.Host/Platform/InstallLayout.cs", "Environment.GetEnvironmentVariable(AppImageVariable)",
             "an operating-system variable, not a Motif setting: the AppImage path"),
         new("src/SIL.Motif.Host/Platform/InstallLayout.cs", "Environment.GetEnvironmentVariable(name)",
