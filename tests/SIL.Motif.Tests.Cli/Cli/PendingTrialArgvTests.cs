@@ -294,6 +294,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         }
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;
+        CliProcess.IsolateSlots(start);
         using var process = Process.Start(start)!;
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();
