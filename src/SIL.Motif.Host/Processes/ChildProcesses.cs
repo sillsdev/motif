@@ -30,7 +30,6 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
             try
             {
                 spec.Started?.Invoke(process.Id);
-                if (spec.EmptyInput) process.InteractiveInput?.Dispose();
                 var clock = Stopwatch.StartNew();
                 var error = process.ReadStandardErrorAsync();
                 var output = process.ReadStandardOutputAsync();

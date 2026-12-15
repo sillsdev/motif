@@ -28,9 +28,6 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
     /// <summary>False for a third-party tool: the run ends when its root exits, and a helper it leaves running is not waited for.</summary>
     internal bool WaitForGroup { get; init; } = true;
 
-    /// <summary>True gives the child an empty standard input of its own, so it never shares the caller's.</summary>
-    internal bool EmptyInput { get; init; }
-
     /// <summary>Called with the process id once the child exists and before anything waits on it.</summary>
     internal Action<int>? Started { get; init; }
 
@@ -41,7 +38,7 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
     {
         var startInfo = new ProcessStartInfo(Executable)
         {
-            RedirectStandardInput = redirectInput || EmptyInput,
+            RedirectStandardInput = redirectInput,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,

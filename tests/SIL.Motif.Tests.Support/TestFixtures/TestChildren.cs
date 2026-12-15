@@ -13,11 +13,11 @@ public static class TestChildren
 
     /// <summary>Runs <paramref name="start"/> and returns its exit code and both streams; the root's end ends the run.</summary>
     /// <exception cref="TimeoutException">The child outlived <paramref name="deadline"/> and was killed with its group.</exception>
-    public static CliProcessResult Run(ProcessStartInfo start, TimeSpan deadline, bool emptyInput = false)
+    public static CliProcessResult Run(ProcessStartInfo start, TimeSpan deadline)
     {
         using var job = PanGlossContainment.CreateJob(memoryLimitBytes: null);
         var outcome = new ChildProcesses(job)
-            .RunAsync(Describe(start) with { Deadline = deadline, WaitForGroup = false, EmptyInput = emptyInput },
+            .RunAsync(Describe(start) with { Deadline = deadline, WaitForGroup = false },
                 CancellationToken.None)
             .GetAwaiter().GetResult();
         return outcome switch
