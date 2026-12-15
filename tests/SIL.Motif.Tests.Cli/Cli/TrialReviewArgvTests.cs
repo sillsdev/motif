@@ -1199,7 +1199,7 @@ public sealed class TrialReviewArgvTests
     public void TheDeclaredSetsDigestChangesWhenTheGainTargetsChange()
     {
         var configuration = new SIL.Motif.Host.Config.ProjectConfiguration(
-            [new SIL.Motif.Host.Config.AssessmentScopeConfiguration("default", "all wordforms", "pangloss", [], TimeSpan.FromSeconds(1))], false, true,
+            [new SIL.Motif.Host.Config.AssessmentScopeConfiguration("default", "all wordforms", "pangloss", [], TimeSpan.FromSeconds(1))], false,
             reviewWordSets: [new("gold", "Gold", "regression", null, "gold.jsonl")], gateWordSets: ["gold"]);
         var inputs = new FrozenReviewInputs("project", "proposal/p", "scope", "evidence", null,
             [new ReviewSetBinding("gold", "gold", "regression", "members", "expectations", "source", [])], [],
@@ -1265,7 +1265,7 @@ public sealed class TrialReviewArgvTests
         ReviewPlannedCase Case(string key, string word, string set, string role) => new(key, key, word, "ws", null,
             [new ReviewMembership(set, key, role, 1, null, null, [])], []);
         var configuration = new SIL.Motif.Host.Config.ProjectConfiguration(
-            [new SIL.Motif.Host.Config.AssessmentScopeConfiguration("default", "all wordforms", "pangloss", [], TimeSpan.FromSeconds(1))], false, true,
+            [new SIL.Motif.Host.Config.AssessmentScopeConfiguration("default", "all wordforms", "pangloss", [], TimeSpan.FromSeconds(1))], false,
             reviewWordSets:
             [
                 new("gold", "Gold", "regression", null, "gold.jsonl"), new("neg", "Neg", "negative", null, "neg.jsonl"),

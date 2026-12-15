@@ -51,6 +51,44 @@ public static class StatsCacheLock
         }
     }
 
+    /// <summary>
+    /// Holds the shared source lease that keeps a published Baseline from being released while it is read; null when
+    /// <paramref name="baselineFwDataPath"/> is not under a managed <c>baselines</c> folder.
+    /// </summary>
+    public static WorkerMutexOwner? AcquireForBaseline(string baselineFwDataPath, CancellationToken cancellationToken = default)
+    {
+        for (var current = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(baselineFwDataPath))!);
+             current.Parent is not null; current = current.Parent)
+        {
+            if (!string.Equals(current.Parent.Name, "baselines", StringComparison.OrdinalIgnoreCase)) continue;
+            return AcquireForBaselineRoot(current.Parent.Parent?.FullName ?? current.Parent.FullName, cancellationToken);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Holds the shared source lease of the managed root that owns the <c>baselines</c> folder, so no release deletes a
+    /// Baseline while the holder resolves, reads or records one. Waits for a running release to finish.
+    /// </summary>
+    public static WorkerMutexOwner AcquireForBaselineRoot(string managedRoot, CancellationToken cancellationToken = default)
+    {
+        var owner = CreateSharedSourceLock(Path.Combine(managedRoot, "assessment-sources"), exclusive: false);
+        try
+        {
+            while (!owner.TryAcquire())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                cancellationToken.WaitHandle.WaitOne(RetryInterval);
+            }
+            return owner;
+        }
+        catch
+        {
+            owner.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>How long a waiting reader sleeps between attempts; also the cancellation latency.</summary>
     public static readonly TimeSpan RetryInterval = TimeSpan.FromMilliseconds(50);
 

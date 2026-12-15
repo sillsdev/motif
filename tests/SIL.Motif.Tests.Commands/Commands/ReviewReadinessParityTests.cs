@@ -169,7 +169,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             using var lease = SIL.Motif.Host.Store.ProjectParseLease.TryAcquire(fixture.Database)!;
             Assert.NotNull(lease);
             var result = StorePruneCommand.RunHeld(fixture.Database, fixture.Project, lease, 1,
-                managedRoot: _root, byteBudget: long.MaxValue);
+                managedRoot: _root);
             Assert.True(result.Succeeded, result.Refusal?.Message);
         }
         Assert.Equal(10, Count());

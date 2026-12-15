@@ -709,7 +709,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" } } });
         var scope = new SIL.Motif.Host.Config.AssessmentScopeConfiguration(
             "default", "all", "pangloss", ["ParseTime", "ObjectTiming"], TimeSpan.FromSeconds(1));
-        var config = new SIL.Motif.Host.Config.ProjectConfiguration([scope], gateOnRegression: false, purgeOnApply: true);
+        var config = new SIL.Motif.Host.Config.ProjectConfiguration([scope], gateOnRegression: false);
         File.WriteAllText(Path.ChangeExtension(seeded.FwDataPath, ".motif.toml"),
             SIL.Motif.Host.Config.ProjectConfigurationFile.Render(config));
         var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
@@ -1742,7 +1742,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             [new SIL.Motif.Host.Config.AssessmentScopeConfiguration(
                 SIL.Motif.Host.Config.AssessmentScopeConfiguration.DefaultName, "all", "pangloss", collect.Split(','),
                 TimeSpan.FromMilliseconds(2500), perWordParserWorkLimit: 500000)],
-            gateOnRegression: false, purgeOnApply: true);
+            gateOnRegression: false);
         File.WriteAllText(Path.ChangeExtension(seeded.FwDataPath, ".motif.toml"),
             SIL.Motif.Host.Config.ProjectConfigurationFile.Render(configured));
         AssessmentScope.Words? seen = null;
@@ -1787,7 +1787,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             [new SIL.Motif.Host.Config.AssessmentScopeConfiguration(
                 SIL.Motif.Host.Config.AssessmentScopeConfiguration.DefaultName, "all", "pangloss", [],
                 TimeSpan.FromMilliseconds(2500), perWordParserWorkLimit: 50_000_000)],
-            gateOnRegression: false, purgeOnApply: true);
+            gateOnRegression: false);
         File.WriteAllText(Path.ChangeExtension(seeded.FwDataPath, ".motif.toml"),
             SIL.Motif.Host.Config.ProjectConfigurationFile.Render(configured));
         AssessmentScope.Words? seen = null;
@@ -2717,7 +2717,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             [new SIL.Motif.Host.Config.AssessmentScopeConfiguration(
                 SIL.Motif.Host.Config.AssessmentScopeConfiguration.DefaultName, "all", "pangloss", toml.Split(','),
                 TimeSpan.FromMilliseconds(2500), perWordParserWorkLimit: 500000)],
-            gateOnRegression: false, purgeOnApply: true);
+            gateOnRegression: false);
         File.WriteAllText(Path.ChangeExtension(seeded.FwDataPath, ".motif.toml"),
             SIL.Motif.Host.Config.ProjectConfigurationFile.Render(configured));
 
@@ -2736,7 +2736,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             [new SIL.Motif.Host.Config.AssessmentScopeConfiguration(
                 SIL.Motif.Host.Config.AssessmentScopeConfiguration.DefaultName, "all", "pangloss", ["ObjectTiming"],
                 TimeSpan.FromMilliseconds(2500), perWordParserWorkLimit: 500000)],
-            gateOnRegression: false, purgeOnApply: true);
+            gateOnRegression: false);
         File.WriteAllText(Path.ChangeExtension(seeded.FwDataPath, ".motif.toml"),
             SIL.Motif.Host.Config.ProjectConfigurationFile.Render(configured));
         ObjectTimingPreflight.RowBudgetForTests.Value = 1;

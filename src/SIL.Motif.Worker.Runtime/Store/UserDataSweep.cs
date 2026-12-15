@@ -14,18 +14,13 @@ namespace SIL.Motif.Worker.Store;
 /// <param name="BytesKept">The bytes the three families hold afterwards.</param>
 /// <param name="UnreadableStores">Live stores whose references could not be read, which blocks the removal of unowned entries.</param>
 /// <param name="Failures">Entries that could not be removed, with the reason.</param>
-/// <param name="OverBudget">
-/// The families (<c>assessment-sources</c>, <c>assessment-runs</c>, <c>baselines</c>) or <c>total</c> still over their
-/// budget after the sweep because what is left is referenced, in use, recent or one of the newest few.
-/// </param>
 /// <param name="Kept">
 /// The entries kept, counted by reason: <c>referenced</c> by a live store; <c>projectFolderMissing</c> while a Known
 /// project's folder is missing (an absent drive) within the grace; <c>storeUnreadable</c> while a live store cannot be
 /// read; <c>ownerStoreUnreadable</c> for a run whose owner store exists or may exist but cannot be read;
 /// <c>markerUnreadable</c>, <c>markerInvalid</c> or <c>markerLink</c> for an owner marker that cannot be read, names no
-/// valid path or is a link; <c>recent</c> (younger than the minimum age), <c>withinBudget</c>, <c>inUse</c> while
-/// a parse reads the run or the shared sources, <c>newest</c> (one of the newest few of its family, kept whatever the
-/// budget), or <c>failed</c>.
+/// valid path or is a link; <c>recent</c> (younger than the minimum age), <c>inUse</c> while
+/// a parse reads the run or the shared sources, or <c>failed</c>.
 /// </param>
 /// <param name="Groups">Every entry counted by family, whether it went (or would go) or stayed, and reason, with bytes.</param>
 /// <param name="Retained">
@@ -33,7 +28,7 @@ namespace SIL.Motif.Worker.Store;
 /// </param>
 public sealed record UserDataSweepResult(int RunsRemoved, int SourcesRemoved, int BaselinesRemoved,
     int ProjectsForgotten, long BytesRemoved, long BytesKept, int UnreadableStores, IReadOnlyList<string> Failures,
-    IReadOnlyDictionary<string, int>? Kept = null, IReadOnlyList<string>? OverBudget = null,
+    IReadOnlyDictionary<string, int>? Kept = null,
     IReadOnlyList<SweepGroup>? Groups = null, IReadOnlyList<SweepRetained>? Retained = null);
 
 /// <summary>The entries of one family that share a disposition (<c>removed</c> or <c>kept</c>) and reason.</summary>
@@ -48,56 +43,8 @@ public sealed record HeldStore(string Path, SqliteConnection Connection, SqliteT
 /// <summary>Tunes <see cref="UserDataSweep"/>; the defaults are what the worker uses.</summary>
 public sealed record UserDataSweepOptions
 {
-    /// <summary>The bytes the run, source and Baseline families may hold together: 5 GB.</summary>
-    public long BudgetBytes { get; init; } = 5L * 1024 * 1024 * 1024;
-
-    private static readonly HashSet<string> WarnedValues = new(StringComparer.Ordinal);
-
-    /// <summary>The bytes the retained Assessment source copies may hold: 3 GB.</summary>
-    public long SourcesBudgetBytes { get; init; } = 3L * 1024 * 1024 * 1024;
-
-    /// <summary>The bytes the Assessment run directories may hold: 1 GB.</summary>
-    public long RunsBudgetBytes { get; init; } = 1L * 1024 * 1024 * 1024;
-
-    /// <summary>
-    /// How many of the most recently used entries of each family the budget never removes, referenced or not.
-    /// </summary>
-    public int KeepNewest { get; init; } = 3;
-
-    /// <summary>
-    /// The options a runner uses: the defaults, with <c>MOTIF_ASSESSMENT_SOURCES_MAX_BYTES</c>,
-    /// <c>MOTIF_ASSESSMENT_RUNS_MAX_BYTES</c> and <c>MOTIF_ASSESSMENT_KEEP_NEWEST</c> overriding a budget or the
-    /// floor when set to a non-negative integer. A value that is set but not one is warned about once and the default stays.
-    /// </summary>
-    public static UserDataSweepOptions FromEnvironment(Func<string, string?>? read = null, Action<string>? warn = null)
-    {
-        read ??= Environment.GetEnvironmentVariable;
-        var defaults = new UserDataSweepOptions();
-        return defaults with
-        {
-            SourcesBudgetBytes = Read("MOTIF_ASSESSMENT_SOURCES_MAX_BYTES", defaults.SourcesBudgetBytes),
-            RunsBudgetBytes = Read("MOTIF_ASSESSMENT_RUNS_MAX_BYTES", defaults.RunsBudgetBytes),
-            KeepNewest = (int)Math.Min(int.MaxValue, Read("MOTIF_ASSESSMENT_KEEP_NEWEST", defaults.KeepNewest)),
-        };
-
-        long Read(string name, long fallback)
-        {
-            var text = read(name);
-            if (string.IsNullOrWhiteSpace(text)) return fallback;
-            if (long.TryParse(text, System.Globalization.NumberStyles.None, CultureInfo.InvariantCulture, out var value))
-                return value;
-            bool first;
-            lock (WarnedValues) first = WarnedValues.Add(name + "=" + text);
-            if (first) warn?.Invoke($"warning: {name}='{text}' is not a non-negative integer; using the default {fallback}.");
-            return fallback;
-        }
-    }
-
-    /// <summary>The age below which an unreferenced run is left alone, because a writer may not have recorded it yet.</summary>
-    public TimeSpan MinimumAge { get; init; } = TimeSpan.FromDays(7);
-
-    /// <summary>The age below which no entry is removed, even to meet the budget.</summary>
-    public TimeSpan BudgetMinimumAge { get; init; } = TimeSpan.FromHours(24);
+    /// <summary>The age below which no entry is removed, because a writer may not have recorded it yet.</summary>
+    public TimeSpan MinimumAge { get; init; } = TimeSpan.FromHours(24);
 
     /// <summary>How long a Known project whose folder is gone stays registered.</summary>
     public TimeSpan ProjectGrace { get; init; } = TimeSpan.FromDays(30);
@@ -111,8 +58,8 @@ public sealed record UserDataSweepOptions
 /// A store is live when its Known project still has a Motif file next to a FieldWorks project, or when a run
 /// directory's owner marker names it and it exists. An entry is referenced when any live store names it, by id,
 /// digest or path, in the tables that hold evidence, and a referenced entry is never removed. An unreferenced run
-/// goes once it is older than <see cref="UserDataSweepOptions.MinimumAge"/>; an unreferenced Baseline or source goes
-/// only when the families exceed their budget, oldest first, once a day old. Nothing unowned goes unless every Known
+/// goes once it is older than <see cref="UserDataSweepOptions.MinimumAge"/>, as does an unreferenced Baseline or source.
+/// Nothing unowned goes unless every Known
 /// project is accounted for: its store was read, it has no store in a folder that exists, or its folder has been
 /// missing since a marker written by an earlier sweep for the grace. A store that cannot be read, or a project whose
 /// folder is missing (an absent drive), keeps every unowned entry. A run whose owner store is proven absent counts as
@@ -164,7 +111,7 @@ public sealed class UserDataSweep
     }
 
     /// <summary>
-    /// Sweeps right after a release: no byte budget, so every unreferenced source and run older than
+    /// Sweeps right after a release: every unreferenced source, run and Baseline older than
     /// <paramref name="minimumAge"/> goes, counting <paramref name="storePath"/> as live. Cancelling stops the sweep.
     /// </summary>
     public static UserDataSweepResult SweepAfterRelease(string root, string storePath, TimeSpan minimumAge,
@@ -201,11 +148,8 @@ public sealed class UserDataSweep
 
     private static UserDataSweep Release(MachineDatabase machine, string root, string storePath, TimeSpan minimumAge,
         HeldStore? held, bool dryRun) =>
-        new(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions
-        {
-            BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0,
-            BudgetMinimumAge = minimumAge,
-        }, alsoLive: [storePath], held: held, dryRun: dryRun);
+        new(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions { MinimumAge = minimumAge },
+            alsoLive: [storePath], held: held, dryRun: dryRun);
 
     /// <summary>
     /// Releases the retained source folders named by <paramref name="sourceDigests"/> (the sha256 of each folder's
@@ -214,12 +158,28 @@ public sealed class UserDataSweep
     /// Returns how many folders it removed.
     /// </summary>
     public static int ReleaseSources(string root, string? storePath, IReadOnlyCollection<string> sourceDigests,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        ReleaseNamed(root, "assessment-sources", storePath, sourceDigests, cancellationToken, out _);
+
+    /// <summary>
+    /// Releases the published Baseline folders named by <paramref name="baselineDigests"/> (the sha256 of each bundle)
+    /// that no live store names, and touches nothing else. A Baseline a Job, Dry Run, Receipt, Report, Parsimony bundle
+    /// or another project still names stays, checked under the exclusive source lease taken without waiting;
+    /// <paramref name="deferred"/> is true when that lease or a store was not available, so the caller keeps the work
+    /// pending. <paramref name="storePath"/> counts as live. Returns how many folders it removed.
+    /// </summary>
+    public static int ReleaseBaselines(string root, string? storePath, IReadOnlyCollection<string> baselineDigests,
+        CancellationToken cancellationToken, out bool deferred) =>
+        ReleaseNamed(root, "baselines", storePath, baselineDigests, cancellationToken, out deferred);
+
+    private static int ReleaseNamed(string root, string family, string? storePath, IReadOnlyCollection<string> digests,
+        CancellationToken cancellationToken, out bool deferred)
     {
-        var hex = sourceDigests.Select(digest => digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest)
+        deferred = false;
+        var hex = digests.Select(digest => digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest)
             .Where(value => value.Length == 64 && value.All(char.IsAsciiHexDigit)).Distinct(StringComparer.Ordinal).ToArray();
-        var sources = Path.Combine(Path.GetFullPath(root), "assessment-sources");
-        var present = hex.Select(value => Path.Combine(sources, value)).Where(Directory.Exists).ToArray();
+        var parent = Path.Combine(Path.GetFullPath(root), family);
+        var present = hex.Select(value => Path.Combine(parent, value)).Where(Directory.Exists).ToArray();
         if (present.Length == 0) return 0;
         // A cleanup path never creates or upgrades the machine store: with none, the next runner start sweeps instead.
         MachineDatabase machine;
@@ -232,15 +192,27 @@ public sealed class UserDataSweep
         }
         using var open = machine;
         return new UserDataSweep(root, new KnownProjectRegistry(machine), alsoLive: storePath is null ? [] : [storePath])
-            .ReleaseCandidates(present, cancellationToken);
+            .ReleaseCandidates(present, cancellationToken, out deferred);
     }
 
-    private int ReleaseCandidates(IReadOnlyList<string> folders, CancellationToken cancellationToken)
+    private int ReleaseCandidates(IReadOnlyList<string> folders, CancellationToken cancellationToken, out bool deferred)
     {
-        using var lease = StatsCacheLock.CreateSharedSourceLock(Path.GetDirectoryName(folders[0])!, exclusive: true);
-        if (!lease.TryAcquire()) return 0;
+        deferred = false;
+        // One lock guards every family: a reader publishes sources from a Baseline while it holds the shared lease.
+        var sources = Path.Combine(_root, "assessment-sources");
+        Directory.CreateDirectory(sources);
+        using var lease = StatsCacheLock.CreateSharedSourceLock(sources, exclusive: true);
+        if (!lease.TryAcquire())
+        {
+            deferred = true;
+            return 0;
+        }
         var tokens = TryReadCurrentTokens([], out _);
-        if (tokens is null) return 0;
+        if (tokens is null)
+        {
+            deferred = true;
+            return 0;
+        }
         var removed = 0;
         foreach (var folder in folders)
         {
@@ -251,7 +223,7 @@ public sealed class UserDataSweep
                 Delete(folder);
                 removed++;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { deferred = true; }
         }
         return removed;
     }
@@ -475,7 +447,7 @@ public sealed class UserDataSweep
                 else if (Probe(ownerPath) != Presence.Absent) { keptBy[entry] = "ownerStoreUnreadable"; continue; }
             }
             if (unreadable > 0) { keptBy[entry] = blockedBy; continue; }
-            keptBy[entry] = "withinBudget";
+            keptBy[entry] = "recent";
             removable.Add(entry);
         }
 
@@ -483,14 +455,6 @@ public sealed class UserDataSweep
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var remaining = entries.Sum(entry => entry.Bytes);
         var ordered = removable.OrderBy(entry => entry.LastWriteUtc).ToList();
-        var familyBytes = entries.GroupBy(entry => entry.Family).ToDictionary(group => group.Key, group => group.Sum(e => e.Bytes));
-        // The newest few of each family, by last use, are never traded for space.
-        var newest = new HashSet<Entry>();
-        foreach (var group in entries.GroupBy(entry => entry.Family))
-            foreach (var entry in group.OrderByDescending(entry => entry.LastWriteUtc).Take(_options.KeepNewest))
-                newest.Add(entry);
-        bool NeedsRoom(Entry entry) => remaining > _options.BudgetBytes ||
-            familyBytes.GetValueOrDefault(entry.Family) > FamilyBudget(entry.Family);
         var removedSet = new HashSet<Entry>();
         var removedBy = new Dictionary<Entry, string>();
         // One exclusive source lease covers every source removal, so the stores are reread once, not per source.
@@ -499,17 +463,8 @@ public sealed class UserDataSweep
         HashSet<string>? sourceTokens = null;
         try
         {
-            // Only runs age out by themselves; a Baseline or source is removed under the budget alone.
-            foreach (var entry in ordered.Where(entry => entry.Family == "assessment-runs" &&
-                         now - entry.LastWriteUtc >= _options.MinimumAge))
+            foreach (var entry in ordered.Where(entry => now - entry.LastWriteUtc >= _options.MinimumAge))
                 Remove(entry, "unreferenced");
-            foreach (var entry in ordered.Where(entry => !removedSet.Contains(entry) &&
-                         now - entry.LastWriteUtc >= _options.BudgetMinimumAge))
-            {
-                if (!NeedsRoom(entry)) continue;
-                if (newest.Contains(entry)) { keptBy[entry] = "newest"; continue; }
-                Remove(entry, "unreferenced");
-            }
         }
         finally
         {
@@ -538,22 +493,9 @@ public sealed class UserDataSweep
             : null;
         return new UserDataSweepResult(counts.GetValueOrDefault("assessment-runs"),
             counts.GetValueOrDefault("assessment-sources"), counts.GetValueOrDefault("baselines"), forgotten,
-            removedBytes, remaining, unreadable, failures, kept, OverBudgetFamilies(), groups, retained);
+            removedBytes, remaining, unreadable, failures, kept, groups, retained);
 
-        string KeptReason(Entry entry)
-        {
-            var reason = keptBy[entry];
-            if (reason == "withinBudget" && newest.Contains(entry)) reason = "newest";
-            if (reason == "withinBudget" && now - entry.LastWriteUtc < _options.BudgetMinimumAge) reason = "recent";
-            return reason;
-        }
-
-        List<string> OverBudgetFamilies()
-        {
-            var over = Families.Where(family => familyBytes.GetValueOrDefault(family) > FamilyBudget(family)).ToList();
-            if (remaining > _options.BudgetBytes) over.Add("total");
-            return over;
-        }
+        string KeptReason(Entry entry) => keptBy[entry];
 
         void Remove(Entry entry, string reason)
         {
@@ -566,9 +508,9 @@ public sealed class UserDataSweep
                     keptBy[entry] = "inUse";
                     return;
                 }
-                if (entry.Family == "assessment-sources")
+                if (entry.Family is "assessment-sources" or "baselines")
                 {
-                    if (sourceTokens is null && sourceRefusal is null) RecheckSources(entry.Path);
+                    if (sourceTokens is null && sourceRefusal is null) RecheckSources();
                     if (sourceTokens is null)
                     {
                         keptBy[entry] = sourceRefusal!;
@@ -586,7 +528,6 @@ public sealed class UserDataSweep
                 removedBy[entry] = reason;
                 removedBytes += entry.Bytes;
                 remaining -= entry.Bytes;
-                familyBytes[entry.Family] -= entry.Bytes;
                 counts[entry.Family] = counts.GetValueOrDefault(entry.Family) + 1;
                 removedSet.Add(entry);
             }
@@ -598,11 +539,12 @@ public sealed class UserDataSweep
         }
 
         // Rereads every store under the exclusive lease, so no parse names a source between check and removal.
-        void RecheckSources(string sourcePath)
+        void RecheckSources()
         {
             sourceLease?.Dispose();
             sourceLease = null;
-            sourceLease = StatsCacheLock.CreateSharedSourceLock(Path.GetDirectoryName(sourcePath)!, exclusive: true);
+            // One lock guards every family, so a Baseline goes under the same lease as a source.
+            sourceLease = StatsCacheLock.CreateSharedSourceLock(Path.Combine(_root, "assessment-sources"), exclusive: true);
             if (!sourceLease.TryAcquire())
             {
                 sourceRefusal = "inUse";
@@ -675,13 +617,6 @@ public sealed class UserDataSweep
             if (!ReadStore(store, (_, _, text) => AddTokens(text, currentTokens))) return null;
         return currentTokens;
     }
-
-    private long FamilyBudget(string family) => family switch
-    {
-        "assessment-sources" => _options.SourcesBudgetBytes,
-        "assessment-runs" => _options.RunsBudgetBytes,
-        _ => long.MaxValue,
-    };
 
     private string MissingMarker(string workspaceKey) => Path.Combine(_root, "missing-projects",
         string.Concat(workspaceKey.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_')));

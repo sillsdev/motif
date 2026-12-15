@@ -99,13 +99,9 @@ public sealed record AssessmentScopeConfiguration
 /// </remarks>
 public sealed record ProjectConfiguration
 {
-    public const int DefaultStandaloneAssessmentCount = 20;
-
     public ProjectConfiguration(
         IReadOnlyList<AssessmentScopeConfiguration> scopes,
         bool gateOnRegression,
-        bool purgeOnApply,
-        int standaloneAssessmentCount = DefaultStandaloneAssessmentCount,
         IReadOnlyList<ReviewWordSetConfiguration>? reviewWordSets = null,
         GainGatePolicy? gainGate = null,
         IReadOnlyList<string>? parsimonyBlockOn = null,
@@ -117,10 +113,6 @@ public sealed record ProjectConfiguration
             throw new ArgumentException("A configuration must declare at least one scope.", nameof(scopes));
         Scopes = scopes;
         GateOnRegression = gateOnRegression;
-        PurgeOnApply = purgeOnApply;
-        if (standaloneAssessmentCount < 1)
-            throw new ArgumentOutOfRangeException(nameof(standaloneAssessmentCount));
-        StandaloneAssessmentCount = standaloneAssessmentCount;
         ReviewWordSets = reviewWordSets ?? Array.Empty<ReviewWordSetConfiguration>();
         GainGate = gainGate ?? GainGatePolicy.Default;
         ParsimonyBlockOn = parsimonyBlockOn ?? Array.Empty<string>();
@@ -178,12 +170,6 @@ public sealed record ProjectConfiguration
     /// <summary>Whether a regression blocks <c>apply</c> (ADR 0020 decision 5). Off by default.</summary>
     public bool GateOnRegression { get; }
 
-    /// <summary>Whether applying a Proposal sweeps its Trials, Dry Runs and Assessments. On by default.</summary>
-    public bool PurgeOnApply { get; }
-
-    /// <summary>The number of recent standalone Assessments retained per kind, in addition to referenced evidence.</summary>
-    public int StandaloneAssessmentCount { get; }
-
     /// <summary>Named sets included in review Trials.</summary>
     public IReadOnlyList<ReviewWordSetConfiguration> ReviewWordSets { get; }
 
@@ -202,8 +188,7 @@ public sealed record ProjectConfiguration
     /// <summary>The documented configuration for a project with no <c>.motif.toml</c>.</summary>
     public static ProjectConfiguration Defaults() => new(
         new[] { AssessmentScopeConfiguration.Default() },
-        gateOnRegression: true,
-        purgeOnApply: true);
+        gateOnRegression: true);
 }
 
 /// <summary>Hands over a project path and receives a resolved configuration; a caller never sees TOML.</summary>

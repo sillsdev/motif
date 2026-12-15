@@ -523,9 +523,7 @@ public sealed class StatsCacheStoreTests : IDisposable
         Assert.Equal(1, result.RunDirectoriesKept!["recent"]);
         Assert.Equal(1, result.SourcesRemoved);
         Assert.Equal(1, result.UserDataKept!["referenced"]);
-        Assert.Equal(StorePruneCommand.StoreBudgetBytes, result.ByteBudget);
         Assert.True(result.BytesInUse > 0);
-        Assert.False(result.OverBudget);
     }
 
     [Fact]

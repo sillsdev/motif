@@ -392,6 +392,10 @@ public static class ProjectStoreCommand
             return CommandOutcome<T>.Refused(new Refusal("project.unloadable", FailureReason.Refused,
                 "Motif could not read the project.", OperationFacts(fwDataPath, exception)));
         }
+        catch (SIL.Motif.Host.Baselines.BaselineFolderMissingException)
+        {
+            return CommandOutcome<T>.Refused(Queries.BaselineMissingRefusal.ForProject(fwDataPath));
+        }
         catch (BaselineSummaryMissingException exception)
         {
             return CommandOutcome<T>.Refused(new Refusal("store.inconsistent", FailureReason.StoreInconsistent,

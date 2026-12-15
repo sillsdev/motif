@@ -1,6 +1,9 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Tests.TestFixtures;
@@ -25,35 +28,55 @@ public sealed class TrialBeforePruneTests : IDisposable
     public void Dispose() => _project.Dispose();
 
     [Fact]
-    public void ALaterPartitionsPruneOverTheByteBudgetKeepsTheEarlierPartitionsBeforeAssessments()
+    public void ALaterPartitionsPruneOverTheCountCapKeepsTheEarlierPartitionsBeforeAssessments()
     {
-        AssessCommand.ByteBudgetForTests.Value = 1;
-        try
-        {
-            var first = Before(SeededProject.FirstForm, []);
-            var second = Before(SeededProject.SecondForm, first);
+        var first = Before(SeededProject.FirstForm, []);
+        SeedNewerStandalone(first, 22);
+        var second = Before(SeededProject.SecondForm, first);
 
-            using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
-            var repository = new AssessmentRepository(database);
-            Assert.All(first, id => Assert.NotNull(repository.GetHeader(id)));
-            Assert.All(second, id => Assert.NotNull(repository.GetHeader(id)));
-        }
-        finally { AssessCommand.ByteBudgetForTests.Value = null; }
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var repository = new AssessmentRepository(database);
+        Assert.All(first, id => Assert.NotNull(repository.GetHeader(id)));
+        Assert.All(second, id => Assert.NotNull(repository.GetHeader(id)));
     }
 
     [Fact]
-    public void WithoutTheEarlierIdsTheByteBudgetPruneDeletesThem()
+    public void WithoutTheEarlierIdsTheCountCapPruneDeletesThem()
     {
-        AssessCommand.ByteBudgetForTests.Value = 1;
-        try
-        {
-            var first = Before(SeededProject.FirstForm, []);
-            Before(SeededProject.SecondForm, []);
+        var first = Before(SeededProject.FirstForm, []);
+        SeedNewerStandalone(first, 22);
+        Before(SeededProject.SecondForm, []);
 
-            using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
-            Assert.All(first, id => Assert.Null(new AssessmentRepository(database).GetHeader(id)));
-        }
-        finally { AssessCommand.ByteBudgetForTests.Value = null; }
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        Assert.All(first, id => Assert.Null(new AssessmentRepository(database).GetHeader(id)));
+    }
+
+    // Newer standalone Assessments of each reference's kind push the references past the cap.
+    private void SeedNewerStandalone(IReadOnlyList<string> referenceIds, int count)
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var kinds = new SortedSet<string>(StringComparer.Ordinal);
+        var saved = DateTimeOffset.MinValue;
+        using (var connection = database.OpenConnection())
+            foreach (var id in referenceIds)
+            {
+                using var read = connection.CreateCommand();
+                read.CommandText = "SELECT Kind, SavedUtc FROM Assessments WHERE AssessmentId = $id;";
+                read.Parameters.AddWithValue("$id", id);
+                using var reader = read.ExecuteReader();
+                Assert.True(reader.Read());
+                kinds.Add(reader.GetString(0));
+                var when = DateTimeOffset.Parse(reader.GetString(1), System.Globalization.CultureInfo.InvariantCulture);
+                if (when > saved) saved = when;
+            }
+        var repository = new AssessmentRepository(database);
+        foreach (var kind in kinds)
+            for (var i = 0; i < count; i++)
+                repository.Record(new NewAssessmentRecord($"seeded-{kind}-{i:D2}", null, null, "pangloss", kind, "{}", "scope",
+                    new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"), "{}", "outcome",
+                    "semantic", "grammar", "model", "pipeline", 0,
+                    new AssessmentRecordMaterial.Words([new AssessedWord("seeded" + i, "complete", [])], null, null, []),
+                    saved.AddMilliseconds(i + 1).ToString("O")));
     }
 
     [Fact]
@@ -69,7 +92,6 @@ public sealed class TrialBeforePruneTests : IDisposable
         Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _project.ManagedRoot).Succeeded);
         var seen = new List<string[]>();
         var firstIds = new List<string>();
-        AssessCommand.ByteBudgetForTests.Value = 1;
         TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10)];
         TrialBaselines.PartitionsForTests.Value =
         [
@@ -98,7 +120,6 @@ public sealed class TrialBeforePruneTests : IDisposable
         }
         finally
         {
-            AssessCommand.ByteBudgetForTests.Value = null;
             TrialBaselines.PartitionsForTests.Value = null;
             TrialBaselines.BusyBackoffForTests.Value = null;
         }
@@ -117,7 +138,6 @@ public sealed class TrialBeforePruneTests : IDisposable
         Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _project.ManagedRoot).Succeeded);
         var seen = new List<string[]>();
         var measured = new List<string>();
-        AssessCommand.ByteBudgetForTests.Value = 1;
         TrialBaselines.PartitionsForTests.Value =
         [
             new ReviewParsePartition("one", [SeededProject.FirstForm], []),
@@ -142,7 +162,6 @@ public sealed class TrialBeforePruneTests : IDisposable
         }
         finally
         {
-            AssessCommand.ByteBudgetForTests.Value = null;
             TrialBaselines.PartitionsForTests.Value = null;
         }
     }

@@ -81,8 +81,11 @@ public sealed class BaselineScratchFactory
     {
         if (string.IsNullOrWhiteSpace(publishedFwDataPath))
             throw new ArgumentException("Required.", nameof(publishedFwDataPath));
+        // Held until the hard-linked staging copy exists, so a capture cannot release the Baseline mid-stage.
+        using var baselineLease = PanGloss.StatsCacheLock.AcquireForBaseline(publishedFwDataPath);
         if (!File.Exists(publishedFwDataPath))
         {
+            if (baselineLease is not null) throw new BaselineFolderMissingException(publishedFwDataPath);
             throw new FileNotFoundException(
                 "Published Baseline .fwdata file was not found.", publishedFwDataPath);
         }

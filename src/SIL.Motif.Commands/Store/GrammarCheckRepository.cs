@@ -193,7 +193,5 @@ public sealed class GrammarCheckRepository(MotifDatabase database)
         return recordedResponse;
     }
 
-    private static int MaximumProjectRows() =>
-        int.TryParse(Environment.GetEnvironmentVariable("MOTIF_GRAMMAR_BASELINE_MAX_ROWS"), out var maximum) && maximum > 0
-            ? maximum : 2;
+    private static int MaximumProjectRows() => 2;
 }

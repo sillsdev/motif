@@ -38,6 +38,7 @@ using SIL.Motif.Runner.AppliedLog;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
+using SIL.Motif.Worker;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -2546,7 +2547,6 @@ public static partial class ProposalCommands
                     "` creates a fresh current one.";
                 var bindNext = "The Before Assessment was not bound to the saved project state, so a later Trial of this " +
                     "project may measure its Before state again.";
-                var cleanupNext = "Older Assessments of this Proposal were not removed; they are harmless and may stay.";
 
                 if (restorePoint is not null)
                     TryPostApplyStep("writing the restore point", "The earlier restore point was removed, so `motif store restore-point` has nothing to restore.", () =>
@@ -2613,19 +2613,17 @@ public static partial class ProposalCommands
                         beforeEvidence = BindBeforeAssessment(database, assessments, canonicalId, candidate, cache, parity));
                 }
                 else beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind");
-                if (configuration.PurgeOnApply)
-                {
-                    TryPostApplyStep("Assessment cleanup", cleanupNext, () =>
-                        assessments.DeleteByProposal(canonicalId, candidate?.AssessmentId));
-                }
-
                 TryPostApplyStep("release of the Trial evidence and states this Apply superseded",
                     "Run `motif store prune --project " + quotedProject + "` to release them.", () =>
                 {
-                    // A busy lease skips this release; the next Apply, `store prune` or runner start removes what it left.
+                    // A busy lease leaves a marker; the project's next Assess or Trial finishes the release.
                     using var releaseLease = ProjectParseLease.TryAcquire(database);
-                    if (releaseLease is null) return;
-                    StorePruneCommand.ReleaseSuperseded(database, project, releaseLease, configuration.StandaloneAssessmentCount,
+                    if (releaseLease is null)
+                    {
+                        PendingRelease.Mark(RunnerOptions.ResolveRoot(), ProjectWorkspaceKey.Compute(project), rows: true);
+                        return;
+                    }
+                    StorePruneCommand.ReleaseSuperseded(database, project, releaseLease,
                         candidate is null ? [] : [candidate.AssessmentId]);
                 });
 

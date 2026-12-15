@@ -59,7 +59,6 @@ public static class AssessCommand
 {
     internal static readonly AsyncLocal<CancellationToken?> BudgetStopForTests = new();
     internal static readonly AsyncLocal<TimeSpan?> BudgetDurationForTests = new();
-    internal static readonly AsyncLocal<long?> ByteBudgetForTests = new();
 
     // assess has no configured query text; SelectionComposer already resolved the words themselves.
     private const string ScopeQuery = "assess";
@@ -192,6 +191,7 @@ public static class AssessCommand
                 started.Restart();
             }
             using var queuedHold = queuedLease;
+            PendingReleaseFinisher.Finish(database, project, admission ?? parseLease ?? queuedLease!, managedRoot, cancellationToken);
             if (request.PerWordLimitMs is <= 0)
                 return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
                     "assess.invalid-limit", FailureReason.InvalidArgument, "A per-word time limit must be positive."));
@@ -209,13 +209,11 @@ public static class AssessCommand
                 return CommandOutcome<AssessCommandResponse>.Refused(refusal);
             }
             AssessmentScopeConfiguration configured;
-            int standaloneAssessmentCount;
             try
             {
                 // The project's declared default scope sets the kinds and limits a run is held to, as `config show` reports.
                 var configuration = new ProjectConfigurationReader().Read(project);
                 var scopes = configuration.Scopes;
-                standaloneAssessmentCount = configuration.StandaloneAssessmentCount;
                 configured = scopes.FirstOrDefault(declared => declared.Name == AssessmentScopeConfiguration.DefaultName)
                     ?? scopes[0];
             }
@@ -415,7 +413,7 @@ public static class AssessCommand
                     try
                     {
                         var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
-                            standaloneAssessmentCount, managedRoot, cancellationToken, byteBudget: ByteBudgetForTests.Value ?? StorePruneCommand.StoreBudgetBytes,
+                            AssessmentRetention.StandalonePerKind, managedRoot, cancellationToken,
                             protectedAssessments: [reused, .. alsoProtect ?? []]);
                         if (!pruned.Succeeded)
                             ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.",
@@ -477,8 +475,7 @@ public static class AssessCommand
                             try
                             {
                                 var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
-                                    standaloneAssessmentCount, managedRoot, cancellationToken,
-                                    byteBudget: ByteBudgetForTests.Value ?? StorePruneCommand.StoreBudgetBytes,
+                                    AssessmentRetention.StandalonePerKind, managedRoot, cancellationToken,
                                     protectedAssessments: [.. servedIds, .. alsoProtect ?? []]);
                                 if (!pruned.Succeeded)
                                     ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.",
@@ -922,8 +919,8 @@ public static class AssessCommand
                 foreach (var lease in artifactLeases) lease.Retain();
                 try
                 {
-                    var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!, standaloneAssessmentCount, managedRoot,
-                        cancellationToken, byteBudget: ByteBudgetForTests.Value ?? StorePruneCommand.StoreBudgetBytes,
+                    var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!, AssessmentRetention.StandalonePerKind, managedRoot,
+                        cancellationToken,
                         protectedAssessments: [.. assessmentIds, .. servedIds, .. alsoProtect ?? []]);
                     if (!pruned.Succeeded)
                         ProjectDiagnosticLog.Append(request.ProjectPath, "Assess saved its Assessment but could not prune old evidence.",

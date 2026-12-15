@@ -38,14 +38,12 @@ public static class ConfigCommands
 
     private static ProjectConfigurationProjection ToProjection(ProjectConfiguration configuration, ProjectLocator project) => new(
         configuration.GateOnRegression,
-        configuration.PurgeOnApply,
         configuration.Scopes
             .Select(scope => new AssessmentScopeProjection(
                 scope.Name, scope.Query, scope.Assessor, scope.Collect,
                 (long)scope.PerWordLimit.TotalMilliseconds, scope.PerWordParserWorkLimit) { TimingDetailWords = scope.TimingDetailWords })
             .ToArray()) {
             GateWordSets = configuration.GateWordSets,
-            StandaloneAssessmentCount = configuration.StandaloneAssessmentCount,
             ParsimonyBlockOn = configuration.ParsimonyBlockOn,
             ParsimonyFold = configuration.ParsimonyFold,
             ParserWorkLimit = configuration.ParserWorkLimit,

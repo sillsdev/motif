@@ -13,20 +13,17 @@ using SIL.Motif.Worker;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// The project whose older unreferenced Assessment evidence should be removed, and optionally a store size other than
-/// <see cref="StorePruneCommand.StoreBudgetBytes"/> to prune down to.
+/// The project whose older unreferenced Assessment evidence should be removed.
 /// </summary>
 /// <param name="ProjectPath">The saved project path whose store is pruned.</param>
-/// <param name="ByteBudget">Optional store size in bytes to prune down to, instead of the default budget.</param>
 /// <param name="DryRun">
 /// Runs the same reference walk and reports what would be removed and what each kept source's retainers are, changing no store.
 /// </param>
-public sealed record StorePruneRequest(string ProjectPath, long? ByteBudget = null, bool DryRun = false);
+public sealed record StorePruneRequest(string ProjectPath, bool DryRun = false);
 
 /// <summary>
 /// The number of removed Assessments and project-store file sizes around reclamation. <c>FullyVacuumed</c> says the
-/// file was rewritten to give back free pages; <c>OverBudget</c> says the store still holds more than
-/// <c>ByteBudget</c> (counted as <c>BytesInUse</c>) because everything left is needed. <c>AssessmentsKept</c> counts
+/// file was rewritten to give back free pages; <c>BytesInUse</c> is the store's pages in use. <c>AssessmentsKept</c> counts
 /// the surviving Assessments by the first reason that keeps them, and <c>RunDirectoriesKept</c> the project's run
 /// directories by reason. <c>SourcesRemoved</c>, <c>BaselinesRemoved</c>, <c>UserDataBytesRemoved</c>,
 /// <c>UserDataBytesKept</c> and <c>UserDataKept</c> describe the sweep of the per-user data folder that
@@ -43,7 +40,7 @@ public sealed record StorePruneRequest(string ProjectPath, long? ByteBudget = nu
 public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore, long BytesAfter, bool CheckpointComplete,
     int InvocationDirectoriesRemoved = 0, int UnownedDirectoriesKept = 0, long UnownedBytesKept = 0,
     bool UnownedSizeComplete = true, string? InvocationParentPath = null, bool FullyVacuumed = false,
-    bool OverBudget = false, long ByteBudget = 0, long BytesInUse = 0,
+    long BytesInUse = 0,
     IReadOnlyDictionary<string, int>? AssessmentsKept = null, IReadOnlyDictionary<string, int>? RunDirectoriesKept = null,
     int SourcesRemoved = 0, int BaselinesRemoved = 0, long UserDataBytesRemoved = 0, long UserDataBytesKept = 0,
     IReadOnlyDictionary<string, int>? UserDataKept = null,
@@ -55,9 +52,6 @@ public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore
 /// <summary>Removes older unreferenced Assessments and reclaims their database pages.</summary>
 public static class StorePruneCommand
 {
-    /// <summary>The bytes a project store may use before its oldest unneeded evidence is removed: 100 MB.</summary>
-    public const long StoreBudgetBytes = 100L * 1024 * 1024;
-
     /// <summary>Applies the project's retention setting while no parse is running; with <c>DryRun</c>, reports what it would do.</summary>
     public static CommandOutcome<StorePruneResponse> Run(StorePruneRequest request) =>
         request.DryRun ? RunDry(request) :
@@ -67,9 +61,9 @@ public static class StorePruneCommand
             if (lease is null) return CommandOutcome<StorePruneResponse>.Refused(ProjectParseLease.BusyRefusal());
             try
             {
-                var count = new ProjectConfigurationReader().Read(project).StandaloneAssessmentCount;
-                return RunHeld(database, project, lease, count,
-                    byteBudget: request.ByteBudget ?? StoreBudgetBytes, compact: true, sweepUserData: true);
+                new ProjectConfigurationReader().Read(project);
+                return RunHeld(database, project, lease, AssessmentRetention.StandalonePerKind,
+                    compact: true, sweepUserData: true);
             }
             catch (ProjectConfigurationException exception)
             {
@@ -103,8 +97,8 @@ public static class StorePruneCommand
             {
                 try
                 {
-                    var count = new ProjectConfigurationReader().Read(project).StandaloneAssessmentCount;
-                    return PreviewHeld(database, project, machine, root, count, request.ByteBudget ?? StoreBudgetBytes,
+                    new ProjectConfigurationReader().Read(project);
+                    return PreviewHeld(database, project, machine, root, AssessmentRetention.StandalonePerKind,
                         tempFreeBytes ?? TempFreeBytes);
                 }
                 catch (ProjectConfigurationException exception)
@@ -126,7 +120,7 @@ public static class StorePruneCommand
 
     // The walk deletes as it measures, so a dry run walks a temp-file copy with a capped page cache.
     private static CommandOutcome<StorePruneResponse> PreviewHeld(MotifDatabase database, ProjectLocator project,
-        MachineDatabase machine, string root, int keepPerKind, long byteBudget, Func<string, long?> tempFreeBytes)
+        MachineDatabase machine, string root, int keepPerKind, Func<string, long?> tempFreeBytes)
     {
         var storeBytes = new FileInfo(database.FullPath).Length;
         var copyPath = Path.Combine(Path.GetTempPath(), DryRunCopyPrefix + Guid.NewGuid().ToString("N") + ".db");
@@ -138,7 +132,7 @@ public static class StorePruneCommand
                 return CommandOutcome<StorePruneResponse>.Refused(NoTempSpace(copyPath, storeBytes, available));
             try
             {
-                return PreviewOnCopy(database, project, machine, root, keepPerKind, byteBudget, copyPath);
+                return PreviewOnCopy(database, project, machine, root, keepPerKind, copyPath);
             }
             catch (SqliteException exception) when (exception.SqliteErrorCode is 13)
             {
@@ -152,7 +146,7 @@ public static class StorePruneCommand
     }
 
     private static CommandOutcome<StorePruneResponse> PreviewOnCopy(MotifDatabase database, ProjectLocator project,
-        MachineDatabase machine, string root, int keepPerKind, long byteBudget, string copyPath)
+        MachineDatabase machine, string root, int keepPerKind, string copyPath)
     {
         using var source = database.OpenConnection();
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -172,14 +166,14 @@ public static class StorePruneCommand
         var before = new FileInfo(database.FullPath).Length;
         using var transaction = connection.BeginTransaction();
         var bytesBefore = AssessmentRetention.BytesInUse(connection, transaction);
-        var walk = WalkRetention(database, project, connection, transaction, null, keepPerKind, byteBudget, [],
+        var walk = WalkRetention(database, project, connection, transaction, null, keepPerKind, [],
             fullPass: true, default, line => { });
         if (walk.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(walk.Refusal);
         var bytesLeft = AssessmentRetention.BytesInUse(connection, transaction);
         var preview = UserDataSweep.PreviewAfterRelease(machine, root, database.FullPath, UnreferencedRunAge,
             default, new HeldStore(database.FullPath, connection, transaction));
         return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(walk.Removed, before, before, true,
-            ByteBudget: byteBudget, BytesInUse: bytesLeft, OverBudget: bytesLeft > byteBudget,
+            BytesInUse: bytesLeft,
             AssessmentsKept: walk.Kept, SourcesRemoved: preview.SourcesRemoved, BaselinesRemoved: preview.BaselinesRemoved,
             UserDataBytesRemoved: preview.BytesRemoved, UserDataBytesKept: preview.BytesKept,
             UserDataKept: preview.Kept, InvocationDirectoriesRemoved: preview.RunsRemoved,
@@ -242,7 +236,7 @@ public static class StorePruneCommand
 
     // The reference walk both a real prune and a dry run make inside the caller's transaction.
     private static RetentionWalk WalkRetention(MotifDatabase database, ProjectLocator project, SqliteConnection connection,
-        SqliteTransaction transaction, ProjectParseLease? lease, int keepPerKind, long byteBudget,
+        SqliteTransaction transaction, ProjectParseLease? lease, int keepPerKind,
         IReadOnlyCollection<string>? protectedAssessments, bool fullPass, CancellationToken cancellationToken,
         Action<string> progress)
     {
@@ -254,7 +248,7 @@ public static class StorePruneCommand
             .Concat(set.ReplacementAssessmentIds).Concat(set.MeasurementIds.Values).ToArray();
         roots = roots.Concat(protectedAssessments ?? []).ToArray();
         var removed = AssessmentRetention.SweepStandalone(connection, transaction, lease, keepPerKind, roots,
-            out var removedInvocations, cancellationToken, progress, byteBudget);
+            out var removedInvocations, cancellationToken, progress);
         removed += AssessmentRetention.SweepSupersededTrials(connection, transaction, lease, out var supersededRuns);
         removedInvocations = [.. removedInvocations, .. supersededRuns];
         var closed = ClosedProposalEvidence.Evict(connection, transaction, lease, roots, fullPass: fullPass);
@@ -274,13 +268,13 @@ public static class StorePruneCommand
 
     // Step 1 of a release: the row removals, in one transaction. Nothing on disk changes until it has committed.
     private static ReleasedRows ReleaseRows(SqliteConnection connection, MotifDatabase database, ProjectLocator project,
-        ProjectParseLease lease, int keepPerKind, long byteBudget, IReadOnlyCollection<string>? protectedAssessments,
+        ProjectParseLease lease, int keepPerKind, IReadOnlyCollection<string>? protectedAssessments,
         bool fullPass, CancellationToken cancellationToken, Action<string> progress, bool collectSources = false)
     {
         using var transaction = connection.BeginTransaction();
         lease.EnsureHeld(connection);
         var sourcesOf = collectSources ? SourceDigestsByInvocation(connection, transaction) : null;
-        var walk = WalkRetention(database, project, connection, transaction, lease, keepPerKind, byteBudget,
+        var walk = WalkRetention(database, project, connection, transaction, lease, keepPerKind,
             protectedAssessments, fullPass, cancellationToken, progress);
         if (walk.Refusal is not null) return new ReleasedRows(walk.Refusal, 0, [], walk.Kept, walk.Closed);
         transaction.Commit();
@@ -334,11 +328,11 @@ public static class StorePruneCommand
     /// the Apply just made current; they and anything a live Trial, Proposal or Baseline pin references stay.
     /// </summary>
     internal static SupersededRelease ReleaseSuperseded(MotifDatabase database, ProjectLocator project,
-        ProjectParseLease lease, int keepPerKind, IReadOnlyCollection<string> live, string? managedRoot = null,
+        ProjectParseLease lease, IReadOnlyCollection<string> live, string? managedRoot = null,
         CancellationToken cancellationToken = default, Action? afterRowsCommitted = null)
     {
         using var connection = database.OpenConnection();
-        var rows = ReleaseRows(connection, database, project, lease, keepPerKind, StoreBudgetBytes, live, fullPass: true,
+        var rows = ReleaseRows(connection, database, project, lease, AssessmentRetention.StandalonePerKind, live, fullPass: true,
             cancellationToken, line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line), collectSources: true);
         if (rows.Refusal is not null) throw new InvalidOperationException(rows.Refusal.Message);
         afterRowsCommitted?.Invoke();
@@ -352,7 +346,7 @@ public static class StorePruneCommand
     internal static CommandOutcome<StorePruneResponse> RunHeld(MotifDatabase database, ProjectLocator project,
         ProjectParseLease lease, int keepPerKind, string? managedRoot = null,
         CancellationToken cancellationToken = default, Action<string>? progress = null,
-        long byteBudget = StoreBudgetBytes, bool compact = false, IReadOnlyCollection<string>? protectedAssessments = null,
+        bool compact = false, IReadOnlyCollection<string>? protectedAssessments = null,
         bool sweepUserData = false)
     {
         progress ??= line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line);
@@ -368,7 +362,7 @@ public static class StorePruneCommand
             var before = new FileInfo(database.FullPath).Length;
             timeout.CommandText = $"PRAGMA busy_timeout = {previousTimeout};";
             timeout.ExecuteNonQuery();
-            var rows = ReleaseRows(connection, database, project, lease, keepPerKind, byteBudget, protectedAssessments,
+            var rows = ReleaseRows(connection, database, project, lease, keepPerKind, protectedAssessments,
                 fullPass: sweepUserData, cancellationToken, progress);
             if (rows.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(rows.Refusal);
             var removed = rows.Removed;
@@ -380,7 +374,7 @@ public static class StorePruneCommand
             if (files.Stopped)
                 return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
                     new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
-                    reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent, ByteBudget: byteBudget,
+                    reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent,
                     AssessmentsKept: kept, RunDirectoriesKept: reclaimed.Kept));
             timeout.CommandText = "PRAGMA busy_timeout = 0;";
             timeout.ExecuteNonQuery();
@@ -402,8 +396,8 @@ public static class StorePruneCommand
             var inUse = AssessmentRetention.BytesInUse(connection, null);
             return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before, after,
                 beforeCheckpoint && first && last && vacuumed, reclaimed.Pruned, reclaimed.UnownedCount,
-                reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent, rewritten, inUse > byteBudget,
-                byteBudget, inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? 0, swept?.BaselinesRemoved ?? 0,
+                reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent, rewritten,
+                inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? 0, swept?.BaselinesRemoved ?? 0,
                 swept?.BytesRemoved ?? 0, swept?.BytesKept ?? 0, swept?.Kept, closedEvicted.Proposals, closedEvicted.Jobs,
                 sidecars.BytesRemoved, sidecars.BytesKept, sidecars.OverBudget, schemaBackups.Removed.Count,
                 schemaBackups.Bytes));
@@ -418,7 +412,7 @@ public static class StorePruneCommand
     /// <summary>How old an unreferenced run or source must be before <c>store prune</c> removes it.</summary>
     internal static readonly TimeSpan UnreferencedRunAge = TimeSpan.FromHours(1);
 
-    // No byte budget: the daily sweep skips sources while any parse reads them, and prune holds the lease.
+    // Prune holds the lease, so no parse is reading a source while it goes.
     private static UserDataSweepResult SweepUserData(string root, string storePath, CancellationToken cancellationToken) =>
         UserDataSweep.SweepAfterRelease(root, storePath, UnreferencedRunAge, cancellationToken);
 

@@ -67,8 +67,6 @@ public sealed class ProjectConfigurationTests : IDisposable
         var configuration = new ProjectConfigurationReader().Read(Project());
 
         Assert.True(configuration.GateOnRegression);
-        Assert.True(configuration.PurgeOnApply);
-        Assert.Equal(20, configuration.StandaloneAssessmentCount);
         var scope = Assert.Single(configuration.Scopes);
         Assert.Equal(AssessmentScopeConfiguration.DefaultName, scope.Name);
         Assert.Equal(AssessmentScopeConfiguration.DefaultQueryText, scope.Query);
@@ -79,23 +77,11 @@ public sealed class ProjectConfigurationTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(1), scope.PerWordLimit);
     }
 
-    [Fact]
-    public void RetentionCountRoundTripsAndRejectsNonpositiveValues()
-    {
-        var configuration = ProjectConfigurationFile.Parse("[retention]\nstandalone-assessments-per-kind = 7\n", "project.toml");
-        Assert.Equal(7, ProjectConfigurationFile.Parse(ProjectConfigurationFile.Render(configuration), "project.toml").StandaloneAssessmentCount);
-        Assert.Throws<ProjectConfigurationException>(() =>
-            ProjectConfigurationFile.Parse("[retention]\nstandalone-assessments-per-kind = 0\n", "project.toml"));
-    }
-
     [Theory]
-    [InlineData(-1)]
-    [InlineData(10001)]
-    public void TimingDetailWordCountIsBounded(int count)
-    {
-        var text = $"[[scope]]\nname = \"default\"\ntiming-detail-words = {count}\n";
-        Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse(text, "project.toml"));
-    }
+    [InlineData("[retention]\nstandalone-assessments-per-kind = 7\n")]
+    [InlineData("[apply]\npurge-on-apply = false\n")]
+    public void TheRetiredRetentionAndApplyTablesAreRefused(string toml) =>
+        Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse(toml, "project.toml"));
 
     [Fact]
     public void AMalformedFileRefusesNamingTheLine()
@@ -179,14 +165,12 @@ public sealed class ProjectConfigurationTests : IDisposable
                     collect: new[] { "coverage", "timing" },
                     perWordLimit: TimeSpan.FromMilliseconds(2500), perWordParserWorkLimit: 12345),
             },
-            gateOnRegression: true,
-            purgeOnApply: false);
+            gateOnRegression: true);
 
         var rendered = ProjectConfigurationFile.Render(declared);
         var reparsed = ProjectConfigurationFile.Parse(rendered, "Project.motif.toml");
 
         Assert.Equal(declared.GateOnRegression, reparsed.GateOnRegression);
-        Assert.Equal(declared.PurgeOnApply, reparsed.PurgeOnApply);
         var originalScope = Assert.Single(declared.Scopes);
         var reparsedScope = Assert.Single(reparsed.Scopes);
         Assert.Equal(originalScope.Name, reparsedScope.Name);
@@ -201,12 +185,11 @@ public sealed class ProjectConfigurationTests : IDisposable
     public void APresentFileFillsOnlyWhatItDeclaresAndDefaultsTheRest()
     {
         var configPath = Path.Combine(_root, "Only.motif.toml");
-        File.WriteAllText(configPath, "[apply]\npurge-on-apply = false\n");
+        File.WriteAllText(configPath, "[regression]\ngate = false\n");
 
         var configuration = new ProjectConfigurationReader().Read(Project("Only.fwdata"));
 
-        Assert.True(configuration.GateOnRegression);
-        Assert.False(configuration.PurgeOnApply);
+        Assert.False(configuration.GateOnRegression);
         var scope = Assert.Single(configuration.Scopes);
         Assert.Equal(AssessmentScopeConfiguration.DefaultName, scope.Name);
     }

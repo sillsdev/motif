@@ -102,7 +102,7 @@ public interface IAssessmentRepository
 
     /// <summary>
     /// Deletes the Assessments recorded against one Proposal that nothing else still needs, except
-    /// <paramref name="exceptAssessmentId"/> — the sweep purge-on-apply drives (ADR 0020's Trial amendment). A
+    /// <paramref name="exceptAssessmentId"/> (ADR 0020's Trial amendment). A
     /// promoted candidate must always be named here by its exact id: this call, not the order it runs in relative
     /// to promotion, is what keeps it out of the sweep. An Assessment a Report cites, a pin or retained invocation
     /// holds, that is current, or that a surviving Assessment replaces is kept, and no surviving row is rewritten.

@@ -320,12 +320,12 @@ public abstract class ApplyPromotionGatingFixtureBase
         return assessmentId;
     }
 
-    protected void WriteConfiguration(bool gateOnRegression, bool purgeOnApply)
+    protected void WriteConfiguration(bool gateOnRegression)
     {
         var path = ProjectConfigurationReader.PathFor(
             new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)));
         File.WriteAllText(path, ProjectConfigurationFile.Render(
             new ProjectConfiguration(
-                new[] { AssessmentScopeConfiguration.Default() }, gateOnRegression, purgeOnApply)));
+                new[] { AssessmentScopeConfiguration.Default() }, gateOnRegression)));
     }
 }

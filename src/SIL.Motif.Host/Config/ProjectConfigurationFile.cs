@@ -22,7 +22,7 @@ public sealed class ProjectConfigurationException : Exception
 
 /// <summary>
 /// Parses and renders the small TOML subset <c>&lt;project&gt;.motif.toml</c> needs: fixed tables
-/// (<c>[regression]</c>, <c>[apply]</c>, <c>[retention]</c>, <c>[agents]</c>) and an array (<c>[[scope]]</c>), each with a closed set
+/// (<c>[regression]</c>, <c>[agents]</c>) and an array (<c>[[scope]]</c>), each with a closed set
 /// of keys. No nested tables, dotted keys, or multiline strings — the file this project writes never needs
 /// them, and a hand-rolled reader can refuse an unknown key exactly, which is the one requirement a general
 /// TOML library's forgiving-by-design parsing would fight rather than help with.
@@ -30,8 +30,6 @@ public sealed class ProjectConfigurationException : Exception
 public static class ProjectConfigurationFile
 {
     private const string RegressionTable = "regression";
-    private const string ApplyTable = "apply";
-    private const string RetentionTable = "retention";
     private const string GateTable = "gate";
     private const string GainGateTable = "gain-gate";
     private const string ParsimonyTable = "parsimony";
@@ -44,13 +42,11 @@ public static class ProjectConfigurationFile
     private const string TrialTable = "trial";
 
     private static readonly HashSet<string> RegressionKeys = new(StringComparer.Ordinal) { "gate" };
-    private static readonly HashSet<string> ApplyKeys = new(StringComparer.Ordinal) { "purge-on-apply" };
     private static readonly HashSet<string> GainGateKeys = new(StringComparer.Ordinal) { "mode", "min-attested-per-object" };
     private static readonly HashSet<string> ParsimonyKeys = new(StringComparer.Ordinal) { "block-on", "fold" };
     private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit", "affected-budget-ms" };
     private static readonly HashSet<string> AgentsKeys = new(StringComparer.Ordinal) { "may-remove-unknown-author" };
     private static readonly HashSet<string> AlertsKeys = new(StringComparer.Ordinal) { "doubled-slop" };
-    private static readonly HashSet<string> RetentionKeys = new(StringComparer.Ordinal) { "standalone-assessments-per-kind" };
 
     private static readonly HashSet<string> ScopeKeys = new(StringComparer.Ordinal)
         { "name", "query", "assessor", "collect", "per-word-limit-ms", "per-word-parser-work-limit", "per-word-step-limit", "timing-detail-words" };
@@ -65,8 +61,6 @@ public static class ProjectConfigurationFile
         ArgumentNullException.ThrowIfNull(path);
 
         bool? gate = null;
-        bool? purge = null;
-        int? standaloneCount = null;
         GainGateMode? gateMode = null;
         double? gateMinimum = null;
         List<string>? blockOn = null;
@@ -116,7 +110,7 @@ public static class ProjectConfigurationFile
                     throw Malformed(path, lineNumber, "'scope' must be declared as '[[scope]]', not '[scope]'");
                 if (name == CorpusTable)
                     throw Malformed(path, lineNumber, "the [corpus] table is gone; register each corpus as a Source with: motif source add <id> --kind corpus --path <folder> (or --kind word-list|non-word)");
-                if (name != ParserTable && name != AlertsTable && name != TrialTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable && name != AgentsTable)
+                if (name != ParserTable && name != AlertsTable && name != TrialTable && name != RegressionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable && name != AgentsTable)
                     throw Malformed(path, lineNumber, $"unknown table '[{name}]'");
                 if (name == GateTable)
                 {
@@ -155,14 +149,6 @@ public static class ProjectConfigurationFile
                     }
                     else if (key == "work-limit") projectWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
                     else secondPassWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
-                    break;
-                case ApplyTable:
-                    if (!ApplyKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[apply]");
-                    purge = ParseBool(path, lineNumber, key, rawValue);
-                    break;
-                case RetentionTable:
-                    if (!RetentionKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[retention]");
-                    standaloneCount = ParsePositiveInteger(path, lineNumber, key, rawValue);
                     break;
                 case AgentsTable:
                     if (!AgentsKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[agents]");
@@ -234,8 +220,7 @@ public static class ProjectConfigurationFile
             gateSets.Distinct(StringComparer.Ordinal).Count() != gateSets.Count ||
             gateSets.Except(reviewSets.Select(set => set.Id), StringComparer.Ordinal).Any()))
             throw Malformed(path, lines.Length, "[gate] word-sets requires distinct declared review word set IDs");
-        return new ProjectConfiguration(scopes, gate ?? true, purge ?? true,
-            standaloneCount ?? ProjectConfiguration.DefaultStandaloneAssessmentCount, reviewSets,
+        return new ProjectConfiguration(scopes, gate ?? true, reviewSets,
             new GainGatePolicy(gateMode ?? GainGatePolicy.Default.Mode,
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
             blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, AffectedBudgetMs = affectedBudgetMs,
@@ -251,11 +236,6 @@ public static class ProjectConfigurationFile
         sb.AppendLine($"[{RegressionTable}]");
         sb.AppendLine($"gate = {Bool(configuration.GateOnRegression)}");
         sb.AppendLine();
-        sb.AppendLine($"[{ApplyTable}]");
-        sb.AppendLine($"purge-on-apply = {Bool(configuration.PurgeOnApply)}");
-        sb.AppendLine();
-        sb.AppendLine($"[{RetentionTable}]");
-        sb.AppendLine($"standalone-assessments-per-kind = {configuration.StandaloneAssessmentCount}");
 
         if (configuration.ParserWorkLimit is not null || configuration.SecondPassWorkLimit is not null || configuration.AffectedBudgetMs is not null)
         {
