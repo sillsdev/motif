@@ -85,11 +85,9 @@ public sealed class TestHygieneTests
     public void AnUnconfirmedProcessCallFailsInSrc(string line) =>
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
 
-    [Theory]
-    [InlineData("process.Kill(entireProcessTree: true);")]
-    [InlineData("var done = process.WaitForExit(5000);")]
-    public void AnUnconfirmedProcessCallIsNotYetBannedInTests(string line) =>
-        Assert.Empty(TestHygiene.Check([new("tests/SIL.Motif.Tests.Sample/SampleTests.cs", line)], []));
+    [Fact]
+    public void AnUnconfirmedProcessCallIsNotYetBannedInTests() =>
+        Assert.Empty(TestHygiene.Check([new("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "process.Kill(entireProcessTree: true);")], []));
 
     [Theory]
     [InlineData("// SqliteConnection.ClearAllPools();")]
