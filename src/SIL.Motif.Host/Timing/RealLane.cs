@@ -31,7 +31,7 @@ internal sealed class RealLane : ITimingLane
     private static Task<T> Run<T>(string name, Func<T> work)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        // A background thread never holds the process open; the short prefix survives Linux's 15-character thread-name cut.
+        // Linux cuts thread names at 15 characters, so the prefix is short.
         var thread = new Thread(() =>
         {
             try { done.SetResult(work()); }
