@@ -21,8 +21,11 @@ try {
     $env:MOTIF_TEST_TEMP = $null
     $env:TEMP = 'unchanged-temp'
     $env:TMP = 'unchanged-tmp'
-    $kept = Initialize-MotifTestTemporaryDirectory -RepoRoot $root -WindowsHost $false -MacHost $true
-    Assert-Equal $null $kept 'On macOS the system temporary folder is kept.'
+    # The macOS branch calls /bin/sh, so it runs only off Windows.
+    if (-not $IsWindows) {
+        $kept = Initialize-MotifTestTemporaryDirectory -RepoRoot $root -WindowsHost $false -MacHost $true
+        Assert-Equal $null $kept 'On macOS the system temporary folder is kept.'
+    }
     Assert-Equal 'unchanged-temp' $env:TEMP 'Off Windows TEMP is untouched.'
     Assert-Equal 'unchanged-tmp' $env:TMP 'Off Windows TMP is untouched.'
 
@@ -38,6 +41,16 @@ try {
             $kept = Initialize-MotifTestTemporaryDirectory -RepoRoot $root -WindowsHost $false -MacHost $true
             Assert-Equal $null $kept 'macOS keeps the system temporary folder.'
             Assert-Equal ((& /bin/sh -c 'cd "$1" && pwd -P' sh $real)) $env:TMPDIR 'macOS TMPDIR names the real folder.'
+            $env:TMPDIR = $link
+        }
+        finally { $env:TMPDIR = $savedTmpDir }
+    }
+
+    # Linux only: the tmpfs placement uses GNU df, /proc/meminfo, file locks and Unix file modes.
+    if ($IsLinux) {
+        $link = Join-Path $root 'link-tmp'
+        $savedTmpDir = $env:TMPDIR
+        try {
             $env:TMPDIR = $link
             # Linux: tmpfs only when the shared-memory folder has room for slots x peak + margin.
             $shm = Join-Path $root 'shm'
