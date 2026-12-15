@@ -87,8 +87,7 @@ public sealed class ToolAndDetachedProcessTests
         var directory = Directory.CreateTempSubdirectory("tool-helper");
         var release = Path.Combine(directory.FullName, "release");
         var ready = Path.Combine(directory.FullName, "ready");
-        // set -m puts the helper in its own process group without setsid, which macOS does not ship.
-        // The helper reports its pid through one fifo and blocks on the other until the test releases it.
+        // set -m detaches without setsid (absent on macOS); the helper reports its pid, then blocks on a fifo.
         const string script = "mkfifo \"$1\" \"$2\"; set -m; sh -c 'echo $$ >\"$2\"; read _ <\"$1\"' sh \"$1\" \"$2\" "
             + ">/dev/null 2>&1 </dev/null & read helper <\"$2\"; echo $helper";
         var spec = new ProcessSpec("/bin/sh", ["-c", script, "sh", release, ready])
