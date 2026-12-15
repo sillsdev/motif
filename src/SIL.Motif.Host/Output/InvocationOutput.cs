@@ -45,8 +45,8 @@ public interface IInvocationOutputScope : IDisposable
 /// <summary>
 /// Owns where the human lines of one command go. A surface opens a scope; library code raises
 /// <see cref="Notice"/> and never touches the process console, so a surface that wants only a result (<c>--json</c>,
-/// MCP) gets every line in the result instead of on standard error. With no scope open, a notice goes to
-/// <see cref="System.Diagnostics.Trace"/>.
+/// MCP) gets every line in the result instead of on standard error. With no scope open, a notice is written to
+/// standard error as raised, so it never vanishes.
 /// </summary>
 public static class InvocationOutput
 {
@@ -60,13 +60,13 @@ public static class InvocationOutput
         return scope;
     }
 
-    /// <summary>Raises a notice to the open scope, or to <see cref="System.Diagnostics.Trace"/> when none is open.</summary>
+    /// <summary>Raises a notice to the open scope, or to standard error when none is open.</summary>
     public static void Notice(string kind, string text)
     {
         var line = text.TrimEnd('\r', '\n');
         if (Current.Value is not { } scope)
         {
-            System.Diagnostics.Trace.WriteLine($"{kind}: {line}");
+            lock (Console.Error) Console.Error.WriteLine(line);
             return;
         }
         scope.Raise(new InvocationNotice(kind, line));
