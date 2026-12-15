@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Host.Processes;
 
@@ -21,7 +22,7 @@ internal static class DetachedChild
             var start = spec.Describe(redirectInput: redirect);
             start.RedirectStandardOutput = redirect;
             start.RedirectStandardError = redirect;
-            if (!isWindows) InOwnProcessGroup(start, searchPath);
+            if (!OperatingSystem.IsWindows()) InOwnProcessGroup(start, searchPath);
             var process = Process.Start(start);
             if (process is null) return "the operating system returned no process";
             if (!redirect) process.Dispose();
@@ -35,6 +36,7 @@ internal static class DetachedChild
     }
 
     // A session of its own keeps the runner out of its caller's group kill.
+    [UnsupportedOSPlatform("windows")]
     private static void InOwnProcessGroup(ProcessStartInfo start, string? searchPath)
     {
         // The wrapper would hide a spawn failure behind a successful start, so refuse here what the OS would refuse.
@@ -53,12 +55,14 @@ internal static class DetachedChild
         start.FileName = wrapper[0];
     }
 
+    [UnsupportedOSPlatform("windows")]
     private static bool IsExecutable(string path) =>
         (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
 
+    [UnsupportedOSPlatform("windows")]
     private static string? FindOnPath(string name, string? searchPath)
     {
-        foreach (var directory in (searchPath ?? Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var directory in (searchPath ?? Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             var candidate = Path.Combine(directory, name);
             if (File.Exists(candidate) && IsExecutable(candidate)) return candidate;

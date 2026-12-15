@@ -2,6 +2,7 @@ using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
 using SIL.Motif.Tests.TestFixtures;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
@@ -129,20 +130,19 @@ public sealed class ToolAndDetachedProcessTests
         Assert.NotNull(failure);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void ADetachedChildWithNeitherSetsidNorPerlIsRefusedNotStartedInTheCallersGroup()
     {
-        if (OperatingSystem.IsWindows()) return;
         var failure = DetachedChild.Start(new ProcessSpec("/bin/sh", ["-c", "exit 0"]) { Environment = ProcessEnvironment.Inherit },
             searchPath: Path.Combine(Path.GetTempPath(), "motif-empty-path"));
         Assert.NotNull(failure);
         Assert.Contains("setsid", failure);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
+    [UnsupportedOSPlatform("windows")]
     public void ADetachedChildThatIsNotExecutableSaysSoInsteadOfStartingTheWrapper()
     {
-        if (OperatingSystem.IsWindows()) return;
         var directory = Directory.CreateTempSubdirectory("motif-detached-");
         try
         {
