@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Host.Installation;
 
@@ -30,7 +31,7 @@ internal sealed class MotifAssistantClientLifecycle : IMotifAssistantClientLifec
         catch (Exception exception) when (exception is IOException or InvalidOperationException or
             System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         {
-            Console.Error.WriteLine($"Motif could not refresh the {client} plugin: {exception.Message}");
+            InvocationOutput.Notice(NoticeKinds.Info, $"Motif could not refresh the {client} plugin: {exception.Message}");
         }
     }
 
@@ -53,7 +54,7 @@ internal sealed class MotifAssistantClientLifecycle : IMotifAssistantClientLifec
         catch (Exception exception) when (exception is IOException or InvalidOperationException or
             System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         {
-            Console.Error.WriteLine($"Motif could not remove the {client} plugin: {exception.Message}");
+            InvocationOutput.Notice(NoticeKinds.Info, $"Motif could not remove the {client} plugin: {exception.Message}");
         }
     }
 

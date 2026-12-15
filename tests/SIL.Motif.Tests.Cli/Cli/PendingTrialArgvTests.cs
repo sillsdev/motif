@@ -64,7 +64,9 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         Assert.Equal("failed", json.RootElement.GetProperty("status").GetString());
         Assert.Equal("parser-killed", json.RootElement.GetProperty("failureCategory").GetString());
         Assert.Equal("assess.parser-killed", json.RootElement.GetProperty("failureCode").GetString());
-        Assert.Contains("error:", result.Error);
+        Assert.True(string.IsNullOrWhiteSpace(result.Error), result.Error);
+        Assert.Contains(json.RootElement.GetProperty("notices").EnumerateArray(), notice =>
+            notice.GetProperty("kind").GetString() == "error" && !notice.GetProperty("text").GetString()!.StartsWith("error:"));
     }
 
     [Theory]

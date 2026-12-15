@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -106,6 +107,60 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         {
             Assert.Equal("cli.cancelled: injected cancellation" + Environment.NewLine, result.Error);
         }
+    }
+
+    [Theory]
+    [InlineData("runner-warning")]
+    [InlineData("lcm-warning")]
+    [InlineData("wait")]
+    [InlineData("worker-runtime")]
+    public void AJsonCallPutsEveryNoticeInTheOneEnvelopeOnStandardError(string source)
+    {
+        var (path, proposalId) = CreateProposal();
+        var workerRoot = Path.Combine(Path.GetTempPath(), "motif-cli-notices-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(workerRoot);
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal) { [RunnerOptions.RootVariable] = workerRoot };
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        try
+        {
+            global::SIL.Motif.Cli.Program.Run(["dry-run", "--project", path, proposalId, "--json"], output, error, environment,
+                (_, warn) =>
+                {
+                    switch (source)
+                    {
+                        case "runner-warning": warn!("warning: the runner is slow to start"); break;
+                        case "lcm-warning":
+                            new SIL.Motif.Host.LcmUtils.HeadlessLcmUi(new InlineInvoker())
+                                .DisplayMessage(SIL.LCModel.MessageType.Warning, "lcm notice text", "caption", "");
+                            break;
+                        case "worker-runtime":
+                            new SIL.Motif.Worker.Assess.StatsCacheStore(SIL.Motif.Worker.Store.WorkspaceOwnership.Bootstrap(workerRoot))
+                                .ReportCleanup("warning: stats cleanup notice");
+                            break;
+                        default:
+                            SIL.Motif.Host.Output.InvocationOutput.Notice(SIL.Motif.Host.Output.NoticeKinds.Wait, "waiting for a slot");
+                            break;
+                    }
+                    throw new InvalidOperationException("injected runner failure");
+                });
+            var envelope = System.Text.Json.JsonDocument.Parse(error.ToString()).RootElement;
+            Assert.Equal("cli.unexpected", envelope.GetProperty("code").GetString());
+            var texts = envelope.GetProperty("notices").EnumerateArray().Select(n => n.GetProperty("text").GetString()!).ToArray();
+            Assert.Contains(texts, text => text.Contains("slow to start") || text.Contains("lcm notice text") || text.Contains("waiting for a slot") || text.Contains("stats cleanup notice"));
+        }
+        finally
+        {
+            if (Directory.Exists(workerRoot)) Directory.Delete(workerRoot, recursive: true);
+        }
+    }
+
+    private sealed class InlineInvoker : System.ComponentModel.ISynchronizeInvoke
+    {
+        public bool InvokeRequired => false;
+        public IAsyncResult BeginInvoke(Delegate method, object?[]? args) => throw new NotSupportedException();
+        public object EndInvoke(IAsyncResult result) => throw new NotSupportedException();
+        public object Invoke(Delegate method, object?[]? args) => method.DynamicInvoke(args)!;
     }
 
     private (string Path, string ProposalId) CreateProposal()

@@ -588,16 +588,18 @@ public sealed class UserDataSweepTests : IDisposable
         var folder = Source('f', 30, 4000);
         var other = Source('g', 30, 4000);
         AssessmentSourceFolders.TakeTouchFailures();
-        var original = Console.Error;
-        var captured = new StringWriter();
-        Console.SetError(captured);
-        try
+        using (var raised = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect))
         {
             Assert.False(AssessmentSourceFolders.Touch(folder, (_, _) => throw new IOException("sharing violation")));
             Assert.False(AssessmentSourceFolders.Touch(folder, (_, _) => throw new IOException("sharing violation")));
+            Assert.Equal(1, raised.Notices.Count(notice => notice.Text.Contains("could not record a use")));
         }
-        finally { Console.SetError(original); }
-        Assert.Equal(1, captured.ToString().Split("could not record a use").Length - 1);
+        // A second call in the same process warns again: the once is per call.
+        using (var second = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect))
+        {
+            Assert.False(AssessmentSourceFolders.Touch(folder, (_, _) => throw new IOException("sharing violation")));
+            Assert.Equal(1, second.Notices.Count(notice => notice.Text.Contains("could not record a use")));
+        }
 
         var result = Sweep();
 

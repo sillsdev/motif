@@ -1,5 +1,6 @@
 using System.Threading;
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Host.Store;
 
@@ -768,7 +769,7 @@ internal sealed class MotifSqliteStore : IDisposable
     private static void RollBackAbandonedTransaction(SqliteConnection connection, string path)
     {
         if (connection.Handle is not { } handle || SQLitePCL.raw.sqlite3_get_autocommit(handle) != 0) return;
-        Console.Error.WriteLine($"Motif rolled back a transaction left open on a pooled connection to {Path.GetFileName(path)}.");
+        InvocationOutput.Notice(NoticeKinds.Info, $"Motif rolled back a transaction left open on a pooled connection to {Path.GetFileName(path)}.");
         using var command = connection.CreateCommand();
         command.CommandText = "ROLLBACK;";
         command.ExecuteNonQuery();

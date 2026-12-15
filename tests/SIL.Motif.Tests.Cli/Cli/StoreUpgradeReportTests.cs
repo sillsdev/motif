@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Cli.Rendering;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Store;
 using Xunit;
 
@@ -16,8 +17,9 @@ public sealed class StoreUpgradeReportTests
     public void AnUpgradeAddsOneStandardErrorLineWithTheBackupAndTheNonEmptyDroppedKinds()
     {
         var error = new StringWriter();
+        using var notices = InvocationOutput.Begin(error, NoticeMode.Text);
 
-        var result = StoreUpgradeReport.Apply([Notice], new CommandResult(0, "text\n"), asJson: false, error);
+        var result = StoreUpgradeReport.Apply([Notice], new CommandResult(0, "text\n"), asJson: false);
 
         Assert.Equal("text\n", result.Output);
         Assert.Equal("Upgraded store schema 62 -> 79; backup: /p/a.motif-backups/pre-upgrade-schema62-x; " +
@@ -29,9 +31,10 @@ public sealed class StoreUpgradeReportTests
     public void ARefusedResultStillReportsTheUpgradeOnStandardErrorAndKeepsItsExitCodeAndOutput()
     {
         var error = new StringWriter();
+        using var notices = InvocationOutput.Begin(error, NoticeMode.Text);
         var refused = new CommandResult(2, "per-row results\n");
 
-        var result = StoreUpgradeReport.Apply([Notice], refused, asJson: true, error);
+        var result = StoreUpgradeReport.Apply([Notice], refused, asJson: true);
 
         Assert.Equal(refused, result);
         Assert.StartsWith("Upgraded store schema 62 -> 79", error.ToString(), StringComparison.Ordinal);
@@ -40,7 +43,7 @@ public sealed class StoreUpgradeReportTests
     [Fact]
     public void UnderJsonTheResultCarriesAnUpgradeObjectAndStdoutStaysOneDocument()
     {
-        var result = StoreUpgradeReport.Apply([Notice], new CommandResult(0, "{\"words\":[]}"), asJson: true, new StringWriter());
+        var result = StoreUpgradeReport.Apply([Notice], new CommandResult(0, "{\"words\":[]}"), asJson: true);
 
         var document = JsonNode.Parse(result.Output)!.AsObject();
         Assert.NotNull(document["words"]);
@@ -70,9 +73,10 @@ public sealed class StoreUpgradeReportTests
     public void NoUpgradeChangesNothing()
     {
         var error = new StringWriter();
+        using var notices = InvocationOutput.Begin(error, NoticeMode.Text);
         var original = new CommandResult(0, "{\"a\":1}");
 
-        Assert.Same(original, StoreUpgradeReport.Apply([], original, asJson: true, error));
+        Assert.Same(original, StoreUpgradeReport.Apply([], original, asJson: true));
         Assert.Empty(error.ToString());
     }
 }

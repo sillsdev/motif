@@ -206,7 +206,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     }
 
     [Fact]
-    public async Task AJsonCommandKeepsStandardErrorToTheEnvelopeAndLogsWhatElseItWroteThere()
+    public async Task AJsonCommandKeepsStandardErrorToTheEnvelopeAndCarriesItsWaitNoticeInNotices()
     {
         var project = _pristine.CopyProjectFile();
         await CaptureBaseline(project);
@@ -233,19 +233,26 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         start.Environment[SIL.Motif.Host.Installation.MotifUpdateGate.TestNamespaceVariable] = Guid.NewGuid().ToString("N");
         start.Environment["MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE"] = slotNamespace;
         var running = CliProcess.RunAsync(start);
-        var log = Path.ChangeExtension(project, ".motif.log");
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!(File.Exists(log) && File.ReadAllText(log).Contains("waiting for the machine's PanGloss parser slots")) &&
-               DateTime.UtcNow < deadline)
-            await Task.Delay(100);
+        // The first wait notice follows two seconds of waiting; the holders let go well after it.
+        await Task.Delay(TimeSpan.FromSeconds(6));
         release.SetResult();
         await Task.WhenAll(held);
         var result = await running;
 
-        Assert.True(File.Exists(log) && File.ReadAllText(log).Contains("waiting for the machine's PanGloss parser slots"),
-            "The log did not receive the wait line. " + result.Error + result.Output);
-        var failure = System.Text.Json.JsonDocument.Parse(result.Error);
-        Assert.Equal("assess.parser-killed", failure.RootElement.GetProperty("code").GetString());
+        var failure = ReadOneEnvelope(result.Error);
+        Assert.Equal("assess.parser-killed", failure.GetProperty("code").GetString());
+        Assert.Contains(failure.GetProperty("notices").EnumerateArray(), notice =>
+            notice.GetProperty("kind").GetString() == "wait" &&
+            notice.GetProperty("text").GetString()!.Contains("waiting for the machine's PanGloss parser slots"));
+    }
+
+    private static System.Text.Json.JsonElement ReadOneEnvelope(string standardError)
+    {
+        try { return System.Text.Json.JsonDocument.Parse(standardError).RootElement.Clone(); }
+        catch (System.Text.Json.JsonException exception)
+        {
+            throw new Xunit.Sdk.XunitException($"Standard error was not one envelope ({exception.Message}): [{standardError}]");
+        }
     }
 
     [Fact]

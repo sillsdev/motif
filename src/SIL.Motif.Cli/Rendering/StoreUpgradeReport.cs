@@ -1,19 +1,20 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Cli.Rendering;
 
 /// <summary>
-/// Tells the caller of a verb that Motif upgraded a project store on the way: one line on standard error, and under
+/// Tells the caller of a verb that Motif upgraded a project store on the way: one notice line, and under
 /// <c>--json</c> an <c>upgrade</c> object in the result, so an agent reading only the result still learns it.
 /// </summary>
 internal static class StoreUpgradeReport
 {
-    public static CommandResult Apply(IReadOnlyList<StoreUpgradeNotice> notices, CommandResult result, bool asJson, TextWriter error)
+    public static CommandResult Apply(IReadOnlyList<StoreUpgradeNotice> notices, CommandResult result, bool asJson)
     {
         if (notices.Count == 0) return result;
-        foreach (var notice in notices) error.WriteLine(Line(notice));
+        foreach (var notice in notices) InvocationOutput.Notice(NoticeKinds.Upgrade, Line(notice));
         if (!asJson || result.ExitCode != 0 || JsonNodeOrNull(result.Output) is not JsonObject envelope) return result;
         var described = notices.Select(Describe).ToArray();
         envelope[notices.Count == 1 ? "upgrade" : "upgrades"] = notices.Count == 1 ? described[0] : new JsonArray(described);

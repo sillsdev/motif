@@ -3,6 +3,7 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using SIL.LCModel;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Host.LcmUtils;
 
@@ -25,7 +26,7 @@ public class HeadlessLcmUi(ISynchronizeInvoke synchronizeInvoke) : ILcmUI
 
     public void DisplayCircularRefBreakerReport(string msg, string caption)
     {
-        Console.Error.WriteLine(msg);
+        InvocationOutput.Notice(NoticeKinds.Info, msg);
     }
 
     /// <summary>Refuses a conflicted save, because neither answer is safe without a person.</summary>
@@ -65,23 +66,23 @@ public class HeadlessLcmUi(ISynchronizeInvoke synchronizeInvoke) : ILcmUI
     public void DisplayMessage(MessageType type, string message, string caption, string helpTopic)
     {
         if (type == MessageType.Error) _reportedErrors.Enqueue(new IOException(caption + ": " + message));
-        Console.Error.WriteLine("{0}: {1}", type, message);
+        InvocationOutput.Notice(NoticeKinds.Info, $"{type}: {message}");
     }
 
     public void ReportException(Exception error, bool isLethal)
     {
         _reportedErrors.Enqueue(error);
-        Console.Error.WriteLine("Got exception: {0}: {1}\n{2}", error.GetType(), error.Message, error);
+        InvocationOutput.Notice(NoticeKinds.Info, $"Got exception: {error.GetType()}: {error.Message}\n{error}");
     }
 
     public void ReportDuplicateGuids(string errorText)
     {
-        Console.Error.WriteLine("Duplicate GUIDs: " + errorText);
+        InvocationOutput.Notice(NoticeKinds.Info, "Duplicate GUIDs: " + errorText);
     }
 
     public bool Retry(string msg, string caption)
     {
-        Console.Error.WriteLine(msg);
+        InvocationOutput.Notice(NoticeKinds.Info, msg);
         return true;
     }
 
@@ -92,7 +93,7 @@ public class HeadlessLcmUi(ISynchronizeInvoke synchronizeInvoke) : ILcmUI
 
     public void Exit()
     {
-        Console.Error.WriteLine("Exiting");
+        InvocationOutput.Notice(NoticeKinds.Info, "Exiting");
     }
 
     public ISynchronizeInvoke SynchronizeInvoke => synchronizeInvoke;

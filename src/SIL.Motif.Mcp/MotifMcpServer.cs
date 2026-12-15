@@ -145,6 +145,7 @@ public static class MotifMcpServer
         string name, IDictionary<string, JsonElement>? arguments, CancellationToken cancellation)
     {
         using var upgrades = SIL.Motif.Host.Store.StoreUpgradeNotices.Begin();
+        using var raised = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect);
         var clock = Stopwatch.StartNew();
         var args = new JsonObject();
         foreach (var (key, value) in arguments ?? new Dictionary<string, JsonElement>())
@@ -168,6 +169,7 @@ public static class MotifMcpServer
         while (context.PendingUpgrades.TryDequeue(out var pending)) told.Add(pending);
         told.AddRange(upgrades.Notices);
         result = StoreUpgradedNotice.Apply(told, result);
+        result = RaisedNotices.Apply(raised.Notices, result);
         result = OpenRequestsNotice.Apply(context, args, result);
         context.Activity.Record(new ActivityEntry(DateTimeOffset.UtcNow, tool?.Tool.Name ?? name, args,
             result.IsError == true, outcome.Refusal?.Code, ResultBytes(result), clock.ElapsedMilliseconds,

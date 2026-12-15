@@ -3,6 +3,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Worker.Assess;
 
@@ -41,14 +42,14 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
     /// Records a failed best-effort cleanup in the project's <c>.motif.log</c>, beside its store and in the format
     /// of the command log. A command that answers in JSON on standard error must keep that stream clean, so with a
     /// project store this never writes to it, and a log that cannot be written drops the line; only a store with
-    /// no project (a tool or test) falls back to standard error.
+    /// no project (a tool or test) raises it as a notice.
     /// </summary>
     public void ReportCleanup(string line)
     {
         const string StoreSuffix = ".motif.db";
         if (_projectStorePath is null || !_projectStorePath.EndsWith(StoreSuffix, StringComparison.Ordinal))
         {
-            if (_projectStorePath is null) Console.Error.WriteLine(line);
+            if (_projectStorePath is null) InvocationOutput.Notice(NoticeKinds.Info, line);
             return;
         }
         try

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -92,8 +93,8 @@ public sealed class MachinePanGlossQueue : IDisposable
     /// <summary>Creates each admitted job's containment object. Set only by tests; defaults to the platform job.</summary>
     internal Func<PanGlossContainmentJob>? JobFactory { get; set; }
 
-    /// <summary>Receives the line a long wait prints. Defaults to standard error, which keeps JSON output clean.</summary>
-    internal Action<string> WaitNotice { get; set; } = Console.Error.WriteLine;
+    /// <summary>Receives the line a long wait prints. Defaults to the invocation's notices.</summary>
+    internal Action<string> WaitNotice { get; set; } = line => InvocationOutput.Notice(NoticeKinds.Wait, line);
 
     /// <summary>How long a wait runs before it names the holder.</summary>
     internal TimeSpan NoticeDelay { get; set; } = TimeSpan.FromSeconds(2);
