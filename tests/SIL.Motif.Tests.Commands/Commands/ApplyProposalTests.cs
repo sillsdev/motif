@@ -94,10 +94,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         var bindings = new BeforeAssessmentBindingRepository(database);
         var identity = captured.Value!.Token.SemanticIdentity;
         var bound = bindings.Find(identity, AssessmentKinds.Coverage);
-        var timing = bindings.Find(identity, AssessmentKinds.ObjectTiming);
         Assert.NotNull(bound);
-        Assert.NotNull(timing);
-        Assert.True(File.Exists(new AssessmentRepository(database).Get(timing!).CachePath));
         var record = new AssessmentRepository(database).Get(bound!);
         var scope = ScopeCodec.ReadTrial(record.ScopeJson, "test");
 

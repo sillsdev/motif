@@ -51,14 +51,11 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         Assert.Equal(new[] { AssessmentKind.Coverage }, produced.Select(p => p.Kind));
         var timing = produced[0];
-        var statistics = produced[1];
         var evidence = Assert.IsType<BatchInvocationEvidence>(timing.Invocation);
-        Assert.Equal(evidence, statistics.Invocation);
         Assert.Equal(BatchInvocationEvidence.DigestSource(evidence.SourcePath), timing.GrammarSourceSha256);
         Assert.Equal(new SIL.Motif.Contract.Assess.ParserWorkLimit(123), evidence.PerWordParserWorkLimit);
         Assert.Equal(700, evidence.PerWordTimeoutMs);
         Assert.Equal(PanGlossCpuBudget.DefaultBatchThreadCount, evidence.Threads);
-        Assert.True(evidence.CollectStatistics);
         Assert.All(produced, item =>
         {
             Assert.Null(item.OutcomeDigest);
@@ -69,10 +66,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         });
         var raw = Assert.IsType<AssessmentRaw.Batch>(timing.Raw);
         Assert.Equal("motifa", Assert.Single(raw.Analysis.Words).Word);
-        var cache = Assert.IsType<AssessmentRaw.FileCache>(statistics.Raw);
-        Assert.Equal(BatchInvocationEvidence.DigestFile(cache.Path), cache.Digest);
         Assert.Equal(_paths.SharedArtifactDirectory, Path.GetDirectoryName(Path.GetDirectoryName(evidence.SourcePath)));
-        Assert.Equal(Path.GetDirectoryName(evidence.TsvPath), Path.GetDirectoryName(cache.Path));
     }
 
     [Fact]
@@ -227,7 +221,6 @@ public sealed class PanGlossAssessorTests : IDisposable
             _candidate, CancellationToken.None);
 
         var timing = Assert.Single(produced, item => item.Kind == AssessmentKind.Coverage);
-        var statistics = Assert.Single(produced, item => item.Kind == AssessmentKind.ObjectTiming);
         var evidence = Assert.IsType<BatchInvocationEvidence>(timing.Invocation);
         var analysis = Assert.IsType<AssessmentRaw.Batch>(timing.Raw).Analysis;
         Assert.False(analysis.IsIncomplete);
@@ -235,15 +228,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.All(analysis.Words, word => Assert.False(word.Morphology!.TimedOut));
         var recovered = Assert.Single(analysis.Words, word => word.Word == "slow");
         Assert.True(recovered.WasRetried);
-        Assert.Equal(8, recovered.Passes);
         Assert.Equal(2900L, recovered.ParserWork);
-        Assert.Equal(8, recovered.RetryStatistics!.Passes);
-        Assert.Equal(2900L, recovered.RetryStatistics.ParserWork);
-        var firstPassCache = Assert.IsType<AssessmentRaw.FileCache>(statistics.Raw);
-        var firstPassStatistics = PanGlossBatchStatisticsReader.Read(firstPassCache.Path, ["slow", "quick"], _ => 0,
-            maxObjectTimingRows: 0).Words["slow"];
-        Assert.Equal((2, 777L), (firstPassStatistics.Passes,
-            firstPassStatistics.ParserWork));
         Assert.Equal(700, evidence.PerWordTimeoutMs);
         var retry = Assert.IsType<StoppedWordRetry>(evidence.StoppedWordRetry);
         Assert.Equal(7000, retry.LimitMs);
@@ -256,45 +241,6 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!), evidence.AnalysesSha256);
         Assert.DoesNotContain("TIMEOUT", File.ReadAllText(evidence.TsvPath));
         Assert.Equal(["batch", "batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
-    }
-
-    [Theory]
-    [InlineData("absent")]
-    [InlineData("malformed")]
-    public async Task ARecoveredRetryWithoutReadableStatisticsKeepsOnlyItsFinalEvidence(string retryStatisticsMode)
-    {
-        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "retry-stats-" + retryStatisticsMode));
-        FakeParser.BehaveBesideExecutable(parser, new
-        {
-            retryStatisticsMode,
-            words = new object[]
-            {
-                new
-                {
-                    word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 5000,
-                    attempts = 11, passes = 2, parserWork = 777,
-                    recoveredAttempts = 29, recoveredPasses = 8, recoveredParserWork = 2900,
-                },
-            },
-        });
-        using var invoker = RealFakeInvoker(parser);
-        var assessor = new PanGlossAssessor(_paths, invoker);
-
-        var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage],
-                TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None);
-
-        var timing = Assert.Single(produced, item => item.Kind == AssessmentKind.Coverage);
-        var recovered = Assert.Single(Assert.IsType<AssessmentRaw.Batch>(timing.Raw).Analysis.Words);
-        Assert.Equal(WordOutcome.Analysed, recovered.Outcome);
-        Assert.True(recovered.WasRetried);
-        Assert.Null(recovered.RetryStatistics);
-        Assert.Null(recovered.Passes);
-        Assert.Equal(2900, recovered.ParserWork);
-        var invocation = Assert.IsType<BatchInvocationEvidence>(timing.Invocation);
-        Assert.Null(invocation.StoppedWordRetry!.Failure);
-        Assert.Equal(invocation.TsvSha256, BatchInvocationEvidence.DigestFile(invocation.TsvPath));
-        Assert.Equal(invocation.AnalysesSha256, BatchInvocationEvidence.DigestFile(invocation.AnalysesPath!));
     }
 
     private static readonly TrialLimits RaisedLimits = new(null, ParserWorkLimit.Unbounded);
@@ -613,14 +559,14 @@ public sealed class PanGlossAssessorTests : IDisposable
         using var invoker = RealFakeInvoker();
         var assessor = new PanGlossAssessor(_paths, invoker);
         var first = await assessor.ProduceAsync(Scope(), _candidate, CancellationToken.None);
-        var firstCache = Assert.IsType<AssessmentRaw.FileCache>(first[1].Raw);
-        var firstBytes = File.ReadAllBytes(firstCache.Path);
+        var firstRows = first[0].Invocation!.TsvPath;
+        var firstBytes = File.ReadAllBytes(firstRows);
         var second = await assessor.ProduceAsync(Scope(), _candidate, CancellationToken.None);
 
         Assert.NotEqual(first[0].Invocation!.InvocationId, second[0].Invocation!.InvocationId);
-        Assert.NotEqual(firstCache.Path, Assert.IsType<AssessmentRaw.FileCache>(second[1].Raw).Path);
-        Assert.Equal(firstBytes, File.ReadAllBytes(firstCache.Path));
-        Assert.Equal(firstCache.Digest, BatchInvocationEvidence.DigestFile(firstCache.Path));
+        Assert.NotEqual(firstRows, second[0].Invocation!.TsvPath);
+        Assert.Equal(firstBytes, File.ReadAllBytes(firstRows));
+        Assert.Equal(first[0].Invocation!.TsvSha256, BatchInvocationEvidence.DigestFile(firstRows));
     }
 
     [Fact]

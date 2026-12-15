@@ -28,7 +28,7 @@ public sealed class EvidenceSetsTests : IDisposable
     public EvidenceSetsTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void CurrentNamesTheLatestParseTimeRunAndItsSameInvocationMeasurements()
+    public void CurrentNamesTheLatestCoverageRunAndItsSameInvocationMeasurements()
     {
         using var fixture = new ProjectFixture(_root);
         var invocation = Invocation("invocation/current");
@@ -38,9 +38,6 @@ public sealed class EvidenceSetsTests : IDisposable
             "2026-09-24T11:00:00Z").RequireWordMaterial() with { Invocation = invocation } });
         repository.Record(fixture.Assessment("correctness", AssessmentKinds.Correctness, ["cat", "dog"],
             "2026-09-24T11:00:00Z") with { Material = fixture.Assessment("correctness", AssessmentKinds.Correctness, ["cat", "dog"],
-            "2026-09-24T11:00:00Z").RequireWordMaterial() with { Invocation = invocation } });
-        repository.Record(fixture.Assessment("object-timing", AssessmentKinds.ObjectTiming, ["cat", "dog"],
-            "2026-09-24T11:00:00Z") with { Material = fixture.Assessment("object-timing", AssessmentKinds.ObjectTiming, ["cat", "dog"],
             "2026-09-24T11:00:00Z").RequireWordMaterial() with { Invocation = invocation } });
         repository.Record(fixture.Assessment("rerun", AssessmentKinds.Coverage, ["cat"],
             "2026-09-24T11:05:00Z") with { ReplacesAssessmentId = "root" });
@@ -52,7 +49,6 @@ public sealed class EvidenceSetsTests : IDisposable
         Assert.Equal("root", set.RootAssessmentId);
         Assert.Equal(["rerun"], set.ReplacementAssessmentIds);
         Assert.Equal("correctness", set.MeasurementIds[AssessmentKinds.Correctness]);
-        Assert.Equal("object-timing", set.MeasurementIds[AssessmentKinds.ObjectTiming]);
         Assert.Equal(EvidenceOriginKind.Project, set.Origin.Kind);
     }
 

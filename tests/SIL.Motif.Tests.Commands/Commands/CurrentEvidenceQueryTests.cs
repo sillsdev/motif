@@ -134,7 +134,7 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
             DiagnosticCount: null,
             SavedUtc: "2026-09-24T12:00:00Z",
             Details: new AssessmentRecordDetails.Words([new AssessedWord("cat", "timed-out", []),
-                new AssessedWord("dog", "analysed", [])], null, null, [])
+                new AssessedWord("dog", "analysed", [])])
         );
         var rerun = baseline with
         { AssessmentId = "rerun", SavedUtc = "2026-09-24T12:05:00Z", Details = ((AssessmentRecordDetails.Words)baseline.Details) with { Rows = [new AssessedWord("cat", "analysed", [])] }, Subject = ((AssessmentSubject.Words)baseline.Subject) with { Selection = Selection.Create("subset", ["cat"]) } };
@@ -144,39 +144,6 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
         Assert.Equal("analysed", effective.Single(word => word.Word == "cat").Outcome);
         Assert.Equal("analysed", effective.Single(word => word.Word == "dog").Outcome);
         Assert.Equal(2, effective.Count);
-    }
-
-    [Fact]
-    public void LaterSubsetAssessmentReplacesOnlyItsWordsObjectTimes()
-    {
-        static AssessmentObjectTiming Row(string word, long ns) =>
-            new("morph_rule", "rule-r", "authored", "analysis", "R", word, 1, null, ns);
-        var baseline = new AssessmentRecord(
-            AssessmentId: "base",
-            ProposalId: null,
-            ProposalIntentDigest: null,
-            Assessor: "pangloss",
-            Kind: AssessmentKind.Coverage.ToStoredKind(),
-            ScopeJson: "{}",
-            ScopeDigest: "scope",
-            Subject: new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
-            BaselineToken: "token",
-            OutcomeDigest: null,
-            SemanticDigest: null,
-            GrammarSourceSha256: "grammar",
-            ModelFingerprint: null,
-            Pipeline: null,
-            DiagnosticCount: null,
-            SavedUtc: "2026-09-24T12:00:00Z",
-            Details: new AssessmentRecordDetails.Words([new AssessedWord("cat", "timed-out", []),
-                new AssessedWord("dog", "analysed", [])], null, null, []) with { ObjectTimings = [Row("cat", 9), Row("dog", 5)] }
-        );
-        var rerun = baseline with
-        { AssessmentId = "rerun", Details = ((AssessmentRecordDetails.Words)baseline.Details) with { Rows = [new AssessedWord("cat", "analysed", []), new AssessedWord("bird", "analysed", [])], ObjectTimings = [Row("cat", 2), Row("bird", 7)] }, Subject = ((AssessmentSubject.Words)baseline.Subject) with { Selection = Selection.Create("subset", ["cat", "bird"]) } };
-
-        var effective = AssessmentWordOverlay.ApplyObjectTimings(baseline, [rerun]);
-
-        Assert.Equal([("dog", 5L), ("cat", 2L)], effective.Select(row => (row.Word, row.ElapsedNs!.Value)));
     }
 
     [Fact]
@@ -245,160 +212,6 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
             Material: new AssessmentRecordMaterial.Words(results),
             SavedUtc: savedUtc
         );
-
-    [Fact]
-    public void DefaultTimingUsesExplicitReplacementsAndHistoryKeepsItsOwnRows()
-    {
-        var fwDataPath = Path.Combine(_root, "timing.fwdata");
-        File.WriteAllText(fwDataPath, "synthetic project marker");
-        var savedUtc = DateTimeOffset.Parse("2026-09-24T10:00:00Z");
-        File.SetLastWriteTimeUtc(fwDataPath, savedUtc.UtcDateTime);
-        var project = new ProjectLocator(fwDataPath, "timing");
-        using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
-            MotifSchema.CurrentSchema, new Version(1, 0));
-        var token = new BaselineToken("project-id", "sha256:" + new string('1', 64), "projection-v1",
-            "2026-09-24T10:00:00Z", "sha256:" + new string('a', 64));
-        var root = Path.Combine(_root, "baseline");
-        new BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(project),
-            new BaselinePublication(root, Path.Combine(root, "timing.fwdata"), token),
-            savedUtc, savedUtc, TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, [], []));
-        new NamedSelectionRepository(database).SetDefault("Default", [], ["cat", "dog"],
-            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null);
-        var tokenJson = JsonSerializer.Serialize(token, MotifJson.CreateOptions());
-        var repository = new AssessmentRepository(database);
-        static AssessmentObjectTiming Row(string word, long ns) =>
-            new("morph_rule", "rule-r", "authored", "analysis", "R", word, 1, null, ns);
-        repository.Record(Record("base", ["cat", "dog"], [
-            new AssessedWord("cat", "timed-out", [], 90), new AssessedWord("dog", "analysed", [], 5)],
-            "2026-09-24T11:00:00Z", tokenJson) with { Material = Record("base", ["cat", "dog"], [
-            new AssessedWord("cat", "timed-out", [], 90), new AssessedWord("dog", "analysed", [], 5)],
-            "2026-09-24T11:00:00Z", tokenJson).RequireWordMaterial() with { ObjectTimings = [Row("cat", 9_000_000), Row("dog", 5_000_000)] } });
-        repository.Record(Record("explicit", ["cat"], [new AssessedWord("cat", "analysed", [], 2)],
-            "2026-09-24T11:05:00Z", tokenJson) with
-        { ReplacesAssessmentId = "base",
-                Material = Record("explicit", ["cat"], [new AssessedWord("cat", "analysed", [], 2)],
-            "2026-09-24T11:05:00Z", tokenJson).RequireWordMaterial() with { ObjectTimings = [Row("cat", 2_000_000)] } });
-        repository.Record(Record("exploratory", ["dog"], [new AssessedWord("dog", "timed-out", [], 100)],
-            "2026-09-24T11:10:00Z", tokenJson) with { Material = Record("exploratory", ["dog"], [new AssessedWord("dog", "timed-out", [], 100)],
-            "2026-09-24T11:10:00Z", tokenJson).RequireWordMaterial() with { ObjectTimings = [Row("dog", 100_000_000)] } });
-
-        var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(database, project, includeResolvedReadings: false, includeWordContext: false);
-        var timing = TimingCommand.Timing(new TimingRequest(fwDataPath));
-        var history = TimingCommand.Timing(new TimingRequest(fwDataPath, AssessmentId: "base"));
-        var overview = OverviewCommand.Overview(new OverviewRequest(fwDataPath));
-
-        Assert.True(evidence.Succeeded, evidence.Refusal?.Message);
-        Assert.Equal("explicit", Assert.Single(evidence.Value!.RerunAssessments).AssessmentId);
-        Assert.Equal([2, 5], evidence.Value.EffectiveWords.Select(word => word.ElapsedMs));
-        Assert.Equal(["explicit", "base"], evidence.Value.EffectiveWords.Select(word => word.Origin!.AssessmentId));
-        Assert.Equal([DateTimeOffset.Parse("2026-09-24T11:05:00Z"), DateTimeOffset.Parse("2026-09-24T11:00:00Z")],
-            evidence.Value.EffectiveWords.Select(word => word.Origin!.MeasuredUtc));
-        Assert.Same(evidence.Value.EvidenceSet!.Words, evidence.Value.EffectiveWords);
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.Equal([2, 5], timing.Value!.Words.Select(word => word.ElapsedMs));
-        Assert.Equal(7, Assert.Single(timing.Value.Aggregates).SelfMs);
-        Assert.True(history.Succeeded, history.Refusal?.Message);
-        Assert.Equal([90, 5], history.Value!.Words.Select(word => word.ElapsedMs));
-        Assert.Equal(14, Assert.Single(history.Value.Aggregates).SelfMs);
-        Assert.True(overview.Succeeded, overview.Refusal?.Message);
-        Assert.Equal("explicit", overview.Value!.WordOrigins["cat"].AssessmentId);
-        Assert.Equal("base", overview.Value.WordOrigins["dog"].AssessmentId);
-        Assert.Equal(TimingEvidenceRelation.Current, timing.Value.EvidenceRelation);
-        Assert.Equal(token, timing.Value.Baseline);
-        Assert.Equal(savedUtc, timing.Value.SourceLastWriteUtc);
-        File.SetLastWriteTimeUtc(fwDataPath, savedUtc.UtcDateTime.AddMinutes(1));
-        var savedSince = TimingCommand.Timing(new TimingRequest(fwDataPath));
-        Assert.True(savedSince.Succeeded, savedSince.Refusal?.Message);
-        Assert.Equal(TimingEvidenceRelation.SavedSince, savedSince.Value!.EvidenceRelation);
-        Assert.True(savedSince.Value.IsStale);
-        Assert.True(savedSince.Value.CurrentProjectIsStale);
-        Assert.Equal(savedUtc, savedSince.Value.SourceLastWriteUtc);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void HistoricalTimingDoesNotBorrowTheCurrentBaselinesFreshness(bool currentProjectSavedAgain)
-    {
-        var fwDataPath = Path.Combine(_root, "historic.fwdata");
-        File.WriteAllText(fwDataPath, "synthetic project marker");
-        var savedUtc = DateTimeOffset.Parse("2026-09-24T10:00:00Z");
-        File.SetLastWriteTimeUtc(fwDataPath, savedUtc.UtcDateTime);
-        var project = new ProjectLocator(fwDataPath, "historic");
-        using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
-            MotifSchema.CurrentSchema, new Version(1, 0));
-        var oldToken = new BaselineToken("project-id", "sha256:" + new string('1', 64), "projection-v1",
-            "2026-09-23T10:00:00Z", "sha256:" + new string('a', 64));
-        var newToken = new BaselineToken("project-id", "sha256:" + new string('2', 64), "projection-v1",
-            "2026-09-24T10:00:00Z", "sha256:" + new string('b', 64));
-        var root = Path.Combine(_root, "baseline");
-        new BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(project),
-            new BaselinePublication(root, Path.Combine(root, "historic.fwdata"), newToken),
-            savedUtc, savedUtc, TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, [], []));
-        new AssessmentRepository(database).Record(Record("old", ["cat"], [new AssessedWord("cat", "analysed", [], 1)],
-            "2026-09-23T11:00:00Z", JsonSerializer.Serialize(oldToken, MotifJson.CreateOptions())));
-        if (currentProjectSavedAgain) File.SetLastWriteTimeUtc(fwDataPath, savedUtc.UtcDateTime.AddMinutes(1));
-
-        var timing = TimingCommand.Timing(new TimingRequest(fwDataPath, AssessmentId: "old"));
-
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.True(timing.Value!.IsStale);
-        Assert.Equal(TimingEvidenceRelation.Historical, timing.Value.EvidenceRelation);
-        Assert.Equal(oldToken, timing.Value.Baseline);
-        Assert.Null(timing.Value.SourceLastWriteUtc);
-        Assert.Equal(currentProjectSavedAgain, timing.Value.CurrentProjectIsStale);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TimingOverridesUseTheSharedOverlayAndKeepTheirOrigin(bool useCurrentEvidence)
-    {
-        var fwDataPath = Path.Combine(_root, "override.fwdata");
-        File.WriteAllText(fwDataPath, "synthetic project marker");
-        var savedUtc = DateTimeOffset.Parse("2026-09-24T10:00:00Z");
-        File.SetLastWriteTimeUtc(fwDataPath, savedUtc.UtcDateTime);
-        var project = new ProjectLocator(fwDataPath, "override");
-        using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
-            MotifSchema.CurrentSchema, new Version(1, 0));
-        var token = new BaselineToken("project-id", "sha256:" + new string('1', 64), "projection-v1",
-            "2026-09-24T10:00:00Z", "sha256:" + new string('a', 64));
-        var root = Path.Combine(_root, "baseline");
-        new BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(project),
-            new BaselinePublication(root, Path.Combine(root, "override.fwdata"), token),
-            savedUtc, savedUtc, TestTextWords.Empty, new ProjectSummarySnapshot(0, 0, 0, 0, [], []));
-        new NamedSelectionRepository(database).SetDefault("Default", [], ["cat", "dog"],
-            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null);
-        var tokenJson = JsonSerializer.Serialize(token, MotifJson.CreateOptions());
-        var repository = new AssessmentRepository(database);
-        static AssessmentObjectTiming Row(string word, long ns) =>
-            new("morph_rule", "rule-r", "authored", "analysis", "R", word, 1, null, ns);
-        repository.Record(Record("base", ["cat", "dog"], [
-            new AssessedWord("cat", "timed-out", [], 90), new AssessedWord("dog", "analysed", [], 5)],
-            "2026-09-24T11:00:00Z", tokenJson) with { Material = Record("base", ["cat", "dog"], [
-            new AssessedWord("cat", "timed-out", [], 90), new AssessedWord("dog", "analysed", [], 5)],
-            "2026-09-24T11:00:00Z", tokenJson).RequireWordMaterial() with { ObjectTimings = [Row("cat", 9_000_000), Row("dog", 5_000_000)] } });
-        repository.Record(Record("other", ["cat", "bird"], [
-            new AssessedWord("cat", "analysed", [], 2), new AssessedWord("bird", "analysed", [], 40)],
-            "2026-09-24T11:05:00Z", tokenJson) with { Material = Record("other", ["cat", "bird"], [
-            new AssessedWord("cat", "analysed", [], 2), new AssessedWord("bird", "analysed", [], 40)],
-            "2026-09-24T11:05:00Z", tokenJson).RequireWordMaterial() with { ObjectTimings = [Row("cat", 2_000_000), Row("bird", 40_000_000)] } });
-        repository.Record(Record("dog-reparse", ["dog"], [new AssessedWord("dog", "analysed", [], 3)],
-            "2026-09-24T11:03:00Z", tokenJson) with
-        { ReplacesAssessmentId = "base",
-                Material = Record("dog-reparse", ["dog"], [new AssessedWord("dog", "analysed", [], 3)],
-            "2026-09-24T11:03:00Z", tokenJson).RequireWordMaterial() with { ObjectTimings = [Row("dog", 3_000_000)] } });
-
-        var timing = TimingCommand.Timing(new TimingRequest(fwDataPath, AssessmentId: useCurrentEvidence ? null : "base",
-            OverrideAssessmentIds: ["other"]));
-
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.Equal(["cat", "dog"], timing.Value!.Words.Select(word => word.Word));
-        Assert.Equal([2, useCurrentEvidence ? 3 : 5], timing.Value.Words.Select(word => word.ElapsedMs));
-        Assert.Equal(["other", useCurrentEvidence ? "dog-reparse" : "base"],
-            timing.Value.Words.Select(word => word.Origin!.AssessmentId));
-        Assert.Equal(useCurrentEvidence ? 5 : 7, Assert.Single(timing.Value.Aggregates).SelfMs);
-    }
 
     public void Dispose()
     {

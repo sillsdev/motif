@@ -239,7 +239,6 @@ public sealed class StoredAssessmentRowsTests : IDisposable
     public void EachAssessmentKindNameIsTheStoredKind()
     {
         Assert.Equal(AssessmentKinds.Coverage, AssessmentKind.Coverage.ToStoredKind());
-        Assert.Equal(AssessmentKinds.ObjectTiming, AssessmentKind.ObjectTiming.ToStoredKind());
         Assert.Equal(AssessmentKinds.Correctness, AssessmentKind.Correctness.ToStoredKind());
     }
 

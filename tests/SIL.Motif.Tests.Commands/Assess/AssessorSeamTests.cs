@@ -34,10 +34,10 @@ public sealed class AssessorSeamTests
         var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage, AssessmentKind.Correctness]);
 
         var failure = await Assert.ThrowsAsync<AssessorRefusalException>(() => assessor.ProduceAsync(
-            Scope(AssessmentKind.Coverage), "unused", CancellationToken.None));
+            Scope(AssessmentKind.Coverage, AssessmentKind.PhonologyExamples), "unused", CancellationToken.None));
 
-        Assert.Equal(AssessmentKind.ObjectTiming, failure.Kind);
-        Assert.Contains("ObjectTiming", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(AssessmentKind.PhonologyExamples, failure.Kind);
+        Assert.Contains("PhonologyExamples", failure.Message, StringComparison.Ordinal);
         Assert.Contains("not configured to declare", failure.Message, StringComparison.Ordinal);
     }
 

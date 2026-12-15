@@ -1157,7 +1157,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PresentationKeepsSelectedRuleTimingsAndStoredParseWarnings(bool saveGrammarCheck)
+    public async Task PresentationKeepsStoredParseWarningsOfTheReplacedAndReplacingRuns(bool saveGrammarCheck)
     {
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
@@ -1179,10 +1179,6 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         var selection = current.Value!.Selection!.Selection;
         var form = SeededProject.AnalysedWordForm;
         Assert.Contains(form, selection.Words);
-        var oldTiming = new AssessmentObjectTiming("phon_rule", "timing-before-rerun", "authored",
-            "forward", "rule", form, 1, 1, 20_000_000);
-        var newTiming = new AssessmentObjectTiming("phon_rule", "timing-after-rerun", "authored",
-            "forward", "rule", form, 2, 2, 40_000_000);
         var rootAllomorphWarning = StoredAllomorphWarning(form);
         var replacementAllomorphWarning = StoredAllomorphWarning(form);
         var root = NewAssessment("warning-root", capture.Value!.Token, selection,
@@ -1190,24 +1186,19 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             DateTimeOffset.UtcNow.AddMinutes(-1)) with
         { Material = NewAssessment("warning-root", capture.Value!.Token, selection,
             selection.Words.Select(word => new AssessedWord(word, "analysed", [])).ToArray(), null,
-            DateTimeOffset.UtcNow.AddMinutes(-1)).RequireWordMaterial() with { Invocation = Invocation("warning-root-invocation", rootAllomorphWarning), ObjectTimings = [oldTiming] } };
+            DateTimeOffset.UtcNow.AddMinutes(-1)).RequireWordMaterial() with { Invocation = Invocation("warning-root-invocation", rootAllomorphWarning) } };
         new AssessmentRepository(database).Record(root);
         var replacementSelection = SIL.Motif.Host.Corpus.Selection.Create("Default", [form]);
         var replacement = NewAssessment("warning-replacement", capture.Value.Token, replacementSelection,
             [new AssessedWord(form, "analysed", [])], root.AssessmentId, DateTimeOffset.UtcNow) with
         { Material = NewAssessment("warning-replacement", capture.Value.Token, replacementSelection,
-            [new AssessedWord(form, "analysed", [])], root.AssessmentId, DateTimeOffset.UtcNow).RequireWordMaterial() with { Invocation = Invocation("warning-replacement-invocation", replacementAllomorphWarning), ObjectTimings = [newTiming] } };
+            [new AssessedWord(form, "analysed", [])], root.AssessmentId, DateTimeOffset.UtcNow).RequireWordMaterial() with { Invocation = Invocation("warning-replacement-invocation", replacementAllomorphWarning) } };
         new AssessmentRepository(database).Record(replacement);
 
-        var timingWarnings = new[]
-        {
-            TimingWarning("selection-reader-old-timing", new TraceTimingKey(oldTiming.Kind, oldTiming.Key)),
-            TimingWarning("selection-reader-new-timing", new TraceTimingKey(newTiming.Kind, newTiming.Key)),
-        };
         var baselineJson = System.Text.Json.JsonSerializer.Serialize(capture.Value.Token, MotifJson.CreateOptions());
         if (saveGrammarCheck)
             new GrammarCheckRepository(database).Save(baselineJson, selection.Sha256, null,
-                new GrammarCheckResponse(timingWarnings, true));
+                new GrammarCheckResponse([], true));
 
         var opened = await SelectionReader.OpenAsync(database, new SelectionReadRequest(
             ProjectWorkspaceKey.Compute(project), [text.TextId], []) { ProjectPath = projectPath });
@@ -1228,13 +1219,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Assert.Contains(result.Value.Warnings, warning =>
             warning.Code == GrammarFindingCodes.ParseAllomorphUnsegmentable &&
             warning.Text == replacementAllomorphWarning);
-        if (saveGrammarCheck)
-        {
-            Assert.Contains(result.Value.WarningsByWord[row.Key], warning =>
-                warning.Code == "selection-reader-new-timing");
-            Assert.DoesNotContain(result.Value.WarningsByWord[row.Key], warning =>
-                warning.Code == "selection-reader-old-timing");
-        }
+    }
         else
         {
             Assert.DoesNotContain(result.Value.Warnings, warning =>
@@ -1244,7 +1229,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
 
     private static BatchInvocationEvidence Invocation(string id, string warning) =>
         new(id, "source", "digest", "digest", "words", "digest", "tsv", "digest", "stderr", "digest",
-            1000, SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 1, false)
+            1000, SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 1)
         {
             GrammarWarnings = warning,
         };
@@ -1252,16 +1237,6 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     private static string StoredAllomorphWarning(string form) =>
         $"warning: Allomorph '{form}' could not be segmented with this project's phonemes: " +
         $"allomorph \"{Guid.NewGuid():D}\": parse failed";
-
-    private static GrammarWarning TimingWarning(string code, TraceTimingKey key) =>
-        new(GrammarDiagnosticLevel.Warning, code,
-            [new GrammarWarningPart(key.Key, GrammarWarningPartRole.Object, key.Key, "PhRegularRule")
-            {
-                Reach = new WarningReach(WarningWordsPath.RuleTimes) { TimingKeys = [key] },
-            }], [], "rule timing warning")
-        {
-            Code = code,
-        };
 
     private static IReadOnlyList<string> ReadPendingFitRows(MotifDatabase database)
     {

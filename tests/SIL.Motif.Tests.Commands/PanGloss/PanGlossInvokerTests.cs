@@ -1677,7 +1677,6 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal(700, evidence.PerWordTimeoutMs);
         Assert.Equal(new SIL.Motif.Contract.Assess.ParserWorkLimit(123), evidence.PerWordParserWorkLimit);
         Assert.Equal(3, evidence.Threads);
-        Assert.False(evidence.CollectStatistics);
         File.WriteAllText(source, "changed after invocation");
         Assert.Equal(evidence.SourceBytesSha256, BatchInvocationEvidence.DigestSource(evidence.SourcePath));
     }

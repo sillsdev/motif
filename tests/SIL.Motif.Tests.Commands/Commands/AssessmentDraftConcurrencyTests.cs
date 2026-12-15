@@ -97,7 +97,6 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
                         scope.WordForms.Select((word, index) =>
                             new WordAnalysis(index, word, 1, WordOutcome.NoAnalysis, "none")).ToArray(),
                         1000, projectPath, [])),
-                    AssessmentKind.ObjectTiming => new AssessmentRaw.WordMeasurements([]),
                     _ => throw new ArgumentOutOfRangeException(nameof(kind)),
                 })
             {

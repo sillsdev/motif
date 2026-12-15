@@ -67,7 +67,7 @@ public sealed class RecipeVerificationTrialProjectionTests
         {
             Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "ara", 5,
                 false, false, false, [], []),
-        }], null, null, [], invocation));
+        }], invocation));
 
     private static BatchInvocationEvidence Invocation() => new(
         "invocation-id", "/source.fwdata", Digest, "sha256:" + new string('b', 64),

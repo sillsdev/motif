@@ -110,28 +110,6 @@ public sealed class ParserWorkReadingTests : IDisposable
         Assert.All(rows, row => Assert.Null(row.ParserWork));
     }
 
-    [Fact]
-    public void AStatsCacheWithAWorkColumnYieldsParserWorkPerWord()
-    {
-        var path = Path.Combine(_root, "with-work.sqlite");
-        WriteCache(path, withWork: true);
-
-        var words = PanGlossBatchStatisticsReader.Read(path, ["word"]).Words;
-
-        Assert.Equal(777L, words["word"].ParserWork);
-    }
-
-    [Fact]
-    public void AStatsCacheWithoutAWorkColumnStillReadsAndLeavesParserWorkNull()
-    {
-        var path = Path.Combine(_root, "without-work.sqlite");
-        WriteCache(path, withWork: false);
-
-        var words = PanGlossBatchStatisticsReader.Read(path, ["word"]).Words;
-
-        Assert.Null(words["word"].ParserWork);
-    }
-
     [Theory]
     [InlineData("capped", StopLimit.Work)]
     [InlineData("memory-capped", StopLimit.Memory)]
@@ -151,38 +129,6 @@ public sealed class ParserWorkReadingTests : IDisposable
             ? value.GetString() : null;
         Assert.Equal(expected, stoppedBy);
         Assert.Equal(42L, json.RootElement.GetProperty("ParserWork").GetInt64());
-    }
-
-    private static void WriteCache(string path, bool withWork)
-    {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false,
-        }.ToString());
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = $$"""
-            CREATE TABLE cache_identity (cache_id INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL);
-            CREATE TABLE run (counter_semantics INTEGER NOT NULL);
-            INSERT INTO run VALUES (8);
-            CREATE TABLE word (
-                word_id INTEGER PRIMARY KEY,
-                form TEXT NOT NULL,
-                elapsed_ns INTEGER NOT NULL,
-                attempts INTEGER NOT NULL,
-                passes INTEGER NOT NULL, work INTEGER);
-            CREATE TABLE object (
-                object_id INTEGER PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL,
-                identity_quality TEXT NOT NULL);
-            CREATE TABLE fact (
-                word_id INTEGER NOT NULL, object_id INTEGER NOT NULL, direction TEXT NOT NULL,
-                attempts INTEGER NOT NULL, self_time_ns INTEGER, work_steps INTEGER);
-            INSERT INTO cache_identity VALUES (1, {{PanGlossInterfaceVersions.StatsCacheVersion}});
-            INSERT INTO word VALUES (1, 'word', 725001, 11, 2{{(withWork ? ", 777" : ", NULL")}});
-            """;
-        command.ExecuteNonQuery();
     }
 
     private static string SerializeRows<T>(IReadOnlyList<string> columns, IEnumerable<T> rows,

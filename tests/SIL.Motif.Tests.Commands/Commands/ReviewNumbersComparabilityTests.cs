@@ -122,7 +122,7 @@ public sealed class ReviewNumbersComparabilityTests
             Pipeline: null,
             DiagnosticCount: null,
             SavedUtc: "2026-09-24T12:00:00Z",
-            Details: new AssessmentRecordDetails.Words(words, null, null, [])
+            Details: new AssessmentRecordDetails.Words(words)
         );
     }
 }

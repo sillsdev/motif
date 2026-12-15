@@ -708,7 +708,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "no-correctness-parser"));
         FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" } } });
         var scope = new SIL.Motif.Host.Config.AssessmentScopeConfiguration(
-            "default", "all", "pangloss", ["Coverage", "ObjectTiming"], TimeSpan.FromSeconds(1));
+            "default", "all", "pangloss", ["Coverage"], TimeSpan.FromSeconds(1));
         var config = new SIL.Motif.Host.Config.ProjectConfiguration([scope], gateOnRegression: false);
         File.WriteAllText(Path.ChangeExtension(seeded.FwDataPath, ".motif.toml"),
             SIL.Motif.Host.Config.ProjectConfigurationFile.Render(config));
@@ -729,12 +729,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     [InlineData("work-limit")]
     [InlineData("artifact")]
     [InlineData("missing-artifact")]
-    [InlineData("missing-stats")]
-    [InlineData("corrupt-stats")]
-    [InlineData("stats-schema-11")]
-    [InlineData("stats-schema-12")]
-    [InlineData("stats-schema-14")]
-    [InlineData("stats-semantics")]
     [InlineData("baseline")]
     [InlineData("parser-version")]
     [InlineData("parser-hash")]
@@ -768,38 +762,8 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             var record = OpenRepository(seeded.FwDataPath).Get(id);
             File.Delete(record.Invocation!.AnalysesPath!);
         }
-        if (changed is "missing-stats" or "corrupt-stats")
-        {
-            var timingId = first.Value.Measurements.Single(item => item.Kind == "ObjectTiming").AssessmentId;
-            var path = OpenRepository(seeded.FwDataPath).Get(timingId).CachePath!;
-            Assert.True(File.Exists(path));
-            if (changed == "missing-stats") File.Delete(path);
-            else File.AppendAllText(path, "damaged bytes");
-        }
         if (changed == "parser-version")
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-version"), "pangloss 99.1.0");
-        if (changed.StartsWith("stats-", StringComparison.Ordinal))
-        {
-            var timingId = first.Value.Measurements.Single(item => item.Kind == "ObjectTiming").AssessmentId;
-            var path = OpenRepository(seeded.FwDataPath).Get(timingId).CachePath!;
-            using (var statistics = new SqliteConnection($"Data Source={path};Pooling=False"))
-            {
-                statistics.Open();
-                using var mutate = statistics.CreateCommand();
-                mutate.CommandText = changed == "stats-semantics"
-                    ? "UPDATE run SET counter_semantics = 7"
-                    : "UPDATE cache_identity SET schema_version = $version";
-                if (changed != "stats-semantics")
-                    mutate.Parameters.AddWithValue("$version", int.Parse(changed.Split('-')[2]));
-                Assert.Equal(1, mutate.ExecuteNonQuery());
-            }
-            using var connection = OpenDatabase(seeded.FwDataPath).OpenConnection();
-            using var update = connection.CreateCommand();
-            update.CommandText = "UPDATE Assessments SET CacheDigest = $digest WHERE AssessmentId = $id";
-            update.Parameters.AddWithValue("$digest", BatchInvocationEvidence.DigestFile(path));
-            update.Parameters.AddWithValue("$id", timingId);
-            Assert.Equal(1, update.ExecuteNonQuery());
-        }
         if (changed == "parser-hash") File.AppendAllText(parser, "different executable bytes");
         if (changed == "expectations")
         {
@@ -836,12 +800,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             reuseBefore: true);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         Assert.DoesNotContain(id, second.Value!.AssessmentIds);
-        if (changed.StartsWith("stats-", StringComparison.Ordinal))
-        {
-            var timingId = second.Value.Measurements.Single(item => item.Kind == "ObjectTiming").AssessmentId;
-            var path = OpenRepository(seeded.FwDataPath).Get(timingId).CachePath!;
-            Assert.Single(PanGlossBatchStatisticsReader.ReadWords(path, ["balay"]));
-        }
+    }
     }
 
     [Fact]
@@ -857,12 +816,11 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.True(outcome.Succeeded);
         var response = outcome.Value!;
         Assert.False(response.Baseline.ReusedExistingBytes);
-        Assert.Equal(2, response.AssessmentIds.Count);
+        Assert.Single(response.AssessmentIds);
         Assert.Null(response.GrammarWarnings);
 
         var repository = OpenRepository(seeded.FwDataPath);
         Assert.Single(repository.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
-        Assert.Single(repository.ListBaselineAssessments(AssessmentKind.ObjectTiming.ToStoredKind()));
     }
 
     [Fact]
@@ -887,106 +845,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.All(words, word => Assert.True(word.StoredAnalysesAvailable));
         Assert.Equal(["Balay"], OpenRepository(seeded.FwDataPath).Get(outcome.Value.AssessmentIds[0]).Selection.Words);
         Assert.All(progress.Where(item => item.Stage == AssessmentStage.Parsing), item => Assert.Equal((int?)2, item.Total));
-    }
-
-    [Fact]
-    public void LimitEstimateUsesTheLatestStoredParserStatistics()
-    {
-        using var seeded = NewSeededScratch();
-        var cachePath = Path.Combine(_managedRootsParent, "estimate.sqlite");
-        // 2,000 ms over 1,000 parser work is 200 ms for each 100-work attempt.
-        WriteStatsCacheWithWork(cachePath, ("motifa", 10, 1, 1000L, 725_001L));
-        var cacheDigest = BatchInvocationEvidence.DigestFile(cachePath);
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind switch
-        {
-            AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
-                [new(0, "motifa", 2000, SIL.Motif.Host.Parser.WordOutcome.Analysed, "complete")
-                {
-                    Morphology = new ParseWordEvidence(
-                        SIL.Motif.Host.Parser.ParseMorphEvidence.Schema, 0, "motifa", 2000,
-                        false, false, false, [], []),
-                }],
-                1000, seeded.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Default }),
-            AssessmentKind.ObjectTiming => new AssessmentRaw.FileCache(cachePath, cacheDigest),
-            _ => new AssessmentRaw.WordMeasurements([]),
-        })
-        {
-            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(
-                _managedRootsParent, scope, candidate),
-        };
-        var measured = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
-            new SelectionRequest(false, [], ["motifa"], false, null)), NewManagedRoot(), assessor,
-            NewInvoker(), null, CancellationToken.None);
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
-
-        var rate = SelectionLimitEstimateQuery.ReadParserAttemptRate(seeded.FwDataPath);
-        Assert.True(rate.Succeeded, rate.Refusal?.Message);
-        Assert.False(rate.Value!.IsTypicalMachine);
-        Assert.Equal(200m, rate.Value.MillisecondsPerAttempt);
-        var parseRecord = measured.Value!.AssessmentIds.Select(OpenRepository(seeded.FwDataPath).Get)
-            .Single(record => record.Kind == AssessmentKind.Coverage.ToStoredKind());
-        var parseWord = Assert.Single(OpenRepository(seeded.FwDataPath).Get(parseRecord.AssessmentId).Words!);
-        Assert.Equal(1000L, parseWord.ParserWork);
-        Assert.Equal(725_001L, parseWord.ElapsedNs);
-
-        var estimate = ParserWorkLimitEstimator.Calculate(new ParserWorkLimit(400), rate.Value);
-        Assert.NotNull(estimate);
-        Assert.Equal(800m, estimate.EstimatedMilliseconds);
-        Assert.Equal(8_000, estimate.PerWordTimeLimitMs);
-    }
-
-    [Theory]
-    [InlineData(true, "none")]
-    [InlineData(false, "tsv")]
-    [InlineData(false, "morphology")]
-    [InlineData(false, "none")]
-    public void ARecoveredRetryIsRecordedWithItsFinalCounters(bool retryStatisticsAvailable, string finalFields)
-    {
-        using var seeded = NewSeededScratch();
-        var cachePath = Path.Combine(_managedRootsParent, "retry-first-pass.sqlite");
-        WriteStatsCacheWithWork(cachePath, ("motifa", 11, 2, 777, 725_001L));
-        var cacheDigest = BatchInvocationEvidence.DigestFile(cachePath);
-        var retryStatistics = retryStatisticsAvailable
-            ? new PanGlossWordStatistics(8, 1_200_000L) { ParserWork = 2900 }
-            : null;
-        var recoveredWord = new WordAnalysis(0, "motifa", 1200, WordOutcome.Analysed, "recovered")
-        {
-            Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, "motifa", 1200,
-                false, false, false, [], []) { Attempts = finalFields == "none" ? null : 29 },
-            WasRetried = true,
-            ParserWork = finalFields == "tsv" ? 2900 : null,
-            RetryStatistics = retryStatistics,
-        };
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind switch
-        {
-            AssessmentKind.Coverage => new AssessmentRaw.Batch(new BatchAnalysis(
-                [recoveredWord], 700, seeded.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Default }),
-            AssessmentKind.ObjectTiming => new AssessmentRaw.FileCache(cachePath, cacheDigest),
-            _ => new AssessmentRaw.WordMeasurements([]),
-        })
-        {
-            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(
-                _managedRootsParent, scope, candidate),
-        };
-
-        var outcome = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
-            new SelectionRequest(false, [], ["motifa"], false, null)), NewManagedRoot(), assessor,
-            NewInvoker(), null, CancellationToken.None);
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        int? expectedAttempts = finalFields != "none" ? 29 : null;
-        long? expectedWork = retryStatisticsAvailable || finalFields == "tsv" ? 2900 : null;
-        var responseWord = Assert.Single(outcome.Value!.Words);
-        Assert.Equal(expectedAttempts, responseWord.Attempts);
-        Assert.Equal(expectedAttempts, responseWord.Morphology!.Attempts);
-        Assert.Equal(retryStatisticsAvailable ? 8 : null, responseWord.Passes);
-        Assert.Equal(expectedWork, responseWord.ParserWork);
-        var parseMeasurement = Assert.Single(outcome.Value.Measurements, item => item.Kind == "Coverage");
-        var storedWord = Assert.Single(OpenRepository(seeded.FwDataPath).Get(parseMeasurement.AssessmentId).Words!);
-        Assert.Equal(expectedAttempts, storedWord.Attempts);
-        Assert.Equal(retryStatisticsAvailable ? 8 : null, storedWord.Passes);
-        Assert.Equal(expectedWork, storedWord.ParserWork);
-        Assert.Equal(expectedAttempts, storedWord.Morphology!.Attempts);
     }
 
     [Fact]
@@ -1119,54 +977,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     }
 
     [Fact]
-    public void StoredTimingPreservesRuleAndUnattributedParserWork()
-    {
-        using var seeded = NewSeededScratch();
-        var form = SeededProject.AnalysedWordForm;
-        var cachePath = Path.Combine(_managedRootsParent, "work-stats.sqlite");
-        WriteStatsCache(cachePath, (form, 4, 1, 2, 2_000_000L, 99_000_000L));
-        using (var connection = new SqliteConnection($"Data Source={cachePath};Pooling=False"))
-        {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                UPDATE word SET work = 19;
-                UPDATE fact SET work_steps = 12;
-                INSERT INTO object VALUES (2, 'unattributed', 'unattributed', 'Unattributed', 'synthetic');
-                INSERT INTO fact VALUES (1, 2, 'unattributed', 0, 0, 7);
-                """;
-            command.ExecuteNonQuery();
-        }
-        var digest = BatchInvocationEvidence.DigestFile(cachePath);
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind switch
-        {
-            AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
-                [new(0, form, 99, SIL.Motif.Host.Parser.WordOutcome.Analysed, "complete")],
-                1000, seeded.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Default }),
-            AssessmentKind.ObjectTiming => new AssessmentRaw.FileCache(cachePath, digest),
-            _ => new AssessmentRaw.WordMeasurements([]),
-        })
-        {
-            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(_managedRootsParent, scope, candidate),
-        };
-        var assessed = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
-            new SelectionRequest(false, [], [form], false, null)), NewManagedRoot(), assessor,
-            NewInvoker(), null, CancellationToken.None);
-        Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
-        var stored = assessed.Value!.AssessmentIds.Select(OpenRepository(seeded.FwDataPath).Get)
-            .Single(record => record.Kind == AssessmentKind.Coverage.ToStoredKind());
-        Assert.Equal(19, stored.ObjectTimings.Sum(row => row.ParserWork));
-
-        var timing = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            stored.AssessmentId, By: "rule", ExplicitWords: [form]));
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.Equal(19, Assert.Single(timing.Value!.Words).ParserWork);
-        Assert.Equal(12, Assert.Single(timing.Value.ParserWorkAggregates, row => !row.IsUnattributed).ParserWork);
-        Assert.Equal(7, Assert.Single(timing.Value.ParserWorkAggregates, row => row.IsUnattributed).ParserWork);
-    }
-
-    [Fact]
-    public void DefaultSelectionFeedsAssessOverviewAndStoredTiming()
+    public void DefaultSelectionFeedsAssessAndOverview()
     {
         using var seeded = NewSeededScratch();
         var set = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
@@ -1177,11 +988,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal("Default", read.Value!.Selection!.Name);
         Assert.Equal([seeded.Seeded.TextId], read.Value.Selection.TextIds);
 
-        var cachePath = Path.Combine(_managedRootsParent, "stats.sqlite");
-        WriteStatsCache(cachePath,
-            (SeededProject.AnalysedWordForm, 4, 1, 2, 2_000_000L, 99_000_000L),
-            (SeededProject.UnanalysedWordForm, 3, 0, 0, 0L, 15_000_000L));
-        var cacheDigest = BatchInvocationEvidence.DigestFile(cachePath);
         AssessmentScope.Words? observedScope = null;
         var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind switch
         {
@@ -1189,7 +995,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
                 [new(0, SeededProject.AnalysedWordForm, 99, SIL.Motif.Host.Parser.WordOutcome.Capped, "partial"),
                  new(1, SeededProject.UnanalysedWordForm, 15, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none")],
                 1000, seeded.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Default }),
-            AssessmentKind.ObjectTiming => new AssessmentRaw.FileCache(cachePath, cacheDigest),
             _ => new AssessmentRaw.WordMeasurements([]),
         })
         {
@@ -1220,9 +1025,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             assessed.Value.Words.Select(word => word.ProjectStanding));
         Assert.Equal(parseWords.Select(word => word.ReadingGrades),
             assessed.Value.Words.Select(word => word.ReadingGrades));
-        Assert.Single(parseAssessment.ObjectTimings);
-        Assert.Null(parseAssessment.ObjectTimings.Single(row =>
-            row.Word == SeededProject.AnalysedWordForm).Passes);
         Assert.StartsWith("1 search completed; 1 incomplete", assessed.Value.CompletionSummary, StringComparison.Ordinal);
         Assert.Contains("2 words; 1 object timing rows", assessed.Value.SummaryMarkdown, StringComparison.Ordinal);
 
@@ -1249,72 +1051,11 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Null(overview.Value.Warnings);
         Assert.Equal(99, overview.Value.Timing.Percentile95Ms);
 
-        var timing = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            parseAssessment.AssessmentId, "all", "rule", new TraceTimingKey("morph_rule", "mrule#0:Verb template") { IdentityQuality = "structural" }, 5));
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        var timingJson = JsonSerializer.SerializeToElement(timing.Value);
-        Assert.True(timingJson.TryGetProperty("IsStale", out var isStale));
-        Assert.True(isStale.GetBoolean());
-        Assert.Equal(2, timing.Value!.WordCount);
-        Assert.Equal("Verb template", Assert.Single(timing.Value.Aggregates).Name);
-        Assert.Equal("morph_rule", Assert.Single(timing.Value.Aggregates).Kind);
-        Assert.Equal(2, Assert.Single(timing.Value.Aggregates).Calls);
-        Assert.Single(timing.Value.CostliestWords);
-        Assert.Contains(timing.Value.Words, word => word.Word == SeededProject.AnalysedWordForm &&
-            word.Completion == TimingCompletion.WorkLimit);
-
-        var parserWorkLimited = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            parseAssessment.AssessmentId, "parser-work-limit", "rule", new TraceTimingKey("morph_rule", "mrule#0:Verb template") { IdentityQuality = "structural" }, 5));
-        Assert.True(parserWorkLimited.Succeeded, parserWorkLimited.Refusal?.Message);
-        Assert.Equal(1, parserWorkLimited.Value!.WordCount);
-        Assert.Equal(SeededProject.AnalysedWordForm, Assert.Single(parserWorkLimited.Value.SlowestWords).Word);
-        Assert.Equal(TimingCompletion.WorkLimit, Assert.Single(parserWorkLimited.Value.Words).Completion);
-
-        var slowest = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            parseAssessment.AssessmentId, "slowest", "rule", new TraceTimingKey("morph_rule", "mrule#0:Verb template") { IdentityQuality = "structural" }, 1));
-        Assert.True(slowest.Succeeded, slowest.Refusal?.Message);
-        Assert.Equal(1, slowest.Value!.WordCount);
-        Assert.Equal(SeededProject.AnalysedWordForm, Assert.Single(slowest.Value.SlowestWords).Word);
-
-        var cell = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            parseAssessment.AssessmentId, "cell:approved:unknown", "rule", new TraceTimingKey("morph_rule", "mrule#0:Verb template") { IdentityQuality = "structural" }, 5));
-        Assert.True(cell.Succeeded, cell.Refusal?.Message);
-        Assert.Equal(1, cell.Value!.WordCount);
-
-        var namedSelection = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            WordSet: "Renamed default", By: "rule", Rule: new TraceTimingKey("morph_rule", "mrule#0:Verb template") { IdentityQuality = "structural" }, Top: 5));
-        Assert.True(namedSelection.Succeeded, namedSelection.Refusal?.Message);
-        Assert.Equal(2, namedSelection.Value!.WordCount);
-
-        var explicitWord = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            parseAssessment.AssessmentId, "all", "rule", new TraceTimingKey("morph_rule", "mrule#0:Verb template") { IdentityQuality = "structural" }, 5,
-            [SeededProject.UnanalysedWordForm]));
-        Assert.True(explicitWord.Succeeded, explicitWord.Refusal?.Message);
-        Assert.Equal(1, explicitWord.Value!.WordCount);
-        Assert.Equal(SeededProject.UnanalysedWordForm, Assert.Single(explicitWord.Value.SlowestWords).Word);
-
-        var invalidCell = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            parseAssessment.AssessmentId, "cell:not-present:misspelled", "rule", new TraceTimingKey("morph_rule", "mrule#0:Verb template") { IdentityQuality = "structural" }, 5));
-        Assert.False(invalidCell.Succeeded);
-        Assert.Equal(FailureReason.InvalidArgument, invalidCell.Refusal!.Reason);
-
-        using (var database = OpenDatabase(seeded.FwDataPath))
-            new NamedSelectionRepository(database).SetDefault("Deleted Text", [Guid.NewGuid()], [],
-                SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null);
-        var missingText = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            By: "rule", Rule: new TraceTimingKey("morph_rule", "mrule#0:Verb template") { IdentityQuality = "structural" }, Top: 5));
-        Assert.False(missingText.Succeeded);
-        Assert.Equal("selection.text-not-found", missingText.Refusal!.Code);
-        var namedSelectionWithExplicitAssessment = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath,
-            parseAssessment.AssessmentId, "Renamed default", "rule", new TraceTimingKey("morph_rule", "mrule#0:Verb template") { IdentityQuality = "structural" }, 5));
-        Assert.True(namedSelectionWithExplicitAssessment.Succeeded,
-            namedSelectionWithExplicitAssessment.Refusal?.Message);
-        Assert.Equal(2, namedSelectionWithExplicitAssessment.Value!.WordCount);
         Assert.Empty(invoker.Requests);
     }
 
     [Fact]
-    public void UsesReadsTheDefaultSelectionsStoredAnalysesAndTimingsByIdentity()
+    public void UsesReadsTheDefaultSelectionsStoredAnalysesByIdentity()
     {
         using var seeded = NewSeededScratch();
         Assert.Equal("uses.no-assessment", ObjectUsesQuery.Query(new ObjectUsesRequest(seeded.FwDataPath,
@@ -1329,15 +1070,13 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(_pristine.Seed.FirstLexemeFormId.ToString("D"), first.AllomorphId, ignoreCase: true);
 
         var uses = ObjectUsesQuery.Query(new ObjectUsesRequest(seeded.FwDataPath,
-            ObjectUseRef.ForMorpheme(first) with { TimingKind = "morph_rule", TimingKey = "mrule#0:Verb template" },
+            ObjectUseRef.ForMorpheme(first),
             [SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm, "absent"]));
 
         Assert.True(uses.Succeeded, uses.Refusal?.Message);
         Assert.Equal(parseAssessmentId, uses.Value!.AssessmentId);
         Assert.Equal([(SeededProject.AnalysedWordForm, "Lost")],
             uses.Value.Uses!.Words.Select(word => (word.Row.Word, word.Row.Meaning)));
-        Assert.Equal([(SeededProject.AnalysedWordForm, 2, 2_000_000L)],
-            uses.Value.RanIn!.Words.Select(word => (word.Row.Word, word.Calls, word.ElapsedNs)));
         Assert.Empty(uses.Value.Shared!);
         Assert.Equal(["absent"], uses.Value.UnknownWords);
         var otherEntry = ObjectUsesQuery.Query(new ObjectUsesRequest(seeded.FwDataPath,
@@ -1348,11 +1087,11 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     }
 
     [Fact]
-    public void UsesReadsAMorphemesFactsFromTheBaselineAndTimesAStemUnderItsEntry()
+    public void UsesReadsAMorphemesFactsFromTheBaselineAndNamesAStemsEntry()
     {
         using var seeded = NewSeededScratch();
         var entryKey = _pristine.Seed.FirstEntryId.ToString("D");
-        var assessed = AssessForUses(seeded, "lex_entry", entryKey);
+        var assessed = AssessForUses(seeded);
         Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
         var first = CurrentEvidenceQuery.ReadCurrentEvidence(seeded.FwDataPath).Value!.Assessment!.Words
             .Single(word => word.Word == SeededProject.AnalysedWordForm).StoredAnalyses.Single().Morphs[0];
@@ -1361,8 +1100,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
 
         Assert.True(uses.Succeeded, uses.Refusal?.Message);
         Assert.Equal(("lex_entry", entryKey), (uses.Value!.Ref!.TimingKind, uses.Value.Ref.TimingKey));
-        Assert.Equal([(SeededProject.AnalysedWordForm, 2, 2_000_000L)],
-            uses.Value.RanIn!.Words.Select(word => (word.Row.Word, word.Calls, word.ElapsedNs)));
         var facts = uses.Value.Facts!;
         Assert.Equal((SeededProject.FirstForm, "stem"), (facts.Entry!.Headword, facts.Entry.MorphType));
         Assert.Equal(("Lexicon Edit", entryKey), (facts.Entry.FieldWorks!.ToolName, facts.Entry.FieldWorks.ObjectId));
@@ -1374,13 +1111,11 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var named = ObjectUsesQuery.Query(new ObjectUsesRequest(seeded.FwDataPath,
             ObjectUseRef.ForMorpheme(first) with { TimingKind = "morph_rule", TimingKey = "mrule#0:Verb template" }));
         Assert.Equal("mrule#0:Verb template", named.Value!.Ref!.TimingKey);
-        Assert.Empty(named.Value.RanIn!.Words);
         var words = ObjectUsesQuery.Query(new ObjectUsesRequest(seeded.FwDataPath, Words: [SeededProject.AnalysedWordForm]));
         Assert.Null(words.Value!.Facts);
         var absent = ObjectUsesQuery.Query(new ObjectUsesRequest(seeded.FwDataPath,
             new ObjectUseRef { AllomorphId = Guid.NewGuid().ToString("D") }));
         Assert.Null(absent.Value!.Facts);
-        Assert.Null(absent.Value.RanIn);
     }
 
     [Fact]
@@ -1405,25 +1140,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     }
 
     [Fact]
-    public void TimingNamesAnAuthoredLexicalEntryByItsFormAndGloss()
-    {
-        using var seeded = NewSeededScratch();
-        var entryKey = _pristine.Seed.FirstEntryId.ToString("D");
-        var assessed = AssessForUses(seeded, "lex_entry", entryKey);
-        Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
-        var parseId = assessed.Value!.Measurements.Single(row => row.Kind == "Coverage").AssessmentId;
-
-        var timing = TimingCommand.Timing(new TimingRequest(
-            seeded.FwDataPath, parseId, WordSet: "Default", By: "rule"));
-
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        var entry = Assert.Single(timing.Value!.Aggregates);
-        Assert.Equal("lex_entry", entry.Kind);
-        Assert.Equal(entryKey, entry.Key);
-        Assert.Equal($"{SeededProject.FirstForm} · {SeededProject.FirstGloss}", entry.Name);
-    }
-
-    [Fact]
     public void InspectReadsAMorphemesBaselineFactsBeforeAnyParseAllWords()
     {
         using var seeded = NewSeededScratch();
@@ -1443,7 +1159,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(SeededProject.FirstForm, response.Facts.Value!.Entry!.Headword);
         Assert.Equal(new TraceTimingKey("lex_entry", entryKey), response.TimingKey);
         Assert.Equal(InspectorSectionStatus.Absent, response.Uses.Status);
-        Assert.Equal(InspectorSectionStatus.Absent, response.RanIn.Status);
         Assert.Contains("Parse all words", response.Uses.Reason, StringComparison.Ordinal);
         Assert.Equal(InspectorSectionStatus.Absent, response.Warnings.Status);
     }
@@ -1484,159 +1199,11 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(InspectorResolution.NotAuthored, rule.Resolution);
         Assert.Equal(InspectorSectionStatus.Absent, rule.Facts.Status);
         Assert.Equal(InspectorSectionStatus.Unsupported, rule.Uses.Status);
-        Assert.Equal([(SeededProject.AnalysedWordForm, 2, 2_000_000L)],
-            rule.RanIn.Value!.Words.Select(word => (word.Row.Word, word.Calls, word.ElapsedNs)));
 
         var slot = Inspect(new InspectorSubject(InspectorSubjectKind.Slot) { ObjectId = Guid.NewGuid().ToString("D") });
         Assert.Equal(InspectorResolution.Unsupported, slot.Resolution);
         Assert.Equal(InspectorSectionStatus.Unsupported, slot.Facts.Status);
-        Assert.Equal(InspectorSectionStatus.Unsupported, slot.RanIn.Status);
         Assert.Null(slot.TimingKey);
-    }
-
-    [Fact]
-    public void TimingOverlaysRerunRowsAndLabelsTimeoutWithoutMorphology()
-    {
-        using var seeded = NewSeededScratch();
-        var run = 0;
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind switch
-        {
-            AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
-                ++run == 1
-                    ? [new(0, "motifa", 99, SIL.Motif.Host.Parser.WordOutcome.Capped, "partial"),
-                       new(1, "motifb", 50, SIL.Motif.Host.Parser.WordOutcome.TimedOut, "partial")]
-                    : [new(0, "motifa", 10, SIL.Motif.Host.Parser.WordOutcome.Analysed, "finished")],
-                1000, seeded.FwDataPath, [])),
-            AssessmentKind.ObjectTiming => TimingCache(),
-            _ => new AssessmentRaw.WordMeasurements([]),
-        })
-        {
-            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(
-                _managedRootsParent, scope, candidate),
-        };
-        AssessmentRaw TimingCache()
-        {
-            var path = Path.Combine(_managedRootsParent, $"timing-overlay-{run}.sqlite");
-            if (run == 1)
-                WriteStatsCache(path, ("motifa", 4, 1, 2, 2_000_000, 99_000_000),
-                    ("motifb", 3, 0, 3, 3_000_000, 50_000_000));
-            else
-                WriteStatsCache(path, 10_000_000L, ("motifa", 8, 1, 5, 8_000_000));
-            return new AssessmentRaw.FileCache(path, BatchInvocationEvidence.DigestFile(path));
-        }
-        var initial = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
-            new SelectionRequest(false, [], ["motifa", "motifb"], false, null)), NewManagedRoot(),
-            assessor, NewInvoker(), null, CancellationToken.None);
-        Assert.True(initial.Succeeded, initial.Refusal?.Message);
-        var rerun = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
-            new SelectionRequest(false, [], ["motifa"], false, null)), NewManagedRoot(),
-            assessor, NewInvoker(), null, CancellationToken.None);
-        Assert.True(rerun.Succeeded, rerun.Refusal?.Message);
-        var initialId = initial.Value!.Measurements.Single(row => row.Kind == "Coverage").AssessmentId;
-        var rerunId = rerun.Value!.Measurements.Single(row => row.Kind == "Coverage").AssessmentId;
-
-        var timing = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath, initialId,
-            By: "rule", OverrideAssessmentIds: [rerunId]));
-
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.Equal(2, timing.Value!.WordCount);
-        Assert.Equal("Finished", timing.Value.Words.Single(word => word.Word == "motifa").Completion);
-        Assert.Equal(10, timing.Value.Words.Single(word => word.Word == "motifa").ElapsedMs);
-        Assert.Equal(TimingCompletion.TimeSafetyNet, timing.Value.Words.Single(word => word.Word == "motifb").Completion);
-        Assert.Equal(30, timing.Value.MedianMs);
-        Assert.Equal(11, Assert.Single(timing.Value.Aggregates).SelfMs);
-    }
-
-    [Fact]
-    public void TimingKeepsTwoObjectsWithOneLabelApartAndNeverSelectsTheirLabel()
-    {
-        using var seeded = NewSeededScratch();
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind switch
-        {
-            AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
-                [new(0, "motifa", 10, SIL.Motif.Host.Parser.WordOutcome.Analysed, "finished")],
-                1000, seeded.FwDataPath, [])),
-            AssessmentKind.ObjectTiming => TimingCache(),
-            _ => new AssessmentRaw.WordMeasurements([]),
-        })
-        {
-            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(
-                _managedRootsParent, scope, candidate),
-        };
-        AssessmentRaw TimingCache()
-        {
-            var path = Path.Combine(_managedRootsParent, "timing-shared-label.sqlite");
-            WriteStatsCache(path, 8_000_000L, ("motifa", 4, 1, 2, 2_000_000));
-            using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
-            {
-                connection.Open();
-                using var command = connection.CreateCommand();
-                command.CommandText = """
-                    INSERT INTO object VALUES (2, 'mrule#1:Verb template', 'morph_rule', 'Verb template', 'structural');
-                    INSERT INTO fact (word_id, object_id, direction, attempts, self_time_ns) SELECT word_id, 2, 'analysis', 3, 4000000 FROM word WHERE form = 'motifa';
-                    """;
-                command.ExecuteNonQuery();
-            }
-            return new AssessmentRaw.FileCache(path, BatchInvocationEvidence.DigestFile(path));
-        }
-        var assessed = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
-            new SelectionRequest(false, [], ["motifa"], false, null)), NewManagedRoot(),
-            assessor, NewInvoker(), null, CancellationToken.None);
-        Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
-        var parseId = assessed.Value!.Measurements.Single(row => row.Kind == "Coverage").AssessmentId;
-
-        var byRule = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath, parseId, By: "rule"));
-        var shared = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath, parseId, By: "rule",
-            Rule: new TraceTimingKey("morph_rule", "Verb template") { IdentityQuality = "structural" }));
-        var keyed = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath, parseId, By: "rule",
-            Rule: new TraceTimingKey("morph_rule", "mrule#1:Verb template") { IdentityQuality = "structural" }));
-
-        Assert.True(byRule.Succeeded, byRule.Refusal?.Message);
-        Assert.Equal(["mrule#1:Verb template", "mrule#0:Verb template"], byRule.Value!.Aggregates.Select(row => row.Key));
-        Assert.Equal([0.5, 0.25], byRule.Value.Aggregates.Select(row => row.ShareOfWordTime!.Value));
-        Assert.Equal(8, byRule.Value.Attribution.WordTimeMs);
-        Assert.Equal(2, byRule.Value.Attribution.NotAttributedMs);
-        Assert.True(shared.Succeeded, shared.Refusal?.Message);
-        Assert.Empty(shared.Value!.CostliestWords);
-        Assert.True(keyed.Succeeded, keyed.Refusal?.Message);
-        Assert.Equal(4, Assert.Single(keyed.Value!.CostliestWords).SelfMs);
-    }
-
-    [Fact]
-    public void MissingBatchStatisticsForASelectedWordRefusesTheAssessment()
-    {
-        using var seeded = NewSeededScratch();
-        var cachePath = Path.Combine(_managedRootsParent, "missing-word-stats.sqlite");
-        WriteStatsCache(cachePath, (SeededProject.AnalysedWordForm, 4, 1, 2, 2_000_000L));
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind =>
-            kind == AssessmentKind.ObjectTiming
-                ? new AssessmentRaw.FileCache(cachePath, BatchInvocationEvidence.DigestFile(cachePath))
-                : new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
-                    [new(0, SeededProject.AnalysedWordForm, 5, SIL.Motif.Host.Parser.WordOutcome.Analysed, "sig"),
-                     new(1, SeededProject.UnanalysedWordForm, 5, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "-")],
-                    1000, seeded.FwDataPath, []) { PerWordParserWorkLimit = 200000 }))
-        {
-            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(
-                _managedRootsParent, scope, candidate),
-        };
-        var request = new SelectionRequest(false, [],
-            [SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm], false, null);
-        var invoker = NewInvoker();
-
-        var outcome = AssessCommand.Run(new AssessRequest(seeded.FwDataPath, request), NewManagedRoot(),
-            assessor, invoker, null, CancellationToken.None);
-
-        Assert.False(outcome.Succeeded);
-        Assert.Equal("assess.parser-unavailable", outcome.Refusal!.Code);
-        Assert.Contains(SeededProject.UnanalysedWordForm, outcome.Refusal.Message, StringComparison.Ordinal);
-        Assert.Empty(invoker.Requests);
-        var repository = OpenRepository(seeded.FwDataPath);
-        Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
-        Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.ObjectTiming.ToStoredKind()));
-        using var database = OpenDatabase(seeded.FwDataPath);
-        var project = new ProjectLocator(Path.GetFullPath(seeded.FwDataPath),
-            Path.GetFileNameWithoutExtension(seeded.FwDataPath));
-        Assert.Empty(new RetainedInvocationRepository(database).List(ProjectWorkspaceKey.Compute(project)));
     }
 
     [Fact]
@@ -1653,7 +1220,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal("assess.invocation-inconsistent", outcome.Refusal!.Code);
         var repository = OpenRepository(seeded.FwDataPath);
         Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
-        Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.ObjectTiming.ToStoredKind()));
     }
 
     [Fact]
@@ -1732,7 +1298,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     // The project's default scope chooses the kinds; Coverage is always collected because Assess reports it.
     [Theory]
     [InlineData("Coverage", "Coverage", null)]
-    [InlineData("ObjectTiming", "Coverage,ObjectTiming", null)]
     [InlineData("Coverage,Correctness", null, "Correctness")]
     [InlineData("Coverage,Bogus", null, "Bogus")]
     public void TheProjectScopesCollectListChoosesWhatAssessCollects(string collect, string? expected, string? refusedKind)
@@ -1998,11 +1563,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.True(overview.Succeeded, overview.Refusal?.Message);
         Assert.Equal(incomplete ? 0 : 1, overview.Value!.Accuracy.Violations);
         Assert.Equal(1, overview.Value.Accuracy.RejectedAnalysesRebuilt);
-        var cell = new TimingWordSet.MatrixCell(undecided ? TimingStanding.Candidate : TimingStanding.Approved,
-            incomplete ? CompareColumnKind.Timeout : CompareColumnKind.NoMatch);
-        var timing = TimingCommand.Timing(new TimingRequest(seeded.FwDataPath, WordSet: cell.ToWireValue()));
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.Equal(1, timing.Value!.WordCount);
     }
 
     [Fact]
@@ -2180,44 +1740,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var expected = Assert.Single(outcome.Value!.Words).ExpectedAnalysis;
         Assert.Equal(expectedAnalysisId, expected!.StoredAnalysisId);
         Assert.Equal("candidate", expected.StoredAnalysisOpinion);
-    }
-
-    [Fact]
-    public void PassesComeFromBatchStatisticsForEverySelectedWord()
-    {
-        using var seeded = NewSeededScratch();
-        Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(seeded.FwDataPath,
-            "Default", [], [SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm])).Succeeded);
-        var cachePath = Path.Combine(_managedRootsParent, "attempts-passes.bin");
-        WriteStatsCache(cachePath,
-            (SeededProject.AnalysedWordForm, 42, 7, 4, 3_000_000L),
-            (SeededProject.UnanalysedWordForm, 3, 0, 0, 0L));
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind =>
-            kind == AssessmentKind.Coverage
-                ? new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
-                    [new(0, SeededProject.AnalysedWordForm, 5, SIL.Motif.Host.Parser.WordOutcome.Analysed, "sig"),
-                     new(1, SeededProject.UnanalysedWordForm, 5, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "-")],
-                    1000, seeded.FwDataPath, []) { PerWordParserWorkLimit = 200000 })
-                : new AssessmentRaw.FileCache(cachePath, BatchInvocationEvidence.DigestFile(cachePath)))
-        {
-            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(_managedRootsParent, scope, candidate),
-        };
-        var invoker = NewInvoker();
-
-        var outcome = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
-            new SelectionRequest(false, [], [SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm], false, null)),
-            NewManagedRoot(), assessor, invoker, null, CancellationToken.None);
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        var analysed = outcome.Value!.Words.Single(word => word.Word == SeededProject.AnalysedWordForm);
-        Assert.Equal(7, analysed.Passes);
-        var unanalysed = outcome.Value.Words.Single(word => word.Word == SeededProject.UnanalysedWordForm);
-        Assert.Equal(0, unanalysed.Passes);
-        var reopened = CurrentEvidenceQuery.ReadCurrentEvidence(seeded.FwDataPath);
-        Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
-        Assert.Equal(outcome.Value.Words.Select(word => (word.Word, word.Attempts, word.Passes)),
-            reopened.Value!.Assessment!.Words.Select(word => (word.Word, word.Attempts, word.Passes)));
-        Assert.Empty(invoker.Requests);
     }
 
     [Fact]
@@ -2499,7 +2021,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
 
         var repository = OpenRepository(seeded.FwDataPath);
         Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
-        Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.ObjectTiming.ToStoredKind()));
     }
 
     [Fact]
@@ -2524,7 +2045,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             Path.GetFullPath(seeded.FwDataPath), Path.GetFileNameWithoutExtension(seeded.FwDataPath));
         Assert.Empty(new RetainedInvocationRepository(database).List(ProjectWorkspaceKey.Compute(project)));
         Assert.Empty(new AssessmentRepository(database).ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
-        Assert.Empty(new AssessmentRepository(database).ListBaselineAssessments(AssessmentKind.ObjectTiming.ToStoredKind()));
     }
 
     [Fact]
@@ -2542,7 +2062,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
 
         var repository = OpenRepository(fwDataPath);
         Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
-        Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.ObjectTiming.ToStoredKind()));
     }
 
     [Fact]
@@ -2562,7 +2081,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
                 AssessmentStage.Capturing,
                 AssessmentStage.SelectingWords,
                 AssessmentStage.Parsing,
-                AssessmentStage.ReadingStatistics,
                 AssessmentStage.Finalizing,
                 AssessmentStage.Complete,
             },
@@ -2572,7 +2090,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     }
 
     [Fact]
-    public void FinalizingProgressCountsWordsBetweenStatisticsAndComplete()
+    public void FinalizingProgressCountsWordsBetweenParsingAndComplete()
     {
         using var seeded = NewSeededScratch();
         var stages = new List<AssessmentProgress>();
@@ -2588,7 +2106,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal("Preparing results: 2 of 2 words", finalizing[^1].Message);
         Assert.Equal(finalizing.Select(stage => stage.Completed).Order(), finalizing.Select(stage => stage.Completed));
         var order = stages.Select(stage => stage.Stage).ToList();
-        Assert.True(order.IndexOf(AssessmentStage.ReadingStatistics) < order.IndexOf(AssessmentStage.Finalizing));
         Assert.True(order.LastIndexOf(AssessmentStage.Finalizing) < order.IndexOf(AssessmentStage.Complete));
     }
 
@@ -2608,80 +2125,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(FailureReason.Cancelled, outcome.Refusal.Reason);
         var repository = OpenRepository(seeded.FwDataPath);
         Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
-        Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.ObjectTiming.ToStoredKind()));
-    }
-
-    [Fact]
-    public void ObjectTimingsKeepCostliestWordsAndTheSummarySaysSo()
-    {
-        using var seeded = NewSeededScratch();
-        AssessCommand.ObjectTimingRowCapForTests.Value = 1;
-        try
-        {
-            var outcome = AssessTwoWords(seeded, null, CancellationToken.None);
-
-            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-            Assert.Contains("2 object timing rows", outcome.Value!.SummaryMarkdown, StringComparison.Ordinal);
-            Assert.Contains("Object timing detail kept for the 1 costliest words", outcome.Value.SummaryMarkdown,
-                StringComparison.Ordinal);
-            var parse = outcome.Value.AssessmentIds.Select(OpenRepository(seeded.FwDataPath).Get)
-                .Single(record => record.Kind == AssessmentKind.Coverage.ToStoredKind());
-            Assert.Equal(SeededProject.AnalysedWordForm, Assert.Single(parse.ObjectTimings).Word);
-        }
-        finally
-        {
-            AssessCommand.ObjectTimingRowCapForTests.Value = null;
-        }
-    }
-
-    [Fact]
-    public void ADefaultRunWhoseEstimatedTimingRowsExceedTheBudgetSkipsObjectTimingAndSaysSo()
-    {
-        using var seeded = NewSeededScratch();
-        ObjectTimingPreflight.RowBudgetForTests.Value = 1;
-        try
-        {
-            var outcome = AssessTwoWords(seeded, null, CancellationToken.None);
-
-            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-            var response = outcome.Value!;
-            var note = response.ObjectTimingNote!;
-            Assert.Equal(ObjectTimingNote.Skipped, note.State);
-            Assert.Equal(1, note.RowBudget);
-            Assert.True(note.EstimatedRows >= 2);
-            Assert.StartsWith("Per-object timing was skipped: about ", note.Message, StringComparison.Ordinal);
-            Assert.Contains(note.Message, response.SummaryMarkdown, StringComparison.Ordinal);
-            Assert.DoesNotContain(response.Measurements, item => item.Kind == AssessmentKind.ObjectTiming.ToStoredKind());
-            var parse = response.AssessmentIds.Select(OpenRepository(seeded.FwDataPath).Get)
-                .Single(record => record.Kind == AssessmentKind.Coverage.ToStoredKind());
-            Assert.Empty(parse.ObjectTimings);
-            Assert.Equal(note.EstimatedRows, parse.TimingEvidence!.SkippedEstimatedRows);
-            Assert.True(parse.TimingEvidence.StatisticsUnavailable);
-            Assert.Equal(2, parse.Words!.Count);
-        }
-        finally
-        {
-            ObjectTimingPreflight.RowBudgetForTests.Value = null;
-        }
-    }
-
-    [Fact]
-    public void AnExplicitRequestCollectSkipsThePreflightAndTheDetailStaysBounded()
-    {
-        using var seeded = NewSeededScratch();
-        ObjectTimingPreflight.RowBudgetForTests.Value = 1;
-        try
-        {
-            var outcome = AssessTwoWords(seeded, null, CancellationToken.None, collect: ["Coverage", "ObjectTiming"]);
-
-            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-            Assert.Contains(outcome.Value!.Measurements, item => item.Kind == AssessmentKind.ObjectTiming.ToStoredKind());
-            Assert.Equal(ObjectTimingNote.Truncated, outcome.Value.ObjectTimingNote!.State);
-        }
-        finally
-        {
-            ObjectTimingPreflight.RowBudgetForTests.Value = null;
-        }
     }
 
     [Fact]
@@ -2705,63 +2148,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.False(outcome.Succeeded);
         Assert.Equal("assess.collect-empty", outcome.Refusal!.Code);
         Assert.Equal(FailureReason.InvalidArgument, outcome.Refusal.Reason);
-    }
-
-    [Theory]
-    [InlineData("ObjectTiming", "Coverage", "Coverage")]
-    [InlineData("Coverage", "Coverage,ObjectTiming", "Coverage,ObjectTiming")]
-    public void ARequestCollectOverridesTheProjectScopesCollect(string toml, string requested, string expected)
-    {
-        using var seeded = NewSeededScratch();
-        var configured = new SIL.Motif.Host.Config.ProjectConfiguration(
-            [new SIL.Motif.Host.Config.AssessmentScopeConfiguration(
-                SIL.Motif.Host.Config.AssessmentScopeConfiguration.DefaultName, "all", "pangloss", toml.Split(','),
-                TimeSpan.FromMilliseconds(2500), perWordParserWorkLimit: 500000)],
-            gateOnRegression: false);
-        File.WriteAllText(Path.ChangeExtension(seeded.FwDataPath, ".motif.toml"),
-            SIL.Motif.Host.Config.ProjectConfigurationFile.Render(configured));
-
-        var outcome = AssessTwoWords(seeded, null, CancellationToken.None, collect: requested.Split(','));
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        var kinds = outcome.Value!.Measurements.Select(item => item.Kind).ToHashSet();
-        Assert.Equal(expected.Contains("ObjectTiming"), kinds.Contains(AssessmentKind.ObjectTiming.ToStoredKind()));
-    }
-
-    [Fact]
-    public void AnExplicitCollectOfObjectTimingIsNotSkippedByThePreflight()
-    {
-        using var seeded = NewSeededScratch();
-        var configured = new SIL.Motif.Host.Config.ProjectConfiguration(
-            [new SIL.Motif.Host.Config.AssessmentScopeConfiguration(
-                SIL.Motif.Host.Config.AssessmentScopeConfiguration.DefaultName, "all", "pangloss", ["ObjectTiming"],
-                TimeSpan.FromMilliseconds(2500), perWordParserWorkLimit: 500000)],
-            gateOnRegression: false);
-        File.WriteAllText(Path.ChangeExtension(seeded.FwDataPath, ".motif.toml"),
-            SIL.Motif.Host.Config.ProjectConfigurationFile.Render(configured));
-        ObjectTimingPreflight.RowBudgetForTests.Value = 1;
-        try
-        {
-            var outcome = AssessTwoWords(seeded, null, CancellationToken.None);
-
-            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-            Assert.Contains(outcome.Value!.Measurements, item => item.Kind == AssessmentKind.ObjectTiming.ToStoredKind());
-            // Bounded by the same budget: one of the two rows fits, and the result says the detail was cut.
-            var note = outcome.Value.ObjectTimingNote!;
-            Assert.Equal(ObjectTimingNote.Truncated, note.State);
-            Assert.Equal(2, note.TotalRows);
-            Assert.Equal(1, note.KeptRows);
-            Assert.Contains(note.Message, outcome.Value.SummaryMarkdown, StringComparison.Ordinal);
-            var parse = outcome.Value.AssessmentIds.Select(OpenRepository(seeded.FwDataPath).Get)
-                .Single(record => record.Kind == AssessmentKind.Coverage.ToStoredKind());
-            Assert.Single(parse.ObjectTimings);
-            Assert.True(parse.TimingEvidence!.DetailTruncatedByRows);
-            Assert.Equal(1, parse.TimingEvidence.DetailRowBudget);
-        }
-        finally
-        {
-            ObjectTimingPreflight.RowBudgetForTests.Value = null;
-        }
     }
 
     [Fact]
@@ -2872,7 +2258,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var refusal = outcome.Refusal!;
         Assert.Equal("assess.out-of-memory", refusal.Code);
         Assert.Equal(FailureReason.Refused, refusal.Reason);
-        Assert.Contains("ObjectTiming", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("fewer words", refusal.Message, StringComparison.Ordinal);
         Assert.Equal(seeded.FwDataPath, refusal.Facts!["projectPath"]);
         Assert.Empty(OpenRepository(seeded.FwDataPath).ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
@@ -2895,7 +2280,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
 
         var repository = OpenRepository(seeded.FwDataPath);
         Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
-        Assert.Empty(repository.ListBaselineAssessments(AssessmentKind.ObjectTiming.ToStoredKind()));
     }
 
     // A mistyped path must report the missing project, not any collaborator this run would otherwise use.
@@ -2981,30 +2365,23 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         }
     }
 
-    // Answers every stats request with fixed rows; no test here asserts on the summary's content.
+    // Answers every PanGloss request with a fixed body; no test here asserts on its content.
     private static FakeInvoker NewInvoker() => new()
     {
-        Respond = _ => new PanGlossOutcome.Completed("fake stats", string.Empty, TimeSpan.Zero),
+        Respond = _ => new PanGlossOutcome.Completed("fake output", string.Empty, TimeSpan.Zero),
     };
 
-    // Assesses the seeded Text's two words with the analysed one timed under the stats cache's one object.
-    private SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse> AssessForUses(SeededScratch seeded,
-        string objectKind = "morph_rule", string objectKey = "mrule#0:Verb template")
+    // Assesses the seeded Text's two words so the Uses tests have stored analyses.
+    private SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse> AssessForUses(SeededScratch seeded)
     {
         Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
             seeded.FwDataPath, "Default", [seeded.Seeded.TextId], [])).Succeeded);
-        var cachePath = Path.Combine(_managedRootsParent, "uses-stats.sqlite");
-        WriteStatsCache(cachePath, objectKind, objectKey,
-            (SeededProject.AnalysedWordForm, 4, 0, 2, 2_000_000L),
-            (SeededProject.UnanalysedWordForm, 3, 0, 0, 0L));
-        var cacheDigest = BatchInvocationEvidence.DigestFile(cachePath);
         var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind switch
         {
             AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
                 [new(0, SeededProject.AnalysedWordForm, 9, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none"),
                  new(1, SeededProject.UnanalysedWordForm, 15, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none")],
                 1000, seeded.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Default }),
-            AssessmentKind.ObjectTiming => new AssessmentRaw.FileCache(cachePath, cacheDigest),
             _ => new AssessmentRaw.WordMeasurements([]),
         })
         {
@@ -3014,25 +2391,19 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             new FakeInvoker(), null, CancellationToken.None);
     }
 
-    // Assesses the seeded Text's two words, each with one timed object, so Finalizing has two words to count.
+    // Assesses the seeded Text's two words so Finalizing has two words to count.
     private SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse> AssessTwoWords(
         SeededScratch seeded, Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken,
         IReadOnlyList<string>? collect = null)
     {
         Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
             seeded.FwDataPath, "Default", [seeded.Seeded.TextId], [])).Succeeded);
-        var cachePath = Path.Combine(_managedRootsParent, "two-words-stats.sqlite");
-        WriteStatsCache(cachePath,
-            (SeededProject.AnalysedWordForm, 4, 0, 2, 2_000_000L),
-            (SeededProject.UnanalysedWordForm, 3, 0, 1, 1_000_000L));
-        var cacheDigest = BatchInvocationEvidence.DigestFile(cachePath);
         var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind switch
         {
             AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
                 [new(0, SeededProject.AnalysedWordForm, 9, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none"),
                  new(1, SeededProject.UnanalysedWordForm, 15, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none")],
                 1000, seeded.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Default }),
-            AssessmentKind.ObjectTiming => new AssessmentRaw.FileCache(cachePath, cacheDigest),
             _ => new AssessmentRaw.WordMeasurements([]),
         })
         {
@@ -3041,128 +2412,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         return AssessCommand.Run(new AssessRequest(seeded.FwDataPath, Collect: collect), NewManagedRoot(), assessor,
             new FakeInvoker(), onProgress, cancellationToken);
     }
-
-    private static void WriteStatsCache(string path,
-        params (string Word, int Attempts, int Passes, int ObjectAttempts, long SelfTimeNs)[] words) =>
-        WriteStatsCache(path, 0L, words);
-
-    private static void WriteStatsCacheWithWork(string path,
-        params (string Word, int Attempts, int Passes, long ParserWork, long ElapsedNs)[] words)
-    {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false,
-        }.ToString());
-        connection.Open();
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = """
-                CREATE TABLE cache_identity (cache_id INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL);
-                CREATE TABLE run (counter_semantics INTEGER NOT NULL);
-                INSERT INTO run VALUES (8);
-                INSERT INTO cache_identity VALUES (1, 13);
-                CREATE TABLE word (word_id INTEGER PRIMARY KEY, form TEXT NOT NULL, elapsed_ns INTEGER NOT NULL,
-                    attempts INTEGER NOT NULL, passes INTEGER NOT NULL, work INTEGER);
-                CREATE TABLE object (object_id INTEGER PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL,
-                    label TEXT NOT NULL, identity_quality TEXT NOT NULL);
-                CREATE TABLE fact (word_id INTEGER NOT NULL, object_id INTEGER NOT NULL,
-                    direction TEXT NOT NULL, attempts INTEGER NOT NULL, self_time_ns INTEGER NOT NULL, work_steps INTEGER);
-                """;
-            command.ExecuteNonQuery();
-        }
-        foreach (var (word, attempts, passes, parserWork, elapsedNs) in words)
-        {
-            using var insert = connection.CreateCommand();
-            insert.CommandText = """
-                INSERT INTO word (form, elapsed_ns, attempts, passes, work)
-                VALUES ($form, $elapsedNs, $attempts, $passes, $parserWork);
-                """;
-            insert.Parameters.AddWithValue("$form", word);
-            insert.Parameters.AddWithValue("$elapsedNs", elapsedNs);
-            insert.Parameters.AddWithValue("$attempts", attempts);
-            insert.Parameters.AddWithValue("$passes", passes);
-            insert.Parameters.AddWithValue("$parserWork", parserWork);
-            insert.ExecuteNonQuery();
-        }
-    }
-
-    private static void WriteStatsCache(string path,
-        params (string Word, int Attempts, int Passes, int ObjectAttempts, long SelfTimeNs, long ElapsedNs)[] words)
-    {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false,
-        }.ToString());
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE cache_identity (cache_id INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL);
-            CREATE TABLE run (counter_semantics INTEGER NOT NULL);
-            INSERT INTO run VALUES (8);
-            INSERT INTO cache_identity VALUES (1, 13);
-            CREATE TABLE word (
-                word_id INTEGER PRIMARY KEY, form TEXT NOT NULL, elapsed_ns INTEGER NOT NULL,
-                attempts INTEGER NOT NULL, passes INTEGER NOT NULL, work INTEGER, capped INTEGER NOT NULL,
-                timed_out INTEGER NOT NULL, invalid_shape INTEGER NOT NULL);
-            CREATE TABLE object (object_id INTEGER PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL,
-                label TEXT NOT NULL, identity_quality TEXT NOT NULL);
-            CREATE TABLE fact (word_id INTEGER NOT NULL, object_id INTEGER NOT NULL,
-                direction TEXT NOT NULL, attempts INTEGER NOT NULL, self_time_ns INTEGER NOT NULL, work_steps INTEGER);
-            INSERT INTO object VALUES (1, 'mrule#0:Verb template', 'morph_rule', 'Verb template', 'structural');
-            """;
-        command.ExecuteNonQuery();
-        foreach (var (word, attempts, passes, objectAttempts, selfTimeNs, elapsedNs) in words)
-        {
-            using var insert = connection.CreateCommand();
-            insert.CommandText = """
-                INSERT INTO word (form, elapsed_ns, attempts, passes, capped, timed_out, invalid_shape)
-                VALUES ($form, $elapsedNs, $attempts, $passes, 0, 0, 0);
-                """;
-            insert.Parameters.AddWithValue("$form", word);
-            insert.Parameters.AddWithValue("$elapsedNs", elapsedNs);
-            insert.Parameters.AddWithValue("$attempts", attempts);
-            insert.Parameters.AddWithValue("$passes", passes);
-            insert.ExecuteNonQuery();
-            if (objectAttempts == 0 && selfTimeNs == 0) continue;
-            using var fact = connection.CreateCommand();
-            fact.CommandText = """
-                INSERT INTO fact (word_id, object_id, direction, attempts, self_time_ns)
-                SELECT word_id, 1, 'analysis', $attempts, $self_time_ns FROM word WHERE form = $form;
-                """;
-            fact.Parameters.AddWithValue("$form", word);
-            fact.Parameters.AddWithValue("$attempts", objectAttempts);
-            fact.Parameters.AddWithValue("$self_time_ns", selfTimeNs);
-            fact.ExecuteNonQuery();
-        }
-    }
-
-    private static void WriteStatsCache(string path, string objectKind, string objectKey,
-        params (string Word, int Attempts, int Passes, int ObjectAttempts, long SelfTimeNs)[] words)
-    {
-        WriteStatsCache(path, 0L, words);
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path,
-            Mode = SqliteOpenMode.ReadWrite,
-            Pooling = false,
-        }.ToString());
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE object SET kind = $kind, key = $key, " +
-            "identity_quality = CASE WHEN $kind = 'lex_entry' THEN 'authored' ELSE identity_quality END";
-        command.Parameters.AddWithValue("$kind", objectKind);
-        command.Parameters.AddWithValue("$key", objectKey);
-        command.ExecuteNonQuery();
-    }
-
-    private static void WriteStatsCache(string path, long elapsedNs,
-        params (string Word, int Attempts, int Passes, int ObjectAttempts, long SelfTimeNs)[] words) =>
-        WriteStatsCache(path, words.Select(word =>
-            (word.Word, word.Attempts, word.Passes, word.ObjectAttempts, word.SelfTimeNs, elapsedNs)).ToArray());
 
     // SeedText's wordforms must be saved to disk for AssessCommand's own scratch load to see them.
     private SeededScratch NewSeededScratch()

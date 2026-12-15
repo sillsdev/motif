@@ -350,40 +350,6 @@ public sealed class AssessmentRunStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task ReplayWaitsForTheInvocationLockForNestedSourceFiles()
-    {
-        var directory = _store.DirectoryFor("reader");
-        var nested = Path.Combine(directory, "nested");
-        Directory.CreateDirectory(nested);
-        var source = Path.Combine(nested, "source.fwdata");
-        var cache = Path.Combine(directory, "stats.sqlite");
-        File.WriteAllText(source, "source");
-        File.WriteAllText(cache, "cache");
-        var evidence = new BatchInvocationEvidence("reader", source, BatchInvocationEvidence.DigestFile(source),
-            "sha256:executable", "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt",
-            "sha256:stderr", 1000, 200000, 1);
-        var cacheDigest = BatchInvocationEvidence.DigestFile(cache);
-        using var held = AssessmentRunLock.Create(directory);
-        Assert.True(held.TryAcquire());
-        using var started = new ManualResetEventSlim();
-        var replayTask = Task.Run(() =>
-        {
-            started.Set();
-            return StatsEvidenceReplay.Create(evidence, cache, cacheDigest);
-        });
-        try
-        {
-            await Wait.UntilAsync(() => started.IsSet, "The statistics replay starts");
-            Assert.False(await Wait.ForAsync(() => replayTask.IsCompleted, TimeSpan.FromMilliseconds(250)),
-                "The statistics replay completed while its invocation lock was held.");
-        }
-        finally { held.Release(); }
-        await Wait.UntilAsync(() => replayTask.IsCompleted, "The statistics replay finishes after release");
-        using var replay = await replayTask;
-        Assert.Equal("source", File.ReadAllText(replay.GrammarPath));
-    }
-
-    [Fact]
     public void UnknownDirectoryReferencedByAnotherKnownProjectIsPreserved()
     {
         var directory = Path.Combine(_root, "assessment-runs", "other-project-run");

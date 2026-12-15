@@ -1257,7 +1257,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         {
             AssessmentRecord Record(string id, params AssessedWord[] words) => new(id, null, null, "pangloss", "Correctness", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("test", ["fresh"]), "none", "1"), "baseline", null, null,
-                "grammar", null, null, null, "2026-09-24T12:00:00Z", new AssessmentRecordDetails.Words(words, null, null, []));
+                "grammar", null, null, null, "2026-09-24T12:00:00Z", new AssessmentRecordDetails.Words(words));
             var records = new Dictionary<string, AssessmentRecord>
             {
                 ["supplied"] = Record("supplied", measured("fresh", false), measured("reused", false), measured("missing", false)),
