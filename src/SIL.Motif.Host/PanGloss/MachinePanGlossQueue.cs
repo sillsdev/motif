@@ -338,6 +338,8 @@ public sealed class MachinePanGlossQueue : IDisposable
         try
         {
             WaitNotice(notice);
+            // A test process watches this file to know the notice is out, instead of timing it.
+            if (MotifSettings.Text(MotifSettings.TestPanGlossNoticeMarker) is { Length: > 0 } marker) File.WriteAllText(marker, notice);
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {

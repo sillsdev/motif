@@ -232,9 +232,11 @@ public sealed class AssessRoundTripArgvTests : IDisposable
             "assess", project, "--words", words, "--json");
         start.Environment[MotifSettings.TestUpdateGateNamespace] = Guid.NewGuid().ToString("N");
         start.Environment["MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE"] = slotNamespace;
+        var marker = Path.Combine(_root, "wait-notice-raised.txt");
+        start.Environment[SIL.Motif.Host.MotifSettings.TestPanGlossNoticeMarker.Name] = marker;
         var running = CliProcess.RunAsync(start);
-        // A loaded machine starts the process late, so the holders wait long past the two-second notice delay.
-        await Task.Delay(TimeSpan.FromSeconds(20));
+        // The holders let go only once the waiting process says its notice is out, however late it started.
+        Assert.True(await Wait.ForAsync(() => File.Exists(marker), TimeSpan.FromMinutes(3)));
         release.SetResult();
         await Task.WhenAll(held);
         var result = await running;

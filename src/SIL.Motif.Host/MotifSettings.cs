@@ -87,6 +87,9 @@ public static class MotifSettings
     public static readonly Setting TestPanGlossSlotNamespace = Test("MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE",
         "Gives a test process its own PanGloss slot names.");
 
+    public static readonly Setting TestPanGlossNoticeMarker = Test("MOTIF_TEST_PAN_GLOSS_NOTICE_MARKER",
+        "A file a test process writes once its slot-wait notice is out.");
+
     public static readonly Setting TestWorkerLockNamespace = Test("MOTIF_TEST_WORKER_LOCK_NAMESPACE",
         "Folder that holds a test process's worker lock files.");
 
