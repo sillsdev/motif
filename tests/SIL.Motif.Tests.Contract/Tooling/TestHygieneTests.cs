@@ -8,7 +8,12 @@ public sealed class TestHygieneTests
     private const string Path = "tests/SIL.Motif.Tests.Sample/SampleTests.cs";
 
     private static string[] Rules(string line, params TestAllowance[] allowlist) =>
-        TestHygiene.Check([new(Path, line)], allowlist).Select(v => v.Rule).ToArray();
+        TestHygiene.Check([new(Path, line)], allowlist).Where(v => !IsPlatformBan(v)).Select(v => v.Rule).ToArray();
+
+    // The OS-check and native-import bans fire on sample lines that other rules are testing.
+    private static bool IsPlatformBan(TestViolation violation) =>
+        violation.Rule == "banned-symbol" && (violation.Detail.Contains("OperatingSystem.Is") || violation.Detail.Contains("RuntimeInformation.IsOSPlatform") ||
+            violation.Detail.Contains("[DllImport(") || violation.Detail.Contains("[LibraryImport("));
 
     [Theory]
     [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(5));")]
@@ -144,7 +149,7 @@ public sealed class TestHygieneTests
     }
 
     private static string[] CaseRuleHits(string path, string line) =>
-        TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).Where(rule => rule != "banned-symbol").ToArray();
+        TestHygiene.Check([new(path, line)], []).Where(v => !IsPlatformBan(v)).Select(v => v.Rule).ToArray();
 
     [Theory]
     [InlineData("var windows = OperatingSystem.IsWindows();")]
