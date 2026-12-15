@@ -23,4 +23,3 @@ The response contains findings for the requested kind and can be narrowed to a w
 ## Related commands
 
 - [List report kinds](cmd:report%20--list-kinds) shows accepted values for `--kind`.
-- [Compare two Assessments](cmd:compare) stores a measured difference between runs.

@@ -4,7 +4,7 @@
 
 Next actions list only Proposals waiting for your decision.
 
-The health strip shows available stored project facts. Its details can include a recorded median parser-work value; the face does not show parser-step counts. Warnings and timing details are available in **Diagnostics** when it is enabled. Opening Progress or the health details reads stored information and does not start a parse.
+The health strip shows available stored project facts. Its details can include a recorded median parser-work value; the face does not show parser-step counts. Warnings are available in **Diagnostics** when it is enabled. Opening Progress or the health details reads stored information and does not start a parse.
 
 After saving in FieldWorks, use **Refresh** to read the saved project. Run the parser when you want new results for the current Selection. See [Reading project health](guide:reading-the-overview) for how to interpret the available facts.
 

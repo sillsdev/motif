@@ -99,11 +99,6 @@
     "description": "Reads the saved .fwdata project to create or reuse a file-backed Baseline. Use it when the latest FieldWorks save should be the point of comparison for later work.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
-  "compare": {
-    "title": "Compare two Assessments",
-    "description": "Joins two stored Assessments on their shared words and stores the Difference as a new Assessment. It lets you inspect changes without treating the result as a verdict.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
   "compose": {
     "title": "Compose steps in a Draft",
     "description": "Stages one or more composing steps in a Draft in one call, each a composing command's name and closed intent, and can first remove earlier operations. A later step sees the earlier ones, and if any step or removal is refused, nothing changes. Only a person can Apply.",
@@ -2861,7 +2856,7 @@
   },
   "overview": {
     "title": "Read the project Overview",
-    "description": "Displays the latest saved counts, Text Coverage, manual-analysis agreement, timing, and warnings. It reads stored evidence and does not start a new run.",
+    "description": "Displays the latest saved counts, Text Coverage, manual-analysis agreement, parse time, and warnings. It reads stored evidence and does not start a new run.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
   "parsimony": {
@@ -3084,11 +3079,6 @@
     "description": "Reads one subject of the project's grammar state, one row per LibLCM object: {subjects}. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch. The words subject reads the word types of a corpus, a word list or the project's Texts (--in corpus:<paths>, file:<words> or texts) with their parse; --select form,+analyses adds each word's stored analyses from the Baseline (opinion, id, occurrences, morphs), whether FieldWorks holds the word and its links, and +positions where Texts use each analysis; --at <state> --project <fwdata> --select form,+parses lists the accepting readings with each morph's entry, msa and allomorph (form) ids; the guide subject reads the Grammar Guide's sections, and the guide column joins any other subject to the sections that link it (--where \"guide is GDR-3\"); the readings subject reads a Trial's Reading changes (--in trial:<jobId> --at trial:<jobId> --vs baseline), and with --out <dir> --format manifests it writes the four manifest files and refuses where, select, group, having, sort and cursor.",
     "source": "Authored from the subject read contract."
   },
-  "query timing": {
-    "title": "Inspect parse timing",
-    "description": "Reads timing evidence for an Assessment, optionally narrowed to words or grouped by kind or rule. Use it to locate expensive parsing work after an Assessment. The result says whether parser work by object is available (parserWorkByObjectAvailable) and, when it is not, why (parserWorkByObjectAbsentReason): retried-words, word-without-work, object-without-work-or-identity, no-unattributed-row, sums-do-not-match, not-whole-run, or statistics-unavailable.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
   "record export": {
     "title": "Export a record file",
     "description": "Writes one record, or every record of a kind, from the saved project as the record file that import reads, and counts every value the file leaves out. It never changes the project. If the project changes after an export, export the record again and redo the edits; there is no merge.",
@@ -3291,11 +3281,6 @@
     "title": "Place a chapter in the Sources",
     "description": "Says whether a chapter is in each Source's Context, is the Current chapter, or comes later.",
     "source": "Hand-written from the SourceQuery behavior."
-  },
-  "stats": {
-    "title": "Query parse statistics",
-    "description": "Forwards statistics options to PanGloss using the grammar and cache recorded for an Assessment. Use it to inspect parser work after an Assessment is available.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
   },
   "store backup": {
     "title": "Back up a Motif store",
