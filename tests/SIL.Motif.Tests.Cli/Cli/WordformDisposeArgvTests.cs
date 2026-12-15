@@ -148,7 +148,7 @@ public sealed class WordformDisposeArgvTests : IDisposable
         Assert.NotEqual(JsonValueKind.Undefined, cleared.ValueKind);
     }
 
-    private static JsonElement Json(CliRun run)
+    private static JsonElement Json(CliProcessResult run)
     {
         Assert.True(run.ExitCode == 0, run.Error + run.Output);
         return JsonDocument.Parse(run.Output).RootElement;
@@ -171,9 +171,9 @@ public sealed class WordformDisposeArgvTests : IDisposable
         Assert.Equal(expected, shown.GetProperty("current").GetProperty("recordedBy").GetString());
     }
 
-    private CliRun Run(params string[] arguments) => RunWith(null, arguments);
+    private CliProcessResult Run(params string[] arguments) => RunWith(null, arguments);
 
-    private CliRun RunWith(string? autonomousEnvironment, string[] arguments)
+    private CliProcessResult RunWith(string? autonomousEnvironment, string[] arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli)
         {
@@ -186,15 +186,6 @@ public sealed class WordformDisposeArgvTests : IDisposable
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = null;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = autonomousEnvironment;
-        using var process = Process.Start(start)!;
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
-        Assert.True(process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds),
-            "The CLI process did not exit within 30 minutes (scaled by MOTIF_TEST_DEADLINE_SCALE).");
-        return new CliRun(process.ExitCode, output, error);
+        return TestChildren.Run(start, TestChildren.CliDeadline);
     }
-
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 }

@@ -70,7 +70,7 @@ public sealed class StoreRelocateArgvTests : IDisposable
         Assert.Contains(CommandCatalog.All, command => command.Name == "store relocate");
     }
 
-    private CliRun Run(string arguments)
+    private CliProcessResult Run(string arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli)
         {
@@ -83,14 +83,7 @@ public sealed class StoreRelocateArgvTests : IDisposable
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = null;
         CliProcess.IsolateSlots(start);
-        using var process = Process.Start(start)!;
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
-        Assert.True(process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds),
-            "The CLI process did not exit within 30 minutes (scaled by MOTIF_TEST_DEADLINE_SCALE).");
-        return new CliRun(process.ExitCode, output, error);
+        return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 
     public void Dispose()
@@ -98,6 +91,4 @@ public sealed class StoreRelocateArgvTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
         try { Directory.Delete(_workerRoot, recursive: true); } catch (IOException) { }
     }
-
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 }

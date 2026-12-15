@@ -7,17 +7,17 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// <summary>A separate light process that holds one machine-wide worker lock, so a test can take the lock's owner away by killing it.</summary>
 internal sealed class LockHolderProcess : IDisposable
 {
-    private readonly Process _process;
+    private readonly ResidentTestChild _process;
     private readonly Task<string> _output;
     private readonly Task<string> _error;
     private readonly string _readyFile;
 
-    private LockHolderProcess(Process process, string readyFile)
+    private LockHolderProcess(ResidentTestChild process, string readyFile)
     {
         _process = process;
         _readyFile = readyFile;
-        _output = process.StandardOutput.ReadToEndAsync();
-        _error = process.StandardError.ReadToEndAsync();
+        _output = process.Output;
+        _error = process.Error;
     }
 
     internal static LockHolderProcess Start(string lockName, string readyFile, string? releaseFile = null)
@@ -37,8 +37,7 @@ internal sealed class LockHolderProcess : IDisposable
         if (releaseFile is not null) start.ArgumentList.Add(releaseFile);
         foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
             start.Environment[name] = TestTempDirectory.OriginalTempPath;
-        var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the lock holder.");
-        return new LockHolderProcess(process, readyFile);
+        return new LockHolderProcess(TestChildren.StartResident(start), readyFile);
     }
 
     /// <summary>Waits until the holder owns the lock; fails at once with its output if it exits first.</summary>
@@ -55,17 +54,13 @@ internal sealed class LockHolderProcess : IDisposable
     /// <summary>Waits for the holder to end after its release file appears, and fails with its output unless it ended cleanly.</summary>
     internal async Task AssertExitedCleanlyAsync()
     {
-        await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        await _process.Exited.WaitAsync(TimeSpan.FromSeconds(15));
         await Task.WhenAll(_output, _error).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(_process.ExitCode == 0,
             "The lock holder exited with code " + _process.ExitCode + ". stdout: " + await _output + " stderr: " + await _error);
     }
 
-    internal void Kill() => _process.Kill(entireProcessTree: true);
+    internal void Kill() => _process.Stop();
 
-    public void Dispose()
-    {
-        if (!_process.HasExited) _process.Kill(entireProcessTree: true);
-        _process.Dispose();
-    }
+    public void Dispose() => _process.Dispose();
 }

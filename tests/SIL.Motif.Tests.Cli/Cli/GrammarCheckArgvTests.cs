@@ -212,9 +212,9 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         catch (UnauthorizedAccessException) { }
     }
 
-    private CliRun Run(params string[] arguments) => RunWith(FakeParser.ExecutablePath, null, arguments);
+    private CliProcessResult Run(params string[] arguments) => RunWith(FakeParser.ExecutablePath, null, arguments);
 
-    private CliRun RunWith(string parserPath, string? preferencePath, params string[] arguments)
+    private CliProcessResult RunWith(string parserPath, string? preferencePath, params string[] arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli);
         start.Environment[MotifSettings.WorkerRoot] = _managedRoot;
@@ -222,8 +222,6 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         if (preferencePath is not null)
             start.Environment[FileDefaultProposalChecksStore.PathEnvironmentVariable] = preferencePath;
         var result = CliInProcess.Run(start, arguments);
-        return new CliRun(result.ExitCode, result.Output, result.Error);
+        return new CliProcessResult(result.ExitCode, result.Output, result.Error);
     }
-
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 }

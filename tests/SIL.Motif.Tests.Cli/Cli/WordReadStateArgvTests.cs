@@ -53,7 +53,7 @@ public sealed class WordReadStateArgvTests : IDisposable
         Assert.Contains("A current Baseline is required", result.Error, StringComparison.Ordinal);
     }
 
-    private CliRun Run(string arguments, bool developerCommands)
+    private CliProcessResult Run(string arguments, bool developerCommands)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli)
         {
@@ -65,20 +65,11 @@ public sealed class WordReadStateArgvTests : IDisposable
         };
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = developerCommands ? "1" : null;
-        using var process = Process.Start(start)!;
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
-        Assert.True(process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds),
-            "The CLI process did not exit within 30 minutes (scaled by MOTIF_TEST_DEADLINE_SCALE).");
-        return new CliRun(process.ExitCode, output, error);
+        return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 
     public void Dispose()
     {
         try { Directory.Delete(_workerRoot, recursive: true); } catch (IOException) { }
     }
-
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 }

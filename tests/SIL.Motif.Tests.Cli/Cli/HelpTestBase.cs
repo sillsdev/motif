@@ -30,9 +30,9 @@ public abstract class HelpTestBase
         return result.ExitCode == 0 && result.Output.Split('\n')[0].TrimEnd('\r') == title;
     }
 
-    protected static CliRun Run(params string[] arguments) => Run(false, arguments);
+    protected static CliProcessResult Run(params string[] arguments) => Run(false, arguments);
 
-    protected static CliRun Run(bool developerCommands, params string[] arguments)
+    protected static CliProcessResult Run(bool developerCommands, params string[] arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli);
         if (developerCommands)
@@ -41,8 +41,6 @@ public abstract class HelpTestBase
             start.Environment.Remove(MotifSettings.DeveloperCommands);
 
         var result = CliInProcess.Run(start, arguments);
-        return new CliRun(result.ExitCode, result.Output, result.Error);
+        return new CliProcessResult(result.ExitCode, result.Output, result.Error);
     }
-
-    protected sealed record CliRun(int ExitCode, string Output, string Error);
 }

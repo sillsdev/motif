@@ -233,7 +233,7 @@ public sealed class StatsArgvTests : IDisposable
         Assert.Equal(record.Invocation.SourceBytesSha256, BatchInvocationEvidence.DigestSource(record.Invocation.SourcePath));
         Assert.Equal(record.CacheDigest, BatchInvocationEvidence.DigestFile(record.CachePath!));
     }
-    private CliRun Run(string arguments, string? parserPath = null)
+    private CliProcessResult Run(string arguments, string? parserPath = null)
     {
         var executable = BuildOutput.Cli;
         var start = new ProcessStartInfo(executable)
@@ -249,16 +249,6 @@ public sealed class StatsArgvTests : IDisposable
         start.Environment["TMP"] = _workerRoot;
         start.Environment["TMPDIR"] = _workerRoot;
         start.Environment[PanGlossExecutable.PathVariable] = parserPath ?? FakeParser.ExecutablePath;
-        using var process = Process.Start(start)!;
-        // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
-        Assert.True(process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds),
-            "The CLI process did not exit within 30 minutes (scaled by MOTIF_TEST_DEADLINE_SCALE).");
-        return new CliRun(process.ExitCode, output, error);
+        return TestChildren.Run(start, TestChildren.CliDeadline);
     }
-
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 }
