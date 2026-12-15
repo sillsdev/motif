@@ -144,6 +144,9 @@ public sealed class PanGlossChildProcess : IDisposable
 
     internal void KillProcessTree() => _process.KillProcessTree();
 
+    /// <summary>Unix: members of the group still running when the root exits are left alone instead of ended.</summary>
+    internal void LeaveGroupAtExit() => _process.LeaveGroupAtExit();
+
     /// <summary>Whether the operating system reports the root process gone, read fresh each time.</summary>
     internal bool HasExited => _process.HasExited;
 
@@ -175,6 +178,10 @@ internal interface IPanGlossChildProcess : IDisposable
     Task<string> ReadStandardOutputAsync();
     Task<string> ReadStandardErrorAsync();
     void KillProcessTree();
+
+    void LeaveGroupAtExit()
+    {
+    }
 
     /// <summary>Whether the operating system reports the process gone; a fake that only models waiting may leave it true.</summary>
     bool HasExited => true;

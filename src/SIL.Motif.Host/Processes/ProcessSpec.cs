@@ -28,6 +28,9 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
     /// <summary>False for a third-party tool: the run ends when its root exits, and a helper it leaves running is not waited for.</summary>
     internal bool WaitForGroup { get; init; } = true;
 
+    /// <summary>True lets a helper the child starts keep running after the root exits; only with <see cref="WaitForGroup"/> false.</summary>
+    internal bool LeaveGroup { get; init; }
+
     /// <summary>Called with the process id once the child exists and before anything waits on it.</summary>
     internal Action<int>? Started { get; init; }
 

@@ -22,6 +22,7 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
         {
             return new ProcessOutcome.FailedToStart(exception.Message);
         }
+        if (spec.LeaveGroup && !spec.WaitForGroup) process.LeaveGroupAtExit();
         using (process)
         using (PanGlossChildren.Track(process))
         {
