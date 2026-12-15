@@ -552,7 +552,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
 
     private static BatchInvocationEvidence Invocation(string id) => new(
         id, "source.fwdata", "sha256:source", "sha256:executable", "words.txt", "sha256:words",
-        "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 1000, 200000, 1, true);
+        "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 1000, 200000, 1);
 
     [Fact]
     public void MaterialCopiesInvocationEvidenceWithoutFillingMissingParserMetadata()
@@ -1214,7 +1214,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
             [
                 new AssessedWord("bo", "complete", [new ParsedAnalysis("cat-guid", ["guid-root"], 0, "sha256:identity")]),
                 new AssessedWord("za", "incomplete", [])
-            ], null, null, []),
+            ]),
             SavedUtc: savedUtc
         );
     }

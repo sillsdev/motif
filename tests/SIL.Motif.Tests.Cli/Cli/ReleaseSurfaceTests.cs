@@ -274,17 +274,6 @@ public sealed class ReleaseSurfaceTests : IDisposable
     }
 
     [Fact]
-    public void StatsRequestHasNoProposalSelector()
-    {
-        var parameters = typeof(SIL.Motif.Contract.Requests.StatsRequest)
-            .GetConstructors()
-            .Single()
-            .GetParameters();
-
-        Assert.DoesNotContain(parameters, parameter => parameter.Name == "proposalId");
-    }
-
-    [Fact]
     public void BareReleasedCommandsReturnTheirUsageFailureOrDocumentedResult()
     {
         foreach (var name in CommandCatalog.All

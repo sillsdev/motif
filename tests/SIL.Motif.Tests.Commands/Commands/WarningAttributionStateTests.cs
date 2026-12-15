@@ -67,7 +67,7 @@ public sealed class WarningAttributionStateTests
     {
         var finding = Finding(new WarningReach(WarningWordsPath.UnresolvedIdentity)
             { Reason = WarningAttributionReason.UnsupportedKind });
-        finding = finding with { YourWords = SIL.Motif.Commands.Queries.WarningWordsQuery.YourWordsOf(finding, [], []) };
+        finding = finding with { YourWords = SIL.Motif.Commands.Queries.WarningWordsQuery.YourWordsOf(finding, []) };
         var touched = SIL.Motif.Commands.Queries.WarningWordsQuery.Touched([finding]);
         var json = System.Text.Json.JsonSerializer.SerializeToElement(touched);
         Assert.Equal(0, touched!.Words);

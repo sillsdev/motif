@@ -1016,7 +1016,7 @@ public sealed class TrialsTests : IDisposable
                 new AssessmentSubject.Words(Selection.Create("Default", ["cat"]), "whitespace", "1"),
                 token, "outcome", "semantic", "grammar", "model", "pipeline", 0,
                 new AssessmentRecordMaterial.Words([new AssessedWord("cat", "analysed", [])
-                    { ParserWork = before ? 100 : 110 }], null, null, []) { Invocation = invocation }));
+                    { ParserWork = before ? 100 : 110 }]) { Invocation = invocation }));
         }
 
         public void RecordProjectAssessment(string assessmentId, string kind, string outcome)

@@ -291,7 +291,7 @@ public sealed class PendingChangesTests
                 {
                     Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0,
                         "analysis-decision", 0, false, false, false, [reading], []),
-                }], null, null, [])
+                }])
         ));
         }
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));

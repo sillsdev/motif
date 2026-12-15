@@ -276,7 +276,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     }
 
     [Fact]
-    public async Task AssessAsJsonStoresARunThatTimingAndOverviewRead()
+    public async Task AssessAsJsonStoresARunThatOverviewReads()
     {
         var project = _pristine.CopyProjectFile();
         await CaptureBaseline(project);
@@ -292,18 +292,11 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         Assert.Contains("motifa", response.Selection.Words);
         Assert.NotEmpty(response.AssessmentIds);
 
-        var timingResult = await CliInProcess.RunAsync(_workerRoot, null, false,
-            "query", "timing", "--project", project, "--json");
-        Assert.True(timingResult.ExitCode == 0, timingResult.FailureDetails);
-        var timing = ProjectionJson.Deserialize<TimingResponse>(timingResult.Output)!;
-        Assert.Contains(timing.AssessmentId, response.AssessmentIds);
-        Assert.Contains(timing.Words, row => row.Word == "motifa");
-
         var overviewResult = await CliInProcess.RunAsync(_workerRoot, null, false,
             "overview", "--project", project, "--json");
         Assert.True(overviewResult.ExitCode == 0, overviewResult.FailureDetails);
         var overview = ProjectionJson.Deserialize<OverviewResponse>(overviewResult.Output)!;
-        Assert.Equal(timing.AssessmentId, overview.AssessmentId);
+        Assert.Contains(overview.AssessmentId, response.AssessmentIds);
     }
 
     [Fact]
@@ -365,18 +358,6 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         var replacementResponse = ProjectionJson.Deserialize<AssessCommandResponse>(replacement.Output)!;
         var replacementId = Assert.Single(replacementResponse.Words).Origin!.AssessmentId;
         Assert.NotEqual(baseId, replacementId);
-        var timingResult = CliInProcess.Run(_workerRoot, null, false,
-            "query", "timing", "--project", project, "--json");
-        Assert.True(timingResult.ExitCode == 0, timingResult.FailureDetails);
-        var timing = ProjectionJson.Deserialize<TimingResponse>(timingResult.Output)!;
-        Assert.Equal(baseId, timing.AssessmentId);
-        Assert.Equal(replacementId, timing.Words.Single(word => word.Word == "motifa").Origin!.AssessmentId);
-        Assert.Equal(baseId, timing.Words.Single(word => word.Word == "motifb").Origin!.AssessmentId);
-        var history = CliInProcess.Run(_workerRoot, null, false,
-            "query", "timing", "--project", project, "--assessment", baseId, "--json");
-        Assert.True(history.ExitCode == 0, history.FailureDetails);
-        Assert.All(ProjectionJson.Deserialize<TimingResponse>(history.Output)!.Words,
-            word => Assert.Equal(baseId, word.Origin!.AssessmentId));
     }
 
     [Fact]

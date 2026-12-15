@@ -373,7 +373,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, [],
+            Material: new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])],
                 new BatchInvocationEvidence(
                     invocationId, "source.fwdata", "sha256:source", "sha256:executable", "words.txt", "sha256:words",
                     "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 1000, 200000, 1))

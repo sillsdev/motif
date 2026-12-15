@@ -86,7 +86,7 @@ public sealed class InspectQueryTests
             StoredAnalyses = [new ParserReading([new ParserReadingMorph("kat", "cat", "noun", null, false, null)
                 { AllomorphId = "a", GrammaticalInfoId = "b" }]) { StoredAnalysisOpinion = ReadingGrade.Approved }],
         };
-        finding = finding with { YourWords = WarningWordsQuery.YourWordsOf(finding, [word], []) };
+        finding = finding with { YourWords = WarningWordsQuery.YourWordsOf(finding, [word]) };
         var key = new TraceTimingKey("phon_rule", "rule-1");
         var subjects = new[] { InspectorSubject.Morpheme("a", null)!, InspectorSubject.Morpheme(null, "b")!,
             InspectorSubject.Rule(key) };

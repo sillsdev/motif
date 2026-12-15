@@ -259,8 +259,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
             var invocation = Assert.IsType<BatchInvocationEvidence>(assessment.Invocation);
             var batch = Assert.IsType<AssessmentRaw.Batch>(assessment.Raw).Analysis;
             var options = new RecipeVerificationOptions(invocation.ExecutableBytesSha256,
-                invocation.PerWordTimeoutMs, invocation.PerWordParserWorkLimit, invocation.Threads,
-                invocation.CollectStatistics);
+                invocation.PerWordTimeoutMs, invocation.PerWordParserWorkLimit, invocation.Threads);
             var comparable = new ComparableAssessment(CanonicalId.Mint().Value, PanGlossAssessor.AssessorName,
                 AssessmentKind.Coverage.ToStoredKind(), "pangloss", "0.7.0",
                 batch.Words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [],

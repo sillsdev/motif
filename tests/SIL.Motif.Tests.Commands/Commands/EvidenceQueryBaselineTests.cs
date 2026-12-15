@@ -608,7 +608,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
                 {
                     ProjectStanding = standing, IsIncomplete = incomplete, Morphology = project.Morphology,
                     ReadingGrades = [ReadingGrade.Approved], AnalysisComparison = evidence,
-                }], null, null, [])
+                }])
         ));
             var stored = Assert.Single(new AssessmentRepository(database).Get("mixed").Words!);
             Assert.Equal(ProjectionJson.Serialize(evidence), ProjectionJson.Serialize(stored.AnalysisComparison));
@@ -729,7 +729,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
                 MissedApproved = missedLink is null ? null : [new ParserReading([
                     new ParserReadingMorph("captured form", "captured gloss", "noun", null, false, missedLink)])],
                 Morphology = parsed && word == SeededProject.AnalysedWordForm ? project.Morphology : null,
-            }).ToArray(), null, null, [])
+            }).ToArray())
         ));
     }
 

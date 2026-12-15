@@ -1238,7 +1238,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 StoredAnalyses = [new ParserReading([new ParserReadingMorph("synthetic", "", "", null, false, null)
                     { GrammaticalInfoId = msaId }]) { StoredAnalysisOpinion = ReadingGrade.Approved }],
             };
-            var attributed = WarningWordsQuery.YourWordsOf(finding, [word], [])!;
+            var attributed = WarningWordsQuery.YourWordsOf(finding, [word])!;
             if (conflicting)
             {
                 Assert.Equal(WarningAttributionReason.WrongClass, reach.Reason);

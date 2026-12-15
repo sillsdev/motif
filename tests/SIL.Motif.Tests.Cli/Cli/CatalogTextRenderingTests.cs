@@ -199,15 +199,6 @@ public sealed class CatalogTextRenderingTests
     }
 
     [Fact]
-    public void TimingTextCarriesTheKindAlongsideTheKey()
-    {
-        var response = new TimingResponse("assessment", "all", "rule", 1, 1, 1, [],
-            [new TimingAggregateRow("rule-key", "Plural", 1, 1, 1) { Kind = "morph_rule" }], []);
-        var text = CommandTextRenderer.Render(CommandOutcome<TimingResponse>.Success(response), asJson: false).Output;
-        Assert.Contains("[morph_rule:rule-key]", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void OverviewTextShowsSelectionSourcesCoverageAccuracyAndTiming()
     {
         var response = new OverviewResponse(
@@ -322,21 +313,6 @@ public sealed class CatalogTextRenderingTests
         Assert.DoesNotContain("0%", rendered.Output);
     }
 
-    [Fact]
-    public void TimingTextWarnsWhenTheProjectIsStale()
-    {
-        var response = new TimingResponse("assessment/1", "all", "rule", 1, 8, 400, [], [], [])
-        {
-            IsStale = true,
-            EvidenceRelation = TimingEvidenceRelation.SavedSince,
-            CurrentProjectIsStale = true,
-        };
-
-        var rendered = CommandTextRenderer.Render(CommandOutcome<TimingResponse>.Success(response), asJson: false);
-
-        Assert.Contains("FieldWorks has changed since the current Baseline", rendered.Output, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData(20_000_000L, "Work limit:      20,000,000 parser work")]
     [InlineData(null, "Work limit:      none")]
@@ -356,35 +332,6 @@ public sealed class CatalogTextRenderingTests
     }
 
     [Fact]
-    public void OverviewTextDoesNotExposeUnpairedWorkOrTime()
-    {
-        using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        var response = new OverviewResponse(
-            "Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), null, 2, 1, 0, 2, 2, 0, "assessment/1",
-            DateTimeOffset.Parse("2026-09-24T11:30:00Z"), 0.8, null, null,
-            new OverviewTextCoverage(2, 0, 0, 0, 2, 2), new OverviewAccuracy(0, 0, 0, 0, 0, 0, 0, 0),
-            new OverviewTiming(400, 500, [new SlowWordTiming("Akjulule", 1007) { ParserWork = 7000 }], 0)
-            {
-                MeasuredWordCount = 2,
-                Work = new WordWorkSummary(2, 8000, 4000, 7000),
-                ParserWorkAggregates =
-                [
-                    new TimingWorkAggregate("morph_rule", "morph_rule", "morph_rule", 6000, false),
-                    new TimingWorkAggregate("unattributed", "unattributed", "unattributed", 2000, true),
-                ],
-                Attribution = new WordTimeAttribution(2, 800, 600, 200, 0.25, 0, false),
-            },
-            null);
-
-        var output = CommandTextRenderer.Render(CommandOutcome<OverviewResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("Work       comparison unavailable", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("8,000", output, StringComparison.Ordinal);
-        Assert.DoesNotContain(" ms", output, StringComparison.Ordinal);
-
-    }
-
-    [Fact]
     public void OverviewTextSaysWhenWorkWasNotRecordedInsteadOfShowingATimeInItsPlace()
     {
         using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
@@ -399,37 +346,6 @@ public sealed class CatalogTextRenderingTests
 
         Assert.Contains("Work       comparison unavailable", output, StringComparison.Ordinal);
         Assert.DoesNotContain("1,007", output, StringComparison.Ordinal);
-
-    }
-
-    [Fact]
-    public void TimingTextListsObjectsWithoutUnpairedWorkOrTime()
-    {
-        using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        var response = new TimingResponse("assessment/1", "all", "rule", 2, 8, 400, [],
-            [
-                new TimingAggregateRow("guid-1", "Plural", 300, 0.375, 2) { Kind = "morph_rule", Calls = 40 },
-                new TimingAggregateRow("guid-2", "Plural", 200, 0.25, 1) { Kind = "lex_entry" },
-            ], [])
-        {
-            Attribution = new WordTimeAttribution(2, 800, 500, 302, 0.3775, 2, true),
-            Work = new WordWorkSummary(2, 1000, 500, 600),
-            ParserWorkAggregates =
-            [
-                new TimingWorkAggregate("guid-1", "Plural", "morph_rule", 600, false),
-                new TimingWorkAggregate("guid-2", "Plural", "lex_entry", 300, false),
-                new TimingWorkAggregate("unattributed", "unattributed", "unattributed", 100, true),
-            ],
-        };
-
-        var output = CommandTextRenderer.Render(CommandOutcome<TimingResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("Parser work comparison for 2 word(s)", output, StringComparison.Ordinal);
-        Assert.Contains("Plural [morph_rule:guid-1]: comparison unavailable", output, StringComparison.Ordinal);
-        Assert.Contains("Plural [lex_entry:guid-2]: comparison unavailable", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("1,000", output, StringComparison.Ordinal);
-        Assert.DoesNotContain(" ms", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("60.0%", output, StringComparison.Ordinal);
 
     }
 
@@ -552,62 +468,6 @@ public sealed class CatalogTextRenderingTests
         { DroppedGrammar = dropped }), asJson: false).Output;
 
     [Fact]
-    public void TimingTextNamesUnpairedObjectsWithoutInventingWork()
-    {
-        using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        const string authored = "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA";
-        const string other = "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB";
-        var response = new TimingResponse("assessment/1", "all", "rule", 2, 8, 400, [],
-            [
-                new TimingAggregateRow(authored, "Plural", 300, 0.375, 2) { Kind = "morph_rule", IdentityQuality = "authored" },
-                new TimingAggregateRow(other, "Past", 200, 0.25, 1) { Kind = "morph_rule", IdentityQuality = "authored" },
-            ], [])
-        {
-            Work = new WordWorkSummary(2, 1000, 500, 600),
-            ParserWorkAggregates =
-            [
-                new TimingWorkAggregate(authored.ToLowerInvariant(), "Plural", "morph_rule", 600, false)
-                    { IdentityQuality = "authored" },
-                new TimingWorkAggregate("unattributed", "unattributed", "unattributed", 400, true),
-            ],
-        };
-
-        var output = CommandTextRenderer.Render(CommandOutcome<TimingResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("Plural [morph_rule:" + authored + "]: comparison unavailable", output, StringComparison.Ordinal);
-        Assert.Contains("Past [morph_rule:" + other + "]: comparison unavailable", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("600 parser work", output, StringComparison.Ordinal);
-
-    }
-
-    [Fact]
-    public void TimingTextDoesNotPresentWorkSharesAsChanges()
-    {
-        using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        var response = new TimingResponse("assessment/1", "all", "rule", 1, 8, 400, [],
-            [
-                new TimingAggregateRow("parser:strata", "parser", 50, 0.5, 1)
-                    { Kind = "parser", IdentityQuality = "synthetic" },
-            ], [])
-        {
-            Work = new WordWorkSummary(1, 100, 100, 100),
-            ParserWorkAggregates =
-            [
-                new TimingWorkAggregate("parser:strata", "parser", "parser", 30, false) { IdentityQuality = "synthetic" },
-                new TimingWorkAggregate("rule-r", "R", "morph_rule", 60, false) { IdentityQuality = "authored" },
-                new TimingWorkAggregate("unattributed", "unattributed", "unattributed", 10, true),
-            ],
-        };
-
-        var output = CommandTextRenderer.Render(CommandOutcome<TimingResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("parser [parser:parser:strata]: comparison unavailable", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("30.0%", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("10 parser work", output, StringComparison.Ordinal);
-
-    }
-
-    [Fact]
     public void AssessSummaryTextNamesTheLimitWithoutRawWork()
     {
         var page = new System.Text.Json.Nodes.JsonObject
@@ -647,45 +507,6 @@ public sealed class CatalogTextRenderingTests
 
         Assert.Contains("Stopped at a limit (30): big, huge and 28 more", text, StringComparison.Ordinal);
         Assert.Contains("parse.state = capped or parse.state = timed-out", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TimingTextShowsNoPerRowWorkWhenItWasNotRecordedForEveryWord()
-    {
-        using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        var response = new TimingResponse("assessment/1", "all", "kind", 1, 8, 400, [],
-            [new TimingAggregateRow("morph_rule", "morph_rule", 300, 1, 1) { Kind = "morph_rule" }], [])
-        {
-            Attribution = new WordTimeAttribution(1, 300, 300, 0, 0, 0, false),
-        };
-
-        var output = CommandTextRenderer.Render(CommandOutcome<TimingResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("comparison unavailable", output, StringComparison.Ordinal);
-        Assert.Contains("morph_rule [morph_rule:morph_rule]", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("300", output, StringComparison.Ordinal);
-
-    }
-
-    [Fact]
-    public void TimingTextDoesNotExposeCostliestWordCounters()
-    {
-        using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        var response = new TimingResponse("assessment/1", "all", "rule", 3, 8, 400, [], [],
-            [
-                new WordRuleTiming("mwalimu", 5, 3) { ParserWork = 7000, WordParserWork = 9000, WordTimeMs = 50, ShareOfWordTime = 0.1 },
-                new WordRuleTiming("kitabu", 40, 2) { ParserWork = 900, WordParserWork = 900, WordTimeMs = 80, ShareOfWordTime = 0.5 },
-                new WordRuleTiming("hawajafika", 60, 1) { WordTimeMs = 100, ShareOfWordTime = 0.6 },
-                new WordRuleTiming("sikilizeni", 7, 4) { ParserWork = 12 },
-                new WordRuleTiming("tupu", 1, 1) { ParserWork = 0, WordParserWork = 0 },
-            ]);
-
-        var output = CommandTextRenderer.Render(CommandOutcome<TimingResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("comparison unavailable", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("7,000", output, StringComparison.Ordinal);
-        Assert.DoesNotContain(" ms", output, StringComparison.Ordinal);
-
     }
 
     [Fact]

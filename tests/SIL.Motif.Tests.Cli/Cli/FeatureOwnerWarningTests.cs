@@ -175,7 +175,7 @@ public sealed class FeatureOwnerWarningTests(PristineProjectFixture pristine)
         };
 
     private static GrammarWarning WithWords(GrammarWarning finding, AssessmentWordResult word) =>
-        finding with { YourWords = WarningWordsQuery.YourWordsOf(finding, [word], []) };
+        finding with { YourWords = WarningWordsQuery.YourWordsOf(finding, [word]) };
 
     private static string Render(GrammarWarning finding) => CommandTextRenderer.Render(
         CommandOutcome<WarningsResponse>.Success(new(true, true, [finding], [], 1, 0)), asJson: false).Output;

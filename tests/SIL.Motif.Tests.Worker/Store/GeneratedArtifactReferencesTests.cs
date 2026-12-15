@@ -1559,7 +1559,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
     private static BatchInvocationEvidence NewInvocation(string id, string sourcePath) =>
         new(id, sourcePath, Digest('1'), Digest('2'), "/private/run/words.txt", Digest('3'),
             "/private/run/result.tsv", Digest('4'), "/private/run/stderr.txt", Digest('5'), null,
-            ParserWorkLimit.Default, 2, false);
+            ParserWorkLimit.Default, 2);
 
     private static AssessmentFixture NewAssessment(string id, BaselineToken token, string? invocationId,
         AssessmentFixture? replacement) => new(id, token, invocationId, replacement?.Id);

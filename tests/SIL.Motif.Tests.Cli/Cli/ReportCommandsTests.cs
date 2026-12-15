@@ -143,27 +143,6 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.False(ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null, file)).Succeeded);
     }
 
-    [Fact]
-    public void ATimingAnswerOverTheReadBudgetIsRefusedWithoutOutAndWrittenWholeToAFileWithIt()
-    {
-        _timed = true;
-        var assessmentId = RecordAssessment("Coverage", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", true)).ToArray());
-        TimingRequest Ask(string? file = null) => new(_project, assessmentId, WordSet: "all", By: "kind", Top: 1000, Out: file);
-
-        var refused = SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask());
-        Assert.Equal("timing.over-budget", refused.Refusal!.Code);
-        Assert.Contains("--top", refused.Refusal.Message, StringComparison.Ordinal);
-
-        var file = Path.Combine(_root, "timing.json");
-        var written = SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask(file));
-        Assert.True(written.Succeeded, written.Refusal?.Message);
-        Assert.Empty(written.Value!.SlowestWords);
-        Assert.Empty(written.Value.Words);
-        Assert.Equal(file, written.Value.Out!.Path);
-        Assert.True(written.Value.Out.Rows > 0);
-        Assert.False(SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask(file)).Succeeded);
-    }
-
     [Theory]
     [InlineData("missing")]
     [InlineData("older")]

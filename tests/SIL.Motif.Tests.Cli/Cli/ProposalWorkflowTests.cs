@@ -1230,7 +1230,7 @@ public sealed class ProposalWorkflowTests : IDisposable
                         false, false, false,
                         [new ParseAnalysis([new ParseMorph(formGuid, msaGuid, null, null)]),
                          new ParseAnalysis([new ParseMorph(formGuid, msaGuid, null, "chosen-second")])], []),
-                }], null, null, [])
+                }])
         ));
         }
         var pending = PendingChanges.Load(new PendingChangesRequest(_fwDataPath, ProductVersion));

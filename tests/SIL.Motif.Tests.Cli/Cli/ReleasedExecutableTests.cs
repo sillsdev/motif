@@ -43,17 +43,14 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
     [Theory]
     [InlineData("report")]
     [InlineData("report --list-kinds")]
-    [InlineData("compare")]
-    public async Task ReleasedReportAndComparisonReturnTypedJsonAndPersistTheirResults(string command)
+    public async Task ReleasedReportReturnsTypedJsonAndPersistsItsResult(string command)
     {
         var project = pristine.CopyProjectFile();
-        var fromId = RecordAssessment(project, firstWordParsed: true);
         var toId = RecordAssessment(project, firstWordParsed: false);
         string[] arguments = command switch
         {
             "report" => ["report", "--project", project, "--assessment", toId, "--kind", "coverage", "--json"],
             "report --list-kinds" => ["report", "--list-kinds", "--json"],
-            "compare" => ["compare", "--project", project, "--from", fromId, "--to", toId, "--json"],
             _ => throw new ArgumentOutOfRangeException(nameof(command)),
         };
 
@@ -77,20 +74,6 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
                 var kinds = Json<ReportKindListResponse>(result);
                 Assert.Contains(kinds.Kinds, kind => kind.Kind == "coverage" && kind.Description.Length > 0);
                 Assert.Contains(kinds.Kinds, kind => kind.Kind == "correctness" && kind.Description.Length > 0);
-                break;
-            case "compare":
-                var comparison = Json<CompareResponse>(result);
-                Assert.Equal(fromId, comparison.FromAssessmentId);
-                Assert.Equal(toId, comparison.ToAssessmentId);
-                Assert.Equal("pangloss", comparison.Assessor);
-                Assert.Equal(2, comparison.FromWordCount);
-                Assert.Equal(2, comparison.ToWordCount);
-                Assert.Equal(2, comparison.SharedWordCount);
-                Assert.False(comparison.TokeniserMismatch);
-                var storedDifference = new AssessmentRepository(database).Get(comparison.AssessmentId);
-                Assert.Equal("Difference", storedDifference.Kind);
-                Assert.Equal("pangloss", storedDifference.Assessor);
-                Assert.Equal("motifa", Assert.Single(storedDifference.Words!).Word);
                 break;
         }
     }

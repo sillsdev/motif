@@ -56,7 +56,7 @@ public sealed class ExpectedContextLegacySelectionTests : IDisposable
             BaselineToken: BaselineJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
             GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
             DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(
-                [SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(selection.Words[0], true)], null, null, [])));
+                [SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(selection.Words[0], true)])));
     }
 
     private bool IsCurrent(string id, Selection selection)

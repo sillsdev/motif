@@ -8,26 +8,12 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>
 /// Pins how a grammar finding reaches the Selection's words: by identity through the stored analyses that use what
-/// it reaches, by identity through the stored per-word rule times, by spelling only for letters and labelled so, and
+/// it reaches, by spelling only for letters and labelled so, and
 /// an explicit reason when no word attribution is possible. The join shows use, never cause.
 /// </summary>
 [Trait("MotifTestLevel", "Unit")]
 public sealed class WarningWordsQueryTests
 {
-    [Fact]
-    public void IncompleteObjectDetailReturnsKeptWordsWithCompletenessFlag()
-    {
-        var finding = Finding("missing", Subject("Rule", "rule",
-            new WarningReach(WarningWordsPath.Uses) { TimingKeys = [new TraceTimingKey("morph_rule", "rule")] }));
-        var detail = new ObjectTimingDetail(false, "Object timing detail kept for the 1 costliest words.");
-
-        var word = new AssessmentWordResult("kept", "analysed", false, "Search completed", 1, null);
-        var timing = new AssessmentObjectTiming("morph_rule", "rule", "authored", "analysis", "rule", "kept", 1, null, 10);
-        var result = WarningWordsQuery.WithYourWords(new GrammarCheckResponse([finding], true), [word], [timing], detail);
-
-        Assert.Equal(detail, result.ObjectTimingDetail);
-        Assert.Equal("kept", Assert.Single(Assert.Single(result.Findings).YourWords!.Words).Row.Word);
-    }
 
     [Fact]
     public void TypedWordsUseParserAnalysisIdentitiesWithoutFieldWorksAnalyses()
@@ -40,7 +26,7 @@ public sealed class WarningWordsQueryTests
         var finding = Finding("no-category", Subject("LexEntry", "trois",
             new WarningReach(WarningWordsPath.ThroughAllomorphs) { AllomorphIds = ["form-trois"] }));
 
-        var found = WarningWordsQuery.YourWordsOf(finding, [word], [])!;
+        var found = WarningWordsQuery.YourWordsOf(finding, [word])!;
 
         Assert.Equal(WarningAttributionState.ExactUses, found.State);
         Assert.Equal("trois", Assert.Single(found.Words).Row.Word);
@@ -56,7 +42,7 @@ public sealed class WarningWordsQueryTests
             }).ToArray();
         var finding = Finding("unsegmentable", Subject("MoForm", "fenêtre",
             new WarningReach(WarningWordsPath.Uses) { AllomorphIds = ["form-fenetre"], Spellings = ["fenêtre"] }));
-        var found = WarningWordsQuery.YourWordsOf(finding, words, [])!;
+        var found = WarningWordsQuery.YourWordsOf(finding, words)!;
 
         Assert.Equal(WarningAttributionState.SpellingCandidates, found.State);
         Assert.Empty(found.Words);
@@ -73,7 +59,7 @@ public sealed class WarningWordsQueryTests
         };
         var finding = Finding("unsegmentable", Subject("MoForm", "chat",
             new WarningReach(WarningWordsPath.Uses) { AllomorphIds = ["form-chat"], Spellings = ["chat"] }));
-        var result = WarningWordsQuery.YourWordsOf(finding, [word], [])!;
+        var result = WarningWordsQuery.YourWordsOf(finding, [word])!;
         Assert.Empty(result.Words);
         Assert.Empty(result.SpellingCandidates);
     }
@@ -89,7 +75,7 @@ public sealed class WarningWordsQueryTests
         };
         var finding = Finding("no-category", Subject("LexEntry", "trois",
             new WarningReach(WarningWordsPath.ThroughAllomorphs) { AllomorphIds = [id] }));
-        var result = WarningWordsQuery.YourWordsOf(finding, [word], [])!;
+        var result = WarningWordsQuery.YourWordsOf(finding, [word])!;
         Assert.Equal("trois", Assert.Single(result.Words).Row.Word);
     }
 
@@ -125,9 +111,6 @@ public sealed class WarningWordsQueryTests
         Word("wamefika", "analysed", Wa, Fik, Fv),
     ];
 
-    private static AssessmentObjectTiming Timing(string kind, string key, string word, int attempts, long ns) =>
-        new(kind, key, "authored", "analysis", "Vowel harmony", word, attempts, null, ns);
-
     private static GrammarWarningPart Subject(string kind, string title, WarningReach? reach, string? guid = "g") =>
         new(title, guid is null ? GrammarWarningPartRole.Text : GrammarWarningPartRole.Object, guid, kind)
         {
@@ -139,9 +122,8 @@ public sealed class WarningWordsQueryTests
     private static GrammarWarning Finding(string code, params GrammarWarningPart[] subjects) =>
         new(GrammarDiagnosticLevel.Warning, code, subjects, [], code) { Code = code };
 
-    private static WarningWords YourWords(GrammarWarning finding,
-        params AssessmentObjectTiming[] timings) =>
-        WarningWordsQuery.YourWordsOf(finding, Words, timings)!;
+    private static WarningWords YourWords(GrammarWarning finding) =>
+        WarningWordsQuery.YourWordsOf(finding, Words)!;
 
     [Fact]
     public void AnAllomorphsWordsAreTheAnalysesThatUseItByIdentityNeverBySpelling()
@@ -175,38 +157,6 @@ public sealed class WarningWordsQueryTests
         Assert.Equal([WarningWordsPath.ThroughAllomorphs], found.Paths);
         Assert.Equal(["walikata", "anakata", "wamefika"], found.Words.Select(word => word.Row.Word));
         Assert.Equal([("Lost", 2), ("Kept", 1)], found.ByMeaning.Select(meaning => (meaning.Meaning, meaning.Words)));
-    }
-
-    [Fact]
-    public void ANaturalClassReachesWordsThroughItsEnvironmentsAllomorphsAndTheRulesThatRanOnIt()
-    {
-        var rule = new TraceTimingKey("phon_rule", "5C9E433D-CC9B-4D12-B8CB-B5840F46DBD2");
-        var found = YourWords(Finding("hc-bad-class", Subject("PhNaturalClass", "V",
-                new WarningReach(WarningWordsPath.ThroughEnvironmentsAndRules)
-                {
-                    AllomorphIds = [Kat.AllomorphId!],
-                    TimingKeys = [rule],
-                })),
-            Timing("phon_rule", "5c9e433d-cc9b-4d12-b8cb-b5840f46dbd2", "anakata", 3, 300),
-            Timing("phon_rule", "5c9e433d-cc9b-4d12-b8cb-b5840f46dbd2", "walikula", 2, 200));
-
-        Assert.Equal(["walikata", "walikula", "anakata"], found.Words.Select(word => word.Row.Word));
-        Assert.Equal([null, 2, 3], found.Words.Select(word => word.Calls));
-    }
-
-    [Fact]
-    public void ARulesWordsComeFromTheStoredRuleTimesByKey()
-    {
-        var found = YourWords(Finding("hc-unused-rule", Subject("PhRegularRule", "Vowel harmony",
-                new WarningReach(WarningWordsPath.RuleTimes) { TimingKeys = [new TraceTimingKey("phon_rule", "rule-1")] })),
-            Timing("phon_rule", "rule-1", "wamefika", 4, 400),
-            Timing("phon_rule", "rule-2", "walikata", 4, 400),
-            Timing("morph_rule", "rule-1", "anakata", 4, 400),
-            Timing("phon_rule", "rule-1", "ngozi", 0, 0));
-
-        Assert.Equal([WarningWordsPath.RuleTimes], found.Paths);
-        Assert.Equal([("wamefika", 4, 400L)],
-            found.Words.Select(word => (word.Row.Word, word.Calls ?? 0, word.ElapsedNs ?? 0)));
     }
 
     [Fact]
@@ -351,7 +301,7 @@ public sealed class WarningWordsQueryTests
     {
         var finding = Finding("hc-unsegmentable", Subject("MoForm", "kat", reach: null));
 
-        Assert.Null(WarningWordsQuery.YourWordsOf(finding, Words, []));
+        Assert.Null(WarningWordsQuery.YourWordsOf(finding, Words));
         Assert.Null(WarningWordsQuery.Touched([finding]));
     }
 
@@ -369,7 +319,7 @@ public sealed class WarningWordsQueryTests
             Finding("fwdata.no-usable-allomorphs"),
         ], HasBaseline: true);
 
-        var touched = WarningWordsQuery.Touched(WarningWordsQuery.WithYourWords(check, Words, []).Findings)!;
+        var touched = WarningWordsQuery.Touched(WarningWordsQuery.WithYourWords(check, Words).Findings)!;
 
         Assert.Equal(3, touched.Words);
         Assert.Equal(2, touched.NoParse);
