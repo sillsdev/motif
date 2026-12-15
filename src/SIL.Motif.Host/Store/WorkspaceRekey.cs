@@ -33,7 +33,7 @@ public static class WorkspaceRekey
         if (string.Equals(oldKey, newKey, StringComparison.Ordinal)) return 0;
         var tables = TablesWithKey(connection, transaction);
         if (tables.Any(table => Count(connection, transaction, table, newKey) > 0))
-            throw new InvalidOperationException("The store already holds rows under the new workspace key.");
+            throw new NewKeyHoldsRowsException();
         // Children name the Baselines row they belong to, so every table moves before the keys are checked.
         using (var defer = connection.CreateCommand())
         {
@@ -101,4 +101,7 @@ public static class WorkspaceRekey
         command.Parameters.AddWithValue("$key", key);
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
+
+    /// <summary>The new workspace key already has rows, so moving the old key's rows to it would merge two projects.</summary>
+    public sealed class NewKeyHoldsRowsException() : InvalidOperationException("The store already holds rows under the new workspace key.");
 }

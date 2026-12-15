@@ -110,7 +110,7 @@ internal static int TrialGateExitCode(TrialGate gate) => gate.State switch
 /// <summary>The read-only store scope a catalog verb runs in, or <see langword="null"/> for a verb that may write.</summary>
 internal static IDisposable? ReadVerbScope(CommandDescriptor? command) =>
     command?.Agent == AgentClass.Read ? ReadVerbStoreAccess.BeginRead(command.Name)
-    : command is { OnlyReadsStore: true } ? ReadVerbStoreAccess.BeginWithoutRecapture(command.Name) : null;
+    : command is { NeverRecapturesBaseline: true } ? ReadVerbStoreAccess.BeginWithoutRecapture(command.Name) : null;
 
 internal static int Run(
     string[] args,

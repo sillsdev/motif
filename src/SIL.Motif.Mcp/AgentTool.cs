@@ -267,12 +267,12 @@ internal sealed record AgentTool(
     public IReadOnlyList<Exposure.ToolRoute> Routes { get; init; } = [];
 
     /// <summary>True when every catalogued command the tool carries out only reads the store, so it never recaptures a missing Baseline.</summary>
-    public bool OnlyReadsStore => Class == AgentClass.Read || OnlyReadsStoreExplicit ||
+    public bool NeverRecapturesBaseline => Class == AgentClass.Read || NeverRecapturesBaselineExplicit ||
         Routes.Count > 0 && Routes.All(route => SIL.Motif.Commands.Catalog.CommandCatalog.All
-            .Any(command => command.Name == route.Command && command.OnlyReadsStore));
+            .Any(command => command.Name == route.Command && command.NeverRecapturesBaseline));
 
     /// <summary>Set by a tool that is built over no catalogued command and only reads the store.</summary>
-    public bool OnlyReadsStoreExplicit { get; init; }
+    public bool NeverRecapturesBaselineExplicit { get; init; }
 
     public bool NeedsProject { get; init; } = true;
 

@@ -176,12 +176,12 @@ public static class CommandCatalog
         new CommandDescriptor("report", typeof(ProduceReportRequest), typeof(ReportResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("report --list-kinds", typeof(ListReportKindsRequest), typeof(ReportKindListResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony", typeof(EnqueueParsimonyReportRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate),
-        new CommandDescriptor("parsimony --wait", typeof(WaitForParsimonyReportRequest), typeof(ParsimonyReportResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
-        new CommandDescriptor("parsimony --measure all --wait", typeof(WaitForParsimonyReportSetRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("parsimony --wait", typeof(WaitForParsimonyReportRequest), typeof(ParsimonyReportResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
+        new CommandDescriptor("parsimony --measure all --wait", typeof(WaitForParsimonyReportSetRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
         new CommandDescriptor("parsimony --rule-attempts", typeof(CheckRuleAttemptsRequest), typeof(SIL.Motif.Contract.Review.RuleAttemptSummary), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony --group", typeof(EnqueueParsimonyGroupRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate),
-        new CommandDescriptor("parsimony --dry-run", typeof(EnqueueParsimonyCandidateRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
-        new CommandDescriptor("parsimony --dry-run --wait", typeof(WaitForParsimonyCandidateRequest), typeof(ParsimonyCandidateEvidenceResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("parsimony --dry-run", typeof(EnqueueParsimonyCandidateRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
+        new CommandDescriptor("parsimony --dry-run --wait", typeof(WaitForParsimonyCandidateRequest), typeof(ParsimonyCandidateEvidenceResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
         new CommandDescriptor("parsimony status", typeof(ReadProposalParsimonyStatusRequest), typeof(ProposalParsimonyStatus), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony show", typeof(ShowParsimonyReportRequest), typeof(ParsimonyReportResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony latest", typeof(ReadLatestParsimonyReportRequest), typeof(ParsimonyLatestReportResponse), CommandSurface.Released, AgentClass.Read),
@@ -189,7 +189,7 @@ public static class CommandCatalog
             typeof(RetirementReviewQueryResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony measures", typeof(ListParsimonyMeasuresRequest), typeof(ParsimonyMeasureCatalogResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony expectations", typeof(ReadParsimonyExpectationsRequest), typeof(ParsimonyExpectationProjection), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("parsimony view", typeof(ReadParsimonyViewRequest), typeof(ParsimonyNamedViewResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("parsimony view", typeof(ReadParsimonyViewRequest), typeof(ParsimonyNamedViewResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
         new CommandDescriptor("parsimony record-types", typeof(ListNotebookRecordTypesRequest),
             typeof(NotebookRecordTypesResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony dispose", typeof(RecordParsimonyDispositionFromFindingRequest),
@@ -204,7 +204,7 @@ public static class CommandCatalog
             typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.HumanOnly),
 
         // CompareCommands
-        new CommandDescriptor("compare", typeof(ProduceComparisonRequest), typeof(CompareResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("compare", typeof(ProduceComparisonRequest), typeof(CompareResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
 
         // BaselineCaptureCommand
         new CommandDescriptor("baseline capture", typeof(BaselineCaptureRequest), typeof(BaselineCaptureResponse), CommandSurface.Released, AgentClass.Evaluate),
@@ -213,7 +213,7 @@ public static class CommandCatalog
         new CommandDescriptor("assess", typeof(AssessRequest), typeof(AssessCommandResponse), CommandSurface.Released, AgentClass.Evaluate),
 
         // StatsCommand
-        new CommandDescriptor("stats", typeof(StatsRequest), typeof(StatsCommandResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("stats", typeof(StatsRequest), typeof(StatsCommandResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
 
         // Saved default Selection
         new CommandDescriptor("project create", typeof(ProjectCreateRequest),
@@ -306,7 +306,7 @@ public static class CommandCatalog
         new CommandDescriptor("workset build", typeof(WorksetBuildRequest), typeof(WorksetBuildResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("proposal trial", typeof(ProposalTrialRequest), typeof(ProposalTrialAnswer), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("warnings", typeof(WarningsRequest), typeof(WarningsResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
         new CommandDescriptor("grammar progress", typeof(GrammarProgressRequest), typeof(GrammarProgressResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("grammar duplication", typeof(GrammarDuplicationRequest), typeof(GrammarDuplicationResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("query timing", typeof(TimingRequest), typeof(TimingResponse), CommandSurface.Released, AgentClass.Read),
@@ -314,23 +314,23 @@ public static class CommandCatalog
 
 
         // ExplainQuery: why the parser did what it did for one word or morpheme, in any grammar state
-        new CommandDescriptor("explain", typeof(ExplainRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("explain", typeof(ExplainRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
         new CommandDescriptor("forms transduce", typeof(FormsTransduceRequest), typeof(FormsTransduceResponse), CommandSurface.Released, AgentClass.Draft),
 
 
         // JobCommands
-        new CommandDescriptor("dry-run", typeof(EnqueueDryRunRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
-        new CommandDescriptor("dry-run --wait", typeof(WaitForDryRunRequest), typeof(DryRunProjection), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("dry-run", typeof(EnqueueDryRunRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
+        new CommandDescriptor("dry-run --wait", typeof(WaitForDryRunRequest), typeof(DryRunProjection), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
         new CommandDescriptor("trial", typeof(EnqueueTrialRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate),
-        new CommandDescriptor("trial --wait", typeof(WaitForJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("trial --wait", typeof(WaitForJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
         new CommandDescriptor("jobs wait", typeof(JobsWaitRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("jobs show", typeof(ShowJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("jobs assessments", typeof(JobAssessmentsRequest), typeof(JobAssessmentsResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("jobs list", typeof(ListActiveJobsRequest), typeof(JobQueueListResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("worker stop", typeof(WorkerStopRequest), typeof(WorkerStopResponse), CommandSurface.Released, AgentClass.Draft),
-        new CommandDescriptor("jobs cancel", typeof(CancelJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
-        new CommandDescriptor("jobs requeue", typeof(RequeueJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
-        new CommandDescriptor("jobs move", typeof(MoveJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { OnlyReadsStore = true },
+        new CommandDescriptor("jobs cancel", typeof(CancelJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
+        new CommandDescriptor("jobs requeue", typeof(RequeueJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
+        new CommandDescriptor("jobs move", typeof(MoveJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
 
         // ProposalStandingsCommand
         new CommandDescriptor("proposals", typeof(ProposalStandingsRequest), typeof(ProposalStandings), CommandSurface.Released, AgentClass.Read),

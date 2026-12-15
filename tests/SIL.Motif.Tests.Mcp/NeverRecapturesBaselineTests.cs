@@ -4,7 +4,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
 
-public sealed class OnlyReadsStoreTests
+public sealed class NeverRecapturesBaselineTests
 {
     [Fact]
     public void EveryToolReadsOnlyExactlyWhenEveryCatalogCommandItCarriesDoes()
@@ -13,8 +13,8 @@ public sealed class OnlyReadsStoreTests
         foreach (var exposed in tools.Where(tool => tool.Tool.Routes.Count > 0))
             Assert.Equal(
                 exposed.Tool.Class == AgentClass.Read || exposed.Tool.Routes.All(route =>
-                    CommandCatalog.All.Any(command => command.Name == route.Command && command.OnlyReadsStore)),
-                exposed.Tool.OnlyReadsStore);
+                    CommandCatalog.All.Any(command => command.Name == route.Command && command.NeverRecapturesBaseline)),
+                exposed.Tool.NeverRecapturesBaseline);
     }
 
     [Theory]
@@ -23,5 +23,5 @@ public sealed class OnlyReadsStoreTests
     [InlineData("motif_parsimony_view")]
     public void TheReadingEvaluateToolsNeverRecapture(string name) =>
         Assert.True(MotifMcpServer.Expose(new ToolProfile("all", null, null, "concise", [], AllTools: true))
-            .Single(tool => tool.Name == name).Tool.OnlyReadsStore);
+            .Single(tool => tool.Name == name).Tool.NeverRecapturesBaseline);
 }

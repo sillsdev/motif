@@ -58,7 +58,7 @@ public sealed partial class MotifDatabase
                     ("$new", newProject.FullFwDataPath), ("$old", stored.FullFwDataPath));
             // Rows are keyed by the path, so they move to the key the new path derives in the same transaction.
             try { WorkspaceRekey.Rekey(connection, transaction, workspaceKeyOf(stored), workspaceKeyOf(newProject)); }
-            catch (InvalidOperationException)
+            catch (WorkspaceRekey.NewKeyHoldsRowsException)
             {
                 throw new StoreRelocationRefusedException("store.other-project",
                     "The store already holds rows under the new project path, so it will not merge the old project's rows into them.");
