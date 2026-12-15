@@ -17,6 +17,7 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Worker.Sources;
 

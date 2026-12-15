@@ -10,6 +10,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Worker;
 

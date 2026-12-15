@@ -1,6 +1,7 @@
 using SIL.Motif.Host;
 using System.Runtime.CompilerServices;
 using SIL.Motif.Worker;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.TestFixtures;
 

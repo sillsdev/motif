@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.PanGloss;
 

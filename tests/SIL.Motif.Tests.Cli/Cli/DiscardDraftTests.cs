@@ -12,6 +12,7 @@ using SIL.Motif.Worker;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Commands.Catalog;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 

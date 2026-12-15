@@ -6,6 +6,7 @@ using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Ids;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Worker;
 

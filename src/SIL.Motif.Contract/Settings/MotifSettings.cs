@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace SIL.Motif.Host;
+namespace SIL.Motif.Contract.Settings;
 
 /// <summary>One <c>MOTIF_*</c> environment variable: its name, who sets it and what it does.</summary>
 /// <param name="Name">The variable's name, which always starts with <c>MOTIF_</c>.</param>
@@ -68,6 +68,9 @@ public static class MotifSettings
 
     public static readonly Setting WritingSystemRepositoryPath = Operator("MOTIF_WRITING_SYSTEM_REPOSITORY_PATH",
         "Selects the shared writing-system repository folder in place of the one FieldWorks keeps.");
+
+    public static readonly Setting RecordStoreWorkers = Operator("MOTIF_RECORD_STORE_WORKERS",
+        "Overrides how many threads the verified read and the history scan use: a positive integer, 1 meaning sequential.");
 
     public static readonly Setting SldrOnline = Operator("MOTIF_SLDR_ONLINE",
         "Set to allow SLDR lookups over the network; by default a project open never goes online.");

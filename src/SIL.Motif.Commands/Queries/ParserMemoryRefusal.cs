@@ -3,6 +3,7 @@ using System.Globalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands.Queries;
 

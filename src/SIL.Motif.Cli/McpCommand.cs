@@ -1,6 +1,7 @@
 using SIL.Motif.Mcp;
 using SIL.Motif.Host;
 using SIL.Motif.Worker;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Cli;
 

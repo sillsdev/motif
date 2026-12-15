@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Host;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Scripture;
 

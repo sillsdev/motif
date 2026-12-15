@@ -11,6 +11,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 

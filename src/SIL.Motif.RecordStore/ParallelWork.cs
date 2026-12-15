@@ -1,16 +1,14 @@
 using System.Runtime.ExceptionServices;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.RecordStore;
 
 /// <summary>Bounded fan-out for the verified read and the history scan.</summary>
 internal static class ParallelWork
 {
-    /// <summary>Environment variable that overrides <see cref="DefaultWorkers"/>; a positive integer, 1 meaning sequential.</summary>
-    internal const string WorkersVariable = "MOTIF_RECORD_STORE_WORKERS";
-
     /// <summary>The environment override, else min(4, processors): the same budget the content load already uses.</summary>
     internal static int DefaultWorkers { get; } =
-        int.TryParse(Environment.GetEnvironmentVariable(WorkersVariable), out var configured) && configured > 0
+        int.TryParse(MotifSettings.Text(MotifSettings.RecordStoreWorkers), out var configured) && configured > 0
             ? Math.Min(configured, 64) : Math.Min(4, Environment.ProcessorCount);
 
     /// <summary>

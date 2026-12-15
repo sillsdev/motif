@@ -53,6 +53,7 @@ using SIL.Motif.Worker.Scheduling;
 using SIL.Motif.Worker.Store;
 using Xunit;
 using Xunit.Abstractions;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Worker;
 

@@ -2,6 +2,7 @@ using System.Threading;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.Store;
 

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Contract.Settings;
 using WorkerRunnerOptions = SIL.Motif.Worker.RunnerOptions;
 using WorkerRunnerIdentity = SIL.Motif.Worker.RunnerIdentity;
 

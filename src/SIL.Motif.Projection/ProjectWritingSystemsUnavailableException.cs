@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Projection;
 
@@ -9,9 +10,6 @@ namespace SIL.Motif.Projection;
 /// </summary>
 public sealed class ProjectWritingSystemsUnavailableException : Exception
 {
-    /// <summary>The environment variable that selects the shared writing-system repository.</summary>
-    public const string RepositorySetting = "MOTIF_WRITING_SYSTEM_REPOSITORY_PATH";
-
     private static readonly Regex LibLcmMissing =
         new(@"^The writing system (?<tag>.+) was not found in this manager\.?$", RegexOptions.CultureInvariant);
 
@@ -56,12 +54,12 @@ public sealed class ProjectWritingSystemsUnavailableException : Exception
         Exception? failure)
     {
         var store = StoreOf(fwDataPath);
-        var configured = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RepositorySetting));
+        var configured = !string.IsNullOrWhiteSpace(MotifSettings.Text(MotifSettings.WritingSystemRepositoryPath));
         var where = repository is null ? "the shared writing-system repository"
-            : configured ? $"the shared writing-system repository at {repository}, which {RepositorySetting} selects"
+            : configured ? $"the shared writing-system repository at {repository}, which {MotifSettings.WritingSystemRepositoryPath} selects"
             : $"the shared writing-system repository at {repository}";
         var remedy = configured
-            ? $"Unset {RepositorySetting} so Motif uses the repository FieldWorks keeps, or copy the project's " +
+            ? $"Unset {MotifSettings.WritingSystemRepositoryPath} so Motif uses the repository FieldWorks keeps, or copy the project's " +
               $"{store}{Path.DirectorySeparatorChar}*.ldml files into {repository ?? "that folder"}."
             : $"Open the project once in FieldWorks so it writes its writing systems, or copy the project's " +
               $"{store}{Path.DirectorySeparatorChar}*.ldml files into {repository ?? "that repository"}.";

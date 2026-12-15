@@ -12,6 +12,7 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Sources;
 using Xunit;
 using Xunit.Abstractions;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Worker;
 

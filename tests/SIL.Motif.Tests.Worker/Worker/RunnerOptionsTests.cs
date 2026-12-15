@@ -3,6 +3,7 @@ using SIL.Motif.Host.Preferences;
 using SIL.Motif.Worker;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Worker;
 

@@ -1,4 +1,4 @@
-namespace SIL.Motif.Host;
+namespace SIL.Motif.Contract.Settings;
 
 /// <summary>
 /// The environment variables Motif settings read. A process reads its own; an in-process caller (the CLI entry

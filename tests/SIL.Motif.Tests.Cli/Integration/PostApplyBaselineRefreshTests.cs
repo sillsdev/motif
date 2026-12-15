@@ -7,6 +7,7 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using Xunit.Abstractions;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Integration;
 

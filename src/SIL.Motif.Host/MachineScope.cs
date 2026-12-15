@@ -3,6 +3,7 @@ using System.Text;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host;
 

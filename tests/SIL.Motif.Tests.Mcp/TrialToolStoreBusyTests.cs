@@ -16,6 +16,7 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Scheduling;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Mcp;
 

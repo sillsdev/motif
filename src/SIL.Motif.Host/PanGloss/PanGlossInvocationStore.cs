@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.PanGloss;
 

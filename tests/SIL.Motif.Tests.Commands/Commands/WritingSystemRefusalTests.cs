@@ -2,6 +2,7 @@ using SIL.Motif.Projection;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Settings;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -24,7 +25,7 @@ public sealed class WritingSystemRefusalTests
         Assert.Contains(Path.Combine(Path.GetTempPath(), "swh", "WritingSystemStore"), explained.Message, StringComparison.Ordinal);
         Assert.Contains(repository, explained.Message, StringComparison.Ordinal);
         // The suite selects a private repository through the setting, so the setting's remedy is the one given.
-        Assert.Contains(ProjectWritingSystemsUnavailableException.RepositorySetting, explained.Message, StringComparison.Ordinal);
+        Assert.Contains(MotifSettings.WritingSystemRepositoryPath.Name, explained.Message, StringComparison.Ordinal);
         Assert.Contains("Unset", explained.Message, StringComparison.Ordinal);
     }
 

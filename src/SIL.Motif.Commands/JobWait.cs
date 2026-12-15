@@ -7,6 +7,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands;
 

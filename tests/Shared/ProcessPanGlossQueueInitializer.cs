@@ -2,6 +2,7 @@ using SIL.Motif.Host;
 using System.Runtime.CompilerServices;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Installation;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.TestFixtures;
 

@@ -2,6 +2,7 @@ using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.PanGloss;
 
