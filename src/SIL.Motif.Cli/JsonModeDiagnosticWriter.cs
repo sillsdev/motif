@@ -24,7 +24,7 @@ internal sealed class JsonModeDiagnosticWriter(string logPath) : TextWriter(Cult
             : args.FirstOrDefault(argument => argument.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase));
         return new JsonModeDiagnosticWriter(!string.IsNullOrWhiteSpace(project)
             ? ProjectDiagnosticLog.PathFor(project)
-            : Path.Combine(runnerRoot, "motif.log"));
+            : ProjectDiagnosticLog.MachinePath(runnerRoot));
     }
 
     public override void Write(char value)

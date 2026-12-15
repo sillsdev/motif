@@ -18,6 +18,13 @@ public static class ProjectDiagnosticLog
         return Path.Combine(Path.GetDirectoryName(full)!, Path.GetFileNameWithoutExtension(full) + FileSuffix);
     }
 
+    /// <summary>Returns the log for a command that names no project, under the runner root.</summary>
+    public static string MachinePath(string runnerRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runnerRoot);
+        return Path.Combine(runnerRoot, "machine" + FileSuffix);
+    }
+
     /// <summary>Appends one UTC-stamped progress line; it returns <see langword="false"/> when the log cannot be written.</summary>
     public static bool AppendLine(string fwDataPath, string line)
     {
