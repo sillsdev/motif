@@ -197,6 +197,8 @@ function Initialize-MotifLinuxScratchRoot {
         [long] $MemAvailableBytes = -1
     )
 
+    # tmpfs placement relies on GNU df, /proc/meminfo and Unix file modes: Linux only.
+    if (-not $IsLinux) { return $null }
     if (-not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) {
         Write-Host "Test scratch: $SharedMemoryRoot is missing; using the system temporary folder."
         return $null
