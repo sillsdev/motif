@@ -30,12 +30,12 @@ public sealed class ApplyAdmissionProbeTests : IDisposable
 
         using var agent = SIL.Motif.Host.CallerIdentity.EnterAutonomousCli();
         var decision = ApplyAuthorization.Evaluate(fixture.Database, fixture.Project, record, content, manifest, null, null,
-            ApplyAdmissionPhase.All);
+            ApplyAdmissionPhase.Readiness);
 
         Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, decision.PendingRefusal?.Code);
         Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson,
             ApplyAdmission.Check(new ApplyAdmissionContext(fixture.Database, fixture.Project, saved.Id,
-                () => content.Operations, true))!.Code);
+                () => content.Operations, true), ApplyAdmissionPhase.Readiness)!.Code);
     }
 
     public void Dispose()

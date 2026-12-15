@@ -36,37 +36,7 @@ internal static class ProjectReadCache
     /// <summary>Reads one complete saved file through its private scratch copy, retaining that save's timestamp.</summary>
     internal static T ReadSaved<T>(ProjectLocator project, Func<SavedProjectFilesCopy, LcmCache, T> action)
     {
-        ArgumentNullException.ThrowIfNull(action);
-        var directory = Path.Combine(ScratchRoot ?? Path.Combine(Path.GetTempPath(), "SIL.Motif.ProjectRead"), Guid.NewGuid().ToString("N"));
-        try
-        {
-            SavedProjectFilesCopy copy;
-            try
-            {
-                copy = new SavedProjectFileCopier().CopyAsync(project.FullFwDataPath, directory,
-                    CancellationToken.None).GetAwaiter().GetResult();
-            }
-            catch (InvalidDataException)
-            {
-                throw new ProjectSavingException();
-            }
-            LcmCache cache;
-            try
-            {
-                cache = new FwDataProjectLoader().LoadScratchCache(copy.FwDataPath);
-            }
-            catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)
-            {
-                // The copy is deleted below, so the remedy names the project it was made from.
-                throw exception.ForProject(project.FullFwDataPath);
-            }
-            using (cache) return action(copy, cache);
-        }
-        finally
-        {
-            try { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
+        using var saved = new SavedProjectRead(project);
+        return saved.Read(action);
     }
 }

@@ -41,14 +41,19 @@ public sealed class ApplyAdmissionArchitectureTests
         Assert.Empty(offenders);
     }
 
+    // The calls and the phases each door asks for; deleting one changes a count or a phase and fails here.
     [Theory]
-    [InlineData("PendingChangesWorkflow.cs")]
-    [InlineData("ProposalCommands.cs")]
-    [InlineData("ApplyAuthorization.cs")]
-    public void EveryApplyDoorAndReviewAsksTheModule(string file)
+    [InlineData("ProposalCommands.cs", "ApplyAdmissionPhase.All) is { } admissionRefusal", 1)]
+    [InlineData("ProposalCommands.cs", "ApplyAdmissionPhase.Standing) is { } beforeMutationRefusal", 1)]
+    [InlineData("PendingChangesWorkflow.cs", "ApplyAdmissionPhase.Standing) is { } pendingRefusal", 1)]
+    [InlineData("PendingChangesWorkflow.cs", "ApplyAdmissionPhase.Content) is { } admissionRefusal", 1)]
+    [InlineData("ApplyAuthorization.cs", "ApplyAdmission.Check(", 1)]
+    public void EveryApplyDoorAsksTheModuleForItsPhase(string file, string needle, int count)
     {
         var path = Directory.EnumerateFiles(Source("SIL.Motif.Commands"), file, SearchOption.AllDirectories).Single();
-        Assert.Contains("ApplyAdmission.Check(", File.ReadAllText(path), StringComparison.Ordinal);
+        var text = File.ReadAllText(path);
+        Assert.Equal(count, text.Split(needle).Length - 1);
+        Assert.Equal(file == "ApplyAuthorization.cs" ? 1 : 2, text.Split("ApplyAdmission.Check(").Length - 1);
     }
 
     [Fact]

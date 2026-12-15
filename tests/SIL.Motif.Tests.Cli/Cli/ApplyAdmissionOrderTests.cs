@@ -140,7 +140,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))
             core = ProposalCommands.BuildApplyProjection(database,
                 new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)), proposalId).Refusal;
-        var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, NoTrial: true)).Refusal;
+        // With a Trial required, a door that skipped its rules would refuse for the missing Trial first.
+        var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null)).Refusal;
 
         Assert.Equal(CodeOf(rule), core?.Code);
         Assert.Equal(core?.Code, workflow?.Code);

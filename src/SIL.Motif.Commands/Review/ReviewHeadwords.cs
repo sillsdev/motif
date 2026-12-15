@@ -13,7 +13,7 @@ internal static class ReviewHeadwords
     /// The headword of the entry that owns the object each operation targets, keyed by operation id. An operation that
     /// targets nothing in the saved project, or an object no entry owns, has no key. <paramref name="notice"/> says so when the saved project could not be read.
     /// </summary>
-    internal static IReadOnlyDictionary<string, string> Of(ProjectLocator project, IReadOnlyList<DraftOperation> operations,
+    internal static IReadOnlyDictionary<string, string> Of(SavedProjectRead saved, IReadOnlyList<DraftOperation> operations,
         out string? notice)
     {
         notice = null;
@@ -21,7 +21,7 @@ internal static class ReviewHeadwords
         if (wanted.Length == 0) return new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
-            return ReadHeadwords(project, wanted);
+            return ReadHeadwords(saved, wanted);
         }
         catch (ProjectSavingException)
         {
@@ -30,9 +30,9 @@ internal static class ReviewHeadwords
         }
     }
 
-    private static Dictionary<string, string> ReadHeadwords(ProjectLocator project, DraftOperation[] wanted)
+    private static Dictionary<string, string> ReadHeadwords(SavedProjectRead saved, DraftOperation[] wanted)
     {
-        return ProjectReadCache.ReadSaved(project, (_, cache) =>
+        return saved.Read((_, cache) =>
         {
             var found = new Dictionary<string, string>(StringComparer.Ordinal);
             var repository = cache.ServiceLocator.ObjectRepository;

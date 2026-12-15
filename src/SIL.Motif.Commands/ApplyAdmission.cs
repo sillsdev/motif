@@ -22,10 +22,16 @@ internal enum ApplyAdmissionPhase
     /// <summary>What stands in the store whatever the Proposal holds.</summary>
     Standing = 1,
 
-    /// <summary>What the Proposal's own operations, Answers and evidence say.</summary>
+    /// <summary>What the Proposal's own operations and Answers say.</summary>
     Content = 2,
 
-    All = Standing | Content,
+    /// <summary>What the actor's attribution adds: the receipt it names and the autonomous Trial gate.</summary>
+    Attributed = 4,
+
+    /// <summary>What Review shows: every rule a person's Apply would meet before any attribution is read.</summary>
+    Readiness = Standing | Content,
+
+    All = Standing | Content | Attributed,
 }
 
 /// <summary>What one Apply door knows about the Proposal it asks about; the operations are read only if a rule needs them.</summary>
@@ -38,10 +44,20 @@ internal enum ApplyAdmissionPhase
 /// <param name="Applied">Whether the store already records the Proposal as applied, so its content rules no longer judge it.</param>
 /// <param name="Record">The stored Proposal, where the door has read it.</param>
 /// <param name="Envelope">The finalized envelope, for the rules that read Answers; null where a door has none.</param>
-/// <param name="Attribution">Who applies and how; null where the door has no attribution to judge.</param>
+/// <param name="Attribution">Who applies and how; the Attributed rules refuse to run without it.</param>
+/// <param name="Saved">The saved project a door already holds open, so the rules do not load it again.</param>
 internal sealed record ApplyAdmissionContext(MotifDatabase Database, ProjectLocator Project, CanonicalId ProposalId,
     Func<IReadOnlyList<OperationEnvelope>> Operations, bool Agent, bool IsPendingChanges = false, bool Applied = false,
-    ProposalRecord? Record = null, Proposal? Envelope = null, ApplyAttribution? Attribution = null);
+    ProposalRecord? Record = null, Proposal? Envelope = null, ApplyAttribution? Attribution = null,
+    SavedProjectRead? Saved = null)
+{
+    // A door that holds the saved project open for other reads shares it; otherwise a rule loads its own copy.
+    internal T ReadSavedProject<T>(Func<SIL.LCModel.LcmCache, T> read)
+    {
+        if (Saved is { } shared) return shared.Read((_, cache) => read(cache));
+        return ProjectReadCache.ReadSaved(Project, (_, cache) => read(cache));
+    }
+}
 
 /// <summary>
 /// The one ordered list of rules that decide whether a Proposal may be applied by this actor now, so the Apply doors
@@ -59,15 +75,15 @@ internal static class ApplyAdmission
         new("retire-approved", ApplyAdmissionPhase.Content, true, RetireApproved),
         new("missing-guide", ApplyAdmissionPhase.Content, true, MissingGuide),
         new("answers-held-by-trial", ApplyAdmissionPhase.Content, true, AnswersHeldByTrial),
-        new("receipt-matches", ApplyAdmissionPhase.Content, false, ReceiptMatches),
-        new("autonomous-trial-green", ApplyAdmissionPhase.Content, true, AutonomousTrialGreen),
+        new("receipt-matches", ApplyAdmissionPhase.Attributed, false, ReceiptMatches),
+        new("autonomous-trial-green", ApplyAdmissionPhase.Attributed, true, AutonomousTrialGreen),
     ];
 
     /// <summary>The rules in the order they run, by name.</summary>
     internal static IReadOnlyList<string> RuleNames => [.. Rules.Select(rule => rule.Name)];
 
     /// <summary>The first refusal among the rules of <paramref name="phases"/>, in list order, or null when the Proposal may be applied.</summary>
-    internal static Refusal? Check(ApplyAdmissionContext context, ApplyAdmissionPhase phases = ApplyAdmissionPhase.All)
+    internal static Refusal? Check(ApplyAdmissionContext context, ApplyAdmissionPhase phases)
     {
         foreach (var rule in Rules)
         {
@@ -81,13 +97,24 @@ internal static class ApplyAdmission
         context.Envelope is null ? null
             : SIL.Motif.Commands.Answers.AnswerStoreWriter.Preflight(context.Database, context.Project, context.ProposalId.Value, context.Envelope);
 
-    private static Refusal? ReceiptMatches(ApplyAdmissionContext context) =>
-        context.Attribution?.ReceiptPath is { } receiptPath && context.Record is { } record
-            ? TrialReceiptFile.Verify(context.Database, context.Project, record, receiptPath) : null;
+    // Asking for these rules without attribution fails loudly rather than skipping the gate.
+    private static (ApplyAttribution Attribution, ProposalRecord Record) Attributed(ApplyAdmissionContext context) =>
+        (context.Attribution ?? throw new InvalidOperationException("The attributed rules need the door's attribution."),
+            context.Record ?? throw new InvalidOperationException("The attributed rules need the stored Proposal."));
 
-    private static Refusal? AutonomousTrialGreen(ApplyAdmissionContext context) =>
-        context.Attribution?.Mode == ApplyModes.Autonomous && context.Record is { } record
+    private static Refusal? ReceiptMatches(ApplyAdmissionContext context)
+    {
+        var (attribution, record) = Attributed(context);
+        return attribution.ReceiptPath is { } receiptPath
+            ? TrialReceiptFile.Verify(context.Database, context.Project, record, receiptPath) : null;
+    }
+
+    private static Refusal? AutonomousTrialGreen(ApplyAdmissionContext context)
+    {
+        var (attribution, record) = Attributed(context);
+        return attribution.Mode == ApplyModes.Autonomous
             ? AutonomousTrialGate.Check(context.Database, context.Project, record, out _) : null;
+    }
 
     private static Refusal? OtherPendingChanges(ApplyAdmissionContext context)
     {
@@ -137,7 +164,6 @@ internal static class ApplyAdmission
                 : $"Apply {pronoun} with 'apply --all-pending', or remove {pronoun} with 'remove-pending-change --change-id'."));
     }
 
-
     // An agent's Apply is refused a Proposal that holds approvals a person staged and has not applied.
     private static Refusal? PersonApprovals(ApplyAdmissionContext context)
     {
@@ -150,7 +176,7 @@ internal static class ApplyAdmission
             $"Proposal {id} holds approvals a person staged and has not applied ({string.Join(", ", kinds)}). " +
             $"An agent does not apply them. Ask the person to run: " +
             (context.IsPendingChanges ? "motif apply --all-pending --project <fwdata>." : $"motif apply --proposal {id} --project <fwdata>."),
-            Fact(("proposalId", id), ("operationKinds", string.Join(",", kinds))));
+            ProposalCommands.Fact(("proposalId", id), ("operationKinds", string.Join(",", kinds))));
     }
 
     // An agent may not apply a grammar change it staged citing no Guide section.
@@ -167,7 +193,7 @@ internal static class ApplyAdmission
             $"({string.Join(", ", uncited.Select(operation => operation.OperationId.Value).Take(5))}). " +
             "An agent does not apply them. Restage them with --guide <section-id>, or ask the person to run: " +
             (context.IsPendingChanges ? "motif apply --all-pending --project <fwdata>." : $"motif apply --proposal {id} --project <fwdata>."),
-            Fact(("proposalId", id), ("operationIds", string.Join(",", uncited.Select(operation => operation.OperationId.Value)))));
+            ProposalCommands.Fact(("proposalId", id), ("operationIds", string.Join(",", uncited.Select(operation => operation.OperationId.Value)))));
     }
 
     // The approval may have come after the retirement was staged, so an agent never applies it.
@@ -175,11 +201,10 @@ internal static class ApplyAdmission
     {
         if (!context.Agent) return null;
         var operations = context.Operations();
-        var project = context.Project;
         var retired = operations.Where(operation => operation.Kind == GuidePatternOperationKinds.Retire && operation.Target is not null)
             .Select(operation => operation.Target!.Value.ToGuid()).Distinct().ToArray();
         if (retired.Length == 0) return null;
-        var approved = ProjectReadCache.ReadSaved(project, (_, cache) =>
+        var approved = context.ReadSavedProject(cache =>
             GdrPatternReader.Scan(cache).Where(pattern => retired.Contains(pattern.Id) && pattern.Block?.Approval is not null)
                 .Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).ToArray());
         if (approved.Length == 0) return null;
@@ -188,19 +213,19 @@ internal static class ApplyAdmission
             $"Proposal {id} retires pattern(s) a person approved ({string.Join(", ", approved)}), so only a person applies it. " +
             "Ask the person to run: " +
             (context.IsPendingChanges ? "motif apply --all-pending --project <fwdata>." : $"motif apply --proposal {id} --project <fwdata>."),
-            Fact(("proposalId", id), ("patterns", string.Join(",", approved))));
+            ProposalCommands.Fact(("proposalId", id), ("patterns", string.Join(",", approved))));
     }
+
     // A cited section nobody holds and the Proposal does not create is refused.
     private static Refusal? MissingGuide(ApplyAdmissionContext context)
     {
         var operations = context.Operations();
-        var project = context.Project;
         var cited = operations.Select(operation => OperationGuideRefs.FromProvenance(operation.Provenance))
             .Where(refs => refs is not null).SelectMany(refs => refs!.Sections).Distinct().ToArray();
         if (cited.Length == 0) return null;
         var created = operations.Where(operation => operation.Kind == GdrSectionOperationKinds.Create && operation.EntityId is not null)
             .Select(operation => operation.EntityId!.Value.ToGuid()).ToHashSet();
-        var missing = ProjectReadCache.ReadSaved(project, (_, cache) =>
+        var missing = context.ReadSavedProject(cache =>
             cited.Where(guid => !created.Contains(guid) &&
                     GdrSectionLookup.FindSection(cache, CanonicalId.FromGuid(guid).Value) is null)
                 .Select(guid => CanonicalId.FromGuid(guid).Value).ToArray());
@@ -209,16 +234,6 @@ internal static class ApplyAdmission
         return new Refusal(RefusalCodes.ApplyGuideSectionMissing, FailureReason.Refused,
             $"Proposal {id} cites Grammar Guide section(s) that no longer exist ({string.Join(", ", missing)}), so nothing was applied. " +
             "Restage the changes citing a section that exists (`guide list --project <fwdata>` lists them), or restore the section first.",
-            Fact(("proposalId", id), ("sections", string.Join(",", missing))));
-    }
-
-    private static Dictionary<string, string> Fact(params (string Key, string? Value)[] entries)
-    {
-        var facts = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (key, value) in entries)
-        {
-            if (value is not null) facts[key] = value;
-        }
-        return facts;
+            ProposalCommands.Fact(("proposalId", id), ("sections", string.Join(",", missing))));
     }
 }

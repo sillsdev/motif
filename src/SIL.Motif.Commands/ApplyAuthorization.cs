@@ -105,11 +105,12 @@ internal static class ApplyAuthorization
     /// </summary>
     internal static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest,
-        string? parserPath, Trials.TrialRead? gateTrial, ApplyAdmissionPhase admission = ApplyAdmissionPhase.Standing)
+        string? parserPath, Trials.TrialRead? gateTrial, ApplyAdmissionPhase admission = ApplyAdmissionPhase.Standing,
+        SavedProjectRead? saved = null)
     {
         var admitted = ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
             () => content.Operations, SIL.Motif.Host.CallerIdentity.IsAgent, record.IsPendingChanges,
-            record.Status == ManifestStatus.Applied, Envelope: content), admission);
+            record.Status == ManifestStatus.Applied, Envelope: content, Saved: saved), admission);
         var pendingRefusal = admitted ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content);
         if (manifest.Anchor is null)
             return new ApplyAuthorizationDecision(new Readiness.Decision([], false), null, null, false, PendingRefusal: pendingRefusal);

@@ -2320,7 +2320,7 @@ public static partial class ProposalCommands
             SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
             if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
                     () => envelope.Operations, IsAgentCall, record.IsPendingChanges, record.Status == ManifestStatus.Applied,
-                    record, envelope, attribution)) is { } admissionRefusal)
+                    record, envelope, attribution), ApplyAdmissionPhase.All) is { } admissionRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(admissionRefusal);
 
             var manifest = ProposalRecordMapping.ToManifest(record);
@@ -2968,7 +2968,7 @@ public static partial class ProposalCommands
     internal static string SerializeDraft(DraftDocument draft) =>
         JsonSerializer.Serialize(draft, DraftJsonOptions);
 
-    private static Dictionary<string, string> Fact(params (string Key, string? Value)[] entries)
+    internal static Dictionary<string, string> Fact(params (string Key, string? Value)[] entries)
     {
         var facts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, value) in entries)

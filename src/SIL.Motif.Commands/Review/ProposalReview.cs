@@ -249,9 +249,11 @@ public static class ProposalReview
             .OrderBy(entry => entry.Change!.Word, StringComparer.Ordinal)
             .ThenBy(entry => entry.Key, StringComparer.Ordinal).ToList();
 
+        // Headwords and readiness read the saved project through one copy.
+        using var saved = new SavedProjectRead(project);
         string? headwordNotice = null;
         var headwords = grammar.Count == 0 ? new Dictionary<string, string>(StringComparer.Ordinal)
-            : ReviewHeadwords.Of(project, [.. draft.Operations.Where(operation => grammar.Any(entry =>
+            : ReviewHeadwords.Of(saved, [.. draft.Operations.Where(operation => grammar.Any(entry =>
                 entry.OperationIds.Contains(operation.OperationId)))], out headwordNotice);
         var retirement = isDraft && !isPending ? ReadRetirement(database, project, id) : null;
         var entries = new List<ReviewEntry>();
@@ -285,8 +287,8 @@ public static class ProposalReview
                 { Citations = citations });
         }
 
-        return new ProposalReviewResponse(id, intentDigest, revision, entries, trial,
-            ReadinessOf(database, project, record, stored ?? proposal, trialRead, parserPath), fits, entries.Count(entry => entry.LookedAt))
+        var readiness = ReadinessOf(database, project, record, stored ?? proposal, trialRead, parserPath, saved, ref headwordNotice);
+        return new ProposalReviewResponse(id, intentDigest, revision, entries, trial, readiness, fits, entries.Count(entry => entry.LookedAt))
         {
             Label = label,
             EvidenceDigest = evidenceDigest,
@@ -309,7 +311,8 @@ public static class ProposalReview
 
     // A Draft has no bound Dry Run yet; the Trial's is what Apply binds, so Review asks as though it were bound.
     private static ReadinessProjection? ReadinessOf(MotifDatabase database, ProjectLocator project,
-        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, Trials.TrialRead? trial, string? parserPath)
+        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, Trials.TrialRead? trial, string? parserPath,
+        SavedProjectRead saved, ref string? notice)
     {
         if (trial is null) return null;
         var manifest = record.DraftName is null
@@ -321,8 +324,18 @@ public static class ProposalReview
                 CurrentIntentDigest = IntentDigest.Compute(content),
                 Anchor = ProposalCommands.BoundDryRunOf(trial)?.Anchor,
             };
-        return ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial,
-            ApplyAdmissionPhase.All).ToProjection(false);
+        try
+        {
+            return ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial,
+                ApplyAdmissionPhase.Readiness, saved).ToProjection(false);
+        }
+        catch (ProjectSavingException)
+        {
+            // The rules that read the saved project are left out, as on a review that never asked them.
+            notice ??= "Readiness could not check the Guide sections the saved project holds (FieldWorks may be saving it). Review again in a moment.";
+            return ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial,
+                ApplyAdmissionPhase.Standing).ToProjection(false);
+        }
     }
 
     private static RetirementProposalReviewProjection? ReadRetirement(MotifDatabase database,

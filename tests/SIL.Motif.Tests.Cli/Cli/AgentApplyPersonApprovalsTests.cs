@@ -279,7 +279,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
         return ApplyAdmission.Check(new ApplyAdmissionContext(database, project, CanonicalId.Parse(ProposalId),
-            () => operations, CallerIdentity.IsAgent));
+            () => operations, CallerIdentity.IsAgent), ApplyAdmissionPhase.Readiness);
     }
 
     [Theory]
