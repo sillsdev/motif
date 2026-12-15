@@ -215,7 +215,7 @@ public sealed class TestHygieneTests
     [InlineData("private static extern int fstatat(int dir, string path, out Buf buffer, int flags);")]
     public void ANativeFileIdentityImportFailsOutsideTheModule(string line)
     {
-        Assert.Equal(["file-identity-import"], RulesAt(SrcPath, line));
+        Assert.Equal(["file-identity-import"], RulesAt("src/SIL.Motif.Host/Platform/NativeFiles.cs", line));
         Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Platform/FileIdentity.cs", line)], []));
     }
 
