@@ -87,8 +87,9 @@ public sealed class ToolAndDetachedProcessTests
         var directory = Directory.CreateTempSubdirectory("tool-helper");
         var release = Path.Combine(directory.FullName, "release");
         var ready = Path.Combine(directory.FullName, "ready");
+        // set -m puts the helper in its own process group without setsid, which macOS does not ship.
         // The helper reports its pid through one fifo and blocks on the other until the test releases it.
-        const string script = "mkfifo \"$1\" \"$2\"; setsid sh -c 'echo $$ >\"$2\"; read _ <\"$1\"' sh \"$1\" \"$2\" "
+        const string script = "mkfifo \"$1\" \"$2\"; set -m; sh -c 'echo $$ >\"$2\"; read _ <\"$1\"' sh \"$1\" \"$2\" "
             + ">/dev/null 2>&1 </dev/null & read helper <\"$2\"; echo $helper";
         var spec = new ProcessSpec("/bin/sh", ["-c", script, "sh", release, ready])
         {
@@ -97,9 +98,11 @@ public sealed class ToolAndDetachedProcessTests
         try
         {
             var exited = Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec));
-            var helper = int.Parse(exited.StandardOutput.Trim());
+            Assert.True(int.TryParse(exited.StandardOutput.Trim(), out var helper),
+                $"the helper reported no pid: exit {exited.ExitCode}, output '{exited.StandardOutput}', error '{exited.StandardError}'");
             Assert.Equal(0, exited.ExitCode);
-            Assert.True(UnixProcessIdentity.ProcessExists(helper) && !IsZombie(helper), "the helper was killed with the tool");
+            Assert.True(UnixProcessIdentity.ProcessExists(helper) && !(OperatingSystem.IsLinux() && IsZombie(helper)),
+                "the helper was killed with the tool");
             File.WriteAllText(release, "go");
         }
         finally
