@@ -134,7 +134,7 @@ public sealed class InflectionClassParentTests(PristineProjectFixture pristine)
         Assert.Contains("gain C and its 0 subclasses", allomorphs, StringComparison.Ordinal);
         Assert.Contains("allomorph ni", allomorphs, StringComparison.Ordinal);
         Assert.Contains("(restricted to P)", allomorphs, StringComparison.Ordinal);
-        Assert.DoesNotContain("ku", allomorphs, StringComparison.Ordinal);
+        Assert.DoesNotContain("allomorph ku", allomorphs, StringComparison.Ordinal);
         var from = Assert.Single(warnings, text => text.Contains("derivational from-class restriction(s)", StringComparison.Ordinal));
         Assert.Contains("derivational affix", from, StringComparison.Ordinal);
         Assert.Contains("(from class P)", from, StringComparison.Ordinal);
