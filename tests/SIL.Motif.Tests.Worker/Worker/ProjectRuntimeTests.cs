@@ -287,7 +287,7 @@ public sealed class ProjectRuntimeTests : IDisposable
         var exclusive = await runtime.AcquireExclusiveAsync(CancellationToken.None);
 
         var releasing = Task.Run(() => registry.TryReleaseIfIdle(runtime.WorkspaceKey));
-        Assert.False(await releasing.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(await Wait.Bound(releasing, "the idle release returned", TimeSpan.FromSeconds(5)));
 
         exclusive.Dispose();
         Assert.True(registry.TryReleaseIfIdle(runtime.WorkspaceKey));

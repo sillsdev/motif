@@ -28,10 +28,9 @@ public sealed class FwDataProjectLoaderWritingSystemRepositoryTests
             repository.PathToWritingSystems);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void RepositoryInitializationUsesTheLockPathInheritedByChildren()
     {
-        if (OperatingSystem.IsWindows()) return;
 
         var repository = Assert.IsType<SerializedGlobalWritingSystemRepository>(
             ProcessWritingSystemRepository.CurrentOutsideScratchLoads());

@@ -81,7 +81,7 @@ public sealed class TraceContractTests
     public void ResponsePublishesOneAuthoritativeReading()
     {
         var names = typeof(WordTraceResponse).GetProperties().Select(property => property.Name);
-        Assert.DoesNotContain("Root", names);
+        Assert.DoesNotContain(names, item => item == "Root");
         Assert.DoesNotContain("Candidates", names);
         Assert.DoesNotContain("Analyses", names);
         Assert.Contains("Reading", names);

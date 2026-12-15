@@ -1126,10 +1126,9 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal("assess.out-of-memory", refusal.Code);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public async Task ABatchTerminatedBySigtermIsReportedAsKilled()
     {
-        if (OperatingSystem.IsWindows()) return;
         var project = Project("signal-batch");
         var pidPath = Path.Combine(_root, "signal-pid");
         var heartbeat = Path.Combine(_root, "signal-heartbeat");

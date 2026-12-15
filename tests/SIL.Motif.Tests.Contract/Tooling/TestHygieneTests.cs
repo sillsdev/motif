@@ -1,0 +1,85 @@
+using Xunit;
+
+namespace SIL.Motif.Tests.Contract.Tooling;
+
+/// <summary>Pins the test gate that <c>build.ps1</c> runs: each rule fires on its shape, passes the sound forms, and an allowlist entry excuses only what it names.</summary>
+public sealed class TestHygieneTests
+{
+    private const string Path = "tests/SIL.Motif.Tests.Sample/SampleTests.cs";
+
+    private static string[] Rules(string line, params TestAllowance[] allowlist) =>
+        TestHygiene.Check([new(Path, line)], allowlist).Select(v => v.Rule).ToArray();
+
+    [Theory]
+    [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(5));")]
+    [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(2.5));")]
+    [InlineData("await task.WaitAsync(TimeSpan.FromMilliseconds(300));")]
+    [InlineData("Assert.True(signal.Wait(TimeSpan.FromSeconds(3)));")]
+    [InlineData("var exited = process.WaitForExit(5000);")]
+    public void AShortRawWaitFails(string line) => Assert.Equal(["test-raw-wait"], Rules(line));
+
+    [Theory]
+    [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(10));")]
+    [InlineData("await Wait.Bound(task, \"it finished\", TimeSpan.FromSeconds(5));")]
+    [InlineData("failed.Wait(Wait.Scaled(TimeSpan.FromSeconds(3)));")]
+    [InlineData("var exited = process.WaitForExit(30_000);")]
+    public void ALongOrBoundedWaitPasses(string line) => Assert.Empty(Rules(line));
+
+    [Fact]
+    public void AHexOnlyAbsenceNeedleFails() =>
+        Assert.Equal(["test-hex-needle"], Rules("Assert.DoesNotContain(\"c11\", text);"));
+
+    [Fact]
+    public void AShortWordAbsenceNeedleFails() =>
+        Assert.Equal(["test-short-needle"], Rules("Assert.DoesNotContain(\"ku\", text);"));
+
+    [Theory]
+    [InlineData("Assert.DoesNotContain(\"ku\", names.Select(n => n.Label));")]
+    [InlineData("Assert.DoesNotContain(\"ku\", refusal.Facts.Values);")]
+    [InlineData("Assert.DoesNotContain(\"allomorph-label\", text);")]
+    [InlineData("Assert.DoesNotContain(\"%\", text);")]
+    [InlineData("Assert.Contains(\"ku\", text);")]
+    public void ACollectionALongNeedleOrAPresenceCheckPasses(string line) => Assert.Empty(Rules(line));
+
+    [Theory]
+    [InlineData("if (OperatingSystem.IsWindows()) return;")]
+    [InlineData("if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;")]
+    public void ASilentOsGuardFails(string line) => Assert.Equal(["test-silent-os-guard"], Rules(line));
+
+    [Theory]
+    [InlineData("if (OperatingSystem.IsWindows() && exitCode > 0) return;")]
+    [InlineData("if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();")]
+    public void AGuardThatDoesMoreThanReturnPasses(string line) => Assert.Empty(Rules(line));
+
+    [Theory]
+    [InlineData("[Trait(\"Quarantine\", \"flaky\")]")]
+    [InlineData("[Trait(\"QuarantineOffLinux\", \"\")]")]
+    public void AQuarantineWithoutAnIssueNumberFails(string line) => Assert.Equal(["quarantine-needs-issue"], Rules(line));
+
+    [Fact]
+    public void AQuarantineWithAnIssueNumberPasses() => Assert.Empty(Rules("[Trait(\"Quarantine\", \"#123\")]"));
+
+    [Fact]
+    public void AnAllowlistEntryExcusesOnlyTheLineItNames()
+    {
+        var entry = new TestAllowance(Path, "IsWindows()", "the lines above run everywhere");
+        Assert.Empty(Rules("if (OperatingSystem.IsWindows()) return;", entry));
+        Assert.Equal(["test-silent-os-guard", "stale-allowlist"], Rules("if (OperatingSystem.IsLinux()) return;", entry));
+    }
+
+    [Fact]
+    public void AnAllowlistEntryThatMatchesNothingFails() =>
+        Assert.Equal(["stale-allowlist"], Rules("var ok = true;", new TestAllowance(Path, "IsWindows()", "reason")));
+
+    [Fact]
+    public void AnAllowlistEntryWithoutAReasonFails() =>
+        Assert.Contains("allowlist-needs-reason", Rules("if (OperatingSystem.IsWindows()) return;", new TestAllowance(Path, "IsWindows()", " ")));
+
+    [Fact]
+    public void TheAppTestsAreExcludedForOneNamedReason()
+    {
+        var excluded = Assert.Single(TestHygiene.ExcludedRoots);
+        Assert.Equal("tests/SIL.Motif.Tests.App/", excluded.Path);
+        Assert.Contains("GUI is paused", excluded.Reason, StringComparison.Ordinal);
+    }
+}

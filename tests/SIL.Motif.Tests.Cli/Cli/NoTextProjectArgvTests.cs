@@ -48,10 +48,9 @@ public sealed class NoTextProjectArgvTests : IDisposable
         Assert.Equal("motifa", Assert.Single(selection.GetProperty("addedWords").EnumerateArray()).GetString());
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public async Task BaselineCaptureWritesUnderXdgDataHomeWhenNoWorkerRootIsSet()
     {
-        if (OperatingSystem.IsWindows()) return;
         var dataHome = Path.Combine(_workerRoot, "xdg-data-home");
         var home = Path.Combine(_workerRoot, "home");
         Directory.CreateDirectory(home);

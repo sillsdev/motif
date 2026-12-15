@@ -484,13 +484,8 @@ public sealed class ProcessWritingSystemRepositoryTests
 
     private static async Task<string> CaptureChildTextAsync(Task<string> capture)
     {
-        try
-        {
-            return await capture.WaitAsync(TimeSpan.FromSeconds(5));
-        }
-        catch (TimeoutException)
-        {
-            return "<stream did not close before the diagnostic deadline>";
-        }
+        // A diagnostic read must not fail the test: the caller reports whatever text the child left.
+        var finished = await Task.WhenAny(capture, Task.Delay(Wait.Scaled(TimeSpan.FromSeconds(5))));
+        return finished == capture ? await capture : "<stream did not close before the diagnostic deadline>";
     }
 }

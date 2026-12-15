@@ -246,7 +246,7 @@ else {
 
 if ($seedProducer) { Write-SeedSkipped 'hygiene' }
 elseif ($SkipHygiene) {
-    Write-Step 'comment, documentation, design-token and localization hygiene -- SKIPPED (-SkipHygiene)'
+    Write-Step 'comment, documentation, design-token, test and localization hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
     $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-GateKey 'comment-hygiene') -Force:$Force -TreeHash $treeHash
@@ -288,6 +288,21 @@ else {
         Complete-MotifGate $tokenGate
     }
 
+    $testGate = Start-MotifGate -RepoRoot $repoRoot -Name 'test-hygiene' -Key (Get-GateKey 'test-hygiene') -Force:$Force -TreeHash $treeHash
+    if ($testGate.Skip) { Write-GateSkipped 'test hygiene' }
+    else {
+        Write-Step 'test hygiene'
+        Push-Location $repoRoot
+        try { & dotnet run --file tools/TestHygiene/test-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'test-hygiene') }
+        finally { Pop-Location }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ''
+            Write-Host 'Test hygiene failed. Run: dotnet run --file tools/TestHygiene/test-hygiene.cs -- -List' -ForegroundColor Red
+            Exit-Run 1
+        }
+        Complete-MotifGate $testGate
+    }
+
     $localizationGate = Start-MotifGate -RepoRoot $repoRoot -Name 'localization-hygiene' -Key (Get-GateKey 'localization-hygiene') -Force:$Force -TreeHash $treeHash
     if ($localizationGate.Skip) { Write-GateSkipped 'localization hygiene (report only)' }
     else {
@@ -303,7 +318,7 @@ else {
 if ($HygieneOnly) {
     Write-StepTimes
     Write-Host ''
-    Write-Host 'Hygiene OK: grammar-data guard, comment, documentation, design-token and localization gates passed.' -ForegroundColor Green
+    Write-Host 'Hygiene OK: grammar-data guard, comment, documentation, design-token, test and localization gates passed.' -ForegroundColor Green
     Exit-Run 0
 }
 

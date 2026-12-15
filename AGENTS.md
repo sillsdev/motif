@@ -349,6 +349,19 @@ Run `tools/verify-comment-only.ps1` after a comment sweep. It requires every lin
 removes** to be a comment — the symmetric check, because a pure deletion satisfies the obvious
 one-sided version while removing the `using` block along with the comment above it.
 
+## Test hygiene
+
+**Tests wait on signals and assert on structure. Enforced by `tools/TestHygiene/test-hygiene.cs`, which `./build.ps1` runs after the design-token gate.**
+
+Zero tolerance, like the comment gate: the only exceptions are the allowlist entries in the tool, each with a reason, and an entry that matches nothing fails. The rules:
+
+- `test-raw-wait`: a literal wait of 5 s or less (`WaitAsync`, `.Wait`, `WaitForExit`) goes through `Wait.Bound(task, why, timeout)`, `Wait.Bound(signal, ...)` or `Wait.Exited(process, timeout)`, which scale with `MOTIF_TEST_DEADLINE_SCALE` and name what was awaited.
+- `test-hex-needle`, `test-short-needle`: `Assert.DoesNotContain` with a needle of up to 8 hex digits, or up to 4 letters and digits, can match inside a random id. Assert on a parsed field, a collection element or a longer anchored needle.
+- `test-silent-os-guard`: `if (OperatingSystem.IsX()) return;` reports a pass without running. Use `RequiresNonWindowsFact`, `RequiresLinuxFact`, `RequiresUnixFact`, `RequiresWindowsFact` or their `Theory` forms from `Tests.Support`.
+- `quarantine-needs-issue`: a `Quarantine` trait names an issue number like `#123`; drop the trait when its issue closes.
+
+`tests/SIL.Motif.Tests.App` is excluded because the GUI is paused.
+
 ## Design tokens
 
 **The App's look is changed in one place, so no view spells a colour or a size. Enforced by

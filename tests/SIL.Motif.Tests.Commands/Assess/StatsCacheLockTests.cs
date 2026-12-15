@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Assess;
 
@@ -94,10 +95,9 @@ public sealed class StatsCacheLockTests : IDisposable
         Assert.NotNull(after);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void AReleasedLeaseLeavesNoLockFileInTheTemporaryFolder()
     {
-        if (OperatingSystem.IsWindows()) return;
         var directory = Path.GetDirectoryName(RunFile("cleanup"))!;
         // The lease names a case-insensitive filesystem's directories in upper case, as Create does.
         var leasePath = Path.GetFullPath(directory);

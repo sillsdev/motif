@@ -7,6 +7,8 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.Store;
 
@@ -239,10 +241,10 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.Equal(1, result.Kept!["markerInvalid"]);
     }
 
-    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    [RequiresNonWindowsFact]
     public void AMarkerThatCannotBeReadIsReportedAsUnreadable()
     {
-        if (OperatingSystem.IsWindows()) return;
         var run = Run("run-locked-0007", 30);
         var marker = run + ".owner";
         File.WriteAllText(marker, "x");
@@ -256,10 +258,9 @@ public sealed class UserDataSweepTests : IDisposable
         File.SetUnixFileMode(marker, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void ALinkedMarkerRefusesSourceRemovalAndSaysMarkerLink()
     {
-        if (OperatingSystem.IsWindows()) return;
         AddLiveProject("live", "run-referenced-0001");
         var target = Path.Combine(_root, "marker-target.txt");
         File.WriteAllText(target, Path.Combine(_root, "deleted", "y.motif.db"));

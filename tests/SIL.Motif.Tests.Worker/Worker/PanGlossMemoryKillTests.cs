@@ -124,7 +124,6 @@ public sealed class PanGlossMemoryKillTests : IDisposable
     [RequiresLinuxFact]
     public async Task WithoutACeilingNoWatchdogRunsAndTheReportSaysSo()
     {
-        if (!OperatingSystem.IsLinux()) return;
         using var job = UnixPanGlossJob.WithoutCgroup(null, linux: true);
         var startInfo = new ProcessStartInfo(FakeParser.ExecutablePath) { UseShellExecute = false };
         startInfo.ArgumentList.Add("--reserve-thread-stacks");
@@ -144,7 +143,6 @@ public sealed class PanGlossMemoryKillTests : IDisposable
     [RequiresLinuxFact]
     public async Task AProcessGroupKilledByTheWatchdogCarriesATypedMemoryKill()
     {
-        if (!OperatingSystem.IsLinux()) return;
         const ulong limit = 256UL * 1024 * 1024;
         using var job = UnixPanGlossJob.WithoutCgroup(limit, linux: true);
         var startInfo = new ProcessStartInfo(FakeParser.ExecutablePath) { UseShellExecute = false };

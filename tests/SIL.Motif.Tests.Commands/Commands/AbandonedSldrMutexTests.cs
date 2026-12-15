@@ -1,5 +1,6 @@
 using SIL.Threading;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -35,11 +36,3 @@ public class AbandonedSldrMutexTests
     }
 }
 
-internal sealed class RequiresWindowsFactAttribute : FactAttribute
-{
-    public RequiresWindowsFactAttribute()
-    {
-        if (!OperatingSystem.IsWindows())
-            Skip = "Abandoned global mutex behavior is only available on Windows.";
-    }
-}

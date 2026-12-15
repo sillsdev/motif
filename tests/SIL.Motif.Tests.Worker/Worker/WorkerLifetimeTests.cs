@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using SIL.Motif.Worker;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Worker;
 
@@ -22,7 +23,7 @@ public sealed class WorkerLifetimeTests
 
         Assert.True(await clock.WaitForDelayRequestAsync());
         clock.AdvanceNextDelay();
-        await running.WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(running, "the idle lifetime ended", TimeSpan.FromSeconds(5));
         Assert.True(running.IsCompletedSuccessfully);
     }
 
@@ -45,7 +46,7 @@ public sealed class WorkerLifetimeTests
         Assert.True(await clock.WaitForDelayRequestAsync());
         clock.AdvanceNextDelay();
 
-        await running.WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(running, "the idle lifetime ended", TimeSpan.FromSeconds(5));
         Assert.True(running.IsCompletedSuccessfully);
     }
 
@@ -67,7 +68,11 @@ public sealed class WorkerLifetimeTests
             await completion.Task.WaitAsync(cancellationToken);
         }
 
-        public Task<bool> WaitForDelayRequestAsync() => _delayRequests.WaitAsync(TimeSpan.FromSeconds(5));
+        public async Task<bool> WaitForDelayRequestAsync()
+        {
+            await Wait.Bound(_delayRequests.WaitAsync(), "the lifetime asked for a delay", TimeSpan.FromSeconds(5));
+            return true;
+        }
 
         public void AdvanceNextDelay()
         {

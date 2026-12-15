@@ -1,5 +1,7 @@
 using SIL.Motif.Host.Parser;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.Parser;
 
@@ -44,10 +46,10 @@ public sealed class PanGlossExecutableTests : IDisposable
         Assert.Contains(Path.Combine(applicationDirectory, ParserFileName) + " (", message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    [RequiresNonWindowsFact]
     public void AFileWithoutExecutePermissionIsReportedAsNotExecutable()
     {
-        if (OperatingSystem.IsWindows()) return;
         var file = Touch(Path.Combine(_root, "plain-" + ParserFileName));
         File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
@@ -74,10 +76,10 @@ public sealed class PanGlossExecutableTests : IDisposable
         Assert.Equal("wrong architecture", SIL.Motif.Host.PanGloss.ParserIdentity.RejectionOf(file));
     }
 
-    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    [RequiresLinuxFact]
     public void AnExecutableBuiltForAnotherCpuIsReportedAsWrongArchitecture()
     {
-        if (!OperatingSystem.IsLinux()) return;
         var file = Path.Combine(_root, "foreign-" + ParserFileName);
         var header = new byte[64];
         header[0] = 0x7f; header[1] = (byte)'E'; header[2] = (byte)'L'; header[3] = (byte)'F'; header[4] = 2; header[5] = 1; header[6] = 1;

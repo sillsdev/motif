@@ -11,6 +11,7 @@ using SIL.Motif.Worker.Assess;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.Assess;
 
@@ -258,10 +259,10 @@ public sealed class StatsCacheStoreTests : IDisposable
         Assert.All(directories, directory => Assert.True(File.Exists(Path.Combine(directory, "source.fwdata"))));
     }
 
-    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    [RequiresNonWindowsFact]
     public void PruneKeepsAndReportsAnUnreadableOwnerMarker()
     {
-        if (OperatingSystem.IsWindows()) return;
         var directory = _store.DirectoryFor("unreadable-owner");
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, "source.fwdata"), "source");

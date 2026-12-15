@@ -206,7 +206,7 @@ public sealed class RunnerSweepTests : IDisposable
 
         try
         {
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Wait.Bound(started.Task, "the sweep started", TimeSpan.FromSeconds(5));
             clock.AdvanceNextDelay();
 
             var nextDelayRequested = clock.WaitForDelayRequestAsync();
@@ -266,14 +266,14 @@ public sealed class RunnerSweepTests : IDisposable
         bool retiredMidScan;
         try
         {
-            await scanned.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Wait.Bound(scanned.Task, "the scan began", TimeSpan.FromSeconds(5));
             retiredMidScan = activity.TryRetire();
         }
         finally
         {
             release.TrySetResult();
         }
-        var outcome = await sweeping.WaitAsync(TimeSpan.FromSeconds(5));
+        var outcome = await Wait.Bound(sweeping, "the sweep finished", TimeSpan.FromSeconds(5));
 
         // Retiring here would decline the claim after a successor gave up waiting for the mutex.
         Assert.False(retiredMidScan);
@@ -299,7 +299,7 @@ public sealed class RunnerSweepTests : IDisposable
         Task retiring;
         try
         {
-            await scanned.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Wait.Bound(scanned.Task, "the scan began", TimeSpan.FromSeconds(5));
             retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(),
                 TimeSpan.FromMilliseconds(50), activity, shutdown.Token);
 
@@ -310,9 +310,9 @@ public sealed class RunnerSweepTests : IDisposable
         {
             release.TrySetResult();
         }
-        await sweeping.WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(sweeping, "the sweep finished", TimeSpan.FromSeconds(5));
 
-        await retiring.WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(retiring, "the runner retired", TimeSpan.FromSeconds(5));
         Assert.False(activity.TryBeginSweep());
     }
 
@@ -323,8 +323,8 @@ public sealed class RunnerSweepTests : IDisposable
         activity.Set(false);
         using var shutdown = new CancellationTokenSource();
 
-        await SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(), TimeSpan.FromMinutes(10),
-            activity, shutdown.Token, retirementRequested: () => true).WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(), TimeSpan.FromMinutes(10),
+            activity, shutdown.Token, retirementRequested: () => true), "the idle runner retired", TimeSpan.FromSeconds(5));
 
         Assert.False(activity.TryBeginSweep());
     }
@@ -342,7 +342,7 @@ public sealed class RunnerSweepTests : IDisposable
         Assert.NotSame(retiring, await Task.WhenAny(retiring, Task.Delay(TimeSpan.FromMilliseconds(700))));
         Assert.True(activity.TryBeginSweep());
         shutdown.Cancel();
-        await retiring.WaitAsync(TimeSpan.FromSeconds(5));
+        await Wait.Bound(retiring, "the runner retired", TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -600,7 +600,7 @@ public sealed class RunnerSweepTests : IDisposable
             });
         try
         {
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Wait.Bound(started.Task, "the sweep started", TimeSpan.FromSeconds(5));
 
             Assert.False(activity.TryRetire());
         }
@@ -810,10 +810,9 @@ public sealed class RunnerSweepTests : IDisposable
     }
 
     [Trait("Quarantine", "#417")]
-    [Fact]
+    [RequiresNonWindowsFact]
     public void AnIdleRuntimeWhoseStoreFileWasDeletedAndRecreatedIsReplacedByOneOpenOnTheNewFile()
     {
-        if (OperatingSystem.IsWindows()) return; // Windows will not delete or move an open store.
         using var machine = MachineDatabase.Open(_options.Root);
         var known = new KnownProjectRegistry(machine);
         var stale = SeedProject(known, "rerun-project");
@@ -837,10 +836,9 @@ public sealed class RunnerSweepTests : IDisposable
         Assert.False(fresh.StoreFileReplaced);
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void ARuntimeWithAnActiveJobIsNotDroppedWhenItsStoreFileIsReplaced()
     {
-        if (OperatingSystem.IsWindows()) return; // Windows will not delete or move an open store.
         using var machine = MachineDatabase.Open(_options.Root);
         var known = new KnownProjectRegistry(machine);
         var busy = SeedProject(known, "rerun-busy");

@@ -229,7 +229,6 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         }
     }
 
-    [Trait("Quarantine", "#504")]
     [Fact]
     public async Task AProposalReopenedForReviewIsAppliedUnderItsOwnId()
     {

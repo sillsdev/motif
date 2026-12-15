@@ -5,7 +5,13 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Compiles the test gate as a library here, so its tests call it directly rather than as a process. -->
+    <DefineConstants>$(DefineConstants);TEST_HYGIENE_UNDER_TEST</DefineConstants>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\tools\TestHygiene\test-hygiene.cs" Link="TestHygiene\test-hygiene.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Update="HandAnalysis/reading-signature-vectors.json" CopyToOutputDirectory="PreserveNewest" />

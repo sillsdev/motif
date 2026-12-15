@@ -10,6 +10,7 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -258,10 +259,10 @@ public sealed class StoreBackupCommandTests : IDisposable
         Assert.Equal("x", File.ReadAllText(Folder("afile")));
     }
 
-    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    [RequiresNonWindowsFact]
     public void ABackupThatFailsPartwayLeavesAnExistingEmptyFolderEmptyAndARetrySucceeds()
     {
-        if (OperatingSystem.IsWindows()) return;
         var trial = Path.Combine(MotifDatabase.TrialExportDirectory(Store), "job", "evidence.json");
         Directory.CreateDirectory(Path.GetDirectoryName(trial)!);
         File.WriteAllText(trial, "{}");
@@ -384,10 +385,9 @@ public sealed class StoreBackupCommandTests : IDisposable
         Assert.Equal(["kept"], Markers(Store));
     }
 
-    [Fact]
+    [RequiresWindowsFact]
     public void AWindowsRestoreWhileAnotherProcessHoldsTheStoreOpenIsRefusedNamingTheCauseAndChangesNothing()
     {
-        if (!OperatingSystem.IsWindows()) return; // only Windows refuses to move a file a handle holds open
         AddMarker(Store, "kept");
         var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
         CommitOnlyToTheWal("later", closeOnWindows: false);

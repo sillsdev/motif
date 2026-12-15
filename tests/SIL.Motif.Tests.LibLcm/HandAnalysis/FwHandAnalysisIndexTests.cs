@@ -12,6 +12,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using Xunit.Abstractions;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.HandAnalysis;
 
@@ -334,10 +335,10 @@ public sealed class FwHandAnalysisIndexTests : IDisposable, IHandAnalysisProject
         Assert.NotNull(stale.Value);
     }
 
-    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    [RequiresNonWindowsFact]
     public async Task AProjectFileThatCannotBeReadRefusesAsUnreadable()
     {
-        if (OperatingSystem.IsWindows()) return;
         var original = File.GetUnixFileMode(_livePath);
         File.SetUnixFileMode(_livePath, UnixFileMode.None);
         try

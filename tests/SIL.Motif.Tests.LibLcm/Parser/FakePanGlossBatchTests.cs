@@ -193,7 +193,7 @@ public sealed class FakePanGlossBatchTests : IDisposable
         using var process = Process.Start(start)!;
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEndAsync();
-        var exited = process.WaitForExit(5000);
+        var exited = Wait.Exited(process, TimeSpan.FromSeconds(5));
         if (!exited)
         {
             process.Kill(entireProcessTree: true);

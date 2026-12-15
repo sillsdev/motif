@@ -395,10 +395,9 @@ public sealed class StatsCommandTests : IDisposable
         Assert.Empty(fake.Requests);
     }
 
-    [Fact]
+    [RequiresWindowsFact]
     public void ReplayCleanupToleratesATemporaryFileLock()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var project = _pristine.CopyProjectFile();
         var id = RecordAssessment(project, null, "cache.sqlite");
         using var database = OpenDatabase(project);

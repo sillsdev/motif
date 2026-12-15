@@ -630,10 +630,9 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
         Assert.Equal(before, SnapshotTree(_root));
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void SymbolicLinksAreListedAsRefusedWithoutFollowingTheirTargets()
     {
-        if (OperatingSystem.IsWindows()) return;
         var target = Path.Combine(_workerRoot, "outside.fwdata");
         var link = Path.Combine(_root, "assessment-sources", "linked.fwdata");
         File.WriteAllText(target, "outside target");

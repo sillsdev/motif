@@ -7,6 +7,7 @@ using SIL.Motif.Worker.Store;
 using System.Diagnostics;
 using Xunit;
 using Xunit.Abstractions;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -335,7 +336,7 @@ public sealed class KnownProjectsQueryTests : IDisposable
         finally
         {
             process.StandardInput.Close();
-            if (!process.WaitForExit(5000)) { killed = true; process.Kill(entireProcessTree: true); }
+            if (!Wait.Exited(process, TimeSpan.FromSeconds(5))) { killed = true; process.Kill(entireProcessTree: true); }
             await process.WaitForExitAsync();
         }
         Assert.True(process.ExitCode == 0, $"hold.ps1 exited {process.ExitCode} (killed after 5s: {killed}). stderr: {await error}");

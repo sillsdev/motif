@@ -7,6 +7,7 @@ using SIL.LCModel;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.LibLcm.Tooling;
 
@@ -309,10 +310,9 @@ public sealed class GrammarDataHygieneTests
         }
     }
 
-    [Fact]
+    [RequiresNonWindowsFact]
     public void WorktreeScanDoesNotReadTrackedChildrenThroughSymlinkedParents()
     {
-        if (OperatingSystem.IsWindows()) return;
         var temp = NewTemp();
         var outside = NewTemp();
         try
@@ -339,10 +339,10 @@ public sealed class GrammarDataHygieneTests
         }
     }
 
-    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    [RequiresNonWindowsFact]
     public async Task HookInstallerIsWorktreeLocalIdempotentAndDelegatesOriginalPreCommit()
     {
-        if (OperatingSystem.IsWindows()) return;
         var temp = NewTemp();
         try
         {
