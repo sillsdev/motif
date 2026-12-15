@@ -653,7 +653,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-captures");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
 
         for (var cycle = 1; cycle <= 5; cycle++) CaptureBaseline(project, data, cycle);
 
@@ -668,7 +667,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-pinned-baseline");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         CaptureBaseline(project, data, 1);
         ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
@@ -690,7 +688,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-busy-capture");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         CaptureBaseline(project, data, 1);
         var old = Path.Combine(data, "baselines", BaselineDigest(1));
 
@@ -719,7 +716,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-reuse-capture");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         CaptureBaseline(project, data, 1);
         var reused = Path.Combine(data, "baselines", BaselineDigest(1));
 
@@ -751,7 +747,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-prune-reader");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         CaptureBaseline(project, data, 1);
         var folder = Path.Combine(data, "baselines", BaselineDigest(1));
         var store = Path.ChangeExtension(project, ".motif.db");
