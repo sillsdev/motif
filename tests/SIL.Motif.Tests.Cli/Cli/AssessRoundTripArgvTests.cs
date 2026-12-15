@@ -249,6 +249,24 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     }
 
     [Fact]
+    public async Task AJsonCommandWithAnUnresolvableProjectPathStillAnswersWithOneEnvelope()
+    {
+        var tooLong = Path.Combine(_root, new string('p', 6000), "x.fwdata");
+        var start = CliProcess.CreateStartInfo(_workerRoot, null, false, "assess", tooLong, "--json");
+        var result = await CliProcess.RunAsync(start);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(result.Output), result.Output);
+        System.Text.Json.JsonDocument envelope;
+        try { envelope = System.Text.Json.JsonDocument.Parse(result.Error); }
+        catch (System.Text.Json.JsonException exception)
+        {
+            throw new Xunit.Sdk.XunitException($"Standard error was not one envelope ({exception.Message}): [{result.Error}]");
+        }
+        Assert.False(envelope.RootElement.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
     public async Task ACorpusInAnotherWritingSystemShowsItsWarningInEveryAssessAndWritingSystemsOutput()
     {
         var project = _pristine.CopyProjectFile();
