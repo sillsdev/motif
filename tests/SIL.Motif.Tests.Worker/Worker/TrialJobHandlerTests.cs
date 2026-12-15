@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Reflection;
@@ -461,6 +462,8 @@ public sealed class TrialJobHandlerTests : IDisposable
             JobTimestamp.FormatUtc(DateTimeOffset.UtcNow), TimeSpan.FromMinutes(5))!;
         Assert.Equal(job.JobId, claimed.JobId);
         TrialJobHandler.BudgetDurationForTests.Value = TimeSpan.FromSeconds(12);
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         try
         {
             var pending = handler.RunAsync(new ClaimedJob(_jobs, claimed), _project, CancellationToken.None);
@@ -468,7 +471,9 @@ public sealed class TrialJobHandlerTests : IDisposable
                 TimeSpan.FromSeconds(20));
             Assert.True(File.Exists(heartbeat) && File.Exists(processIdPath), "The held fake parser did not start.");
             var processId = int.Parse(File.ReadAllText(processIdPath), System.Globalization.CultureInfo.InvariantCulture);
-            var outcome = await pending.WaitAsync(TimeSpan.FromSeconds(25));
+            Assert.False(pending.IsCompleted);
+            lane.Advance(TimeSpan.FromSeconds(12));
+            var outcome = await pending.WaitAsync(TimeSpan.FromSeconds(60));
             Assert.Equal(JobStatus.StoppedByBudget, outcome!.Status);
             Assert.Contains("1 not done", outcome.ResultJson);
             try

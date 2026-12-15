@@ -13,7 +13,7 @@ internal static class StageBound
     internal static async Task<(T? Value, string? TimedOut)> RunAsync<T>(string stage, TimeSpan bound,
         Func<CancellationToken, Task<T>> run, CancellationToken cancellationToken)
     {
-        using var linked = new Deadline(RealLane.Instance, bound, cancellationToken);
+        using var linked = new Deadline(TimingLanes.Current, bound, cancellationToken);
         try
         {
             return (await run(linked.Token).ConfigureAwait(false), null);

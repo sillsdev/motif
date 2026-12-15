@@ -47,7 +47,7 @@ public sealed class TimingLaneContractTests
     }
 
     [Fact]
-    public async Task ARealAfterFiresOnTheOneTimerThreadNotThePool()
+    public async Task ARealAfterFiresOnItsOwnNamedThreadNotThePool()
     {
         (bool OnPool, string? Name) fired = default;
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -60,7 +60,7 @@ public sealed class TimingLaneContractTests
         await done.Task.WaitAsync(BoundedWait);
 
         Assert.False(fired.OnPool);
-        Assert.Equal("mt-after", fired.Name);
+        Assert.Equal("mt-fire", fired.Name);
     }
 
     [Fact]
@@ -72,6 +72,52 @@ public sealed class TimingLaneContractTests
         using var second = RealLane.Instance.After(TimeSpan.FromMilliseconds(20), done.SetResult);
 
         await done.Task.WaitAsync(BoundedWait);
+    }
+
+    [Fact]
+    public async Task AFireThatBlocksForeverDoesNotDelayTheNextAfter()
+    {
+        var release = new ManualResetEventSlim();
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            using var first = RealLane.Instance.After(TimeSpan.FromMilliseconds(5), () => release.Wait());
+            using var next = RealLane.Instance.After(TimeSpan.FromMilliseconds(30), second.SetResult);
+
+            await second.Task.WaitAsync(BoundedWait);
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
+    public async Task ADelayPastTheLongestWaitThrowsNothingAndLeavesTheTimerServing()
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var longest = RealLane.Instance.After(TimeSpan.FromSeconds(4_294_967), () => { });
+        using var next = RealLane.Instance.After(TimeSpan.FromMilliseconds(10), done.SetResult);
+
+        await done.Task.WaitAsync(BoundedWait);
+    }
+
+    [Fact]
+    public void ADisposedAfterNoLongerHoldsItsAction()
+    {
+        var held = NewHeldTarget(out var timer);
+        timer.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(held.IsAlive);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference NewHeldTarget(out IDisposable timer)
+    {
+        var target = new object();
+        timer = RealLane.Instance.After(TimeSpan.FromHours(1), () => GC.KeepAlive(target));
+        return new WeakReference(target);
     }
 
     [Fact]

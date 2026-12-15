@@ -132,7 +132,7 @@ internal static class PanGlossServeRequestWriter
     {
         Interlocked.Increment(ref Rearms);
         if (Interlocked.Exchange(ref _scheduled, 1) != 0) return;
-        RealLane.Instance.After(RetryDelay, () => { Interlocked.Exchange(ref _scheduled, 0); Flush(); });
+        TimingLanes.Current.After(RetryDelay, () => { Interlocked.Exchange(ref _scheduled, 0); Flush(); });
     }
 
     internal static TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);

@@ -96,7 +96,7 @@ public static partial class ParsimonyViewsQuery
         Func<ParsimonyQuerySession, ParsimonyNamedViewRequest, ParsimonyViewResult> compute)
     {
         var definition = ParsimonyViewCatalog.Find(request.View)!;
-        using var page = new Deadline(RealLane.Instance, FreezeDeadline, session.LeaseCancellationToken);
+        using var page = new Deadline(TimingLanes.Current, FreezeDeadline, session.LeaseCancellationToken);
         var registration = session.BeginPage(page.Token);
         try
         {

@@ -281,7 +281,7 @@ internal sealed class TrialJobHandler
         var remaining = (BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds)) - claim.ClaimElapsed;
         using var budget = new CancellationTokenSource();
         using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
-        using var budgetTimer = RealLane.Instance.After(remaining, budget.Cancel);
+        using var budgetTimer = TimingLanes.Current.After(remaining, budget.Cancel);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         var progress = new BudgetProgress { Total = review?.Inputs.Cases.Count ?? 0 };
         string CancellationCode() => cancellationToken.IsCancellationRequested ? "cancelled" : RefusalCodes.AssessmentStoppedByBudget;

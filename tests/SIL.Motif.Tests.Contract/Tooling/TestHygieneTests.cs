@@ -104,6 +104,11 @@ public sealed class TestHygieneTests
     [InlineData("src/SIL.Motif.Worker.Runtime/Jobs/Sample.cs", "using var timeout = new CancellationTokenSource(limit);")]
     [InlineData("src/SIL.Motif.Host/Processes/Sample.cs", "await Task.Delay(50, token);")]
     [InlineData("src/SIL.Motif.Host/Processes/Sample.cs", "Thread.Sleep(10);")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "using var stop = new CancellationTokenSource(limit);")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "using CancellationTokenSource stop = new(limit);")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "await exited.WaitAsync(TimeSpan.FromSeconds(5));")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "await exited.WaitAsync(grace);")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "_sweeper = new Timer(_ => Sweep(), null, period, period);")]
     public void APoolTimerFailsInTheTimedFolders(string path, string line) =>
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
@@ -112,6 +117,8 @@ public sealed class TestHygieneTests
     [InlineData("src/SIL.Motif.Commands/Sample.cs", "linked.CancelAfter(bound);")]
     [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "using var stop = new CancellationTokenSource();")]
     [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "await Task.Delay(50, token);")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "await exited.WaitAsync(deadline.Token);")]
+    [InlineData("src/SIL.Motif.Host/PanGloss/Sample.cs", "using CancellationTokenSource stop = new();")]
     public void APoolTimerOutsideTheTimedFoldersOrAParameterlessSourcePasses(string path, string line) =>
         Assert.Empty(TestHygiene.Check([new(path, line)], []));
 

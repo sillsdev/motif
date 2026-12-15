@@ -28,7 +28,7 @@ public abstract class PanGlossContainmentJob : IDisposable
     public abstract void Terminate(PanGlossChildProcess process);
 
     /// <summary>Where this job's deadlines run; a test steps its own lane.</summary>
-    internal ITimingLane Lane { get; set; } = RealLane.Instance;
+    internal ITimingLane Lane { get; set; } = TimingLanes.Current;
 
     private static readonly TimeSpan TerminationBudget = TimeSpan.FromSeconds(5);
 

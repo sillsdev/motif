@@ -31,7 +31,7 @@ public static partial class ParsimonyViewsQuery
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(request);
         var deadline = pageDeadline ?? DefaultPageDeadline;
-        using var page = new Deadline(RealLane.Instance, deadline, session.LeaseCancellationToken);
+        using var page = new Deadline(TimingLanes.Current, deadline, session.LeaseCancellationToken);
         var registration = session.BeginPage(page.Token);
         try
         {
