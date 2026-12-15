@@ -278,19 +278,20 @@ public static class StorePruneCommand
 
     // Step 2: the files the committed rows no longer name. Safe to repeat or skip; a later release redoes it.
     private static ReleasedFiles ReleaseFiles(MotifDatabase database, ProjectLocator project, ProjectParseLease lease,
-        string? managedRoot, IReadOnlyList<string> removedInvocations, bool sweepUserData, CancellationToken cancellationToken)
+        string? managedRoot, IReadOnlyList<string> removedInvocations, bool sweepUserData, CancellationToken cancellationToken,
+        IReadOnlySet<string>? allowed = null)
     {
-        var sidecars = ClosedProposalEvidence.SweepFiles(database);
+        var sidecars = ClosedProposalEvidence.SweepFiles(database, default, allowed);
         var schemaBackups = StoreBackupRetention.RemoveSchemaBackups(database.FullPath,
-            StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema);
+            StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema, allowed);
         // A stopped sweep committed whole removals; the rest wait for the next release, so skip the slow compaction.
         var stopped = cancellationToken.IsCancellationRequested;
         var root = managedRoot ?? RunnerOptions.ResolveRoot();
         var ownership = WorkspaceOwnership.Bootstrap(root);
         var cache = new StatsCacheStore(ownership, database.FullPath);
         // The held parse lease means no run of this project is unrecorded, so an hour covers clock and publish skew.
-        var reclaimed = cache.Reclaim(database, lease, removedInvocations, sweepUserData ? UnreferencedRunAge : null);
-        var swept = sweepUserData && !stopped ? SweepUserData(root, database.FullPath, cancellationToken) : null;
+        var reclaimed = cache.Reclaim(database, lease, removedInvocations, sweepUserData ? UnreferencedRunAge : null, allowed);
+        var swept = sweepUserData && !stopped ? SweepUserData(root, database.FullPath, cancellationToken, allowed) : null;
         return new ReleasedFiles(sidecars, schemaBackups, reclaimed, swept, stopped);
     }
 
@@ -324,7 +325,7 @@ public static class StorePruneCommand
         ProjectParseLease lease, int keepPerKind, string? managedRoot = null,
         CancellationToken cancellationToken = default, Action<string>? progress = null,
         bool compact = false, IReadOnlyCollection<string>? protectedAssessments = null,
-        bool sweepUserData = false, string? expectedPlanId = null)
+        bool sweepUserData = false, string? expectedPlanId = null, Action? afterPlanChecked = null)
     {
         progress ??= line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line);
         Refusal? noMachine = null;
@@ -347,11 +348,13 @@ public static class StorePruneCommand
                 fullPass: sweepUserData, cancellationToken, progress, expectedPlanId: expectedPlanId,
                 machine: planMachine, root: planRoot);
             if (rows.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(rows.Refusal);
+            afterPlanChecked?.Invoke();
             var removed = rows.Removed;
             var kept = rows.Kept;
             var closedEvicted = rows.Closed;
+            // An Apply deletes only what its Plan listed, so a file that appeared or aged after the check stays.
             var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData,
-                cancellationToken);
+                cancellationToken, rows.Files is null ? null : new HashSet<string>(rows.Files, StringComparer.Ordinal));
             var (sidecars, schemaBackups, reclaimed, swept) = (files.Sidecars, files.SchemaBackups, files.Reclaimed, files.Swept);
             if (files.Stopped)
                 return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
@@ -395,8 +398,9 @@ public static class StorePruneCommand
     internal static readonly TimeSpan UnreferencedRunAge = TimeSpan.FromHours(1);
 
     // Prune holds the lease, so no parse is reading a source while it goes.
-    private static UserDataSweepResult SweepUserData(string root, string storePath, CancellationToken cancellationToken) =>
-        UserDataSweep.SweepAfterRelease(root, storePath, UnreferencedRunAge, cancellationToken);
+    private static UserDataSweepResult SweepUserData(string root, string storePath, CancellationToken cancellationToken,
+        IReadOnlySet<string>? allowed) =>
+        UserDataSweep.SweepAfterRelease(root, storePath, UnreferencedRunAge, cancellationToken, allowed);
 
     private static bool Checkpoint(SqliteConnection connection)
     {

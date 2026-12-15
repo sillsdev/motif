@@ -70,16 +70,17 @@ public static class ReviewInputArtifacts
         SweepUnderLease(database);
     }
 
-    internal static void TrySweep(MotifDatabase database)
+    internal static void TrySweep(MotifDatabase database, IReadOnlySet<string>? allowed = null)
     {
         using var lease = NewOwner(database.FullPath);
-        if (lease.TryAcquire()) SweepUnderLease(database);
+        if (lease.TryAcquire()) SweepUnderLease(database, allowed);
     }
 
-    internal static void SweepUnderLease(MotifDatabase database)
+    internal static void SweepUnderLease(MotifDatabase database, IReadOnlySet<string>? allowed = null)
     {
         using var connection = database.OpenConnection();
-        foreach (var path in Unretained(connection, null, database.FullPath)) File.Delete(path);
+        foreach (var path in Unretained(connection, null, database.FullPath))
+            if (allowed is null || allowed.Contains(path)) File.Delete(path);
     }
 
     /// <summary>The files a sweep removes: review inputs, ledgers and Before files no retained report or Trial Job still needs.</summary>

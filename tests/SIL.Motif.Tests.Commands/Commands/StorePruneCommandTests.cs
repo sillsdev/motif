@@ -559,6 +559,28 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
+    public void AFileThatCrossesTheAgeLineAfterTheIdCheckIsNotDeleted()
+    {
+        var (project, data) = SeedStores("ages");
+        var source = Path.Combine(data, "assessment-sources", new string('d', 64) + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        File.WriteAllText(source, "source");
+        File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddMinutes(-10));
+        var plan = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
+        Assert.Empty(plan.Files!);
+
+        var outcome = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true,
+                expectedPlanId: plan.PlanId, afterPlanChecked: () => File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddDays(-30)));
+        });
+
+        Assert.True(outcome.Succeeded);
+        Assert.True(File.Exists(source));
+    }
+
+    [Fact]
     public void AnApplyWithoutAPlanIdRefusesBeforeTouchingTheStore()
     {
         var (project, _) = SeedStores("noplan", assessments: 23);

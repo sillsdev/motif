@@ -129,7 +129,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
     /// </summary>
     public (int Pruned, int UnownedCount, long UnownedBytes, bool SizeComplete, string Parent,
         IReadOnlyDictionary<string, int> Kept) Reclaim(MotifDatabase database, ProjectParseLease lease,
-        IReadOnlyCollection<string> invocations, TimeSpan? unreferencedAfter = null)
+        IReadOnlyCollection<string> invocations, TimeSpan? unreferencedAfter = null, IReadOnlySet<string>? allowed = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(lease);
@@ -171,7 +171,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
                 if (!cacheLock.TryAcquire()) { Keep("inUse"); continue; }
                 if (!MarkerMatchesProject(owner)) continue;
                 var state = StoreReferenceStatus(database.FullPath, directory);
-                if (state == ReferenceState.Referenced && retry) File.Delete(pending);
+                if (state == ReferenceState.Referenced && retry && allowed is null) File.Delete(pending);
                 var expired = IsOlderThan(directory, cache, cutoff);
                 if (state != ReferenceState.Unreferenced || (!candidate && !retry && !expired) ||
                     !ContainsOnlyOwnedEntries(directory))
@@ -184,6 +184,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
                     });
                     continue;
                 }
+                if (allowed is not null && !allowed.Contains(directory)) { Keep("unknown"); continue; }
                 Directory.Delete(directory, recursive: true);
                 try { File.Delete(owner); File.Delete(pending); }
                 catch (IOException) { }
@@ -201,9 +202,10 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
                 if (Directory.Exists(directory) || !MarkerMatchesProject(owner)) continue;
                 using var cacheLock = StatsCacheLock.Create(directory);
                 if (!cacheLock.TryAcquire() || Directory.Exists(directory) || !MarkerMatchesProject(owner)) continue;
+                if (allowed is not null && !allowed.Contains(owner)) continue;
                 File.Delete(owner);
                 var pending = directory + ".prune";
-                if (IsPending(pending)) File.Delete(pending);
+                if (IsPending(pending) && (allowed is null || allowed.Contains(pending))) File.Delete(pending);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

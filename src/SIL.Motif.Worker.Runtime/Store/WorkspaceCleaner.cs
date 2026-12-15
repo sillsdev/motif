@@ -212,7 +212,8 @@ public sealed class WorkspaceCleaner
     /// Abandoned sibling staging files follow the same policy. Only owned regular files are eligible. With
     /// <paramref name="preview"/> it lists what would go and deletes nothing.
     /// </summary>
-    public WorkspaceCleanupResult CleanupEffects(string projectKey, DateTimeOffset? now = null, bool preview = false)
+    public WorkspaceCleanupResult CleanupEffects(string projectKey, DateTimeOffset? now = null, bool preview = false,
+        IReadOnlySet<string>? allowed = null)
     {
         if (!IsSafeSegment(projectKey))
             return Failure(_ownership.WorkerRoot, "Project key must be one safe path segment.");
@@ -248,6 +249,7 @@ public sealed class WorkspaceCleaner
                     bytes -= file.Length;
                     continue;
                 }
+                if (allowed is not null && !allowed.Contains(file.FullName)) continue;
                 var result = DeleteExact(file.FullName);
                 deleted.AddRange(result.DeletedPaths);
                 failures.AddRange(result.Failures);

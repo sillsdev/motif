@@ -193,19 +193,20 @@ internal static class ClosedProposalEvidence
     /// An export written less than an hour ago and not yet bound is left, because a publisher moves the file before it
     /// records the binding.
     /// </summary>
-    internal static SidecarSweep SweepFiles(MotifDatabase database, CancellationToken cancellationToken = default)
+    internal static SidecarSweep SweepFiles(MotifDatabase database, CancellationToken cancellationToken = default,
+        IReadOnlySet<string>? allowed = null)
     {
         long removed = 0;
         IReadOnlyList<string> unbound;
         using (var connection = database.OpenConnection()) unbound = UnboundExports(connection, null, database.FullPath);
-        foreach (var path in unbound)
+        foreach (var path in unbound.Where(path => allowed is null || allowed.Contains(path)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             removed += Delete(path);
         }
 
         var before = Size(database);
-        try { ReviewInputArtifacts.TrySweep(database); }
+        try { ReviewInputArtifacts.TrySweep(database, allowed); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         var kept = Size(database);
         return new SidecarSweep(removed + Math.Max(0, before - kept), kept);

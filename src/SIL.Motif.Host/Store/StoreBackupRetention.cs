@@ -89,12 +89,13 @@ public static class StoreBackupRetention
     /// </summary>
     /// <returns>The files removed and the bytes they held.</returns>
     public static (IReadOnlyList<string> Removed, long Bytes) RemoveSchemaBackups(string storePath, string root,
-        string reason, int currentSchema)
+        string reason, int currentSchema, IReadOnlySet<string>? allowed = null)
     {
         var removed = new List<string>();
         long bytes = 0;
         foreach (var candidate in SchemaBackupCandidates(storePath, root, reason, currentSchema))
         {
+            if (allowed is not null && !allowed.Contains(candidate.Path)) continue;
             try { candidate.Delete(); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { continue; }
             removed.Add(candidate.Path);
