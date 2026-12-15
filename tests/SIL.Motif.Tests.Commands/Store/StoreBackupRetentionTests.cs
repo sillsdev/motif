@@ -214,7 +214,6 @@ public sealed class ProjectUpgradeBackupRetentionTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
     }

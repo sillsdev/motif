@@ -113,7 +113,6 @@ public sealed class BulkImportTests : IDisposable
         Assert.Equal(3, copies.Count);
         foreach (var copy in copies)
         {
-            SqliteConnection.ClearAllPools();
             Assert.Contains("IX_Snapshots_EntityId", IndexNames(copy));
             Assert.Contains("IX_Snapshots_CommitId_EntityId", IndexNames(copy));
             Assert.Equal(0L, RowCount(copy, "Snapshots"));
@@ -159,11 +158,9 @@ public sealed class BulkImportTests : IDisposable
         var (imports, coverage) = Fixture(30);
         await using (var store = new Store(Database))
             await store.ImportNativeAsync(imports, Guid.NewGuid(), coverage);
-        SqliteConnection.ClearAllPools();
         Execute("DROP INDEX IX_ChangeEntities_AuthoredModelVersion");
         Assert.DoesNotContain("IX_ChangeEntities_AuthoredModelVersion", IndexNames(Database));
         await using (var upgraded = new Store(Database)) Assert.Equal(imports.Length + 1, (await upgraded.ReadAsync()).Count);
-        SqliteConnection.ClearAllPools();
         Assert.Contains("IX_ChangeEntities_AuthoredModelVersion", IndexNames(Database));
         Execute("UPDATE ChangeEntities SET AuthoredModelVersion = 2 WHERE rowid = 1");
         await Assert.ThrowsAnyAsync<Exception>(async () => { await using var refused = new Store(Database); await refused.ReadAsync(); });

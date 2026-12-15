@@ -322,7 +322,6 @@ public sealed class JobQueueVerbArgvTests : IDisposable
     /// Holds the store exclusively, as a runner mid-write does, so another connection's read is refused as busy.
     private static SqliteConnection HoldStoreExclusively(string databasePath)
     {
-        SqliteConnection.ClearAllPools();
         var connection = new SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
         connection.Open();
         using var command = connection.CreateCommand();

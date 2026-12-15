@@ -40,7 +40,6 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
             { ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = databasePath });
         var waited = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId, beforeWait: () =>
         {
-            SqliteConnection.ClearAllPools();
             var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             holder = Task.Run(() =>
             {

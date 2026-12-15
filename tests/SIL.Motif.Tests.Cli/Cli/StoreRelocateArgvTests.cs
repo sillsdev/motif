@@ -31,7 +31,6 @@ public sealed class StoreRelocateArgvTests : IDisposable
         File.WriteAllText(Copy, text);
         Assert.True(ProjectStoreCommand.Run(Original, MotifProductVersion.CurrentText,
             (_, _) => CommandOutcome<string>.Success("created")).Succeeded);
-        SqliteConnection.ClearAllPools();
         File.Copy(Path.Combine(_root, "a", "p.motif.db"), Path.Combine(_root, "b", "p.motif.db"));
     }
 

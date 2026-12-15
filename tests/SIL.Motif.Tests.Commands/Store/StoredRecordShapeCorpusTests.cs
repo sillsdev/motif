@@ -313,7 +313,6 @@ public sealed class StoredRecordShapeCorpusTests
             var path = Path.Combine(root, "motif.db");
             using (MotifDatabase.OpenOwned(path, new Contract.Projects.ProjectLocator(Path.Combine(root, "p.fwdata"), "corpus"),
                 MotifSchema.CurrentSchema, new Version(1, 0))) { }
-            SqliteConnection.ClearAllPools();
             using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
             db.Open();
             using var command = db.CreateCommand();

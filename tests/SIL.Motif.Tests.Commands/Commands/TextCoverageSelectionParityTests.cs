@@ -90,7 +90,6 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
             update.Parameters.AddWithValue("$json", summary.ToJsonString());
             update.ExecuteNonQuery();
         }
-        SqliteConnection.ClearAllPools();
 
         var second = Assess(path);
 
@@ -128,7 +127,6 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
             update.Parameters.AddWithValue("$json", summary.ToJsonString());
             update.ExecuteNonQuery();
         }
-        SqliteConnection.ClearAllPools();
 
         var second = Assess(path);
 

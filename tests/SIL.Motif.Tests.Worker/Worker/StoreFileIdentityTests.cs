@@ -84,7 +84,6 @@ public sealed class StoreFileIdentityTests
             using (MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
             var opened = StoreFileIdentity.Read(path)!.Value;
             Assert.NotNull(opened.StoreId);
-            SqliteConnection.ClearAllPools();
             File.Delete(path);
             using (MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
             var recreated = StoreFileIdentity.Read(path)!.Value;
@@ -96,7 +95,6 @@ public sealed class StoreFileIdentityTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -111,7 +109,6 @@ public sealed class StoreFileIdentityTests
             var path = Path.Combine(root, "store.motif");
             var project = new ProjectLocator(Path.Combine(root, "p.fwdata"), "project-guid");
             using (MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-            SqliteConnection.ClearAllPools();
             using (var old = new SqliteConnection($"Data Source={path};Pooling=False"))
             {
                 old.Open();
@@ -125,13 +122,11 @@ public sealed class StoreFileIdentityTests
             using (MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
             var gained = MotifDatabase.TryReadStoreId(path);
             Assert.NotNull(gained);
-            SqliteConnection.ClearAllPools();
             using (MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
             Assert.Equal(gained, MotifDatabase.TryReadStoreId(path));
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -146,7 +141,6 @@ public sealed class StoreFileIdentityTests
             var path = Path.Combine(root, "store.motif");
             var project = new ProjectLocator(Path.Combine(root, "p.fwdata"), "project-guid");
             using (MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-            SqliteConnection.ClearAllPools();
             using var holder = new SqliteConnection($"Data Source={path};Pooling=False");
             holder.Open();
             Exec(holder, "DROP TABLE MotifStoreIdentity;");
@@ -163,7 +157,6 @@ public sealed class StoreFileIdentityTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -178,24 +171,20 @@ public sealed class StoreFileIdentityTests
             var path = Path.Combine(root, "store.motif");
             var project = new ProjectLocator(Path.Combine(root, "p.fwdata"), "project-guid");
             using (MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-            SqliteConnection.ClearAllPools();
             using (var old = new SqliteConnection($"Data Source={path};Pooling=False"))
             {
                 old.Open();
                 Exec(old, "DROP TABLE MotifStoreIdentity;");
             }
-            SqliteConnection.ClearAllPools();
             var before = File.ReadAllBytes(path);
 
             MotifDatabase.ReadExisting(path, project, (_, _) => 0);
-            SqliteConnection.ClearAllPools();
 
             Assert.Equal(before, File.ReadAllBytes(path));
             Assert.Null(MotifDatabase.TryReadStoreId(path));
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             Directory.Delete(root, recursive: true);
         }
     }

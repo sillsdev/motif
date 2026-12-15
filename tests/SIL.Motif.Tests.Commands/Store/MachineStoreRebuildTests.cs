@@ -15,7 +15,6 @@ public sealed class MachineStoreRebuildTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
     }
@@ -37,7 +36,6 @@ public sealed class MachineStoreRebuildTests : IDisposable
             insert.CommandText = "SELECT COUNT(*) FROM KnownProjects;";
             insert.ExecuteScalar();
         }
-        SqliteConnection.ClearAllPools();
         using var raw = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Db, Pooling = false }.ToString());
         raw.Open();
         using var command = raw.CreateCommand();
@@ -170,7 +168,6 @@ public sealed class MachineStoreRebuildTests : IDisposable
     public void ACurrentMachineStoreTakesNoBackup()
     {
         using (MachineDatabase.Open(_root)) { }
-        SqliteConnection.ClearAllPools();
         using (MachineDatabase.Open(_root)) { }
         Assert.False(Directory.Exists(Backups));
     }

@@ -819,7 +819,6 @@ public sealed class RunnerSweepTests : IDisposable
         var path = stale.Database.FullPath;
         var project = stale.Project;
         // Another test clearing the shared pools frees the old inode for reuse; do it here so that always happens.
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         foreach (var suffix in new[] { "", "-wal", "-shm" })
             if (File.Exists(path + suffix)) File.Delete(path + suffix);
         using (var second = new ProjectRuntimeRegistry(

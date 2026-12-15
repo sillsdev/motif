@@ -28,7 +28,6 @@ public sealed class StoreBackupCommandTests : IDisposable
         File.WriteAllText(Project, "<languageproject />");
         Assert.True(ProjectStoreCommand.Run(Project, MotifProductVersion.CurrentText,
             (_, _) => CommandOutcome<string>.Success("created")).Succeeded);
-        SqliteConnection.ClearAllPools();
     }
 
     private string Project => Path.Combine(_root, "Koro.fwdata");
@@ -645,7 +644,6 @@ public sealed class StoreBackupCommandTests : IDisposable
         {
             _walHolder.Dispose();
             _walHolder = null;
-            SqliteConnection.ClearAllPools();
         }
     }
 
@@ -659,7 +657,6 @@ public sealed class StoreBackupCommandTests : IDisposable
             CopyShared(Store + suffix, Path.Combine(copies, "s" + suffix));
         _walHolder!.Dispose();
         _walHolder = null;
-        SqliteConnection.ClearAllPools();
         foreach (var suffix in new[] { "-wal", "-shm" })
             if (!File.Exists(Store + suffix)) File.Copy(Path.Combine(copies, "s" + suffix), Store + suffix);
         Assert.True(new FileInfo(Store + "-wal").Length > 0, "the WAL put back must hold frames");

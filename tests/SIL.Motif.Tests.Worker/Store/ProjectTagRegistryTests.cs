@@ -142,7 +142,6 @@ public sealed class ProjectTagRegistryTests : IDisposable
         var before = File.ReadAllBytes(path);
 
         using (MachineDatabase.Open(_root)) { }
-        SqliteConnection.ClearAllPools();
 
         Assert.Equal(TaggedMachineSchema, MachineSchema.CurrentSchema);
         Assert.Equal(TaggedMachineSchema, ReadUserVersion(path));

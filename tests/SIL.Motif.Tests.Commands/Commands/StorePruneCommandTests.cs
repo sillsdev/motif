@@ -106,7 +106,6 @@ public sealed class StorePruneCommandTests : IDisposable
             return CommandOutcome<string>.Success(StoreCompaction.CompactWhenWorthwhile(database, lease).ToString());
         });
         Assert.Equal("True", compacted.Value);
-        SqliteConnection.ClearAllPools();
         Assert.True(new FileInfo(store).Length < afterPrune / 2);
     }
 
@@ -290,7 +289,6 @@ public sealed class StorePruneCommandTests : IDisposable
                 CommandOutcome<string[]>.Success(Query(database, "SELECT AssessmentId FROM Assessments ORDER BY 1;"))).Value!);
         var before = Snapshot();
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         StorePruneResponse Prune(bool dryRun)
         {
             if (dryRun)
@@ -356,7 +354,6 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.Equal(3, result.Value.AssessmentsRemoved);
         Assert.Equal(1, result.Value.SourcesRemoved);
         Assert.Equal(1, result.Value.InvocationDirectoriesRemoved);
-        SqliteConnection.ClearAllPools();
         Assert.Equal(before, Fingerprint());
         Assert.Empty(Directory.EnumerateFiles(Path.GetTempPath(), "motif-dryrun-*.db"));
     }
@@ -477,7 +474,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-cycles");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         var counts = new List<(int Sources, int Runs, long Bytes)>();
         for (var cycle = 1; cycle <= 5; cycle++)
         {
@@ -506,7 +502,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-pinned");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         SeedTrialCycle(project, data, 1);
         var pinned = SeedTrialCycle(project, data, 2);
         ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
@@ -545,7 +540,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-shared");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         SeedTrialCycle(project, data, 1);
         OwnedRun(project, data, "run-open-aaaa-0091");
         ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
@@ -571,7 +565,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-reader");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         SeedTrialCycle(project, data, 1);
         var live = SeedTrialCycle(project, data, 2);
 
@@ -592,7 +585,6 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-crash");
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         var previous = SeedTrialCycle(project, data, 1);
         var live = SeedTrialCycle(project, data, 2);
 
@@ -890,7 +882,6 @@ public sealed class StorePruneCommandTests : IDisposable
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
         MachineDatabase.Open(data).Dispose();
-        SqliteConnection.ClearAllPools();
         return (project, data);
     }
 
