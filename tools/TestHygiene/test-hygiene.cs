@@ -349,7 +349,7 @@ internal static class TestHygiene
 
     // An OS probe stored in a case-named variable, whose fold happens on a later line.
     private static readonly Regex CaseNamedOsFlag = new(
-        @"\b\w*(?:ignore|fold|insensitive)\w*\s*=[^;]*(?:OperatingSystem\.Is(?:Windows|MacOS)\(\)|RuntimeInformation\.IsOSPlatform\()",
+        @"\b\w*(?:ignoreCase|foldCase|caseInsensitive|caseFold)\w*\s*=[^;]*(?:OperatingSystem\.Is(?:Windows|MacOS)\(\)|RuntimeInformation\.IsOSPlatform\()",
         RegexOptions.IgnoreCase);
 
     private static readonly Regex CaseOsTerm = new(@"OperatingSystem\.Is(?:Windows|MacOS|Linux)\(\)|RuntimeInformation\.IsOSPlatform\(");
@@ -494,7 +494,8 @@ internal static class TestHygiene
                 }
             }
 
-            if (path != FileIdentityModule && (IdentityImport.IsMatch(line) || IdentityDeclaration.IsMatch(line)))
+            if (path != FileIdentityModule && (IdentityImport.IsMatch(line) ||
+                    (IdentityDeclaration.Match(line) is { Success: true } declared && !InsideString(line, declared.Index))))
                 yield return new(path, number, "file-identity-import",
                     "a file's device, inode or file id is read through FileIdentity.Read, the one reader of it");
 
