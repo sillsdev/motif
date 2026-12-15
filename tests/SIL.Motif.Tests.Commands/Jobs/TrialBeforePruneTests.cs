@@ -31,7 +31,7 @@ public sealed class TrialBeforePruneTests : IDisposable
     public void ALaterPartitionsPruneOverTheCountCapKeepsTheEarlierPartitionsBeforeAssessments()
     {
         var first = Before(SeededProject.FirstForm, []);
-        SeedNewerStandalone(first[0], 22);
+        SeedNewerStandalone(first, 22);
         var second = Before(SeededProject.SecondForm, first);
 
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
@@ -44,36 +44,39 @@ public sealed class TrialBeforePruneTests : IDisposable
     public void WithoutTheEarlierIdsTheCountCapPruneDeletesThem()
     {
         var first = Before(SeededProject.FirstForm, []);
-        SeedNewerStandalone(first[0], 22);
+        SeedNewerStandalone(first, 22);
         Before(SeededProject.SecondForm, []);
 
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         Assert.All(first, id => Assert.Null(new AssessmentRepository(database).GetHeader(id)));
     }
 
-    // Standalone Assessments of the reference one's kind, each saved just after it, so it ranks past the cap.
-    private void SeedNewerStandalone(string referenceId, int count)
+    // Newer standalone Assessments of each reference's kind push the references past the cap.
+    private void SeedNewerStandalone(IReadOnlyList<string> referenceIds, int count)
     {
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
-        string kind;
-        DateTimeOffset saved;
+        var kinds = new SortedSet<string>(StringComparer.Ordinal);
+        var saved = DateTimeOffset.MinValue;
         using (var connection = database.OpenConnection())
-        using (var read = connection.CreateCommand())
-        {
-            read.CommandText = "SELECT Kind, SavedUtc FROM Assessments WHERE AssessmentId = $id;";
-            read.Parameters.AddWithValue("$id", referenceId);
-            using var reader = read.ExecuteReader();
-            Assert.True(reader.Read());
-            kind = reader.GetString(0);
-            saved = DateTimeOffset.Parse(reader.GetString(1), System.Globalization.CultureInfo.InvariantCulture);
-        }
+            foreach (var id in referenceIds)
+            {
+                using var read = connection.CreateCommand();
+                read.CommandText = "SELECT Kind, SavedUtc FROM Assessments WHERE AssessmentId = $id;";
+                read.Parameters.AddWithValue("$id", id);
+                using var reader = read.ExecuteReader();
+                Assert.True(reader.Read());
+                kinds.Add(reader.GetString(0));
+                var when = DateTimeOffset.Parse(reader.GetString(1), System.Globalization.CultureInfo.InvariantCulture);
+                if (when > saved) saved = when;
+            }
         var repository = new AssessmentRepository(database);
-        for (var i = 0; i < count; i++)
-            repository.Record(new NewAssessmentRecord($"seeded-{i:D2}", null, null, "pangloss", kind, "{}", "scope",
-                new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"), "{}", "outcome",
-                "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("seeded" + i, "complete", [])], null, null, []),
-                saved.AddMilliseconds(i + 1).ToString("O")));
+        foreach (var kind in kinds)
+            for (var i = 0; i < count; i++)
+                repository.Record(new NewAssessmentRecord($"seeded-{kind}-{i:D2}", null, null, "pangloss", kind, "{}", "scope",
+                    new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"), "{}", "outcome",
+                    "semantic", "grammar", "model", "pipeline", 0,
+                    new AssessmentRecordMaterial.Words([new AssessedWord("seeded" + i, "complete", [])], null, null, []),
+                    saved.AddMilliseconds(i + 1).ToString("O")));
     }
 
     [Fact]

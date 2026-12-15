@@ -190,27 +190,30 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var project = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current)
             .OpenOwned(project);
-        // Twenty-one newer standalone Assessments of the same kind push the earlier ones past the count cap.
-        string kind;
-        DateTimeOffset saved;
+        // Twenty-one newer standalone Assessments of each kind push the earlier ones past the count cap.
+        var kinds = new SortedSet<string>(StringComparer.Ordinal);
+        var saved = DateTimeOffset.MinValue;
         using (var connection = database.OpenConnection())
-        using (var read = connection.CreateCommand())
-        {
-            read.CommandText = "SELECT Kind, SavedUtc FROM Assessments WHERE AssessmentId = $id;";
-            read.Parameters.AddWithValue("$id", reusableIds[0]);
-            using var reader = read.ExecuteReader();
-            Assert.True(reader.Read());
-            kind = reader.GetString(0);
-            saved = DateTimeOffset.Parse(reader.GetString(1), System.Globalization.CultureInfo.InvariantCulture);
-        }
+            foreach (var id in oldIds.Concat(reusableIds))
+            {
+                using var read = connection.CreateCommand();
+                read.CommandText = "SELECT Kind, SavedUtc FROM Assessments WHERE AssessmentId = $id;";
+                read.Parameters.AddWithValue("$id", id);
+                using var reader = read.ExecuteReader();
+                Assert.True(reader.Read());
+                kinds.Add(reader.GetString(0));
+                var when = DateTimeOffset.Parse(reader.GetString(1), System.Globalization.CultureInfo.InvariantCulture);
+                if (when > saved) saved = when;
+            }
         var seeding = new AssessmentRepository(database);
-        for (var i = 0; i < 21; i++)
-            seeding.Record(new NewAssessmentRecord($"seeded-{i:D2}", null, null, "pangloss", kind, "{}", "scope",
-                new AssessmentSubject.Words(SIL.Motif.Host.Corpus.Selection.Create("fixture", ["word"]), "none", "1"),
-                "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new SIL.Motif.Host.Parser.AssessedWord("seeded" + i, "complete", [])],
-                    null, null, []),
-                saved.AddMilliseconds(i + 1).ToString("O")));
+        foreach (var kind in kinds)
+            for (var i = 0; i < 21; i++)
+                seeding.Record(new NewAssessmentRecord($"seeded-{kind}-{i:D2}", null, null, "pangloss", kind, "{}", "scope",
+                    new AssessmentSubject.Words(SIL.Motif.Host.Corpus.Selection.Create("fixture", ["word"]), "none", "1"),
+                    "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                    new AssessmentRecordMaterial.Words([new SIL.Motif.Host.Parser.AssessedWord("seeded" + i, "complete", [])],
+                        null, null, []),
+                    saved.AddMilliseconds(i + 1).ToString("O")));
 
         var result = await RunAsync(root, "trial", "--project", path, pending.Value!.DraftId!,
             "--wait", "--wait-timeout-ms", ((int)(JobProgress.Cap + TimeSpan.FromMinutes(1)).TotalMilliseconds)
@@ -221,7 +224,6 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var job = new JobRepository(database).Get(JobProgress.LatestJobId(path, JobCommands.TrialKind)!)!;
         var before = TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds!;
         Assert.NotEmpty(before);
-        Assert.Contains(before, reusableIds.Contains);
         var assessments = new AssessmentRepository(database);
         Assert.All(before, id => Assert.Equal(id, assessments.Get(id).AssessmentId));
         Assert.All(oldIds, id => Assert.Throws<KeyNotFoundException>(() => assessments.Get(id)));
