@@ -1201,7 +1201,8 @@ public static class PendingChanges
         draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(entry));
     }
 
-    // The map must name exactly the groups the operations use, or the Draft cannot be staged into again.
+    // The map must name exactly the groups the operations use, or a Draft that holds operations cannot be read as a Proposal.
+    // A Draft with none reads as empty whatever the map holds (DraftDocument), so only the removal of some operations needs this.
     private static void PruneContractVersions(DraftDocument draft)
     {
         foreach (var group in draft.ContractVersions.Keys.ToArray())

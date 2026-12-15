@@ -12,8 +12,18 @@ namespace SIL.Motif.Commands.Store;
 /// across invocations (<c>new -&gt; add-set-gloss -&gt; label -&gt; comment -&gt; finalize</c>). Never
 /// synced to another project; cleared by <c>finalize</c>.
 /// </summary>
-public sealed class DraftDocument
+public sealed class DraftDocument : IJsonOnDeserialized
 {
+    /// <summary>
+    /// A stored Draft with no operations is an empty Draft, whatever its <see cref="ContractVersions"/> holds: an older
+    /// build left the group of a removed change behind. Applied here, where every read of a Draft passes, so show,
+    /// staging and Apply agree. A Draft with operations keeps the strict check.
+    /// </summary>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (Operations.Count == 0) ContractVersions.Clear();
+    }
+
     /// <summary>Minted at <c>new</c> time and frozen thereafter (ADR 0012).</summary>
     public string ProposalId { get; set; } = "";
 
