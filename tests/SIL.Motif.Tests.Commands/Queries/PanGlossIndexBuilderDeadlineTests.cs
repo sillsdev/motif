@@ -41,7 +41,9 @@ public sealed class PanGlossIndexBuilderDeadlineTests : IDisposable
 
         var build = Task.Run(() => builder.Build(grammar, ["a"], null, CancellationToken.None));
         await Wait.UntilAsync(() => File.Exists(marker), "the batch child started");
-        await Wait.UntilAsync(() => { lane.Advance(ParseRunLimits.SecondPassFallbackNet); return build.IsCompleted; }, "the batch deadline fired");
+        // One advance only: a second would also expire the kill's confirmation budget on the same clock.
+        await Wait.UntilAsync(() => lane.ArmedTimers > 0, "the batch deadline was armed");
+        lane.Advance(ParseRunLimits.SecondPassFallbackNet);
 
         var failure = await Assert.ThrowsAsync<RealizesIndexException>(() => build);
         Assert.Contains("pangloss batch did not finish within 3600 s", failure.Message);
@@ -59,7 +61,9 @@ public sealed class PanGlossIndexBuilderDeadlineTests : IDisposable
 
         var prepare = Task.Run(() => builder.Prepare(project, CancellationToken.None));
         await Wait.UntilAsync(() => File.Exists(marker), "the import child started");
-        await Wait.UntilAsync(() => { lane.Advance(ParseRunLimits.SecondPassFallbackNet); return prepare.IsCompleted; }, "the import deadline fired");
+        // One advance only: a second would also expire the kill's confirmation budget on the same clock.
+        await Wait.UntilAsync(() => lane.ArmedTimers > 0, "the import deadline was armed");
+        lane.Advance(ParseRunLimits.SecondPassFallbackNet);
 
         var failure = await Assert.ThrowsAsync<RealizesIndexException>(() => prepare);
         Assert.Contains("pangloss import did not finish within 3600 s", failure.Message);
