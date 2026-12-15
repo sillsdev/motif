@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -110,7 +111,7 @@ public sealed class TrialReviewArgvTests
     [InlineData("missing")]
     public async Task UnavailableParserDoesNotEstablishCurrentEvidenceEvenWithMatchingPins(string problem)
     {
-        if (OperatingSystem.IsWindows() && problem == "no-execute") return;
+        if (HostPlatform.IsWindows && problem == "no-execute") return;
         var seed = SeedTrial(_ => ([], []), []);
         try
         {
@@ -120,7 +121,7 @@ public sealed class TrialReviewArgvTests
             if (problem == "wrong-format")
             {
                 File.WriteAllText(parser, "not an executable");
-                if (!OperatingSystem.IsWindows())
+                if (!HostPlatform.IsWindows)
                     File.SetUnixFileMode(parser, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             }
             else parser = FakeParser.Copy(Path.Combine(seed.Root, "parser"));
@@ -136,7 +137,7 @@ public sealed class TrialReviewArgvTests
             update.Parameters.AddWithValue("$id", report.ReportId);
             Assert.Equal(1, update.ExecuteNonQuery());
             if (problem == "missing") File.Delete(parser);
-            if (problem == "no-execute" && !OperatingSystem.IsWindows())
+            if (problem == "no-execute" && !HostPlatform.IsWindows)
                 File.SetUnixFileMode(parser, UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
             var read = ReadTrial(seed.Project, seed.Proposal, parser);

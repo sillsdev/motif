@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using SIL.Motif.Host;
@@ -19,7 +20,7 @@ public sealed class CrashDialogsTests
     {
         CrashDialogs.Suppress();
 
-        Assert.NotEqual(0u, GetErrorMode() & SemNoGpFaultErrorBox);
+        Assert.NotEqual(0u, NativeCalls.GetWindowsErrorMode() & SemNoGpFaultErrorBox);
     }
 
     // A dialog would keep the child alive on Windows; prompt exit is required on every OS.
@@ -40,20 +41,17 @@ public sealed class CrashDialogsTests
         if (!exited) child.Kill(entireProcessTree: true);
 
         Assert.True(exited, "The crashed child never exited: a crash dialog was holding it open.");
-        var expectedCrashCode = OperatingSystem.IsWindows() ? unchecked((int)0xE0434352) : 134;
+        var expectedCrashCode = HostPlatform.IsWindows ? unchecked((int)0xE0434352) : 134;
         var standardError = await standardErrorTask;
         Assert.True(child.ExitCode == expectedCrashCode,
             $"Expected exit code {expectedCrashCode}; got {child.ExitCode}.{Environment.NewLine}{standardError}");
     }
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetErrorMode();
 }
 
 internal sealed class WindowsFactAttribute : FactAttribute
 {
     public WindowsFactAttribute()
     {
-        if (!OperatingSystem.IsWindows()) Skip = "Windows error-mode APIs are only available on Windows.";
+        if (!HostPlatform.IsWindows) Skip = "Windows error-mode APIs are only available on Windows.";
     }
 }

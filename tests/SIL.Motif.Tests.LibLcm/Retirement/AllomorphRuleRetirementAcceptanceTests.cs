@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -262,7 +263,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var heldOutSpec = Path.Combine(heldOutRoot, "sample.json");
         await RuntimeSampleProjectFixture.WriteSampleAsync(heldOutSpec, heldOutFixture.Sample);
         var builder = Path.Combine(BuildOutput.ProductDirectory,
-            OperatingSystem.IsWindows() ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+            HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
         var sampleBuild = Run(builder, "build", heldOutSpec, Path.Combine(heldOutRoot, "output"));
         Assert.Equal(0, sampleBuild.ExitCode);
         using var builtHeldOut = JsonDocument.Parse(sampleBuild.Output);

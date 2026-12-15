@@ -2,11 +2,12 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace SIL.Motif.Cli;
+namespace SIL.Motif.Host.Processes;
 
-internal static partial class TunnelWindowsJob
+public static partial class TunnelWindowsJob
 {
-    internal static SafeFileHandle Create(Process process)
+    /// <summary>A kill-on-close job object holding <paramref name="process"/>, so its group ends with the supervisor.</summary>
+    public static SafeFileHandle Create(Process process)
     {
         var job = CreateJobObject(IntPtr.Zero, null);
         if (job.IsInvalid) throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Collections.Immutable;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -171,7 +172,7 @@ public sealed class StorageContractTests : IDisposable
 
         var tables = SqlitePageStatistics.Read(source, path =>
         {
-            if (OperatingSystem.IsLinux())
+            if (HostPlatform.IsLinux)
             {
                 var resolved = Store.ResolvePath(path);
                 Assert.DoesNotContain(Directory.EnumerateFiles("/proc/self/fd"),

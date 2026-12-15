@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -905,7 +906,7 @@ public static class EvidenceWriter
             connection.Dispose();
             var fullPath = Path.GetFullPath(path);
             var parent = Path.GetDirectoryName(fullPath)!;
-            var mode = OperatingSystem.IsWindows() ? "unknown" :
+            var mode = HostPlatform.IsWindows ? "unknown" :
                 Convert.ToString((int)File.GetUnixFileMode(parent), 8);
             throw new InvalidDataException(
                 $"The Parsimony evidence artifact '{fullPath}' could not be opened read-only " +

@@ -1,3 +1,5 @@
+using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.PanGloss;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -225,10 +227,10 @@ public sealed class BaselineScratchFactory
     {
         try
         {
-            if (OperatingSystem.IsWindows())
-                return CreateHardLinkW(WindowsExtendedPath(link), WindowsExtendedPath(existing), IntPtr.Zero)
+            if (HostPlatform.IsWindows)
+                return NativeWindows.CreateHardLinkW(WindowsExtendedPath(link), WindowsExtendedPath(existing), IntPtr.Zero)
                     ? 0 : Marshal.GetLastPInvokeError();
-            return LinkUnix(existing, link) == 0 ? 0 : Marshal.GetLastPInvokeError();
+            return UnixNative.LinkUnix(existing, link) == 0 ? 0 : Marshal.GetLastPInvokeError();
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or
                                               BadImageFormatException)
@@ -249,13 +251,6 @@ public sealed class BaselineScratchFactory
             return path;
         return path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
     }
-
-    [DllImport("libc", EntryPoint = "link", SetLastError = true, CharSet = CharSet.Ansi)]
-    private static extern int LinkUnix(string existing, string link);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CreateHardLinkW(string link, string existing, IntPtr securityAttributes);
 }
 
 /// <summary>A Dry Run could not stage the Baseline privately because the filesystem refused a hard link.</summary>

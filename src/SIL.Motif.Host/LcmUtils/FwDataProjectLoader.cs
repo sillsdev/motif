@@ -123,13 +123,13 @@ public class FwDataProjectLoader
         string libraryDirectory;
         string[] libraryNames;
 
-        if (OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        if (HostPlatform.IsWindows && RuntimeInformation.ProcessArchitecture == Architecture.X64)
         {
             libraryDirectory = Path.Combine(baseDirectory, "lib", "win-x64");
             libraryNames = [$"icudt{IcuMajorVersion}.dll", $"icuuc{IcuMajorVersion}.dll", $"icuin{IcuMajorVersion}.dll",
                 $"icuio{IcuMajorVersion}.dll", $"icutu{IcuMajorVersion}.dll"];
         }
-        else if (OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        else if (HostPlatform.IsLinux && RuntimeInformation.ProcessArchitecture == Architecture.X64)
         {
             libraryDirectory = baseDirectory;
             libraryNames =
@@ -138,7 +138,7 @@ public class FwDataProjectLoader
                 $"libicuio.so.{IcuMajorVersion}", $"libicutu.so.{IcuMajorVersion}",
             ];
         }
-        else if (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.X64)
+        else if (HostPlatform.IsMacOS && RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.X64)
         {
             libraryDirectory = baseDirectory;
             libraryNames =
@@ -183,7 +183,7 @@ public class FwDataProjectLoader
     private static void RegisterCustomIcuResolver(IReadOnlyCollection<string> loadedLibraries)
     {
         var icuuc = loadedLibraries.First(path => Path.GetFileName(path).StartsWith(
-            OperatingSystem.IsWindows() ? "icuuc" : "libicuuc", StringComparison.OrdinalIgnoreCase));
+            HostPlatform.IsWindows ? "icuuc" : "libicuuc", StringComparison.OrdinalIgnoreCase));
         NativeLibrary.SetDllImportResolver(typeof(CustomIcu).Assembly, (name, _, _) =>
             string.Equals(name, $"icuuc{IcuMajorVersion}.dll", StringComparison.OrdinalIgnoreCase)
                 ? NativeLibrary.Load(icuuc)

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 namespace SIL.Motif.Host.Parsimony;
 
 /// <summary>
@@ -21,7 +22,7 @@ internal static class ParsimonySqlitePath
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var fullPath = Path.GetFullPath(path);
-        if (!OperatingSystem.IsWindows() || fullPath.StartsWith(ExtendedPrefix, StringComparison.Ordinal))
+        if (!HostPlatform.IsWindows || fullPath.StartsWith(ExtendedPrefix, StringComparison.Ordinal))
             return fullPath;
         return fullPath.StartsWith(@"\\", StringComparison.Ordinal)
             ? ExtendedPrefix + @"UNC\" + fullPath[2..]
@@ -33,7 +34,7 @@ internal static class ParsimonySqlitePath
     /// <returns>A <c>file:</c> URI with <c>mode=ro</c>.</returns>
     public static string ReadOnlyUri(string path)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!HostPlatform.IsWindows)
             return new Uri(Path.GetFullPath(path)).AbsoluteUri + "?mode=ro";
         var escaped = DataSource(path).Replace("%", "%25", StringComparison.Ordinal)
             .Replace("?", "%3F", StringComparison.Ordinal).Replace("#", "%23", StringComparison.Ordinal);

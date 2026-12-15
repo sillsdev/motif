@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System;
 using System.Collections.Concurrent;
 using System.Threading;
@@ -27,7 +28,7 @@ public sealed class WorkerMutexOwner : IDisposable
 
     internal WorkerMutexOwner(string name, bool machineWide, bool deleteLockFile = false)
     {
-        if (OperatingSystem.IsWindows()) _mutex = new Mutex(false, name);
+        if (HostPlatform.IsWindows) _mutex = new Mutex(false, name);
         else _unixLock = new UnixFileLock(name, machineWide, deleteLockFile);
         _thread = new Thread(Run) { IsBackground = true, Name = "Motif worker mutex owner" };
         _thread.Start();
@@ -35,7 +36,7 @@ public sealed class WorkerMutexOwner : IDisposable
 
     internal WorkerMutexOwner(string name, bool machineWide, WorkerLockAccess access)
     {
-        if (OperatingSystem.IsWindows()) _windowsFileLock = new WindowsFileLock(name, machineWide, access);
+        if (HostPlatform.IsWindows) _windowsFileLock = new WindowsFileLock(name, machineWide, access);
         else _unixLock = new UnixFileLock(name, machineWide, access);
         _thread = new Thread(Run) { IsBackground = true, Name = "Motif worker mutex owner" };
         _thread.Start();

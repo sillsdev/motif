@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Diagnostics;
 using System.Reflection;
@@ -425,7 +426,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
     public void SuccessKeepingACopyNamesItWithoutTheRestoreStep(string status)
     {
         // The attribute already skips Windows; this guard is what the platform analyzer can see.
-        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The attribute skips this test on Windows.");
+        if (HostPlatform.IsWindows) throw new PlatformNotSupportedException("The attribute skips this test on Windows.");
 
         string project;
         CommandOutcome<ProjectInitializationResponse> outcome;
@@ -520,7 +521,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
                 }
                 finally
                 {
-                    if (!OperatingSystem.IsWindows())
+                    if (!HostPlatform.IsWindows)
                         File.SetUnixFileMode(recoveryDirectory,
                             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                 }
@@ -703,7 +704,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         public override void Save(LcmCache cache)
         {
             // Keeps the recovery copy in place because its deletion now lacks write permission.
-            if (!OperatingSystem.IsWindows())
+            if (!HostPlatform.IsWindows)
                 File.SetUnixFileMode(recoveryDirectory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             throw new IOException("Injected failure before the XML save.");
         }
@@ -715,7 +716,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         {
             base.Save(cache);
             // Keeps the recovery copy in place after a successful save because its deletion lacks write permission.
-            if (!OperatingSystem.IsWindows())
+            if (!HostPlatform.IsWindows)
                 File.SetUnixFileMode(recoveryDirectory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         }
     }

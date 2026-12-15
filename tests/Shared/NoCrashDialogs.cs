@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
@@ -15,6 +16,6 @@ internal static class NoCrashDialogs
     [ModuleInitializer]
     internal static void Install()
     {
-        if (OperatingSystem.IsWindows()) CrashDialogs.Suppress();
+        if (HostPlatform.IsWindows) CrashDialogs.Suppress();
     }
 }

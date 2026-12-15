@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.LCModel;
 
 namespace SIL.Motif.Host.LcmUtils;
@@ -69,8 +70,8 @@ public sealed class ProjectFileHeldException(string fwDataPath)
         if (hResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)) return true;
         // Unix reports the flock EWOULDBLOCK: 11 on Linux, 35 on macOS. Elsewhere those numbers mean other things.
         var errno = hResult & 0xffff;
-        if (OperatingSystem.IsLinux()) return errno == 11;
-        if (OperatingSystem.IsMacOS()) return errno == 35;
+        if (HostPlatform.IsLinux) return errno == 11;
+        if (HostPlatform.IsMacOS) return errno == 35;
         return false;
     }
 }

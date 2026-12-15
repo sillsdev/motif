@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
@@ -290,6 +291,6 @@ public sealed class WindowsOnlyFactAttribute : FactAttribute
 {
     public WindowsOnlyFactAttribute()
     {
-        if (!OperatingSystem.IsWindows()) Skip = "Windows-only: MAX_PATH applies to CreateHardLinkW there.";
+        if (!HostPlatform.IsWindows) Skip = "Windows-only: MAX_PATH applies to CreateHardLinkW there.";
     }
 }

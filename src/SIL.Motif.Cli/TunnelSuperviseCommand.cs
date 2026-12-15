@@ -1,3 +1,5 @@
+using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.Processes;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using SIL.Motif.Host.Assistants;
@@ -18,11 +20,11 @@ internal static class TunnelSuperviseCommand
         long childStart = 0;
         long leaderStart = 0;
         var bundledDirectory = string.Empty;
-        using var terminate = OperatingSystem.IsWindows() ? null :
+        using var terminate = HostPlatform.IsWindows ? null :
             PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => context.Cancel = true);
         try
         {
-            if (OperatingSystem.IsWindows()) job = TunnelWindowsJob.Create(Process.GetCurrentProcess());
+            if (HostPlatform.IsWindows) job = TunnelWindowsJob.Create(Process.GetCurrentProcess());
             else
             {
                 bundledDirectory = TunnelUnixGroup.CanonicalDirectory(Path.GetDirectoryName(Path.GetFullPath(args[5]))!);
@@ -42,7 +44,7 @@ internal static class TunnelSuperviseCommand
                 try
                 {
                     childStart = TunnelProcessIdentity.Start(child);
-                    registry.Record(ownerPid, ownerStart, child, OperatingSystem.IsWindows() ? 0 : Environment.ProcessId, leaderStart, bundledDirectory);
+                    registry.Record(ownerPid, ownerStart, child, HostPlatform.IsWindows ? 0 : Environment.ProcessId, leaderStart, bundledDirectory);
                 }
                 catch (IOException) when (child.HasExited) { }
                 catch (InvalidOperationException) when (child.HasExited) { }
@@ -54,7 +56,7 @@ internal static class TunnelSuperviseCommand
             var ownerGone = WaitForOwnerAsync(ownerPid, ownerStart, stop.Token);
             var completed = await Task.WhenAny(exit, inputClosed, ownerGone).ConfigureAwait(false);
             stop.Cancel();
-            if (OperatingSystem.IsWindows())
+            if (HostPlatform.IsWindows)
             {
                 if (completed != exit && !child.HasExited) child.Kill(entireProcessTree: true);
             }
@@ -71,7 +73,7 @@ internal static class TunnelSuperviseCommand
         {
             if (child is not null)
             {
-                if (OperatingSystem.IsWindows())
+                if (HostPlatform.IsWindows)
                 {
                     if (!child.HasExited) { child.Kill(entireProcessTree: true); child.WaitForExit(); }
                 }
@@ -79,9 +81,9 @@ internal static class TunnelSuperviseCommand
                 {
                     TunnelUnixGroup.Stop(Environment.ProcessId, leaderStart, supervisor: true, bundledDirectory: bundledDirectory);
                     if (!child.HasExited) child.WaitForExit();
-                    if (OperatingSystem.IsLinux()) TunnelUnixGroup.Reap(Environment.ProcessId);
+                    if (HostPlatform.IsLinux) TunnelUnixGroup.Reap(Environment.ProcessId);
                 }
-                if (OperatingSystem.IsWindows() && childStart != 0)
+                if (HostPlatform.IsWindows && childStart != 0)
                 {
                     try { registry.Forget(ownerPid, ownerStart, child.Id, childStart); }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }

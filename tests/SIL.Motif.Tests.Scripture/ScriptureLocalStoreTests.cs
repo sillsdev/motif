@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Scripture;
 using Xunit;
 
@@ -95,7 +96,7 @@ public sealed class ScriptureLocalStoreTests : IDisposable
         Assert.Equal(Environment.UserName, machine.UserName);
         Assert.False(string.IsNullOrWhiteSpace(machine.SystemIdSource));
         // Windows always has MachineGuid and macOS IOPlatformUUID; a container may have an empty /etc/machine-id.
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ||
+        if (HostPlatform.IsWindows || HostPlatform.IsMacOS ||
             (File.Exists("/etc/machine-id") && File.ReadAllText("/etc/machine-id").Trim().Length > 0))
             Assert.False(machine.IsWeak, machine.SystemIdSource);
     }

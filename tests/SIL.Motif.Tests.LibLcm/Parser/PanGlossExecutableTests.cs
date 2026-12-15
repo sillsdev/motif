@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Parser;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Parser;
 
 public sealed class PanGlossExecutableTests : IDisposable
 {
-    private static readonly string ParserFileName = OperatingSystem.IsWindows() ? "pangloss.exe" : "pangloss";
+    private static readonly string ParserFileName = HostPlatform.IsWindows ? "pangloss.exe" : "pangloss";
 
     private readonly string _root = Path.Combine(
         Path.GetTempPath(), "motif-parser-discovery-" + Guid.NewGuid().ToString("N"));
@@ -70,7 +71,7 @@ public sealed class PanGlossExecutableTests : IDisposable
         // 0x01C4 is IMAGE_FILE_MACHINE_ARMNT, which neither an x64 nor an arm64 host runs.
         image[132] = 0xC4; image[133] = 0x01;
         File.WriteAllBytes(file, image);
-        if (!OperatingSystem.IsWindows())
+        if (!HostPlatform.IsWindows)
             File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         Assert.Equal("wrong architecture", SIL.Motif.Host.PanGloss.ParserIdentity.RejectionOf(file));

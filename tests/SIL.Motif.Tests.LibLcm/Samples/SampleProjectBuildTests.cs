@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
@@ -91,7 +92,7 @@ public sealed class SampleProjectBuildTests
             await RuntimeSampleProjectFixture.WriteSampleAsync(specPath, fixture.Sample);
 
             var builder = Path.Combine(BuildOutput.ProductDirectory,
-                OperatingSystem.IsWindows() ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+                HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
             var start = new ProcessStartInfo(builder);
             start.ArgumentList.Add("build");
             start.ArgumentList.Add(specPath);
@@ -219,7 +220,7 @@ public sealed class SampleProjectBuildTests
     private static async Task<JsonDocument> BuildMatrixAsync(string root, string specPath, string bugsPath)
     {
         var builder = Path.Combine(BuildOutput.ProductDirectory,
-            OperatingSystem.IsWindows() ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+            HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
         var start = new ProcessStartInfo(builder) { RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add("build-matrix");
         start.ArgumentList.Add(specPath);

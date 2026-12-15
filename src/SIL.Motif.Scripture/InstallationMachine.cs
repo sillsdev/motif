@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -48,8 +49,8 @@ public sealed record InstallationMachine(string HostName, string UserName, strin
     /// <summary>Reads this computer's names and machine id.</summary>
     public static InstallationMachine Read()
     {
-        var (id, source) = OperatingSystem.IsWindows() ? WindowsMachineGuid()
-            : OperatingSystem.IsMacOS() ? MacPlatformUuid()
+        var (id, source) = HostPlatform.IsWindows ? WindowsMachineGuid()
+            : HostPlatform.IsMacOS ? MacPlatformUuid()
             : LinuxMachineId();
         return new InstallationMachine(Environment.MachineName, Environment.UserName, id, source);
     }

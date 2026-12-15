@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -60,7 +61,7 @@ internal sealed partial class HandAnalysisHost : IHandAnalysisIndex, IAsyncDispo
         this.reader = reader;
         this.basis = basis;
         this.progress = progress;
-        storeScope = OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path;
+        storeScope = HostPaths.PersistedKey(path);
         this.path = path;
     }
 

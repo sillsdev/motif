@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Tests.TestFixtures;
@@ -10,7 +11,7 @@ public sealed class UnixFactAttribute : FactAttribute
 {
     public UnixFactAttribute()
     {
-        if (OperatingSystem.IsWindows()) Skip = "Needs symbolic links and Unix process listing.";
+        if (HostPlatform.IsWindows) Skip = "Needs symbolic links and Unix process listing.";
     }
 }
 
@@ -19,7 +20,7 @@ public sealed class LinuxFactAttribute : FactAttribute
 {
     public LinuxFactAttribute()
     {
-        if (!OperatingSystem.IsLinux()) Skip = "Reads /proc, which only Linux has.";
+        if (!HostPlatform.IsLinux) Skip = "Reads /proc, which only Linux has.";
     }
 }
 

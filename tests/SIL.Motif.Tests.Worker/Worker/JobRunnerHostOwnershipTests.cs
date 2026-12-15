@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
@@ -27,7 +28,7 @@ public sealed class JobRunnerHostOwnershipTests
     {
         var name = JobRunnerHost.GetOwnerMutexName();
 
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
             Assert.StartsWith(@"Local\SIL.Motif.Worker.Owner.", name, StringComparison.Ordinal);
         else
             Assert.Matches("^uid-[0-9]+$", WorkerIdentity.GetCurrentUserNamespace());

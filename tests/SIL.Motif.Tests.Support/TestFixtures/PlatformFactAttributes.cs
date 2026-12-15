@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using Xunit;
 
 namespace SIL.Motif.Tests.TestFixtures;
@@ -8,14 +9,14 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// </summary>
 internal static class PlatformSkip
 {
-    internal static string? WhenWindows(string reason) => OperatingSystem.IsWindows() ? reason : null;
+    internal static string? WhenWindows(string reason) => HostPlatform.IsWindows ? reason : null;
 
-    internal static string? UnlessWindows(string reason) => OperatingSystem.IsWindows() ? null : reason;
+    internal static string? UnlessWindows(string reason) => HostPlatform.IsWindows ? null : reason;
 
-    internal static string? UnlessLinux(string reason) => OperatingSystem.IsLinux() ? null : reason;
+    internal static string? UnlessLinux(string reason) => HostPlatform.IsLinux ? null : reason;
 
     internal static string? UnlessUnix(string reason) =>
-        OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() ? null : reason;
+        HostPlatform.IsLinux || HostPlatform.IsMacOS ? null : reason;
 }
 
 /// <summary>A fact that runs everywhere except Windows, whose file and process semantics it does not cover.</summary>

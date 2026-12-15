@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.TestFixtures;
@@ -34,7 +35,7 @@ public sealed class SampleProjectCheckTests
             await RuntimeSampleProjectFixture.WriteBugsAsync(bugsPath, [bug]);
 
             var builder = Path.Combine(BuildOutput.ProductDirectory,
-                OperatingSystem.IsWindows() ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+                HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
             var start = new ProcessStartInfo(builder)
             {
                 RedirectStandardOutput = true,

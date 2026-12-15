@@ -52,12 +52,56 @@ internal static class TestHygiene
     private const string TimerReason =
         "a deadline or wait on the shared thread pool can lag under load; use Timing After (Deadline), Watch or Block";
 
+    private const string OsCheckReason =
+        "the OS is asked through HostPlatform (IsWindows, IsLinux, IsMacOS, IsUnix) and a path's case rule through HostPaths, so one module owns each platform decision";
+
+    private const string NativeImportReason =
+        "a native import is declared in one of the interop seam files named in this rule's scope and called through its wrapper, so each OS call has one declaration";
+
+    // The platform bans also cover build tools, which no other rule reads.
+    private const string PlatformRoots = "src/|tests/|tools/";
+
+    // Each file that may declare a native import; the paused App is out of scope until it is deleted.
+    private static readonly string[] NativeSeamFiles =
+    [
+        "src/SIL.Motif.Host/Platform/FileIdentity.cs",
+        "src/SIL.Motif.Host/Platform/NativeFiles.cs",
+        "src/SIL.Motif.Host/Platform/NativeSqlite.cs",
+        "src/SIL.Motif.Host/Platform/NativeWindows.cs",
+        "src/SIL.Motif.Host/Processes/DetachedChild.cs",
+        "src/SIL.Motif.Host/Processes/TunnelWindowsJob.cs",
+        "src/SIL.Motif.Host/PanGloss/UnixNative.cs",
+        "src/SIL.Motif.Host/PanGloss/WindowsCpuJob.cs",
+        "tests/SIL.Motif.Tests.Support/TestFixtures/NativeCalls.cs",
+        "tests/SIL.Motif.Tests.Support/TestFixtures/InterruptibleCli.cs",
+        "tests/SIL.Motif.Tests.Support/TestFixtures/TestScriptStandardInput.cs",
+        "tests/Shared/ProcessMemoryDiagnostics.cs",
+    ];
+
+    // These stand alone from Host (a generator, a stand-in executable, build tools), so they cannot call the seam.
+    private static readonly string[] StandAloneFiles =
+    [
+        "tests/FakePanGloss/Program.cs",
+        "tools/CaptureScreens/CaptureDiff.Core.cs",
+        "tools/GrammarDataHygiene/grammar-data-hygiene.cs",
+    ];
+
+    private static readonly string NativeImportScope = ScopeExcept(PlatformRoots,
+        ["src/SIL.Motif.App/", "tests/SIL.Motif.Tests.App", .. NativeSeamFiles]);
+
+    private static readonly string OsCheckScope = ScopeExcept(PlatformRoots,
+        ["src/SIL.Motif.App/", "src/SIL.Motif.Generator/", "src/SIL.Motif.Host/Platform/HostPlatform.cs", "tests/SIL.Motif.Tests.App",
+            "tests/Shared/ProcessMemoryDiagnostics.cs", .. StandAloneFiles]);
+
+    private static string ScopeExcept(string included, IEnumerable<string> excluded) =>
+        included + string.Concat(excluded.Select(path => "|!" + path));
+
     private const string TimedFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Parsimony/|src/SIL.Motif.Worker.Runtime/Jobs/";
 
     /// <summary>
     /// One row per banned token (a leading <c>~</c> makes it a regex): what it is, why not (naming what to use instead), and the folder prefix it is banned under
-    /// (empty for everywhere; several are separated by <c>|</c>). Add a row to ban another.
+    /// (empty for everywhere; several are separated by <c>|</c>, and a prefix marked <c>!</c> is carved out of the others). Add a row to ban another.
     /// </summary>
     internal static readonly (string Token, string Reason, string Scope)[] BannedSymbols =
     [
@@ -92,6 +136,11 @@ internal static class TestHygiene
             "a machine-wide lock is a MachineScope name held by a WorkerMutexOwner; a raw named wait handle can miss its peer", "src/"),
         ("using static System.Environment",
             "importing Environment's members would hide an environment read from the rule above; call Environment members by name", "src/"),
+        ("~\\b(?:DllImport|LibraryImport)(?:Attribute)?\\s*\\(", NativeImportReason, NativeImportScope),
+        ("OperatingSystem.Is", OsCheckReason, OsCheckScope),
+        ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),
+        ("~\\busing\\s+(?:static\\s+)?(?:\\w+\\s*=\\s*)?(?:System\\.)?OperatingSystem\\s*;", OsCheckReason, OsCheckScope),
+        ("~\\busing\\s+(?:static\\s+)?(?:\\w+\\s*=\\s*)?(?:System\\.Runtime\\.InteropServices\\.)?RuntimeInformation\\s*;", OsCheckReason, OsCheckScope),
         (".CancelAfter(", TimerReason, TimedFolders),
         (".ContinueWith(", TimerReason, TimedFolders),
         ("~new CancellationTokenSource\\([^)\\s]", TimerReason, TimedFolders),
@@ -202,6 +251,8 @@ internal static class TestHygiene
             "the GUI is paused, so its sources are left alone until it returns"),
         new("src/SIL.Motif.App/Walkthroughs/ReleasePathwayReplay.cs", "Path.GetTempPath",
             "the GUI is paused, so its sources are left alone until it returns"),
+        new("tests/SIL.Motif.Tests.Contract/Process/HeadlessGuardTests.cs", "OperatingSystem.IsWindows() ? \"SIL.Motif.App.exe\"",
+            "the guard pins the paused App launcher's exact text, which still asks OperatingSystem"),
         new("tests/FakePanGloss/Program.cs", "Console.",
             "a stand-in for the pangloss executable, a child process whose standard streams are its interface"),
         new("tests/Shared/ProcessMemoryDiagnostics.cs", "Console.WriteLine",
@@ -258,16 +309,8 @@ internal static class TestHygiene
             "the GUI is paused, so its path comparisons are left alone until it returns"),
         new("src/SIL.Motif.App/Walkthroughs/ReleasePathwayReplay.cs", "OperatingSystem.IsWindows()",
             "the GUI is paused, so its path comparisons are left alone until it returns"),
-        new("src/SIL.Motif.Host/LcmUtils/FwDataProjectLoader.cs", "\"icuuc\" : \"libicuuc\"",
-            "this matches a native library's file name, not a path, and that name is case-insensitive on every OS"),
-        new("src/SIL.Motif.LiveHost/HumanJudgments/ProjectInitializationRecovery.cs", "OperatingSystem.IsWindows() ? fullProjectPath.ToUpperInvariant()",
-            "LiveHost cannot reference Host, and the digest names a recovery copy already on disk, so it moves with the module's lowering to a shared layer"),
-        new("src/SIL.Motif.RecordStore/HandAnalysis/HandAnalysisHost.cs", "OperatingSystem.IsWindows() ? path.ToUpperInvariant()",
-            "RecordStore cannot reference Host, so this scope key moves with the module's lowering to a shared layer"),
         new("tests/FakePanGloss/Program.cs", "OperatingSystem.IsWindows()",
             "a stand-in executable that references no Motif assembly, so it cannot call HostPaths"),
-        new("tests/SIL.Motif.Tests.Commands/Commands/OutFileGuardTests.cs", "if (OperatingSystem.IsWindows()) return;",
-            "the assertions above the guard run on every platform; only the hard-link tail is Unix-only"),
         new("tests/SIL.Motif.Tests.Cli/Cli/AssessmentCostPresentationTests.cs", "DoesNotContain(\"9876\"",
             "the cost render is built from literal fixtures; 9876 is a fixture work count that must stay hidden"),
         new("tests/SIL.Motif.Tests.Cli/Cli/AssessmentCostPresentationTests.cs", "DoesNotContain(\"750\"",
@@ -485,6 +528,14 @@ internal static class TestHygiene
         return text.ToString();
     }
 
+    /// <summary>Whether a path is in a scope folder and in none marked <c>!</c>.</summary>
+    private static bool InScope(string path, string scope)
+    {
+        var prefixes = scope.Split('|');
+        return prefixes.Any(prefix => !prefix.StartsWith('!') && path.StartsWith(prefix, StringComparison.Ordinal)) &&
+            !prefixes.Any(prefix => prefix.StartsWith('!') && path.StartsWith(prefix[1..], StringComparison.Ordinal));
+    }
+
     /// <summary>Every violation in one file, in line order.</summary>
     internal static IEnumerable<TestViolation> ScanFile(string path, IReadOnlyList<string> lines)
     {
@@ -493,10 +544,11 @@ internal static class TestHygiene
             var line = lines[index];
             var number = index + 1;
             if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
+            var isTool = path.StartsWith("tools/", StringComparison.Ordinal);
 
             foreach (var (token, reason, scope) in BannedSymbols)
             {
-                if (!scope.Split('|').Any(prefix => path.StartsWith(prefix, StringComparison.Ordinal))) continue;
+                if (!InScope(path, scope) || (isTool && !scope.StartsWith(PlatformRoots, StringComparison.Ordinal))) continue;
                 var comment = CommentStart(line);
                 var hits = token.StartsWith('~')
                     ? Regex.Matches(line, token[1..]).Select(match => match.Index)
@@ -507,6 +559,8 @@ internal static class TestHygiene
                     yield return new(path, number, "banned-symbol", $"{token.TrimStart('~')} is banned: {reason}");
                 }
             }
+
+            if (isTool) continue;
 
             if (path != FileIdentityModule && (IdentityImport.IsMatch(line) ||
                     (IdentityDeclaration.Match(line) is { Success: true } declared && !InsideString(line, declared.Index))))
@@ -590,7 +644,7 @@ internal static class TestHygiene
     private static List<TestSourceFile> CollectTestFiles(string repoRoot)
     {
         var files = new List<TestSourceFile>();
-        foreach (var full in new[] { "tests", "src" }.Select(folder => Path.Combine(repoRoot, folder)).Where(Directory.Exists)
+        foreach (var full in new[] { "tests", "src", "tools" }.Select(folder => Path.Combine(repoRoot, folder)).Where(Directory.Exists)
                      .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)))
         {
             var relative = Path.GetRelativePath(repoRoot, full).Replace('\\', '/');

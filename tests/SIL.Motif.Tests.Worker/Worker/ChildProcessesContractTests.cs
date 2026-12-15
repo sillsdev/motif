@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Host.PanGloss;
@@ -30,7 +31,7 @@ public sealed class ChildProcessesContractTests : IDisposable
 
     private static bool IsGone(int processId)
     {
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
         {
             try { using var process = Process.GetProcessById(processId); return process.HasExited; }
             catch (ArgumentException) { return true; }
@@ -167,7 +168,7 @@ public sealed class ChildProcessesContractTests : IDisposable
     {
         var signalled = new List<int>();
         var probeId = 0;
-        using var job = UnixPanGlossJob.WithoutCgroup(null, linux: OperatingSystem.IsLinux());
+        using var job = UnixPanGlossJob.WithoutCgroup(null, linux: HostPlatform.IsLinux);
         job.Signal = (target, signal) =>
         {
             if (signal != 0) lock (signalled) signalled.Add(-target);

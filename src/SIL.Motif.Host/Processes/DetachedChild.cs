@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -13,7 +14,7 @@ internal static class DetachedChild
     {
         try
         {
-            var isWindows = OperatingSystem.IsWindows();
+            var isWindows = HostPlatform.IsWindows;
             if (isWindows) MakeOwnStandardHandlesNonInheritable();
             else MarkOpenDescriptorsCloseOnExec();
             var redirect = !isWindows || logPath is not null;
@@ -76,7 +77,7 @@ internal static class DetachedChild
     // Linux only: Apple arm64 passes fcntl's variadic arguments differently from this fixed signature.
     private static void MarkOpenDescriptorsCloseOnExec()
     {
-        if (!OperatingSystem.IsLinux()) return;
+        if (!HostPlatform.IsLinux) return;
         foreach (var descriptor in OpenDescriptors())
         {
             var flags = fcntl(descriptor, GetFlags, 0);

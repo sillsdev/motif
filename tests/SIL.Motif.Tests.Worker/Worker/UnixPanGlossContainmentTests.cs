@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Host.PanGloss;
@@ -10,7 +11,7 @@ public sealed class RequiresMacFactAttribute : FactAttribute
 {
     public RequiresMacFactAttribute()
     {
-        if (!OperatingSystem.IsMacOS())
+        if (!HostPlatform.IsMacOS)
             Skip = "The process-footprint watchdog is available only on macOS.";
     }
 }
@@ -93,14 +94,14 @@ public sealed class UnixPanGlossContainmentTests
 
         Assert.True(process.ExitCode is 73 or 137);
         Assert.Equal(MemoryLimitBytes, job.Report.MemoryLimitBytes);
-        if (OperatingSystem.IsMacOS()) Assert.Contains("watchdog", job.Report.Memory);
+        if (HostPlatform.IsMacOS) Assert.Contains("watchdog", job.Report.Memory);
         if (job.Report.Memory.Contains("watchdog", StringComparison.Ordinal))
         {
             var standardError = await process.ReadStandardErrorAsync();
             Assert.True(job.Report.AggregateMemoryLimit);
             Assert.Contains(job.Report.Limitations,
                 limitation => limitation.Contains("sampling", StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(OperatingSystem.IsMacOS()
+            Assert.Contains(HostPlatform.IsMacOS
                 ? "exceeded its macOS physical-footprint memory limit"
                 : "exceeded its Linux resident and swapped memory limit", standardError);
         }

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Text.Json.Nodes;
 using SIL.Motif.Host.Installation;
 using Xunit;
@@ -29,7 +30,7 @@ public sealed class MotifAgentPackageStoreTests
         Assert.True(File.Exists(store.Paths.PluginZip));
         Assert.Equal("ClaudeCode", Assert.Single(clientLifecycle.Refreshed));
         Assert.Equal("0.3.0", store.PluginVersion);
-        if (OperatingSystem.IsLinux())
+        if (HostPlatform.IsLinux)
             Assert.Contains("/tmp/motif.AppImage", File.ReadAllText(store.Paths.CommandPath), StringComparison.Ordinal);
     }
 

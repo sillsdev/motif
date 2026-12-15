@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
@@ -160,7 +161,7 @@ public sealed class StoreHolderTests : IDisposable
 
     private static int DeadPid()
     {
-        var start = OperatingSystem.IsWindows()
+        var start = HostPlatform.IsWindows
             ? new ProcessStartInfo("cmd.exe", "/c exit 0")
             : new ProcessStartInfo("true");
         start.UseShellExecute = false;

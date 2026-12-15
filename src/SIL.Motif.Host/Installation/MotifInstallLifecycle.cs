@@ -40,11 +40,11 @@ public static class MotifInstallLifecycle
     /// <summary>Whether this process runs from an AppImage, a Velopack Windows install or a macOS app bundle.</summary>
     public static bool IsInstalledPackage()
     {
-        if (OperatingSystem.IsLinux())
+        if (HostPlatform.IsLinux)
             return InstallLayout.AppImagePath() is not null;
-        if (OperatingSystem.IsMacOS())
+        if (HostPlatform.IsMacOS)
             return InstallLayout.RunsFromMacAppBundle();
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
         {
             var parent = Directory.GetParent(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))?.FullName;
             return parent is not null && File.Exists(Path.Combine(parent, "Update.exe"));
@@ -64,7 +64,7 @@ public static class MotifInstallLifecycle
             .SetAutoApplyOnStartup(false)
             .OnFirstRun(_ => RegisterPackagedInstall())
             .OnRestarted(_ => RegisterPackagedInstall());
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
         {
             app.OnBeforeUninstallFastCallback(_ => RunUninstallCallback());
             app.OnAfterInstallFastCallback(_ => InstallRegistration.RegisterCurrent());
@@ -101,7 +101,7 @@ public static class MotifInstallLifecycle
     private static void RegisterPackagedInstall()
     {
         MotifAgentPackageStore.ForInstallation().Refresh();
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
         {
             if (HasInstalledVelopackVersion())
                 InstallRegistration.RegisterCurrent();
@@ -114,7 +114,7 @@ public static class MotifInstallLifecycle
             return;
         }
 
-        if (OperatingSystem.IsMacOS() && InstallLayout.RunsFromMacAppBundle())
+        if (HostPlatform.IsMacOS && InstallLayout.RunsFromMacAppBundle())
             InstallRegistration.RegisterCurrent();
     }
 
@@ -124,7 +124,7 @@ public static class MotifInstallLifecycle
         try
         {
             MotifAgentPackageStore.ForInstallation().Remove();
-            var registration = OperatingSystem.IsWindows()
+            var registration = HostPlatform.IsWindows
                 ? InstallRegistration.UnregisterCurrent()
                 : "The Motif assistant package was removed.";
             WriteUninstallTrace("callback completed: " + registration);

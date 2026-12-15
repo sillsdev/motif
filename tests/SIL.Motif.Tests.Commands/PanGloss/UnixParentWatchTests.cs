@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -26,7 +27,7 @@ public sealed class UnixParentWatchTests : IDisposable
         return start;
     }
 
-    private static UnixPanGlossJob NewJob() => new(null, OperatingSystem.IsLinux());
+    private static UnixPanGlossJob NewJob() => new(null, HostPlatform.IsLinux);
 
     [Fact]
     public void TheWatchDescriptorIsNeverTheDescriptorTheCopyStartsFrom()

@@ -10,18 +10,18 @@ public static class InstallLayout
     public const string AppImageVariable = "APPIMAGE";
 
     /// <summary>The file name of a program called <paramref name="stem"/> on this operating system.</summary>
-    public static string ExecutableName(string stem) => ExecutableName(stem, OperatingSystem.IsWindows());
+    public static string ExecutableName(string stem) => ExecutableName(stem, HostPlatform.IsWindows);
 
     /// <summary>The file name of a program called <paramref name="stem"/>, with the Windows suffix when <paramref name="windows"/>.</summary>
     internal static string ExecutableName(string stem, bool windows) => windows ? stem + ".exe" : stem;
 
     /// <summary>The suffixes a command on <c>PATH</c> may carry on this operating system.</summary>
     public static IReadOnlyList<string> PathExtensions =>
-        OperatingSystem.IsWindows() ? [".exe", ".cmd", ".bat"] : [string.Empty];
+        HostPlatform.IsWindows ? [".exe", ".cmd", ".bat"] : [string.Empty];
 
     /// <summary>The path of the running AppImage, or null off Linux or outside an AppImage.</summary>
     public static string? AppImagePath() =>
-        AppImagePath(Environment.GetEnvironmentVariable(AppImageVariable), OperatingSystem.IsLinux());
+        AppImagePath(Environment.GetEnvironmentVariable(AppImageVariable), HostPlatform.IsLinux);
 
     internal static string? AppImagePath(string? variable, bool linux) =>
         linux && !string.IsNullOrWhiteSpace(variable) ? variable : null;
@@ -57,7 +57,7 @@ public static class InstallLayout
     /// <param name="home">The user's home folder.</param>
     /// <param name="application">The application folder under the config root; more segments nest further.</param>
     public static string ConfigFolder(Func<string, string?> environment, string home, params string[] application) =>
-        ConfigFolder(environment, home, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), application);
+        ConfigFolder(environment, home, HostPlatform.IsWindows, HostPlatform.IsMacOS, application);
 
     /// <summary><see cref="ConfigFolder(Func{string, string?}, string, string[])"/> read from the process environment.</summary>
     public static string ConfigFolder(string home, params string[] application) =>
@@ -80,7 +80,7 @@ public static class InstallLayout
     /// <summary>The folder the installed assistant package and its client record live in; it ignores <c>XDG_DATA_HOME</c>.</summary>
     // Installed clients are recorded here, so moving it would lose them on upgrade.
     public static string AgentPackageFolder() => AgentPackageFolder(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), OperatingSystem.IsWindows());
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), HostPlatform.IsWindows);
 
     internal static string AgentPackageFolder(string home, bool windows) => windows
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SIL", "Motif")

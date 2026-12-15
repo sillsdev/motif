@@ -25,7 +25,7 @@ internal static class InstalledWorkerLocator
     internal static IReadOnlyList<MotifUpdateGate.WorkerProcessInfo> Find(string installDirectory)
     {
         var appImage = InstallLayout.AppImagePath();
-        return OperatingSystem.IsLinux()
+        return HostPlatform.IsLinux
             ? FindOnLinux("/proc", installDirectory, appImage)
             : FindWithProcessApi(installDirectory);
     }
@@ -43,7 +43,7 @@ internal static class InstalledWorkerLocator
     {
         var name = Path.GetFileName(path);
         return string.Equals(name, WorkerFileName, HostPaths.Comparison) ||
-            (OperatingSystem.IsWindows() && string.Equals(name, InstallLayout.ExecutableName(WorkerFileName), HostPaths.Comparison));
+            (HostPlatform.IsWindows && string.Equals(name, InstallLayout.ExecutableName(WorkerFileName), HostPaths.Comparison));
     }
 
     internal static IReadOnlyList<MotifUpdateGate.WorkerProcessInfo> FindOnLinux(

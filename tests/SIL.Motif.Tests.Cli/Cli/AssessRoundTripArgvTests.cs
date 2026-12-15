@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -173,7 +174,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         var project = _pristine.CopyProjectFile();
         await CaptureBaseline(project);
         var memory = expectedCode == "assess.out-of-memory";
-        var exitCode = memory ? 1 : OperatingSystem.IsWindows() ? -1 : 137;
+        var exitCode = memory ? 1 : HostPlatform.IsWindows ? -1 : 137;
         var parser = CopyFakeParser(new
         {
             mode = !memory && mode == "fail" ? "killed" : mode,

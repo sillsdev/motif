@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -28,7 +29,7 @@ public sealed class InterruptibleCli : IDisposable
     {
         get
         {
-            if (!OperatingSystem.IsWindows()) return Process.ExitCode;
+            if (!HostPlatform.IsWindows) return Process.ExitCode;
             if (!GetExitCodeProcess(_processHandle, out var exitCode))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             return unchecked((int)exitCode);
@@ -41,7 +42,7 @@ public sealed class InterruptibleCli : IDisposable
     public static InterruptibleCli StartWithInterruptIgnored(ProcessStartInfo start)
     {
         ArgumentNullException.ThrowIfNull(start);
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
             throw new PlatformNotSupportedException("An ignored SIGINT is a Unix process state.");
         var arguments = start.ArgumentList.ToArray();
         start.ArgumentList.Clear();
@@ -61,7 +62,7 @@ public sealed class InterruptibleCli : IDisposable
         Directory.CreateDirectory(temporaryRoot);
         var outputPath = Path.Combine(temporaryRoot, "cli.stdout.txt");
         var errorPath = Path.Combine(temporaryRoot, "cli.stderr.txt");
-        if (!OperatingSystem.IsWindows()) return StartUnix(start, outputPath, errorPath);
+        if (!HostPlatform.IsWindows) return StartUnix(start, outputPath, errorPath);
 
         var security = new SecurityAttributes
         {
@@ -138,12 +139,12 @@ public sealed class InterruptibleCli : IDisposable
     }
 
     // SIGINT reaches the CLI's CancelKeyPress handler on Unix, as Ctrl+Break does on Windows.
-    public bool Interrupt() => OperatingSystem.IsWindows()
+    public bool Interrupt() => HostPlatform.IsWindows
         ? GenerateConsoleCtrlEvent(CtrlBreakEvent, (uint)Process.Id)
         : UnixKill(Process.Id, UnixInterruptSignal) == 0;
 
     /// <summary>Sends SIGTERM, as a harness or a unit stop does; Unix only.</summary>
-    public bool Terminate() => !OperatingSystem.IsWindows() && UnixKill(Process.Id, UnixTerminateSignal) == 0;
+    public bool Terminate() => !HostPlatform.IsWindows && UnixKill(Process.Id, UnixTerminateSignal) == 0;
 
     public async Task WaitForExitAsync()
     {

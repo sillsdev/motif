@@ -16,7 +16,7 @@ internal static class InstallRegistration
 
     internal static void RegisterCurrent()
     {
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
         {
             RegisterWindows();
             return;
@@ -29,10 +29,10 @@ internal static class InstallRegistration
         var appImagePath = InstallLayout.AppImagePath();
         var installDirectory = appImagePath is not null
             ? Path.GetFullPath(appImagePath)
-            : OperatingSystem.IsMacOS() ? MacAppBundlePath() : Path.GetFullPath(AppContext.BaseDirectory);
+            : HostPlatform.IsMacOS ? MacAppBundlePath() : Path.GetFullPath(AppContext.BaseDirectory);
         var cliPath = appImagePath is not null
             ? shimPath
-            : OperatingSystem.IsMacOS()
+            : HostPlatform.IsMacOS
                 ? InstallLayout.MacBundleCliPath(installDirectory)
                 : InstallLayout.CliPath(AppContext.BaseDirectory);
         var configDirectory = InstallLayout.ConfigFolder(home, "SIL", "Motif");
@@ -45,13 +45,13 @@ internal static class InstallRegistration
 
     internal static string UnregisterCurrent()
     {
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
             return UnregisterWindows();
 
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var shimPath = InstallLayout.UserShimPath(home);
         var configDirectory = InstallLayout.ConfigFolder(home, "SIL", "Motif");
-        if (OperatingSystem.IsLinux())
+        if (HostPlatform.IsLinux)
             LinuxDesktopEntry.Remove(LinuxDesktopEntry.DataHome(home));
         return UnregisterUnix(Path.Combine(configDirectory, "install.json"), shimPath)
             ? "Unix registration removed."
@@ -113,7 +113,7 @@ internal static class InstallRegistration
         Directory.CreateDirectory(Path.GetDirectoryName(fullShimPath)!);
         Directory.CreateDirectory(Path.GetDirectoryName(fullConfigPath)!);
         File.WriteAllText(fullShimPath, shim, new UTF8Encoding(false));
-        if (!OperatingSystem.IsWindows())
+        if (!HostPlatform.IsWindows)
             File.SetUnixFileMode(fullShimPath,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
                 UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
@@ -271,13 +271,8 @@ internal static class InstallRegistration
 
     private static void BroadcastEnvironmentChange()
     {
-        SendMessageTimeout(new IntPtr(0xffff), 0x001A, UIntPtr.Zero, "Environment", 0x0002, 2000, out _);
+        NativeWindows.SendMessageTimeout(new IntPtr(0xffff), 0x001A, UIntPtr.Zero, "Environment", 0x0002, 2000, out _);
     }
-
-    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = false)]
-    private static extern IntPtr SendMessageTimeout(
-        IntPtr window, uint message, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);
-
     private sealed record InstallRecord(
         int SchemaVersion,
         string InstallDirectory,

@@ -45,4 +45,26 @@ public sealed class HostPathsTests
         Assert.Equal(ignoreCase, HostPaths.Key("/Projects/Koro") == HostPaths.Key("/projects/KORO"));
         Assert.Equal(ignoreCase ? 1 : 2, new HashSet<string>(HostPaths.Comparer) { "/A/b", "/a/B" }.Count);
     }
+
+    [Theory]
+    [InlineData("windows", "/MIXED/CASE/KORO.FWDATA")]
+    [InlineData("osx", "/Mixed/Case/Koro.fwdata")]
+    [InlineData("linux", "/Mixed/Case/Koro.fwdata")]
+    public void APersistedKeyFoldsCaseOnWindowsOnlySoNamesAlreadyOnDiskStillResolve(string platform, string expected)
+    {
+        using var _ = HostPaths.Pretend(OSPlatform.Create(platform.ToUpperInvariant()));
+        Assert.Equal(expected, HostPaths.PersistedKey("/Mixed/Case/Koro.fwdata"));
+    }
+
+    [Theory]
+    [InlineData("windows", "/MIXED/CASE/KORO.FWDATA")]
+    [InlineData("osx", "/Mixed/Case/Koro.fwdata")]
+    [InlineData("linux", "/Mixed/Case/Koro.fwdata")]
+    public void TheRecoveryCopyNameHashesThePersistedKeyOfTheProjectPath(string platform, string hashed)
+    {
+        using var _ = HostPaths.Pretend(OSPlatform.Create(platform.ToUpperInvariant()));
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hashed))).ToLowerInvariant();
+        var path = SIL.Motif.LiveHost.HumanJudgments.ProjectInitializationRecovery.GetRecoveryCopyPath("/Mixed/Case/Koro.fwdata", "/worker");
+        Assert.Equal(digest + ".fwdata", System.IO.Path.GetFileName(path));
+    }
 }

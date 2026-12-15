@@ -35,7 +35,7 @@ public sealed class MotifAgentPackageStore
         Path.Combine(_dataRoot, "agent-packages"),
         Path.Combine(_dataRoot, "agent-packages", "plugin"),
         Path.Combine(_dataRoot, "agent-packages", "motif-plugin.zip"),
-        OperatingSystem.IsLinux() ? Path.Combine(_dataRoot, "bin", "motif") : _cliPath);
+        HostPlatform.IsLinux ? Path.Combine(_dataRoot, "bin", "motif") : _cliPath);
 
     /// <summary>Whether the package and its two client marketplace catalogs are present beside Motif.</summary>
     public bool IsBundled =>
@@ -80,7 +80,7 @@ public sealed class MotifAgentPackageStore
 
         if (Directory.Exists(paths.PackageRoot)) Directory.Delete(paths.PackageRoot, recursive: true);
         Directory.Move(staging, paths.PackageRoot);
-        if (OperatingSystem.IsLinux()) WriteLinuxLauncher(paths.CommandPath);
+        if (HostPlatform.IsLinux) WriteLinuxLauncher(paths.CommandPath);
         if (shouldRefreshClients)
             foreach (var client in connectedClients)
                 _clientLifecycle.Refresh(client, paths.PackageRoot, paths.CommandPath);
@@ -104,7 +104,7 @@ public sealed class MotifAgentPackageStore
         }
         var clientsPath = Path.Combine(_dataRoot, "assistant-clients.json");
         if (File.Exists(clientsPath)) File.Delete(clientsPath);
-        if (OperatingSystem.IsLinux()) RemoveLinuxLauncher(paths.CommandPath);
+        if (HostPlatform.IsLinux) RemoveLinuxLauncher(paths.CommandPath);
     }
 
     /// <summary>Records an assistant after its Motif connection has completed.</summary>
@@ -171,7 +171,7 @@ public sealed class MotifAgentPackageStore
 
     private void WriteLinuxLauncher(string path)
     {
-        if (!OperatingSystem.IsLinux())
+        if (!HostPlatform.IsLinux)
             throw new PlatformNotSupportedException("The Motif launcher is available only on Linux.");
         EnsureOwnedDirectory(Path.GetDirectoryName(path)!);
         var target = _appImagePath is null

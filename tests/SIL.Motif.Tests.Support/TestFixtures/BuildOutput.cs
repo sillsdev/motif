@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 namespace SIL.Motif.Tests.TestFixtures;
 
 /// <summary>
@@ -53,7 +54,7 @@ internal static class BuildOutput
     }
 
     private static string InProductDirectory(string name) =>
-        Path.Combine(ProductDirectory, OperatingSystem.IsWindows() ? name + ".exe" : name);
+        Path.Combine(ProductDirectory, HostPlatform.IsWindows ? name + ".exe" : name);
 
     private static string PreparedArtifactMessage(string path, string description) =>
         $"{description} is missing at {path}. Run ./tools/Prepare-TestArtifacts.ps1, or run ./test.ps1 -All.";

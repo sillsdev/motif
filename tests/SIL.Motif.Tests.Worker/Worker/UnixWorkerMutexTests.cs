@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Host.PanGloss;
@@ -10,7 +11,7 @@ public sealed class UnixWorkerLockFactAttribute : FactAttribute
 {
     public UnixWorkerLockFactAttribute()
     {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        if (!HostPlatform.IsLinux && !HostPlatform.IsMacOS)
             Skip = "This test exercises flock-based worker locks, which are available only on Linux and macOS.";
     }
 }

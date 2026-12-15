@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Descriptions.Harvest;
 using Xunit;
@@ -21,6 +22,6 @@ internal sealed class NonWindowsFactAttribute : FactAttribute
 {
     public NonWindowsFactAttribute()
     {
-        if (OperatingSystem.IsWindows()) Skip = "The assertion covers the non-Windows extraction path.";
+        if (HostPlatform.IsWindows) Skip = "The assertion covers the non-Windows extraction path.";
     }
 }

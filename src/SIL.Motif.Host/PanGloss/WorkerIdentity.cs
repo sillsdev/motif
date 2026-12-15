@@ -1,21 +1,18 @@
-using System.Runtime.InteropServices;
+using SIL.Motif.Host.Platform;
 using System.Security.Principal;
 
 namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>Derives a stable per-user namespace for worker ownership.</summary>
-public static partial class WorkerIdentity
+public static class WorkerIdentity
 {
     /// <summary>Returns the current Windows SID or Unix effective-user id namespace.</summary>
     public static string GetCurrentUserNamespace()
     {
-        if (OperatingSystem.IsWindows())
+        if (HostPlatform.IsWindows)
             return WindowsIdentity.GetCurrent().User?.Value ?? "unknown-user";
-        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-            return "uid-" + GetEffectiveUserId().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (HostPlatform.IsLinux || HostPlatform.IsMacOS)
+            return "uid-" + UnixNative.GetEffectiveUserId().ToString(System.Globalization.CultureInfo.InvariantCulture);
         return "unknown-user";
     }
-
-    [LibraryImport("libc", EntryPoint = "geteuid")]
-    private static partial uint GetEffectiveUserId();
 }

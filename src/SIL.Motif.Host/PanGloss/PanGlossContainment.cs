@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Host.Timing;
 
@@ -190,9 +191,9 @@ internal static class PanGlossContainment
     /// <summary>A job held to <paramref name="memoryLimitBytes"/>, or to no memory ceiling when null.</summary>
     internal static PanGlossContainmentJob CreateJob(ulong? memoryLimitBytes)
     {
-        if (OperatingSystem.IsWindows()) return new WindowsCpuJob(memoryLimitBytes);
-        if (OperatingSystem.IsLinux()) return new LinuxPanGlossJob(memoryLimitBytes);
-        if (OperatingSystem.IsMacOS()) return new MacPanGlossJob(memoryLimitBytes);
+        if (HostPlatform.IsWindows) return new WindowsCpuJob(memoryLimitBytes);
+        if (HostPlatform.IsLinux) return new LinuxPanGlossJob(memoryLimitBytes);
+        if (HostPlatform.IsMacOS) return new MacPanGlossJob(memoryLimitBytes);
         throw new PlatformNotSupportedException("PanGloss containment supports Windows, Linux and macOS.");
     }
 }

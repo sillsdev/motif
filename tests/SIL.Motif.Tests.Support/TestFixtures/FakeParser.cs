@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using System.Text.Json;
 
 namespace SIL.Motif.Tests.TestFixtures;
@@ -19,7 +20,7 @@ internal static class FakeParser
     private const string InvocationsFileName = "_pangloss-invocations.log";
     private const string StoredAnalysesFileName = "_pangloss-stored-analyses.log";
 
-    internal static string ExecutableFileName => OperatingSystem.IsWindows() ? "pangloss.exe" : "pangloss";
+    internal static string ExecutableFileName => HostPlatform.IsWindows ? "pangloss.exe" : "pangloss";
 
     /// <summary>
     /// The fake parser's path: a directory below the test binaries, never beside them, because parser

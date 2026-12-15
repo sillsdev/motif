@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using Xunit;
 
 namespace SIL.Motif.Tests.TestFixtures;
@@ -7,7 +8,7 @@ public sealed class WindowsFileLockFactAttribute : FactAttribute
 {
     public WindowsFileLockFactAttribute()
     {
-        if (!OperatingSystem.IsWindows())
+        if (!HostPlatform.IsWindows)
             Skip = "The assertions depend on Windows enforcing FileShare.None against another open or deletion.";
     }
 }

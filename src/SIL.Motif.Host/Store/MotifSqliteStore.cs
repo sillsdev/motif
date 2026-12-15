@@ -949,7 +949,7 @@ internal sealed class MotifSqliteStore : IDisposable
                 FileAccess.ReadWrite,
                 FileShare.None,
                 1,
-                OperatingSystem.IsWindows() ? FileOptions.DeleteOnClose : FileOptions.None);
+                HostPlatform.IsWindows ? FileOptions.DeleteOnClose : FileOptions.None);
         }
         catch (IOException exception) when (IsOwnershipLockContention(exception))
         {
@@ -958,7 +958,7 @@ internal sealed class MotifSqliteStore : IDisposable
 
         try
         {
-            if (OperatingSystem.IsWindows()) stream.Lock(0, 1);
+            if (HostPlatform.IsWindows) stream.Lock(0, 1);
             return stream;
         }
         catch (IOException exception) when (IsOwnershipLockContention(exception))
