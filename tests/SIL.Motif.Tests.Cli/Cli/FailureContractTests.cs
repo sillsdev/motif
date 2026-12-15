@@ -154,6 +154,7 @@ public sealed class FailureContractTests : IDisposable
             CreateNoWindow = true,
         };
         start.Environment[MotifSettings.WorkerRoot] = _root;
+        CliProcess.IsolateSlots(start);
         using var process = Process.Start(start)!;
         // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
         var outputTask = process.StandardOutput.ReadToEndAsync();

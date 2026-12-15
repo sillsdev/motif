@@ -82,6 +82,7 @@ public sealed class StoreRelocateArgvTests : IDisposable
         };
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = null;
+        CliProcess.IsolateSlots(start);
         using var process = Process.Start(start)!;
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();

@@ -240,6 +240,7 @@ public sealed class DiscardDraftTests : IDisposable
         };
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
+        CliProcess.IsolateSlots(start);
         using var process = Process.Start(start)!;
         // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
         var outputTask = process.StandardOutput.ReadToEndAsync();
