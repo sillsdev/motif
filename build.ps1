@@ -111,7 +111,6 @@ if ($null -ne $seedProducerRaw -and $seedProducerRaw -ne '' -and $seedProducerRa
 $seedProducer = $seedProducerRaw -eq '1'
 $runClock = [Diagnostics.Stopwatch]::StartNew()
 $script:runExit = $null
-$script:admitWait = 0.0
 $script:buildSeconds = 0.0
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
 function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
@@ -369,9 +368,6 @@ function Invoke-StampedBuild {
     Complete-MotifGate $buildGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
-# Wait for admission before the restore and compile start.
-Write-Step 'admission'
-$script:admitWait = Wait-MotifAdmission
 $buildClock = [Diagnostics.Stopwatch]::StartNew()
 foreach ($buildTarget in $buildTargets) {
     $targetName = if ($Project) { [IO.Path]::GetFileNameWithoutExtension($buildTarget) } else { 'Motif.sln' }
@@ -484,7 +480,7 @@ Exit-Run 0
 finally {
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
         mode = 'build'; target = $targetText; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
-        admitWaitSeconds = $script:admitWait; buildSeconds = $script:buildSeconds
+        buildSeconds = $script:buildSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
     try {
         try {

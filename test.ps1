@@ -57,8 +57,7 @@
   restore, tool environment, resource sizing, test artifact plan, process hygiene, release version, publication
   policy, capture screens); a run without -Project is the full run that CI and landing batches use, and runs them.
 
-  Order of waits: the test slot first, then plain `stile admit` before the test processes start (MOTIF_ADMIT=0 skips the admit). The
-  slot is held while waiting for admission.
+  Order of waits: the test slot first, then the test processes start. Admission belongs to whoever runs the script: `stile run --class normal -- pwsh ./test.ps1 ...`.
 
   A filtered run waits for a machine-wide test slot too. MOTIF_TEST_SLOTS=0 skips the wait when an outside
   scheduler already admits runs.
@@ -224,7 +223,6 @@ Set-MotifBuildProcessPolicy
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
 $runClock = [Diagnostics.Stopwatch]::StartNew()
 $script:runExit = $null
-$script:admitWait = 0.0
 $script:buildSeconds = 0.0
 $script:testSeconds = 0.0
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
@@ -605,8 +603,6 @@ if ($runShardLabels) {
 $phaseClocks['test slot wait'] = [Diagnostics.Stopwatch]::StartNew()
 $testSlot = Enter-MotifTestSlot -Directory $testSlotDirectory
 Write-PhaseDuration 'test slot wait'
-# Wait for admission before the test processes start.
-$script:admitWait = Wait-MotifAdmission
 
 # build.ps1 stages the pinned parser beside the tests; use it unless the caller named one explicitly.
 if (-not $env:MOTIF_PANGLOSS_EXE) {
@@ -1028,7 +1024,7 @@ finally {
     if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
         mode = 'test'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
-        admitWaitSeconds = $script:admitWait; buildSeconds = $script:buildSeconds; testSeconds = $script:testSeconds
+        buildSeconds = $script:buildSeconds; testSeconds = $script:testSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
     try {
         if (-not $NoProcessSweep) {

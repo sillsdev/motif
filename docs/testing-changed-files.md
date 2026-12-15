@@ -170,12 +170,10 @@ added nothing measurable. `build.ps1` ends the server on that pipe in a `finally
 (`Stop-MotifSeedCompiler` kills only the `VBCSCompiler` whose command line names that pipe). Every other build keeps the sandbox policy:
 `Set-MotifBuildProcessPolicy` sets no compiler server and no node reuse. A caller-set `UseSharedCompilation` or `SharedCompilationId` wins in both; a caller-set `SharedCompilationId` names a server the caller owns, so `build.ps1` does not shut it down.
 
-## Waits, leases and receipts
+## Waits and receipts
 
-Admission is priority class plus CPU and memory pressure plus disk floors; there is no build-job count. `build.ps1` runs plain
-`stile admit` before restore and compile, and `test.ps1` waits for a machine-wide test slot first (`MOTIF_TEST_SLOTS` unchanged) and then
-runs `stile admit` before the test processes start. Exit 0 starts the run and exit 10 waits (the scripts loop every 15 s); nothing is
-reserved. The wait ends after `MOTIF_ADMIT_MAX_WAIT_SECONDS` (default 7200); `MOTIF_ADMIT=0` skips it when an outer scheduler such as
-`stile run --class normal -- <cmd>` already admitted the run. Every restore and every build or test run appends a JSON line under
+Motif's scripts do no admission. Whoever runs them does: `stile run --class normal -- pwsh ./build.ps1` and
+`stile run --class normal -- pwsh ./test.ps1 ...` (`background` for repeat loops, `urgent` only for release blockers). `test.ps1` still waits for a
+machine-wide test slot (`MOTIF_TEST_SLOTS` unchanged). Every restore and every build or test run appends a JSON line under
 `<git common dir>/motif-build-receipts/` (`restore.jsonl`, `runs.jsonl`, each trimmed to its newest 1000 lines past 2000);
 `pwsh tools/Get-BuildReceipts.ps1` prints the median and p90.
