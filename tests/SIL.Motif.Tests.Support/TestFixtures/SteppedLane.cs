@@ -2,24 +2,34 @@ using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
-/// <summary>A lane with no threads: <see cref="Advance"/> moves its clock and runs every watch tick that fell due, inline.</summary>
-public sealed class SteppedLane(DateTimeOffset start) : ITimingLane, IDisposable
+/// <summary>A lane with no threads: its watches and deadlines are timers on one <see cref="SteppedClock"/>, so advancing that clock runs them inline.</summary>
+public sealed class SteppedLane : ITimingLane, IDisposable
 {
-    private readonly SteppedClock _clock = new(start);
-    private readonly List<Watcher> _watchers = [];
+    private readonly bool _ownsClock;
     private readonly List<OneShot> _shots = [];
 
-    public TimeProvider Clock => _clock;
+    public SteppedLane(SteppedClock clock)
+    {
+        Clock = clock;
+    }
+
+    public SteppedLane(DateTimeOffset start) : this(new SteppedClock(start))
+    {
+        _ownsClock = true;
+    }
+
+    public SteppedClock Clock { get; }
+
+    TimeProvider ITimingLane.Clock => Clock;
 
     public Task Watch(string name, TimeSpan interval, Func<bool> tick, CancellationToken stop, bool tickFirst = true,
         Action? last = null)
     {
         if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
-        var watcher = new Watcher(interval, tick, last, stop);
-        lock (_watchers) _watchers.Add(watcher);
+        var watcher = new Watcher(tick, last, stop);
         stop.Register(watcher.Stop);
-        if (tickFirst) watcher.Step(_clock.GetUtcNow());
-        else watcher.DueAt = _clock.GetUtcNow() + interval;
+        if (tickFirst) watcher.Step();
+        if (!watcher.Done.Task.IsCompleted) watcher.Start(Clock.CreateTimer(_ => watcher.Step(), null, interval, interval));
         return watcher.Done.Task;
     }
 
@@ -30,80 +40,70 @@ public sealed class SteppedLane(DateTimeOffset start) : ITimingLane, IDisposable
         catch (Exception exception) { return Task.FromException<T>(exception); }
     }
 
-    /// <summary>Runs inline in <see cref="Advance"/> once the clock reaches the due time.</summary>
+    /// <summary>Runs inline when the clock reaches the due time.</summary>
     public IDisposable After(TimeSpan delay, Action fire)
     {
-        var timer = new OneShot(fire);
-        if (delay <= TimeSpan.Zero) timer.Run();
+        var shot = new OneShot(fire);
+        if (delay <= TimeSpan.Zero) shot.Run();
         else
         {
-            timer.DueAt = _clock.GetUtcNow() + delay;
-            lock (_watchers) _shots.Add(timer);
+            shot.Start(Clock.CreateTimer(_ => shot.Run(), null, delay, Timeout.InfiniteTimeSpan));
+            lock (_shots) _shots.Add(shot);
         }
-        return timer;
+        return shot;
     }
 
     /// <summary>The one-shot timers still armed, so a test can advance the clock only once the code under test has set its deadline.</summary>
     public int ArmedTimers
     {
-        get { lock (_watchers) return _shots.Count(shot => !shot.Spent); }
+        get { lock (_shots) return _shots.Count(shot => !shot.Spent); }
     }
 
-    public void Advance(TimeSpan elapsed)
+    public void Advance(TimeSpan elapsed) => Clock.Advance(elapsed);
+
+    public void Dispose()
     {
-        var end = _clock.GetUtcNow() + elapsed;
-        while (true)
-        {
-            Watcher[] live;
-            OneShot[] pending;
-            lock (_watchers)
-            {
-                live = [.. _watchers.Where(watcher => !watcher.Done.Task.IsCompleted)];
-                _shots.RemoveAll(shot => shot.Spent);
-                pending = [.. _shots];
-            }
-            var next = live.Select(watcher => watcher.DueAt).Concat(pending.Select(shot => shot.DueAt))
-                .Where(due => due <= end).DefaultIfEmpty().Min();
-            if (next == default) break;
-            _clock.SetTo(next);
-            foreach (var watcher in live.Where(watcher => watcher.DueAt <= next)) watcher.Step(next);
-            foreach (var shot in pending.Where(shot => shot.DueAt <= next)) shot.Run();
-        }
-        _clock.SetTo(end);
+        if (_ownsClock) Clock.Dispose();
     }
-
-    public void Dispose() => _clock.Dispose();
 
     private sealed class OneShot(Action fire) : IDisposable
     {
         private int _spent;
+        private ITimer? _timer;
 
-        internal DateTimeOffset DueAt { get; set; }
         internal bool Spent => Volatile.Read(ref _spent) != 0;
+
+        internal void Start(ITimer timer) => _timer = timer;
 
         internal void Run()
         {
             if (Interlocked.Exchange(ref _spent, 1) == 0) fire();
         }
 
-        public void Dispose() => Interlocked.Exchange(ref _spent, 1);
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref _spent, 1);
+            _timer?.Dispose();
+        }
     }
 
-    private sealed class Watcher(TimeSpan interval, Func<bool> tick, Action? last, CancellationToken stop)
+    private sealed class Watcher(Func<bool> tick, Action? last, CancellationToken stop)
     {
         private int _finished;
+        private ITimer? _timer;
 
         internal TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal DateTimeOffset DueAt { get; set; }
+
+        internal void Start(ITimer timer) => _timer = timer;
 
         internal void Stop() => Finish(null);
 
-        internal void Step(DateTimeOffset now)
+        internal void Step()
         {
+            if (Volatile.Read(ref _finished) != 0) return;
             try
             {
                 if (stop.IsCancellationRequested || !tick()) Finish(null);
-                else DueAt = now + interval;
             }
             catch (Exception exception) { Finish(exception); }
         }
@@ -111,6 +111,7 @@ public sealed class SteppedLane(DateTimeOffset start) : ITimingLane, IDisposable
         private void Finish(Exception? failure)
         {
             if (Interlocked.Exchange(ref _finished, 1) == 1) return;
+            _timer?.Dispose();
             if (failure is null)
             {
                 try { last?.Invoke(); }

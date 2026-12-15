@@ -130,14 +130,14 @@ public sealed class JobRunnerLoopTests : IDisposable
     {
         var jobs = new JobRepository(_database);
         jobs.Create("job-1", Project, "demo", "{}", Stamp());
-        var realClaims = new JobClaims(_database);
+        var initialTime = DateTimeOffset.Parse(Stamp());
+        using var lane = new SteppedLane(initialTime);
+        var realClaims = new JobClaims(_database, lane.Clock);
         var claims = new ScriptedClaims(realClaims, (jobId, token, now, lease, attempt) =>
         {
             if (attempt == 1) throw new InvalidOperationException("transient lease write failure");
             return realClaims.Renew(jobId, token, now, lease);
         });
-        var initialTime = DateTimeOffset.Parse(Stamp());
-        using var lane = new SteppedLane(initialTime);
         var handlerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseHandler = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var loop = Loop(claims, async (_, _) =>
@@ -172,9 +172,9 @@ public sealed class JobRunnerLoopTests : IDisposable
     {
         var jobs = new JobRepository(_database);
         jobs.Create("job-1", Project, "demo", "{}", Stamp());
-        var claims = new ScriptedClaims(new JobClaims(_database), (_, _, _, _, _) => false);
         var initialTime = DateTimeOffset.Parse(Stamp());
         using var lane = new SteppedLane(initialTime);
+        var claims = new ScriptedClaims(new JobClaims(_database, lane.Clock), (_, _, _, _, _) => false);
         var handlerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handlerCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var callerCancellation = new CancellationTokenSource();
@@ -355,7 +355,7 @@ public sealed class JobRunnerLoopTests : IDisposable
 
     private JobRunnerLoop Loop(JobRunnerLoop.Handler handler, TimeSpan? lease = null,
         ITimingLane? lane = null) =>
-        new((IJobClaimProtocol)new JobClaims(_database), Project, "runner-a", lease ?? TimeSpan.FromMinutes(5), TimeSpan.Zero,
+        new((IJobClaimProtocol)new JobClaims(_database, lane?.Clock), Project, "runner-a", lease ?? TimeSpan.FromMinutes(5), TimeSpan.Zero,
             new Dictionary<string, JobRunnerLoop.Handler>(StringComparer.Ordinal) { ["demo"] = handler }, lane);
 
     private JobRunnerLoop Loop(IJobClaimProtocol claims, JobRunnerLoop.Handler handler, TimeSpan? lease = null,

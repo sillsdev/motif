@@ -1,9 +1,6 @@
 namespace SIL.Motif.Tests.TestFixtures;
 
-/// <summary>
-/// The one test clock: it moves only when a test advances it, and timestamps, elapsed times and timers follow the same
-/// instant. A <paramref name="readStep"/> makes every read of the time move it on, for code that measures its own elapsed time.
-/// </summary>
+/// <summary>The one test clock: it moves only when a test advances it, and timestamps, elapsed times and timers follow the same instant.</summary>
 public sealed class SteppedClock(DateTimeOffset now, TimeZoneInfo? localTimeZone = null, TimeSpan readStep = default)
     : TimeProvider, IDisposable
 {
@@ -39,19 +36,35 @@ public sealed class SteppedClock(DateTimeOffset now, TimeZoneInfo? localTimeZone
         }
     }
 
-    public void SetTo(DateTimeOffset instant) => Advance(instant - GetUtcNow());
+    public void SetTo(DateTimeOffset instant)
+    {
+        lock (_gate) instant -= _now;
+        Advance(instant);
+    }
 
+    /// <summary>Moves the clock on, firing each timer at its own due time, so a period that elapses twice fires twice.</summary>
     public void Advance(TimeSpan elapsed)
     {
-        List<(TimerCallback Callback, object? State)> ready = [];
-        lock (_gate)
+        DateTimeOffset end;
+        lock (_gate) end = _now + elapsed;
+        while (true)
         {
-            _now += elapsed;
-            foreach (var timer in _timers)
-                if (timer.TakeDue(_now, out var callback, out var state))
-                    ready.Add((callback, state));
+            List<(TimerCallback Callback, object? State)> ready = [];
+            lock (_gate)
+            {
+                var due = _timers.Select(timer => timer.DueAt).Where(at => at is { } instant && instant <= end).Min();
+                if (due is not { } next)
+                {
+                    _now = end;
+                    return;
+                }
+                if (next > _now) _now = next;
+                foreach (var timer in _timers.ToArray())
+                    if (timer.TakeDue(_now, out var callback, out var state))
+                        ready.Add((callback, state));
+            }
+            foreach (var (callback, state) in ready) callback(state);
         }
-        foreach (var (callback, state) in ready) callback(state);
     }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state,
@@ -108,6 +121,8 @@ public sealed class SteppedClock(DateTimeOffset now, TimeZoneInfo? localTimeZone
     private sealed class SteppedTimer(SteppedClock owner, TimerCallback callback, object? state) : ITimer
     {
         private DateTimeOffset? _dueAt;
+
+        internal DateTimeOffset? DueAt => IsDisposed ? null : _dueAt;
         private TimeSpan _period;
 
         internal bool IsDisposed { get; private set; }

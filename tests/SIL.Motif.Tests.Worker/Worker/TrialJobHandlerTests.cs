@@ -458,11 +458,11 @@ public sealed class TrialJobHandlerTests : IDisposable
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "budget test");
         SaveCommittedProposal(proposalId, proposalJson);
         var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false);
-        var claimed = new JobClaims(_database).Claim(ProjectWorkspaceKey.Compute(_project), "budget-worker",
-            JobTimestamp.FormatUtc(DateTimeOffset.UtcNow), TimeSpan.FromMinutes(5))!;
+        using var lane = new SteppedLane(DateTimeOffset.UtcNow);
+        var claimed = new JobClaims(_database, lane.Clock).Claim(ProjectWorkspaceKey.Compute(_project), "budget-worker",
+            JobTimestamp.FormatUtc(lane.Clock.GetUtcNow()), TimeSpan.FromMinutes(5))!;
         Assert.Equal(job.JobId, claimed.JobId);
         TrialJobHandler.BudgetDurationForTests.Value = TimeSpan.FromSeconds(12);
-        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         using var installed = TimingLanes.Use(lane);
         try
         {
