@@ -149,6 +149,27 @@ foreach ($entryPoint in $entryPoints) {
     }
 }
 
+# A ReadyToRun image carries a managed native header; a plain IL assembly does not.
+$ownAssemblies = @(Get-ChildItem -LiteralPath $stage -File -Filter '*.dll' |
+    Where-Object { $_.Name -ceq 'motif.dll' -or $_.Name -clike 'SIL.Motif.*.dll' })
+if ($ownAssemblies.Count -eq 0) {
+    throw "Package has no Motif assemblies to check for precompiled code: $stage"
+}
+foreach ($assembly in $ownAssemblies) {
+    $stream = [System.IO.File]::OpenRead($assembly.FullName)
+    try {
+        $peReader = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+        try {
+            $corHeader = $peReader.PEHeaders.CorHeader
+            if ($null -eq $corHeader -or $corHeader.ManagedNativeHeaderDirectory.Size -eq 0) {
+                throw "Package assembly has no ReadyToRun precompiled code (publish with PublishReadyToRun): $($assembly.Name)"
+            }
+        }
+        finally { $peReader.Dispose() }
+    }
+    finally { $stream.Dispose() }
+}
+
 foreach ($record in $manifest.files) {
     $path = Join-Path $stage ($record.path.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
