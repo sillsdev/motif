@@ -70,10 +70,7 @@ internal class SerializedGlobalWritingSystemRepository : CoreGlobalWritingSystem
     /// <summary>Returns the cross-process lock name for a writing-system repository path.</summary>
     internal static string GetRepositoryLockName(string repositoryPath)
     {
-        var normalizedPath = ResolveRepositoryPath(repositoryPath);
-        normalizedPath = HostPaths.Key(normalizedPath);
-        var repositoryIdentity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedPath)));
-        return "Motif.SerializedGlobalWritingSystemRepository." + repositoryIdentity;
+        return MachineScope.WritingSystemRepository(ResolveRepositoryPath(repositoryPath));
     }
 
     private static string ResolveRepositoryPath(string repositoryPath)

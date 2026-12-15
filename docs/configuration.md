@@ -35,8 +35,10 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_PARSER_MEMORY_LIMIT` | operators | The memory ceiling for one parser process: a size such as 4GiB, a percentage, or none. |
 | `MOTIF_SESSION` | operators | Names the session a CLI call is logged under. |
 | `MOTIF_SLDR_ONLINE` | operators | Set to allow SLDR lookups over the network; by default a project open never goes online. |
+| `MOTIF_SUPPRESS_KICK` | operators | Starts no background runner after a command; set it when something else starts and manages the runner. |
 | `MOTIF_TRIAL_SCRATCH_ROOT` | operators | Relocates the private Trial copies, so two processes or installations never share a folder. |
 | `MOTIF_WARM_PARSER` | operators | Set to 0 to keep Try a Word on the cold parser path in a long-lived host. |
+| `MOTIF_WORKER_EXE` | operators | The runner executable to start in place of the one beside the CLI. |
 | `MOTIF_WORKER_ROOT` | operators | Moves everything the runner owns (jobs, invocation records, scratch); an operator running two installations sets it. |
 | `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH` | operators | Selects the shared writing-system repository folder in place of the one FieldWorks keeps. |
 | `MOTIF_TEST_BUSY_PARSER_REFUSAL_CLEAR_FOR` | tests | A project path whose parser-refusal clear fails as a locked database does. |

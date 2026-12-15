@@ -143,7 +143,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var timeout = TimeSpan.FromMinutes(2);
         var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", finalized.Value.ProposalId,
             "--project", path, "--force", "--json");
-        apply.Environment.Remove(ProcessRunnerLauncher.SuppressVariable);
+        apply.Environment.Remove(MotifSettings.SuppressKick);
         apply.Environment["MOTIF_TEST_SOURCE_INDEX_READ_MARKER"] = marker;
         // The startup gate's mutex lives under the native TMPDIR on macOS, so the child shares this process's.
         ShareStartupGate(apply);
@@ -413,7 +413,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var projectBytes = File.ReadAllBytes(path);
 
         var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
-        apply.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        apply.Environment[MotifSettings.SuppressKick] = "1";
         var (exitCode, output, error) = await CliProcess.RunAsync(apply);
 
         Assert.Equal(4, exitCode);
@@ -439,7 +439,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 
         var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path);
         if (asJson) apply.ArgumentList.Add("--json");
-        apply.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        apply.Environment[MotifSettings.SuppressKick] = "1";
         var (exitCode, output, error) = await CliProcess.RunAsync(apply);
 
         Assert.Equal(0, exitCode);
@@ -488,7 +488,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 
         using var held = new FieldWorksSimulator(path).Hold();
         var apply = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path, "--json");
-        apply.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        apply.Environment[MotifSettings.SuppressKick] = "1";
         var (exitCode, output, error) = await CliProcess.RunAsync(apply);
 
         Assert.Equal(3, exitCode);
@@ -573,7 +573,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.Equal("uncertain", Assert.Single(rechecked.Value!.FitSummary).Status);
 
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
-        start.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        start.Environment[MotifSettings.SuppressKick] = "1";
         var (exitCode, output, error) = await CliProcess.RunAsync(start);
 
         Assert.Equal(2, exitCode);
@@ -608,7 +608,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             databasePath = database.FullPath;
         var apply = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path, "--json");
-        apply.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        apply.Environment[MotifSettings.SuppressKick] = "1";
         apply.Environment[failAfterReceipt ? "MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR" : "MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR"] = path;
         using var process = Process.Start(apply)!;
         var outputTask = process.StandardOutput.ReadToEndAsync();

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
@@ -44,7 +45,7 @@ internal sealed class IcuFormCollation : IFormCollation
     private static ICollator? Read(WsDefinition system)
     {
         var definition = new WritingSystemDefinition(system.Tag);
-        var path = Path.Combine(Path.GetTempPath(), "motif-ws-" + Guid.NewGuid().ToString("N") + ".ldml");
+        var path = MachineScope.UniqueScratch("motif-ws-", ".ldml");
         try
         {
             File.WriteAllBytes(path, system.LdmlBytes);

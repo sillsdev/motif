@@ -324,7 +324,7 @@ public class FwDataProjectLoader
         var projectsPath = Path.GetDirectoryName(projectFolder)
             ?? throw new ArgumentException($"Could not determine projects folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
 
-        templatesFolder ??= Path.Combine(Path.GetTempPath(), "SIL.Motif.Templates");
+        templatesFolder ??= MachineScope.Scratch("SIL.Motif.Templates");
         if (!Directory.Exists(projectsPath)) Directory.CreateDirectory(projectsPath);
         if (!Directory.Exists(templatesFolder)) Directory.CreateDirectory(templatesFolder);
 
@@ -421,7 +421,7 @@ public class FwDataProjectLoader
             ?? throw new ArgumentException($"Could not determine project folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
         var projectsPath = Path.GetDirectoryName(projectFolder)
             ?? throw new ArgumentException($"Could not determine projects folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
-        templatesFolder ??= Path.Combine(Path.GetTempPath(), "SIL.Motif.Templates");
+        templatesFolder ??= MachineScope.Scratch("SIL.Motif.Templates");
         Directory.CreateDirectory(templatesFolder);
         Directory.CreateDirectory(projectFolder);
 

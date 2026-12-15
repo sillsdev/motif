@@ -28,7 +28,7 @@ public sealed class ProjectParseLease : IDisposable
     {
         string dataSource;
         using (var connection = database.OpenConnection()) dataSource = Path.GetFullPath(connection.DataSource);
-        var owner = WorkerMutexOwner.ForTransientRoot(LockName(dataSource));
+        var owner = WorkerMutexOwner.ForTransientRoot(MachineScope.ParseLease(dataSource));
         try
         {
             if (!owner.TryAcquire())
@@ -43,36 +43,6 @@ public sealed class ProjectParseLease : IDisposable
             throw;
         }
         return new ProjectParseLease(dataSource, owner);
-    }
-
-    /// <summary>The machine-wide lock name for a store, so a test can hold the same lock from another process.</summary>
-    internal static string LockName(string dataSource) => "Global\\Motif.ParseLease." + LockKey(Path.GetFullPath(dataSource));
-
-    private static string LockKey(string dataSource)
-    {
-        dataSource = RealPath(dataSource, 0);
-        var foldCase = HostPaths.IgnoreCase ||
-            (OperatingSystem.IsLinux() && dataSource.StartsWith("/mnt/", StringComparison.Ordinal));
-        if (foldCase) dataSource = dataSource.ToUpperInvariant();
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dataSource))).ToLowerInvariant();
-    }
-
-    /// <summary>The path with every symbolic link in it, ancestors and the file itself, followed.</summary>
-    private static string RealPath(string path, int depth)
-    {
-        if (depth > 32) return path;
-        var parent = Path.GetDirectoryName(path);
-        if (parent is null) return path;
-        var resolved = Path.Combine(RealPath(parent, depth + 1), Path.GetFileName(path));
-        try
-        {
-            FileSystemInfo entry = Directory.Exists(resolved) ? new DirectoryInfo(resolved) : new FileInfo(resolved);
-            if (entry.LinkTarget is not null && entry.ResolveLinkTarget(true) is { } target)
-                return RealPath(Path.GetFullPath(target.FullName), depth + 1);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        return resolved;
     }
 
     /// <summary>Takes the lease, waiting up to <paramref name="patience"/> for a holder that is about to hand it over.</summary>

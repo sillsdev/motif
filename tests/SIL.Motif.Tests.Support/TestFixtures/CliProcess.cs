@@ -47,7 +47,7 @@ public static class CliProcess
         string workerRoot, string? parserPath, bool developerCommands, params string[] arguments)
     {
         var start = CreateStartInfo(workerRoot, parserPath, developerCommands, arguments);
-        start.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        start.Environment[MotifSettings.SuppressKick] = "1";
         return RunStartedAsync(start);
     }
 
@@ -95,7 +95,7 @@ public static class CliProcess
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment[MotifSettings.WorkerRoot] = runner.Root;
-        start.Environment[ProcessRunnerLauncher.ExecutableVariable] = runner.WorkerExecutable;
+        start.Environment[MotifSettings.WorkerExecutable] = runner.WorkerExecutable;
         start.Environment[PanGlossExecutable.PathVariable] = runner.ParserPath;
         start.Environment[RunnerOptions.NamespaceVariable] = runner.OwnerNamespace;
         start.Environment[RunnerOptions.IdleVariable] = "1";

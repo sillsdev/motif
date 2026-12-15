@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 
 namespace SIL.Motif.Host.PanGloss;
@@ -153,43 +151,6 @@ internal enum WorkerLockAccess
     Exclusive,
 }
 
-internal static class WorkerLockPaths
-{
-
-    internal static string GetLockPath(string name, bool machineWide)
-    {
-        var identity = machineWide ? "machine:" + name :
-            OperatingSystem.IsWindows() ? "user:" + Environment.UserName + ":" + name :
-                "user:" + UnixNative.GetEffectiveUserId() + ":" + name;
-        var directory = machineWide && !OperatingSystem.IsWindows() ? "/tmp" : Path.GetTempPath();
-        var testNamespace = MotifSettings.Text(MotifSettings.TestWorkerLockNamespace);
-        if (!string.IsNullOrWhiteSpace(testNamespace))
-        {
-            directory = Path.GetFullPath(testNamespace);
-            Directory.CreateDirectory(directory);
-        }
-        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
-        return Path.Combine(directory, "motif-lock-" + digest);
-    }
-
-    internal static string GetRegistryPath(bool machineWide)
-    {
-        var testNamespace = MotifSettings.Text(MotifSettings.TestWorkerLockRegistryNamespace);
-        if (!string.IsNullOrWhiteSpace(testNamespace))
-        {
-            var scope = machineWide ? "machine:" : "user:";
-            var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope + testNamespace)))
-                .ToLowerInvariant();
-            return Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.WorkerLockRegistries", digest, "registry");
-        }
-
-        var directory = machineWide && !OperatingSystem.IsWindows() ? "/tmp" : Path.GetTempPath();
-        var name = machineWide ? "motif-lock-registry-machine" :
-            "motif-lock-registry-user-" + UnixNative.GetEffectiveUserId();
-        return Path.Combine(directory, name);
-    }
-}
-
 internal sealed class WindowsFileLock : IDisposable
 {
     private readonly string _path;
@@ -199,7 +160,7 @@ internal sealed class WindowsFileLock : IDisposable
 
     internal WindowsFileLock(string name, bool machineWide, WorkerLockAccess access)
     {
-        _path = WorkerLockPaths.GetLockPath(name, machineWide);
+        _path = MachineScope.GetLockPath(name, machineWide);
         _access = access;
     }
 

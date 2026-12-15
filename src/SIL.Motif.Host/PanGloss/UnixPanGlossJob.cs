@@ -278,7 +278,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
             Options = FileOptions.DeleteOnClose,
             UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
         };
-        return new FileStream(Path.Combine(captureDirectory ?? Path.GetTempPath(),
+        return new FileStream(Path.Combine(captureDirectory ?? MachineScope.TempRoot,
             "motif-pangloss-" + Guid.NewGuid().ToString("N") + ".out"), options);
     }
 

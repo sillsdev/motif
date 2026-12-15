@@ -1,7 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-using SIL.Motif.Host.Platform;
-
 namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>Coordinates invocation-directory leases and shared Assessment source leases.</summary>
@@ -96,19 +92,13 @@ public static class StatsCacheLock
     /// <summary>Creates a lease for the invocation directory.</summary>
     public static WorkerMutexOwner Create(string directory)
     {
-        var path = Path.GetFullPath(directory);
-        path = HostPaths.Key(path);
-        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)));
-        return WorkerMutexOwner.ForTransientRoot("Global\\Motif.StatsCache." + digest);
+        return WorkerMutexOwner.ForTransientRoot(MachineScope.StatsCache(directory));
     }
 
     /// <summary>Creates a shared source reader lease or the exclusive lease used by collection.</summary>
     public static WorkerMutexOwner CreateSharedSourceLock(string directory, bool exclusive)
     {
-        var path = Path.GetFullPath(directory);
-        path = HostPaths.Key(path);
-        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)));
-        return new WorkerMutexOwner("Global\\Motif.AssessmentSources." + digest, true,
+        return new WorkerMutexOwner(MachineScope.AssessmentSources(directory), true,
             exclusive ? WorkerLockAccess.Exclusive : WorkerLockAccess.Shared);
     }
 }

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -544,7 +545,7 @@ internal static class WordsSubject
     // The word types of the chosen Texts with their token counts, as a word list the engine reads.
     internal static CommandOutcome<TextsRead> ReadTexts(string projectPath, IReadOnlyList<Guid>? named, out string folder)
     {
-        folder = Path.Combine(Path.GetTempPath(), "motif-words-" + Guid.NewGuid().ToString("N"));
+        folder = MachineScope.UniqueScratch("motif-words-");
         var located = ProjectStoreCommand.LocateProject(projectPath);
         if (!located.Succeeded) return CommandOutcome<TextsRead>.Refused(located.Refusal!);
         var made = folder;

@@ -27,7 +27,7 @@ internal sealed record PanGlossSlotHolder(
     /// </summary>
     internal static string PathFor(IReadOnlyList<string> slotNames)
     {
-        var lockPath = WorkerLockPaths.GetLockPath(slotNames[0], machineWide: true);
+        var lockPath = MachineScope.GetLockPath(slotNames[0], machineWide: true);
         if (!OperatingSystem.IsWindows() ||
             !string.IsNullOrWhiteSpace(MotifSettings.Text(MotifSettings.TestWorkerLockNamespace)))
             return lockPath + ".holder";

@@ -32,12 +32,6 @@ public enum PanGlossJobClass
 /// </remarks>
 public sealed class MachinePanGlossQueue : IDisposable
 {
-    private static readonly string[] MachineWideSlotNames =
-    {
-        "Global\\MotifPanGlossSlot-0",
-        "Global\\MotifPanGlossSlot-1",
-    };
-
 
     // Machine leases are locks, not events, so polling is how a freed slot is noticed.
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
@@ -65,23 +59,13 @@ public sealed class MachinePanGlossQueue : IDisposable
             throw new ArgumentException("Machine slot names must be unique.", nameof(slotNames));
         _holderPath = PanGlossSlotHolder.PathFor(slotNames);
         _batchLane = new Lane(slotNames, recordsHolder: true);
-        _smallLane = new Lane([SmallLaneName(slotNames)], recordsHolder: false);
+        _smallLane = new Lane([MachineScope.PanGlossSmallLane(slotNames)], recordsHolder: false);
         _batchLane.Runner = RunLaneAsync(_batchLane);
         _smallLane.Runner = RunLaneAsync(_smallLane);
     }
 
-    /// <summary>The one lock the small lane takes, named beside the capacity slots so a test scope isolates it.</summary>
-    internal static string SmallLaneName(IReadOnlyList<string> slotNames) => slotNames[0] + "-small";
-
-    internal static IReadOnlyList<string> GetDefaultSlotNames(string? testProcessNamespace)
-    {
-        if (string.IsNullOrWhiteSpace(testProcessNamespace)) return MachineWideSlotNames;
-        return new[]
-        {
-            $"Global\\MotifPanGlossSlot-{testProcessNamespace}-0",
-            $"Global\\MotifPanGlossSlot-{testProcessNamespace}-1",
-        };
-    }
+    internal static IReadOnlyList<string> GetDefaultSlotNames(string? testProcessNamespace) =>
+        MachineScope.PanGlossSlots(testProcessNamespace);
 
     /// <summary>The job id currently recorded against each held slot, for diagnosing contention.</summary>
     internal IReadOnlyDictionary<int, string> SlotOwnership => _slotOwnership;

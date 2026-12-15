@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -64,10 +65,7 @@ internal static class ReviewRowArtifacts
 
     internal static WorkerMutexOwner Lock(MotifDatabase database, string reportId)
     {
-        var path = Path.GetFullPath(database.FullPath);
-        path = HostPaths.Key(path);
-        var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path + "\n" + reportId)));
-        return WorkerMutexOwner.ForRoot("Global\\Motif.ReviewReading." + key);
+        return WorkerMutexOwner.ForRoot(MachineScope.ReviewReading(database.FullPath, reportId));
     }
 
     internal static WorkerMutexOwner Acquire(MotifDatabase database, string reportId)

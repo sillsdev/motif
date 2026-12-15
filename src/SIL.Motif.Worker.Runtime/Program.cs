@@ -318,7 +318,7 @@ internal static class WorkerRuntime
                     if (wakeProjectPath is null) return false;
                     if (waiter is null)
                     {
-                        waiter = new WorkerMutexOwner(host.OwnerName + ".WakeWaiter");
+                        waiter = new WorkerMutexOwner(MachineScope.WorkerWakeWaiter(host.OwnerName));
                         if (!waiter.TryAcquire()) return false;
                     }
                     if (timeProvider.GetElapsedTime(started) >= OwnershipRetryWindow + extraLimit)

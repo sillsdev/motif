@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
@@ -54,7 +55,7 @@ public sealed class FieldWorksJsonStreamTests(PristineProjectFixture pristine)
     private static Task<(int ExitCode, string Output, string Error)> ApplyAllPendingJson(string path, string root)
     {
         var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
-        apply.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        apply.Environment[MotifSettings.SuppressKick] = "1";
         return CliProcess.RunAsync(apply);
     }
 

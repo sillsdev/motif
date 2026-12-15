@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Threading.Tasks;
 using System.Diagnostics;
 using SIL.Motif.Contract.Projects;
@@ -97,7 +98,7 @@ public sealed class ProjectParseLeaseTests : IDisposable
     public void ACrashedHoldersLeaseDoesNotBlockTheNextParse()
     {
         using var database = Open();
-        var lockPath = SIL.Motif.Host.PanGloss.UnixFileLock.GetLockPath(ProjectParseLease.LockName(database.OpenConnection().DataSource), true);
+        var lockPath = SIL.Motif.Host.PanGloss.UnixFileLock.GetLockPath(MachineScope.ParseLease(database.OpenConnection().DataSource), true);
         var start = new ProcessStartInfo("bash")
         {
             RedirectStandardOutput = true,

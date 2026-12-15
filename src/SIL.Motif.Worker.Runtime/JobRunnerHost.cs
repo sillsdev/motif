@@ -63,8 +63,8 @@ public sealed class JobRunnerHost : IDisposable
     {
         var identity = string.IsNullOrWhiteSpace(userNamespace) ? "unknown-user" : userNamespace;
         OwnerName = workerRoot is null
-            ? GetOwnerMutexNameForNamespace(identity)
-            : GetOwnerMutexNameForRoot(workerRoot, identity);
+            ? MachineScope.WorkerOwner(identity)
+            : MachineScope.WorkerOwnerForRoot(workerRoot, identity);
         _ownerMutex = workerRoot is null
             ? new WorkerMutexOwner(OwnerName)
             : WorkerMutexOwner.ForRoot(OwnerName);
@@ -98,8 +98,7 @@ public sealed class JobRunnerHost : IDisposable
         string? workerRoot = null)
     {
         var host = new JobRunnerHost(userNamespace);
-        var root = workerRoot ?? Path.Combine(
-            Path.GetTempPath(), "motif-runner-test-" + Guid.NewGuid().ToString("N"));
+        var root = workerRoot ?? MachineScope.UniqueScratch("motif-runner-test-");
         var ownership = WorkspaceOwnership.Bootstrap(root);
         host.ConfigureWorkspaces(ownership);
         host._ownedTestRoot = workerRoot is null ? root : null;
@@ -200,55 +199,8 @@ public sealed class JobRunnerHost : IDisposable
     }
 
     /// <summary>Derives the runner owner lock name for the current user and configured root.</summary>
-    public static string GetOwnerMutexName() => GetOwnerMutexNameForRoot(
+    public static string GetOwnerMutexName() => MachineScope.WorkerOwnerForRoot(
         RunnerOptions.ResolveRoot(), WorkerIdentity.GetCurrentUserNamespace());
-
-    internal static string GetOwnerMutexNameForRoot(string workerRoot, string userNamespace)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
-        ArgumentException.ThrowIfNullOrWhiteSpace(userNamespace);
-        var root = ResolvePhysicalPath(workerRoot);
-        root = HostPaths.Key(root);
-        var rootDigest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root)));
-        return GetOwnerMutexNameForNamespace(userNamespace) + ".Root." + rootDigest;
-    }
-
-    private static string ResolvePhysicalPath(string path)
-    {
-        var fullPath = Path.GetFullPath(path);
-        var pathRoot = Path.GetPathRoot(fullPath) ?? throw new ArgumentException("The root path is invalid.", nameof(path));
-        var current = pathRoot;
-        var remaining = new LinkedList<string>(fullPath[pathRoot.Length..].Split(
-            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries));
-        var hops = 0;
-        while (remaining.First is { } first)
-        {
-            remaining.RemoveFirst();
-            var candidate = Path.Combine(current, first.Value);
-            FileSystemInfo entry = Directory.Exists(candidate) ? new DirectoryInfo(candidate) : new FileInfo(candidate);
-            // One hop at a time: a target can itself pass through a linked folder, as /var does on macOS.
-            var target = entry.Exists ? entry.ResolveLinkTarget(returnFinalTarget: false) : null;
-            if (target is null)
-            {
-                current = candidate;
-                continue;
-            }
-            if (++hops > MaximumLinkHops) throw new IOException("The runner root passes through too many symbolic links.");
-            var targetPath = Path.GetFullPath(target.FullName);
-            var targetRoot = Path.GetPathRoot(targetPath) ?? pathRoot;
-            current = targetRoot;
-            var targetSegments = targetPath[targetRoot.Length..].Split(
-                [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
-            for (var index = targetSegments.Length - 1; index >= 0; index--) remaining.AddFirst(targetSegments[index]);
-        }
-        return Path.TrimEndingDirectorySeparator(current);
-    }
-
-    private const int MaximumLinkHops = 40;
-
-    internal static string GetOwnerMutexNameForNamespace(string userNamespace) => OperatingSystem.IsWindows()
-        ? @"Local\SIL.Motif.Worker.Owner." + userNamespace
-        : "SIL.Motif.Worker.Owner." + userNamespace;
 
     private void ThrowIfDisposed()
     {

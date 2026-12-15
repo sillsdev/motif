@@ -52,7 +52,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
 
         var root = Path.Combine(Path.GetDirectoryName(path)!, "writing-system-worker");
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", proposalId, "--project", path, "--force", "--json");
-        start.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        start.Environment[MotifSettings.SuppressKick] = "1";
         start.Environment[MotifSettings.DeveloperCommands] = "1";
         start.Environment[seam] = seam == SeamVariable ? Path.GetFileName(path) : path;
         var (exitCode, output, error) = await CliProcess.RunAsync(start);
@@ -103,7 +103,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var receiptsBefore = ReceiptCount(path);
 
         var start = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path, "--json");
-        start.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        start.Environment[MotifSettings.SuppressKick] = "1";
         start.Environment[SeamVariable] = Path.GetFileName(path);
         var (exitCode, output, error) = await CliProcess.RunAsync(start);
 
@@ -122,7 +122,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var path = UniquelyNamedProject();
         var root = Path.Combine(Path.GetDirectoryName(path)!, "writing-system-read-worker");
         var start = CliProcess.Start(IsolatedRunner.Options(root), verb, "--project", path, "--json");
-        start.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
+        start.Environment[MotifSettings.SuppressKick] = "1";
         start.Environment[MotifSettings.DeveloperCommands] = "1";
         start.Environment[SeamVariable] = Path.GetFileName(path);
         var (exitCode, output, error) = await CliProcess.RunAsync(start);

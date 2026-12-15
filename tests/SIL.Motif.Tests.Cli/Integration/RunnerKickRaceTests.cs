@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Jobs;
@@ -113,7 +114,7 @@ public sealed class RunnerKickRaceTests : IDisposable
         return Wait.UntilAsync(() =>
         {
             // A fresh namespace lets us observe the waiter without competing for its one acquisition attempt.
-            if (!OperatingSystem.IsWindows()) return File.Exists(WorkerLockPaths.GetLockPath(name, machineWide: false));
+            if (!OperatingSystem.IsWindows()) return File.Exists(MachineScope.GetLockPath(name, machineWide: false));
             if (!Mutex.TryOpenExisting(name, out var waiter)) return false;
             waiter.Dispose();
             return true;
@@ -125,7 +126,7 @@ public sealed class RunnerKickRaceTests : IDisposable
         var options = new JobRunnerLaunchOptions(_root, null) { OwnerNamespace = _ownerNamespace };
         var start = CliProcess.Start(options, "baseline", "capture", "--project", project);
         start.Environment[RunnerOptions.IdleVariable] = "2";
-        start.Environment.Remove(ProcessRunnerLauncher.SuppressVariable);
+        start.Environment.Remove(MotifSettings.SuppressKick);
         using var process = Process.Start(start)!;
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();

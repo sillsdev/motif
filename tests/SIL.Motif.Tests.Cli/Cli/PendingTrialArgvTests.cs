@@ -290,7 +290,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
             start.Environment["MOTIF_PANGLOSS_EXE"] = parser;
             start.Environment[RunnerOptions.NamespaceVariable] = Guid.NewGuid().ToString("N");
             start.Environment[RunnerOptions.IdleVariable] = "1";
-            start.Environment.Remove(ProcessRunnerLauncher.SuppressVariable);
+            start.Environment.Remove(MotifSettings.SuppressKick);
         }
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;

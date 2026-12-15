@@ -10,7 +10,7 @@ public static class TrialScratchPath
     /// <summary>Returns the root directory that holds private Trial copies.</summary>
     public static string Root => MotifSettings.Text(MotifSettings.TrialScratchRoot) is { Length: > 0 } relocated
         ? relocated
-        : Path.Combine(Path.GetTempPath(), "SIL.Motif.Trial");
+        : MachineScope.Scratch("SIL.Motif.Trial");
 
     /// <summary>Returns the per-job scratch directory under the system temporary folder.</summary>
     public static string ForJob(string jobId)

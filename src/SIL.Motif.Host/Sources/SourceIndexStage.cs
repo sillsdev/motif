@@ -44,7 +44,7 @@ public sealed class SourceIndexStage : IDisposable
         internal Builder(SourceIndexState state, string? previousDatabasePath)
         {
             state = state with { SourceId = state.SourceId.ToUpperInvariant() };
-            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-source-stage-" + Guid.NewGuid().ToString("N") + ".sqlite");
+            var path = MachineScope.UniqueScratch("motif-source-stage-", ".sqlite");
             _stage = new SourceIndexStage(path, state);
             try
             {

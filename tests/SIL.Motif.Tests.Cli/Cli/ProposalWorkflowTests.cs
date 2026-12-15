@@ -727,7 +727,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var runner = IsolatedRunner.Options(Path.Combine(Path.GetTempPath(),
             "motif-reconciliation-worker-" + Guid.NewGuid().ToString("N")));
         start.Environment[MotifSettings.WorkerRoot] = runner.Root;
-        start.Environment[ProcessRunnerLauncher.ExecutableVariable] = runner.WorkerExecutable;
+        start.Environment[MotifSettings.WorkerExecutable] = runner.WorkerExecutable;
         start.Environment[RunnerOptions.NamespaceVariable] = runner.OwnerNamespace;
         start.Environment[RunnerOptions.IdleVariable] = "1";
         start.Environment[MotifSettings.DeveloperCommands] = "1";
