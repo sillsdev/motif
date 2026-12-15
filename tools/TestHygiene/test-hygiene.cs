@@ -198,8 +198,6 @@ internal static class TestHygiene
             "RecordStore sits below Host, so it cannot reach MotifSettings"),
         new("src/SIL.Motif.Host/MachineScope.cs", "Path.GetTempPath()",
             "the module's own temp root, which every other temp path is built from"),
-        new("src/SIL.Motif.Commands/StorePruneCommand.cs", "Path.GetTempPath()",
-            "store prune writes its dry-run copy and sweeps stale ones in the temp folder; these two calls are the command's only temp use and stay beside the code that names the copy files"),
         new("src/SIL.Motif.Generator/Program.cs", "Path.GetTempPath()",
             "the generator is a build-time tool below Host, so it cannot reach MachineScope"),
         new("src/SIL.Motif.Host/PanGloss/WorkerMutexOwner.cs", "new Mutex(false, name)",
