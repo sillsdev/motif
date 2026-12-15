@@ -189,11 +189,11 @@ public sealed class RunnerSweepTests : IDisposable
         // An earlier sweep found nothing: the idle runner the initial busy state no longer covers.
         activity.Set(false);
         using var shutdown = new CancellationTokenSource();
-        using var clock = new ManualWorkerClock();
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
         var idleTimeout = TimeSpan.FromSeconds(1);
         var lifetime = new WorkerLifetime(clock).RunUntilIdleAsync(
             idleTimeout, () => activity.HasActiveWork, shutdown.Token);
-        await clock.WaitForDelayRequestAsync();
+        await clock.WaitForTimersAsync(1);
 
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -207,9 +207,9 @@ public sealed class RunnerSweepTests : IDisposable
         try
         {
             await Wait.Bound(started.Task, "the sweep started", TimeSpan.FromSeconds(5));
-            clock.AdvanceNextDelay();
+            clock.Advance(idleTimeout);
 
-            var nextDelayRequested = clock.WaitForDelayRequestAsync();
+            var nextDelayRequested = clock.WaitForTimersAsync(2);
             var observed = await Task.WhenAny(lifetime, nextDelayRequested);
 
             Assert.Same(nextDelayRequested, observed);
@@ -1026,37 +1026,6 @@ public sealed class RunnerSweepTests : IDisposable
 
     private static string FakeWorkspaceKey(string fwDataPath) =>
         ProjectWorkspaceKey.Compute(new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath)));
-
-    private sealed class ManualWorkerClock : IWorkerClock, IDisposable
-    {
-        private readonly ConcurrentQueue<(TimeSpan Delay, TaskCompletionSource<bool> Completion)> _waiters = new();
-        private readonly SemaphoreSlim _delayRequests = new(0);
-        private long _ticks;
-
-        public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch + MonotonicNow;
-
-        public TimeSpan MonotonicNow => TimeSpan.FromTicks(Interlocked.Read(ref _ticks));
-
-        public async Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
-        {
-            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _waiters.Enqueue((delay, completion));
-            _delayRequests.Release();
-            await completion.Task.WaitAsync(cancellationToken);
-        }
-
-        public Task WaitForDelayRequestAsync() => _delayRequests.WaitAsync();
-
-        public void AdvanceNextDelay()
-        {
-            if (!_waiters.TryDequeue(out var waiter))
-                throw new InvalidOperationException("No worker delay is waiting to advance.");
-            Interlocked.Add(ref _ticks, waiter.Delay.Ticks);
-            waiter.Completion.TrySetResult(true);
-        }
-
-        public void Dispose() => _delayRequests.Dispose();
-    }
 
     /// Repeatedly ticks the sweep — exactly what the runner's own loop does — until nothing is claimable.
     private async Task<IReadOnlyList<string>> DrainAsync(KnownProjectRegistry known)

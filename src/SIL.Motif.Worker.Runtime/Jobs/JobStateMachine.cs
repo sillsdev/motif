@@ -28,9 +28,9 @@ public sealed class JobStateMachine
             [JobStatus.Cancelled] = new HashSet<JobStatus>()
         };
 
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
 
-    public JobStateMachine(IJobClock? clock = null) => _clock = clock ?? new SystemJobClock();
+    public JobStateMachine(TimeProvider? clock = null) => _clock = clock ?? TimeProvider.System;
 
     public static bool IsTerminal(JobStatus status) => status is JobStatus.Completed or JobStatus.CompletedDryRunOnly or
         JobStatus.CompletedWithAssessmentFailure or JobStatus.Failed or JobStatus.Cancelled or JobStatus.Interrupted or JobStatus.StoppedByBudget;
@@ -134,7 +134,7 @@ public sealed class JobStateMachine
     private string LaterUtc(string current)
     {
         var previous = ParseUtc(current);
-        var now = _clock.UtcNow.ToUniversalTime();
+        var now = _clock.GetUtcNow().ToUniversalTime();
         return JobTimestamp.FormatUtc(now < previous ? previous : now);
     }
 

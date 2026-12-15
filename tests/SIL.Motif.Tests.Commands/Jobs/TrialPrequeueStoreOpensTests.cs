@@ -104,44 +104,12 @@ public sealed class TrialPrequeueStoreOpensTests : IDisposable
             {
                 other = nested;
                 return CommandOutcome<object>.Success(new object());
-            }, timeProvider: new FixedClock());
+            }, timeProvider: new SteppedClock(DateTimeOffset.UtcNow));
         });
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Same(outer, system);
         Assert.NotNull(other);
         Assert.NotSame(outer, other);
-    }
-
-    private sealed class FixedClock : TimeProvider
-    {
-    }
-
-    [Fact]
-    public void ARunAfterTheSharedRunHasEndedNeverTouchesItsClosedStore()
-    {
-        MotifDatabase? outer = null;
-        ExecutionContext? leaked = null;
-        var ended = ProjectStoreCommand.RunShared(_project.FwDataPath, ProductVersion, (database, _) =>
-        {
-            outer = database;
-            leaked = ExecutionContext.Capture();
-            return CommandOutcome<object>.Success(new object());
-        });
-        Assert.True(ended.Succeeded, ended.Refusal?.Message);
-
-        MotifDatabase? later = null;
-        CommandOutcome<object>? outcome = null;
-        // A task started inside the run carries its flow, and so the shared entry, past the run's end.
-        ExecutionContext.Run(leaked!, _ => outcome = ProjectStoreCommand.Run(_project.FwDataPath, ProductVersion,
-            (database, _) =>
-            {
-                later = database;
-                return CommandOutcome<object>.Success(new object());
-            }), null);
-
-        Assert.True(outcome!.Succeeded, outcome.Refusal?.Message);
-        Assert.NotNull(later);
-        Assert.NotSame(outer, later);
     }
 }

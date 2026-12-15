@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Collections.Immutable;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -42,7 +43,7 @@ public sealed class StoreCoreTests : IDisposable
     public async Task CommitTimesAreWholeMicrosecondsUtcAndRemainOrderedAcrossReopen()
     {
         var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.FromHours(1)).AddTicks(19);
-        var clock = new FixedClock(now);
+        var clock = new SteppedClock(now);
         var record = new GenericRecord { Id = Guid.NewGuid() };
         for (var i = 0; i < 1001; i++) record.Values[(i + 10000).ToString()] = JsonSerializer.SerializeToElement(i + 1);
         IReadOnlyList<RecordCommit> written;
@@ -292,11 +293,6 @@ public sealed class StoreCoreTests : IDisposable
             Assert.Equal(bytes, content.Read(hash));
             Assert.Single(Directory.GetFiles(Database + ".resources"));
         }
-    }
-
-    private sealed class FixedClock(DateTimeOffset time) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => time;
     }
 
     public void Dispose()

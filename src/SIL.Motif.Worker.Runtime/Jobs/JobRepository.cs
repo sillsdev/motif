@@ -13,12 +13,12 @@ public sealed class JobRepository
 {
     private readonly MotifDatabase _database;
     private readonly JobStateMachine _stateMachine;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
 
-    public JobRepository(MotifDatabase database, IJobClock? clock = null)
+    public JobRepository(MotifDatabase database, TimeProvider? clock = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
         _stateMachine = new JobStateMachine(_clock);
     }
 
@@ -525,7 +525,7 @@ public sealed class JobRepository
         var current = ReadRequired(connection, transaction, jobId);
         if (JobStateMachine.IsTerminal(current.Status)) return current;
         var requiresAcknowledgement = current.ClaimToken is not null
-            ? current.IsHeldAt(JobTimestamp.FormatUtc(_clock.UtcNow))
+            ? current.IsHeldAt(JobTimestamp.FormatUtc(_clock.GetUtcNow()))
             : current.Status == JobStatus.Running;
         var changed = requiresAcknowledgement
             ? _stateMachine.RequestCancellation(current)
@@ -896,7 +896,7 @@ public sealed class JobRepository
         foreach (var jobId in removed) SIL.Motif.Host.PanGloss.PanGlossInvocationStore.Remove(jobId);
         JobWordLists.RemoveUnreferenced(_database,
             all.Where(record => !removed.Contains(record.JobId)).Select(record => record.InputJson),
-            _clock.UtcNow.UtcDateTime);
+            _clock.GetUtcNow().UtcDateTime);
         return count;
     }
 

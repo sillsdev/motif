@@ -68,13 +68,13 @@ public sealed record BacklogLinkRow(
 public sealed class BacklogRepository
 {
     private readonly MotifDatabase _database;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
 
     /// <summary>Opens the Backlog of one store.</summary>
-    public BacklogRepository(MotifDatabase database, IJobClock? clock = null)
+    public BacklogRepository(MotifDatabase database, TimeProvider? clock = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
     }
 
     private const string Columns =
@@ -476,5 +476,5 @@ public sealed class BacklogRepository
         r.GetInt32(13), r.GetString(14), Str(r, 15), r.GetString(16), r.GetString(17), r.GetString(18), Str(r, 19), Str(r, 20),
         Str(r, 21), Str(r, 22), Str(r, 23), Str(r, 24), Str(r, 25));
 
-    private string Now() => _clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+    private string Now() => _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 }

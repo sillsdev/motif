@@ -139,7 +139,7 @@ public sealed class UserDataSweepTests : IDisposable
         using (var lease = StatsCacheLock.Create(waiting))
         {
             Assert.True(lease.TryAcquire());
-            new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+            new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
             Assert.True(File.Exists(waiting + ".owner"));
         }
         Assert.False(File.Exists(stale + ".owner"));
@@ -618,12 +618,6 @@ public sealed class UserDataSweepTests : IDisposable
         Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow);
     }
 
-    private sealed class Clock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = new(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     // A retained source folder named by its digest, aged by whole days, holding the given number of bytes.
     private string Source(char digit, int ageDays, int bytes)
     {
@@ -650,7 +644,7 @@ public sealed class UserDataSweepTests : IDisposable
         File.SetLastWriteTimeUtc(orphan, Now.UtcDateTime.AddDays(-30));
         var options = new UserDataSweepOptions();
 
-        var result = new UserDataSweep(Data, _registry, new FixedClock(Now), options, dryRun: true).Sweep();
+        var result = new UserDataSweep(Data, _registry, new SteppedClock(Now), options, dryRun: true).Sweep();
 
         Assert.True(File.Exists(pinned));
         Assert.True(File.Exists(orphan));
@@ -700,7 +694,7 @@ public sealed class UserDataSweepTests : IDisposable
         using (var lease = StatsCacheLock.Create(held))
         {
             Assert.True(lease.TryAcquire());
-            result = new UserDataSweep(Data, _registry, new FixedClock(Now), options, dryRun: true).Sweep();
+            result = new UserDataSweep(Data, _registry, new SteppedClock(Now), options, dryRun: true).Sweep();
         }
 
         Assert.True(Directory.Exists(held));
@@ -725,7 +719,7 @@ public sealed class UserDataSweepTests : IDisposable
         using (StatsCacheLock.AcquireForFile(source))
         {
             Age(entry, 30);
-            result = new UserDataSweep(Data, _registry, new FixedClock(Now), new UserDataSweepOptions(), dryRun: true).Sweep();
+            result = new UserDataSweep(Data, _registry, new SteppedClock(Now), new UserDataSweepOptions(), dryRun: true).Sweep();
         }
 
         Assert.Equal(0, result.SourcesRemoved);
@@ -835,7 +829,7 @@ public sealed class UserDataSweepTests : IDisposable
         var youngRun = OwnedRun("run-young-000002", store, ageHours: 0);
         var liveRun = OwnedRun("run-live-crash01", store, ageHours: 5);
 
-        var result = new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+        var result = new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
 
         Assert.Equal((1, 1, 1, 1), (result.Trash, result.Staging, result.Sources, result.Runs));
         Assert.False(Directory.Exists(orphanFolder));
@@ -850,7 +844,7 @@ public sealed class UserDataSweepTests : IDisposable
         var (heldSource, heldFolder) = NewSource(sources, held, ".fwdata", "held");
         using (StatsCacheLock.AcquireForFile(heldSource))
         {
-            var again = new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+            var again = new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
             Assert.Equal((0, 0, 0, 0), (again.Trash, again.Staging, again.Sources, again.Runs));
             Assert.True(Directory.Exists(heldFolder));
         }
@@ -866,14 +860,14 @@ public sealed class UserDataSweepTests : IDisposable
         using (var lease = StatsCacheLock.Create(heldRun))
         {
             Assert.True(lease.TryAcquire());
-            new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+            new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
             Assert.True(Directory.Exists(heldRun));
         }
         Assert.False(Directory.Exists(run));
 
         var other = OwnedRun("run-orphan-00005", store, ageHours: 5);
         File.WriteAllText(store, "not a store");
-        new UserDataSweep(Data, _registry, new FixedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+        new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
         Assert.True(Directory.Exists(other));
     }
 
@@ -892,7 +886,7 @@ public sealed class UserDataSweepTests : IDisposable
     private UserDataSweepResult Sweep(UserDataSweepOptions? options = null) => SweepAt(Now, options);
 
     private UserDataSweepResult SweepAt(DateTimeOffset when, UserDataSweepOptions? options = null) =>
-        new UserDataSweep(Data, _registry, new FixedClock(when), options).Sweep();
+        new UserDataSweep(Data, _registry, new SteppedClock(when), options).Sweep();
 
     private string Run(string name, int ageDays, int bytes = 100)
     {
@@ -944,11 +938,6 @@ public sealed class UserDataSweepTests : IDisposable
         command.Parameters.AddWithValue("$id", "job-" + token[..8] + Guid.NewGuid().ToString("N")[..6]);
         command.Parameters.AddWithValue("$input", "{\"path\":\"/data/x/" + token + "/stats.sqlite\"}");
         command.ExecuteNonQuery();
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 
     public void Dispose()

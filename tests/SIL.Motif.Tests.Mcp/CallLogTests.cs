@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Responses;
@@ -31,7 +32,7 @@ public sealed class CallLogTests : IDisposable
     public void ALineCarriesTheSchemaAndNeverTheArgumentValues()
     {
         var log = new CallLog(_directory, lane: "cli", agent: "claude", session: "s1",
-            clock: () => new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero));
+            clock: new SteppedClock(new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero)));
 
         log.Record(Call(null, null, ("project", "/secret/grammar.fwdata"), ("proposal", "p-7")));
 
@@ -79,7 +80,7 @@ public sealed class CallLogTests : IDisposable
         var mid = Path.Combine(_directory, "calls-2026-11-21-1.jsonl");
         File.WriteAllBytes(old, big);
         File.WriteAllBytes(mid, big);
-        var log = new CallLog(_directory, clock: () => new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero));
+        var log = new CallLog(_directory, clock: new SteppedClock(new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero)));
 
         log.Record(Call());
 
@@ -97,16 +98,16 @@ public sealed class CallLogTests : IDisposable
         File.WriteAllBytes(today, big);
         File.WriteAllBytes(Path.Combine(_directory, "calls-2026-11-22-2.jsonl"), big);
         File.WriteAllBytes(old, big);
-        DateTimeOffset Clock() => new(2026, 11, 22, 0, 0, 0, TimeSpan.Zero);
+        var clock = new SteppedClock(new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero));
 
-        new CallLog(_directory, clock: Clock).Record(Call());
+        new CallLog(_directory, clock: clock).Record(Call());
 
         Assert.False(File.Exists(old));
         Assert.True(File.Exists(today));
         Assert.True(File.Exists(Path.Combine(_directory, "calls-2026-11-22-2.jsonl")));
         var later = Path.Combine(_directory, "calls-2026-11-21-1.jsonl");
         File.WriteAllBytes(later, big);
-        new CallLog(_directory, clock: Clock).Record(Call());
+        new CallLog(_directory, clock: clock).Record(Call());
         Assert.True(File.Exists(later));
     }
 
@@ -117,7 +118,7 @@ public sealed class CallLogTests : IDisposable
         var old = Path.Combine(_directory, "calls-2026-11-20-1.jsonl");
         File.WriteAllBytes(old, new byte[1024]);
 
-        new CallLog(_directory, clock: () => new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero)).Record(Call());
+        new CallLog(_directory, clock: new SteppedClock(new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero))).Record(Call());
 
         Assert.True(File.Exists(old));
     }
@@ -242,7 +243,7 @@ public sealed class CallLogTests : IDisposable
         File.WriteAllText(Path.Combine(_directory, "calls-2026-11-10.jsonl"), "recent\n");
         File.WriteAllText(Path.Combine(_directory, "calls-notadate.jsonl"), "odd\n");
 
-        new CallLog(_directory, clock: () => new DateTimeOffset(2026, 11, 27, 0, 0, 0, TimeSpan.Zero)).Record(Call());
+        new CallLog(_directory, clock: new SteppedClock(new DateTimeOffset(2026, 11, 27, 0, 0, 0, TimeSpan.Zero))).Record(Call());
 
         Assert.False(File.Exists(Path.Combine(_directory, "calls-2026-10-01.jsonl")));
         Assert.True(File.Exists(Path.Combine(_directory, "calls-2026-11-10.jsonl")));

@@ -1,22 +1,42 @@
 namespace SIL.Motif.Tests.TestFixtures;
 
-/// <summary>A clock and timer source that moves only when a test advances it.</summary>
-public sealed class SteppedClock(DateTimeOffset now) : TimeProvider, IDisposable
+/// <summary>
+/// The one test clock: it moves only when a test advances it, and timestamps, elapsed times and timers follow the same
+/// instant. A <paramref name="readStep"/> makes every read of the time move it on, for code that measures its own elapsed time.
+/// </summary>
+public sealed class SteppedClock(DateTimeOffset now, TimeZoneInfo? localTimeZone = null, TimeSpan readStep = default)
+    : TimeProvider, IDisposable
 {
     private readonly object _gate = new();
     private readonly List<SteppedTimer> _timers = [];
-    private DateTimeOffset _now = now;
+    // TimeProvider.GetLocalNow shifts GetUtcNow's clock time by the zone offset, so it must carry offset zero.
+    private DateTimeOffset _now = now.ToUniversalTime();
+    private readonly List<(int Count, TaskCompletionSource Reached)> _timerWaiters = [];
+    private int _timersCreated;
+
+    /// <summary>The zone local times are read in; UTC unless the test names one.</summary>
+    public override TimeZoneInfo LocalTimeZone { get; } = localTimeZone ?? TimeZoneInfo.Utc;
 
     public override DateTimeOffset GetUtcNow()
     {
-        lock (_gate) return _now;
+        lock (_gate)
+        {
+            var read = _now;
+            _now += readStep;
+            return read;
+        }
     }
 
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
     public override long GetTimestamp()
     {
-        lock (_gate) return _now.UtcTicks;
+        lock (_gate)
+        {
+            var read = _now.UtcTicks;
+            _now += readStep;
+            return read;
+        }
     }
 
     public void SetTo(DateTimeOffset instant) => Advance(instant - GetUtcNow());
@@ -38,12 +58,30 @@ public sealed class SteppedClock(DateTimeOffset now) : TimeProvider, IDisposable
         TimeSpan dueTime, TimeSpan period)
     {
         var timer = new SteppedTimer(this, callback, state);
+        List<TaskCompletionSource> reached;
         lock (_gate)
         {
             timer.Schedule(_now, dueTime, period);
             _timers.Add(timer);
+            _timersCreated++;
+            reached = [.. _timerWaiters.Where(waiter => waiter.Count <= _timersCreated).Select(waiter => waiter.Reached)];
+            _timerWaiters.RemoveAll(waiter => waiter.Count <= _timersCreated);
         }
+        foreach (var waiter in reached) waiter.TrySetResult();
         return timer;
+    }
+
+    /// <summary>Completes once this clock has created <paramref name="count"/> timers in all, so a test advances after the code under test is waiting.</summary>
+    public Task WaitForTimersAsync(int count)
+    {
+        TaskCompletionSource reached;
+        lock (_gate)
+        {
+            if (_timersCreated >= count) return Task.CompletedTask;
+            reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _timerWaiters.Add((count, reached));
+        }
+        return reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private bool Change(SteppedTimer timer, TimeSpan dueTime, TimeSpan period)

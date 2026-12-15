@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Baselines;
 using Xunit;
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class AfterGrammarCacheTests : IDisposable
 {
     private readonly string _managed = Path.Combine(Path.GetTempPath(), "SIL.Motif.AfterGrammarCacheTests", Guid.NewGuid().ToString("N"));
-    private DateTime _now = new(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
+    private readonly SteppedClock _clock = new(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero), readStep: TimeSpan.FromSeconds(1));
 
     public void Dispose()
     {
@@ -19,7 +20,7 @@ public sealed class AfterGrammarCacheTests : IDisposable
 
     private AfterGrammarCache CacheOf(long maxBytes = 1 << 20, int maxEntries = 3) =>
         AfterGrammarCache.ForBaseline(Path.Combine(_managed, "baselines", "p", "digest"), maxBytes, maxEntries,
-            () => _now = _now.AddSeconds(1))!;
+            _clock)!;
 
     private static string Build(AfterGrammarCache cache, int bytes = 100)
     {

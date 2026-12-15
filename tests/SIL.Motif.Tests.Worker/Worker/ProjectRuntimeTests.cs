@@ -17,7 +17,7 @@ public sealed class ProjectRuntimeTests : IDisposable
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-runtime-" + Guid.NewGuid().ToString("N"));
-    private readonly FixedClock _clock = new("2026-08-23T12:00:00Z");
+    private readonly SteppedClock _clock = new(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
 
     public ProjectRuntimeTests() => Directory.CreateDirectory(_root);
 
@@ -82,14 +82,14 @@ public sealed class ProjectRuntimeTests : IDisposable
                     throw new InvalidOperationException("recovery failed");
                 return new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, _clock),
                     new WorkspaceCleaner(ownership));
-            }, new ProjectRuntimeActivity(), () => _clock.UtcNow);
+            }, new ProjectRuntimeActivity(), _clock);
 
         Assert.Throws<InvalidOperationException>(() => registry.GetOrOpen(project));
         Assert.False(registry.TryGet(ProjectWorkspaceKey.Compute(project), out _));
         using var otherRegistry = new ProjectRuntimeRegistry(catalog,
             (jobs, key) => new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, _clock),
                 new WorkspaceCleaner(ownership)), new ProjectRuntimeActivity(),
-            () => _clock.UtcNow);
+            _clock);
         var other = otherRegistry.GetOrOpen(project);
         other.Dispose();
         var runtime = registry.GetOrOpen(project);
@@ -203,7 +203,7 @@ public sealed class ProjectRuntimeTests : IDisposable
             }
             return new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, _clock),
                 new WorkspaceCleaner(ownership));
-        }, new ProjectRuntimeActivity(), () => _clock.UtcNow);
+        }, new ProjectRuntimeActivity(), _clock);
 
         var openingFirst = Task.Run(() => registry.GetOrOpen(first));
         Assert.True(entered.Wait(Patience));
@@ -231,7 +231,7 @@ public sealed class ProjectRuntimeTests : IDisposable
             }
             return new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, _clock),
                 new WorkspaceCleaner(ownership));
-        }, new ProjectRuntimeActivity(), () => _clock.UtcNow);
+        }, new ProjectRuntimeActivity(), _clock);
 
         var probe = registry.GetOrOpen(Project("C:/workspace/dispose-probe.fwdata", "probe"));
         Assert.True(registry.TryGet(probe.WorkspaceKey, out _));
@@ -357,7 +357,7 @@ public sealed class ProjectRuntimeTests : IDisposable
         var project = Project("C:/workspace/jobs.fwdata", "project");
         using var registry = Registry();
         var runtime = registry.GetOrOpen(project);
-        runtime.Jobs.Create("job", runtime.WorkspaceKey, "dry-run", "{}", _clock.UtcNow.ToString("O"));
+        runtime.Jobs.Create("job", runtime.WorkspaceKey, "dry-run", "{}", _clock.GetUtcNow().ToString("O"));
 
         // Derived fresh from the durable row, not a cached lease: idleness is one statement on this connection.
         Assert.False(registry.TryReleaseIfIdle(runtime.WorkspaceKey));
@@ -374,17 +374,11 @@ public sealed class ProjectRuntimeTests : IDisposable
         var catalog = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0));
         return new ProjectRuntimeRegistry(catalog,
             (jobs, key) => new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, _clock),
-                new WorkspaceCleaner(ownership)), activity ?? new ProjectRuntimeActivity(), () => _clock.UtcNow);
+                new WorkspaceCleaner(ownership)), activity ?? new ProjectRuntimeActivity(), _clock);
     }
 
     private ProjectLocator Project(string path, string identity) =>
         new(Path.Combine(_root, Path.GetFileName(path)), identity);
 
     public void Dispose() => Directory.Delete(_root, true);
-
-    private sealed class FixedClock : IJobClock
-    {
-        public FixedClock(string value) => UtcNow = DateTimeOffset.Parse(value);
-        public DateTimeOffset UtcNow { get; }
-    }
 }

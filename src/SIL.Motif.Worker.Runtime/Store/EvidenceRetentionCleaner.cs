@@ -18,7 +18,7 @@ public sealed class EvidenceRetentionCleaner
 {
     private readonly EvidenceArtifactRepository _artifacts;
     private readonly IWorkspaceOwnership _ownership;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
     private readonly IWorkspaceFileSystem _fileSystem;
     private readonly int _retainedUnpinnedCount;
 
@@ -26,11 +26,11 @@ public sealed class EvidenceRetentionCleaner
     /// Creates a cleaner that keeps the newest twenty unpinned bundles per project, and none of a closed Proposal's candidates.
     /// </summary>
     public EvidenceRetentionCleaner(EvidenceArtifactRepository artifacts, IWorkspaceOwnership ownership,
-        IJobClock? clock = null, IWorkspaceFileSystem? fileSystem = null, int retainedUnpinnedCount = 20)
+        TimeProvider? clock = null, IWorkspaceFileSystem? fileSystem = null, int retainedUnpinnedCount = 20)
     {
         _artifacts = artifacts ?? throw new ArgumentNullException(nameof(artifacts));
         _ownership = ownership ?? throw new ArgumentNullException(nameof(ownership));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
         _fileSystem = fileSystem ?? new LocalWorkspaceFileSystem();
         if (retainedUnpinnedCount < 0) throw new ArgumentOutOfRangeException(nameof(retainedUnpinnedCount));
         _retainedUnpinnedCount = retainedUnpinnedCount;
@@ -82,7 +82,7 @@ public sealed class EvidenceRetentionCleaner
         foreach (var item in eligible)
         {
             var bundle = item.Bundle;
-            if (!_artifacts.TryMarkDeleting(bundle.BundleId, _clock.UtcNow)) continue;
+            if (!_artifacts.TryMarkDeleting(bundle.BundleId, _clock.GetUtcNow())) continue;
             if (!ValidateRegisteredPath(projectKey, bundle, out var error))
             {
                 failures.Add(new WorkspaceCleanupFailure(bundle.EvidenceDirectory, error!));
@@ -91,7 +91,7 @@ public sealed class EvidenceRetentionCleaner
             try
             {
                 if (_fileSystem.Exists(bundle.EvidenceDirectory)) DeleteTree(bundle.EvidenceDirectory);
-                if (_artifacts.CompleteDeletion(bundle.BundleId, _clock.UtcNow)) deleted.Add(bundle.BundleId);
+                if (_artifacts.CompleteDeletion(bundle.BundleId, _clock.GetUtcNow())) deleted.Add(bundle.BundleId);
                 else failures.Add(new WorkspaceCleanupFailure(bundle.EvidenceDirectory,
                     "The bundle remained pinned or changed while deletion was finishing."));
             }
@@ -172,7 +172,7 @@ public sealed class EvidenceRetentionCleaner
             {
                 try
                 {
-                    if (publisher.DiscardUnreferencedBundle(directory, _clock.UtcNow.UtcDateTime, UnregisteredBundleMinimumAge,
+                    if (publisher.DiscardUnreferencedBundle(directory, _clock.GetUtcNow().UtcDateTime, UnregisteredBundleMinimumAge,
                             path => _artifacts.IsAccountedBundleDirectory(projectKey, path)))
                         deleted.Add(directory);
                 }

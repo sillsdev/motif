@@ -16,22 +16,6 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
 {
     private static readonly string[] Words = ["alpha", "beta"];
 
-    /// <summary>A clock the test advances; its timers never fire, so only the test moves time.</summary>
-    private sealed class ManualClock : TimeProvider
-    {
-        private long _ticks;
-        public override long TimestampFrequency => 1000;
-        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
-        public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, (long)by.TotalMilliseconds);
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => new Idle();
-        private sealed class Idle : ITimer
-        {
-            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
-            public void Dispose() { }
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        }
-    }
-
     private sealed class Fake(Func<PanGlossRequest.Screen, string, TimeSpan?, CancellationToken, Task<PanGlossOutcome>> run) : IPanGlossInvoker
     {
         public List<(string Label, TimeSpan? Cap, TimeSpan? SlotWait)> Calls { get; } = [];
@@ -80,7 +64,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     [Fact]
     public void TheSlotWaitIsAThirdOfTheBudgetCountedOverBothSidesAndNeverMoreThanWhatIsLeft()
     {
-        var clock = new ManualClock();
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
         using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock);
         Assert.Equal(TimeSpan.FromMinutes(10), budget.SlotWaitAllowance);
         budget.AddSlotWait(TimeSpan.FromMinutes(4));
@@ -109,7 +93,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     [Fact]
     public void ASideCapNeverOutlastsTheBudgetAndALongFormulaIsHeldToWhatIsLeft()
     {
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));
         Assert.Equal(TimeSpan.FromMinutes(30), budget.Cap(TimeSpan.FromHours(6), out var bound));
         Assert.True(bound);
         Assert.Equal(TimeSpan.FromMinutes(12), budget.Cap(TimeSpan.FromMinutes(12), out bound));
@@ -124,7 +108,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
         var marks = Marks();
         var name = marks.Queries.Single().Name;
         var invoker = new Fake((screen, _, _, _) => Task.FromResult(Done(screen, name, NoRows())));
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));
 
         var run = Screen(invoker, marks, budget);
 
@@ -144,7 +128,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
         var marks = Marks();
         var invoker = new Fake((_, _, _, _) => Task.FromResult<PanGlossOutcome>(
             new PanGlossOutcome.Unavailable("The machine's PanGloss parser slots stayed busy.") { SlotsBusy = true }));
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));
 
         var run = Screen(invoker, marks, budget);
 
@@ -175,11 +159,11 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     public void ASideTheParserTimesOutAtTheBudgetCapIsLabelledBudgetButAtItsOwnFormulaStaysATimeout()
     {
         var marks = Marks();
-        using var bound = new AffectedBudget(TimeSpan.FromMinutes(2), new ManualClock());
+        using var bound = new AffectedBudget(TimeSpan.FromMinutes(2), new SteppedClock(DateTimeOffset.UnixEpoch));
         var capped = new Fake((_, _, cap, _) => Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.TimedOut(cap!.Value, "stopped")));
         Assert.Equal("screen-unavailable:budget", Screen(capped, marks, bound).WholeCorpusReason);
 
-        using var roomy = new AffectedBudget(TimeSpan.FromDays(10), new ManualClock());
+        using var roomy = new AffectedBudget(TimeSpan.FromDays(10), new SteppedClock(DateTimeOffset.UnixEpoch));
         var own = new Fake((_, _, cap, _) => Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.TimedOut(cap!.Value, "stopped")));
         Assert.Equal("screen-unavailable:before-timed-out", Screen(own, marks, roomy).WholeCorpusReason);
     }
@@ -189,7 +173,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     {
         var marks = Marks();
         var name = marks.Queries.Single().Name;
-        var clock = new ManualClock();
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
         using var budget = new AffectedBudget(TimeSpan.FromMinutes(5), clock);
         var invoker = new Fake((screen, _, _, _) =>
         {
@@ -218,7 +202,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     {
         var marks = Marks();
         var invoker = new Fake((screen, _, _, _) => Task.FromResult(Stopped(screen, "", summary)));
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));
 
         var run = Screen(invoker, marks, budget);
 
@@ -235,7 +219,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
         var invoker = new Fake((screen, _, _, _) => Task.FromResult(Stopped(screen, name,
             "{\"build\":{\"status\":\"built\"},\"stopReason\":\"cancelled\",\"wholeCorpus\":true,\"queries\":{\"" + name +
             "\":{\"status\":\"refused\",\"code\":\"stopped.cancelled\"}},\"wordforms\":{\"rows\":2000,\"distinct\":0,\"done\":0}}")));
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));
 
         var run = Screen(invoker, marks, budget);
 
@@ -264,7 +248,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     {
         var marks = Marks();
         var invoker = new Fake((_, _, _, _) => Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.Refused(137, "Killed", "", "pangloss screen was killed")));
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));
 
         var run = Screen(invoker, marks, budget);
 
@@ -277,7 +261,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     public void AStoppedScreenAfterTheBudgetRanOutIsLabelledBudget()
     {
         var marks = Marks();
-        var clock = new ManualClock();
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
         using var budget = new AffectedBudget(TimeSpan.FromMinutes(5), clock);
         var invoker = new Fake((screen, _, _, _) =>
         {
@@ -293,7 +277,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     public void EachSideIsGivenTheBudgetsRemainingTimeLessAGraceAsItsOwnDeadline()
     {
         var marks = Marks();
-        var clock = new ManualClock();
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
         using var budget = new AffectedBudget(TimeSpan.FromMinutes(5), clock);
         var deadlines = new List<long?>();
         var invoker = new Fake((screen, _, _, _) =>
@@ -339,7 +323,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     {
         var marks = Marks();
         var invoker = new Fake((screen, _, _, _) => Task.FromResult(StopsAtItsDeadline(screen)));
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(5), new ManualClock());
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(5), new SteppedClock(DateTimeOffset.UnixEpoch));
 
         var run = Screen(invoker, marks, budget);
 
@@ -355,7 +339,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     {
         var marks = Marks();
         var invoker = new Fake((screen, _, _, _) => Task.FromResult(StopsAtItsDeadline(screen)));
-        using var budget = new AffectedBudget(TimeSpan.FromDays(10), new ManualClock());
+        using var budget = new AffectedBudget(TimeSpan.FromDays(10), new SteppedClock(DateTimeOffset.UnixEpoch));
 
         var run = Screen(invoker, marks, budget);
 
@@ -374,7 +358,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
             File.WriteAllText(screen.SummaryPath, "{\"build\":{\"status\":\"built\"},\"stopReason\":\"cancelled\",\"wordforms\":{\"rows\":2,\"done\":1}}");
             return Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.Completed("", "", TimeSpan.Zero));
         });
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new ManualClock());
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));
 
         var run = Screen(invoker, marks, budget);
 

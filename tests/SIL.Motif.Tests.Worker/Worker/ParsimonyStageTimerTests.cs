@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Parsimony;
 using Xunit;
 
@@ -5,25 +6,18 @@ namespace SIL.Motif.Tests.Worker.Worker;
 
 public sealed class ParsimonyStageTimerTests
 {
-    private sealed class ManualClock : TimeProvider
-    {
-        public long Ticks { get; set; }
-        public override long TimestampFrequency => 1000;
-        public override long GetTimestamp() => Ticks;
-    }
-
     [Fact]
     public void StagesAddUpPerSideInFirstRunOrderWithATotalLast()
     {
-        var clock = new ManualClock();
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
         var timer = new ParsimonyStageTimer(clock);
 
-        timer.Time("facts", "baseline", () => clock.Ticks += 30);
-        timer.Time("facts", "candidate", () => clock.Ticks += 50);
-        timer.Time("facts", "baseline", () => clock.Ticks += 20);
+        timer.Time("facts", "baseline", () => clock.Advance(TimeSpan.FromMilliseconds(30)));
+        timer.Time("facts", "candidate", () => clock.Advance(TimeSpan.FromMilliseconds(50)));
+        timer.Time("facts", "baseline", () => clock.Advance(TimeSpan.FromMilliseconds(20)));
         var value = timer.Time("evidence", null, () =>
         {
-            clock.Ticks += 5;
+            clock.Advance(TimeSpan.FromMilliseconds(5));
             return 7;
         });
 
@@ -37,12 +31,12 @@ public sealed class ParsimonyStageTimerTests
     [Fact]
     public async Task AStageThatThrowsStillCountsItsTime()
     {
-        var clock = new ManualClock();
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
         var timer = new ParsimonyStageTimer(clock);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => timer.TimeAsync<int>("import", null, () =>
         {
-            clock.Ticks += 9;
+            clock.Advance(TimeSpan.FromMilliseconds(9));
             throw new InvalidOperationException();
         }));
 

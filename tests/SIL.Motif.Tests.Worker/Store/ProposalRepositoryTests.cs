@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
@@ -187,7 +188,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var id = CanonicalId.Mint("proposal/");
         var digest = "sha256:" + new string('a', 64);
-        var time = new SteppedTime();
+        var time = new SteppedClock(DateTimeOffset.UnixEpoch);
         var allowance = TimeSpan.FromMilliseconds(allowanceMilliseconds);
         var attempts = 0;
         var repository = new ProposalRepository(database)
@@ -224,16 +225,7 @@ public sealed class ProposalRepositoryTests : IDisposable
 
         Assert.Equal(retries, attempts > 1);
         Assert.Equal(retries ? 4 : 1, attempts);
-        Assert.True(time.Charged < TimeSpan.FromMilliseconds(budgetMilliseconds + 3000));
-    }
-
-    private sealed class SteppedTime : TimeProvider
-    {
-        private long _ticks;
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => _ticks;
-        public TimeSpan Charged => TimeSpan.FromTicks(_ticks);
-        public void Advance(TimeSpan by) => _ticks += by.Ticks;
+        Assert.True((time.GetUtcNow() - DateTimeOffset.UnixEpoch) < TimeSpan.FromMilliseconds(budgetMilliseconds + 3000));
     }
 
     [Fact]

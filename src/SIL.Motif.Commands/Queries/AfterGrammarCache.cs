@@ -34,14 +34,14 @@ internal sealed class AfterGrammarCache
     private const string BuildingFolder = ".building";
 
     private readonly string _root;
-    private readonly Func<DateTime> _clock;
+    private readonly TimeProvider _clock;
 
-    internal AfterGrammarCache(string root, long maxBytes, int maxEntries, Func<DateTime>? clock = null)
+    internal AfterGrammarCache(string root, long maxBytes, int maxEntries, TimeProvider? clock = null)
     {
         _root = Path.GetFullPath(root);
         MaxBytes = maxBytes;
         MaxEntries = maxEntries;
-        _clock = clock ?? (() => DateTime.UtcNow);
+        _clock = clock ?? TimeProvider.System;
     }
 
     internal long MaxBytes { get; }
@@ -49,7 +49,7 @@ internal sealed class AfterGrammarCache
     internal int MaxEntries { get; }
 
     /// <summary>The cache a Baseline's managed root holds, or null when the Baseline is not under a <c>baselines</c> folder.</summary>
-    internal static AfterGrammarCache? ForBaseline(string baselineRootDirectory, long maxBytes, int maxEntries, Func<DateTime>? clock)
+    internal static AfterGrammarCache? ForBaseline(string baselineRootDirectory, long maxBytes, int maxEntries, TimeProvider? clock)
     {
         for (var directory = new DirectoryInfo(Path.GetFullPath(baselineRootDirectory)); directory is not null;
              directory = directory.Parent)
@@ -121,7 +121,7 @@ internal sealed class AfterGrammarCache
             var project = Path.Combine(directory, info.ProjectRelative);
             if (!File.Exists(project)) return null;
             hold = Hold(directory);
-            File.SetLastWriteTimeUtc(Path.Combine(directory, EntryFile), _clock());
+            File.SetLastWriteTimeUtc(Path.Combine(directory, EntryFile), _clock.GetUtcNow().UtcDateTime);
             return new Entry(this, directory, project, hold);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
@@ -145,7 +145,7 @@ internal sealed class AfterGrammarCache
         {
             File.WriteAllText(Path.Combine(buildDirectory, EntryFile),
                 JsonSerializer.Serialize(new EntryInfo(key, bytes, projectRelative)));
-            File.SetLastWriteTimeUtc(Path.Combine(buildDirectory, EntryFile), _clock());
+            File.SetLastWriteTimeUtc(Path.Combine(buildDirectory, EntryFile), _clock.GetUtcNow().UtcDateTime);
             Directory.CreateDirectory(Path.Combine(buildDirectory, UsersFolder));
             var holdName = HoldName();
             File.WriteAllBytes(Path.Combine(buildDirectory, UsersFolder, holdName), []);

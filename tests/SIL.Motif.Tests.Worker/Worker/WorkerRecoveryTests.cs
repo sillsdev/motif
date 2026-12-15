@@ -21,19 +21,19 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "project");
         var dbPath = Path.Combine(_root, "project.motif.db");
         using var database = MotifDatabase.OpenOwned(dbPath, project, MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var running = jobs.Transition(jobs.Create(NewJob()), JobStatus.Running);
         var recovery = new WorkerRecovery(jobs, clock);
 
-        var result = recovery.RecoverInterruptedJobs(clock.UtcNow);
+        var result = recovery.RecoverInterruptedJobs(clock.GetUtcNow());
 
         Assert.Contains(running.JobId, result.InterruptedJobIds);
         Assert.Equal(JobStatus.Interrupted, jobs.Get(running.JobId)!.Status);
         var retry = Assert.Single(jobs.ListAttempts(running.LogicalJobId), x => x.JobId != running.JobId);
         Assert.Equal(JobStatus.Queued, retry.Status);
         Assert.Equal(JobFailureCategory.None, retry.FailureCategory);
-        Assert.True(DateTimeOffset.Parse(retry.NotBeforeUtc!) > clock.UtcNow);
+        Assert.True(DateTimeOffset.Parse(retry.NotBeforeUtc!) > clock.GetUtcNow());
     }
 
     [Fact]
@@ -42,12 +42,12 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "cancel.fwdata"), "cancel");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "cancel.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var running = jobs.Transition(jobs.Create(NewJob() with { JobId = "cancel" }), JobStatus.Running);
         jobs.RequestCancellation(running.JobId, running.Version);
 
-        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow);
+        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow());
 
         var attempts = jobs.ListAttempts(running.LogicalJobId);
         Assert.Single(attempts);
@@ -61,20 +61,20 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "expired-cancel.fwdata"), "expired-cancel");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "expired-cancel.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var claims = new JobClaims(database, clock);
         jobs.Create(NewJob() with { JobId = "expired-cancel" });
-        var running = claims.Claim("project", "runner-old", clock.UtcNow.ToString("O"), TimeSpan.FromSeconds(2))!;
+        var running = claims.Claim("project", "runner-old", clock.GetUtcNow().ToString("O"), TimeSpan.FromSeconds(2))!;
         running = jobs.PublishDryRun(running.JobId, "{\"dryRun\":true}", running.Version);
         jobs.CancelActive(running.JobId);
 
         var recovery = new WorkerRecovery(jobs, clock, ownerId: "runner-new");
-        recovery.RecoverInterruptedJobs(clock.UtcNow);
+        recovery.RecoverInterruptedJobs(clock.GetUtcNow());
         Assert.Equal(JobStatus.Running, jobs.Get(running.JobId)!.Status);
 
-        clock.UtcNow = clock.UtcNow.AddSeconds(3);
-        recovery.RecoverInterruptedJobs(clock.UtcNow);
+        clock.Advance(TimeSpan.FromSeconds(3));
+        recovery.RecoverInterruptedJobs(clock.GetUtcNow());
 
         var cancelled = jobs.Get(running.JobId)!;
         Assert.Equal(JobStatus.Cancelled, cancelled.Status);
@@ -95,17 +95,17 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "late-cancel.fwdata"), "late-cancel");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "late-cancel.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var claims = new JobClaims(database, clock);
         jobs.Create(NewJob() with { JobId = "late-cancel" });
-        var running = claims.Claim("project", "runner-old", clock.UtcNow.ToString("O"), TimeSpan.FromSeconds(2))!;
+        var running = claims.Claim("project", "runner-old", clock.GetUtcNow().ToString("O"), TimeSpan.FromSeconds(2))!;
         var staleHandle = ClaimedJob.Of(jobs, running.JobId);
         jobs.CancelActive(running.JobId);
 
         Assert.Throws<InvalidOperationException>(() => staleHandle.PublishDryRun("{\"late\":true}"));
-        clock.UtcNow = clock.UtcNow.AddSeconds(3);
-        new WorkerRecovery(jobs, clock, ownerId: "runner-new").RecoverInterruptedJobs(clock.UtcNow);
+        clock.Advance(TimeSpan.FromSeconds(3));
+        new WorkerRecovery(jobs, clock, ownerId: "runner-new").RecoverInterruptedJobs(clock.GetUtcNow());
         Assert.Throws<InvalidOperationException>(() => staleHandle.PublishDryRun("{\"late\":true}"));
 
         var cancelled = jobs.Get(running.JobId)!;
@@ -123,18 +123,18 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "renew-terminal.fwdata"), "renew-terminal");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "renew-terminal.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var claims = new JobClaims(database, clock);
         jobs.Create(NewJob() with { JobId = "renew-terminal" });
-        var running = claims.Claim("project", "runner-old", clock.UtcNow.ToString("O"), TimeSpan.FromSeconds(2))!;
+        var running = claims.Claim("project", "runner-old", clock.GetUtcNow().ToString("O"), TimeSpan.FromSeconds(2))!;
         jobs.CancelActive(running.JobId);
-        clock.UtcNow = clock.UtcNow.AddSeconds(3);
+        clock.Advance(TimeSpan.FromSeconds(3));
 
-        new WorkerRecovery(jobs, clock, ownerId: "runner-new").RecoverInterruptedJobs(clock.UtcNow);
+        new WorkerRecovery(jobs, clock, ownerId: "runner-new").RecoverInterruptedJobs(clock.GetUtcNow());
 
         Assert.Equal(JobStatus.Cancelled, jobs.Get(running.JobId)!.Status);
-        Assert.False(claims.Renew(running.JobId, running.ClaimToken!, clock.UtcNow.ToString("O"),
+        Assert.False(claims.Renew(running.JobId, running.ClaimToken!, clock.GetUtcNow().ToString("O"),
             TimeSpan.FromSeconds(2)));
         Assert.Equal(JobStatus.Cancelled, jobs.Get(running.JobId)!.Status);
     }
@@ -145,21 +145,21 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "retry.fwdata"), "retry");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "retry.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var first = jobs.Transition(jobs.Create(NewJob() with { JobId = "first" }), JobStatus.Running);
-        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow);
+        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow());
         var second = jobs.ListAttempts(first.LogicalJobId).Single(x => x.Attempt == 2);
         var secondRunning = jobs.Transition(second.JobId, JobStatus.Running);
-        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow);
+        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow());
         var third = jobs.ListAttempts(first.LogicalJobId).Single(x => x.Attempt == 3);
 
-        Assert.Equal(clock.UtcNow.AddMinutes(1), DateTimeOffset.Parse(second.NotBeforeUtc!));
-        Assert.Equal(clock.UtcNow.AddMinutes(2), DateTimeOffset.Parse(third.NotBeforeUtc!));
+        Assert.Equal(clock.GetUtcNow().AddMinutes(1), DateTimeOffset.Parse(second.NotBeforeUtc!));
+        Assert.Equal(clock.GetUtcNow().AddMinutes(2), DateTimeOffset.Parse(third.NotBeforeUtc!));
         Assert.Equal(JobStatus.Interrupted, jobs.Get(first.JobId)!.Status);
         Assert.Equal(JobStatus.Interrupted, jobs.Get(secondRunning.JobId)!.Status);
         Assert.Equal(3, jobs.ListAttempts(first.LogicalJobId).Count);
-        Assert.Empty(new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow).ExhaustedJobIds!);
+        Assert.Empty(new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow()).ExhaustedJobIds!);
     }
 
     [Theory]
@@ -171,7 +171,7 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "refusal.fwdata"), "refusal");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, Guid.NewGuid() + ".motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var jobs = new JobRepository(database, new FixedClock("2026-08-23T12:00:00Z"));
+        var jobs = new JobRepository(database, new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z")));
         var completing = jobs.Transition(jobs.Create(NewJob() with { JobId = "completed" }), JobStatus.Running);
         var completed = jobs.Transition(completing, JobStatus.Completed, "{\"ok\":true}");
         var running = jobs.Transition(jobs.Create(NewJob() with { JobId = Guid.NewGuid().ToString("N") }), JobStatus.Running);
@@ -193,7 +193,7 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "monotonic.fwdata"), "monotonic");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "monotonic.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var running = jobs.Transition(jobs.Create(NewJob() with
         {
@@ -226,18 +226,18 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "exhaust.fwdata"), "exhaust");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "exhaust.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var first = jobs.Transition(jobs.Create(NewJob() with { JobId = "exhaust" }), JobStatus.Running);
-        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow);
+        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow());
         var second = jobs.Transition(jobs.ListAttempts(first.LogicalJobId).Single(x => x.Attempt == 2).JobId,
             JobStatus.Running);
-        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow);
+        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow());
         var third = jobs.Transition(jobs.ListAttempts(first.LogicalJobId).Single(x => x.Attempt == 3).JobId,
             JobStatus.Running);
         third = jobs.PublishDryRun(third.JobId, "{\"dryRun\":true}", third.Version);
 
-        var result = new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow);
+        var result = new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow());
         var exhausted = jobs.Get(third.JobId)!;
 
         Assert.Contains(third.JobId, result.ExhaustedJobIds!);
@@ -245,8 +245,8 @@ public sealed class WorkerRecoveryTests : IDisposable
         Assert.Equal(JobFailureCategory.Infrastructure, exhausted.FailureCategory);
         Assert.Equal("{\"dryRun\":true}", exhausted.DryRunJson);
         Assert.Equal(3, jobs.ListAttempts(first.LogicalJobId).Count);
-        Assert.Empty(new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow).RetryJobs);
-        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow);
+        Assert.Empty(new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow()).RetryJobs);
+        new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow());
         _ = second;
     }
 
@@ -256,7 +256,7 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "competing.fwdata"), "competing");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "competing.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var first = jobs.Transition(jobs.Create(NewJob() with { JobId = "competing" }), JobStatus.Running);
         new WorkerRecovery(jobs, clock).Recover();
@@ -265,7 +265,7 @@ public sealed class WorkerRecoveryTests : IDisposable
         new WorkerRecovery(jobs, clock).Recover();
         var third = jobs.Transition(jobs.ListAttempts(first.LogicalJobId).Single(x => x.Attempt == 3).JobId,
             JobStatus.Running);
-        jobs.MarkRunningInterrupted(clock.UtcNow);
+        jobs.MarkRunningInterrupted(clock.GetUtcNow());
 
         var left = new WorkerRecovery(new JobRepository(database, clock), clock);
         var right = new WorkerRecovery(new JobRepository(database, clock), clock);
@@ -275,7 +275,7 @@ public sealed class WorkerRecoveryTests : IDisposable
         Assert.Equal(3, attempts.Count);
         Assert.Equal(JobStatus.Failed, jobs.Get(third.JobId)!.Status);
         Assert.Equal(1, results.Sum(result => result.ExhaustedJobIds!.Count));
-        Assert.Equal(JobStatus.Failed, jobs.ExhaustInterruptedInfrastructure(third.JobId, third.Version, clock.UtcNow).Status);
+        Assert.Equal(JobStatus.Failed, jobs.ExhaustInterruptedInfrastructure(third.JobId, third.Version, clock.GetUtcNow()).Status);
         _ = second;
     }
 
@@ -285,7 +285,7 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "running-competing.fwdata"), "running-competing");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "running-competing.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var running = jobs.Transition(jobs.Create(NewJob() with { JobId = "running-competing" }), JobStatus.Running);
 
@@ -307,11 +307,11 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "no-sweep.fwdata"), "no-sweep");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "no-sweep.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         jobs.Transition(jobs.Create(NewJob() with { JobId = "no-sweep" }), JobStatus.Running);
 
-        var result = new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.UtcNow);
+        var result = new WorkerRecovery(jobs, clock).RecoverInterruptedJobs(clock.GetUtcNow());
 
         Assert.Null(result.PanGlossCleanup);
         Assert.Single(result.RetryJobs);
@@ -329,11 +329,11 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "sweep.fwdata"), "sweep");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "sweep.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var running = jobs.Transition(jobs.Create(NewJob() with { JobId = "sweep" }), JobStatus.Running);
 
-        var result = new WorkerRecovery(jobs, clock, ownership).RecoverInterruptedJobs(clock.UtcNow);
+        var result = new WorkerRecovery(jobs, clock, ownership).RecoverInterruptedJobs(clock.GetUtcNow());
 
         Assert.NotNull(result.PanGlossCleanup);
         Assert.Contains(orphaned.Root, result.PanGlossCleanup!.DeletedPaths);
@@ -356,7 +356,7 @@ public sealed class WorkerRecoveryTests : IDisposable
         var project = new ProjectLocator(Path.Combine(_root, "locked.fwdata"), "locked");
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "locked.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new FixedClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var running = jobs.Transition(jobs.Create(NewJob() with { JobId = "locked" }), JobStatus.Running);
 
@@ -365,7 +365,7 @@ public sealed class WorkerRecoveryTests : IDisposable
         try
         {
             var exception = Record.Exception(() =>
-                result = new WorkerRecovery(jobs, clock, ownership).RecoverInterruptedJobs(clock.UtcNow));
+                result = new WorkerRecovery(jobs, clock, ownership).RecoverInterruptedJobs(clock.GetUtcNow()));
             Assert.Null(exception);
         }
         finally
@@ -390,10 +390,5 @@ public sealed class WorkerRecoveryTests : IDisposable
     public void Dispose()
     {
         try { Directory.Delete(_root, true); } catch (DirectoryNotFoundException) { }
-    }
-
-    private sealed class FixedClock(string value) : IJobClock
-    {
-        public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.Parse(value);
     }
 }

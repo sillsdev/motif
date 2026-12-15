@@ -1,30 +1,16 @@
 using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace SIL.Motif.Worker;
 
-/// <summary>Provides a monotonic-enough wall-clock seam for worker lifetime decisions.</summary>
-public interface IWorkerClock
-{
-    /// <summary>The current UTC instant used for deadline comparisons.</summary>
-    DateTimeOffset UtcNow { get; }
-
-    /// <summary>The monotonic elapsed time used for deadline enforcement.</summary>
-    TimeSpan MonotonicNow { get; }
-
-    /// <summary>Waits without coupling deadline logic to wall-clock polling.</summary>
-    Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken);
-}
-
 /// <summary>Waits until the worker has been inactive for its configured idle period.</summary>
 public sealed class WorkerLifetime
 {
-    private readonly IWorkerClock _clock;
+    private readonly TimeProvider _clock;
 
     /// <summary>Creates a lifetime monitor using the system UTC clock when no clock is supplied.</summary>
-    public WorkerLifetime(IWorkerClock? clock = null) => _clock = clock ?? SystemWorkerClock.Instance;
+    public WorkerLifetime(TimeProvider? clock = null) => _clock = clock ?? TimeProvider.System;
 
     /// <summary>Completes when shutdown is requested or an idle period elapses.</summary>
     /// <param name="hasActiveWork">
@@ -39,11 +25,11 @@ public sealed class WorkerLifetime
         if (hasActiveWork is null)
             throw new ArgumentNullException(nameof(hasActiveWork));
 
-        var idleSince = _clock.MonotonicNow;
+        var idleSince = _clock.GetTimestamp();
         var wasBusy = hasActiveWork();
         while (!shutdown.IsCancellationRequested)
         {
-            var now = _clock.MonotonicNow;
+            var now = _clock.GetTimestamp();
             if (hasActiveWork())
             {
                 idleSince = now;
@@ -54,30 +40,17 @@ public sealed class WorkerLifetime
                 idleSince = now;
                 wasBusy = false;
             }
-            else if (now - idleSince >= idleTimeout)
+            else if (_clock.GetElapsedTime(idleSince, now) >= idleTimeout)
             {
                 return;
             }
 
-            var remaining = idleTimeout - (now - idleSince);
-            try { await _clock.DelayAsync(remaining, shutdown).ConfigureAwait(false); }
+            var remaining = idleTimeout - _clock.GetElapsedTime(idleSince, now);
+            try { await Task.Delay(remaining, _clock, shutdown).ConfigureAwait(false); }
             catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
             {
                 return;
             }
         }
-    }
-
-    private sealed class SystemWorkerClock : IWorkerClock
-    {
-        public static readonly SystemWorkerClock Instance = new SystemWorkerClock();
-
-        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-
-        public TimeSpan MonotonicNow =>
-            TimeSpan.FromSeconds((double)Stopwatch.GetTimestamp() / Stopwatch.Frequency);
-
-        public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken) =>
-            Task.Delay(delay, cancellationToken);
     }
 }

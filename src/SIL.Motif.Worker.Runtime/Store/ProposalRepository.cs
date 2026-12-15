@@ -260,13 +260,13 @@ public sealed record ProposalListFilter(string? Status = null, bool IncludeArchi
 public sealed class ProposalRepository : IProposalRepository
 {
     private readonly MotifDatabase _database;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
 
     /// <summary>Creates a repository over an already worker-owned database.</summary>
-    public ProposalRepository(MotifDatabase database, IJobClock? clock = null)
+    public ProposalRepository(MotifDatabase database, TimeProvider? clock = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -340,7 +340,7 @@ public sealed class ProposalRepository : IProposalRepository
         var created = revision.CreatedUtc ?? DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
         var bytes = revision.ProposalJsonBytes ?? Encoding.UTF8.GetBytes(revision.ProposalJson);
         var archived = ProposalLifecycle.IsTerminal(revision.Status)
-            ? _clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : null;
+            ? _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : null;
         using (var parent = connection.CreateCommand())
         {
             parent.Transaction = transaction;
@@ -702,7 +702,7 @@ public sealed class ProposalRepository : IProposalRepository
             revision.Parameters.AddWithValue("$digest", intentDigest);
             revision.Parameters.AddWithValue("$bytes", bytes);
             revision.Parameters.AddWithValue(
-                "$created", _clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+                "$created", _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             revision.ExecuteNonQuery();
         }
         using (var commit = connection.CreateCommand())
@@ -955,7 +955,7 @@ public sealed class ProposalRepository : IProposalRepository
         return ProposalJsonParser.Parse(new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF'));
     }
 
-    private string Now() => _clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+    private string Now() => _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
     /// <inheritdoc />
     public StatusTransitionOutcome Transition(
@@ -1217,7 +1217,7 @@ public sealed class ProposalRepository : IProposalRepository
             insert.Parameters.AddWithValue("$proposalId", receipt.ProposalId.Value);
             insert.Parameters.AddWithValue("$digest", receipt.IntentDigest);
             insert.Parameters.AddWithValue("$json", JsonSerializer.Serialize(receipt));
-            insert.Parameters.AddWithValue("$recordedUtc", _clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+            insert.Parameters.AddWithValue("$recordedUtc", _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             insert.ExecuteNonQuery();
             using var progress = connection.CreateCommand();
             progress.Transaction = transaction;

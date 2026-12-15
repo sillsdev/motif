@@ -41,13 +41,13 @@ public sealed class CorpusIngestion
 {
     private readonly ICorpusStore _store;
     private readonly IContentFetcher _fetcher;
-    private readonly Func<DateTimeOffset> _clock;
+    private readonly TimeProvider _clock;
 
-    public CorpusIngestion(ICorpusStore store, IContentFetcher? fetcher = null, Func<DateTimeOffset>? clock = null)
+    public CorpusIngestion(ICorpusStore store, IContentFetcher? fetcher = null, TimeProvider? clock = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _fetcher = fetcher ?? new ContentFetcher();
-        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -104,7 +104,7 @@ public sealed class CorpusIngestion
             Source: source,
             Text: DecodeUtf8(bytes),
             ContentSha256: Sha256Hex(bytes),
-            IngestedUtc: _clock(),
+            IngestedUtc: _clock.GetUtcNow(),
             Licence: metadata.Licence,
             Capabilities: metadata.Capabilities,
             Attributes: metadata.Attributes);
@@ -121,7 +121,7 @@ public sealed class CorpusIngestion
         var corpus = _store.Load(corpusId) ?? throw new InvalidOperationException($"No corpus '{corpusId}'.");
         var bytes = new UTF8Encoding(false, true).GetBytes(text);
         var document = new CorpusDocument(metadata.DocumentId, metadata.Title, new DocumentSource.Paste(), text,
-            Sha256Hex(bytes), _clock(), metadata.Licence, metadata.Capabilities, metadata.Attributes);
+            Sha256Hex(bytes), _clock.GetUtcNow(), metadata.Licence, metadata.Capabilities, metadata.Attributes);
         _store.Save(corpus.With(document));
         return document;
     }

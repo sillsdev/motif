@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.ListCrdt;
 using SIL.Motif.RecordStore;
@@ -327,11 +328,6 @@ public sealed class ListCrdtStoreTests : IDisposable
         Assert.Equal(1500, expected.Count);
     }
 
-    private sealed class FixedClock(DateTimeOffset time) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => time;
-    }
-
     [Fact]
     public void AMoveViewIsACausalPrefixSoAGappedDeliveryStillReportsTheConflict()
     {
@@ -474,14 +470,14 @@ public sealed class ListCrdtStoreTests : IDisposable
         var pathB = Path.Combine(root, "b", "records.sqlite");
         Directory.CreateDirectory(Path.GetDirectoryName(pathA)!);
         Directory.CreateDirectory(Path.GetDirectoryName(pathB)!);
-        await using (var seed = new Store(pathA, new FixedClock(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero))))
+        await using (var seed = new Store(pathA, new SteppedClock(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero))))
             await seed.ImportAsync([new(record, new Dictionary<int, int> { [Field] = 27 })], Guid.NewGuid());
         File.Copy(pathA, pathB);
         var sameId = new NodeId(Guid.NewGuid().ToString("D"), 1);
         var early = Guid.NewGuid();
         var late = Guid.NewGuid();
-        await using var a = new Store(pathA, new FixedClock(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero)));
-        await using var b = new Store(pathB, new FixedClock(new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero)));
+        await using var a = new Store(pathA, new SteppedClock(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero)));
+        await using var b = new Store(pathB, new SteppedClock(new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero)));
         await a.CommitListOperationsAsync([new(record.Id, Field, ListOp.Insert(sameId, 1, late.ToString("D"), null, null))], Guid.NewGuid());
         await b.CommitListOperationsAsync([new(record.Id, Field, ListOp.Insert(sameId, 1, early.ToString("D"), null, null))], Guid.NewGuid());
         await a.Model.SyncWith(b.Model);

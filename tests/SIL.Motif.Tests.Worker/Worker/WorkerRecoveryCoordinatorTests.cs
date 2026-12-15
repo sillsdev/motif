@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
@@ -20,11 +21,11 @@ public sealed class WorkerRecoveryCoordinatorTests : IDisposable
         var ownership = WorkspaceOwnership.Bootstrap(_root);
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "project.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new TestClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var running = jobs.Transition(jobs.Create(new SIL.Motif.Contract.Jobs.JobRecord(
             "coordinator", "project", "dry-run", SIL.Motif.Contract.Jobs.JobStatus.Queued, 1,
-            "{}", null, clock.UtcNow.ToString("O"), clock.UtcNow.ToString("O"))),
+            "{}", null, clock.GetUtcNow().ToString("O"), clock.GetUtcNow().ToString("O"))),
             SIL.Motif.Contract.Jobs.JobStatus.Running);
         var jobPath = Path.Combine(_root, "project", "work", running.JobId);
         var siblingPath = Path.Combine(_root, "project", "work", "other");
@@ -34,7 +35,7 @@ public sealed class WorkerRecoveryCoordinatorTests : IDisposable
 
         var coordinator = new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, clock),
             new WorkspaceCleaner(ownership));
-        var startup = coordinator.RecoverStartup("project", clock.UtcNow);
+        var startup = coordinator.RecoverStartup("project", clock.GetUtcNow());
 
         Assert.True(startup.Cleanup.Succeeded);
         Assert.False(Directory.Exists(jobPath));
@@ -60,17 +61,17 @@ public sealed class WorkerRecoveryCoordinatorTests : IDisposable
         var ownership = WorkspaceOwnership.Bootstrap(_root);
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "failure.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var clock = new TestClock("2026-08-23T12:00:00Z");
+        var clock = new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
         var jobs = new JobRepository(database, clock);
         var running = jobs.Transition(jobs.Create(new SIL.Motif.Contract.Jobs.JobRecord(
             "failure-job", "failure", "dry-run", SIL.Motif.Contract.Jobs.JobStatus.Queued, 1,
-            "{}", null, clock.UtcNow.ToString("O"), clock.UtcNow.ToString("O"))),
+            "{}", null, clock.GetUtcNow().ToString("O"), clock.GetUtcNow().ToString("O"))),
             SIL.Motif.Contract.Jobs.JobStatus.Running);
         var work = Path.Combine(_root, "failure", "work");
         Directory.CreateDirectory(Path.Combine(work, running.JobId));
         var result = new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, clock),
             new WorkspaceCleaner(ownership, new FailingFileSystem()))
-            .RecoverStartup("failure", clock.UtcNow);
+            .RecoverStartup("failure", clock.GetUtcNow());
 
         Assert.NotEmpty(result.Cleanup.Failures);
         Assert.Contains(running.JobId, result.Recovery.InterruptedJobIds);
@@ -80,11 +81,6 @@ public sealed class WorkerRecoveryCoordinatorTests : IDisposable
     public void Dispose()
     {
         try { Directory.Delete(_root, true); } catch (DirectoryNotFoundException) { }
-    }
-
-    private sealed class TestClock(string value) : SIL.Motif.Contract.Jobs.IJobClock
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.Parse(value);
     }
 
     private sealed class FailingFileSystem : IWorkspaceFileSystem

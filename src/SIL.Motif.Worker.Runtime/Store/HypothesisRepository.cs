@@ -70,13 +70,13 @@ public sealed record HypothesisTestRecord(
 public sealed class HypothesisRepository
 {
     private readonly MotifDatabase _database;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
 
     /// <summary>Opens the ledger of one store.</summary>
-    public HypothesisRepository(MotifDatabase database, IJobClock? clock = null)
+    public HypothesisRepository(MotifDatabase database, TimeProvider? clock = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
     }
 
     private const string Columns =
@@ -390,5 +390,5 @@ public sealed class HypothesisRepository
         Str(r, 17), Str(r, 18), Str(r, 19), Str(r, 20), Str(r, 21), Str(r, 22), Str(r, 23), Int(r, 24), Int(r, 25),
         Int(r, 26), Int(r, 27), Int(r, 28), Real(r, 29), Real(r, 30), r.GetString(31), r.GetString(32));
 
-    private string Now() => _clock.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+    private string Now() => _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 }

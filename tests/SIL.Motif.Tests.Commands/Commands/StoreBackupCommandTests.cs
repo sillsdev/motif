@@ -69,7 +69,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         var at = new DateTimeOffset(2026, 11, 25, 8, 30, 15, 123, TimeSpan.Zero);
 
-        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project), new FixedClock(at));
+        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project), new SteppedClock(at));
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(Path.Combine(_root, "Koro.motif-backup-20261125T083015123Z"), result.Value!.BackupDirectory);
@@ -839,10 +839,5 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         _walHolder?.Dispose();
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 }

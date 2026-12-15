@@ -12,7 +12,7 @@ public sealed class WorkerRecovery
         RecoveryGates = new();
     private readonly JobRepository _jobs;
     private readonly string? _ownerId;
-    private readonly IJobClock _clock;
+    private readonly TimeProvider _clock;
     private readonly IWorkspaceOwnership? _panGlossOwnership;
 
     /// <param name="jobs">The durable job store this recovery pass reads and mutates.</param>
@@ -26,12 +26,12 @@ public sealed class WorkerRecovery
     /// reclaimed by lease expiry, and sweeping it here instead would defer it behind a retry backoff that
     /// nothing is waiting to serve.
     /// </param>
-    public WorkerRecovery(JobRepository jobs, IJobClock? clock = null,
+    public WorkerRecovery(JobRepository jobs, TimeProvider? clock = null,
         IWorkspaceOwnership? panGlossOwnership = null, string? ownerId = null)
     {
         _ownerId = ownerId;
         _jobs = jobs ?? throw new ArgumentNullException(nameof(jobs));
-        _clock = clock ?? new SystemJobClock();
+        _clock = clock ?? TimeProvider.System;
         _panGlossOwnership = panGlossOwnership;
     }
 
@@ -91,7 +91,7 @@ public sealed class WorkerRecovery
         return new RecoveryResult(interrupted.Select(job => job.JobId).ToArray(), retries, exhausted);
     }
 
-    public RecoveryResult Recover() => RecoverInterruptedJobs(_clock.UtcNow);
+    public RecoveryResult Recover() => RecoverInterruptedJobs(_clock.GetUtcNow());
 }
 
 /// <summary>Reports durable interruption and retry outcomes from one startup pass.</summary>

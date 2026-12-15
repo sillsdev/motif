@@ -29,7 +29,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
     private readonly string _workerRoot;
     private readonly string _baselineRoot;
     private readonly MotifDatabase _database;
-    private readonly TestClock _clock = new(new DateTimeOffset(2026, 10, 6, 12, 0, 0, TimeSpan.Zero));
+    private readonly SteppedClock _clock = new(new DateTimeOffset(2026, 10, 6, 12, 0, 0, TimeSpan.Zero));
     private readonly EvidenceArtifactRepository _artifacts;
     private readonly EvidenceArtifactPublisher _publisher;
     private readonly BaselineToken _token;
@@ -145,7 +145,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
     public void CandidateRowsPublishAndPruneAtomicallyWithTheirBundle()
     {
         _ = new JobRepository(_database, _clock).Create("trial", _projectKey, "trial", "{}",
-            JobTimestamp.FormatUtc(_clock.UtcNow));
+            JobTimestamp.FormatUtc(_clock.GetUtcNow()));
         var built = CreateFiles(_publisher, "query-atomic", "query-material");
         var bundle = built.Bundle with { InputKind = "candidate", CandidateIdentity = "candidate" };
         var snapshot = new QuerySnapshotStore.Stored("trial", bundle.ModelFingerprint, bundle.BundleId, "ws",
@@ -209,7 +209,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
         Assert.Contains("report:" + build.Report.ReportId, _artifacts.GetPinReasons(build.Bundle.BundleId));
         Assert.Contains("check-run:check-run/1", _artifacts.GetPinReasons(build.Bundle.BundleId));
         Assert.Contains("job:job/1", _artifacts.GetPinReasons(build.Bundle.BundleId));
-        Assert.False(_artifacts.TryMarkDeleting(build.Bundle.BundleId, _clock.UtcNow));
+        Assert.False(_artifacts.TryMarkDeleting(build.Bundle.BundleId, _clock.GetUtcNow()));
 
         File.Delete(build.Bundle.EvidencePath);
         _artifacts.MarkUnavailable(build.Bundle.BundleId, ParsimonyBundleFault.Missing, "the evidence file is missing");
@@ -384,7 +384,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
         Assert.False(lease.Renew());
         Assert.DoesNotContain(_artifacts.GetPinReasons(old.Bundle.BundleId), reason => reason.StartsWith("reader:",
             StringComparison.Ordinal));
-        Assert.True(_artifacts.TryMarkDeleting(old.Bundle.BundleId, _clock.UtcNow));
+        Assert.True(_artifacts.TryMarkDeleting(old.Bundle.BundleId, _clock.GetUtcNow()));
     }
 
     [Fact]
@@ -427,11 +427,11 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
         var factsSha = Hash("facts:" + identity);
         var evidence = Path.Combine(final, "evidence.sqlite");
         var bundle = new ParsimonyBundleRecord(bundleId, TokenJson(), final, facts, evidence, modelFingerprint,
-            1, factsSha, 1, HashFile(evidence), JobTimestamp.FormatUtc(_clock.UtcNow), _projectKey,
+            1, factsSha, 1, HashFile(evidence), JobTimestamp.FormatUtc(_clock.GetUtcNow()), _projectKey,
             _token.BundleDigest[7..], materialKey, "available", null, _baselineRoot, "candidate", "candidate-" + identity);
         var report = new ReportRecord("report-" + identity, proposal, null,
             JsonSerializer.Serialize(new { inputs = new { bundleId } }), "{}", "parsimony", "stored report",
-            JobTimestamp.FormatUtc(_clock.UtcNow));
+            JobTimestamp.FormatUtc(_clock.GetUtcNow()));
         _artifacts.Publish(bundle, report);
         _clock.Advance(TimeSpan.FromSeconds(1));
         if (status != "proposed") new ProposalRepository(_database).SetStatus(proposal, status, null);
@@ -532,8 +532,8 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
     public void ExpiredBuildClaimsRecoverOnlyAfterTheJobLeaseEndsAndRetainedBundlesPinTheirSource()
     {
         _ = new JobRepository(_database, _clock).Create("writer-job", _projectKey,
-            ParsimonyJobHandler.JobKind, "{}", JobTimestamp.FormatUtc(_clock.UtcNow));
-        var claimed = new JobClaims(_database, _clock).Claim(_projectKey, "writer", JobTimestamp.FormatUtc(_clock.UtcNow),
+            ParsimonyJobHandler.JobKind, "{}", JobTimestamp.FormatUtc(_clock.GetUtcNow()));
+        var claimed = new JobClaims(_database, _clock).Claim(_projectKey, "writer", JobTimestamp.FormatUtc(_clock.GetUtcNow()),
             TimeSpan.FromMinutes(1))!;
         Assert.Equal(JobStatus.Running, claimed.Status);
         var publisher = new EvidenceArtifactPublisher(_workerRoot, _projectKey);
@@ -545,7 +545,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
         Directory.CreateDirectory(staging);
         Directory.CreateDirectory(final);
         _artifacts.RegisterBuildClaim(new ParsimonyBuildClaim("orphan", _projectKey, claimed.JobId,
-            claimed.ClaimToken!, _baselineRoot, working, staging, final, JobTimestamp.FormatUtc(_clock.UtcNow)));
+            claimed.ClaimToken!, _baselineRoot, working, staging, final, JobTimestamp.FormatUtc(_clock.GetUtcNow())));
         _artifacts.SetBuildClaimPaths("orphan", staging, final);
 
         Assert.Empty(_artifacts.ListExpiredBuildClaims(_projectKey));
@@ -586,7 +586,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
     {
         var jobs = new JobRepository(_database, _clock);
         var claims = new JobClaims(_database, _clock);
-        var now = JobTimestamp.FormatUtc(_clock.UtcNow);
+        var now = JobTimestamp.FormatUtc(_clock.GetUtcNow());
         _ = jobs.Create("live-writer", _projectKey, ParsimonyJobHandler.JobKind, "{}", now);
         var live = claims.Claim(_projectKey, "live-writer", now, TimeSpan.FromMinutes(10))!;
         var liveWork = _publisher.CreateWorkingDirectory("bundle-live-owned");
@@ -818,7 +818,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
         _ = jobs.Transition(job.JobId, JobStatus.Completed);
         Assert.Equal(1, jobs.PurgeArchived(new ArchivePolicy(0)));
 
-        Assert.True(_artifacts.TryMarkDeleting(build.Bundle.BundleId, _clock.UtcNow));
+        Assert.True(_artifacts.TryMarkDeleting(build.Bundle.BundleId, _clock.GetUtcNow()));
     }
 
     [Fact]
@@ -827,7 +827,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
         var published = Publish("startup-pin");
         var jobs = new JobRepository(_database, _clock);
         _ = jobs.Create("ended-job", _projectKey, ParsimonyJobHandler.JobKind, "{}",
-            JobTimestamp.FormatUtc(_clock.UtcNow));
+            JobTimestamp.FormatUtc(_clock.GetUtcNow()));
         _ = jobs.Transition("ended-job", JobStatus.Cancelled);
         // A pin left behind by a crash or by a job that ended before terminal transitions released it.
         _artifacts.AddReference(published.Bundle.BundleId, "job", "ended-job");
@@ -859,7 +859,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
 
     private JobRecord StartLiveJob(string name)
     {
-        var now = JobTimestamp.FormatUtc(_clock.UtcNow);
+        var now = JobTimestamp.FormatUtc(_clock.GetUtcNow());
         _ = new JobRepository(_database, _clock).Create(name, _projectKey, ParsimonyJobHandler.JobKind, "{}", now);
         return new JobClaims(_database, _clock).Claim(_projectKey, name, now, TimeSpan.FromMinutes(10))!;
     }
@@ -881,7 +881,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
 
     private void Age(string directory, TimeSpan age)
     {
-        var when = _clock.UtcNow.UtcDateTime - age;
+        var when = _clock.GetUtcNow().UtcDateTime - age;
         foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
             File.SetLastWriteTimeUtc(file, when);
         Directory.SetLastWriteTimeUtc(directory, when);
@@ -927,14 +927,14 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
     public void AnOldBundleDirectoryThatALiveClaimNamesIsKept()
     {
         _ = new JobRepository(_database, _clock).Create("claim-job", _projectKey, ParsimonyJobHandler.JobKind, "{}",
-            JobTimestamp.FormatUtc(_clock.UtcNow));
-        var claimed = new JobClaims(_database, _clock).Claim(_projectKey, "writer", JobTimestamp.FormatUtc(_clock.UtcNow),
+            JobTimestamp.FormatUtc(_clock.GetUtcNow()));
+        var claimed = new JobClaims(_database, _clock).Claim(_projectKey, "writer", JobTimestamp.FormatUtc(_clock.GetUtcNow()),
             TimeSpan.FromHours(5))!;
         var build = CreateFiles(_publisher, "claimed", "material-claimed");
         var working = _publisher.CreateWorkingDirectory("claimed");
         _artifacts.RegisterBuildClaim(new ParsimonyBuildClaim("bundle-claimed", _projectKey, claimed.JobId,
             claimed.ClaimToken!, _baselineRoot, working, build.StagingDirectory, build.FinalDirectory,
-            JobTimestamp.FormatUtc(_clock.UtcNow)));
+            JobTimestamp.FormatUtc(_clock.GetUtcNow())));
         _artifacts.SetBuildClaimPaths("bundle-claimed", build.StagingDirectory, build.FinalDirectory);
         Age(build.FinalDirectory, TimeSpan.FromHours(2));
         _clock.Advance(TimeSpan.FromMinutes(1));
@@ -959,7 +959,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
     public void AnOldBundleDirectoryHoldingAYoungFileIsKept()
     {
         var directory = OldFinalDirectory("young-file", TimeSpan.FromHours(3));
-        File.SetLastWriteTimeUtc(Path.Combine(directory, "evidence.sqlite"), _clock.UtcNow.UtcDateTime);
+        File.SetLastWriteTimeUtc(Path.Combine(directory, "evidence.sqlite"), _clock.GetUtcNow().UtcDateTime);
 
         Assert.Empty(Sweep().Failures);
 
@@ -970,14 +970,14 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
     public void AnExpiredClaimsDirectoriesAreTheClaimRecoverysAndTheClaimStaysAccountedUntilThen()
     {
         _ = new JobRepository(_database, _clock).Create("expired-job", _projectKey, ParsimonyJobHandler.JobKind, "{}",
-            JobTimestamp.FormatUtc(_clock.UtcNow));
-        var claimed = new JobClaims(_database, _clock).Claim(_projectKey, "writer", JobTimestamp.FormatUtc(_clock.UtcNow),
+            JobTimestamp.FormatUtc(_clock.GetUtcNow()));
+        var claimed = new JobClaims(_database, _clock).Claim(_projectKey, "writer", JobTimestamp.FormatUtc(_clock.GetUtcNow()),
             TimeSpan.FromMinutes(1))!;
         var build = CreateFiles(_publisher, "expired", "material-expired");
         var working = _publisher.CreateWorkingDirectory("expired");
         _artifacts.RegisterBuildClaim(new ParsimonyBuildClaim("bundle-expired", _projectKey, claimed.JobId,
             claimed.ClaimToken!, _baselineRoot, working, build.StagingDirectory, build.FinalDirectory,
-            JobTimestamp.FormatUtc(_clock.UtcNow)));
+            JobTimestamp.FormatUtc(_clock.GetUtcNow())));
         _artifacts.SetBuildClaimPaths("bundle-expired", build.StagingDirectory, build.FinalDirectory);
         Age(build.FinalDirectory, TimeSpan.FromHours(3));
         _clock.Advance(TimeSpan.FromMinutes(5));
@@ -996,7 +996,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
         var build = CreateFiles(_publisher, "late-row", "material-late-row");
         Age(build.FinalDirectory, TimeSpan.FromHours(3));
 
-        var removed = _publisher.DiscardUnreferencedBundle(build.FinalDirectory, _clock.UtcNow.UtcDateTime,
+        var removed = _publisher.DiscardUnreferencedBundle(build.FinalDirectory, _clock.GetUtcNow().UtcDateTime,
             TimeSpan.FromHours(1), path =>
             {
                 Assert.False(_artifacts.IsAccountedBundleDirectory(_projectKey, path));
@@ -1101,12 +1101,12 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
         var factsSha = Hash("facts:" + identity);
         var evidence = Path.Combine(final, "evidence.sqlite");
         var bundle = new ParsimonyBundleRecord(bundleId, TokenJson(), final, facts, evidence, modelFingerprint,
-            1, factsSha, 1, HashFile(evidence), JobTimestamp.FormatUtc(_clock.UtcNow), _projectKey,
+            1, factsSha, 1, HashFile(evidence), JobTimestamp.FormatUtc(_clock.GetUtcNow()), _projectKey,
             _token.BundleDigest[7..], materialKey, "available", null, _baselineRoot);
         var reportId = "report-" + identity;
         var reportJson = JsonSerializer.Serialize(new { inputs = new { bundleId } });
         var report = new ReportRecord(reportId, null, null, reportJson, "{}", "parsimony", "stored report",
-            JobTimestamp.FormatUtc(_clock.UtcNow));
+            JobTimestamp.FormatUtc(_clock.GetUtcNow()));
         return (bundle, report, staging, final);
     }
 
@@ -1139,12 +1139,6 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
 
     private static string HashFile(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))
         .ToLowerInvariant();
-
-    private sealed class TestClock(DateTimeOffset now) : IJobClock
-    {
-        public DateTimeOffset UtcNow { get; private set; } = now;
-        public void Advance(TimeSpan duration) => UtcNow = UtcNow.Add(duration);
-    }
 
     private sealed class CheckpointHook(EvidencePublicationCheckpoint at, Action<string> action)
         : IEvidencePublicationHooks

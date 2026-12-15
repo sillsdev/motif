@@ -48,9 +48,6 @@ namespace SIL.Motif.Runner.DryRun;
 /// </remarks>
 public static class ProposalDryRunner
 {
-    /// <summary>A test's own clock for the anchor's Dry Run time, so a test can make two Dry Runs finish in one second.</summary>
-    internal static readonly System.Threading.AsyncLocal<Func<DateTime>?> ClockForTests = new();
-
     /// <summary>The most target ids the Baseline note names; the note's count says how many there are.</summary>
     private const int BaselineNoteIdLimit = 5;
 
@@ -153,7 +150,7 @@ public static class ProposalDryRunner
             RunnerVersion: typeof(ProposalDryRunner).Assembly.GetName().Version?.ToString() ?? "0.0.0.0",
             LibLcmVersion: typeof(LcmCache).Assembly.GetName().Version?.ToString() ?? "unknown",
             ProjectionVersion: SnapshotFields.ProjectionVersion,
-            DryRunAtUtc: AppliedLogFormat.FormatTimestamp(ClockForTests.Value?.Invoke() ?? DateTime.UtcNow));
+            DryRunAtUtc: AppliedLogFormat.FormatTimestamp(TimeProvider.System.GetUtcNow().UtcDateTime));
 
         return new DryRunModel(intentDigest, baselineNote, effects, effectDigest, anchor);
     }
