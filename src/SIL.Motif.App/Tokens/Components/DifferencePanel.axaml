@@ -1,8 +1,0 @@
-<Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Style Selector=":is(TextBlock).columnHeader">
-    <Setter Property="FontSize" Value="{DynamicResource Intent.Type.Label}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{DynamicResource Intent.TextMuted}" />
-  </Style>
-</Styles>
