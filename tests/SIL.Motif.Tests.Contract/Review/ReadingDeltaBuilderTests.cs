@@ -68,6 +68,9 @@ public sealed class ReadingDeltaBuilderTests
         var morpheme = parsed["signature"]![0]!.AsObject().Select(member => member.Key).ToArray();
         Assert.Equal(morpheme.Order(StringComparer.Ordinal), morpheme);
         Assert.Subset(morpheme.ToHashSet(), new HashSet<string> { "allomorphId", "features", "isStem", "msaId" });
+        var first = parsed["signature"]![0]!.AsObject();
+        Assert.Empty(first["features"]!.AsObject());
+        Assert.True((bool)first["isStem"]!);
         Assert.Equal(2, (int)parsed["count"]!);
         // No compact separator survives once the lane ones are removed.
         Assert.DoesNotContain("\":", row.Replace("\": ", string.Empty, StringComparison.Ordinal));

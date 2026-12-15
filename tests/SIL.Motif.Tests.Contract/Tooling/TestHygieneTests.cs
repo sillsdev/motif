@@ -46,12 +46,15 @@ public sealed class TestHygieneTests
     [InlineData("Assert.StartsWith(\"{\\\"word\\\": \\\"kata\\\"\", line);")]
     [InlineData("Assert.DoesNotContain($\"\\\"scope\\\": \\\"{scope}\\\"\", json);")]
     [InlineData("var found = json.Contains(\"\\\"kind\\\":\", StringComparison.Ordinal);")]
+    [InlineData("Assert.Contains(@\"\"\"decision\"\":\"\"unknown\"\"\", output);")]
+    [InlineData("Assert.StartsWith(\"\"\"{\"word\": \"kata\"\"\"\", line);")]
     public void AJsonKeyNeedleFails(string line) => Assert.Equal(["test-json-key-needle"], Rules(line));
 
     [Theory]
     [InlineData("Assert.Contains(\"lacks the key \\\"over\\\"\", Parse(\"{\\\"section\\\":\\\"a\\\"}\").Message);")]
     [InlineData("Assert.Contains(\"unknown\", output);")]
     [InlineData("Assert.Contains(\"\\\"quoted word\\\"\", output);")]
+    [InlineData("Assert.Contains(@\"\"\"quoted word\"\"\", output);")]
     public void AWordOrQuotedPhraseNeedlePasses(string line) => Assert.Empty(Rules(line));
 
     [Theory]

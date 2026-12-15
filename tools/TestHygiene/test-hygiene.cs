@@ -347,9 +347,9 @@ internal static class TestHygiene
 
     private static readonly Regex JsonKeyCall = new(@"(?:Assert\.(?:Contains|DoesNotContain|StartsWith|EndsWith)|\.(?:Contains|StartsWith|EndsWith))\(");
 
-    // A first argument holding a quoted key and its colon matches JSON output by substring.
+    // A quoted key and colon in a regular, verbatim or raw literal matches JSON output by substring.
     private static readonly Regex JsonKeyNeedle = new(
-        @"(?:Assert\.(?:Contains|DoesNotContain|StartsWith|EndsWith)|\.(?:Contains|StartsWith|EndsWith))\(\s*[$@]*""(?:[^""\\]|\\.)*?\\""[A-Za-z_][\w-]*\\""\s*:");
+        @"(?:Assert\.(?:Contains|DoesNotContain|StartsWith|EndsWith)|\.(?:Contains|StartsWith|EndsWith))\(\s*(?:\$*""(?:[^""\\]|\\.)*?\\""[A-Za-z_][\w-]*\\""|[$]*@[$]*""(?:[^""]|"""")*?""""[A-Za-z_][\w-]*""""|\$*""{3,}(?:(?!""{3}).)*?""[A-Za-z_][\w-]*"")\s*:");
 
     // A collection is matched by element, so a short needle is an exact name there, not a substring.
     private static readonly Regex CollectionHaystack = new(@"\.(?:Select|Keys|Values|Split|ToArray|ToList|Elements|EnumerateObject|AsArray)\b");
