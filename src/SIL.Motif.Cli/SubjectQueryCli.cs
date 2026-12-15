@@ -5,6 +5,7 @@ using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Contract.Requests;
 
 namespace SIL.Motif.Cli;
@@ -61,7 +62,7 @@ internal static class SubjectQueryCli
     private static CommandResult RunBatch(string? project, string subject, string source, string? at, string? words, bool asJson)
     {
         string text;
-        try { text = source == "-" ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd() : File.ReadAllText(source); }
+        try { text = source == "-" ? InvocationInput.ReadAllStdin() : File.ReadAllText(source); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return CommandTextRenderer.Render(SubjectEngine.Refuse<JsonObject>(ReadSubjects.Find(subject)!, $"--batch could not read '{source}': {exception.Message}", "batch", [], "motif query entries --batch queries.jsonl"), asJson);

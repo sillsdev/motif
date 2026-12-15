@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
 
@@ -11,15 +12,9 @@ public sealed class TrialGdrSyncAdvisoryTests
     [Fact]
     public void ACheckThatThrowsIsLoggedAndLeavesNoResult()
     {
-        var original = Console.Error;
-        using var captured = new StringWriter();
-        Console.SetError(captured);
-        try
-        {
-            Assert.Null(TrialJobHandler.GdrSyncAdvisory("job-1", () => throw new InvalidOperationException("boom")));
-        }
-        finally { Console.SetError(original); }
-        Assert.Contains("Trial 'job-1' could not run the advisory Guide check", captured.ToString(), StringComparison.Ordinal);
+        using var scope = InvocationOutput.Begin(null, NoticeMode.Collect);
+        Assert.Null(TrialJobHandler.GdrSyncAdvisory("job-1", () => throw new InvalidOperationException("boom")));
+        Assert.Contains(scope.Notices, notice => notice.Text.Contains("Trial 'job-1' could not run the advisory Guide check", StringComparison.Ordinal));
     }
 
     [Fact]

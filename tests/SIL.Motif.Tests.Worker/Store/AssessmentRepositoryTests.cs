@@ -15,15 +15,21 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Store;
 
 public sealed class AssessmentRepositoryTests : IDisposable
 {
+    private readonly ITestOutputHelper _output;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-assessments-" + Guid.NewGuid().ToString("N"));
     private readonly List<MotifDatabase> _databases = [];
 
-    public AssessmentRepositoryTests() => Directory.CreateDirectory(_root);
+    public AssessmentRepositoryTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
 
     [Fact]
     public void WordEvidenceIsCompressedAndRoundTrips()
@@ -457,7 +463,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
 
         var afterBytes = Checkpoint(database);
         var addedBytes = afterBytes - baselineBytes;
-        Console.WriteLine($"Held-out Assessment file growth: {addedBytes} bytes (before {baselineBytes}, after {afterBytes})");
+        _output.WriteLine($"Held-out Assessment file growth: {addedBytes} bytes (before {baselineBytes}, after {afterBytes})");
         Assert.True(addedBytes <= 10_000_000, $"Held-out Assessment added {addedBytes} bytes.");
     }
 
@@ -600,7 +606,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
             if (i == 19) atTwenty = final;
             if (i == 20) afterPrune = final;
         }
-        Console.WriteLine($"Prune: {beforePrune} to {afterPrune} bytes; at 20: {atTwenty}; at 200: {final}.");
+        _output.WriteLine($"Prune: {beforePrune} to {afterPrune} bytes; at 20: {atTwenty}; at 200: {final}.");
         Assert.True(afterPrune < beforePrune, $"Prune did not shrink {beforePrune} bytes (after {afterPrune}).");
         Assert.True(final < 1_000_000_000, $"Store grew to {final} bytes.");
         Assert.True(final <= atTwenty + 20_000_000, $"Store grew from {atTwenty} to {final} bytes after retention started.");

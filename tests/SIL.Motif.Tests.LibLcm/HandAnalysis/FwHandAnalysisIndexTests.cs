@@ -382,6 +382,5 @@ public sealed class FwHandAnalysisIndexTests : IDisposable, IHandAnalysisProject
             $"unsigned={set.Analyses.Length - set.SignedCount} " +
             $"seconds={(DateTime.UtcNow - started).TotalSeconds:F1}");
         _output.WriteLine(line);
-        Console.Out.WriteLine(line);
     }
 }

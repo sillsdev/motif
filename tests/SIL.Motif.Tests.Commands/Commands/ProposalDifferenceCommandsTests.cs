@@ -24,6 +24,7 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -36,7 +37,13 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.ProposalDifferenceTests",
         Guid.NewGuid().ToString("N"));
 
-    public ProposalDifferenceCommandsTests() => Directory.CreateDirectory(_root);
+    private readonly ITestOutputHelper _output;
+
+    public ProposalDifferenceCommandsTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
 
     [Fact]
     public void ImprovedApprovedWordAndNewlyAcceptedMisspellingAreFiledSeparately()

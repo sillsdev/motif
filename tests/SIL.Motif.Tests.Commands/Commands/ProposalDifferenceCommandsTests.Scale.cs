@@ -29,7 +29,7 @@ public sealed partial class ProposalDifferenceCommandsTests
         using var fixture = new Fixture(_root, extraWords: words, variedExtraWords: mode != "uniform",
             limitedExtraWords: mode == "wide",
             placesOfExtraWord: zipf ? i => Math.Max(1, (int)(words * 0.1 / (i + 1))) : null);
-        Console.WriteLine($"DIFFERENCE PRODUCE {mode} fixture of {words:N0} words ready");
+        _output.WriteLine($"DIFFERENCE PRODUCE {mode} fixture of {words:N0} words ready");
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         var baseline = Process.GetCurrentProcess().WorkingSet64;
         var baselineManaged = GC.GetTotalMemory(true);
@@ -50,7 +50,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             $"listed {summary.ListedWordCount:N0} | rows cases {rows.Cases:N0} occurrences {rows.Occurrences:N0} buckets {rows.Buckets:N0} | " +
             $"peak working set +{(peak.WorkingSet - baseline) / 1048576d:F0} MiB, peak managed +{(peak.Managed - baselineManaged) / 1048576d:F0} MiB, " +
             $"allocated {allocated / 1048576d:F0} MiB | Difference rows add {(fixture.DatabaseBytes() - storeBefore) / 1048576d:F1} MiB to the store, word facts {fixture.FactsBytes(summary.DifferenceId) / 1048576d:F1} MiB | summary JSON {fixture.SummaryBytes(summary.DifferenceId):N0} bytes");
-        Console.WriteLine(report);
+        _output.WriteLine(report);
     }
 
     private sealed class PeakSampler

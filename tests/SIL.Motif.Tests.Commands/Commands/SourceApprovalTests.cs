@@ -23,6 +23,7 @@ using SIL.Motif.Scripture;
 using SIL.Motif.Tests.QueryScale;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -32,7 +33,7 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class SourceApprovalTests(PristineProjectFixture pristine) : SourceApprovalTestBase(pristine)
+public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOutputHelper output) : SourceApprovalTestBase(pristine)
 {
     [Fact]
     public void APersonsApprovalIsStampedAsPersonAndAnMcpCallerCannotStageOrRemoveIt()
@@ -176,7 +177,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine) : Sourc
         }
         var small = Round(5);
         var large = Round(20);
-        Console.WriteLine($"10,000 approvals: staging allocated {large.Staging} bytes, Dry Run and Apply {large.Applying} bytes.");
+        output.WriteLine($"10,000 approvals: staging allocated {large.Staging} bytes, Dry Run and Apply {large.Applying} bytes.");
         // A quadratic list over approvals grows 16 times for 4 times the input; linear allows 6.
         WorkBudget.AssertGrowth(small.Applying, 2_500, large.Applying, 10_000, "Dry Run and Apply");
         // Staging is superlinear today (9.5x measured); 11x still fails a quadratic.
