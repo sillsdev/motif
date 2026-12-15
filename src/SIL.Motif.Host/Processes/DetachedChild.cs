@@ -34,7 +34,7 @@ internal static class DetachedChild
         }
     }
 
-    // Job control puts the background job in a group of its own, so killing the caller's group never reaches the runner.
+    // A group of its own keeps the runner out of its caller's group kill.
     private static void InOwnProcessGroup(ProcessStartInfo start)
     {
         if (!File.Exists(start.FileName)) throw new Win32Exception(2, $"The file '{start.FileName}' does not exist.");
