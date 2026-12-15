@@ -100,8 +100,8 @@ public sealed class FormsExplainQueryTests
     {
         var line = new ServeGenerateRequest(new GenerateMorpheme(RootGuid, RootMsa, "MoStemMsa"), [], WordTimeoutMs: 500).ToLine("1");
 
-        Assert.Contains("\"wordTimeoutMs\":500", line);
-        Assert.DoesNotContain("\"timeoutMs\"", line);
+        JsonAssert.HasMember(line, "wordTimeoutMs", 500);
+        JsonAssert.LacksKey(line, "timeoutMs");
     }
 
     [Fact]
@@ -438,7 +438,7 @@ public sealed class FormsExplainQueryTests
 
         Assert.Equal((30000L, (long?)null), (generator.Requests[0].WordTimeoutMs!.Value, generator.Requests[0].MaxWork));
         Assert.Equal((1500L, (long?)99), (generator.Requests[1].WordTimeoutMs!.Value, generator.Requests[1].MaxWork));
-        Assert.Contains("\"wordTimeoutMs\":30000", generator.Requests[0].ToLine("1"));
+        JsonAssert.HasMember(generator.Requests[0].ToLine("1"), "wordTimeoutMs", 30000);
         Assert.DoesNotContain("maxWork", generator.Requests[0].ToLine("1"));
     }
 

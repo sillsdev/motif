@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Responses;
@@ -24,7 +25,7 @@ public sealed class ProposalDifferenceSummaryContractTests
         var restored = JsonSerializer.Deserialize<ProposalDifferenceSummary>(json, options)!;
 
         Assert.Equal(json, JsonSerializer.Serialize(restored, options));
-        Assert.Contains("\"Limitation\":\"capped\"", json);
+        JsonAssert.HasMember(json, "Limitation", "capped");
         Assert.Equal("1.0.1", restored.After.ParserVersion);
         Assert.Equal(["Parsers differ."], restored.Warnings);
     }
@@ -47,6 +48,6 @@ public sealed class ProposalDifferenceSummaryContractTests
 
         var json = JsonSerializer.Serialize(response, options);
 
-        Assert.Contains("\"WordDetailKept\":false", json);
+        JsonAssert.HasMember(json, "WordDetailKept", false);
     }
 }

@@ -300,8 +300,8 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
         var previews = dryRun.Value!.Effects.Where(effect => effect.Preview is not null).Select(effect => effect.Preview!.Value.GetRawText()).ToList();
         var numbers = Assert.Single(previews, text => text.Contains("homographNumbers", StringComparison.Ordinal));
-        Assert.Contains("\"isThisEntry\":true", numbers, StringComparison.Ordinal);
-        Assert.Contains("\"isThisEntry\":false", numbers, StringComparison.Ordinal);
+        JsonAssert.HasMember(numbers, "isThisEntry", true);
+        JsonAssert.HasMember(numbers, "isThisEntry", false);
         Assert.Contains("existing entry", numbers, StringComparison.Ordinal);
     }
 

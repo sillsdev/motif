@@ -682,7 +682,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(RefusalCodes.ProposalRecordSortUnknown, order.Refusal!.Code);
         var ungrouped = ProposalCommands.Show(new(seed.Project, Version, "plain")).Value!;
         Assert.Null(ungrouped.Records);
-        Assert.DoesNotContain("\"records\"", ProjectionJson.Serialize(ungrouped), StringComparison.OrdinalIgnoreCase);
+        JsonAssert.LacksKey(ProjectionJson.Serialize(ungrouped), "records");
     }
 
     [Fact]

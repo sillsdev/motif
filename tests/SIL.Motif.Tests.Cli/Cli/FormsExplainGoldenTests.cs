@@ -163,7 +163,7 @@ public sealed class FormsExplainGoldenTests
         Assert.Equal(("-s", "morpheme"), (surface.Steps[0].Rule.Label, surface.Steps[0].Rule.LabelSource));
         Assert.Null(surface.Allomorphs[0].LabelSource);
         var json = ProjectionJson.Serialize(response);
-        Assert.Contains("\"labelSource\": \"morpheme\"", json.Replace("\":\"", "\": \""), StringComparison.Ordinal);
+        JsonAssert.HasMember(json.Replace("\":\"", "\": \""), "labelSource", "morpheme");
         Assert.Contains("| rannas | ranna, -s | -s |", Markdown(response), StringComparison.Ordinal);
     }
 

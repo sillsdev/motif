@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parsimony;
@@ -600,7 +601,7 @@ public sealed class MeasureDecisionTests
         var large = System.Text.Json.JsonSerializer.Serialize(ParsimonyViewsQuery.EnvironmentRow(WideEnvironmentSite(4000), capped: true));
 
         Assert.True(large.Length < small.Length * 1.2, $"{small.Length} became {large.Length}");
-        Assert.DoesNotContain("\"universe\":[", large, StringComparison.Ordinal);
+        JsonAssert.LacksKey(large, "universe");
     }
 
     [Fact]

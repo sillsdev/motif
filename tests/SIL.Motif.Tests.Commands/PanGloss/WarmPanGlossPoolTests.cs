@@ -165,7 +165,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
             pool.TryWordAsync(grammar, "t1", grammar, word, true, CancellationToken.None)));
 
         for (var index = 0; index < words.Length; index++)
-            Assert.Contains($"\"word\":\"{words[index]}\"", Assert.IsType<WarmParseResult.Completed>(results[index]).Json);
+            JsonAssert.HasMember(Assert.IsType<WarmParseResult.Completed>(results[index]).Json, "word", words[index]);
         Assert.Single(Lines(startLog));
         Assert.Equal(words.Length, Lines(requestLog).Length);
     }
@@ -628,9 +628,9 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         var answer = Assert.IsType<WarmGenerateResult.Completed>(
             await pool.TryGenerateAsync(grammar, "t1", grammar, GenerateRequest(), CancellationToken.None));
 
-        Assert.Contains("\"op\":\"generate\"", answer.Json);
-        Assert.Contains("\"complete\":true", answer.Json);
-        Assert.Contains("\"surface\":\"rannas\"", answer.Json);
+        JsonAssert.HasMember(answer.Json, "op", "generate");
+        JsonAssert.HasMember(answer.Json, "complete", true);
+        JsonAssert.HasMember(answer.Json, "surface", "rannas");
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(answer.Json, "\"op\":").Cast<System.Text.RegularExpressions.Match>());
         var sent = System.Text.Json.JsonDocument.Parse(Assert.Single(File.ReadAllLines(log))).RootElement;
         Assert.Equal("generate", sent.GetProperty("op").GetString());

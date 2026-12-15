@@ -476,7 +476,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var provenance = JsonSerializer.Serialize(ReplayProvenance.Without(ReadDraft(path, "plain").ComposerProvenance));
-        Assert.Contains("\"name\":\"ph\"", provenance);
+        JsonAssert.HasMember(provenance, "name", "ph");
         Assert.DoesNotContain("@ph", provenance);
     }
 

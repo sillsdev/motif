@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Linq;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
@@ -42,10 +43,10 @@ public sealed class ReadinessTests
         Assert.NotEmpty(decision.Reasons);
         Assert.Equal(2, decision.Orphans.Count);
         var named = Assert.Single(decision.Reasons, reason => reason.Contains("EWUUXEDASRql38eH5J-VgA"));
-        Assert.Contains("\"ndíg\"", named);
+        JsonAssert.HasKey(named, "ndíg");
         Assert.Contains("bundle 1 of 1 is empty (no Morph and no MSA)", named);
         Assert.Contains("bundle 1 of 1 has no MSA", named);
-        Assert.Contains("\"decision\":\"unknown\"", Readiness.RetireNext);
+        JsonAssert.HasMember(Readiness.RetireNext, "decision", "unknown");
         Assert.Contains("person-only", Readiness.RetireNext);
         Assert.EndsWith("the person-only override", Readiness.RetireNext);
     }

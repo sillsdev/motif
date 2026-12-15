@@ -976,10 +976,10 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var holderPath = Path.Combine(cache, KeyOf(Grammar, words, index)) + ".holder";
         var watching = new WatchingIndex(holderPath);
         RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, watching, _ => { }, default, "Swahili");
-        Assert.Contains($"\"Pid\":{Environment.ProcessId}", watching.Seen);
-        Assert.Contains("\"Project\":\"Swahili\"", watching.Seen);
-        Assert.Contains("\"Done\":7", watching.Seen);
-        Assert.Contains("\"Total\":2", watching.Seen);
+        JsonAssert.HasMember(watching.Seen!, "Pid", Environment.ProcessId);
+        JsonAssert.HasMember(watching.Seen!, "Project", "Swahili");
+        JsonAssert.HasMember(watching.Seen!, "Done", 7);
+        JsonAssert.HasMember(watching.Seen!, "Total", 2);
     }
 
     [Fact]

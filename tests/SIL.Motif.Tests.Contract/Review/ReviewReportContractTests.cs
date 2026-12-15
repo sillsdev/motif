@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Contract.Review;
 using Xunit;
@@ -72,7 +73,7 @@ public class ReviewReportContractTests
     {
         var work = new WorkChange(null, 0, "scope", WorkComparison.NotComparable, ["missing"]);
         var json = JsonSerializer.Serialize(work, ReviewJson.Options);
-        Assert.Contains("\"percentChange\":null", json);
+        JsonAssert.HasMember(json, "percentChange", null);
         Assert.Null(JsonSerializer.Deserialize<WorkChange>(json, ReviewJson.Options)!.PercentChange);
     }
 
@@ -102,7 +103,7 @@ public class ReviewReportContractTests
             DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
         };
         var json = JsonSerializer.Serialize(new WorkChange(null, 0, "scope", WorkComparison.NotComparable, []), options);
-        Assert.Contains("\"percentChange\":null", json);
+        JsonAssert.HasMember(json, "percentChange", null);
     }
 
     [Fact]
@@ -110,7 +111,7 @@ public class ReviewReportContractTests
     {
         const string json = "{\"proposal\":\"p\",\"action\":\"run\",\"review_sets\":[\"set\"],\"wait_seconds\":40}";
         var args = JsonSerializer.Deserialize<ReadArguments>(json, ReviewJson.Options)!;
-        Assert.Contains("\"review_sets\":[\"set\"]", JsonSerializer.Serialize(args, ReviewJson.Options));
+        JsonAssert.HasMember(JsonSerializer.Serialize(args, ReviewJson.Options), "review_sets", System.Text.Json.Nodes.JsonNode.Parse("[\"set\"]"));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadArguments>(
             "{\"proposal\":\"p\",\"sql\":\"select\"}", ReviewJson.Options));
     }

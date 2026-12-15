@@ -326,7 +326,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
         Assert.Contains($"Phoneme '{ny.Value}'", refusal.Message);
         Assert.Contains(ny.Value, refusal.Message);
         Assert.Contains("Next: give it a code with compose-edit-phoneme", refusal.Message);
-        Assert.Contains("\"representation\"", refusal.Message);
+        JsonAssert.HasKey(refusal.Message, "representation");
     }
 
     private static void RemoveCodes(LcmCache cache, CanonicalId phoneme) =>

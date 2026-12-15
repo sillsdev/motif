@@ -44,7 +44,7 @@ public sealed class PhonologicalRuleTextEffectsTests(PristineProjectFixture pris
         Assert.Equal("n → m / a _ u", effect.Before["notation"]);
         Assert.Equal("n → t / a _", effect.After["notation"]);
         Assert.Equal("nasal", effect.After["name"]);
-        Assert.Contains("\"name\":\"nasal\"", effect.Preview!.Value.GetRawText());
+        JsonAssert.HasMember(effect.Preview!.Value.GetRawText(), "name", "nasal");
     }
 
     [Fact]

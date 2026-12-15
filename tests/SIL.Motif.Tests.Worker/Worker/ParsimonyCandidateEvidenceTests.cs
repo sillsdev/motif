@@ -924,7 +924,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         {
             if (request is PanGlossRequest.GrammarHealth facts)
             {
-                var baseline = facts.FactsContextJson!.Contains("\"inputKind\":\"baseline\"", StringComparison.Ordinal);
+                var baseline = JsonAssert.Has(facts.FactsContextJson!, "inputKind", "baseline");
                 if (failure == "baseline-refused" && baseline || failure == "candidate-refused" && !baseline)
                     return Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.Refused(1, "boom", "", "boom"));
                 if (failure == "baseline-cancelled" && baseline)

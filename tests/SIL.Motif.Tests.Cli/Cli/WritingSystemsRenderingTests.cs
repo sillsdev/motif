@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Cli;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Contract.Commands;
@@ -23,6 +24,6 @@ public sealed class WritingSystemsRenderingTests
         Assert.Contains("Normal: 18 pt", rendered.Output);
         Assert.Contains("FieldWorks", rendered.Output);
         var json = CommandTextRenderer.Render(CommandOutcome<WritingSystemsResponse>.Success(response), true);
-        Assert.Contains("\"fontFeatures\": \"smcp=1\"", json.Output);
+        JsonAssert.HasMember(json.Output, "fontFeatures", "smcp=1");
     }
 }

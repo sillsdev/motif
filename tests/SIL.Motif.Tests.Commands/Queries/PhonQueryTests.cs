@@ -194,7 +194,7 @@ public sealed class PhonQueryTests : IDisposable
     public void TheRequestCarriesTheSegmentTestAndTheCapabilityMustListIt()
     {
         var line = new ServeMatchRequest("[V]", ["a"]) { SegmentTest = "identity" }.ToLine("1");
-        Assert.Contains("\"segmentTest\":\"identity\"", line);
+        JsonAssert.HasMember(line, "segmentTest", "identity");
         Assert.DoesNotContain("segmentTest", new ServeMatchRequest("[V]", ["a"]).ToLine("1"));
         var node = JsonNode.Parse(SIL.Motif.Tests.PanGloss.WhyNotRecordedTests.Recorded("describe"))!;
         var interfaces = node["interfaces"] as JsonObject ?? (JsonObject)(node["interfaces"] = new JsonObject());
@@ -370,7 +370,7 @@ public sealed class PhonQueryTests : IDisposable
     public void TheRequestAlwaysCarriesAWordDeadlineAndTheSessionLimitScalesWithTheBatch()
     {
         var line = new ServeMatchRequest("[V]", ["a"], WordTimeoutMs: ResidentPhonMatcher.WordTimeoutMs).ToLine("1");
-        Assert.Contains("\"wordTimeoutMs\":" + ResidentPhonMatcher.WordTimeoutMs, line);
+        JsonAssert.HasMember(line, "wordTimeoutMs", ResidentPhonMatcher.WordTimeoutMs);
         var floor = TimeSpan.FromMinutes(5);
         var small = new ServeMatchRequest("[V]", ["a"], WordTimeoutMs: 5000).Timeout(floor);
         var large = new ServeMatchRequest("[V]", [.. Enumerable.Repeat("a", 500)], WordTimeoutMs: 5000).Timeout(floor);

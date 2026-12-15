@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
@@ -48,7 +49,7 @@ public sealed class GuideListWarningsTextRenderTests
 
         var json = CommandTextRenderer.Render(CommandOutcome<SourceListResponse>.Success(response), asJson: true).Output;
 
-        Assert.Contains("\"warnings\"", json, StringComparison.Ordinal);
+        JsonAssert.HasKey(json, "warnings");
         Assert.Contains("guid 1234", json, StringComparison.Ordinal);
     }
 }

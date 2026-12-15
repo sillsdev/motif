@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -254,7 +255,7 @@ public sealed class ReviewReportExpandedTests
         var report = CreateReport();
         Assert.Null(report.Summary.Gains);
         var json = JsonSerializer.Serialize(report, ReviewJson.Options);
-        Assert.DoesNotContain("\"gains\"", json, StringComparison.Ordinal);
+        JsonAssert.LacksKey(json, "gains");
         Assert.Null(JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options)!.Summary.Gains);
         var withGains = report with { Summary = report.Summary with
             { Gains = GainSummary.Create(1, 2, GrammarSizeDelta.None, GainGatePolicy.Default, false) } };
@@ -267,7 +268,7 @@ public sealed class ReviewReportExpandedTests
     {
         var report = CreateReport();
         var json = JsonSerializer.Serialize(report, ReviewJson.Options);
-        Assert.DoesNotContain("\"ruleAttempts\"", json, StringComparison.Ordinal);
+        JsonAssert.LacksKey(json, "ruleAttempts");
         Assert.Null(JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options)!.Summary.RuleAttempts);
         var summary = new RuleAttemptSummary(5, 7, [new RuleAttemptGroupRow("shape", 6, ["a", "b"], false)], true, true);
         var with = report with { Summary = report.Summary with { RuleAttempts = summary } };
@@ -281,7 +282,7 @@ public sealed class ReviewReportExpandedTests
     {
         var report = CreateReport();
         var json = JsonSerializer.Serialize(report, ReviewJson.Options);
-        Assert.DoesNotContain("\"gdrSync\"", json, StringComparison.Ordinal);
+        JsonAssert.LacksKey(json, "gdrSync");
         Assert.Null(JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options)!.Summary.GdrSync);
         var finding = new SIL.Motif.Contract.Responses.GdrSyncFinding("guide.no-records", "none", null, null, null, 0, []);
         var check = new SIL.Motif.Contract.Responses.GdrCheckResponse(true, false, [], [finding],

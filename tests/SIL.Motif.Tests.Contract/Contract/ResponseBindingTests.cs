@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
@@ -68,7 +69,7 @@ public sealed class ResponseBindingTests
         // The renderer's naming policy is part of the contract: a consumer that guesses wrong reads nulls.
         var rendered = ProjectionJson.Serialize(new ProjectSummaryProjection("Sena 3", 42));
 
-        Assert.Contains("\"projectName\"", rendered, StringComparison.Ordinal);
+        JsonAssert.HasKey(rendered, "projectName");
         var bound = JsonSerializer.Deserialize<ProjectSummaryProjection>(rendered, ReaderOptions);
 
         Assert.Equal("Sena 3", bound!.ProjectName);
@@ -93,7 +94,7 @@ public sealed class ResponseBindingTests
         var rendered = ProjectionJson.Serialize(new FailureEnvelope(
             FailureReason.NotFound, "Proposal proposal/absent was not found.", code: "proposal.not-found"));
 
-        Assert.Contains("\"code\"", rendered, StringComparison.Ordinal);
+        JsonAssert.HasKey(rendered, "code");
         var bound = ProjectionJson.Deserialize<FailureEnvelope>(rendered);
 
         Assert.Equal("proposal.not-found", bound!.Code);

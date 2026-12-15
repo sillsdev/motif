@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Ids;
@@ -60,6 +61,6 @@ public sealed class RegressionOverlapTests
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.Null(old.TouchedBy);
         var json = JsonSerializer.Serialize(old, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.Contains("\"touchedBy\":null", json);
+        JsonAssert.HasMember(json, "touchedBy", null);
     }
 }

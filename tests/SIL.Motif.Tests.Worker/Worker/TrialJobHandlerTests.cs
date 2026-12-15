@@ -890,7 +890,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Contains("slow-parser", unidentified.ResultJson);
         Assert.DoesNotContain("baseline-check reuse is off", warm.ResultJson);
         Assert.Equal(JsonSerializer.Serialize(ReadDroppedGrammar(cold)), JsonSerializer.Serialize(ReadDroppedGrammar(warm)));
-        Assert.Contains("\"name\":\"grammar-health-baseline\",\"seconds\":0,\"note\":\"reused\"", warm.ResultJson);
+        JsonAssert.HasObjectWith(warm.ResultJson!, new System.Text.Json.Nodes.JsonObject { ["name"] = "grammar-health-baseline", ["seconds"] = 0, ["note"] = "reused" });
     }
 
     [Fact]
@@ -1145,7 +1145,7 @@ public sealed class TrialJobHandlerTests : IDisposable
 
         Assert.Equal(JobStatus.Completed, finished.Status);
         Assert.Equal(1, calls);
-        Assert.Contains("\"name\":\"grammar-health-baseline\",\"seconds\":0,\"note\":\"reused\"", finished.ResultJson);
+        JsonAssert.HasObjectWith(finished.ResultJson!, new System.Text.Json.Nodes.JsonObject { ["name"] = "grammar-health-baseline", ["seconds"] = 0, ["note"] = "reused" });
         var ledger = TrialReviewEvidence.ReadJob(_database, job.JobId)!;
         Assert.Empty(ledger.BeforeWarnings!);
         Assert.Single(ledger.AfterWarnings!);
@@ -2390,7 +2390,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Contains(UnanalysedWordform, recorded.Selection.Words);
 
         // The words are what this run resolved to; the query is what the scope was told, and both are kept.
-        Assert.Contains("\"query\"", recorded.ScopeJson, StringComparison.Ordinal);
+        JsonAssert.HasKey(recorded.ScopeJson, "query");
         Assert.Contains(AssessmentScopeConfiguration.DefaultQueryText, recorded.ScopeJson, StringComparison.Ordinal);
     }
 

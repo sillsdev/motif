@@ -141,7 +141,7 @@ public sealed class CoverageArgvTests : IDisposable
         var result = await Run([.. Files, "--json"]);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.DoesNotContain("\"measured\"", result.Output, StringComparison.Ordinal);
+        JsonAssert.LacksKey(result.Output, "measured");
     }
 
     [Theory]

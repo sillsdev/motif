@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Tests.Parser;
 using System;
 using System.Collections.Generic;
@@ -381,7 +382,7 @@ public sealed class RejectionTraceTests
             Assert.DoesNotContain("work units", response.Search.Description, StringComparison.OrdinalIgnoreCase);
         }
         Assert.Equal(25d, finished.Search.WorkLimitUsedPercent);
-        Assert.Contains("\"workLimitUsedPercent\": 25", SIL.Motif.Contract.Responses.ProjectionJson.Serialize(finished));
+        JsonAssert.HasMember(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(finished), "workLimitUsedPercent", 25);
     }
 
     [Fact]

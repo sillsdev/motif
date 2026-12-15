@@ -151,7 +151,7 @@ public sealed class CatalogTextRenderingTests
 
         Assert.Contains("3 word(s); 2 analysed (1 accepted, 1 guess-only); 1 no-analysis", text, StringComparison.Ordinal);
         Assert.Contains("0 stopped at a parser limit; 0 stopped at the time safety net; 0 skipped", text, StringComparison.Ordinal);
-        Assert.Contains("\"guessOnly\": 1", json, StringComparison.Ordinal);
+        JsonAssert.HasMember(json, "guessOnly", 1);
     }
 
     [Theory]
@@ -173,7 +173,7 @@ public sealed class CatalogTextRenderingTests
         var json = CommandTextRenderer.Render(outcome, asJson: true).Output;
 
         Assert.Equal(scope is not null, text.Contains("Scope: " + scope, StringComparison.Ordinal));
-        Assert.Equal(scope is not null, json.Contains("\"scope\": \"" + scope + "\"", StringComparison.Ordinal));
+        Assert.Equal(scope is not null, scope is not null && JsonAssert.Has(json, "scope", scope));
     }
 
     [Fact]
@@ -726,7 +726,7 @@ public sealed class CatalogTextRenderingTests
 
         Assert.Contains("(1 error, 0 warnings, 0 information)", text.Output);
         Assert.Contains("error: hc-invalid-feature-system", text.Output);
-        Assert.Contains("\"severity\": \"error\"", json.Output);
+        JsonAssert.HasMember(json.Output, "severity", "error");
     }
 
     [Fact]
@@ -744,8 +744,8 @@ public sealed class CatalogTextRenderingTests
 
         Assert.Contains("Word types with more than one reading: 3 of 1,200", text.Output);
         Assert.Contains("stem+APPL+CAUS | stem+CAUS+APPL: 2 (pikisha, pigisha)", text.Output);
-        Assert.Contains("\"multiReadingTypes\"", json.Output);
-        Assert.Contains("\"measuredTypes\": 1200", json.Output);
+        JsonAssert.HasKey(json.Output, "multiReadingTypes");
+        JsonAssert.HasMember(json.Output, "measuredTypes", 1200);
         Assert.Equal("stem | stem+CAUS", System.Text.Json.JsonDocument.Parse(json.Output).RootElement
             .GetProperty("multiReadingTypes").GetProperty("groups")[1].GetProperty("pattern").GetString());
     }
@@ -761,8 +761,8 @@ public sealed class CatalogTextRenderingTests
         var json = CommandTextRenderer.Render(CommandOutcome<WarningsResponse>.Success(response), asJson: true);
 
         Assert.Contains("Grammar findings: 1 (1 error, 0 warnings, 0 information)", text.Output);
-        Assert.Contains("\"errorCount\": 1", json.Output);
-        Assert.Contains("\"severity\": \"error\"", json.Output);
+        JsonAssert.HasMember(json.Output, "errorCount", 1);
+        JsonAssert.HasMember(json.Output, "severity", "error");
     }
 
     [Fact]
@@ -802,9 +802,9 @@ public sealed class CatalogTextRenderingTests
         Assert.Contains("    Spelling candidates; not confirmed uses of the phoneme: ngozi (Lost)", text, StringComparison.Ordinal);
         Assert.Contains("    Your words: none in the Selection", text, StringComparison.Ordinal);
         Assert.Contains("    Your words: unresolved identity; PanGloss names no subject", text, StringComparison.Ordinal);
-        Assert.Contains("\"match\": \"spelling\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"reason\": \"no_subject\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"state\": \"unresolved_identity\"", json, StringComparison.Ordinal);
+        JsonAssert.HasMember(json, "match", "spelling");
+        JsonAssert.HasMember(json, "reason", "no_subject");
+        JsonAssert.HasMember(json, "state", "unresolved_identity");
     }
 
     [Theory]

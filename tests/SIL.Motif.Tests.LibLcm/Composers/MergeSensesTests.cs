@@ -50,7 +50,7 @@ public sealed class MergeSensesTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var effect = Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexEntrySenses);
         Assert.Equal(kept.Value, effect.Recorded!.Value.GetProperty("senses").GetProperty(gone.Value).GetString());
-        Assert.Contains("\"duplicate\":true", effect.Preview!.Value.GetRawText(), StringComparison.Ordinal);
+        JsonAssert.HasMember(effect.Preview!.Value.GetRawText(), "duplicate", true);
         Assert.Equal(2, Get<ILexEntry>(_cache, entry).SensesOS.Count);
 
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests");
@@ -94,7 +94,7 @@ public sealed class MergeSensesTests : IDisposable
         var proposal = Proposal(MergeSensesComposer.Build(_cache, new(gone, kept, Force: true)));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var preview = Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexEntrySenses).Preview!.Value.GetRawText();
-        Assert.Contains("\"forced\":true", preview, StringComparison.Ordinal);
+        JsonAssert.HasMember(preview, "forced", true);
         Assert.Contains("Gloss", preview, StringComparison.Ordinal);
         Assert.Contains("Definition", preview, StringComparison.Ordinal);
         var recorded = Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexEntrySenses).Recorded!.Value;

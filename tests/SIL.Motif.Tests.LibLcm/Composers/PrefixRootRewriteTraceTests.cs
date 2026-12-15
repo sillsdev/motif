@@ -60,7 +60,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
             candidate.Entry.LexemeFormOA!.Guid.ToString("D"));
         Assert.Contains(readings, morph => morph.GetProperty("identity").GetProperty("entryId").GetString() ==
             pristine.Seed.FirstEntryId.ToString("D"));
-        Assert.Contains("\"outputShape\":\"ata\"", trace, StringComparison.Ordinal);
+        JsonAssert.HasMember(trace, "outputShape", "ata");
         output.WriteLine($"Scratch={retainedProject}");
         output.WriteLine($"Parser={executable}; version=0.8.3");
         output.WriteLine("Segment context a_r_Vowel applies across prefix+root as ara→ata.");
@@ -97,7 +97,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         using var document = JsonDocument.Parse(trace);
         var analyses = document.RootElement.GetProperty("result").GetProperty("analyses");
         Assert.NotEmpty(analyses.EnumerateArray());
-        Assert.Contains("\"outputShape\":\"ata\"", trace, StringComparison.Ordinal);
+        JsonAssert.HasMember(trace, "outputShape", "ata");
         output.WriteLine($"Scratch={retainedProject}");
         output.WriteLine($"Parser={executable}; version=0.8.3");
         output.WriteLine("Segment context a_r_Vowel applies across root+suffix as ara→ata.");
@@ -135,7 +135,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         Assert.True(parse.ExitCode == 0, $"parse ata exit={parse.ExitCode}\n{parse.Output}\n{parse.Error}\n{trace}");
         using var document = JsonDocument.Parse(trace);
         Assert.NotEmpty(document.RootElement.GetProperty("result").GetProperty("analyses").EnumerateArray());
-        Assert.Contains("\"outputShape\":\"ata\"", trace, StringComparison.Ordinal);
+        JsonAssert.HasMember(trace, "outputShape", "ata");
         output.WriteLine($"Scratch={retainedProject}; Parser={executable}");
     }
 
@@ -221,8 +221,8 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
             prefix.Entry.Guid.ToString("D"));
         Assert.Contains(readings, morph => morph.GetProperty("identity").GetProperty("formId").GetString() ==
             prefix.Entry.LexemeFormOA!.Guid.ToString("D"));
-        Assert.Contains("\"type\":\"PhonologicalRuleSynthesis\"", trace, StringComparison.Ordinal);
-        Assert.Contains("\"outputShape\":\"ta\"", trace, StringComparison.Ordinal);
+        JsonAssert.HasMember(trace, "type", "PhonologicalRuleSynthesis");
+        JsonAssert.HasMember(trace, "outputShape", "ta");
         Assert.Contains(ruleId.ToGuid().ToString("D"), trace, StringComparison.OrdinalIgnoreCase);
         Assert.True(controlParse.ExitCode == 0, diagnostic);
         using var controlDocument = JsonDocument.Parse(controlTrace);

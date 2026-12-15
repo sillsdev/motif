@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Contract.Responses;
 using System.Collections.Generic;
 using SIL.Motif.Projection;
@@ -160,8 +161,8 @@ public sealed class ProjectionRenderingTests
         Assert.DoesNotContain("currentIntentDigest", json);
         Assert.Contains("draftName:           edit-gloss", text);
         Assert.Contains("draftRevision:       sha256:" + new string('b', 64), text);
-        Assert.Contains("\"draftName\": \"edit-gloss\"", json);
-        Assert.Contains("\"draftRevision\": \"sha256:" + new string('b', 64) + "\"", json);
+        JsonAssert.HasMember(json, "draftName", "edit-gloss");
+        JsonAssert.HasMember(json, "draftRevision", "sha256:" + new string('b', 64));
     }
 
     [Fact]

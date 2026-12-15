@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
@@ -48,7 +49,7 @@ public sealed class ReviewNumbersTextRenderingTests
         var rendered = CommandTextRenderer.Render(CommandOutcome<ReviewNumbersResponse>.Success(numbers),
             asJson: true);
 
-        Assert.Contains("\"comparability\": \"NoSharedWords\"", rendered.Output, StringComparison.Ordinal);
-        Assert.Contains("\"evidenceComplete\": false", rendered.Output, StringComparison.Ordinal);
+        JsonAssert.HasMember(rendered.Output, "comparability", "NoSharedWords");
+        JsonAssert.HasMember(rendered.Output, "evidenceComplete", false);
     }
 }

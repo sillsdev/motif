@@ -93,7 +93,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal(2, progress?.Completed);
         Assert.Equal("held", progress?.CurrentWord);
         var json = JsonSerializer.Serialize(progress, SIL.Motif.Contract.MotifJson.CreateOptions());
-        Assert.Contains("\"SlowestWord\":", json);
+        JsonAssert.HasKey(json, "SlowestWord");
         using var document = JsonDocument.Parse(json);
         Assert.Equal("slow", document.RootElement.GetProperty("SlowestWord").GetProperty("Word").GetString());
         Assert.Equal(54000, document.RootElement.GetProperty("SlowestWord").GetProperty("ElapsedMs").GetDouble());
@@ -342,7 +342,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             "test:stats", CancellationToken.None);
 
         var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        Assert.Contains("\"orientation\":\"word\"", completed.Output, StringComparison.Ordinal);
+        JsonAssert.HasMember(completed.Output, "orientation", "word");
         Assert.Equal(["stats", grammar, "--cache", cache, "--group", "word", "--json"], Argv(grammar));
     }
 
@@ -360,7 +360,7 @@ public sealed class PanGlossInvokerTests : IDisposable
 
         var refused = Assert.IsType<PanGlossOutcome.Refused>(outcome);
         Assert.Equal(exitCode, refused.ExitCode);
-        Assert.Contains("\"schema\":\"pangloss.error\"", refused.StandardOutput, StringComparison.Ordinal);
+        JsonAssert.HasMember(refused.StandardOutput, "schema", "pangloss.error");
         Assert.Contains($"pangloss grammar-health exited {exitCode}", refused.Detail, StringComparison.Ordinal);
         Assert.Contains("the grammar could not be read", refused.Detail, StringComparison.Ordinal);
         Assert.Contains("See pangloss --help.", refused.Detail, StringComparison.Ordinal);
@@ -647,7 +647,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             "test:stats-inline-values", CancellationToken.None);
 
         var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        Assert.Contains("\"orientation\":\"word\"", completed.Output, StringComparison.Ordinal);
+        JsonAssert.HasMember(completed.Output, "orientation", "word");
         Assert.Equal(["stats", grammar, "--cache", cache, "--group=word", "--json"], Argv(grammar));
     }
 

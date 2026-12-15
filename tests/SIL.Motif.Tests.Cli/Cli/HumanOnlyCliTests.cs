@@ -34,7 +34,7 @@ public sealed class HumanOnlyCliTests : IDisposable
             var refused = CliInProcess.RunCommandLine(start, line);
 
             Assert.Contains("agent.human-only", refused.Error + refused.Output);
-            Assert.Contains("\"next\"", refused.Error + refused.Output);
+            JsonAssert.HasKey(refused.Error + refused.Output, "next");
         }
 
         var person = CliInProcess.RunCommandLine(

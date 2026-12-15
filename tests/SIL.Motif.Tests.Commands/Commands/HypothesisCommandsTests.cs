@@ -120,7 +120,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
             PropertyNameCaseInsensitive = true,
         };
         var json = System.Text.Json.JsonSerializer.Serialize(emitted, options);
-        Assert.Contains("\"rule_hits\":25", json);
+        JsonAssert.HasMember(json, "rule_hits", 25);
         var read = System.Text.Json.JsonSerializer.Deserialize<HypothesisTestResult>(json, options)!;
         Assert.Equal("PASS", read.Verdict);
         var id = Add(Draft()).HypothesisId;
