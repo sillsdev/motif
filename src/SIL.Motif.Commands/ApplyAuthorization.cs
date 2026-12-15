@@ -70,52 +70,6 @@ internal sealed record ApplyAuthorizationDecision(
 /// </summary>
 internal static class ApplyAuthorization
 {
-    internal static Refusal? PendingChangesRefusal(MotifDatabase database, CanonicalId proposalId)
-    {
-        var pending = new ProposalRepository(database).FindPendingChangesDraft();
-        if (pending is null || pending.ProposalId == proposalId) return null;
-        var draft = JsonSerializer.Deserialize<DraftDocument>(pending.ProposalJson!,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-            ?? throw new InvalidDataException("The pending Draft has no content.");
-        var names = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var provenance = draft.ComposerProvenance
-            .Where(item => PendingChanges.Property(item, "changeId") is not null)
-            .GroupBy(item => PendingChanges.Property(item, "changeId")!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
-        var operationNames = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in draft.ComposerProvenance)
-        {
-            if (!entry.TryGetProperty("operationIds", out var ids) || ids.ValueKind != JsonValueKind.Array) continue;
-            var input = entry.TryGetProperty("input", out var value) ? value : default;
-            var label = PendingChanges.Property(input, "pendingName");
-            if (label is null) continue;
-            foreach (var id in ids.EnumerateArray())
-                if (id.ValueKind == JsonValueKind.String) operationNames[id.GetString()!] = label;
-        }
-        foreach (var operation in draft.Operations)
-        {
-            var changeId = operation.Extensions is { } ext ? PendingChanges.Property(ext, "changeId") : null;
-            if (changeId is not null)
-            {
-                if (!seen.Add(changeId)) continue;
-                var word = provenance.TryGetValue(changeId, out var entry) ? PendingChanges.Property(entry, "word") : null;
-                names.Add(string.IsNullOrWhiteSpace(word) ? "change '" + changeId + "'" : "word '" + word + "'");
-            }
-            else names.Add(operationNames.GetValueOrDefault(operation.OperationId) ??
-                "change '" + (operation.Target ?? operation.OperationId) + "'");
-        }
-        if (names.Count == 0) return null;
-        var listed = string.Join(", ", names.Take(3));
-        if (names.Count > 3) listed += $" and {names.Count - 3} more";
-        var noun = names.Count == 1 ? "change" : "changes";
-        var pronoun = names.Count == 1 ? "it" : "them";
-        return new Refusal(RefusalCodes.ApplyPendingChanges, FailureReason.Refused,
-            $"You have {names.Count} {noun} not applied yet ({listed}). " + (SIL.Motif.Host.CallerIdentity.IsAgent
-                ? $"'remove-pending-change --all-agent-staged' removes only changes an agent staged; a person must remove or apply any change a person staged."
-                : $"Apply {pronoun} with 'apply --all-pending', or remove {pronoun} with 'remove-pending-change --change-id'."));
-    }
-
     /// <summary>The refusal for a Proposal holding an assistant's Correction of a person's decision that no person has recorded; null when none stands.</summary>
     internal static Refusal? PendingCorrectionsRefusal(Proposal envelope)
     {
@@ -142,7 +96,8 @@ internal static class ApplyAuthorization
     /// <summary>Weighs the Proposal's evidence the way Apply does, without refusing or changing anything.</summary>
     public static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest,
-        string? parserPath = null) => Evaluate(database, project, record, content, manifest, parserPath, null);
+        string? parserPath = null) =>
+        Evaluate(database, project, record, content, manifest, parserPath, null, ApplyAdmissionPhase.Standing);
 
     /// <summary>
     /// <see cref="Evaluate(MotifDatabase, ProjectLocator, ProposalRecord, SIL.Motif.Contract.Model.Proposal, ManifestDocument, string?)"/>
@@ -150,9 +105,12 @@ internal static class ApplyAuthorization
     /// </summary>
     internal static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest,
-        string? parserPath, Trials.TrialRead? gateTrial)
+        string? parserPath, Trials.TrialRead? gateTrial, ApplyAdmissionPhase admission = ApplyAdmissionPhase.Standing)
     {
-        var pendingRefusal = PendingChangesRefusal(database, record.ProposalId) ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content);
+        var admitted = ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
+            () => content.Operations, SIL.Motif.Host.CallerIdentity.IsAgent, record.IsPendingChanges,
+            record.Status == ManifestStatus.Applied, Envelope: content), admission);
+        var pendingRefusal = admitted ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content);
         if (manifest.Anchor is null)
             return new ApplyAuthorizationDecision(new Readiness.Decision([], false), null, null, false, PendingRefusal: pendingRefusal);
 

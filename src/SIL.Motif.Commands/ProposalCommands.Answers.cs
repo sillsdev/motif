@@ -62,30 +62,11 @@ public static partial class ProposalCommands
     }
 
     // The operation kinds only a person stages, approvals and spelling statuses; one in a Proposal is a person's.
-    private static bool IsApprovalOperation(OperationEnvelope operation) =>
+    internal static bool IsApprovalOperation(OperationEnvelope operation) =>
         operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or WfiAnalysisOperationKinds.RemoveRefEvaluations or
             ScriptureApprovalOperationKinds.Approve or ScriptureApprovalOperationKinds.Clear or SIL.Motif.Runner.Operations.GuidePatternOperationKinds.Approve or
             WfiWordformSpellingStatusOperationKinds.SetSpellingStatus or WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus ||
         WritesApprovalsField(operation) || IsPersonAnswer(operation);
-
-    /// <summary>
-    /// An agent's Apply is refused a Proposal that holds approvals a person staged and has not applied. No agent can stage
-    /// one (<see cref="AgentApprovalRefusal"/> guards every route), so any such operation is a person's; the person applies it.
-    /// A Proposal with none, such as a lane's own, applies as before. A person at the CLI is never refused.
-    /// </summary>
-    internal static Refusal? AgentApplyPersonApprovalsRefusal(string proposalId, IEnumerable<OperationEnvelope> operations,
-        bool pendingChanges = false)
-    {
-        if (!IsAgentCall) return null;
-        var kinds = operations.Where(IsApprovalOperation).Select(operation => operation.Kind).Distinct(StringComparer.Ordinal).ToArray();
-        if (kinds.Length == 0) return null;
-        var id = NormalizeId(proposalId);
-        return new Refusal(RefusalCodes.ApplyPersonApprovalsNeedPerson, FailureReason.Refused,
-            $"Proposal {id} holds approvals a person staged and has not applied ({string.Join(", ", kinds)}). " +
-            $"An agent does not apply them. Ask the person to run: " +
-            (pendingChanges ? "motif apply --all-pending --project <fwdata>." : $"motif apply --proposal {id} --project <fwdata>."),
-            Fact(("proposalId", id), ("operationKinds", string.Join(",", kinds))));
-    }
 
     /// <summary>
     /// A HumanOnly command, run by an agent, is refused from the catalog's own classification. Apply is the named

@@ -1,7 +1,11 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Store;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
@@ -67,5 +71,89 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, NoTrial: true));
 
         Assert.Equal(RefusalCodes.ApplyPendingChanges, result.Refusal?.Code);
+    }
+
+    // A Proposal an agent staged whose one operation carries the given Guide references.
+    private string AgentProposalCiting(IReadOnlyList<Guid> sections)
+    {
+        var id = CanonicalId.Mint("proposal/");
+        var draft = new DraftDocument
+        {
+            ProposalId = id.Value,
+            ContractVersions = new Dictionary<string, string>(StringComparer.Ordinal) { ["lexical"] = "1.0" },
+            Operations =
+            [
+                new DraftOperation
+                {
+                    OperationId = CanonicalId.Mint("operation/").Value,
+                    Kind = "lexical/lexSense/setGloss",
+                    Target = CanonicalId.FromGuid(_seed.FirstSenseId).Value,
+                    After = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                    {
+                        ["ws"] = JsonSerializer.SerializeToElement(NewLangProjFixture.AnalysisTag),
+                        ["text"] = JsonSerializer.SerializeToElement("cited gloss"),
+                    },
+                    Provenance = [.. OperationGuideRefs.Replace([], new OperationGuideRefs(OperationGuideRefs.Agent, [.. sections]))],
+                },
+            ],
+        };
+        var json = ProposalCommands.BuildProposalJson(draft);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(id,
+            IntentDigest.Compute(ProposalJsonParser.Parse(json)), json, "proposed", null, null, null));
+        return id.Value;
+    }
+
+    private string ProposalFor(string rule, string name) => rule switch
+    {
+        "pending-changes" => ProposalWithApprovalBesidePendingChanges(name),
+        "person-approvals" => FinalizeAndTrial(name, draft => Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(
+            _fwDataPath, ProductVersion, draft, JsonSerializer.Serialize(new
+            {
+                decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value,
+            }))).Succeeded)),
+        "uncited" => AgentProposalCiting([]),
+        "missing-guide" => AgentProposalCiting([Guid.NewGuid()]),
+        _ => throw new ArgumentOutOfRangeException(nameof(rule)),
+    };
+
+    private static string CodeOf(string rule) => rule switch
+    {
+        "pending-changes" => RefusalCodes.ApplyPendingChanges,
+        "person-approvals" => RefusalCodes.ApplyPersonApprovalsNeedPerson,
+        "uncited" => RefusalCodes.ApplyAgentChangesUncited,
+        "missing-guide" => RefusalCodes.ApplyGuideSectionMissing,
+        _ => throw new ArgumentOutOfRangeException(nameof(rule)),
+    };
+
+    [Theory]
+    [InlineData("pending-changes")]
+    [InlineData("person-approvals")]
+    [InlineData("uncited")]
+    [InlineData("missing-guide")]
+    public void EachRuleRefusesAtBothDoorsWithTheSameCodeAndMessage(string rule)
+    {
+        var proposalId = ProposalFor(rule, "both-doors-" + rule);
+
+        using var mcp = CallerIdentity.Enter(McpCaller);
+        Refusal? core;
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+            core = ProposalCommands.BuildApplyProjection(database,
+                new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)), proposalId).Refusal;
+        var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, NoTrial: true)).Refusal;
+
+        Assert.Equal(CodeOf(rule), core?.Code);
+        Assert.Equal(core?.Code, workflow?.Code);
+        Assert.Equal(core?.Message, workflow?.Message);
+    }
+
+    [Fact]
+    public void EveryRuleTheModuleRunsIsEitherInTheDoorTheoryOrNamedHereAsCoveredElsewhere()
+    {
+        string[] throughBothDoors = ["pending-changes", "person-approvals", "uncited", "missing-guide"];
+        // Each needs a project, a Trial or a receipt that this fixture does not build; its own test class applies it.
+        string[] coveredByTheirOwnTests = ["retire-approved", "answers-held-by-trial", "receipt-matches", "autonomous-trial-green"];
+        Assert.Equal(ApplyAdmission.RuleNames.Order(StringComparer.Ordinal),
+            throughBothDoors.Concat(coveredByTheirOwnTests).Order(StringComparer.Ordinal));
     }
 }

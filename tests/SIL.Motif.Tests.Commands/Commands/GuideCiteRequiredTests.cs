@@ -47,6 +47,15 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         return name;
     }
 
+    // A person's Apply and an agent's both run the same rules; the caller identity decides which apply.
+    private static Refusal? Admit(string path, string proposalId, IReadOnlyList<OperationEnvelope> operations)
+    {
+        var project = new SIL.Motif.Contract.Projects.ProjectLocator(path, "cite");
+        using var database = ProjectMotifDatabase.Open(path);
+        return ApplyAdmission.Check(new ApplyAdmissionContext(database, project, CanonicalId.Parse(proposalId),
+            () => operations, CallerIdentity.IsAgent));
+    }
+
     private static IDisposable Agent() => CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
 
     private static DraftDocument Read(string path, string draft)
@@ -234,13 +243,13 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
             provenance: OperationGuideRefs.Replace(operation.Provenance, refs));
         var proposalId = CanonicalId.Mint("proposal").Value;
         var uncited = operations.Select(operation => Envelope(operation, new(OperationGuideRefs.Agent, []))).ToArray();
-        Assert.Null(ProposalCommands.AgentApplyUncitedRefusal(proposalId, uncited));
+        Assert.Null(Admit(world.Path, proposalId, uncited));
         using var agent = Agent();
-        var refusal = ProposalCommands.AgentApplyUncitedRefusal(proposalId, uncited);
+        var refusal = Admit(world.Path, proposalId, uncited);
         Assert.Equal(RefusalCodes.ApplyAgentChangesUncited, refusal!.Code);
         var cited = operations.Select(operation => Envelope(operation,
             new(OperationGuideRefs.Agent, [Guid.NewGuid()]))).ToArray();
-        Assert.Null(ProposalCommands.AgentApplyUncitedRefusal(proposalId, cited));
+        Assert.NotEqual(RefusalCodes.ApplyAgentChangesUncited, Admit(world.Path, proposalId, cited)?.Code);
     }
 
     [Theory]
@@ -293,13 +302,10 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         OperationEnvelope Envelope(DraftOperation operation, Guid cited) => new(
             CanonicalId.Parse(operation.OperationId), operation.Kind,
             provenance: OperationGuideRefs.Replace(operation.Provenance, new(OperationGuideRefs.Agent, [cited])));
-        var project = new SIL.Motif.Contract.Projects.ProjectLocator(world.Path, "cite");
         var proposalId = CanonicalId.Mint("proposal").Value;
         var saved = Refs(Read(world.Path, draft)).First()!.Sections.Single();
-        Assert.Null(ProposalCommands.ApplyMissingGuideRefusal(project, proposalId,
-            operations.Select(operation => Envelope(operation, saved)).ToArray()));
-        var gone = ProposalCommands.ApplyMissingGuideRefusal(project, proposalId,
-            operations.Select(operation => Envelope(operation, Guid.NewGuid())).ToArray());
+        Assert.Null(Admit(world.Path, proposalId, operations.Select(operation => Envelope(operation, saved)).ToArray()));
+        var gone = Admit(world.Path, proposalId, operations.Select(operation => Envelope(operation, Guid.NewGuid())).ToArray());
         Assert.Equal(RefusalCodes.ApplyGuideSectionMissing, gone!.Code);
         Assert.Contains("guide list", gone.Message);
     }
@@ -313,6 +319,6 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var operations = Read(world.Path, draft).Operations
             .Select(operation => new OperationEnvelope(CanonicalId.Parse(operation.OperationId), operation.Kind)).ToArray();
         using var agent = Agent();
-        Assert.Null(ProposalCommands.AgentApplyUncitedRefusal(CanonicalId.Mint("proposal").Value, operations));
+        Assert.Null(Admit(world.Path, CanonicalId.Mint("proposal").Value, operations));
     }
 }

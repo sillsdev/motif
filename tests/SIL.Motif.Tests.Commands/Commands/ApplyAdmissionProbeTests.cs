@@ -16,9 +16,9 @@ public sealed class ApplyAdmissionProbeTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "apply-admission-probe-" + Guid.NewGuid().ToString("N"));
 
-    // The agent's refusal has no counterpart in the readiness read.
+    // Review asks the same rules, so an agent is not told ready and then refused.
     [Fact]
-    public void ReviewReadinessSaysNothingAboutAPersonsApprovalThatAnAgentsApplyRefuses()
+    public void ReviewReadinessCarriesAnAgentsRefusalOfAPersonsApproval()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var saved = fixture.SaveProposal();
@@ -29,11 +29,13 @@ public sealed class ApplyAdmissionProbeTests : IDisposable
         var manifest = new ManifestDocument { ProposalId = saved.Id.Value };
 
         using var agent = SIL.Motif.Host.CallerIdentity.EnterAutonomousCli();
-        var decision = ApplyAuthorization.Evaluate(fixture.Database, fixture.Project, record, content, manifest);
+        var decision = ApplyAuthorization.Evaluate(fixture.Database, fixture.Project, record, content, manifest, null, null,
+            ApplyAdmissionPhase.All);
 
-        Assert.Null(decision.PendingRefusal);
+        Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, decision.PendingRefusal?.Code);
         Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson,
-            ProposalCommands.AgentApplyPersonApprovalsRefusal(saved.Id.Value, content.Operations)!.Code);
+            ApplyAdmission.Check(new ApplyAdmissionContext(fixture.Database, fixture.Project, saved.Id,
+                () => content.Operations, true))!.Code);
     }
 
     public void Dispose()

@@ -2317,28 +2317,11 @@ public static partial class ProposalCommands
                 return RecoverFromMarker(database, repository, project, id, envelope);
             }
 
-            if (ApplyAuthorization.PendingChangesRefusal(database, record.ProposalId) is { } pendingRefusal)
-                return CommandOutcome<ApplyProjection>.Refused(pendingRefusal);
-            if (record.Status != ManifestStatus.Applied && AgentApplyPersonApprovalsRefusal(id, envelope.Operations, record.IsPendingChanges) is { } personApprovals)
-                return CommandOutcome<ApplyProjection>.Refused(personApprovals);
-            if (record.Status != ManifestStatus.Applied && AgentApplyUncitedRefusal(id, envelope.Operations, record.IsPendingChanges) is { } uncited)
-                return CommandOutcome<ApplyProjection>.Refused(uncited);
-            if (record.Status != ManifestStatus.Applied && AgentApplyRetireApprovedRefusal(project, id, envelope.Operations, record.IsPendingChanges) is { } retireApproved)
-                return CommandOutcome<ApplyProjection>.Refused(retireApproved);
-            if (record.Status != ManifestStatus.Applied && ApplyMissingGuideRefusal(project, id, envelope.Operations, record.IsPendingChanges) is { } missingGuide)
-                return CommandOutcome<ApplyProjection>.Refused(missingGuide);
-            if (record.Status != ManifestStatus.Applied &&
-                SIL.Motif.Commands.Answers.AnswerStoreWriter.Preflight(database, project, record.ProposalId.Value, envelope) is { } answerRefusal)
-                return CommandOutcome<ApplyProjection>.Refused(answerRefusal);
-
-            if (attribution.ReceiptPath is { } receiptPath &&
-                SIL.Motif.Commands.Review.TrialReceiptFile.Verify(database, project, record, receiptPath) is { } receiptRefusal)
-                return CommandOutcome<ApplyProjection>.Refused(receiptRefusal);
-
             SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
-            if (attribution.Mode == ApplyModes.Autonomous && record.Status != ManifestStatus.Applied &&
-                AutonomousTrialGate.Check(database, project, record, out _) is { } gateRefusal)
-                return CommandOutcome<ApplyProjection>.Refused(gateRefusal);
+            if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
+                    () => envelope.Operations, IsAgentCall, record.IsPendingChanges, record.Status == ManifestStatus.Applied,
+                    record, envelope, attribution)) is { } admissionRefusal)
+                return CommandOutcome<ApplyProjection>.Refused(admissionRefusal);
 
             var manifest = ProposalRecordMapping.ToManifest(record);
 
@@ -2451,7 +2434,8 @@ public static partial class ProposalCommands
                 var note = attribution.WriteNote
                     ? new ApplyNote(manifest.Label ?? "Motif change", record.Rationale)
                     : null;
-                if (ApplyAuthorization.PendingChangesRefusal(database, canonicalId) is { } beforeMutationRefusal)
+                if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, canonicalId,
+                        () => envelope.Operations, IsAgentCall), ApplyAdmissionPhase.Standing) is { } beforeMutationRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(beforeMutationRefusal);
                 if (record.Status != ManifestStatus.Applied)
                 {

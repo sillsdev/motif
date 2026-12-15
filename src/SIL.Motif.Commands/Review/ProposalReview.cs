@@ -321,7 +321,8 @@ public static class ProposalReview
                 CurrentIntentDigest = IntentDigest.Compute(content),
                 Anchor = ProposalCommands.BoundDryRunOf(trial)?.Anchor,
             };
-        return ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial).ToProjection(false);
+        return ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial,
+            ApplyAdmissionPhase.All).ToProjection(false);
     }
 
     private static RetirementProposalReviewProjection? ReadRetirement(MotifDatabase database,
