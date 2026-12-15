@@ -4,7 +4,7 @@ Set-StrictMode -Version Latest
 # Trait, Issue (the number), Test (Class.Method, or the class for a class-level trait) and File. A malformed value throws.
 function Get-QuarantineTrait {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string] $Path)
+    param([Parameter(Mandatory)][string] $Path, [string] $RelativeTo)
 
     $text = [IO.File]::ReadAllText($Path)
     foreach ($m in [regex]::Matches($text, 'Trait\(\s*"(Quarantine|QuarantineOffLinux)"\s*,\s*"([^"]*)"')) {
@@ -13,12 +13,16 @@ function Get-QuarantineTrait {
             throw "$trait trait '$($m.Groups[2].Value)' in $Path must be the open issue, like [Trait(""$trait"", ""#123"")]."
         }
         $after = [regex]::Match($text.Substring($m.Index + $m.Length), 'public\s+(?:(?:static|async|sealed|partial|abstract)\s+)*(?:(?:class|record|struct)\s+(\w+)|[\w<>\[\],.?]+\s+(\w+)\s*\()')
-        $class = [regex]::Matches($text.Substring(0, $m.Index), '\b(?:class|record|struct)\s+(\w+)') | Select-Object -Last 1
+        # The enclosing class is the last one declared less indented than the trait, so nested helper classes are skipped.
+        $lineStart = $text.LastIndexOf("`n", [Math]::Max($m.Index - 1, 0)) + 1
+        $indent = ([regex]::Match($text.Substring($lineStart), '\A[ \t]*')).Length
+        $class = [regex]::Matches($text.Substring(0, $m.Index), '(?m)^([ \t]*)[^\r\n]*?\b(?:class|record|struct)\s+(\w+)') |
+            Where-Object { $_.Groups[1].Length -lt $indent } | Select-Object -Last 1
         $test = if (-not $after.Success) { '(unknown test)' }
             elseif ($after.Groups[1].Success) { $after.Groups[1].Value }
-            elseif ($class) { "$($class.Groups[1].Value).$($after.Groups[2].Value)" }
+            elseif ($class) { "$($class.Groups[2].Value).$($after.Groups[2].Value)" }
             else { $after.Groups[2].Value }
-        [pscustomobject]@{ Trait = $trait; Issue = [int]$m.Groups[2].Value.Substring(1); Test = $test; File = $Path }
+        [pscustomobject]@{ Trait = $trait; Issue = [int]$m.Groups[2].Value.Substring(1); Test = $test; File = $(if ($RelativeTo) { [IO.Path]::GetRelativePath($RelativeTo, $Path).Replace('\', '/') } else { $Path }) }
     }
 }
 

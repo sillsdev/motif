@@ -13,6 +13,8 @@ try {
     [IO.File]::WriteAllText($source, @'
 public sealed class SampleTests
 {
+    private sealed class Helper { }
+
     [Trait("Quarantine", "#504")]
     [Fact]
     public void First() { }

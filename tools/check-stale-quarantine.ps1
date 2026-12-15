@@ -9,7 +9,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'MotifQuarantine.psm1') -Force
 
-$testsRoot = Join-Path (Split-Path $PSScriptRoot -Parent) 'tests'
+$repoRoot = Split-Path $PSScriptRoot -Parent
+$testsRoot = Join-Path $repoRoot 'tests'
 $lookup = {
     param($Number)
     $out = & gh api "repos/$Repo/issues/$Number" 2>&1 | Out-String
@@ -24,7 +25,7 @@ $lines = [System.Collections.Generic.List[string]]::new()
 $failed = $true
 try {
     $traits = @(Get-ChildItem -LiteralPath $testsRoot -Filter '*.cs' -File -Recurse |
-        Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' } | ForEach-Object { Get-QuarantineTrait -Path $_.FullName })
+        Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' } | ForEach-Object { Get-QuarantineTrait -Path $_.FullName -RelativeTo $repoRoot })
     $verdict = Test-QuarantineIssue -Trait $traits -Lookup $lookup
     $failed = $verdict.Failed
     $lines.Add("## Stale quarantine: $($traits.Count) quarantine trait(s) checked")
