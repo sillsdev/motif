@@ -646,24 +646,22 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task MeasureCountsTwoSpellingsOfOneWordAsOneWord()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        scratch.Dispose();
-        var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "review/spellings", "Spellings"));
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion, "review/spellings",
-            CanonicalId.Mint().Value, "en", "a gloss")).Succeeded);
+        // The count is reported before any store work, so cancelling at that report leaves nothing to wait on.
+        using var cancellation = new CancellationTokenSource();
         var totals = new List<int>();
-        var progress = new ImmediateProgress(report => totals.Add(report.Total));
+        var progress = new ImmediateProgress(report =>
+        {
+            totals.Add(report.Total);
+            cancellation.Cancel();
+        });
         const string composed = "caf\u00E9";
 
-        await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, created.Value!.ProposalId, null,
-            [composed, composed.Normalize(System.Text.NormalizationForm.FormD)]), progress, CancellationToken.None,
-            TimeSpan.FromMilliseconds(1), runnerLauncher: runner).WaitAsync(TimeSpan.FromSeconds(30));
+        await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(
+            Path.Combine(Path.GetTempPath(), "motif-no-such-project.fwdata"), null, null,
+            [composed, composed.Normalize(System.Text.NormalizationForm.FormD)]), progress, cancellation.Token,
+            TimeSpan.FromMilliseconds(1)), "Measure returns once its first report cancels it");
 
-        Assert.Equal(1, totals[0]);
+        Assert.Equal([1], totals);
     }
 
     private sealed class ImmediateProgress(Action<MeasureProgress> onReport) : IProgress<MeasureProgress>
