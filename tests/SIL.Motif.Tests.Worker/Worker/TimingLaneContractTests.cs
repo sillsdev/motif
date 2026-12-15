@@ -110,7 +110,9 @@ public sealed class TimingLaneContractTests
         using var lane = new SteppedLane(DateTimeOffset.Parse("2026-01-01T00:00:00Z"));
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            lane.Watch("zero", TimeSpan.Zero, () => true, CancellationToken.None));
+        {
+            _ = lane.Watch("zero", TimeSpan.Zero, () => true, CancellationToken.None);
+        });
     }
 
     [Fact]
