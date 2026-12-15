@@ -34,7 +34,7 @@ internal static class DetachedChild
         }
     }
 
-    // A session of its own keeps the runner out of its caller's group kill; without the tool it starts in the caller's group.
+    // A session of its own keeps the runner out of its caller's group kill.
     private static void InOwnProcessGroup(ProcessStartInfo start)
     {
         if (!File.Exists(start.FileName)) throw new Win32Exception(2, $"The file '{start.FileName}' does not exist.");
