@@ -176,14 +176,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
 
         CliProcess.IsolateSlots(start);
-        using var process = Process.Start(start)!;
-        // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
-        Assert.True(process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds),
-            "The CLI process did not exit within 30 minutes (scaled by MOTIF_TEST_DEADLINE_SCALE).");
-        return (process.ExitCode, output, error);
+        var run = TestChildren.Run(start, TestChildren.CliDeadline);
+        return (run.ExitCode, run.Output, run.Error);
     }
 }
