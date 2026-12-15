@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Assess;
 using SIL.Motif.Worker;
@@ -34,7 +35,7 @@ public sealed record StorePruneRequest(string ProjectPath, bool Apply = false, s
 /// <c>SidecarBytesKept</c> are the export, review-evidence and review-input files beside the store, and
 /// <c>SidecarOverBudget</c> says live evidence alone holds more than the sidecar target. <c>SchemaBackupsRemoved</c> counts
 /// the <c>.schemaN.bak</c> copies older upgrades left. A run with <c>Applied</c> false says in every removed count and byte total what would go; nothing was written, and
-/// <c>PlanId</c> names that set for the apply. <c>AssessmentBytesRemoved</c> estimates the store bytes those Assessments hold from row and payload lengths,
+/// <c>PlanId</c> names that set for the apply. <c>Files</c> lists every file and folder outside the store that the run removes or would remove. <c>AssessmentBytesRemoved</c> estimates the store bytes those Assessments hold from row and payload lengths,
 /// <c>UserDataGroups</c> counts the per-user runs, sources and Baselines by family, disposition and reason with bytes, and
 /// <c>Retained</c> names, for the largest kept entries, the stores and records that keep them. A Plan does not cover
 /// the sidecar files or schema backups; it keeps a run or source a live parse is reading as <c>inUse</c>, as an Apply does.
@@ -49,7 +50,7 @@ public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore
     int ClosedProposalsEvicted = 0, int TrialJobsRemoved = 0, long SidecarBytesRemoved = 0, long SidecarBytesKept = 0,
     bool SidecarOverBudget = false, int SchemaBackupsRemoved = 0, long SchemaBackupBytesRemoved = 0,
     bool Applied = false, string? PlanId = null, long AssessmentBytesRemoved = 0, IReadOnlyList<SweepGroup>? UserDataGroups = null,
-    IReadOnlyList<SweepRetained>? Retained = null);
+    IReadOnlyList<SweepRetained>? Retained = null, IReadOnlyList<string>? Files = null);
 
 /// <summary>Removes older unreferenced Assessments and reclaims their database pages.</summary>
 public static class StorePruneCommand
@@ -116,6 +117,22 @@ public static class StorePruneCommand
         });
     }
 
+    // An Apply reads the machine store the way its Plan did, so both name the same per-user files.
+    private static MachineDatabase? OpenMachineForApply(string root, out Refusal? refusal)
+    {
+        refusal = null;
+        try
+        {
+            return MachineDatabase.OpenExistingReadOnly(root);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException or SqliteException)
+        {
+            refusal = NoStore("machine", Path.Combine(root, "motif.db"),
+                exception is FileNotFoundException ? "is missing" : "cannot be read as it is (" + exception.Message + ")");
+            return null;
+        }
+    }
+
     private static Refusal NoStore(string which, string storePath, string problem = "does not exist") =>
         new(RefusalCodes.StorePrunePlanNoStore, FailureReason.Refused,
             $"A plan only reads, and the {which} store '{Path.GetFileName(storePath)}' {problem}. " +
@@ -132,18 +149,44 @@ public static class StorePruneCommand
         var bytesInUse = AssessmentRetention.BytesInUse(connection, transaction);
         using var plan = new RetentionPlan(connection, transaction);
         var walk = WalkRetention(database, project, connection, transaction, plan, keepPerKind, [],
-            fullPass: true, default, line => { });
+            fullPass: true, default, line => { }, explain: true);
         if (walk.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(walk.Refusal);
         var estimate = plan.EstimateBytes();
-        var preview = UserDataSweep.PreviewAfterRelease(machine, root, database.FullPath, UnreferencedRunAge,
-            default, new HeldStore(database.FullPath, connection, transaction));
+        var files = PlanFiles(database, project, connection, transaction, machine, root, walk.RemovedInvocations, default);
+        plan.RecordFiles(files.Paths);
+        var preview = files.UserData;
         return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(walk.Removed, before, before, true,
             BytesInUse: bytesInUse,
             AssessmentsKept: walk.Kept, SourcesRemoved: preview.SourcesRemoved, BaselinesRemoved: preview.BaselinesRemoved,
             UserDataBytesRemoved: preview.BytesRemoved, UserDataBytesKept: preview.BytesKept,
             UserDataKept: preview.Kept, InvocationDirectoriesRemoved: preview.RunsRemoved,
             ClosedProposalsEvicted: walk.Closed.Proposals, TrialJobsRemoved: walk.Closed.Jobs, PlanId: plan.Id,
-            AssessmentBytesRemoved: estimate, UserDataGroups: preview.Groups, Retained: preview.Retained));
+            AssessmentBytesRemoved: estimate, UserDataGroups: preview.Groups, Retained: preview.Retained,
+            Files: plan.Files));
+    }
+
+    private sealed record PlannedFiles(IReadOnlyList<string> Paths, UserDataSweepResult UserData);
+
+    // Read through the plan's views so a Plan and an Apply name the same files.
+    private static PlannedFiles PlanFiles(MotifDatabase database, ProjectLocator project, SqliteConnection connection, SqliteTransaction transaction,
+        MachineDatabase machine, string root, IReadOnlyList<string> removedInvocations, CancellationToken cancellationToken)
+    {
+        var paths = new List<string>();
+        paths.AddRange(ClosedProposalEvidence.UnboundExports(connection, transaction, database.FullPath));
+        paths.AddRange(ReviewInputArtifacts.Unretained(connection, transaction, database.FullPath));
+        paths.AddRange(StoreBackupRetention.SchemaBackupsToRemove(database.FullPath,
+            StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema));
+        try
+        {
+            var cache = new StatsCacheStore(new WorkspaceOwnership(root), database.FullPath);
+            paths.AddRange(cache.ReclaimCandidates(connection, transaction, removedInvocations, UnreferencedRunAge));
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or InvalidOperationException
+            or UnauthorizedAccessException) { }
+        var userData = UserDataSweep.PreviewAfterRelease(machine, root, database.FullPath, UnreferencedRunAge,
+            cancellationToken, new HeldStore(database.FullPath, connection, transaction));
+        paths.AddRange(userData.Paths ?? []);
+        return new PlannedFiles(paths, userData);
     }
 
     private sealed record RetentionWalk(Refusal? Refusal, int Removed, IReadOnlyList<string> RemovedInvocations,
@@ -153,7 +196,7 @@ public static class StorePruneCommand
     private static RetentionWalk WalkRetention(MotifDatabase database, ProjectLocator project, SqliteConnection connection,
         SqliteTransaction transaction, RetentionPlan plan, int keepPerKind,
         IReadOnlyCollection<string>? protectedAssessments, bool fullPass, CancellationToken cancellationToken,
-        Action<string> progress)
+        Action<string> progress, bool explain)
     {
         var current = EvidenceSets.ResolveCurrent(database, project, true, connection, transaction);
         if (!current.Succeeded)
@@ -162,21 +205,22 @@ public static class StorePruneCommand
         var roots = set is null ? [] : new[] { set.RootAssessmentId }.OfType<string>()
             .Concat(set.ReplacementAssessmentIds).Concat(set.MeasurementIds.Values).ToArray();
         roots = roots.Concat(protectedAssessments ?? []).ToArray();
-        var removed = AssessmentRetention.SweepStandalone(connection, transaction, null, keepPerKind, roots,
-            out var removedInvocations, cancellationToken, progress, plan);
-        removed += AssessmentRetention.SweepSupersededTrials(connection, transaction, null, out var supersededRuns,
-            cancellationToken, plan);
+        var removed = AssessmentRetention.PlanStandalone(connection, transaction, plan, keepPerKind, roots,
+            out var removedInvocations, cancellationToken, progress);
+        removed += AssessmentRetention.PlanSupersededTrials(connection, transaction, plan, out var supersededRuns,
+            cancellationToken);
         removedInvocations = [.. removedInvocations, .. supersededRuns];
-        var closed = ClosedProposalEvidence.Evict(connection, transaction, null, roots, fullPass: fullPass, plan: plan);
+        var closed = ClosedProposalEvidence.PlanEviction(connection, transaction, plan, roots, fullPass);
         removed += closed.Assessments;
         removedInvocations = [.. removedInvocations, .. closed.RemovedInvocations];
         plan.RecordDifferenceDrop(ProposalDifferenceRetention.ClosedWithDetail(connection, transaction));
-        return new RetentionWalk(null, removed, removedInvocations, AssessmentRetention.ExplainKept(connection, transaction, roots), closed);
+        var kept = explain ? AssessmentRetention.ExplainKept(connection, transaction, roots) : new Dictionary<string, int>();
+        return new RetentionWalk(null, removed, removedInvocations, kept, closed);
     }
 
     private sealed record ReleasedRows(Refusal? Refusal, int Removed, IReadOnlyList<string> RemovedInvocations,
         IReadOnlyDictionary<string, int> Kept, ClosedEvidenceEviction Closed,
-        IReadOnlyList<string>? SourceCandidates = null);
+        IReadOnlyList<string>? SourceCandidates = null, IReadOnlyList<string>? Files = null);
 
     private sealed record ReleasedFiles(SidecarSweep Sidecars, (IReadOnlyList<string> Removed, long Bytes) SchemaBackups,
         (int Pruned, int UnownedCount, long UnownedBytes, bool SizeComplete, string Parent,
@@ -186,22 +230,28 @@ public static class StorePruneCommand
     private static ReleasedRows ReleaseRows(SqliteConnection connection, MotifDatabase database, ProjectLocator project,
         ProjectParseLease lease, int keepPerKind, IReadOnlyCollection<string>? protectedAssessments,
         bool fullPass, CancellationToken cancellationToken, Action<string> progress, bool collectSources = false,
-        string? expectedPlanId = null)
+        string? expectedPlanId = null, MachineDatabase? machine = null, string? root = null, bool explain = true)
     {
         using var transaction = connection.BeginTransaction();
         lease.EnsureHeld(connection);
         var sourcesOf = collectSources ? SourceDigestsByInvocation(connection, transaction) : null;
         using var plan = new RetentionPlan(connection, transaction);
         var walk = WalkRetention(database, project, connection, transaction, plan, keepPerKind,
-            protectedAssessments, fullPass, cancellationToken, progress);
+            protectedAssessments, fullPass, cancellationToken, progress, explain: explain);
         if (walk.Refusal is not null) return new ReleasedRows(walk.Refusal, 0, [], walk.Kept, walk.Closed);
-        if (expectedPlanId is not null && !string.Equals(expectedPlanId, plan.Id, StringComparison.Ordinal))
-            return new ReleasedRows(StalePlan(expectedPlanId, plan.Id), 0, [], walk.Kept, walk.Closed);
+        if (expectedPlanId is not null)
+        {
+            plan.RecordFiles(PlanFiles(database, project, connection, transaction, machine!, root!, walk.RemovedInvocations,
+                cancellationToken).Paths);
+            if (!string.Equals(expectedPlanId, plan.Id, StringComparison.Ordinal))
+                return new ReleasedRows(StalePlan(expectedPlanId, plan.Id), 0, [], walk.Kept, walk.Closed);
+        }
         var replayed = plan.Replay(lease, cancellationToken, progress);
         transaction.Commit();
         var candidates = sourcesOf is null ? null
             : replayed.RemovedInvocations.SelectMany(name => sourcesOf.GetValueOrDefault(name) ?? []).Distinct(StringComparer.Ordinal).ToArray();
-        return new ReleasedRows(null, replayed.Assessments, replayed.RemovedInvocations, walk.Kept, walk.Closed, candidates);
+        return new ReleasedRows(null, replayed.Assessments, replayed.RemovedInvocations, walk.Kept, walk.Closed, candidates,
+            expectedPlanId is null ? null : plan.Files);
     }
 
     private static Refusal StalePlan(string expected, string current) =>
@@ -259,7 +309,8 @@ public static class StorePruneCommand
     {
         using var connection = database.OpenConnection();
         var rows = ReleaseRows(connection, database, project, lease, AssessmentRetention.StandalonePerKind, live, fullPass: true,
-            cancellationToken, line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line), collectSources: true);
+            cancellationToken, line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line), collectSources: true,
+            explain: false);
         if (rows.Refusal is not null) throw new InvalidOperationException(rows.Refusal.Message);
         afterRowsCommitted?.Invoke();
         var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData: false,
@@ -276,6 +327,7 @@ public static class StorePruneCommand
         bool sweepUserData = false, string? expectedPlanId = null)
     {
         progress ??= line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line);
+        Refusal? noMachine = null;
         using var connection = database.OpenConnection();
         using var timeout = connection.CreateCommand();
         timeout.CommandText = "PRAGMA busy_timeout;";
@@ -288,8 +340,12 @@ public static class StorePruneCommand
             var before = new FileInfo(database.FullPath).Length;
             timeout.CommandText = $"PRAGMA busy_timeout = {previousTimeout};";
             timeout.ExecuteNonQuery();
+            var planRoot = managedRoot ?? RunnerOptions.ResolveRoot();
+            using var planMachine = expectedPlanId is null ? null : OpenMachineForApply(planRoot, out noMachine);
+            if (noMachine is not null) return CommandOutcome<StorePruneResponse>.Refused(noMachine);
             var rows = ReleaseRows(connection, database, project, lease, keepPerKind, protectedAssessments,
-                fullPass: sweepUserData, cancellationToken, progress, expectedPlanId: expectedPlanId);
+                fullPass: sweepUserData, cancellationToken, progress, expectedPlanId: expectedPlanId,
+                machine: planMachine, root: planRoot);
             if (rows.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(rows.Refusal);
             var removed = rows.Removed;
             var kept = rows.Kept;
@@ -301,7 +357,7 @@ public static class StorePruneCommand
                 return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
                     new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
                     reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent,
-                    AssessmentsKept: kept, RunDirectoriesKept: reclaimed.Kept, Applied: true, PlanId: expectedPlanId));
+                    AssessmentsKept: kept, RunDirectoriesKept: reclaimed.Kept, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
             timeout.CommandText = "PRAGMA busy_timeout = 0;";
             timeout.ExecuteNonQuery();
             var first = Checkpoint(connection);
@@ -326,7 +382,7 @@ public static class StorePruneCommand
                 inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? 0, swept?.BaselinesRemoved ?? 0,
                 swept?.BytesRemoved ?? 0, swept?.BytesKept ?? 0, swept?.Kept, closedEvicted.Proposals, closedEvicted.Jobs,
                 sidecars.BytesRemoved, sidecars.BytesKept, sidecars.OverBudget, schemaBackups.Removed.Count,
-                schemaBackups.Bytes, Applied: true, PlanId: expectedPlanId));
+                schemaBackups.Bytes, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
         }
         finally
         {

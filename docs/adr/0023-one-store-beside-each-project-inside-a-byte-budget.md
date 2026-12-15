@@ -128,7 +128,7 @@ declared in one table keyed on the store's `user_version`, and the original is n
 ### D8. Project and per-user byte budgets are housekeeping targets
 
 The project target is 100 MB of used pages, excluding SQLite free pages. Prune follows successful Assess
-and explicit store prune, first applying standalone Assessment caps: 20 per kind, five Object Timing.
+and an applied store prune, first applying standalone Assessment caps: 20 per kind, five Object Timing.
 Then remove oldest unneeded Assessments with payloads transactionally in doubling batches and set-based
 payload cleanup. Protect current/pinned/shared actually needed evidence, roots of surviving replacements,
 active jobs and publication handoffs, including a newly saved Assessment through its own command prune and
@@ -151,9 +151,11 @@ Referenced entries remain protected for actual use. Otherwise ordinary unreferen
 days; unreferenced sources/Baselines are budget-evicted oldest first after at least a day, not by age alone.
 Sources also have their own 3 GB budget and runs 1 GB, enforced when a new one is retained, least recently
 used first (a reuse refreshes last use), keeping the three newest of each family; see docs/configuration.md.
-Explicit store prune also removes this project's unreferenced run directories after an hour under its
+An applied store prune also removes this project's unreferenced run directories after an hour under its
 parse lease and invokes the per-user sweep without a byte threshold and with a one-hour minimum age.
-Close/inactivity release below need not wait for these ages.
+Close/inactivity release below need not wait for these ages. Bare `store prune` is a read-only Plan that
+lists every row set and every file and folder an apply would remove and names them with a plan id;
+`store prune --apply --plan <planId>` re-plans under the parse lease and refuses, removing nothing, when the id differs.
 
 Account for every Known project/store and run owner marker before removing unowned/shared material.
 Unreadable stores/markers and missing project folders protect uncertain entries. Missing-folder age begins

@@ -499,6 +499,66 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
+    public void APlanListsTheFilesItDeletesAndAnApplyDeletesOnlyThose()
+    {
+        var (project, data) = SeedStores("listed");
+        var store = Path.Combine(_root, "listed.motif.db");
+        var bak = store + ".schema60.bak";
+        File.WriteAllBytes(bak, new byte[10]);
+        var folder = Path.Combine(_root, "listed.motif-backups", "pre-upgrade-schema60-20261101T000000000Z");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, StoreBackups.ReceiptName), "{}");
+        var oldSource = Path.Combine(data, "assessment-sources", new string('d', 64) + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(oldSource)!);
+        File.WriteAllText(oldSource, "source");
+        File.SetLastWriteTimeUtc(oldSource, DateTime.UtcNow.AddDays(-30));
+
+        var plan = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
+
+        Assert.Contains(bak, plan.Files!);
+        Assert.Contains(oldSource, plan.Files!);
+        Assert.True(File.Exists(bak) && File.Exists(oldSource));
+        var applied = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true, expectedPlanId: plan.PlanId);
+        });
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.Equal(plan.Files, applied.Value!.Files);
+        Assert.False(File.Exists(bak));
+        Assert.False(File.Exists(oldSource));
+    }
+
+    [Fact]
+    public void AFileThatAppearsBetweenPlanAndApplyIsNotDeleted()
+    {
+        var (project, data) = SeedStores("appears");
+        var store = Path.Combine(_root, "appears.motif.db");
+        var folder = Path.Combine(_root, "appears.motif-backups", "pre-upgrade-schema60-20261101T000000000Z");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, StoreBackups.ReceiptName), "{}");
+        var plan = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
+        Assert.Empty(plan.Files!);
+        var late = store + ".schema59.bak";
+        File.WriteAllBytes(late, new byte[10]);
+        var lateSource = Path.Combine(data, "assessment-sources", new string('e', 64) + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(lateSource)!);
+        File.WriteAllText(lateSource, "source");
+        File.SetLastWriteTimeUtc(lateSource, DateTime.UtcNow.AddDays(-30));
+
+        var outcome = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true, expectedPlanId: plan.PlanId);
+        });
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.StorePrunePlanStale, outcome.Refusal!.Code);
+        Assert.True(File.Exists(late));
+        Assert.True(File.Exists(lateSource));
+    }
+
+    [Fact]
     public void AnApplyWithoutAPlanIdRefusesBeforeTouchingTheStore()
     {
         var (project, _) = SeedStores("noplan", assessments: 23);

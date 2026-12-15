@@ -93,13 +93,7 @@ public static class StoreBackupRetention
     {
         var removed = new List<string>();
         long bytes = 0;
-        var covered = -1;
-        if (Directory.Exists(root))
-            foreach (var directory in Directory.EnumerateDirectories(root))
-                if (Describe(directory, reason, currentSchema) is { Newer: false, HasReceipt: true } folder &&
-                    !IsReparsePoint(directory))
-                    covered = Math.Max(covered, folder.Schema);
-        foreach (var candidate in Siblings(storePath, currentSchema).Where(sibling => sibling.Schema <= covered).ToArray())
+        foreach (var candidate in SchemaBackupCandidates(storePath, root, reason, currentSchema))
         {
             try { candidate.Delete(); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { continue; }
@@ -107,6 +101,21 @@ public static class StoreBackupRetention
             bytes += candidate.Bytes;
         }
         return (removed, bytes);
+    }
+
+    /// <summary>The files <see cref="RemoveSchemaBackups"/> would delete now, without deleting any.</summary>
+    public static IReadOnlyList<string> SchemaBackupsToRemove(string storePath, string root, string reason, int currentSchema) =>
+        [.. SchemaBackupCandidates(storePath, root, reason, currentSchema).Select(candidate => candidate.Path)];
+
+    private static Candidate[] SchemaBackupCandidates(string storePath, string root, string reason, int currentSchema)
+    {
+        var covered = -1;
+        if (Directory.Exists(root))
+            foreach (var directory in Directory.EnumerateDirectories(root))
+                if (Describe(directory, reason, currentSchema) is { Newer: false, HasReceipt: true } folder &&
+                    !IsReparsePoint(directory))
+                    covered = Math.Max(covered, folder.Schema);
+        return [.. Siblings(storePath, currentSchema).Where(sibling => sibling.Schema <= covered)];
     }
 
     private static IEnumerable<Candidate> Siblings(string storePath, int currentSchema)

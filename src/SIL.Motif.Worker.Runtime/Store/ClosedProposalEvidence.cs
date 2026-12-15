@@ -79,10 +79,20 @@ internal static class ClosedProposalEvidence
     /// </summary>
     /// <param name="currentEvidence">The Assessments the project's current Evidence Set needs; they stay.</param>
     internal static ClosedEvidenceEviction Evict(SqliteConnection connection, SqliteTransaction transaction,
-        ProjectParseLease? lease, IReadOnlyCollection<string> currentEvidence, bool fullPass = false,
-        RetentionPlan? plan = null)
+        ProjectParseLease lease, IReadOnlyCollection<string> currentEvidence, bool fullPass = false)
     {
-        lease?.EnsureHeld(connection);
+        ArgumentNullException.ThrowIfNull(lease);
+        lease.EnsureHeld(connection);
+        using var plan = new RetentionPlan(connection, transaction);
+        var eviction = PlanEviction(connection, transaction, plan, currentEvidence, fullPass);
+        plan.Replay(lease, default, null);
+        return eviction;
+    }
+
+    /// <summary>Records what <see cref="Evict"/> would remove, deleting nothing.</summary>
+    internal static ClosedEvidenceEviction PlanEviction(SqliteConnection connection, SqliteTransaction transaction,
+        RetentionPlan plan, IReadOnlyCollection<string> currentEvidence, bool fullPass = false)
+    {
         var proposals = EvictableProposals(connection, transaction)
             .Where(id => AssessmentRetention.CountPhonologyExampleSetReferences(connection, transaction, id) == 0)
             .ToHashSet(StringComparer.Ordinal);
@@ -140,14 +150,13 @@ internal static class ClosedProposalEvidence
         }
 
         var reportIds = keys.Select(key => ExportBindingPrefix + key).ToArray();
-        if (plan is null) DeleteJobRows(connection, transaction, reportIds, reviewReports, jobIds);
-        else plan.RecordJobs(jobIds, reviewReports, reportIds);
+        plan.RecordJobs(jobIds, reviewReports, reportIds);
         if (owners.Count == 0 && !fullPass) return ClosedEvidenceEviction.None;
 
         var sweep = fullPass ? proposals : owners;
         var before = AssessmentCounts(connection, transaction, sweep);
-        var assessments = AssessmentRetention.SweepClosedProposals(connection, transaction, lease, sweep, currentEvidence,
-            out var invocations, plan);
+        var assessments = AssessmentRetention.PlanClosedProposals(connection, transaction, plan, sweep, currentEvidence,
+            out var invocations);
         var after = AssessmentCounts(connection, transaction, sweep);
         var released = owners.Concat(before.Where(pair => after.GetValueOrDefault(pair.Key) < pair.Value).Select(pair => pair.Key))
             .ToHashSet(StringComparer.Ordinal);
@@ -187,35 +196,48 @@ internal static class ClosedProposalEvidence
     internal static SidecarSweep SweepFiles(MotifDatabase database, CancellationToken cancellationToken = default)
     {
         long removed = 0;
-        var bound = new HashSet<string>(StringComparer.Ordinal);
-        using (var connection = database.OpenConnection())
-        using (var command = connection.CreateCommand())
+        IReadOnlyList<string> unbound;
+        using (var connection = database.OpenConnection()) unbound = UnboundExports(connection, null, database.FullPath);
+        foreach (var path in unbound)
         {
-            command.CommandText = "SELECT ReportId FROM Reports WHERE Kind = 'trial-export-binding';";
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-                if (reader.GetString(0).StartsWith(ExportBindingPrefix, StringComparison.Ordinal))
-                    bound.Add(reader.GetString(0)[ExportBindingPrefix.Length..]);
+            cancellationToken.ThrowIfCancellationRequested();
+            removed += Delete(path);
         }
-        var exports = MotifDatabase.TrialExportDirectory(Path.GetFullPath(database.FullPath));
-        try
-        {
-            if (Directory.Exists(exports) && (File.GetAttributes(exports) & FileAttributes.ReparsePoint) == 0)
-                foreach (var path in Directory.EnumerateFiles(exports, "*.json"))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var key = Path.GetFileName(path).Split('.')[0];
-                    if (bound.Contains(key) || DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < UnboundAge) continue;
-                    removed += Delete(path);
-                }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
 
         var before = Size(database);
         try { ReviewInputArtifacts.TrySweep(database); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         var kept = Size(database);
         return new SidecarSweep(removed + Math.Max(0, before - kept), kept);
+    }
+
+    /// <summary>The export files no stored binding names that are old enough for a publisher to have bound them.</summary>
+    internal static IReadOnlyList<string> UnboundExports(SqliteConnection connection, SqliteTransaction? transaction,
+        string databasePath)
+    {
+        var bound = new HashSet<string>(StringComparer.Ordinal);
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "SELECT ReportId FROM Reports WHERE Kind = 'trial-export-binding';";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                if (reader.GetString(0).StartsWith(ExportBindingPrefix, StringComparison.Ordinal))
+                    bound.Add(reader.GetString(0)[ExportBindingPrefix.Length..]);
+        }
+        var doomed = new List<string>();
+        var exports = MotifDatabase.TrialExportDirectory(Path.GetFullPath(databasePath));
+        try
+        {
+            if (Directory.Exists(exports) && (File.GetAttributes(exports) & FileAttributes.ReparsePoint) == 0)
+                foreach (var path in Directory.EnumerateFiles(exports, "*.json"))
+                {
+                    var key = Path.GetFileName(path).Split('.')[0];
+                    if (!bound.Contains(key) && DateTime.UtcNow - File.GetLastWriteTimeUtc(path) >= UnboundAge) doomed.Add(path);
+                }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        return doomed;
     }
 
     /// <summary>The bytes the three sidecar folders hold now.</summary>

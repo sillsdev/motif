@@ -54,6 +54,7 @@ internal sealed class RetentionPlan : IDisposable
     private readonly SqliteConnection _connection;
     private readonly SqliteTransaction? _transaction;
     private readonly List<Step> _steps = [];
+    private IReadOnlyList<string> _files = [];
     private bool _shadowing;
 
     /// <summary>Starts an empty plan whose views read through <paramref name="connection"/>.</summary>
@@ -92,6 +93,7 @@ internal sealed class RetentionPlan : IDisposable
                         text.Append("d:").AppendJoin(',', differences.ProposalIds).Append('\n');
                         break;
                 }
+            text.Append("f:").AppendJoin('\n', _files);
             return "plan-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
         }
     }
@@ -139,6 +141,12 @@ internal sealed class RetentionPlan : IDisposable
     {
         if (proposalIds.Count > 0) _steps.Add(new DifferencesStep([.. proposalIds.Order(StringComparer.Ordinal)]));
     }
+
+    /// <summary>Records every file and folder the release deletes outside the store, so the id covers them.</summary>
+    internal void RecordFiles(IEnumerable<string> paths) => _files = [.. paths.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    /// <summary>The files and folders the plan removes outside the store, sorted.</summary>
+    internal IReadOnlyList<string> Files => _files;
 
     /// <summary>The Assessments the plan removes.</summary>
     internal int AssessmentCount => _steps.OfType<AssessmentsStep>().Sum(step => step.Ids.Count);

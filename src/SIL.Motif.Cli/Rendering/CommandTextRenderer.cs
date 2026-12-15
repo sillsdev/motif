@@ -1107,6 +1107,8 @@ public static class CommandTextRenderer
                 retained.Name, retained.Bytes,
                 retained.RetainedBy.Count == 0 ? CliStrings.StorePrunePlanNoRetainer : string.Join("; ", retained.RetainedBy),
                 retained.More == 0 ? "" : string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanMore, retained.More)));
+        foreach (var file in r.Files ?? [])
+            lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanFile, file));
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }
 

@@ -28,6 +28,7 @@ internal static class CliStrings
     internal static string StorePrunePlanFormat => Resources.GetString(nameof(StorePrunePlanFormat))!;
     internal static string StorePrunePlanGroup => Resources.GetString(nameof(StorePrunePlanGroup))!;
     internal static string StorePrunePlanRetained => Resources.GetString(nameof(StorePrunePlanRetained))!;
+    internal static string StorePrunePlanFile => Resources.GetString(nameof(StorePrunePlanFile))!;
     internal static string StorePrunePlanMore => Resources.GetString(nameof(StorePrunePlanMore))!;
     internal static string StorePrunePlanNoRetainer => Resources.GetString(nameof(StorePrunePlanNoRetainer))!;
 }

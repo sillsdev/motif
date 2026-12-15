@@ -83,12 +83,9 @@ internal static class AssessmentRetention
         return DeleteAssessments(connection, transaction, removable, removeInvocations: false).Count;
     }
 
-    /// <summary>
-    /// Prunes unreferenced standalone Assessments while the project parse lease is held. A <see langword="null"/> lease is
-    /// only for a dry run on a private temp-file copy of the store, which no parse can share.
-    /// </summary>
+    /// <summary>Prunes unreferenced standalone Assessments while the project parse lease is held.</summary>
     public static int SweepStandalone(SqliteConnection connection, SqliteTransaction transaction,
-        ProjectParseLease? lease, int keepPerKind, IReadOnlyCollection<string> currentEvidence) =>
+        ProjectParseLease lease, int keepPerKind, IReadOnlyCollection<string> currentEvidence) =>
         SweepStandalone(connection, transaction, lease, keepPerKind, currentEvidence, out _);
 
     /// <summary>
@@ -113,16 +110,28 @@ internal static class AssessmentRetention
     /// artifacts of Assessments that were removed.
     /// </summary>
     public static int SweepStandalone(SqliteConnection connection, SqliteTransaction transaction,
-        ProjectParseLease? lease, int keepPerKind, IReadOnlyCollection<string> currentEvidence,
+        ProjectParseLease lease, int keepPerKind, IReadOnlyCollection<string> currentEvidence,
         out IReadOnlyList<string> removedInvocations, CancellationToken cancellationToken = default,
-        Action<string>? progress = null, RetentionPlan? plan = null)
+        Action<string>? progress = null)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        lease.EnsureHeld(connection);
+        using var plan = new RetentionPlan(connection, transaction);
+        var count = PlanStandalone(connection, transaction, plan, keepPerKind, currentEvidence, out removedInvocations,
+            cancellationToken, progress);
+        plan.Replay(lease, cancellationToken, progress);
+        return count;
+    }
+
+    /// <summary>Records what a standalone sweep would remove, deleting nothing.</summary>
+    internal static int PlanStandalone(SqliteConnection connection, SqliteTransaction transaction, RetentionPlan plan,
+        int keepPerKind, IReadOnlyCollection<string> currentEvidence, out IReadOnlyList<string> removedInvocations,
+        CancellationToken cancellationToken = default, Action<string>? progress = null)
     {
         removedInvocations = [];
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(keepPerKind);
         ArgumentNullException.ThrowIfNull(currentEvidence);
-        lease?.EnsureHeld(connection);
-        if (plan is null) BeforeAssessmentBindingRepository.Prune(connection, transaction);
-        else plan.RecordBindings(BeforeAssessmentBindingRepository.Prunable(connection, transaction));
+        plan.RecordBindings(BeforeAssessmentBindingRepository.Prunable(connection, transaction));
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var removable = ReadIds(connection, transaction, """
             SELECT AssessmentId FROM (
@@ -162,12 +171,23 @@ internal static class AssessmentRetention
     /// the run directories nothing else needs, for the caller to delete after the transaction commits.
     /// </summary>
     public static int SweepSupersededTrials(SqliteConnection connection, SqliteTransaction transaction,
-        ProjectParseLease? lease, out IReadOnlyList<string> removedInvocations,
-        CancellationToken cancellationToken = default, RetentionPlan? plan = null)
+        ProjectParseLease lease, out IReadOnlyList<string> removedInvocations,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        lease.EnsureHeld(connection);
+        using var plan = new RetentionPlan(connection, transaction);
+        var count = PlanSupersededTrials(connection, transaction, plan, out removedInvocations, cancellationToken);
+        plan.Replay(lease, cancellationToken, null);
+        return count;
+    }
+
+    /// <summary>Records what <see cref="SweepSupersededTrials"/> would remove, deleting nothing.</summary>
+    internal static int PlanSupersededTrials(SqliteConnection connection, SqliteTransaction transaction, RetentionPlan plan,
+        out IReadOnlyList<string> removedInvocations, CancellationToken cancellationToken = default)
     {
         removedInvocations = [];
         cancellationToken.ThrowIfCancellationRequested();
-        lease?.EnsureHeld(connection);
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var removable = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments WHERE ProposalId IS NOT NULL;");
         removable.IntersectWith(SupersededTrials.Find(connection, transaction).SelectMany(trial => trial.AssessmentIds));
@@ -187,11 +207,23 @@ internal static class AssessmentRetention
     /// after the transaction commits.
     /// </summary>
     public static int SweepClosedProposals(SqliteConnection connection, SqliteTransaction transaction,
-        ProjectParseLease? lease, IReadOnlyCollection<string> proposalIds, IReadOnlyCollection<string> currentEvidence,
-        out IReadOnlyList<string> removedInvocations, RetentionPlan? plan = null)
+        ProjectParseLease lease, IReadOnlyCollection<string> proposalIds, IReadOnlyCollection<string> currentEvidence,
+        out IReadOnlyList<string> removedInvocations)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        lease.EnsureHeld(connection);
+        using var plan = new RetentionPlan(connection, transaction);
+        var count = PlanClosedProposals(connection, transaction, plan, proposalIds, currentEvidence, out removedInvocations);
+        plan.Replay(lease, default, null);
+        return count;
+    }
+
+    /// <summary>Records what <see cref="SweepClosedProposals"/> would remove, deleting nothing.</summary>
+    internal static int PlanClosedProposals(SqliteConnection connection, SqliteTransaction transaction, RetentionPlan plan,
+        IReadOnlyCollection<string> proposalIds, IReadOnlyCollection<string> currentEvidence,
+        out IReadOnlyList<string> removedInvocations)
     {
         removedInvocations = [];
-        lease?.EnsureHeld(connection);
         if (proposalIds.Count == 0) return 0;
         var owners = proposalIds.ToHashSet(StringComparer.Ordinal);
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
@@ -223,7 +255,7 @@ internal static class AssessmentRetention
     private static HashSet<string> RemoveUnneeded(SqliteConnection connection, SqliteTransaction transaction,
         HashSet<string> removable, IReadOnlyCollection<string> currentEvidence,
         HashSet<string> all, List<(string Artifact, string[] Requires)> artifacts, CancellationToken cancellationToken,
-        Action<string>? progress, RetentionPlan? plan, string phase)
+        Action<string>? progress, RetentionPlan plan, string phase)
     {
         if (removable.Count == 0) return [];
         foreach (var (_, held) in Holds(connection, transaction, currentEvidence, all)) removable.ExceptWith(held);
@@ -248,16 +280,9 @@ internal static class AssessmentRetention
                      WHERE json_extract(i.EvidenceJson, '$.StoppedWordRetry.RetryInvocationId') IS NOT NULL;
                      """))
             if (removable.Contains(assessment)) found.Add((retry, [assessment]));
-        if (plan is not null)
-        {
-            plan.RecordAssessments(phase, removable, found);
-            artifacts.AddRange(found);
-            return removable;
-        }
-        var deleted = DeleteAssessments(connection, transaction, removable, removeInvocations: true, cancellationToken,
-            progress);
+        plan.RecordAssessments(phase, removable, found);
         artifacts.AddRange(found);
-        return deleted;
+        return removable;
     }
 
     /// <summary>Deletes exactly the Assessments a plan recorded, with the runs only they named.</summary>

@@ -26,10 +26,12 @@ namespace SIL.Motif.Worker.Store;
 /// <param name="Retained">
 /// A dry run only: the largest referenced entries with the stores and records that name them, so the pin can be found.
 /// </param>
+/// <param name="Paths">Every file and folder the sweep removed, or in a dry run would remove, sorted.</param>
 public sealed record UserDataSweepResult(int RunsRemoved, int SourcesRemoved, int BaselinesRemoved,
     int ProjectsForgotten, long BytesRemoved, long BytesKept, int UnreadableStores, IReadOnlyList<string> Failures,
     IReadOnlyDictionary<string, int>? Kept = null,
-    IReadOnlyList<SweepGroup>? Groups = null, IReadOnlyList<SweepRetained>? Retained = null);
+    IReadOnlyList<SweepGroup>? Groups = null, IReadOnlyList<SweepRetained>? Retained = null,
+    IReadOnlyList<string>? Paths = null);
 
 /// <summary>The entries of one family that share a disposition (<c>removed</c> or <c>kept</c>) and reason.</summary>
 public sealed record SweepGroup(string Family, string Disposition, string Reason, int Count, long Bytes);
@@ -343,14 +345,16 @@ public sealed class UserDataSweep
     {
         var now = _clock.GetUtcNow().UtcDateTime;
         var failures = new List<string>();
+        var paths = new List<string>();
         foreach (var workspace in Directory.EnumerateDirectories(_root))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_dryRun || !Directory.Exists(Path.Combine(workspace, "artifacts", "effects"))) continue;
+            if (!Directory.Exists(Path.Combine(workspace, "artifacts", "effects"))) continue;
             try
             {
                 var cleaner = new WorkspaceCleaner(new WorkspaceOwnership(_root));
-                var result = cleaner.CleanupEffects(Path.GetFileName(workspace), new DateTimeOffset(now, TimeSpan.Zero));
+                var result = cleaner.CleanupEffects(Path.GetFileName(workspace), new DateTimeOffset(now, TimeSpan.Zero), _dryRun);
+                paths.AddRange(result.DeletedPaths);
                 failures.AddRange(result.Failures.Select(failure => failure.Path + ": " + failure.Message));
             }
             catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
@@ -385,6 +389,7 @@ public sealed class UserDataSweep
                     _projects.Forget(project.WorkspaceKey);
                     File.Delete(marker);
                 }
+                paths.Add("known-project:" + project.WorkspaceKey);
                 forgotten++;
             }
             else missingProjects++;
@@ -493,7 +498,7 @@ public sealed class UserDataSweep
             : null;
         return new UserDataSweepResult(counts.GetValueOrDefault("assessment-runs"),
             counts.GetValueOrDefault("assessment-sources"), counts.GetValueOrDefault("baselines"), forgotten,
-            removedBytes, remaining, unreadable, failures, kept, groups, retained);
+            removedBytes, remaining, unreadable, failures, kept, groups, retained, [.. paths.Order(StringComparer.Ordinal)]);
 
         string KeptReason(Entry entry) => keptBy[entry];
 
@@ -526,6 +531,9 @@ public sealed class UserDataSweep
                         if (File.Exists(sidecar)) File.Delete(sidecar);
                 }
                 removedBy[entry] = reason;
+                paths.Add(entry.Path);
+                foreach (var sidecar in new[] { entry.Path + ".owner", entry.Path + ".prune" })
+                    if (_dryRun && File.Exists(sidecar)) paths.Add(sidecar);
                 removedBytes += entry.Bytes;
                 remaining -= entry.Bytes;
                 counts[entry.Family] = counts.GetValueOrDefault(entry.Family) + 1;
