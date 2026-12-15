@@ -16,7 +16,7 @@ public sealed class TimingLaneContractTests
         (bool OnPool, string? Name) ticked = default;
         var ticks = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var watching = RealLane.Instance.Watch("contract-watch", TimeSpan.FromMilliseconds(10), () =>
+        var watching = RealLane.Instance.Watch("cwatch", TimeSpan.FromMilliseconds(10), () =>
         {
             ticked = (Thread.CurrentThread.IsThreadPoolThread, Thread.CurrentThread.Name);
             ticks.TrySetResult();
@@ -27,14 +27,14 @@ public sealed class TimingLaneContractTests
         await watching.WaitAsync(BoundedWait);
 
         Assert.False(ticked.OnPool);
-        Assert.Equal("motif-timing-contract-watch", ticked.Name);
+        Assert.Equal("mt-cwatch", ticked.Name);
     }
 
     [Fact]
     public async Task ARealBlockRunsOffThePoolAndReturnsItsValue()
     {
         (bool OnPool, string? Name) called = default;
-        var block = RealLane.Instance.Block("contract-block", () =>
+        var block = RealLane.Instance.Block("cblock", () =>
         {
             called = (Thread.CurrentThread.IsThreadPoolThread, Thread.CurrentThread.Name);
             return 7;
@@ -43,7 +43,7 @@ public sealed class TimingLaneContractTests
 
         Assert.Equal(7, result);
         Assert.False(called.OnPool);
-        Assert.Equal("motif-timing-contract-block", called.Name);
+        Assert.Equal("mt-cblock", called.Name);
     }
 
     [Fact]
@@ -83,6 +83,34 @@ public sealed class TimingLaneContractTests
 
         Assert.Equal(0, ticks);
         Assert.Equal(1, lasts);
+    }
+
+    [Fact]
+    public async Task ARealWatchThatWaitsFirstTicksOnceTheIntervalHasPassed()
+    {
+        using var stop = new CancellationTokenSource();
+        var ticks = 0;
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var watching = RealLane.Instance.Watch("cwaitfirst", TimeSpan.FromMilliseconds(10), () =>
+        {
+            if (Interlocked.Increment(ref ticks) == 2) second.TrySetResult();
+            return true;
+        }, stop.Token, tickFirst: false);
+
+        await second.Task.WaitAsync(BoundedWait);
+        stop.Cancel();
+        await watching.WaitAsync(BoundedWait);
+
+        Assert.True(ticks >= 2);
+    }
+
+    [Fact]
+    public void ASteppedLaneRefusesAnIntervalThatCouldNeverAdvance()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.Parse("2026-01-01T00:00:00Z"));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            lane.Watch("zero", TimeSpan.Zero, () => true, CancellationToken.None));
     }
 
     [Fact]

@@ -13,6 +13,7 @@ public sealed class SteppedLane(DateTimeOffset start) : ITimingLane, IDisposable
     public Task Watch(string name, TimeSpan interval, Func<bool> tick, CancellationToken stop, bool tickFirst = true,
         Action? last = null)
     {
+        if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
         var watcher = new Watcher(interval, tick, last, stop);
         lock (_watchers) _watchers.Add(watcher);
         stop.Register(watcher.Stop);

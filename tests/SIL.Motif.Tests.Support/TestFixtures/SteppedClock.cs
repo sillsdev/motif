@@ -1,7 +1,7 @@
 namespace SIL.Motif.Tests.TestFixtures;
 
 /// <summary>A clock and timer source that moves only when a test advances it.</summary>
-    public sealed class SteppedClock(DateTimeOffset now) : TimeProvider, IDisposable
+public sealed class SteppedClock(DateTimeOffset now) : TimeProvider, IDisposable
 {
     private readonly object _gate = new();
     private readonly List<SteppedTimer> _timers = [];
