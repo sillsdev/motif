@@ -8,7 +8,7 @@ namespace SIL.Motif.Host;
 
 /// <summary>
 /// Derives every machine-wide lock name, lock file path and temp root Motif uses, so two processes that must meet at
-/// one lock compute the same name and a test scope can move them all.
+/// one lock compute the same name.
 /// </summary>
 /// <remarks>
 /// A name or temp path is built here and nowhere else; the test-hygiene rules ban a raw temp-path call outside this file.

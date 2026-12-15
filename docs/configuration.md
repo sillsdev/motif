@@ -35,10 +35,8 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_PARSER_MEMORY_LIMIT` | operators | The memory ceiling for one parser process: a size such as 4GiB, a percentage, or none. |
 | `MOTIF_SESSION` | operators | Names the session a CLI call is logged under. |
 | `MOTIF_SLDR_ONLINE` | operators | Set to allow SLDR lookups over the network; by default a project open never goes online. |
-| `MOTIF_SUPPRESS_KICK` | operators | Starts no background runner after a command; set it when something else starts and manages the runner. |
 | `MOTIF_TRIAL_SCRATCH_ROOT` | operators | Relocates the private Trial copies, so two processes or installations never share a folder. |
 | `MOTIF_WARM_PARSER` | operators | Set to 0 to keep Try a Word on the cold parser path in a long-lived host. |
-| `MOTIF_WORKER_EXE` | operators | The runner executable to start in place of the one beside the CLI. |
 | `MOTIF_WORKER_ROOT` | operators | Moves everything the runner owns (jobs, invocation records, scratch); an operator running two installations sets it. |
 | `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH` | operators | Selects the shared writing-system repository folder in place of the one FieldWorks keeps. |
 | `MOTIF_TEST_BUSY_PARSER_REFUSAL_CLEAR_FOR` | tests | A project path whose parser-refusal clear fails as a locked database does. |
@@ -56,7 +54,9 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_TEST_SLDR_CACHE_PATH` | tests | Points a process's SLDR cache at a private folder instead of the machine-wide one. |
 | `MOTIF_TEST_SOURCE_INDEX_READ_MARKER` | tests | A marker file path that holds the source-index read open until the test releases it. |
 | `MOTIF_TEST_STORAGE_UNAVAILABLE_FOR` | tests | A store path whose metadata read fails as a storage outage does. |
+| `MOTIF_TEST_SUPPRESS_KICK` | tests | Starts no background runner after a command; a test that starts and manages its own runner sets it. |
 | `MOTIF_TEST_UPDATE_GATE_NAMESPACE` | tests | Gives a test process its own update gate. |
+| `MOTIF_TEST_WORKER_EXE` | tests | The runner executable to start in place of the one beside the CLI. |
 | `MOTIF_TEST_WORKER_LOCK_NAMESPACE` | tests | Folder that holds a test process's worker lock files. |
 | `MOTIF_TEST_WORKER_LOCK_REGISTRY_NAMESPACE` | tests | Gives a test process its own worker lock registry. |
 <!-- motif-settings:end -->
