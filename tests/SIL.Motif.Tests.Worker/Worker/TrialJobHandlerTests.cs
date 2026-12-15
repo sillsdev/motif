@@ -544,42 +544,6 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.False(Directory.Exists(sharedSources));
         Assert.Single(sourceCopies);
         Assert.Equal(sourceBytes, sourceCopies.Sum(path => new FileInfo(path).Length));
-
-        using var replay = StatsEvidenceReplay.Create(invocation, assessment.CachePath!, assessment.CacheDigest!);
-        Assert.Equal(invocation.SourceBytesSha256, BatchInvocationEvidence.DigestFile(replay.GrammarPath));
-    }
-
-    [Fact]
-    public void HistoricalSharedAssessmentSourceRemainsReadableForStatsReplay()
-    {
-        var stagingDirectory = Path.Combine(_root, "legacy-staging");
-        Directory.CreateDirectory(stagingDirectory);
-        var stagedSource = Path.Combine(stagingDirectory, "source.fwdata");
-        var sourceBytes = System.Text.Encoding.UTF8.GetBytes("historical shared source fixture");
-        File.WriteAllBytes(stagedSource, sourceBytes);
-        var sourceDigest = BatchInvocationEvidence.DigestFile(stagedSource);
-        var sharedSource = AssessmentSourceArtifactStore.Persist(_root, stagedSource, sourceDigest);
-        AssessmentSourceArtifactStore.Verify(sharedSource, sourceDigest);
-        var cachePath = Path.Combine(_root, "legacy-stats.sqlite");
-        File.WriteAllBytes(cachePath, [1, 2, 3, 4]);
-        var cacheDigest = BatchInvocationEvidence.DigestFile(cachePath);
-        var invocation = new BatchInvocationEvidence("historical-invocation", sharedSource, sourceDigest,
-            "sha256:" + new string('1', 64), "words.txt", "sha256:" + new string('2', 64),
-            "out.tsv", "sha256:" + new string('3', 64), "stderr.txt", "sha256:" + new string('4', 64),
-            null, ParserWorkLimit.Default, 1);
-        var assessmentId = CanonicalId.Mint("assessment/").Value;
-        var selection = Selection.Create("historical", []);
-        _assessments.Record(new NewAssessmentRecord(assessmentId, null, null, "pangloss",
-            AssessmentKind.ObjectTiming.ToStoredKind(), "{}", "sha256:" + new string('5', 64),
-            new AssessmentSubject.Words(selection, "none", "1"), "{}", null, null, sourceDigest,
-            null, null, null,
-            new AssessmentRecordMaterial.Words([], cachePath, cacheDigest, [], invocation)));
-
-        var stored = _assessments.Get(assessmentId);
-        Assert.Equal(sharedSource, stored.Invocation!.SourcePath);
-        using var replay = StatsEvidenceReplay.Create(stored.Invocation, stored.CachePath!, stored.CacheDigest!);
-        Assert.Equal(sourceBytes, File.ReadAllBytes(replay.GrammarPath));
-        Assert.Equal(sourceDigest, BatchInvocationEvidence.DigestFile(replay.GrammarPath));
     }
 
     [Fact]
@@ -1272,7 +1236,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     private static SIL.Motif.Host.PanGloss.BatchInvocationEvidence SecondPassInvocation(string id, string words, double seconds, string? failure = null) =>
         new(id, "source.fwdata", "sha256:" + new string('1', 64), "sha256:" + new string('2', 64), "words.txt",
             "sha256:" + new string('3', 64), "out.tsv", "sha256:" + new string('4', 64), "stderr.txt",
-            "sha256:" + new string('5', 64), 700, SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 1, false)
+            "sha256:" + new string('5', 64), 700, SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 1)
         {
             StoppedWordRetry = new SIL.Motif.Host.PanGloss.StoppedWordRetry(0, 2, 2, 1, 1, "retry", "", "", "", "", words)
             {
@@ -1413,7 +1377,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference),
             new TrialJobInput(BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "second pass e2e"), null, ReviewInputs: reference));
         // The fake candidate has no grammar, so its "unavailable" notes are dropped.
-        static IEnumerable<AssessedWord> Rows(ProducedAssessment produced) => AssessmentMaterial.From(produced.Raw).Words
+        static IEnumerable<AssessedWord> Rows(ProducedAssessment produced) => AssessmentMaterial.From(produced.Raw)
             .Select(word => word with { Morphology = word.Morphology! with { Unavailable = [] } });
         capture.Before(null, Rows(before), [before.Invocation], retained: false, fresh: true);
         capture.After(null, Rows(after), [after.Invocation]);
@@ -2420,29 +2384,6 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Contains(UnanalysedWordform, assessment.Selection.Words);
     }
 
-    [Fact]
-    public void AnObjectTimingAssessmentRecordsTheCachePathAndDigestWithNoWordRows()
-    {
-        const string cachePath = @"C:\stats\pangloss-cache.db";
-        var cacheDigest = "sha256:" + new string('7', 64);
-        using var lanes = new ProjectLaneRegistry(_ => _token);
-        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.ObjectTiming],
-            _ => new AssessmentRaw.FileCache(cachePath, cacheDigest)));
-        var proposalId = CanonicalId.Mint("proposal/");
-        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "object timing text");
-        SaveCommittedProposal(proposalId, proposalJson);
-
-        var job = CreateTrialJob(proposalJson);
-        var completed = RunAndFinish(handler, job);
-
-        Assert.Equal(JobStatus.Completed, completed.Status);
-        var header = Assert.Single(_assessments.ListByProposal(proposalId));
-        var full = _assessments.Get(header.AssessmentId);
-        Assert.Equal(cachePath, full.CachePath);
-        Assert.Equal(cacheDigest, full.CacheDigest);
-        Assert.Empty(full.Words!);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -3214,8 +3155,6 @@ public sealed class TrialJobHandlerTests : IDisposable
     {
         private readonly FakeAssessor _assessor;
         private readonly Action? _afterProduction;
-        private string? _cachePath;
-        private string? _cacheDigest;
         private string? _projectPath;
 
         public TrialArtifactAssessor(string runRoot, Action? afterProduction = null,
@@ -3223,10 +3162,8 @@ public sealed class TrialJobHandlerTests : IDisposable
         {
             RunRoot = runRoot;
             _afterProduction = afterProduction;
-            _assessor = new FakeAssessor("pangloss", kinds ?? [AssessmentKind.ObjectTiming],
-                rawForScope: (scope, _, kind) => kind == AssessmentKind.ObjectTiming
-                    ? new AssessmentRaw.FileCache(_cachePath!, _cacheDigest!)
-                    : new AssessmentRaw.Batch(new BatchAnalysis(scope.WordForms.Select((word, index) =>
+            _assessor = new FakeAssessor("pangloss", kinds ?? [AssessmentKind.Coverage],
+                rawForScope: (scope, _, kind) => new AssessmentRaw.Batch(new BatchAnalysis(scope.WordForms.Select((word, index) =>
                         new WordAnalysis(index, word, 1, WordOutcome.NoAnalysis, "none")).ToArray(),
                         1000, _projectPath!, []) { PerWordParserWorkLimit = scope.PerWordParserWorkLimit }))
             {

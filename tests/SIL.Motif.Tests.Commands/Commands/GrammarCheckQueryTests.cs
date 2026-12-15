@@ -1810,9 +1810,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         Assert.Equal(WarningWordsPath.ThroughEnvironmentsAndRules, reach["natural-class"]!.Path);
         Assert.Empty(reach["natural-class"]!.AllomorphIds);
         Assert.Equal([WarningAttributionReason.UnresolvedEnvironmentNotation], reach["natural-class"]!.AttributionLimits);
-        Assert.Equal([new TraceTimingKey("phon_rule", Id(grammar.Harmony))], reach["natural-class"]!.TimingKeys);
-        Assert.Equal([new TraceTimingKey("phon_rule", Id(grammar.Harmony))], reach["rule"]!.TimingKeys);
-        Assert.Equal(WarningWordsPath.RuleTimes, reach["rule"]!.Path);
+        Assert.Equal((WarningWordsPath.ProjectWide, WarningAttributionReason.NoWordAttribution),
+            (reach["rule"]!.Path, reach["rule"]!.Reason));
         Assert.Equal((WarningWordsPath.Spelling, "u"), (reach["phoneme"]!.Path, Assert.Single(reach["phoneme"]!.Spellings)));
         Assert.Equal((WarningWordsPath.Spelling, "ng"), (reach["letter"]!.Path, Assert.Single(reach["letter"]!.Spellings)));
         Assert.Equal((WarningWordsPath.MissingObject, WarningAttributionReason.StaleGuid),

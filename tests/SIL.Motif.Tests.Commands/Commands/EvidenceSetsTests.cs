@@ -112,7 +112,7 @@ public sealed class EvidenceSetsTests : IDisposable
     }
 
     private static BatchInvocationEvidence Invocation(string id) => new(id, "source", "digest", "digest",
-        "words", "digest", "tsv", "digest", "stderr", "digest", 1000, ParserWorkLimit.Default, 1, false);
+        "words", "digest", "tsv", "digest", "stderr", "digest", 1000, ParserWorkLimit.Default, 1);
 
     private sealed class ProjectFixture : IDisposable
     {

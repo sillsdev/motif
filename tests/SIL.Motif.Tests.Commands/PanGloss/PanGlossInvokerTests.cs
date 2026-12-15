@@ -332,22 +332,6 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Contains(seen, item => item.Completed == 2 && item.Total == 2 && item.CurrentWord is null);
     }
 
-    [Fact]
-    public async Task Stats_ArgvIsStatsGrammarCacheThenForwardedInOrder_AndCompletedCarriesBothStreams()
-    {
-        var grammar = Project("stats");
-        var cache = Path.Combine(_root, "stats.cache");
-        using var invoker = Invoker();
-
-        var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Stats(grammar, cache, ["--group", "word", "--json"]),
-            "test:stats", CancellationToken.None);
-
-        var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        JsonAssert.HasMember(completed.Output, "orientation", "word");
-        Assert.Equal(["stats", grammar, "--cache", cache, "--group", "word", "--json"], Argv(grammar));
-    }
-
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
@@ -396,7 +380,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         {
             using var invoker = Invoker();
             var outcome = await invoker.RunAsync(
-                new PanGlossRequest.Stats(grammar, Path.Combine(_root, "cache"), []),
+                new PanGlossRequest.Import(grammar, Path.Combine(_root, "grammar.json")),
                 "test:dotnet-root-environment", CancellationToken.None);
 
             Assert.IsType<PanGlossOutcome.Completed>(outcome);
@@ -419,7 +403,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         {
             using var invoker = Invoker();
             var outcome = await invoker.RunAsync(
-                new PanGlossRequest.Stats(grammar, Path.Combine(_root, "cache"), []),
+                new PanGlossRequest.Import(grammar, Path.Combine(_root, "grammar.json")),
                 "test:minimal-environment", CancellationToken.None);
 
             Assert.IsType<PanGlossOutcome.Completed>(outcome);
@@ -533,45 +517,6 @@ public sealed class PanGlossInvokerTests : IDisposable
             "--work-cap", "700"], Argv(grammar));
     }
 
-    [Fact]
-    public async Task ARuleCostsRequestAsksForTheCostliestObjectsUnderTheWorkLimitWithoutATrace()
-    {
-        var grammar = Project("rule-costs");
-        FakeParser.Behave(_root, new
-        {
-            RuleCostsJson = "{\"topN\":25,\"objectCount\":1,\"workSteps\":100,\"attributedWorkSteps\":90,\"unattributedWorkSteps\":10," +
-                "\"stopped\":false,\"reproducible\":true,\"objects\":[{\"kind\":\"morphRule\",\"key\":\"mr1\",\"label\":\"N+V compound\"," +
-                "\"stratum\":\"Main\",\"direction\":\"analysis\",\"work_steps\":90,\"attempts\":4,\"outputs\":1,\"selfElapsedNs\":null}]}",
-        });
-        using var invoker = Invoker();
-
-        var outcome = await invoker.RunAsync(new PanGlossRequest.RuleCosts(grammar, "motifa", 25) { ParserWorkLimit = 700 },
-            "test:rule-costs", CancellationToken.None);
-
-        var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        Assert.Equal(["parse", grammar, "motifa", "--rule-costs=25", "--work-cap", "700"], Argv(grammar));
-        Assert.True(PanGlossRuleCosts.TryRead(completed.Output, out var costs, out _));
-        Assert.Equal(90, Assert.Single(costs!.Objects).WorkSteps);
-        Assert.Equal("N+V compound", costs.Objects[0].Label);
-    }
-
-    [Fact]
-    public async Task ARuleCostsRequestIsUnavailableWhenTheParserDoesNotDeclareTheFlag()
-    {
-        var grammar = Project("rule-costs-capability");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "rule-costs-capability-parser"));
-        FakeParser.OmitDescribeEntries(executable, "parse --rule-costs");
-        using var queue = NewQueue();
-        using var invoker = new PanGlossInvoker(executable, queue);
-
-        var outcome = await invoker.RunAsync(new PanGlossRequest.RuleCosts(grammar, "motifa", 25),
-            "test:rule-costs-capability", CancellationToken.None);
-
-        var unavailable = Assert.IsType<PanGlossOutcome.Unavailable>(outcome);
-        Assert.Contains("parse --rule-costs", unavailable.Message, StringComparison.Ordinal);
-        Assert.Equal(["describe"], FakeParser.Invocations(executable));
-    }
-
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -619,79 +564,6 @@ public sealed class PanGlossInvokerTests : IDisposable
 
         var refused = Assert.IsType<PanGlossOutcome.Refused>(outcome);
         Assert.Contains("load failed", refused.Detail, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task StatsChecksTheCallersForwardedFlagsBeforeLaunchingStats()
-    {
-        var grammar = Project("stats-capability");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "stats-capability-parser"));
-        using var queue = NewQueue();
-        using var invoker = new PanGlossInvoker(executable, queue);
-
-        var outcome = await invoker.RunAsync(new PanGlossRequest.Stats(grammar, Path.Combine(_root, "stats.cache"),
-            ["--custom-filter", "selected"]), "test:stats-capability", CancellationToken.None);
-
-        var unavailable = Assert.IsType<PanGlossOutcome.Unavailable>(outcome);
-        Assert.Contains("stats --custom-filter", unavailable.Message, StringComparison.Ordinal);
-        Assert.Equal(["describe"], FakeParser.Invocations(executable));
-    }
-
-    [Fact]
-    public async Task StatsAcceptsInlineValuesForAdvertisedFlagsAndPreservesArgv()
-    {
-        var grammar = Project("stats-inline-values");
-        var cache = Path.Combine(_root, "stats-inline-values.cache");
-        using var invoker = Invoker();
-
-        var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Stats(grammar, cache, ["--group=word", "--json"]),
-            "test:stats-inline-values", CancellationToken.None);
-
-        var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        JsonAssert.HasMember(completed.Output, "orientation", "word");
-        Assert.Equal(["stats", grammar, "--cache", cache, "--group=word", "--json"], Argv(grammar));
-    }
-
-    [Fact]
-    public async Task StatsRefusesInlineValuesForAdvertisedSwitches()
-    {
-        var grammar = Project("stats-inline-switch");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "stats-inline-switch-parser"));
-        FakeParser.AddStatsDescribeFlags(executable, ("--custom-switch", false));
-        using var queue = NewQueue();
-        using var invoker = new PanGlossInvoker(executable, queue);
-
-        var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Stats(grammar, Path.Combine(_root, "stats-inline-switch.cache"),
-                ["--custom-switch=value"]),
-            "test:stats-inline-switch", CancellationToken.None);
-
-        var unavailable = Assert.IsType<PanGlossOutcome.Unavailable>(outcome);
-        Assert.Contains("stats --custom-switch", unavailable.Message, StringComparison.Ordinal);
-        Assert.Equal(["describe"], FakeParser.Invocations(executable));
-    }
-
-    [Theory]
-    [InlineData("--undeclared", false)]
-    [InlineData("--custom-switch", true)]
-    public async Task StatsDoesNotLetAValueTakeTheNextOption(string nextOption, bool advertised)
-    {
-        var grammar = Project("stats-missing-value");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "stats-missing-value-parser"));
-        if (advertised) FakeParser.AddStatsDescribeFlags(executable, (nextOption, false));
-        using var queue = NewQueue();
-        using var invoker = new PanGlossInvoker(executable, queue);
-
-        var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Stats(grammar, Path.Combine(_root, "stats-missing-value.cache"),
-                ["--group", nextOption]),
-            "test:stats-missing-value", CancellationToken.None);
-
-        var unavailable = Assert.IsType<PanGlossOutcome.Unavailable>(outcome);
-        Assert.Contains("does not accept a value for 'stats --group'", unavailable.Message,
-            StringComparison.Ordinal);
-        Assert.Equal(["describe"], FakeParser.Invocations(executable));
     }
 
     [Fact]
@@ -765,26 +637,6 @@ public sealed class PanGlossInvokerTests : IDisposable
         using var lease = completed.FactsArtifactLease;
         Assert.NotNull(completed.Facts);
         Assert.InRange(completed.Facts!.Path.Length, 1, 259);
-    }
-
-    [Fact]
-    public async Task FactsRequestImportsOnlyAnExplicitCacheAndManifestPair()
-    {
-        var snapshot = Snapshot("facts statistics");
-        var cache = Path.Combine(_root, "statistics.sqlite");
-        var manifest = Path.Combine(_root, "statistics-manifest.json");
-        File.WriteAllText(cache, "cache");
-        File.WriteAllText(manifest, "manifest");
-        using var invoker = Invoker();
-
-        var outcome = await invoker.RunAsync(new PanGlossRequest.Facts(snapshot, FactsContextJson,
-                Path.Combine(_root, "facts statistics"), cache, manifest),
-            "test:facts-statistics", CancellationToken.None);
-
-        Assert.True(outcome is PanGlossOutcome.Completed, outcome.Message);
-        Assert.Equal(["--stats", Path.GetFullPath(cache), "--stats-manifest", Path.GetFullPath(manifest)],
-            Argv(snapshot)[6..10]);
-        Assert.Equal("--json", Argv(snapshot)[10]);
     }
 
     [Fact]
@@ -1152,30 +1004,14 @@ public sealed class PanGlossInvokerTests : IDisposable
     }
 
     [Fact]
-    public async Task Stats_ANonZeroExitIsRefusedWithItsStandardError()
-    {
-        var grammar = Project("stats-fail");
-        FakeParser.Behave(_root, new { mode = "fail", exitCode = 3, standardError = "stats query exploded" });
-        using var invoker = Invoker();
-
-        var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Stats(grammar, Path.Combine(_root, "c"), []), "test:stats", CancellationToken.None);
-
-        var refused = Assert.IsType<PanGlossOutcome.Refused>(outcome);
-        Assert.Equal(3, refused.ExitCode);
-        Assert.Contains("stats query exploded", refused.StandardError, StringComparison.Ordinal);
-        Assert.Contains("pangloss stats exited 3", refused.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task ALargeStandardErrorDoesNotDeadlock_BecauseBothStreamsAreDrainedBeforeWaiting()
     {
-        var grammar = Project("stats-large");
+        var grammar = Project("large-standard-error");
         FakeParser.Behave(_root, new { mode = "fail", exitCode = 1, standardError = new string('x', 1 << 20) });
         using var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Stats(grammar, Path.Combine(_root, "c"), []), "test:stats", CancellationToken.None)
+            new PanGlossRequest.Import(grammar, Path.Combine(_root, "grammar.json")), "test:large-standard-error", CancellationToken.None)
             .WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.IsType<PanGlossOutcome.Refused>(outcome);
@@ -1254,14 +1090,13 @@ public sealed class PanGlossInvokerTests : IDisposable
     }
 
     [Fact]
-    public async Task Batch_ArgvCarriesTheWordTimeoutAndCacheWhenAsked_AndCompletedCarriesTheRows()
+    public async Task Batch_ArgvCarriesTheWordTimeout_AndCompletedCarriesTheRows()
     {
         var project = Project("batch");
-        var cache = Path.Combine(_root, "batch.cache");
         using var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Batch(project, ["motifa", "zzz"], TimeSpan.FromMilliseconds(1500), cache),
+            new PanGlossRequest.Batch(project, ["motifa", "zzz"], TimeSpan.FromMilliseconds(1500)),
             "test:batch", CancellationToken.None);
 
         var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
@@ -1276,22 +1111,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.EndsWith("out.tsv", argv[4], StringComparison.Ordinal);
         Assert.Equal(["--word-timeout-ms", "1500", "--work-cap",
             ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--work-columns", "--threads",
-            PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture), "--stats", "--cache", cache], argv[5..]);
-        Assert.True(File.Exists(cache));
-    }
-
-    [Fact]
-    public async Task Batch_WithoutACacheSendsNoStatsFlags()
-    {
-        var project = Project("batch-plain");
-        using var invoker = Invoker();
-
-        await invoker.RunAsync(
-            new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromSeconds(1)), "test:batch", CancellationToken.None);
-
-        Assert.Equal(["--word-timeout-ms", "1000", "--work-cap",
-            ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--work-columns", "--threads",
-            PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture)], Argv(project)[5..]);
+            PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture)], argv[5..]);
     }
 
     [Fact]
@@ -1345,7 +1165,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         using var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromSeconds(1), Path.Combine(_root, "never.cache")),
+            new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromSeconds(1)),
             "test:batch", CancellationToken.None);
 
         Assert.IsType<PanGlossOutcome.Incomplete>(outcome);
@@ -1759,56 +1579,6 @@ public sealed class PanGlossInvokerTests : IDisposable
 
         Assert.False(File.Exists(snapshotPath));
         Assert.Equal(snapshot.SnapshotSha256, BatchInvocationEvidence.DigestFile(completed.BatchEvidence!.ImportedSnapshotPath!));
-    }
-
-    [Fact]
-    public async Task CapturedBatchWritesTheRequestedStatisticsManifestBesideItsSnapshot()
-    {
-        var source = Path.ChangeExtension(Project("manifest"), ".json");
-        File.WriteAllText(source, "the fake parser never reads this.");
-        var artifacts = Path.Combine(_root, "batch-manifest");
-        var manifest = Path.Combine(artifacts, "stats-manifest.json");
-        using var invoker = Invoker();
-
-        var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(source, ["motifa"], null,
-            Path.Combine(artifacts, "stats.sqlite"), ArtifactDirectory: artifacts) { StatsManifestPath = manifest },
-            "test:batch-manifest", CancellationToken.None);
-
-        var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        using var lease = completed.ArtifactLease;
-        Assert.True(File.Exists(manifest));
-        var arguments = Argv(completed.BatchEvidence!.SourcePath);
-        Assert.Equal(manifest, arguments[Array.IndexOf(arguments, "--stats-manifest") + 1]);
-    }
-
-    [Fact]
-    public async Task CapturedBatchWithoutItsRequestedStatisticsManifestIsIncomplete()
-    {
-        var source = Project("missing-manifest");
-        var artifacts = Path.Combine(_root, "batch-missing-manifest");
-        var parser = FakeParser.Copy(Path.Combine(_root, "missing-manifest-parser"));
-        FakeParser.BehaveBesideExecutable(parser, new { Mode = "noStatsManifest" });
-        using var invoker = new PanGlossInvoker(parser, NewQueue());
-
-        var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(source, ["motifa"], null,
-            Path.Combine(artifacts, "stats.sqlite"), ArtifactDirectory: artifacts)
-            { StatsManifestPath = Path.Combine(artifacts, "stats-manifest.json") },
-            "test:missing-batch-manifest", CancellationToken.None);
-
-        Assert.Contains("statistics manifest", Assert.IsType<PanGlossOutcome.Incomplete>(outcome).Detail);
-        Assert.False(Directory.Exists(artifacts));
-    }
-
-    [Theory]
-    [InlineData(null, "manifest.json")]
-    [InlineData("", "manifest.json")]
-    [InlineData("stats.sqlite", "")]
-    public void AStatisticsManifestRequiresAnOutputPathAndStatisticsCache(string? statistics, string manifest)
-    {
-        var request = new PanGlossRequest.Batch(Project("invalid-manifest"), ["motifa"], null, statistics)
-            { StatsManifestPath = manifest };
-
-        Assert.Throws<ArgumentException>(() => request.Validate());
     }
 
     [Theory]

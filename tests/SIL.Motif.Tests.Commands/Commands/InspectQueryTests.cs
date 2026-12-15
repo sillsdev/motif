@@ -22,8 +22,6 @@ public sealed class InspectQueryTests
             { AllomorphIds = ["other", "{aaaaaaaa-0000-0000-0000-000000000001}"] }),
         Finding("grammatical info", new WarningReach(WarningWordsPath.Uses) { GrammaticalInfoIds = ["b"] }),
         Finding("letter", new WarningReach(WarningWordsPath.Spelling) { Spellings = ["kat"] }),
-        Finding("rule", new WarningReach(WarningWordsPath.RuleTimes) { TimingKeys = [new TraceTimingKey("phon_rule", "rule-1")] }),
-        Finding("other rule", new WarningReach(WarningWordsPath.RuleTimes) { TimingKeys = [new TraceTimingKey("morph_rule", "rule-1")] }),
         Finding("unattributed", new WarningReach(WarningWordsPath.ProjectWide)
             { Reason = WarningAttributionReason.NoWordAttribution }, guid: "rule-1", code: "conversion.unsegmentable-form"),
     ];
@@ -35,15 +33,6 @@ public sealed class InspectQueryTests
 
         Assert.Equal(["allomorph", "environment", "grammatical info"],
             InspectQuery.WarningsNaming(Findings, kat, null).Select(finding => finding.CodeLabel));
-    }
-
-    [Fact]
-    public void ARulesWarningsMatchItsKindAndKeyTogether()
-    {
-        var key = new TraceTimingKey("phon_rule", "rule-1");
-
-        Assert.Equal(["rule"],
-            InspectQuery.WarningsNaming(Findings, InspectorSubject.Rule(key, "Vowel harmony"), key).Select(finding => finding.CodeLabel));
     }
 
     [Theory]
@@ -78,7 +67,6 @@ public sealed class InspectQueryTests
             AllomorphIds = ["exact"],
             MembershipAllomorphIds = ["a"],
             MembershipGrammaticalInfoIds = ["b"],
-            MembershipTimingKeys = [new TraceTimingKey("phon_rule", "rule-1")],
             AttributionLimits = [WarningAttributionReason.UnsupportedKind],
         });
         var word = new AssessmentWordResult("kat", "no-analysis", false, "Search completed", 1, null)
@@ -113,8 +101,8 @@ public sealed class InspectQueryTests
         var key = new TraceTimingKey("phon_rule", "rule-1");
         var finding = Finding("unattributed", new WarningReach(path)
         {
-            AllomorphIds = ["a"], GrammaticalInfoIds = ["b"], TimingKeys = [key],
-            MembershipAllomorphIds = ["a"], MembershipGrammaticalInfoIds = ["b"], MembershipTimingKeys = [key],
+            AllomorphIds = ["a"], GrammaticalInfoIds = ["b"],
+            MembershipAllomorphIds = ["a"], MembershipGrammaticalInfoIds = ["b"],
         });
         Assert.Empty(InspectQuery.WarningsNaming([finding], InspectorSubject.Morpheme("a", "b")!, null));
         Assert.Empty(InspectQuery.WarningsNaming([finding], InspectorSubject.Rule(key), key));

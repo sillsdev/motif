@@ -72,7 +72,7 @@ public sealed class RecipeVerificationTrialProjectionTests
     private static BatchInvocationEvidence Invocation() => new(
         "invocation-id", "/source.fwdata", Digest, "sha256:" + new string('b', 64),
         "/words.txt", Digest, "/analyses.jsonl", Digest, "/stderr.txt", Digest,
-        1000, new ParserWorkLimit(200_000), 1, true)
+        1000, new ParserWorkLimit(200_000), 1)
     {
         AnalysesPath = "/analyses.jsonl",
         AnalysesSha256 = Digest,

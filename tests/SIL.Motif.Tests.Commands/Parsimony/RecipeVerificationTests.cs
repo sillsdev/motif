@@ -274,7 +274,7 @@ public sealed class RecipeVerificationTests
             options ?? Options(), [], Selection.Create("verification", words.Select(word => word.Word)).Words);
 
     private static RecipeVerificationOptions Options(int timeoutMs = 1000, long steps = 200_000, int threads = 1) =>
-        new("sha256:" + new string('b', 64), timeoutMs, new ParserWorkLimit(steps), threads, true);
+        new("sha256:" + new string('b', 64), timeoutMs, new ParserWorkLimit(steps), threads);
 
     private static FrozenExpectationSet BindManifest(FrozenExpectationSet frozen)
     {

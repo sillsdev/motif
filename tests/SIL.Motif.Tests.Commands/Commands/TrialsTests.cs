@@ -968,7 +968,7 @@ public sealed class TrialsTests : IDisposable
             var before = "before-" + assessmentId;
             var parser = ParserIdentity.KeyOf(FakeParser.ExecutablePath)!;
             BatchInvocationEvidence Invocation(string id) => new("invocation-" + id, "source", "source-hash", parser,
-                "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1, false);
+                "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1);
             RecordAssessment(proposal, assessmentId, kind, invocation: Invocation(assessmentId));
             RecordProjectAssessment(before, kind, Invocation(before), [new AssessedWord("cat", "analysed", [])]);
             return before;
