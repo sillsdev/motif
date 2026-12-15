@@ -215,7 +215,7 @@ public static partial class TunnelUnixGroup
             return false;
         }
         var psId = 0;
-        var outcome = ToolProcess.Run(new ProcessSpec("/bin/ps", ["-A", "-o", "pid=,pgid=,stat="])
+        var outcome = ToolRun.Run(new ProcessSpec("/bin/ps", ["-A", "-o", "pid=,pgid=,stat="])
         {
             Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"], Deadline = TimeSpan.FromSeconds(10),
             Started = id => psId = id,

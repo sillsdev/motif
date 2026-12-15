@@ -78,7 +78,7 @@ public sealed record InstallationMachine(string HostName, string UserName, strin
         try
         {
             if (!File.Exists(ioreg)) return (null, NoMachineId);
-            var outcome = ToolProcess.Run(new ProcessSpec(ioreg, ["-rd1", "-c", "IOPlatformExpertDevice"])
+            var outcome = ToolRun.Run(new ProcessSpec(ioreg, ["-rd1", "-c", "IOPlatformExpertDevice"])
             {
                 Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"], Deadline = TimeSpan.FromSeconds(10),
             });

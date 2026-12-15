@@ -87,7 +87,7 @@ internal sealed class MotifAssistantClientLifecycle : IMotifAssistantClientLifec
     private static void Run(string commandName, IReadOnlyList<string> arguments)
     {
         var command = FindOnPath(commandName) ?? throw new IOException($"{commandName} is not available on PATH.");
-        ToolProcess.RunToSuccess(commandName, new ProcessSpec(command, arguments)
+        ToolRun.RunToSuccess(commandName, new ProcessSpec(command, arguments)
         {
             Environment = ProcessEnvironment.Inherit, Deadline = TimeSpan.FromSeconds(30),
         });

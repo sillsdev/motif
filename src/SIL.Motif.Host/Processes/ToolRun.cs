@@ -3,7 +3,7 @@ using SIL.Motif.Host.PanGloss;
 namespace SIL.Motif.Host.Processes;
 
 /// <summary>Runs a short helper program (an installer client, <c>ps</c>, <c>ioreg</c>) to its end under the same containment as every other child.</summary>
-internal static class ToolProcess
+internal static class ToolRun
 {
     /// <summary>Runs the tool with no input and a deadline; the call returns only once the tool and its group are gone.</summary>
     internal static ProcessOutcome Run(ProcessSpec spec)

@@ -22,7 +22,7 @@ public sealed class ToolAndDetachedProcessTests
             {
                 EnvironmentSet = new Dictionary<string, string> { ["MOTIF_TEST_GIVEN"] = "given" },
             };
-            var outcome = Assert.IsType<ProcessOutcome.Exited>(ToolProcess.Run(spec));
+            var outcome = Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec));
             Assert.Equal("absent|given", outcome.StandardOutput);
         }
         finally { Environment.SetEnvironmentVariable(held, null); }
@@ -39,7 +39,7 @@ public sealed class ToolAndDetachedProcessTests
             {
                 Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["MOTIF_TEST_DROPPED"],
             };
-            Assert.Equal("kept|absent", Assert.IsType<ProcessOutcome.Exited>(ToolProcess.Run(spec)).StandardOutput);
+            Assert.Equal("kept|absent", Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec)).StandardOutput);
         }
         finally
         {
@@ -52,14 +52,14 @@ public sealed class ToolAndDetachedProcessTests
     public void AToolThatReadsItsInputSeesItEndAtOnce()
     {
         var spec = new ProcessSpec("/bin/sh", ["-c", "cat; printf done"]) { Deadline = TimeSpan.FromSeconds(30) };
-        Assert.Equal("done", Assert.IsType<ProcessOutcome.Exited>(ToolProcess.Run(spec)).StandardOutput);
+        Assert.Equal("done", Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec)).StandardOutput);
     }
 
     [RequiresUnixFact]
     public void AToolThatExitsNonZeroThrowsWithItsLabelAndExitCode()
     {
         var spec = new ProcessSpec("/bin/sh", ["-c", "echo broke >&2; exit 3"]) { Deadline = TimeSpan.FromSeconds(30) };
-        var failure = Assert.Throws<IOException>(() => ToolProcess.RunToSuccess("sh probe", spec));
+        var failure = Assert.Throws<IOException>(() => ToolRun.RunToSuccess("sh probe", spec));
         Assert.Equal("sh probe exited with 3: broke", failure.Message);
     }
 
@@ -73,7 +73,7 @@ public sealed class ToolAndDetachedProcessTests
             {
                 Deadline = TimeSpan.FromSeconds(2),
             };
-            Assert.IsType<ProcessOutcome.TimedOut>(ToolProcess.Run(spec));
+            Assert.IsType<ProcessOutcome.TimedOut>(ToolRun.Run(spec));
             var grandchild = int.Parse(File.ReadAllText(pidPath));
             Assert.False(UnixProcessIdentity.ProcessExists(grandchild) && !IsZombie(grandchild),
                 "the grandchild outlived the timed-out tool");

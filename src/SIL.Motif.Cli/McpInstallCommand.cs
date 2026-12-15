@@ -264,7 +264,7 @@ internal static class McpInstallCommand
             EnvironmentSet = environment.TryGetValue("PATH", out var path) && path is not null
                 ? new Dictionary<string, string> { ["PATH"] = path } : null,
         };
-        ToolProcess.RunToSuccess($"{Path.GetFileName(tool)} {string.Join(' ', arguments.Take(2))}", spec);
+        ToolRun.RunToSuccess($"{Path.GetFileName(tool)} {string.Join(' ', arguments.Take(2))}", spec);
     }
 
     private static int Refuse(TextWriter error, FailureReason reason, string code, string message, string next)
