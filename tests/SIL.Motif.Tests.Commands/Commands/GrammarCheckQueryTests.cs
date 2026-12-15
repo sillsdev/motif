@@ -1124,7 +1124,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         };
         Assert.DoesNotContain(check.Findings, finding => advisoryCodes.Contains(finding.Code));
         Assert.DoesNotContain(check.Summary, row => advisoryCodes.Contains(row.Code));
-        Assert.DoesNotContain("\"objects\"", JsonSerializer.Serialize(check.Advisories), StringComparison.Ordinal);
+        JsonAssert.LacksKey(JsonSerializer.Serialize(check.Advisories), "objects");
     }
 
     private static IMoStemAllomorph Stem(LcmCache cache, string form, string environmentText)

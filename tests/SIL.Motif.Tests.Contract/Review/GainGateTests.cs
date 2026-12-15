@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Contract.Review;
 using Xunit;
@@ -80,7 +81,7 @@ public sealed class GainGateTests
     {
         var json = JsonSerializer.Serialize(GainSummary.Create(0, 0, Objects(2), GainGatePolicy.Default, false, recordImport: true),
             ReviewJson.Options);
-        Assert.Contains("\"outcome\":\"record-import\"", json);
+        JsonAssert.HasMember(json, "outcome", "record-import");
         Assert.Equal(GainOutcome.RecordImport,
             JsonSerializer.Deserialize<GainSummary>(json, ReviewJson.Options)!.Gate.Outcome);
     }
@@ -109,9 +110,9 @@ public sealed class GainGateTests
     {
         var gains = GainSummary.Create(3, 7, Objects(2), GainGatePolicy.Default, false);
         var json = JsonSerializer.Serialize(gains, ReviewJson.Options);
-        Assert.Contains("\"attestedGained\":3", json);
-        Assert.Contains("\"generatedGained\":7", json);
-        Assert.Contains("\"outcome\":\"within-threshold\"", json);
+        JsonAssert.HasMember(json, "attestedGained", 3);
+        JsonAssert.HasMember(json, "generatedGained", 7);
+        JsonAssert.HasMember(json, "outcome", "within-threshold");
         Assert.Equal(gains, JsonSerializer.Deserialize<GainSummary>(json, ReviewJson.Options));
     }
 }

@@ -96,7 +96,7 @@ public sealed class ToolSurfaceTests
         var intent = branch["properties"]!["intent"]!;
         Assert.False(intent["additionalProperties"]!.GetValue<bool>());
         Assert.NotNull(intent["properties"]![nested]);
-        Assert.DoesNotContain("\"intent_json\"", intent.ToJsonString());
+        JsonAssert.LacksKey(intent.ToJsonString(), "intent_json");
     }
 
     [Theory]

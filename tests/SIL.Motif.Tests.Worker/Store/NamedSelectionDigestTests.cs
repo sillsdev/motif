@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Security.Cryptography;
 using System.Text.Json;
 using SIL.Motif.Contract.Assess;
@@ -42,6 +43,6 @@ public sealed class NamedSelectionDigestTests
         var excluding = Record([Guid.Parse("bbbbbbbb-0000-0000-0000-00000000000b")]);
 
         Assert.NotEqual(Digest(Record()), Digest(excluding));
-        Assert.Contains("\"ExcludedTextIds\":[\"bbbbbbbb-0000-0000-0000-00000000000b\"]", JsonSerializer.Serialize(excluding));
+        JsonAssert.HasMember(JsonSerializer.Serialize(excluding), "ExcludedTextIds", System.Text.Json.Nodes.JsonNode.Parse("[\"bbbbbbbb-0000-0000-0000-00000000000b\"]"));
     }
 }

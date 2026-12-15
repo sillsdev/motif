@@ -366,7 +366,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Empty(removed.Value!.Changes);
         Assert.Equal([ids["UNKNOWN"]], removed.Value.RemovedUnknownAuthorChangeIds);
-        Assert.Contains("\"removedUnknownAuthorChangeIds\"", ProjectionJson.Serialize(removed.Value));
+        JsonAssert.HasKey(ProjectionJson.Serialize(removed.Value), "removedUnknownAuthorChangeIds");
     }
 
     private static (string ProposalId, IReadOnlyList<ProposalCommentRecord> Comments) HistoryOf(string path)

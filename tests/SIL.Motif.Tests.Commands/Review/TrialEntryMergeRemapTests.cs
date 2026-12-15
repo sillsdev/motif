@@ -99,7 +99,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Empty(Rows(directory, "expect-added.jsonl"));
         var remapped = Rows(directory, "remapped.jsonl");
         Assert.Equal(3, remapped.Length);
-        Assert.All(remapped, line => Assert.Contains("\"retired\":", line, StringComparison.Ordinal));
+        Assert.All(remapped, line => JsonAssert.HasKey(line, "retired"));
         Assert.Equal((3L, 3L), (delta.Remapped!.Rows, delta.Remapped.Readings));
         Assert.StartsWith("sha256:", delta.Remapped.Digest, StringComparison.Ordinal);
         Assert.Equal(3, System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(delta, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)))
@@ -148,7 +148,7 @@ public sealed partial class TrialReadingDeltaTests
             Assert.Equal($"sense now ambiguous between {Id(900002)} and {Id(900012)}", group.Change);
             Assert.Equal((2, 2, 2), (group.Rows, group.Readings, group.Words));
         }
-        Assert.All(Rows(directory, "expect-added.jsonl"), line => Assert.Contains("\"mechanism\": \"entry-merge\"", line, StringComparison.Ordinal));
+        Assert.All(Rows(directory, "expect-added.jsonl"), line => JsonAssert.HasMember(line, "mechanism", "entry-merge"));
     }
 
     private static object SenseMerge(int retired, int survivor, int owner) => new
@@ -290,7 +290,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
         Assert.Empty(Rows(directory, "remapped.jsonl"));
         Assert.All(Rows(directory, "expect-retired.jsonl").Concat(Rows(directory, "expect-added.jsonl")),
-            line => Assert.Contains("\"mechanism\": \"msa-retarget\"", line, StringComparison.Ordinal));
+            line => JsonAssert.HasMember(line, "mechanism", "msa-retarget"));
     }
 
     [Fact]
@@ -306,7 +306,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(0, delta.Counts.EntryMerged);
         Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
         Assert.All(Rows(directory, "expect-retired.jsonl").Concat(Rows(directory, "expect-added.jsonl")),
-            line => Assert.Contains("\"mechanism\": \"allomorph-change\"", line, StringComparison.Ordinal));
+            line => JsonAssert.HasMember(line, "mechanism", "allomorph-change"));
     }
 
     [Fact]
@@ -338,7 +338,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(0, delta.Counts.EntryMerged);
         Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
         Assert.Empty(Rows(directory, "remapped.jsonl"));
-        Assert.All(Rows(directory, "expect-retired.jsonl"), line => Assert.Contains("\"mechanism\": \"reanalysis\"", line, StringComparison.Ordinal));
+        Assert.All(Rows(directory, "expect-retired.jsonl"), line => JsonAssert.HasMember(line, "mechanism", "reanalysis"));
     }
 
     [Fact]

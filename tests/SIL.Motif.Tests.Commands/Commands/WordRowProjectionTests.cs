@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Linq;
 using System.Text.Json;
 using SIL.Motif.Commands.Queries;
@@ -222,8 +223,8 @@ public sealed class WordRowProjectionTests
         var unrecorded = JsonSerializer.Serialize(
             WordRowProjection.Of(Alikula(new ParserReading([A, Li, Ku, L, Fv]))), options);
 
-        Assert.Contains("\"parserWork\":1234", recorded);
-        Assert.Contains("\"parserWork\":null", unrecorded);
+        JsonAssert.HasMember(recorded, "parserWork", 1234);
+        JsonAssert.HasMember(unrecorded, "parserWork", null);
     }
 
     [Fact]

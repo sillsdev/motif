@@ -542,7 +542,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         Assert.True(missing.Succeeded, missing.Refusal?.Message);
         Assert.Equal(overview.Value.TextCoverage, missing.Value!.TextCoverage);
         Assert.Empty(missing.Value.LookFirst.SharedLostMorphemes);
-        Assert.Contains("\"sharedLostMorphemesAvailable\": false", ProjectionJson.Serialize(missing.Value.LookFirst));
+        JsonAssert.HasMember(ProjectionJson.Serialize(missing.Value.LookFirst), "sharedLostMorphemesAvailable", false);
     }
 
     [Fact]

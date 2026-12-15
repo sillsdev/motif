@@ -174,7 +174,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
 
         var ok = await Call(("dir", inside));
         Assert.False(ok.Error, ok.Text);
-        Assert.Contains("\"updated\":1", ok.Text.Replace(" ", "").Replace("\n", "").Replace("\r", ""), StringComparison.Ordinal);
+        JsonAssert.HasMember(ok.Text.Replace(" ", "").Replace("\n", "").Replace("\r", ""), "updated", 1);
         var rows = await Call(("dir", inside), ("rows", true));
         Assert.False(rows.Error, rows.Text);
         Assert.Contains("entry.fw.md", rows.Text, StringComparison.Ordinal);

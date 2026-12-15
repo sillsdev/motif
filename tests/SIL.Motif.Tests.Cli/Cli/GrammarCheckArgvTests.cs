@@ -78,7 +78,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         var after = ProjectionJson.Deserialize<GrammarCheckResponse>(json.Output)!;
         Assert.Equal(1, after.MultiReadingTypes!.MeasuredTypes);
         Assert.Equal(0, after.MultiReadingTypes.Types);
-        Assert.Contains("\"multiReadingTypes\"", json.Output, StringComparison.Ordinal);
+        JsonAssert.HasKey(json.Output, "multiReadingTypes");
         Assert.Contains("Word types with more than one reading: 0 of 1", human.Output, StringComparison.Ordinal);
     }
 

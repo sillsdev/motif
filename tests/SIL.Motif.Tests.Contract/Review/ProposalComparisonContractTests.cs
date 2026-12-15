@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using Json.Schema;
 using SIL.Motif.Contract.Ids;
@@ -31,11 +32,11 @@ public sealed class ProposalComparisonContractTests
             "SIL.Motif.Contract.Schemas.proposal-compare.schema.json")!).ReadToEnd());
         var json = ProjectionJson.Serialize(Sample(3, withPage: true));
         Assert.True(schema.Evaluate(JsonDocument.Parse(json).RootElement).IsValid, json);
-        Assert.Contains("\"basis\": \"trial-before-after\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"approvedKept\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"approvedLostIds\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"approvedTotal\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"approvedUncounted\"", json, StringComparison.Ordinal);
+        JsonAssert.HasMember(json, "basis", "trial-before-after");
+        JsonAssert.HasKey(json, "approvedKept");
+        JsonAssert.HasKey(json, "approvedLostIds");
+        JsonAssert.HasKey(json, "approvedTotal");
+        JsonAssert.HasKey(json, "approvedUncounted");
         Assert.Equal(ProposalComparison.TrialBeforeAfter,
             ProjectionJson.Deserialize<ProposalComparison>(json)!.Basis);
         var wrong = json.Replace("trial-before-after", "approved-analyses", StringComparison.Ordinal);

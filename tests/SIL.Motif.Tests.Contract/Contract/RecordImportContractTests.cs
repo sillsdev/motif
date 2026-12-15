@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
@@ -46,7 +47,7 @@ public sealed class RecordImportContractTests
     {
         var response = ProjectionJson.Deserialize<RecordImportResponse>(ReadGolden("dry-run").ToJsonString())! with { AlreadyApplied = true };
         var json = ProjectionJson.Serialize(response);
-        Assert.Contains("\"alreadyApplied\":true", json.Replace(" ", ""));
+        JsonAssert.HasMember(json, "alreadyApplied", true);
         var evaluated = Schema.Evaluate(JsonSerializer.SerializeToElement(JsonNode.Parse(json)!), new EvaluationOptions { OutputFormat = OutputFormat.List });
         Assert.True(evaluated.IsValid, JsonSerializer.Serialize(evaluated));
     }

@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -135,7 +136,7 @@ public sealed class CorpusSourceProviderTests(ITestOutputHelper output) : IDispo
         var first = Index.Refresh(source, _tokeniser);
         var pin = Index.Pin(source.SourceId)!;
         var document = Assert.Single(pin.Documents().Items);
-        Assert.Contains("\"split\":\"dev\"", document.Metadata);
+        JsonAssert.HasMember(document.Metadata!, "split", "dev");
         var words = pin.Occurrences("doc").Items;
         Assert.Equal(new long?[] { 1, 5 }, words.Select(word => word.Key.Anchor.Offset));
         var key = words[0].Key;

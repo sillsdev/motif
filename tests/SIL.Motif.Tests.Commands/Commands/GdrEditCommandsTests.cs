@@ -969,7 +969,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var named = Assert.Single(decided.Value.UnlinkedProposalObjects);
         Assert.Equal(_wordform, named.Id);
         Assert.NotEmpty(named.OperationKinds);
-        Assert.Contains("\"unlinkedProposalObjectCount\":1", System.Text.Json.JsonSerializer.Serialize(decided.Value, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), StringComparison.Ordinal);
+        JsonAssert.HasMember(System.Text.Json.JsonSerializer.Serialize(decided.Value, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), "unlinkedProposalObjectCount", 1);
     }
 
     [Fact]

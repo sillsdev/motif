@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -46,7 +47,7 @@ public class AllomorphRetirementContractTests
     public void CompleteCompositionRoundTripsWithExplicitNullInflType()
     {
         var json = AllomorphRetirementCodec.ToJson(Example());
-        Assert.Contains("\"inflType\":null", json);
+        JsonAssert.HasMember(json, "inflType", null);
         Assert.Equal(json, AllomorphRetirementCodec.ToJson(AllomorphRetirementCodec.Parse(json)));
         Assert.True(AllomorphRetirementCapabilities.CanApplyFor(AllomorphRetirementScope.Affix));
     }

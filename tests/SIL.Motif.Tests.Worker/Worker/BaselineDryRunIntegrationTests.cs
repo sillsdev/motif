@@ -554,8 +554,8 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
         Assert.True(completed.DryRunPublished);
         Assert.NotNull(completed.DryRunJson);
         Assert.NotNull(completed.ResultJson);
-        Assert.Contains($"\"freshness\":\"{expectedFreshness}\"", completed.ResultJson!, StringComparison.Ordinal);
-        Assert.Contains($"\"capturedUtc\":\"{token.CapturedUtc}\"", completed.ResultJson!, StringComparison.Ordinal);
+        JsonAssert.HasMember(completed.ResultJson!, "freshness", expectedFreshness);
+        JsonAssert.HasMember(completed.ResultJson!, "capturedUtc", token.CapturedUtc.ToString());
         Assert.Contains(token.BundleDigest, completed.ResultJson!, StringComparison.Ordinal);
     }
 

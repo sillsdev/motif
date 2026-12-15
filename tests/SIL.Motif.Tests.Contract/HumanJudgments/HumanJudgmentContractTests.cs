@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System;
 using System.Text.Json;
 using System.Text;
@@ -24,7 +25,7 @@ public sealed class HumanJudgmentContractTests
         var formatted = HumanJudgmentCodec.Format(value);
         Assert.Equal("Keep “plural forms” for “Unconditioned allomorph”.", formatted.Statement);
         Assert.StartsWith("{", formatted.Data);
-        Assert.Contains("\"contentHash\":\"sha256:", formatted.Data);
+        JsonAssert.HasStringStartingWith(formatted.Data, "contentHash", "sha256:");
         Assert.DoesNotContain("[motif-human-judgment", formatted.Data);
         Assert.Matches("^MJ-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$", formatted.VisibleId);
         var reading = HumanJudgmentCodec.Read(formatted.Data, formatted.VisibleId, [formatted.Statement], Id, Id);

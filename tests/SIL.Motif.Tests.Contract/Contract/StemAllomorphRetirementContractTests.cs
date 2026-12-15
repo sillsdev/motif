@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System;
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Retirement;
@@ -32,8 +33,8 @@ public class StemAllomorphRetirementContractTests
         var json = StemJson().ToJsonString();
         var intent = AllomorphRetirementCodec.Parse(json);
         var canonical = AllomorphRetirementCodec.ToJson(intent);
-        Assert.Contains("\"scope\":\"stem\"", canonical);
-        Assert.Contains("\"stemName\":null", canonical);
+        JsonAssert.HasMember(canonical, "scope", "stem");
+        JsonAssert.HasMember(canonical, "stemName", null);
         Assert.Equal(canonical, AllomorphRetirementCodec.ToJson(AllomorphRetirementCodec.Parse(canonical)));
         Assert.False(AllomorphRetirementCapabilities.CanApplyFor(AllomorphRetirementScope.Stem));
     }

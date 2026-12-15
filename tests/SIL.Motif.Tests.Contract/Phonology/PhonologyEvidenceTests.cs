@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
@@ -44,7 +45,7 @@ public sealed class PhonologyEvidenceTests
         foreach (var options in new[] { Options, MotifJson.CreateOptions() })
         {
             var bindingJson = JsonSerializer.Serialize<PhonologyInvocationBinding>(binding, options);
-            Assert.Contains("\"kind\":\"unavailable\",\"reason\":\"producerUnavailable\"", bindingJson);
+            JsonAssert.HasObjectWith(bindingJson, new System.Text.Json.Nodes.JsonObject { ["kind"] = "unavailable", ["reason"] = "producerUnavailable" });
             Assert.IsType<PhonologyInvocationBinding.Unavailable>(
                 JsonSerializer.Deserialize<PhonologyInvocationBinding>(bindingJson, options));
             foreach (var invalidReason in new[] { "1", "\"ProducerUnavailable\"", "\"unknown\"" })
@@ -54,8 +55,8 @@ public sealed class PhonologyEvidenceTests
             }
 
             var summaryJson = JsonSerializer.Serialize<PhonologyRowSummary>(summary, options);
-            Assert.Contains("\"disposition\":\"unavailable\"", summaryJson);
-            Assert.Contains("\"reason\":\"producerUnavailable\"", summaryJson);
+            JsonAssert.HasMember(summaryJson, "disposition", "unavailable");
+            JsonAssert.HasMember(summaryJson, "reason", "producerUnavailable");
             Assert.IsType<PhonologyRowSummary.Unavailable>(
                 JsonSerializer.Deserialize<PhonologyRowSummary>(summaryJson, options));
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<PhonologyRowSummary>(
@@ -65,9 +66,9 @@ public sealed class PhonologyEvidenceTests
                 summaryJson.Replace("\"disposition\":\"unavailable\",", "", StringComparison.Ordinal), options));
 
             var rowJson = JsonSerializer.Serialize<PhonologyRowEvidence>(row, options);
-            Assert.Contains("\"disposition\":\"unavailable\"", rowJson);
-            Assert.Contains("\"completion\":\"notStarted\"", rowJson);
-            Assert.Contains("\"reason\":\"unknownEntry\"", rowJson);
+            JsonAssert.HasMember(rowJson, "disposition", "unavailable");
+            JsonAssert.HasMember(rowJson, "completion", "notStarted");
+            JsonAssert.HasMember(rowJson, "reason", "unknownEntry");
             var recovered = Assert.IsType<PhonologyRowEvidence.Produced>(
                 JsonSerializer.Deserialize<PhonologyRowEvidence>(rowJson, options));
             Assert.Equal(row.Disposition, recovered.Disposition);

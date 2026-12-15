@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -411,11 +412,10 @@ public sealed class BaselineCompareQueryTests : IDisposable
     public void ARowOfAJsonQueryNamesTheChange()
     {
         var json = System.Text.Json.JsonSerializer.Serialize(Ok(Run("change.kind = lost")), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-        Assert.Contains("\"vs\":{\"parseState\":\"parsed\",\"readings\":1,\"signature\":", json);
-        Assert.Contains(",\"changeKind\":\"lost\"}", json);
-        Assert.DoesNotContain("\"baseline\":{", json);
+        JsonAssert.HasMemberObject(json, "vs", new System.Text.Json.Nodes.JsonObject { ["parseState"] = "parsed", ["readings"] = 1, ["changeKind"] = "lost" }, "signature");
+        JsonAssert.LacksKey(json, "baseline");
         Assert.DoesNotContain("signatures", json);
-        Assert.Contains("\"baselineInfo\"", json);
+        JsonAssert.HasKey(json, "baselineInfo");
     }
 
     [Fact]

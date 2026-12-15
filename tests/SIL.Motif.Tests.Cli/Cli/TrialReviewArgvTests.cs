@@ -939,7 +939,7 @@ public sealed class TrialReviewArgvTests
                 Assert.Equal(0, list.GetProperty("totalMatching").GetInt64());
                 Assert.Equal(0, list.GetProperty("written").GetInt32());
             });
-            Assert.DoesNotContain(File.ReadAllLines(file), line => line.Contains("\"kind\":\"loss\""));
+            Assert.All(File.ReadAllLines(file), line => JsonAssert.LacksMember(line, "kind", "loss"));
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }

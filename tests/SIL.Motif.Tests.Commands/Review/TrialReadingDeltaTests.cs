@@ -709,7 +709,7 @@ public sealed partial class TrialReadingDeltaTests
         static string WithoutMechanism(string text) => System.Text.RegularExpressions.Regex.Replace(text, ", \"mechanism\": \"[a-z-]+\"}", "}");
         Assert.Equal(Rig("expect-retired.jsonl"), WithoutMechanism(File.ReadAllText(Path.Combine(directory, "expect-retired.jsonl"))));
         Assert.Equal(Rig("expect-added.jsonl"), WithoutMechanism(File.ReadAllText(Path.Combine(directory, "expect-added.jsonl"))));
-        Assert.All(File.ReadAllLines(Path.Combine(directory, "expect-retired.jsonl")), line => Assert.Contains("\"mechanism\": \"", line));
+        Assert.All(File.ReadAllLines(Path.Combine(directory, "expect-retired.jsonl")), line => JsonAssert.HasMemberOfKind(line, "mechanism", System.Text.Json.JsonValueKind.String));
         var real = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
             Path.Combine(fixture.Root, "real"), new ManifestOptions(AliasCreated: false, KeepCase: true));
         Assert.True(real.Succeeded, real.Refusal?.Message);

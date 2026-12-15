@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
@@ -91,7 +92,7 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         using (var stream = typeof(StoreSchemaFixtures).Assembly.GetManifestResourceStream("SIL.Motif.Tests.Commands.Store.review-report-before-declared-sets.json")!)
         using (var reader = new StreamReader(stream)) json = reader.ReadToEnd();
         Assert.DoesNotContain("declaredSets", json, StringComparison.Ordinal);
-        Assert.Contains("\"declaredGate\":{", json, StringComparison.Ordinal);
+        JsonAssert.HasMemberOfKind(json, "declaredGate", System.Text.Json.JsonValueKind.Object);
         var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
         using (var db = Open(Source))
             Execute(db, "INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, SummaryJson, SummaryDigest, " +

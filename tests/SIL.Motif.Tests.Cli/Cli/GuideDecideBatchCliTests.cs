@@ -131,7 +131,7 @@ public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : 
         using var json = JsonDocument.Parse(run.Error.Trim().Length > 0 ? run.Error : run.Output);
         var text = json.RootElement.GetRawText();
         Assert.Contains("guide.decisions-invalid", text, StringComparison.Ordinal);
-        Assert.Contains("\"row\"", text, StringComparison.Ordinal);
+        JsonAssert.HasKey(text, "row");
         Assert.NotNull(SIL.Motif.Contract.Commands.RefusalCatalog.Specs["guide.decisions-invalid"].Next);
         Assert.False(Staged(path));
     }

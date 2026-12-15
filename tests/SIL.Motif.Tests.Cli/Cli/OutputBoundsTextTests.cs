@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
@@ -129,7 +130,7 @@ public sealed class OutputBoundsTextTests
         Assert.Contains("[coverage.failed]", text, StringComparison.Ordinal);
         Assert.Contains("Next: run motif baseline capture --project p.fwdata.", text, StringComparison.Ordinal);
         Assert.Contains("Next: do it.", json, StringComparison.Ordinal);
-        Assert.Contains("\"code\": \"coverage.failed\"", json, StringComparison.Ordinal);
+        JsonAssert.HasMember(json, "code", "coverage.failed");
     }
 
     [Fact]

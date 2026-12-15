@@ -223,8 +223,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             "--json", "--trace-details");
         Assert.Equal(0, trace.ExitCode);
         var traceJson = File.ReadAllText(tracePath);
-        Assert.Contains("\"type\":\"PhonologicalRuleSynthesis\"", traceJson, StringComparison.Ordinal);
-        Assert.Contains("\"outputShape\":\"ata\"", traceJson, StringComparison.Ordinal);
+        JsonAssert.HasMember(traceJson, "type", "PhonologicalRuleSynthesis");
+        JsonAssert.HasMember(traceJson, "outputShape", "ata");
         Assert.Contains(CanonicalId.Parse(intent.Rule.Id).ToGuid().ToString("D"), traceJson,
             StringComparison.OrdinalIgnoreCase);
 
@@ -608,8 +608,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             "--trace=" + statedTracePath, "--json", "--trace-details");
         Assert.Equal(0, statedParse.ExitCode);
         var statedTrace = File.ReadAllText(statedTracePath);
-        Assert.Contains("\"type\":\"PhonologicalRuleSynthesis\"", statedTrace, StringComparison.Ordinal);
-        Assert.Contains("\"outputShape\":\"aam\"", statedTrace, StringComparison.Ordinal);
+        JsonAssert.HasMember(statedTrace, "type", "PhonologicalRuleSynthesis");
+        JsonAssert.HasMember(statedTrace, "outputShape", "aam");
         Assert.Contains(statedRuleId.ToGuid().ToString("D"), statedTrace, StringComparison.OrdinalIgnoreCase);
         var stated = await ReadAlternationFamilyAsync(cache, Token(cache), invoker, Path.Combine(_root, "stated-rule-facts"));
         Assert.Empty(stated.Measure.Findings);
@@ -1078,9 +1078,9 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
                 var directDiagnostic = $"case={caseName}; parser={parser}; parse ta exit={directParse.ExitCode}\n" +
                     $"{directParse.Output}\n{directParse.Error}\n{directTrace}";
                 Assert.True(directParse.ExitCode == 0, directDiagnostic);
-                Assert.True(directTrace.Contains("\"type\":\"PhonologicalRuleSynthesis\"", StringComparison.Ordinal),
+                Assert.True(JsonAssert.Has(directTrace, "type", "PhonologicalRuleSynthesis"),
                     directDiagnostic);
-                Assert.True(directTrace.Contains("\"outputShape\":\"ta\"", StringComparison.Ordinal), directDiagnostic);
+                Assert.True(JsonAssert.Has(directTrace, "outputShape", "ta"), directDiagnostic);
                 Assert.True(directTrace.Contains(ruleId.ToGuid().ToString("D"), StringComparison.OrdinalIgnoreCase),
                     directDiagnostic);
                 output.WriteLine("Direct FWData: PhonologicalRuleSynthesis produces ta through the retired prefix and root.");
@@ -1114,8 +1114,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
                 prefix.Guid.ToString("D"));
             Assert.Contains(morphs, morph => morph.GetProperty("identity").GetProperty("formId").GetString() ==
                 prefix.LexemeFormOA!.Guid.ToString("D"));
-            Assert.Contains("\"type\":\"PhonologicalRuleSynthesis\"", trace, StringComparison.Ordinal);
-            Assert.Contains("\"outputShape\":\"ta\"", trace, StringComparison.Ordinal);
+            JsonAssert.HasMember(trace, "type", "PhonologicalRuleSynthesis");
+            JsonAssert.HasMember(trace, "outputShape", "ta");
             Assert.Contains(ruleId.ToGuid().ToString("D"), trace, StringComparison.OrdinalIgnoreCase);
 
             var control = JsonNode.Parse(File.ReadAllText(parseInput))!;

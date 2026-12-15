@@ -789,7 +789,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         Assert.Equal(Sorted(("phon-rule", rule.Guid.ToString("D"), false)), Flat(marks.Operations[0].Query!.Before));
         Assert.Equal(OperationDisposition.Unmarkable, marks.Operations[1].Disposition);
         Assert.Null(marks.Operations[1].Query);
-        Assert.DoesNotContain("\"id\":null", marks.QueriesJson(after: false));
+        JsonAssert.LacksMember(marks.QueriesJson(after: false), "id", null);
     }
 
     [Fact]

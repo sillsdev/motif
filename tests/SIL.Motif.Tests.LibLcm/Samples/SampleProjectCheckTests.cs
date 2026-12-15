@@ -56,7 +56,7 @@ public sealed class SampleProjectCheckTests
             var standardError = await stderr;
 
             Assert.True(process.ExitCode == 0, standardError);
-            Assert.Contains("\"projectPath\"", standardOutput);
+            JsonAssert.HasKey(standardOutput, "projectPath");
             Assert.Contains("[fixed] grammar-health errors=", standardError);
             Assert.Contains("[duplicate-template] grammar-health errors=", standardError);
             Assert.DoesNotContain("[all-bugs] grammar-health", standardError);

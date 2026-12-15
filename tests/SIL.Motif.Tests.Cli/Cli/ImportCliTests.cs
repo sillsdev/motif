@@ -125,8 +125,8 @@ public sealed class ImportCliTests : IDisposable
 
         var page = Run("import", "--project", _project, "--dir", folder, "--rows", "--refused-only");
         Assert.True(page.ExitCode == 0, page.Error + page.Output);
-        Assert.Contains("\"path\":\"bad.fw.md\"", page.Output, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"path\":\"entry.fw.md\"", page.Output, StringComparison.Ordinal);
+        JsonAssert.HasMember(page.Output, "path", "bad.fw.md");
+        JsonAssert.LacksMember(page.Output, "path", "entry.fw.md");
 
         var json = Run("import", "--project", _project, "--dir", folder, "--draft", "dir-draft", "--json");
         Assert.True(json.ExitCode == 0, json.Error + json.Output);

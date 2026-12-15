@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System;
 using System.IO;
 using System.Linq;
@@ -96,7 +97,7 @@ public sealed class PanGlossTraceDiagnosticReaderTests
         Assert.Equal(2, result.Analyses.Count);
         Assert.Equal(9, Assert.Single(result.Details.Categories).Work);
         Assert.Equal(4, result.Root!.Subrule);
-        Assert.Contains("\"extension\":{\"keep\":true}", result.RawJson, StringComparison.Ordinal);
+        JsonAssert.HasMember(result.RawJson!, "extension", System.Text.Json.Nodes.JsonNode.Parse("{\"keep\":true}"));
     }
 
     [Fact]
@@ -171,7 +172,7 @@ public sealed class PanGlossTraceDiagnosticReaderTests
             Assert.Empty(analysis.Morphs);
         });
 
-        Assert.Contains("\"errorCode\":\"MissingMsa { ordinal: 0 }\"", raw, StringComparison.Ordinal);
+        JsonAssert.HasMember(raw, "errorCode", "MissingMsa { ordinal: 0 }");
         Assert.Equal(6, document.Attempts.Count);
         Assert.Equal("successful", document.Attempts[0].Status);
         Assert.Equal("Successful", document.Attempts[0].EventType);
@@ -183,11 +184,11 @@ public sealed class PanGlossTraceDiagnosticReaderTests
         Assert.Null(Assert.Single(morph.SourceFormIds));
         Assert.Equal("unavailable", morph.FeaturesStatus);
         Assert.Null(morph.Features);
-        Assert.Contains("\"allomorphId\":0", document.Attempts[0].Morphs[0].Raw.GetRawText(), StringComparison.Ordinal);
+        JsonAssert.HasMember(document.Attempts[0].Morphs[0].Raw.GetRawText(), "allomorphId", 0);
         Assert.Equal("failed", document.Attempts[1].Status);
         Assert.Equal("PartialParse", document.Attempts[1].FailureReason);
         Assert.Equal("unavailable", document.Attempts[1].FailureContext);
-        Assert.Contains("\"reasonCode\":\"PartialParse\"", document.RawJson, StringComparison.Ordinal);
+        JsonAssert.HasMember(document.RawJson, "reasonCode", "PartialParse");
     }
 
     [Fact]

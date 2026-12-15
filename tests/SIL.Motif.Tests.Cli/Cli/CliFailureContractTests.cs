@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System;
 using System.Linq;
 using SIL.Motif.Cli;
@@ -72,8 +73,8 @@ public sealed class CliFailureContractTests
         var with = ProjectionJson.Serialize(new FailureEnvelope(FailureReason.Busy, "Locked.", next: "Wait."));
         var without = ProjectionJson.Serialize(new FailureEnvelope(FailureReason.Busy, "Locked."));
 
-        Assert.Contains("\"next\": \"Wait.\"", with, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"next\"", without, StringComparison.Ordinal);
+        JsonAssert.HasMember(with, "next", "Wait.");
+        JsonAssert.LacksKey(without, "next");
     }
 
     [Fact]

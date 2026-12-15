@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using Xunit;
@@ -18,7 +19,7 @@ public sealed class UncertainChangeContractTests
         var json = ProjectionJson.Serialize(intent);
         var restored = ProjectionJson.Deserialize<ChangeIntent>(json)!;
 
-        Assert.Contains("\"occurrence\"", json, StringComparison.Ordinal);
+        JsonAssert.HasKey(json, "occurrence");
         Assert.Equal(occurrence, restored.Occurrence);
     }
 
@@ -35,10 +36,10 @@ public sealed class UncertainChangeContractTests
 
         var json = ProjectionJson.Serialize(fit);
 
-        Assert.Contains("\"status\": \"uncertain\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"beforeTokens\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"afterTokens\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"wordformId\": \"wordform-after\"", json, StringComparison.Ordinal);
+        JsonAssert.HasMember(json, "status", "uncertain");
+        JsonAssert.HasKey(json, "beforeTokens");
+        JsonAssert.HasKey(json, "afterTokens");
+        JsonAssert.HasMember(json, "wordformId", "wordform-after");
         var restored = ProjectionJson.Deserialize<ChangeFitResult>(json)!;
         Assert.Equal(fit.OperationId, restored.OperationId);
         Assert.Equal(fit.StillFits, restored.StillFits);

@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
 using Xunit;
@@ -115,8 +116,8 @@ public sealed class MeasureCatalogTests
         var restoredFinding = ProjectionJson.Deserialize<ParsimonyFinding>(findingJson);
         var restoredDisposition = ProjectionJson.Deserialize<ParsimonyDispositionRecord>(dispositionJson);
 
-        Assert.Contains("\"axis\": \"parsimony\"", findingJson, StringComparison.Ordinal);
-        Assert.Contains("\"disposition\": \"keep\"", dispositionJson, StringComparison.Ordinal);
+        JsonAssert.HasMember(findingJson, "axis", "parsimony");
+        JsonAssert.HasMember(dispositionJson, "disposition", "keep");
         Assert.NotNull(restoredFinding);
         Assert.Equal(finding.FindingId, restoredFinding.FindingId);
         Assert.Equal(finding.AttachesTo, restoredFinding.AttachesTo);

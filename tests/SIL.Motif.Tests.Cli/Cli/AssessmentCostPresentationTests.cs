@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Baselines;
@@ -58,7 +59,7 @@ public sealed class AssessmentCostPresentationTests
         };
         var json = CommandTextRenderer.Render(CommandOutcome<TrialRecord>.Success(trial), true).Output;
         var text = CommandTextRenderer.Render(CommandOutcome<TrialRecord>.Success(trial), false).Output;
-        Assert.DoesNotContain("\"baselineWork\"", json, StringComparison.OrdinalIgnoreCase);
+        JsonAssert.LacksKey(json, "baselineWork");
         Assert.DoesNotContain("elapsedMs", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("parserWork", json, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("5% more", text, StringComparison.Ordinal);

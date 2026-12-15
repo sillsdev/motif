@@ -52,7 +52,7 @@ public sealed class GuideSourceArgvTests : IDisposable
     {
         var listed = Run("guide", "source", "list", "--project", _project, "--json");
         Assert.True(listed.ExitCode == 0, listed.Error);
-        Assert.Contains("\"hasBaseline\":false", listed.Output.Replace(" ", ""), StringComparison.Ordinal);
+        JsonAssert.HasMember(listed.Output, "hasBaseline", false);
 
         var added = Run("guide", "source", "add", "--kind", "oracle", "--title", "X", "--citation", "c", "--project", _project, "--json");
         Assert.NotEqual(0, added.ExitCode);

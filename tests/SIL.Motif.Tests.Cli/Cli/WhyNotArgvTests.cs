@@ -107,6 +107,6 @@ public sealed class WhyNotArgvTests : IDisposable
 
         var json = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
-        Assert.Contains("\"answerableKinds\":[\"no_morph_match\"]", json, StringComparison.Ordinal);
+        JsonAssert.HasMember(json, "answerableKinds", System.Text.Json.Nodes.JsonNode.Parse("[\"no_morph_match\"]"));
     }
 }
