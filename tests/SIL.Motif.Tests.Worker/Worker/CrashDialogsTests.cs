@@ -20,7 +20,7 @@ public sealed class CrashDialogsTests
     {
         CrashDialogs.Suppress();
 
-        Assert.NotEqual(0u, GetErrorMode() & SemNoGpFaultErrorBox);
+        Assert.NotEqual(0u, NativeCalls.GetWindowsErrorMode() & SemNoGpFaultErrorBox);
     }
 
     // A dialog would keep the child alive on Windows; prompt exit is required on every OS.
@@ -46,9 +46,6 @@ public sealed class CrashDialogsTests
         Assert.True(child.ExitCode == expectedCrashCode,
             $"Expected exit code {expectedCrashCode}; got {child.ExitCode}.{Environment.NewLine}{standardError}");
     }
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetErrorMode();
 }
 
 internal sealed class WindowsFactAttribute : FactAttribute

@@ -30,16 +30,7 @@ public static class CrashDialogs
     public static void Suppress()
     {
         if (!HostPlatform.IsWindows) return;
-        SetErrorMode(GetErrorMode() | SemFailCriticalErrors | SemNoGpFaultErrorBox | SemNoOpenFileErrorBox);
-        WerSetFlags(WerFaultReportingNoUi);
+        NativeWindows.SetErrorMode(NativeWindows.GetErrorMode() | SemFailCriticalErrors | SemNoGpFaultErrorBox | SemNoOpenFileErrorBox);
+        NativeWindows.WerSetFlags(WerFaultReportingNoUi);
     }
-
-    [DllImport("kernel32.dll")]
-    private static extern uint SetErrorMode(uint mode);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetErrorMode();
-
-    [DllImport("kernel32.dll")]
-    private static extern int WerSetFlags(uint flags);
 }

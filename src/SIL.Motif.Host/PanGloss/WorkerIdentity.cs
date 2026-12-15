@@ -13,10 +13,6 @@ public static partial class WorkerIdentity
         if (HostPlatform.IsWindows)
             return WindowsIdentity.GetCurrent().User?.Value ?? "unknown-user";
         if (HostPlatform.IsLinux || HostPlatform.IsMacOS)
-            return "uid-" + GetEffectiveUserId().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return "uid-" + UnixNative.GetEffectiveUserId().ToString(System.Globalization.CultureInfo.InvariantCulture);
         return "unknown-user";
     }
-
-    [LibraryImport("libc", EntryPoint = "geteuid")]
-    private static partial uint GetEffectiveUserId();
-}

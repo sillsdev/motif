@@ -1,6 +1,6 @@
 using System.Data;
-using System.Runtime.InteropServices;
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host.Platform;
 using SQLitePCL;
 
 namespace SIL.Motif.RecordStore;
@@ -27,14 +27,11 @@ internal static class PublishedHomeConnection
     {
         // Persistent WAL keeps both sidecars available between writer connections.
         var persist = 1;
-        var result = sqlite3_file_control(connection.Handle!, "main", PersistWal, ref persist);
+        var result = NativeSqlite.FileControl(connection.Handle!, "main", PersistWal, ref persist);
         if (result != raw.SQLITE_OK) throw new InvalidDataException("SQLite cannot retain this Home's WAL sidecars.");
         using var command = connection.CreateCommand();
         // A final checkpoint can truncate the WAL while preserving both sidecars.
         command.CommandText = "PRAGMA journal_size_limit=0";
         command.ExecuteNonQuery();
     }
-
-    [DllImport("e_sqlite3", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int sqlite3_file_control(sqlite3 database, [MarshalAs(UnmanagedType.LPStr)] string name, int operation, ref int value);
 }

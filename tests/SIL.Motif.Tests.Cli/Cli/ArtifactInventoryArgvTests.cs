@@ -877,15 +877,10 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
     private static void CreateHardLink(string existingPath, string linkPath)
     {
         Assert.True(HostPlatform.IsLinux);
-        if (CreateLinuxHardLink(existingPath, linkPath) != 0)
-        {
-            var error = Marshal.GetLastPInvokeError();
+        var error = NativeCalls.LinkUnix(existingPath, linkPath);
+        if (error != 0)
             throw new IOException("Could not create the synthetic hard link.", new Win32Exception(error));
-        }
     }
-
-    [DllImport("libc", EntryPoint = "link", SetLastError = true, CharSet = CharSet.Ansi)]
-    private static extern int CreateLinuxHardLink(string existingPath, string linkPath);
 
     private static BatchInvocationEvidence CreateEvidence(string invocationId, string sourcePath)
     {

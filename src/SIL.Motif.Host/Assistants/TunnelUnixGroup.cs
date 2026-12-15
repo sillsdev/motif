@@ -1,4 +1,5 @@
 using SIL.Motif.Host.Platform;
+using static SIL.Motif.Host.PanGloss.UnixNative;
 using System.Diagnostics;
 using SIL.Motif.Host.Processes;
 using System.Runtime.InteropServices;
@@ -32,7 +33,7 @@ public static partial class TunnelUnixGroup
     public static bool Stop(int groupId, long leaderStart, bool supervisor = false, string bundledDirectory = "")
     {
         if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
-        if (groupId <= 1 || (!supervisor && groupId == GetProcessGroup(0))) return false;
+        if (groupId <= 1 || (!supervisor && groupId == GetProcessGroupId(0))) return false;
         if (!LeaderMatches(groupId, leaderStart)) return StopBundledMembers(groupId, bundledDirectory);
         var exclude = supervisor ? Environment.ProcessId : 0;
         if (!HasMembers(groupId, exclude)) return true;
@@ -68,7 +69,7 @@ public static partial class TunnelUnixGroup
         try
         {
             using var leader = Process.GetProcessById(groupId);
-            return !leader.HasExited && TunnelProcessIdentity.Start(leader) == leaderStart && GetProcessGroup(groupId) == groupId;
+            return !leader.HasExited && TunnelProcessIdentity.Start(leader) == leaderStart && GetProcessGroupId(groupId) == groupId;
         }
         catch (ArgumentException) { return false; }
         catch (InvalidOperationException) { return false; }
@@ -140,7 +141,7 @@ public static partial class TunnelUnixGroup
     {
         try
         {
-            if (GetProcessGroup(pid) != groupId) return false;
+            if (GetProcessGroupId(pid) != groupId) return false;
             string? path;
             if (HostPlatform.IsLinux)
             {
@@ -238,23 +239,4 @@ public static partial class TunnelUnixGroup
     {
         while (WaitPid(-groupId, out _, 1) > 0) { }
     }
-
-    [LibraryImport("/usr/lib/libproc.dylib", EntryPoint = "proc_listpgrppids", SetLastError = true)]
-    private static unsafe partial int ProcListGroup(int groupId, int* buffer, int size);
-    [LibraryImport("/usr/lib/libproc.dylib", EntryPoint = "proc_pidpath", SetLastError = true)]
-    private static unsafe partial int ProcPidPath(int pid, byte* buffer, uint size);
-    [LibraryImport("libc", EntryPoint = "realpath", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
-    private static partial IntPtr RealPath(string path, IntPtr resolved);
-    [LibraryImport("libc", EntryPoint = "free")]
-    private static partial void Free(IntPtr pointer);
-    [LibraryImport("libc", EntryPoint = "setsid", SetLastError = true)]
-    private static partial int SetSession();
-    [LibraryImport("libc", EntryPoint = "getpgid", SetLastError = true)]
-    private static partial int GetProcessGroup(int pid);
-    [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]
-    private static partial int Kill(int pid, int signal);
-    [LibraryImport("libc", EntryPoint = "waitpid", SetLastError = true)]
-    private static partial int WaitPid(int pid, out int status, int options);
-    [LibraryImport("libc", EntryPoint = "prctl", SetLastError = true)]
-    private static partial int Prctl(int option, nuint arg2, nuint arg3, nuint arg4, nuint arg5);
 }

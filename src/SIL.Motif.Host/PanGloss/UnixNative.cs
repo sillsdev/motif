@@ -62,6 +62,42 @@ internal static partial class UnixNative
     internal static partial int Spawn(out int processId, IntPtr path, IntPtr actions, IntPtr attributes,
         IntPtr arguments, IntPtr environment);
 
+    [LibraryImport("libc", EntryPoint = "sigaction")]
+    internal static partial int Sigaction(int signal, IntPtr action, IntPtr oldAction);
+
+    [LibraryImport("libc", EntryPoint = "signal")]
+    internal static partial IntPtr Signal(int signal, IntPtr handler);
+
+    [LibraryImport("libc", EntryPoint = "setsid", SetLastError = true)]
+    internal static partial int SetSession();
+
+    [LibraryImport("libc", EntryPoint = "prctl", SetLastError = true)]
+    internal static partial int Prctl(int option, nuint arg2, nuint arg3, nuint arg4, nuint arg5);
+
+    [LibraryImport("libc", EntryPoint = "realpath", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial IntPtr RealPath(string path, IntPtr resolved);
+
+    [LibraryImport("libc", EntryPoint = "free")]
+    internal static partial void Free(IntPtr pointer);
+
+    [LibraryImport("/usr/lib/libproc.dylib", EntryPoint = "proc_listpgrppids", SetLastError = true)]
+    internal static unsafe partial int ProcListGroup(int groupId, int* buffer, int size);
+
+    [LibraryImport("/usr/lib/libproc.dylib", EntryPoint = "proc_pidpath", SetLastError = true)]
+    internal static unsafe partial int ProcPidPath(int pid, byte* buffer, uint size);
+
+    [LibraryImport("libproc.dylib", EntryPoint = "proc_listpids", SetLastError = true)]
+    internal static partial int ProcListPids(int type, uint typeInfo, IntPtr buffer, int bufferSize);
+
+    [LibraryImport("libproc.dylib", EntryPoint = "proc_pid_rusage", SetLastError = true)]
+    internal static partial int ProcPidRusage(int processId, int flavor, IntPtr buffer);
+
+    [DllImport("libc", EntryPoint = "access", CharSet = CharSet.Ansi)]
+    internal static extern int Access(string path, int mode);
+
+    [DllImport("libc", EntryPoint = "link", SetLastError = true, CharSet = CharSet.Ansi)]
+    internal static extern int LinkUnix(string existing, string link);
+
     internal static IntPtr Utf8(string value)
     {
         var bytes = Encoding.UTF8.GetBytes(value + "\0");

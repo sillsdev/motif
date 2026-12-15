@@ -1,4 +1,5 @@
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.Processes;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using SIL.Motif.Host.Assistants;

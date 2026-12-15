@@ -1,4 +1,5 @@
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.PanGloss;
 using System.Runtime.InteropServices;
 
 namespace SIL.Motif.Host;
@@ -37,19 +38,13 @@ public static partial class InterruptSignal
         var current = Marshal.AllocHGlobal(SigactionBufferSize);
         try
         {
-            if (Sigaction(SigInt, IntPtr.Zero, current) != 0) return false;
+            if (UnixNative.Sigaction(SigInt, IntPtr.Zero, current) != 0) return false;
             if (Marshal.ReadIntPtr(current) != SigIgn) return false;
-            return Signal(SigInt, SigDfl) == SigIgn;
+            return UnixNative.Signal(SigInt, SigDfl) == SigIgn;
         }
         finally
         {
             Marshal.FreeHGlobal(current);
         }
     }
-
-    [LibraryImport("libc", EntryPoint = "sigaction")]
-    private static partial int Sigaction(int signal, IntPtr action, IntPtr oldAction);
-
-    [LibraryImport("libc", EntryPoint = "signal")]
-    private static partial IntPtr Signal(int signal, IntPtr handler);
 }

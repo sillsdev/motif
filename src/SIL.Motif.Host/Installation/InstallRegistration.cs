@@ -271,13 +271,8 @@ internal static class InstallRegistration
 
     private static void BroadcastEnvironmentChange()
     {
-        SendMessageTimeout(new IntPtr(0xffff), 0x001A, UIntPtr.Zero, "Environment", 0x0002, 2000, out _);
+        NativeWindows.SendMessageTimeout(new IntPtr(0xffff), 0x001A, UIntPtr.Zero, "Environment", 0x0002, 2000, out _);
     }
-
-    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = false)]
-    private static extern IntPtr SendMessageTimeout(
-        IntPtr window, uint message, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);
-
     private sealed record InstallRecord(
         int SchemaVersion,
         string InstallDirectory,

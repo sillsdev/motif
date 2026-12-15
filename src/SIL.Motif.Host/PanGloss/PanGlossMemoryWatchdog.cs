@@ -135,7 +135,7 @@ internal sealed partial class MacProcessGroupMemory : IProcessGroupMemory
             var buffer = Marshal.AllocHGlobal(size);
             try
             {
-                var bytes = ProcListPids(ProcessGroupOnly, unchecked((uint)processGroupId), buffer, size);
+                var bytes = UnixNative.ProcListPids(ProcessGroupOnly, unchecked((uint)processGroupId), buffer, size);
                 if (bytes < 0 || bytes > size || bytes % sizeof(int) != 0)
                     throw new Win32Exception(Marshal.GetLastPInvokeError(),
                         "Could not enumerate the parser process group.");
@@ -163,7 +163,7 @@ internal sealed partial class MacProcessGroupMemory : IProcessGroupMemory
         {
             foreach (var processId in processIds)
             {
-                var result = ProcPidRusage(processId, RusageInfoV2, usage);
+                var result = UnixNative.ProcPidRusage(processId, RusageInfoV2, usage);
                 if (result != 0)
                 {
                     var error = Marshal.GetLastPInvokeError();
@@ -182,12 +182,6 @@ internal sealed partial class MacProcessGroupMemory : IProcessGroupMemory
 
         return total;
     }
-
-    [LibraryImport("libproc.dylib", EntryPoint = "proc_listpids", SetLastError = true)]
-    private static partial int ProcListPids(int type, uint typeInfo, IntPtr buffer, int bufferSize);
-
-    [LibraryImport("libproc.dylib", EntryPoint = "proc_pid_rusage", SetLastError = true)]
-    private static partial int ProcPidRusage(int processId, int flavor, IntPtr buffer);
 }
 
 /// <summary>

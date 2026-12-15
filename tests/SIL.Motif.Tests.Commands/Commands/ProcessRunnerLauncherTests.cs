@@ -228,24 +228,15 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         public const int Exclusive = 2;
         public const int NonBlocking = 4;
 
-        public static int Open(string path) => open(path, 2);
+        public static int Open(string path) => NativeCalls.OpenDescriptor(path);
 
-        public static int Flock(int descriptor, int operation) => flock(descriptor, operation);
+        public static int Flock(int descriptor, int operation) => NativeCalls.Flock(descriptor, operation);
 
         public static void Close(int descriptor)
         {
             if (descriptor >= 0)
-                _ = close(descriptor);
+                NativeCalls.CloseDescriptor(descriptor);
         }
-
-        [DllImport("libc", SetLastError = true)]
-        private static extern int open(string path, int flags);
-
-        [DllImport("libc", SetLastError = true)]
-        private static extern int flock(int fd, int operation);
-
-        [DllImport("libc", SetLastError = true)]
-        private static extern int close(int fd);
     }
 
     /// <summary>Only the variables a launcher could set or leak, so sibling tests do not race it.</summary>

@@ -110,7 +110,7 @@ public sealed record ParserIdentity(string Version, string Sha256, string Path)
     {
         if (HostPlatform.IsWindows)
         {
-            using var executable = OpenExecutable(path, 0x20, FileShare.ReadWrite | FileShare.Delete,
+            using var executable = NativeWindows.OpenExecutable(path, 0x20, FileShare.ReadWrite | FileShare.Delete,
                 IntPtr.Zero, FileMode.Open, 0, IntPtr.Zero);
             if (executable.IsInvalid) return false;
             using var reader = new PEReader(file, PEStreamOptions.LeaveOpen);
@@ -120,7 +120,7 @@ public sealed record ParserIdentity(string Version, string Sha256, string Path)
                 !flags.HasFlag(Characteristics.Dll) && headers.CoffHeader.Machine is Machine.Amd64 or Machine.Arm64;
         }
 
-        if ((!HostPlatform.IsLinux && !HostPlatform.IsMacOS) || Access(path, 1) != 0) return false;
+        if ((!HostPlatform.IsLinux && !HostPlatform.IsMacOS) || UnixNative.Access(path, 1) != 0) return false;
         Span<byte> header = stackalloc byte[64];
         var read = file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
         if (read >= 2 && header[0] == '#' && header[1] == '!')
@@ -135,7 +135,7 @@ public sealed record ParserIdentity(string Version, string Sha256, string Path)
             var interpreter = text.Trim(" \t");
             var space = interpreter.IndexOfAny(' ', '\t');
             if (space >= 0) interpreter = interpreter[..space];
-            return !interpreter.IsEmpty && interpreter[0] == '/' && Access(interpreter.ToString(), 1) == 0;
+            return !interpreter.IsEmpty && interpreter[0] == '/' && UnixNative.Access(interpreter.ToString(), 1) == 0;
         }
 
         if (HostPlatform.IsMacOS)
@@ -149,14 +149,6 @@ public sealed record ParserIdentity(string Version, string Sha256, string Path)
             BinaryPrimitives.ReadUInt16LittleEndian(header[18..]) ==
                 (RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? 183 : 62);
     }
-
-    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern SafeFileHandle OpenExecutable(string path, uint access, FileShare sharing,
-        IntPtr security, FileMode mode, uint flags, IntPtr template);
-
-    [DllImport("libc", EntryPoint = "access", CharSet = CharSet.Ansi)]
-    private static extern int Access(string path, int mode);
-
     private static string HashFile(string path)
     {
         using var stream = File.OpenRead(path);

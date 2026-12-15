@@ -27,7 +27,7 @@ public sealed class ResourceContentStore(string storePath)
                 }
                 try { File.Move(temporary, target, overwrite: true); }
                 catch (IOException) when (Verifies(target, hash)) { }
-                SyncDirectory(root);
+                NativeFiles.SyncDirectory(root); // the new name must survive a power cut too
             }
             finally { File.Delete(temporary); }
         }
@@ -40,32 +40,6 @@ public sealed class ResourceContentStore(string storePath)
         try { return Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(target))) == hash; }
         catch (IOException) { return false; }
     }
-
-    // The new name must survive a power cut too; Windows has no directory handle to flush.
-    private static void SyncDirectory(string directory)
-    {
-        if (!HostPlatform.IsUnix) return;
-        try
-        {
-            var descriptor = Open(directory, 0);
-            if (descriptor < 0) return;
-            try { Sync(descriptor); }
-            finally { Close(descriptor); }
-        }
-        catch (DllNotFoundException) { } // best effort: no libc to call, so no directory flush
-    }
-
-    // LibraryImport needs project-wide unsafe code; these calls take only ints and a path.
-#pragma warning disable SYSLIB1054
-    [DllImport("libc", EntryPoint = "open", CharSet = CharSet.Ansi)]
-    private static extern int Open(string path, int flags);
-
-    [DllImport("libc", EntryPoint = "fsync")]
-    private static extern int Sync(int descriptor);
-
-    [DllImport("libc", EntryPoint = "close")]
-    private static extern int Close(int descriptor);
-#pragma warning restore SYSLIB1054
 
     public byte[] Read(string hash)
     {
