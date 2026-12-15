@@ -344,11 +344,11 @@ public sealed class MachinePanGlossQueueTests
 
         using var child = Process.Start(childStart)
             ?? throw new InvalidOperationException("Could not start the child test process.");
-        _ = child.StandardOutput.ReadToEndAsync();
-        _ = child.StandardError.ReadToEndAsync();
+        var output = child.StandardOutput.ReadToEndAsync();
+        var error = child.StandardError.ReadToEndAsync();
         try
         {
-            await Wait.UntilAsync(() => File.Exists(readyFile), timeout: TimeSpan.FromSeconds(30));
+            await DotnetTestProcess.WaitForReadyAsync(child, readyFile, output, error);
             using var queue = new MachinePanGlossQueue(slotNames);
             var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             queue.SlotWaitStarted = _ => waiting.TrySetResult();
