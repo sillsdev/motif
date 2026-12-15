@@ -261,8 +261,7 @@ public static class RecipeVerification
     private static bool SameParserRunSettings(RecipeVerificationOptions before, RecipeVerificationOptions after) =>
         before.ParserSha256 == after.ParserSha256 &&
         AssessmentSearchCaps.Match(before.PerWordParserWorkLimit, after.PerWordParserWorkLimit) &&
-        before.Threads == after.Threads &&
-        before.CollectStatistics == after.CollectStatistics;
+        before.Threads == after.Threads;
 
     private static Dictionary<string, CaseObservation[]> Index(IReadOnlyList<AssessedWord> words,
         IReadOnlySet<string> expectedSurfaces, string phase, ICollection<string> unavailable)

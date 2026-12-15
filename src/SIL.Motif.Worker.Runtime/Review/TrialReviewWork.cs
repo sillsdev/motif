@@ -79,7 +79,7 @@ internal static class TrialReviewWork
             if (records.Length != 1 || records[0].Invocation is not { } invocation || records[0].Words is not { } words) return null;
             var record = records[0];
             if (!new BeforeAssessmentBindingRepository(database).MatchesBaseline(record, baseline) ||
-                invocation.ExecutableBytesSha256 != inputs.ParserDigest || !invocation.CollectStatistics) return null;
+                invocation.ExecutableBytesSha256 != inputs.ParserDigest) return null;
             var limitKey = partition.WritingSystemId ?? string.Empty;
             limits[limitKey] = invocation.PerWordTimeoutMs;
             // Before-evidence parsed under a smaller limit with no timed-out word compares as if under the current one.
@@ -91,7 +91,7 @@ internal static class TrialReviewWork
             caps.Add(invocation.PerWordParserWorkLimit.Work);
             var keys = partition.CaseKeys.Order(StringComparer.Ordinal).ToArray();
             settings.Add(new { partition.WritingSystemId, keys, PerWordTimeoutMs = timeout,
-                invocation.PerWordParserWorkLimit, invocation.Threads, invocation.CollectStatistics });
+                invocation.PerWordParserWorkLimit, invocation.Threads });
             tokenisers.Add(new { partition.WritingSystemId, record.TokeniserName, record.TokeniserVersion });
             var byWord = words.GroupBy(item => item.Word, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
             foreach (var key in keys)

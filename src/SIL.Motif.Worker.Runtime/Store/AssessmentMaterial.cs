@@ -13,10 +13,10 @@ namespace SIL.Motif.Worker.Store;
 /// </summary>
 public static class AssessmentMaterial
 {
-    /// <summary>Reduces one kind's raw shape to word rows, or a cache path and digest.</summary>
-    public static (IReadOnlyList<AssessedWord> Words, string? CachePath, string? CacheDigest) From(AssessmentRaw raw) => raw switch
+    /// <summary>Reduces one kind's raw shape to word rows.</summary>
+    public static IReadOnlyList<AssessedWord> From(AssessmentRaw raw) => raw switch
     {
-        AssessmentRaw.WordMeasurements measurements => (measurements.Words, null, null),
+        AssessmentRaw.WordMeasurements measurements => measurements.Words,
         AssessmentRaw.Batch batch => (batch.Analysis.Words
             .Select(word => new AssessedWord(
                 word.Word, word.Outcome.ToStoredOutcome(), Array.Empty<ParsedAnalysis>(), word.ElapsedMs, word.Signature)
@@ -24,14 +24,12 @@ public static class AssessmentMaterial
                 Morphology = word.Morphology,
                 Correctness = word.Correctness,
                 Attempts = word.Morphology?.Attempts,
-                Passes = word.Passes,
                 ParserWork = word.ParserWork,
                 LowercaseOf = word.LowercaseOf,
                 IsIncomplete = word.Outcome is WordOutcome.Capped or WordOutcome.MemoryCapped or WordOutcome.TimedOut ||
                     word.Morphology is { Capped: true } or { TimedOut: true },
             })
-            .ToArray(), null, null),
-        AssessmentRaw.FileCache fileCache => (Array.Empty<AssessedWord>(), fileCache.Path, fileCache.Digest),
+            .ToArray(),
         _ => throw new ArgumentOutOfRangeException(nameof(raw)),
     };
 
@@ -40,7 +38,7 @@ public static class AssessmentMaterial
         ProducedAssessment produced, string assessmentId, CanonicalId? proposalId, string? proposalIntentDigest,
         string assessor, string scopeJson, string scopeDigest, string baselineToken, AssessmentSubject.Words subject)
     {
-        var (words, cachePath, cacheDigest) = From(produced.Raw);
+        var words = From(produced.Raw);
         return new NewAssessmentRecord(
             AssessmentId: assessmentId,
             ProposalId: proposalId,
@@ -57,7 +55,7 @@ public static class AssessmentMaterial
             ModelFingerprint: produced.ModelFingerprint,
             Pipeline: produced.Pipeline,
             DiagnosticCount: produced.DiagnosticCount,
-            Material: new AssessmentRecordMaterial.Words(words, cachePath, cacheDigest, [], produced.Invocation)
+            Material: new AssessmentRecordMaterial.Words(words, produced.Invocation)
         );
     }
 

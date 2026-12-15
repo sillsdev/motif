@@ -164,7 +164,7 @@ internal sealed class RetentionPlan : IDisposable
         var gone = $"(SELECT Id FROM {Gone} WHERE Kind = 'a')";
         var words = $"SELECT AssessedWordId FROM main.AssessedWords WHERE AssessmentId IN {gone}";
         long total = RowBytes("Assessments", $"AssessmentId IN {gone}");
-        foreach (var table in new[] { "AssessedWords", "AssessmentObjectTimings", "PhonologyAssessmentDependencies",
+        foreach (var table in new[] { "AssessedWords", "PhonologyAssessmentDependencies",
                      "PhonologyAssessmentRows", "PhonologyAssessmentBindings" })
             total += RowBytes(table, $"AssessmentId IN {gone}");
         total += RowBytes("ParsedAnalyses", $"AssessedWordId IN ({words})");

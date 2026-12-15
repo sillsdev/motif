@@ -244,7 +244,6 @@ internal static class RetirementReviewProjectionAssembler
                 AssessmentSearchCaps.Match(beforeInvocation.PerWordParserWorkLimit,
                     first.Invocation.PerWordParserWorkLimit) &&
                 beforeInvocation.Threads == first.Invocation.Threads &&
-                beforeInvocation.CollectStatistics == first.Invocation.CollectStatistics &&
                 beforeInvocation.SourceBytesSha256 == evidence.Candidate.BaselineSourceSha256 &&
                 candidate.GrammarSourceSha256 == beforeInvocation.SourceBytesSha256)
             .ToArray();

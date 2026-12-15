@@ -285,7 +285,7 @@ internal static class GeneratedArtifactReferences
 
     private static void CaptureAssessments(PrivateArtifactStoreSnapshot store, SnapshotBuilder builder)
     {
-        using var command = Command(store, "SELECT AssessmentId, InvocationId, CachePath, BaselineToken, " +
+        using var command = Command(store, "SELECT AssessmentId, InvocationId, BaselineToken, " +
             "ReplacesAssessmentId FROM Assessments ORDER BY AssessmentId;");
         using var reader = command.ExecuteReader();
         while (reader.Read())
@@ -297,13 +297,11 @@ internal static class GeneratedArtifactReferences
                 ArtifactReferenceTargetKind.Assessment, id, recordId, "assessment-history");
             AddOptionalReference(builder, ArtifactReferenceFamily.Assessments, store.StoreIdentity,
                 ArtifactReferenceTargetKind.Invocation, NullableString(reader, 1), recordId, "assessment-invocation");
-            AddOptionalReference(builder, ArtifactReferenceFamily.InvocationArtifacts, store.StoreIdentity,
-                ArtifactReferenceTargetKind.Path, NullableString(reader, 2), recordId, "assessment-cache-path");
             AddOptionalReference(builder, ArtifactReferenceFamily.Assessments, store.StoreIdentity,
-                ArtifactReferenceTargetKind.Assessment, NullableString(reader, 4), recordId, "replacement-lineage");
+                ArtifactReferenceTargetKind.Assessment, NullableString(reader, 3), recordId, "replacement-lineage");
             try
             {
-                AddBaselineToken(builder, store.StoreIdentity, reader.GetString(3), recordId, "assessment-baseline-token");
+                AddBaselineToken(builder, store.StoreIdentity, reader.GetString(2), recordId, "assessment-baseline-token");
             }
             catch (Exception exception) when (IsStoredDataFailure(exception))
             {
@@ -388,9 +386,6 @@ internal static class GeneratedArtifactReferences
                     ?? throw new InvalidDataException("Invocation evidence is null.");
                 if (!StringComparer.Ordinal.Equals(evidence.InvocationId, invocationId))
                     throw new InvalidDataException("Invocation evidence does not match its row id.");
-                if (evidence.CollectStatistics)
-                    builder.Incomplete(ArtifactReferenceFamily.InvocationArtifacts, store.StoreIdentity,
-                        "stats-cache-path-not-recorded", recordId);
                 if (evidence.StoppedWordRetry is not null)
                 {
                     builder.Incomplete(ArtifactReferenceFamily.InvocationArtifacts, store.StoreIdentity,
@@ -411,12 +406,12 @@ internal static class GeneratedArtifactReferences
     {
         string[] allowed = ["InvocationId", "SourcePath", "SourceBytesSha256", "ExecutableBytesSha256", "WordsPath",
             "WordsSha256", "TsvPath", "TsvSha256", "StandardErrorPath", "StandardErrorSha256", "PerWordTimeoutMs",
-            "PerWordParserWorkLimit", "Threads", "CollectStatistics", "ExecutableVersion", "ExecutablePath", "AnalysesPath",
+            "PerWordParserWorkLimit", "Threads", "ExecutableVersion", "ExecutablePath", "AnalysesPath",
             "AnalysesSha256", "StoppedWordRetry", "SecondPassScreen", "GrammarWarnings", "GrammarExportFormat", "ApprovedExpectationsSha256",
             "ImportedSnapshotPath", "ImportedSnapshotSha256"];
         string[] required = ["InvocationId", "SourcePath", "SourceBytesSha256", "ExecutableBytesSha256", "WordsPath",
             "WordsSha256", "TsvPath", "TsvSha256", "StandardErrorPath", "StandardErrorSha256", "PerWordTimeoutMs",
-            "PerWordParserWorkLimit", "Threads", "CollectStatistics"];
+            "PerWordParserWorkLimit", "Threads"];
         if (root.ValueKind != JsonValueKind.Object) return false;
         var valid = IsObjectShape(root, "invocation evidence", allowed, required);
         foreach (var (property, reason) in new[]

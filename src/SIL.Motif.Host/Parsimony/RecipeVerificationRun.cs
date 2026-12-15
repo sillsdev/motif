@@ -9,8 +9,7 @@ public sealed record RecipeVerificationOptions(
     string ParserSha256,
     int? PerWordTimeoutMs,
     ParserWorkLimit PerWordParserWorkLimit,
-    int Threads,
-    bool CollectStatistics);
+    int Threads);
 
 /// <summary>One parser Assessment and its retained source, selection, and invocation evidence.</summary>
 public sealed record RecipeVerificationRun(

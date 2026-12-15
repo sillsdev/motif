@@ -124,14 +124,6 @@ public abstract record AssessmentRaw
 {
     private AssessmentRaw() { }
 
-    /// <summary>A file the Assessor itself owns the format of (ADR 0023 decision 5, ADR 0020 decision 4).</summary>
-    /// <param name="Path">Where the file lives.</param>
-    /// <param name="Digest">
-    /// The digest of what was actually written, hashed from the bytes on disk rather than trusted from the
-    /// Assessor's exit code — the same discipline <c>BaselineRefresh</c> applies to a published bundle.
-    /// </param>
-    public sealed record FileCache(string Path, string Digest) : AssessmentRaw;
-
     /// <summary>GUID-keyed analyses of specific words — what Correctness, and a future Difference or Completion, compare on.</summary>
     public sealed record WordMeasurements(IReadOnlyList<AssessedWord> Words) : AssessmentRaw;
 

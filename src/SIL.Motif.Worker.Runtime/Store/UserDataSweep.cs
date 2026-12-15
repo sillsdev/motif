@@ -76,7 +76,7 @@ public sealed class UserDataSweep
     // Every column that can name a run, source or Baseline; absent tables and columns in older stores are skipped.
     private static readonly (string Table, string Column)[] ReferenceColumns =
     [
-        ("Assessments", "InvocationId"), ("Assessments", "CachePath"), ("Assessments", "ScopeJson"),
+        ("Assessments", "InvocationId"), ("Assessments", "ScopeJson"),
         ("AssessmentInvocations", "InvocationId"), ("AssessmentInvocations", "EvidenceJson"),
         ("RetainedInvocations", "ArtifactInvocationId"), ("RetainedInvocations", "BaselineFwDataPath"),
         ("Baselines", "RootDirectory"), ("Baselines", "FwDataPath"), ("Baselines", "BundleDigest"),

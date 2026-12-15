@@ -268,10 +268,6 @@ internal static class AssessmentRetention
         foreach (var (assessment, invocation) in ReadPairs(connection, transaction,
                      "SELECT AssessmentId, InvocationId FROM Assessments WHERE InvocationId IS NOT NULL;"))
             if (removable.Contains(assessment)) found.Add((invocation, [assessment]));
-        foreach (var (assessment, path) in ReadPairs(connection, transaction,
-                     "SELECT AssessmentId, CachePath FROM Assessments WHERE CachePath IS NOT NULL;"))
-            if (removable.Contains(assessment) && Path.IsPathFullyQualified(path) && Path.GetDirectoryName(path) is { } directory)
-                found.Add((Path.GetFullPath(directory), [assessment]));
         foreach (var (invocation, artifact) in ReadPairs(connection, transaction,
                      "SELECT InvocationId, ArtifactInvocationId FROM RetainedInvocations;"))
             if (invocationMembers.TryGetValue(invocation, out var members) && members.All(removable.Contains))
@@ -505,7 +501,6 @@ internal static class AssessmentRetention
                 "DELETE FROM PhonologyAssessmentDependencies WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);",
                 "DELETE FROM PhonologyAssessmentRows WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);",
                 "DELETE FROM PhonologyAssessmentBindings WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);",
-                "DELETE FROM AssessmentObjectTimings WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);",
                 """
                 DELETE FROM ParsedAnalyses WHERE AssessedWordId IN (SELECT AssessedWordId FROM AssessedWords
                     WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments));
