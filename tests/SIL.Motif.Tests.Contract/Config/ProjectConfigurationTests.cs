@@ -79,7 +79,7 @@ public sealed class ProjectConfigurationTests : IDisposable
 
     [Theory]
     [InlineData("[retention]\nstandalone-assessments-per-kind = 7\n")]
-    [InlineData("[regression]\ngate = false\n")]
+    [InlineData("[apply]\npurge-on-apply = false\n")]
     public void TheRetiredRetentionAndApplyTablesAreRefused(string toml) =>
         Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse(toml, "project.toml"));
 

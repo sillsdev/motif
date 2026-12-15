@@ -96,7 +96,7 @@ public sealed class UserDataSweepTests : IDisposable
         var orphan = Run("run-orphan-aaaa-0002", 30);
         var fresh = Run("run-fresh-bbbb-0003", 1);
 
-        var result = Sweep();
+        var result = Sweep(new UserDataSweepOptions { MinimumAge = TimeSpan.FromDays(7) });
 
         Assert.True(Directory.Exists(kept));
         Assert.False(Directory.Exists(orphan));
@@ -169,7 +169,7 @@ public sealed class UserDataSweepTests : IDisposable
         var youngRun = OwnedRun("run-dead-owner-0002", 3, dead);
         var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('b', 64), ".fwdata", "orphan");
 
-        var result = Sweep();
+        var result = Sweep(new UserDataSweepOptions { MinimumAge = TimeSpan.FromDays(7) });
 
         Assert.False(File.Exists(source));
         Assert.Equal(1, result.SourcesRemoved);

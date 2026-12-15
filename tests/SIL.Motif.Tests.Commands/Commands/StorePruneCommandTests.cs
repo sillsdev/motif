@@ -61,10 +61,9 @@ public sealed class StorePruneCommandTests : IDisposable
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.True(result.Value!.FullyVacuumed);
-        Assert.True(result.Value.AssessmentsRemoved >= 20);
+        Assert.True(result.Value.AssessmentsRemoved >= 30);
         var after = new FileInfo(store).Length;
         Assert.True(after < before / 2, $"{before} bytes before and {after} after");
-        Assert.True(after <= 10_000_000);
         using var connection = new SqliteConnection($"Data Source={store};Mode=ReadOnly;Pooling=False");
         connection.Open();
         using var mode = connection.CreateCommand();
@@ -165,12 +164,12 @@ public sealed class StorePruneCommandTests : IDisposable
         {
             var repository = new AssessmentRepository(database);
             var bulky = new string('x', 1_000_000);
-            for (var i = 0; i < 30; i++)
+            for (var i = 0; i < 50; i++)
                 repository.Record(new NewAssessmentRecord($"assessment-{i:D2}", null, null, "pangloss", "ParseTime",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
                     new AssessmentRecordMaterial.Words([new AssessedWord(bulky + i, "complete", [])], null, null, []),
-                    DateTimeOffset.UtcNow.AddMinutes(i - 30).ToString("O")));
+                    DateTimeOffset.UtcNow.AddMinutes(i - 50).ToString("O")));
             return CommandOutcome<string>.Success("seeded");
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);

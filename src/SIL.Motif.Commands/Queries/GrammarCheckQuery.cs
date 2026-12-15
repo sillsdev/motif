@@ -77,6 +77,8 @@ public static class GrammarCheckQuery
             if (baseline is null)
                 return CommandOutcome<GrammarCheckResponse>.Refused(
                     BaselineMissingRefusal.ForProject(request.ProjectPath));
+            // A capture that replaces this Baseline mid-check must not release it before it is read.
+            using var baselineLease = StatsCacheLock.AcquireForBaseline(baseline.FwDataPath, cancellationToken);
 
             var storedAnalyses = request.StoredAnalyses ??
                 (defaultChecks ?? FileDefaultProposalChecksStore.ForInstallation()).StoredAnalyses;

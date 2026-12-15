@@ -51,6 +51,36 @@ public static class StatsCacheLock
         }
     }
 
+    /// <summary>
+    /// Holds the shared source lease that keeps a published Baseline from being released while it is read; null when
+    /// <paramref name="baselineFwDataPath"/> is not under a managed <c>baselines</c> folder.
+    /// </summary>
+    public static WorkerMutexOwner? AcquireForBaseline(string baselineFwDataPath, CancellationToken cancellationToken = default)
+    {
+        for (var current = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(baselineFwDataPath))!);
+             current.Parent is not null; current = current.Parent)
+        {
+            if (!string.Equals(current.Parent.Name, "baselines", StringComparison.OrdinalIgnoreCase)) continue;
+            var sources = Path.Combine(current.Parent.Parent?.FullName ?? current.Parent.FullName, "assessment-sources");
+            var owner = CreateSharedSourceLock(sources, exclusive: false);
+            try
+            {
+                while (!owner.TryAcquire())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    cancellationToken.WaitHandle.WaitOne(RetryInterval);
+                }
+                return owner;
+            }
+            catch
+            {
+                owner.Dispose();
+                throw;
+            }
+        }
+        return null;
+    }
+
     /// <summary>How long a waiting reader sleeps between attempts; also the cancellation latency.</summary>
     public static readonly TimeSpan RetryInterval = TimeSpan.FromMilliseconds(50);
 

@@ -63,7 +63,8 @@ public sealed class BaselineReadCache : IDisposable
         try
         {
             lifeLock = TryHoldLifeLock(LockPathFor(ownerPath));
-            cache = new ScratchCacheFactory().CreateFromFileCopy(fwDataPath, root, coordinateProjectFile, cancellationToken);
+            using (PanGloss.StatsCacheLock.AcquireForBaseline(fwDataPath, cancellationToken))
+                cache = new ScratchCacheFactory().CreateFromFileCopy(fwDataPath, root, coordinateProjectFile, cancellationToken);
             return new BaselineReadCache(root, ownerPath, cache, lifeLock);
         }
         catch
