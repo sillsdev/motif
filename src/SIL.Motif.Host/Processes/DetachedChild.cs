@@ -22,7 +22,7 @@ internal static class DetachedChild
             var start = spec.Describe(redirectInput: redirect);
             start.RedirectStandardOutput = redirect;
             start.RedirectStandardError = redirect;
-            if (!OperatingSystem.IsWindows()) InOwnProcessGroup(start, searchPath);
+            if (!HostPlatform.IsWindows) InOwnProcessGroup(start, searchPath);
             var process = Process.Start(start);
             if (process is null) return "the operating system returned no process";
             if (!redirect) process.Dispose();
