@@ -147,7 +147,6 @@ public static class StorePruneCommand
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             DeleteCopy(copyPath);
         }
     }

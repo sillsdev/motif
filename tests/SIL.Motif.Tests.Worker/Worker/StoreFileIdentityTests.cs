@@ -4,8 +4,11 @@ using SIL.Motif.Worker.Projects;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
+using SIL.Motif.Tests.Store;
+
 namespace SIL.Motif.Tests.Worker;
 
+[Collection(SqlitePoolClearingCollection.Name)]
 public sealed class StoreFileIdentityTests
 {
     [Fact]
