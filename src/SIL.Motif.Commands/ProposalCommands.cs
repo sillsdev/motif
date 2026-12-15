@@ -2270,7 +2270,6 @@ public static partial class ProposalCommands
         var receiptRecorded = false;
         ApplyRestorePoint.Staged? restorePoint = null;
         Exception? restorePointFailure = null;
-        var saveStarted = false;
         attribution ??= new ApplyAttribution();
         if (ApplyAttributionCheck.Refusal(attribution, force) is { } attributionRefusal)
             return CommandOutcome<ApplyProjection>.Refused(attributionRefusal);
@@ -2473,12 +2472,17 @@ public static partial class ProposalCommands
                 // The core never saves; the host does, only after the unit of work has closed.
                 if (!receipt.AlreadyApplied)
                 {
-                    saveStarted = true;
-                    try { loader.Save(cache, project.FullFwDataPath); }
+                    try
+                    {
+                        ApplyRestorePoint.FaultForTest.Value?.Invoke("save");
+                        loader.Save(cache, project.FullFwDataPath);
+                    }
                     catch (Exception ex)
                     {
+                        var keptCopy = restorePoint?.Keep();
                         throw new NeedsReconciliationException(
                             ReconciliationBoundary.Save,
+                            (keptCopy is null ? "" : $"The project as it was before this Apply is saved in {keptCopy}. ") +
                             $"Proposal {id} committed to the live project, but saving it to the .fwdata " +
                             "file failed partway through. This is not a rollback: the file's on-disk " +
                             "state is not guaranteed intact, and the project's WritingSystemStore (the LDML files) may also " +
@@ -2676,15 +2680,7 @@ public static partial class ProposalCommands
             }
             finally
             {
-                if (restorePoint is not null && saveStarted && !receiptRecorded)
-                {
-                    // The save may have failed partway: the staged copy is the one clean copy of the project.
-                    var kept = restorePoint.Keep();
-                    if (kept is not null)
-                        ProjectDiagnosticLog.AppendLine(project.FullFwDataPath,
-                            $"Apply of Proposal {proposalId} did not finish; the project as it was before it is saved in {kept}.");
-                }
-                else restorePoint?.Discard();
+                restorePoint?.Discard();
                 if (cache is { IsDisposed: false })
                 {
                     if (!receiptRecorded) cache.Dispose();

@@ -186,4 +186,65 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         Assert.Equal("applied", GetRecord(proposalId).Status);
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(_fwDataPath)!, "*.restore-*"));
     }
+
+    [Fact]
+    public void AFailedPromoteThroughApplyDropsTheOlderPointAndSaysSo()
+    {
+        var project = new SIL.Motif.Contract.Projects.ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+            ApplyRestorePoint.Promote(ApplyRestorePoint.Stage(database, project, "proposal/older"), _fwDataPath);
+        var proposalId = FinalizeAndTrial("restore-point-promote", "promote gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        ApplyRestorePoint.FaultForTest.Value = step => { if (step == "promote") throw new IOException("rename failed"); };
+        try
+        {
+            var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+
+            Assert.True(applied.Succeeded, applied.Refusal?.Message);
+            Assert.Contains("earlier restore point was removed", applied.Value!.ResultNote, StringComparison.Ordinal);
+        }
+        finally { ApplyRestorePoint.FaultForTest.Value = null; }
+
+        Assert.Empty(ApplyRestorePoint.ListPoints(_fwDataPath));
+    }
+
+    [Fact]
+    public void ASaveFailureThroughApplyKeepsOneCleanCopyAndNamesItInTheRefusal()
+    {
+        var proposalId = FinalizeAndTrial("restore-point-save", "save gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var before = SHA256.HashData(File.ReadAllBytes(_fwDataPath));
+        ApplyRestorePoint.FaultForTest.Value = step => { if (step == "save") throw new IOException("save failed"); };
+        try
+        {
+            var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+
+            Assert.False(applied.Succeeded);
+            Assert.Contains("is saved in", applied.Refusal!.Message, StringComparison.Ordinal);
+        }
+        finally { ApplyRestorePoint.FaultForTest.Value = null; }
+
+        var kept = Assert.Single(Directory.GetDirectories(ApplyRestorePoint.FolderFor(_fwDataPath), "save-failed-*"));
+        Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(Directory.GetFiles(kept, "projectfile")[0])));
+        Assert.Empty(Directory.GetDirectories(ApplyRestorePoint.FolderFor(_fwDataPath), "tmp-*"));
+    }
+
+    [Fact]
+    public void ARestoreKilledBetweenTheSwapAndTheRowsCommitIsFinishedByRunningItAgain()
+    {
+        var proposalId = ApplyOne("restore-point-resume");
+        var point = Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
+        var restoredFile = File.ReadAllBytes(Path.Combine(point, "projectfile"));
+        // A kill after the swap leaves the pre-Apply file in place and the post-Apply file in .restore-old-*.
+        File.Copy(_fwDataPath, _fwDataPath + ".restore-old-killed");
+        File.WriteAllBytes(_fwDataPath, restoredFile);
+        Assert.Equal("applied", GetRecord(proposalId).Status);
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        Assert.NotEqual("applied", GetRecord(proposalId).Status);
+        Assert.Equal(SHA256.HashData(restoredFile), SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(_fwDataPath)!, "*.restore-*"));
+    }
 }
