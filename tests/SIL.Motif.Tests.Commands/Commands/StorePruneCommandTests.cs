@@ -721,6 +721,67 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
+    public void ACaptureThatReusesAPendingDigestCancelsItsReleaseSoTheFolderSurvives()
+    {
+        var project = Path.Combine(_root, "reuse-capture.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-reuse-capture");
+        MachineDatabase.Open(data).Dispose();
+        SqliteConnection.ClearAllPools();
+        CaptureBaseline(project, data, 1);
+        var reused = Path.Combine(data, "baselines", BaselineDigest(1));
+
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            var key = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(locator);
+            using (var held = ProjectParseLease.TryAcquire(database))
+            {
+                Assert.NotNull(held);
+                CaptureBaseline2(database, data, key);
+            }
+            Assert.NotNull(PendingRelease.Read(data, key, out _));
+            // The project returns to the first state: its capture reuses the folder a release is still pending for.
+            using (BaselineSupersede.HoldIfPresent(data, Path.Combine(reused, "x.fwdata"), CancellationToken.None))
+                BaselineSupersede.MarkReplacement(data, key, "sha256:" + BaselineDigest(2), "sha256:" + BaselineDigest(1));
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            PendingReleaseFinisher.Finish(database, locator, lease, data, CancellationToken.None);
+            return CommandOutcome<string>.Success("finished");
+        });
+
+        Assert.True(Directory.Exists(reused), "the reused Baseline folder survives its cancelled release");
+        Assert.False(Directory.Exists(Path.Combine(data, "baselines", BaselineDigest(2))));
+    }
+
+    [Fact]
+    public void StorePruneLeavesAnUnreferencedBaselineASharedReaderHolds()
+    {
+        var project = Path.Combine(_root, "prune-reader.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-prune-reader");
+        MachineDatabase.Open(data).Dispose();
+        SqliteConnection.ClearAllPools();
+        CaptureBaseline(project, data, 1);
+        var folder = Path.Combine(data, "baselines", BaselineDigest(1));
+        var store = Path.ChangeExtension(project, ".motif.db");
+
+        using (SIL.Motif.Host.PanGloss.StatsCacheLock.AcquireForBaselineRoot(data))
+            UserDataSweep.SweepAfterRelease(data, store, TimeSpan.Zero, CancellationToken.None);
+        Assert.True(Directory.Exists(folder), "a reader holding the lease keeps the Baseline");
+
+        UserDataSweep.SweepAfterRelease(data, store, TimeSpan.Zero, CancellationToken.None);
+        Assert.False(Directory.Exists(folder), "prune removes it once no reader holds it");
+    }
+
+    [Fact]
+    public void AReadOfAReleasedBaselineIsAProperRefusalNotAFileNotFound()
+    {
+        var path = Path.Combine(_root, "data-missing", "baselines", BaselineDigest(9), "x.fwdata");
+
+        Assert.Throws<SIL.Motif.Host.Baselines.BaselineFolderMissingException>(() =>
+            SIL.Motif.Host.Baselines.BaselineReadCache.Open(path));
+    }
+
+    [Fact]
     public void NoSourceFileStillCarriesAStoreBudgetOrRetentionSetting()
     {
         var root = AppContext.BaseDirectory;

@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
@@ -156,6 +157,74 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
                 .Success(new JobRepository(database).Get(jobId)));
         Assert.True(stored.Value!.DryRunPublished);
         Assert.NotNull(stored.Value.DryRunJson);
+    }
+
+    [Fact]
+    public async Task TrialOverTheCountCapKeepsItsBeforeAndPrunesOldUnrootedEvidence()
+    {
+        using var scratch = pristine.NewScratch();
+        var path = scratch.ProjectId.Path;
+        Guid wordformId = Guid.Empty;
+        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
+            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                .Create(TsStringUtils.MakeString("retention-word", scratch.DefaultVernWs)).Guid);
+        new FwDataProjectLoader().Save(scratch);
+        var root = Path.Combine(Path.GetDirectoryName(path)!, "retention-worker");
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        var wordsPath = Path.Combine(Path.GetDirectoryName(path)!, "retention-words.txt");
+        var oldWordsPath = Path.Combine(Path.GetDirectoryName(path)!, "old-retention-words.txt");
+        File.WriteAllText(oldWordsPath, "obsolete-evidence\n");
+        File.WriteAllText(wordsPath, "retention-word\n");
+        var old = await RunAsync(root, "assess", path, "--words", oldWordsPath, "--json");
+        Assert.True(old.ExitCode == 0, old.Error);
+        var oldIds = ProjectionJson.Deserialize<AssessCommandResponse>(old.Output)!.AssessmentIds;
+        Assert.NotEmpty(oldIds);
+        var reusable = await RunAsync(root, "assess", path, "--words", wordsPath, "--json");
+        Assert.True(reusable.ExitCode == 0, reusable.Error);
+        var reusableIds = ProjectionJson.Deserialize<AssessCommandResponse>(reusable.Output)!.AssessmentIds;
+        var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
+        var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
+            initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
+                CanonicalId.FromGuid(wordformId).Value, "retention-word", OriginPage: "Texts")));
+        Assert.True(pending.Succeeded, pending.Refusal?.Message);
+        var project = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
+        using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current)
+            .OpenOwned(project);
+        // Twenty-one newer standalone Assessments of the same kind push the earlier ones past the count cap.
+        string kind;
+        DateTimeOffset saved;
+        using (var connection = database.OpenConnection())
+        using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "SELECT Kind, SavedUtc FROM Assessments WHERE AssessmentId = $id;";
+            read.Parameters.AddWithValue("$id", reusableIds[0]);
+            using var reader = read.ExecuteReader();
+            Assert.True(reader.Read());
+            kind = reader.GetString(0);
+            saved = DateTimeOffset.Parse(reader.GetString(1), System.Globalization.CultureInfo.InvariantCulture);
+        }
+        var seeding = new AssessmentRepository(database);
+        for (var i = 0; i < 21; i++)
+            seeding.Record(new NewAssessmentRecord($"seeded-{i:D2}", null, null, "pangloss", kind, "{}", "scope",
+                new AssessmentSubject.Words(SIL.Motif.Host.Corpus.Selection.Create("fixture", ["word"]), "none", "1"),
+                "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                new AssessmentRecordMaterial.Words([new SIL.Motif.Host.Parser.AssessedWord("seeded" + i, "complete", [])],
+                    null, null, []),
+                saved.AddMilliseconds(i + 1).ToString("O")));
+
+        var result = await RunAsync(root, "trial", "--project", path, pending.Value!.DraftId!,
+            "--wait", "--wait-timeout-ms", ((int)(JobProgress.Cap + TimeSpan.FromMinutes(1)).TotalMilliseconds)
+                .ToString(System.Globalization.CultureInfo.InvariantCulture), "--json");
+
+        Assert.True(result.ExitCode == 0, PendingTrialFailure(path, result));
+        // A waited Trial prints its review summary, which does not name the job.
+        var job = new JobRepository(database).Get(JobProgress.LatestJobId(path, JobCommands.TrialKind)!)!;
+        var before = TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds!;
+        Assert.NotEmpty(before);
+        Assert.Contains(before, reusableIds.Contains);
+        var assessments = new AssessmentRepository(database);
+        Assert.All(before, id => Assert.Equal(id, assessments.Get(id).AssessmentId));
+        Assert.All(oldIds, id => Assert.Throws<KeyNotFoundException>(() => assessments.Get(id)));
     }
 
     [Fact]

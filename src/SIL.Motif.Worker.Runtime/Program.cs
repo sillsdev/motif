@@ -184,7 +184,7 @@ internal static class WorkerRuntime
             if (cancellationToken.IsCancellationRequested) return;
             try
             {
-                var work = PendingRelease.Read(root, known.WorkspaceKey, out var stamp);
+                var work = PendingRelease.Read(root, known.WorkspaceKey, out _);
                 if (work is null || work.BaselineDigests.Count == 0) continue;
                 using var hold = OpenForCompaction(runtimes, known, cancellationToken);
                 if (hold is null) continue;
@@ -193,8 +193,7 @@ internal static class WorkerRuntime
                 var result = BaselineSupersede.Release(hold.Database, root, known.WorkspaceKey, work.BaselineDigests,
                     lease, cancellationToken);
                 if (result.Pending.Count > 0) continue;
-                if (work.Rows) PendingRelease.Mark(root, known.WorkspaceKey, rows: true);
-                else PendingRelease.ClearIfUnchanged(root, known.WorkspaceKey, stamp);
+                foreach (var digest in work.BaselineDigests) PendingRelease.Unmark(root, known.WorkspaceKey, digest);
                 report?.Invoke($"pending release: removed {result.Baselines} baselines, {result.Bundles} bundles for {known.FullFwDataPath}.");
             }
             catch (OperationCanceledException) { return; }

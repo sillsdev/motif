@@ -508,9 +508,9 @@ public sealed class UserDataSweep
                     keptBy[entry] = "inUse";
                     return;
                 }
-                if (entry.Family == "assessment-sources")
+                if (entry.Family is "assessment-sources" or "baselines")
                 {
-                    if (sourceTokens is null && sourceRefusal is null) RecheckSources(entry.Path);
+                    if (sourceTokens is null && sourceRefusal is null) RecheckSources();
                     if (sourceTokens is null)
                     {
                         keptBy[entry] = sourceRefusal!;
@@ -539,11 +539,12 @@ public sealed class UserDataSweep
         }
 
         // Rereads every store under the exclusive lease, so no parse names a source between check and removal.
-        void RecheckSources(string sourcePath)
+        void RecheckSources()
         {
             sourceLease?.Dispose();
             sourceLease = null;
-            sourceLease = StatsCacheLock.CreateSharedSourceLock(Path.GetDirectoryName(sourcePath)!, exclusive: true);
+            // One lock guards every family, so a Baseline goes under the same lease as a source.
+            sourceLease = StatsCacheLock.CreateSharedSourceLock(Path.Combine(_root, "assessment-sources"), exclusive: true);
             if (!sourceLease.TryAcquire())
             {
                 sourceRefusal = "inUse";

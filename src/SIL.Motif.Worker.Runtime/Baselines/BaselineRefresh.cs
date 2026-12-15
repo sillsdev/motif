@@ -86,23 +86,37 @@ public sealed class BaselineRefresh
         {
             var token = await WriteAsync(savedCache, bundlePath, cancellationToken).ConfigureAwait(false);
             var transfer = Verified(bundlePath);
-            var publication = await new BaselineBundleReceiver().PublishVerifiedAsync(
-                transfer, token,
-                new BaselinePublicationTarget(Path.Combine(_root, "baselines"),
-                    ProjectIdentityOf(savedCache)),
-                cancellationToken).ConfigureAwait(false);
             // The caller saved the project before calling, so the file's own stamp is that save's time.
             var savedUtc = new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero);
-            var source = ProgressSourceIdentity.CapturedCopy(publication.FwDataPath, project.FullFwDataPath,
-                sourceMetadata);
-            var sourceIdentity = _loadedSidecars.TryGetValue(savedCache, out var loaded) &&
-                source?.SidecarDigest == loaded.Digest ? source.Serialize() : null;
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
-            var previousDigest = _baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
-            var recorded = _baselines.Record(workspaceKey, publication, _now(), savedUtc,
-                textWords, summary, sourceIdentity);
+            BaselinePublication publication = null!;
+            BaselineRecord? recorded = null;
+            string? previousDigest = null;
+            // The lease from the existence check to the commit keeps a pending release from deleting a reused folder.
+            for (var attempt = 0; recorded is null; attempt++)
+            {
+                publication = await new BaselineBundleReceiver().PublishVerifiedAsync(
+                    transfer, token,
+                    new BaselinePublicationTarget(Path.Combine(_root, "baselines"),
+                        ProjectIdentityOf(savedCache)),
+                    cancellationToken).ConfigureAwait(false);
+                using var held = BaselineSupersede.HoldIfPresent(_root, publication.FwDataPath, cancellationToken);
+                if (held is null)
+                {
+                    if (attempt >= 2) throw new SIL.Motif.Host.Baselines.BaselineFolderMissingException(publication.FwDataPath);
+                    continue;
+                }
+                var source = ProgressSourceIdentity.CapturedCopy(publication.FwDataPath, project.FullFwDataPath,
+                    sourceMetadata);
+                var sourceIdentity = _loadedSidecars.TryGetValue(savedCache, out var loaded) &&
+                    source?.SidecarDigest == loaded.Digest ? source.Serialize() : null;
+                previousDigest = _baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
+                BaselineSupersede.MarkReplacement(_root, workspaceKey, previousDigest, publication.Token.BundleDigest);
+                recorded = _baselines.Record(workspaceKey, publication, _now(), savedUtc,
+                    textWords, summary, sourceIdentity);
+            }
             BaselineSupersede.ReleaseReplaced(_baselines.Database, _root, workspaceKey, previousDigest,
-                recorded.Token.BundleDigest, cancellationToken);
+                recorded.Token.BundleDigest);
             var sources = SIL.Motif.Scripture.SourceList.Read(savedCache);
             SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(_baselines.Database, sources);
             return publication.Token;

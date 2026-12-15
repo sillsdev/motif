@@ -345,9 +345,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
 
     private static string OwnerPath(string directory) => directory + ".owner";
 
-    private static TimeSpan MaximumAge() =>
-        int.TryParse(Environment.GetEnvironmentVariable("MOTIF_STATS_CACHE_MAX_AGE_DAYS"), out var days) && days is > 0 and <= 3650
-            ? TimeSpan.FromDays(days) : TimeSpan.FromDays(30);
+    private static TimeSpan MaximumAge() => TimeSpan.FromDays(30);
 
     private void RequireOwned(string path)
     {

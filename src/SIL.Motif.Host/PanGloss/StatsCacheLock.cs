@@ -61,24 +61,32 @@ public static class StatsCacheLock
              current.Parent is not null; current = current.Parent)
         {
             if (!string.Equals(current.Parent.Name, "baselines", StringComparison.OrdinalIgnoreCase)) continue;
-            var sources = Path.Combine(current.Parent.Parent?.FullName ?? current.Parent.FullName, "assessment-sources");
-            var owner = CreateSharedSourceLock(sources, exclusive: false);
-            try
-            {
-                while (!owner.TryAcquire())
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    cancellationToken.WaitHandle.WaitOne(RetryInterval);
-                }
-                return owner;
-            }
-            catch
-            {
-                owner.Dispose();
-                throw;
-            }
+            return AcquireForBaselineRoot(current.Parent.Parent?.FullName ?? current.Parent.FullName, cancellationToken);
         }
         return null;
+    }
+
+    /// <summary>
+    /// Holds the shared source lease of the managed root that owns the <c>baselines</c> folder, so no release deletes a
+    /// Baseline while the holder resolves, reads or records one. Waits for a running release to finish.
+    /// </summary>
+    public static WorkerMutexOwner AcquireForBaselineRoot(string managedRoot, CancellationToken cancellationToken = default)
+    {
+        var owner = CreateSharedSourceLock(Path.Combine(managedRoot, "assessment-sources"), exclusive: false);
+        try
+        {
+            while (!owner.TryAcquire())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                cancellationToken.WaitHandle.WaitOne(RetryInterval);
+            }
+            return owner;
+        }
+        catch
+        {
+            owner.Dispose();
+            throw;
+        }
     }
 
     /// <summary>How long a waiting reader sleeps between attempts; also the cancellation latency.</summary>

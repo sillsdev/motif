@@ -126,7 +126,5 @@ public sealed class TrialGrammarCheckRepository(MotifDatabase database)
         command.ExecuteNonQuery();
     }
 
-    private static int MaximumRows() =>
-        int.TryParse(Environment.GetEnvironmentVariable("MOTIF_GRAMMAR_CHECK_MAX_ROWS"), out var maximum) && maximum > 0
-            ? maximum : 5;
+    private static int MaximumRows() => 5;
 }

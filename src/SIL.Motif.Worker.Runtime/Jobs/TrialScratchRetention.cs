@@ -175,11 +175,7 @@ internal static class TrialScratchRetention
         }
     }
 
-    private static int MaximumCount() =>
-        int.TryParse(Environment.GetEnvironmentVariable("MOTIF_TRIAL_SCRATCH_MAX_COUNT"), out var maximum) && maximum > 0
-            ? maximum : 3;
+    private static int MaximumCount() => 3;
 
-    private static TimeSpan MaximumAge() =>
-        int.TryParse(Environment.GetEnvironmentVariable("MOTIF_TRIAL_SCRATCH_MAX_AGE_HOURS"), out var hours) && hours is > 0 and <= 87600
-            ? TimeSpan.FromHours(hours) : TimeSpan.FromHours(24);
+    private static TimeSpan MaximumAge() => TimeSpan.FromHours(24);
 }

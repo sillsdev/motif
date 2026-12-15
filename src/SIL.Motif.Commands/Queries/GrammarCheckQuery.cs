@@ -23,6 +23,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Projection.Grammar;
 using SIL.LCModel;
+using SIL.Motif.Worker;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -73,11 +74,14 @@ public static class GrammarCheckQuery
         return ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(), (database, project) =>
         {
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
-            var baseline = new BaselineRepository(database).GetCurrentPublished(workspaceKey);
-            if (baseline is null)
+            var baselines = new BaselineRepository(database);
+            // The lease comes before the Baseline is resolved, so a capture cannot release the one this check reads.
+            using var rootLease = StatsCacheLock.AcquireForBaselineRoot(RunnerOptions.ResolveRoot(), cancellationToken);
+            var baseline = baselines.GetCurrentPublished(workspaceKey);
+            if (baseline is null || !File.Exists(baseline.FwDataPath))
                 return CommandOutcome<GrammarCheckResponse>.Refused(
                     BaselineMissingRefusal.ForProject(request.ProjectPath));
-            // A capture that replaces this Baseline mid-check must not release it before it is read.
+            // A Baseline published under another managed root is guarded by that root's lease.
             using var baselineLease = StatsCacheLock.AcquireForBaseline(baseline.FwDataPath, cancellationToken);
 
             var storedAnalyses = request.StoredAnalyses ??

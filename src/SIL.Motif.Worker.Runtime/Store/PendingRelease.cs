@@ -38,6 +38,26 @@ public static class PendingRelease
         File.Move(temporary, path, overwrite: true);
     }
 
+    /// <summary>Drops one Baseline digest from the project's marker, deleting the marker when nothing is left.</summary>
+    public static void Unmark(string root, string workspaceKey, string baselineDigest)
+    {
+        var existing = Read(root, workspaceKey, out _);
+        if (existing is null || !existing.BaselineDigests.Contains(baselineDigest, StringComparer.Ordinal)) return;
+        var left = new PendingReleaseWork(existing.Rows, [.. existing.BaselineDigests.Where(d => !string.Equals(d, baselineDigest, StringComparison.Ordinal))]);
+        var path = FileFor(root, workspaceKey);
+        if (left.IsEmpty)
+        {
+            File.Delete(path);
+            return;
+        }
+        var lines = new List<string>();
+        if (left.Rows) lines.Add("rows");
+        lines.AddRange(left.BaselineDigests.Select(digest => "baseline " + digest));
+        var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        File.WriteAllLines(temporary, lines);
+        File.Move(temporary, path, overwrite: true);
+    }
+
     /// <summary>The work marked for the project, or null when none; <paramref name="stamp"/> says when it was last written.</summary>
     public static PendingReleaseWork? Read(string root, string workspaceKey, out DateTime stamp)
     {

@@ -1,6 +1,9 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Tests.TestFixtures;
@@ -23,6 +26,55 @@ public sealed class TrialBeforePruneTests : IDisposable
     }
 
     public void Dispose() => _project.Dispose();
+
+    [Fact]
+    public void ALaterPartitionsPruneOverTheCountCapKeepsTheEarlierPartitionsBeforeAssessments()
+    {
+        var first = Before(SeededProject.FirstForm, []);
+        SeedNewerStandalone(first[0], 22);
+        var second = Before(SeededProject.SecondForm, first);
+
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var repository = new AssessmentRepository(database);
+        Assert.All(first, id => Assert.NotNull(repository.GetHeader(id)));
+        Assert.All(second, id => Assert.NotNull(repository.GetHeader(id)));
+    }
+
+    [Fact]
+    public void WithoutTheEarlierIdsTheCountCapPruneDeletesThem()
+    {
+        var first = Before(SeededProject.FirstForm, []);
+        SeedNewerStandalone(first[0], 22);
+        Before(SeededProject.SecondForm, []);
+
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        Assert.All(first, id => Assert.Null(new AssessmentRepository(database).GetHeader(id)));
+    }
+
+    // Standalone Assessments of the reference one's kind, each saved just after it, so it ranks past the cap.
+    private void SeedNewerStandalone(string referenceId, int count)
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        string kind;
+        DateTimeOffset saved;
+        using (var connection = database.OpenConnection())
+        using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "SELECT Kind, SavedUtc FROM Assessments WHERE AssessmentId = $id;";
+            read.Parameters.AddWithValue("$id", referenceId);
+            using var reader = read.ExecuteReader();
+            Assert.True(reader.Read());
+            kind = reader.GetString(0);
+            saved = DateTimeOffset.Parse(reader.GetString(1), System.Globalization.CultureInfo.InvariantCulture);
+        }
+        var repository = new AssessmentRepository(database);
+        for (var i = 0; i < count; i++)
+            repository.Record(new NewAssessmentRecord($"seeded-{i:D2}", null, null, "pangloss", kind, "{}", "scope",
+                new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"), "{}", "outcome",
+                "semantic", "grammar", "model", "pipeline", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord("seeded" + i, "complete", [])], null, null, []),
+                saved.AddMilliseconds(i + 1).ToString("O")));
+    }
 
     [Fact]
     public void ABusySecondPartitionRetriesWithTheFirstPartitionsAssessmentsStillProtectedAndKept()

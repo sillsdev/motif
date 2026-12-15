@@ -65,20 +65,34 @@ public sealed class BaselineCapturePublisher
         var transfer = Verified(bundlePath);
         var target = new BaselinePublicationTarget(
             Path.Combine(_managedRoot, "baselines"), declaredToken.ProjectIdentity);
-        var outcome = await new BaselineBundleReceiver()
-            .PublishVerifiedWithOutcomeAsync(transfer, declaredToken, target, cancellationToken)
-            .ConfigureAwait(false);
-
         var baselines = new BaselineRepository(_database);
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
-        var previousDigest = baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
-        var recorded = baselines.Record(
-            workspaceKey, outcome.Publication, _now(), sourceLastWriteUtc, textWordsProjection, projectSummary,
-            progressSourceIdentity);
-        BaselineSupersede.ReleaseReplaced(_database, _managedRoot, workspaceKey, previousDigest, recorded.Token.BundleDigest,
-            cancellationToken);
+        BaselinePublicationOutcome outcome;
+        var reused = false;
+        BaselineRecord? recorded = null;
+        string? previousDigest = null;
+        // The lease from the existence check to the commit keeps a pending release from deleting a reused folder.
+        for (var attempt = 0; recorded is null; attempt++)
+        {
+            outcome = await new BaselineBundleReceiver()
+                .PublishVerifiedWithOutcomeAsync(transfer, declaredToken, target, cancellationToken)
+                .ConfigureAwait(false);
+            using var held = BaselineSupersede.HoldIfPresent(_managedRoot, outcome.Publication.FwDataPath, cancellationToken);
+            if (held is null)
+            {
+                if (attempt >= 2) throw new SIL.Motif.Host.Baselines.BaselineFolderMissingException(outcome.Publication.FwDataPath);
+                continue;
+            }
+            previousDigest = baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
+            BaselineSupersede.MarkReplacement(_managedRoot, workspaceKey, previousDigest, outcome.Publication.Token.BundleDigest);
+            recorded = baselines.Record(
+                workspaceKey, outcome.Publication, _now(), sourceLastWriteUtc, textWordsProjection, projectSummary,
+                progressSourceIdentity);
+            reused = !outcome.Created;
+        }
+        BaselineSupersede.ReleaseReplaced(_database, _managedRoot, workspaceKey, previousDigest, recorded.Token.BundleDigest);
 
-        return new BaselineCapturePublication(recorded.Token, recorded.FwDataPath, !outcome.Created);
+        return new BaselineCapturePublication(recorded.Token, recorded.FwDataPath, reused);
     }
 
     /// Hashes what actually landed on disk rather than trusting what the caller reported writing.

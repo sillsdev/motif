@@ -3,18 +3,13 @@
 The call log (see [call-log.md](call-log.md)) keeps 30 days of daily files. `MOTIF_CALL_LOG` sets its folder, `off` or `full`.
 
 The newest three Trial copies per project are retained for inspection and tracing; older copies and copies of
-applied or discarded Proposals are removed. `MOTIF_TRIAL_SCRATCH_MAX_COUNT` sets another positive count.
-At runner startup, orphan copies older than 24 hours are removed; set `MOTIF_TRIAL_SCRATCH_MAX_AGE_HOURS`
-to a positive integer up to 87,600 to change that age. Active Trials are protected. Set
-`MOTIF_RETAIN_TRIAL_SCRATCH=1` in the runner's environment to keep all Trial copies.
+applied or discarded Proposals are removed, and a runner start removes orphan copies older than 24 hours. Active Trials
+are protected. Set `MOTIF_RETAIN_TRIAL_SCRATCH=1` in the runner's environment to keep all Trial copies.
 
 Pruning removes this project's unreferenced invocation directories when their Assessments are removed or the
-directories are older than 30 days. `MOTIF_STATS_CACHE_MAX_AGE_DAYS` changes the age (positive integer, at most
-3,650). Directories whose ownership cannot be proven are kept, and prune reports their count, total size and parent path. Project grammar checks keep the two most recent Baselines; `MOTIF_GRAMMAR_BASELINE_MAX_ROWS`
-sets another positive limit. Trial grammar checks keep the newest five rows per Proposal;
-`MOTIF_GRAMMAR_CHECK_MAX_ROWS` sets another positive limit. Responses are compressed.
+directories are older than 30 days. Directories whose ownership cannot be proven are kept, and prune reports their count, total size and parent path. Project grammar checks keep the two most recent Baselines, and Trial grammar checks keep the newest five rows per Proposal. Responses are compressed.
 
-The worker root's retained Assessment sources (`assessment-sources`), runs (`assessment-runs`) and published Baselines (`baselines`) have no size budget and no settings. Each Assess, Trial, Apply and Baseline capture removes what it supersedes once its rows commit, and a runner start removes crash leftovers. `store prune` repairs anything else.
+The worker root's retained Assessment sources (`assessment-sources`), runs (`assessment-runs`) and published Baselines (`baselines`) have no size budget and no settings. Each Assess, Trial, Apply and Baseline capture removes what it supersedes once its rows commit, and a release that a busy lease or a crash left pending is finished by the next Assess or Trial, and for Baselines also by a runner start; a pending Assessment-row release waits for the project's next Assess, Trial or Apply. A runner start also removes orphan run and source folders. `store prune` repairs anything else.
 
 The optional `MOTIF_TRACE=1` JSONL trace rotates at 10 MiB, keeping the current file and one previous file
 with a `.1` suffix. `MOTIF_TRACE_MAX_BYTES` selects another positive limit for each file; an individual line larger

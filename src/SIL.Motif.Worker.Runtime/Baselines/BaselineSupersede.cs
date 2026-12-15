@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -38,12 +39,42 @@ public static class BaselineSupersede
     }
 
     /// <summary>
-    /// Called right after a capture or refresh recorded <paramref name="newDigest"/> as the project's Baseline: removes
-    /// the Baseline it replaced. A busy parse lease, an unreadable store or an I/O failure never fails the capture; the
-    /// work is marked pending for the next Assess, Trial or runner start instead.
+    /// Holds the shared lease no release can pass and confirms the published <paramref name="fwDataPath"/> is still on
+    /// disk; null (nothing held) when a release removed it first, so the caller publishes again.
+    /// </summary>
+    public static WorkerMutexOwner? HoldIfPresent(string root, string fwDataPath, CancellationToken cancellationToken)
+    {
+        var lease = StatsCacheLock.AcquireForBaselineRoot(root, cancellationToken);
+        if (File.Exists(fwDataPath)) return lease;
+        lease.Dispose();
+        return null;
+    }
+
+    /// <summary>
+    /// Writes the intent to release the Baseline <paramref name="newDigest"/> replaces, before the new row commits, so
+    /// a crash after the commit leaves a marker the next Assess, Trial or runner start finishes. A capture that reuses
+    /// <paramref name="newDigest"/> also cancels a release still pending for it. Call while holding the lease from
+    /// <see cref="HoldIfPresent"/>.
+    /// </summary>
+    public static void MarkReplacement(string root, string projectKey, string? previousDigest, string newDigest)
+    {
+        try
+        {
+            PendingRelease.Unmark(root, projectKey, Normalize(newDigest));
+            if (previousDigest is not null && !string.Equals(Normalize(previousDigest), Normalize(newDigest), StringComparison.Ordinal))
+                PendingRelease.Mark(root, projectKey, rows: false, [Normalize(previousDigest)]);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// Called right after a capture or refresh recorded <paramref name="newDigest"/> as the project's Baseline, once it
+    /// has released its lease: removes the Baseline it replaced. A busy parse lease, an unreadable store or any other
+    /// failure never fails the capture; the pending marker written by <see cref="MarkReplacement"/> stays for the next
+    /// Assess, Trial or runner start.
     /// </summary>
     public static void ReleaseReplaced(MotifDatabase database, string root, string projectKey, string? previousDigest,
-        string newDigest, CancellationToken cancellationToken = default)
+        string newDigest)
     {
         if (previousDigest is null || string.Equals(Normalize(previousDigest), Normalize(newDigest), StringComparison.Ordinal))
             return;
@@ -56,13 +87,14 @@ public static class BaselineSupersede
                 PendingRelease.Mark(root, projectKey, rows: false, [digest]);
                 return;
             }
-            var result = Release(database, root, projectKey, [digest], lease, cancellationToken);
+            var result = Release(database, root, projectKey, [digest], lease);
             if (result.Pending.Count > 0) PendingRelease.Mark(root, projectKey, rows: false, result.Pending);
+            else PendingRelease.Unmark(root, projectKey, digest);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            Microsoft.Data.Sqlite.SqliteException)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            PendingRelease.Mark(root, projectKey, rows: false, [digest]);
+            try { PendingRelease.Mark(root, projectKey, rows: false, [digest]); }
+            catch (Exception marking) when (marking is IOException or UnauthorizedAccessException) { }
         }
     }
 
