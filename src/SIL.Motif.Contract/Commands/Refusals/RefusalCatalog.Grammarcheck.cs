@@ -7,7 +7,6 @@ public static partial class RefusalCatalog
     private static IEnumerable<RefusalSpec> SpecsGrammarcheck() =>
     [
         Spec(RefusalCodes.GrammarCheckCancelled, FailureReason.Cancelled),
-        Spec(RefusalCodes.GrammarCheckFailed, FailureReason.Refused),
         Spec(RefusalCodes.GrammarCheckMalformedFindings, FailureReason.Refused),
         Spec(RefusalCodes.GrammarCheckParserRefused, FailureReason.Refused),
         Spec(RefusalCodes.GrammarCheckParserUnavailable, FailureReason.Refused,

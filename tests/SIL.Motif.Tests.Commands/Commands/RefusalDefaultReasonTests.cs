@@ -212,20 +212,9 @@ public sealed class RefusalDefaultReasonTests
         ["inflection.unknown-feature"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.unknown-feature-value"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.unknown-stem-name"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
-        ["window.check"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
-        ["window.diagnostic-not-written"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
         ["assess.unavailable"] = "reason not determinable statically: a Worker records this code on an interrupted review, not a refusal",
         ["job.parser-unavailable"] = "reason not determinable statically: a failure code a Worker records on a job, not a refusal",
-        ["window.diagnostic-unreadable"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
-        [RefusalCodes.WindowDryRunFailed] = "a window-only diagnostic with no FailureReason",
         [RefusalCodes.QueryDraftOperationNeedsTrial] = "reason not determinable statically: the code is set on one operation row of the what-if-draft report, not on a refused command",
-        ["window.no-project"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
-        ["window.refresh-cancelled"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
-        ["window.refresh-failed"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
-        ["window.refresh-unavailable"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
-        ["window.open-failed"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
-        ["window.open-proposal-failed"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
-        ["window.proposal-document-read"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
     };
 
     private static readonly Regex CodeToken = new(

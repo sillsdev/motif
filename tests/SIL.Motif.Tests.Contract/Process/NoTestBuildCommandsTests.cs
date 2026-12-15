@@ -70,7 +70,7 @@ public sealed class NoTestBuildCommandsTests
             StringComparison.Ordinal);
         var missingPreparerFailure = body.IndexOf("throw \"Required test artifact preparation script is missing:",
             StringComparison.Ordinal);
-        var preparerInvocation = body.IndexOf("& $prepareTestArtifacts -Configuration", StringComparison.Ordinal);
+        var preparerInvocation = body.IndexOf("-File', ('\"{0}\"' -f $prepareTestArtifacts)", StringComparison.Ordinal);
         var testLaunch = testScript.IndexOf("Write-Step (\"dotnet test (", StringComparison.Ordinal);
         Assert.True(planRegression >= 0 && planRegression < preparationCompleted,
             "The gate must check artifact-selection rules before preparation.");

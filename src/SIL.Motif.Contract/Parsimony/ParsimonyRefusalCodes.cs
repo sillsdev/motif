@@ -46,7 +46,6 @@ public static class ParsimonyRefusalCodes
     public const string ResultInvalid = "parsimony.result-invalid";
     public const string ResultMissing = "parsimony.result-missing";
     public const string RetirementExpectationsUnavailable = "parsimony.retirement-expectations-unavailable";
-    public const string RunnerStartFailed = "parsimony.runner-start-failed";
     public const string SelectionUnavailable = "parsimony.selection-unavailable";
     public const string ViewItemNotFound = "parsimony.view-item-not-found";
 }
