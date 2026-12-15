@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker;
 
 namespace SIL.Motif.Commands;
@@ -179,7 +180,7 @@ public static class OutFileGuard
         var roots = new List<string> { RealPath(Path.GetFullPath(RunnerOptions.ResolveRoot())), RealPath(Path.Combine(Path.GetFullPath(Path.GetTempPath()), "motif-out")) };
         if (!string.IsNullOrWhiteSpace(project))
             roots.Add(RealPath(Path.GetFullPath(MotifDatabase.TrialExportDirectory(Path.ChangeExtension(Path.GetFullPath(project), ".motif.db")))));
-        return roots.Distinct(Comparer).ToList();
+        return roots.Distinct(HostPaths.Comparer).ToList();
     }
 
     /// <summary>The refusal that stops this caller writing <paramref name="path"/>, or null.</summary>
@@ -224,19 +225,16 @@ public static class OutFileGuard
 
     private static string Digest(byte[] bytes) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));
 
-    private static readonly bool IgnoreCase = OperatingSystem.IsWindows();
-
-    private static StringComparer Comparer => IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private static bool Inside(string path, IReadOnlyList<string> roots) =>
-        roots.Any(root => Inside(path, root, IgnoreCase, Path.DirectorySeparatorChar));
+        roots.Any(root => Inside(path, root, HostPaths.IgnoreCase, Path.DirectorySeparatorChar));
 
     private static Refusal Confined(string full, string real, IReadOnlyList<string> roots) =>
         new(RefusalCodes.ReadOutOutsideAllowedRoots, FailureReason.Refused,
             $"--out '{full}' resolves to '{real}', outside the folders an agent may write to: {string.Join(", ", roots)}. Choose a file inside one of them.",
             Facts(("out", full), ("allowedRoots", string.Join(";", roots))));
 
-    /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or lies under it; Windows compares without case, and either separator counts there.</summary>
+    /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or lies under it; case follows <paramref name="ignoreCase"/>, and either separator counts on Windows.</summary>
     public static bool Inside(string path, string root, bool ignoreCase, char separator)
     {
         var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

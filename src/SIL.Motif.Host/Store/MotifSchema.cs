@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Store;
 
@@ -238,7 +239,7 @@ public static class MotifSchema
     {
         var target = MotifSettings.Text(MotifSettings.TestStorageUnavailableFor);
         if (target is null) return;
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(connection.DataSource), comparison))
             throw new SqliteException("disk I/O error", 10);
     }

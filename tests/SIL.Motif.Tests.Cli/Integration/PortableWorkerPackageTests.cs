@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using Xunit;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Tests.Integration;
 
@@ -147,7 +148,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
                 {
                     if (process.MainModule is { FileName: { } path } &&
                         string.Equals(Path.GetFullPath(path), expectedPath,
-                            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                            HostPaths.Comparison))
                         return true;
                 }
                 catch (System.ComponentModel.Win32Exception)
@@ -218,7 +219,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         {
             return process.MainModule is { FileName: { } path } &&
                 string.Equals(Path.GetFullPath(path), expectedPath,
-                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+                    HostPaths.Comparison);
         }
         catch (System.ComponentModel.Win32Exception)
         {
@@ -386,7 +387,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         var temp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
         var root = Path.GetFullPath(path);
         var prefix = temp + Path.DirectorySeparatorChar;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         if (!root.StartsWith(prefix, comparison))
             throw new InvalidOperationException("Refusing to delete a path outside the temporary root: " + root);
         if (Directory.Exists(root)) Directory.Delete(root, recursive: true);

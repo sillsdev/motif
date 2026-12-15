@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -48,8 +49,7 @@ public static class KnownProjectsQuery
     public static IReadOnlyList<KnownProjectSummary> List(string managedRoot)
     {
         var kept = new List<KnownProjectSummary>();
-        var pathComparer = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
-        var listedPaths = new HashSet<string>(pathComparer);
+        var listedPaths = new HashSet<string>(HostPaths.Comparer);
         var metadataTime = TimeSpan.Zero;
         var metadataBlocked = false;
         foreach (var known in KnownProjectRegistry.ListExisting(managedRoot).OrderByDescending(project => project.LastSeenUtc))
@@ -160,7 +160,7 @@ internal static class ProjectFileIdentityReader
 {
     private sealed record Entry(long Size, DateTime LastWriteUtc, string? Identity);
     private static readonly ConcurrentDictionary<string, Entry> Cache = new(
-        OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        HostPaths.Comparer);
 
     public static string? Read(string path)
     {

@@ -8,6 +8,7 @@ using SIL.Motif.Projection;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Scripture;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
@@ -67,7 +68,7 @@ public static class ProjectCopyCommand
         if (OutFileGuard.CheckDirectory(destinationFolder, null, motifOnly: true) is { } confined)
             return CommandOutcome<ProjectCopiedResponse>.Refused(confined);
         var sourceFolder = Path.GetDirectoryName(source)!;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         if (string.Equals(destination, source, comparison) ||
             string.Equals(Path.TrimEndingDirectorySeparator(destinationFolder),
                 Path.TrimEndingDirectorySeparator(sourceFolder), comparison))

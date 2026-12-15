@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
 
@@ -29,7 +30,7 @@ public sealed class StatsCacheLockTests : IDisposable
     private static string OldStripe(string directory)
     {
         var path = Path.GetFullPath(directory);
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) path = path.ToUpperInvariant();
+        path = HostPaths.Key(path);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..2];
     }
 
@@ -101,7 +102,7 @@ public sealed class StatsCacheLockTests : IDisposable
         var directory = Path.GetDirectoryName(RunFile("cleanup"))!;
         // The lease names a case-insensitive filesystem's directories in upper case, as Create does.
         var leasePath = Path.GetFullPath(directory);
-        if (OperatingSystem.IsMacOS()) leasePath = leasePath.ToUpperInvariant();
+        leasePath = HostPaths.Key(leasePath);
         var identity = "machine:Global\\Motif.StatsCache." +
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(leasePath)));
         var lockFolder = Environment.GetEnvironmentVariable("MOTIF_TEST_WORKER_LOCK_NAMESPACE") is { Length: > 0 } ns

@@ -1,3 +1,5 @@
+using SIL.Motif.Host.Platform;
+
 namespace SIL.Motif.Host.PanGloss;
 
 internal static class SharedAssessmentArtifacts
@@ -48,8 +50,7 @@ internal static class SharedAssessmentArtifacts
     }
 
     private static bool SamePath(string first, string second) => string.Equals(Path.GetFullPath(first),
-        Path.GetFullPath(second), OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        Path.GetFullPath(second), HostPaths.Comparison);
 
     private static void Verify(string path, string digest)
     {

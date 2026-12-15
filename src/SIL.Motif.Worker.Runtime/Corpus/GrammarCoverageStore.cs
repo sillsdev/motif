@@ -7,6 +7,7 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Sources;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Corpus.Adapter;
@@ -274,8 +275,7 @@ internal sealed class GrammarCoverageStore(string path, ProjectLocator project,
 
     private void EnsurePaired(MotifDatabase database)
     {
-        var pathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var pathComparison = HostPaths.Comparison;
         if (!string.Equals(database.FullPath, Path.GetFullPath(path), pathComparison) ||
             !string.Equals(database.Project.FullFwDataPath, project.FullFwDataPath, pathComparison) ||
             database.Project.FieldWorksProjectIdentity != project.FieldWorksProjectIdentity)

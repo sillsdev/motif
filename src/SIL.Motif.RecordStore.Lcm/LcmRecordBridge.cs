@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 using SIL.LCModel;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.RecordStore.Lcm;
 
@@ -86,8 +87,7 @@ public static class LcmRecordBridge
 
     private static bool IsStoreArtifact(string path, string storePath)
     {
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         var full = RecordStore.ResolvePath(path);
         var database = RecordStore.ResolvePath(storePath);
         return full.Equals(database, comparison) || full.Equals(database + "-wal", comparison) ||
@@ -119,7 +119,7 @@ public static class LcmRecordBridge
             throw new InvalidDataException("Unsafe project resource path: " + relative);
         var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
         var result = Path.GetFullPath(Path.Combine(destination, relative));
-        if (!result.StartsWith(root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (!result.StartsWith(root, HostPaths.Comparison))
             throw new InvalidDataException("Project resource escapes its destination.");
         return result;
     }

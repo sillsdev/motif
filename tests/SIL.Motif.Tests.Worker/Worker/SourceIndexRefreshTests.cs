@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Sources;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Scripture;
@@ -45,9 +46,9 @@ public sealed class SourceIndexRefreshTests : IDisposable
     [InlineData(false)]
     public void WindowsVolumeWithoutExtendedFileIdsStillGetsAStableIdentity(bool hasLegacyId)
     {
-        var legacy = new ProjectFileIdentity(0x89abcdef, 0x76543210fedcba98);
+        var legacy = new FileIdentity(0x89abcdef, 0x76543210fedcba98);
         var calls = 0;
-        ProjectFileIdentity Read(string path, string? resolved) => ProjectFileIdentity.ReadWindowsIdentity(path,
+        FileIdentity Read(string path, string? resolved) => FileIdentity.ResolveWindows(path, pathFallback: true,
             () => (87, default),
             () => { calls++; return hasLegacyId ? (0, legacy) : (87, default); },
             () => resolved);

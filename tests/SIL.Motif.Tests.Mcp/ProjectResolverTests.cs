@@ -37,6 +37,18 @@ public sealed class ProjectResolverTests : IDisposable
         Assert.Equal(paths[1], ProjectResolver.Resolve("second", _root));
     }
 
+    [Theory]
+    [InlineData("osx", true)]
+    [InlineData("linux", false)]
+    public void APathInAnotherCaseSelectsAKnownProjectOnlyWhereCaseIsIgnored(string platform, bool selects)
+    {
+        var path = Register("known");
+        var other = Path.Combine(Path.GetDirectoryName(path)!.ToUpperInvariant(), "SHARED.FWDATA");
+        using var _ = SIL.Motif.Host.Platform.HostPaths.Pretend(System.Runtime.InteropServices.OSPlatform.Create(platform.ToUpperInvariant()));
+        if (selects) Assert.Equal(path, ProjectResolver.Resolve(other, _root));
+        else Assert.Throws<ProfileException>(() => ProjectResolver.Resolve(other, _root));
+    }
+
     private string Register(string folder)
     {
         var directory = Path.Combine(_root, folder);

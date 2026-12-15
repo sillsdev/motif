@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Installation;
 
@@ -175,7 +176,7 @@ internal static class InstallRegistration
     private static bool PathsEqual(string left, string right) =>
         string.Equals(Path.GetFullPath(Environment.ExpandEnvironmentVariables(left)),
             Path.GetFullPath(Environment.ExpandEnvironmentVariables(right)),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            HostPaths.Comparison);
 
     private static string ShellQuote(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 

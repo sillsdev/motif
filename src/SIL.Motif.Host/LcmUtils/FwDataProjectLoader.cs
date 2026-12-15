@@ -11,6 +11,7 @@ using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.Infrastructure;
 using SIL.LCModel.Utils;
 using SIL.WritingSystems;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.LcmUtils;
 
@@ -388,7 +389,7 @@ public class FwDataProjectLoader
     private static bool HoldsProjectFileForTest(string fwDataFilePath)
     {
         var held = MotifSettings.Text(MotifSettings.TestHoldProjectFileFor);
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         return held is { Length: > 0 } && string.Equals(
             Path.GetFullPath(held), Path.GetFullPath(fwDataFilePath), comparison);
     }
@@ -632,7 +633,7 @@ public class FwDataProjectLoader
         ArgumentException.ThrowIfNullOrWhiteSpace(requestedFwDataPath);
         var requested = Path.GetFullPath(requestedFwDataPath);
         var actual = cache.ProjectId.Path;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         if (string.IsNullOrWhiteSpace(actual) || !string.Equals(requested, Path.GetFullPath(actual), comparison))
             throw new InvalidOperationException(
                 $"Refusing to write project '{actual}': the request targets '{requested}'.");

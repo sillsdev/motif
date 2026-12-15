@@ -2,6 +2,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Store;
 using System.Diagnostics;
@@ -138,12 +139,12 @@ public sealed class KnownProjectsQueryTests : IDisposable
     {
         var processRoot = Path.GetFullPath(RunnerOptions.ResolveRoot());
         var realRoot = Path.GetFullPath(RunnerOptions.DefaultRoot);
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var comparer = HostPaths.Comparer;
         var privateParent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.WorkerRoots"));
 
         Assert.NotEqual(realRoot, processRoot, comparer);
         Assert.StartsWith(privateParent + Path.DirectorySeparatorChar, processRoot,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            HostPaths.Comparison);
 
         using var machine = MachineDatabase.Open(processRoot);
 

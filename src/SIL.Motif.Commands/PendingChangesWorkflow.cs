@@ -18,6 +18,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.AppliedLog;
 using SIL.Motif.Worker.Jobs;
@@ -156,7 +157,7 @@ public static class PendingChangesWorkflow
     private static void HoldLeaseForTest(string projectPath)
     {
         var requested = MotifSettings.Text(MotifSettings.TestHoldApplyLeaseFor);
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         if (requested is null || !string.Equals(Path.GetFullPath(requested), Path.GetFullPath(projectPath), comparison))
             return;
         File.WriteAllText(ProjectApplyLease.PathFor(projectPath) + ".held", "held");

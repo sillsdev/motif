@@ -287,6 +287,20 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Assert.False(File.Exists(beside));
     }
 
+    [Theory]
+    [InlineData("osx", true)]
+    [InlineData("linux", false)]
+    public void ADestinationInTheSourcesFolderSpelledInAnotherCaseIsTheSameProjectOnlyWhereCaseIsIgnored(string platform, bool refused)
+    {
+        var folder = Path.GetDirectoryName(_source)!;
+        var other = Path.Combine(Path.GetDirectoryName(folder)!, Path.GetFileName(folder).ToUpperInvariant());
+        using var _ = SIL.Motif.Host.Platform.HostPaths.Pretend(System.Runtime.InteropServices.OSPlatform.Create(platform.ToUpperInvariant()));
+
+        var outcome = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(other, "beside.fwdata")), _managedRoot);
+
+        Assert.Equal(refused, outcome.Refusal?.Code == RefusalCodes.ProjectCopySameProject);
+    }
+
     [Fact]
     public void ASourceWithNoWritingSystemStoreIsRefusedAndTheCopyLeavesNothing()
     {

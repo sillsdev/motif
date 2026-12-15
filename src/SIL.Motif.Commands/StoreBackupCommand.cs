@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
@@ -232,7 +233,7 @@ public static partial class StoreBackupCommand
         try
         {
             // 1. Every other owned file the restore replaces or the backup lacks moves aside whole; nothing is overwritten.
-            var restoredDestinations = new HashSet<string>(targets.Select(target => target.Destination), FileSystemComparer);
+            var restoredDestinations = new HashSet<string>(targets.Select(target => target.Destination), HostPaths.Comparer);
             var others = new List<(string Original, string Relative)>
             {
                 (Path.ChangeExtension(project.FullFwDataPath, ".motif.toml"), ConfigName),
@@ -315,7 +316,8 @@ public static partial class StoreBackupCommand
         var parent = Path.GetDirectoryName(storePath)!;
         var real = ResolveRealPath(destination, windows);
         foreach (var owned in OwnedPaths(storePath, parent, Path.GetFileNameWithoutExtension(project.FullFwDataPath)))
-            if (IsInside(destination, owned, windows) || IsInside(real, ResolveRealPath(owned, windows), windows)) return owned;
+            if (IsInside(destination, owned, windows, HostPaths.IgnoreCase) ||
+                IsInside(real, ResolveRealPath(owned, windows), windows, HostPaths.IgnoreCase)) return owned;
         return null;
     }
 
@@ -364,20 +366,17 @@ public static partial class StoreBackupCommand
     ];
 
     /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or lies under it, by whole path segments.</summary>
-    internal static bool IsInside(string path, string root, bool windows)
+    internal static bool IsInside(string path, string root, bool windows, bool ignoreCase)
     {
         string Normal(string value)
         {
             if (windows) value = value.Replace('\\', '/');
             return value.Length > 1 ? value.TrimEnd('/') : value;
         }
-        var comparison = windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var (p, r) = (Normal(path), Normal(root));
         return string.Equals(p, r, comparison) || p.StartsWith(r + "/", comparison);
     }
-
-    private static StringComparer FileSystemComparer =>
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private static bool IsStagedName(string path) => StagedSuffix().IsMatch(path);
 
@@ -463,7 +462,7 @@ public static partial class StoreBackupCommand
             if (destination is null) return Invalid($"The receipt lists '{entry.Name}' with the unknown role '{entry.Role}'.");
             if (!File.Exists(Path.Combine(directory, entry.Name.Replace('/', Path.DirectorySeparatorChar))))
                 return Invalid($"The receipt lists '{entry.Name}', which is not in the backup folder.");
-            if (targets.Any(target => FileSystemComparer.Equals(target.Destination, destination)))
+            if (targets.Any(target => HostPaths.Comparer.Equals(target.Destination, destination)))
                 return Invalid($"The receipt lists '{entry.Name}' more than once, or two names for one file.");
             targets.Add(new Target(entry, destination));
         }

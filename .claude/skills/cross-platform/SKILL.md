@@ -59,6 +59,8 @@ the rule was broken.
 
 ### Locks, files and paths
 
+- Path case goes through `HostPaths` (ignored on Windows and macOS, exact on Linux) and a file's device and inode
+  through `FileIdentity.Read`; TestHygiene bans the raw OS test, case fold and native stat elsewhere.
 - Unix file locks go through `UnixFileLock`: `open` flag values differ between Linux and macOS, an
   interrupted open is retried, and a failed open reports its errno and path. A lock that cannot be opened
   fails the one job that needed it, never the queue.

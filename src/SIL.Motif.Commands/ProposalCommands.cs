@@ -29,6 +29,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.RichText;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Model.Effects;
 using SIL.Motif.Projection;
@@ -2754,9 +2755,7 @@ public static partial class ProposalCommands
     {
         var requestedPath = MotifSettings.Text(MotifSettings.TestFailReceiptWriteFor);
         if (requestedPath is null) return false;
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         return string.Equals(Path.GetFullPath(requestedPath), Path.GetFullPath(fwDataPath), comparison);
     }
 
@@ -2770,9 +2769,7 @@ public static partial class ProposalCommands
     {
         var requestedPath = MotifSettings.Text(variable);
         if (requestedPath is null) return false;
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var comparison = HostPaths.Comparison;
         return string.Equals(Path.GetFullPath(requestedPath), Path.GetFullPath(fwDataPath), comparison);
     }
 

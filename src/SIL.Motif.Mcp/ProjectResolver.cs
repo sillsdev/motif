@@ -1,5 +1,6 @@
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Worker;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Mcp;
 
@@ -22,7 +23,7 @@ public static class ProjectResolver
         var known = KnownProjectsQuery.List(managedRoot);
         var matches = known.Where(project =>
             string.Equals(project.FullFwDataPath, fullPath,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ||
+                HostPaths.Comparison) ||
             string.Equals(Path.GetFileNameWithoutExtension(project.FullFwDataPath), pathOrName, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(Path.GetFileName(Path.GetDirectoryName(project.FullFwDataPath)), pathOrName, StringComparison.OrdinalIgnoreCase))
             .Select(project => project.FullFwDataPath).Distinct().ToList();

@@ -130,6 +130,45 @@ public sealed class TestHygieneTests
     [InlineData("var text = \"SqliteConnection.ClearAllPools\";")]
     public void ABannedSymbolInACommentOrAStringPasses(string line) => Assert.Empty(Rules(line));
 
+    [Theory]
+    [InlineData("var c = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;")]
+    [InlineData("var c = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;")]
+    [InlineData("var c = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;")]
+    [InlineData("if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) path = path.ToUpperInvariant();")]
+    [InlineData("bool IgnoreCase = OperatingSystem.IsWindows();")]
+    [InlineData("var foldCase = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);")]
+    public void APathCaseRulePickedPerOsFailsInSrcAndInTests(string line)
+    {
+        Assert.Equal(["path-case-policy"], TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
+        Assert.Equal(["path-case-policy"], TestHygiene.Check([new("tests/SIL.Motif.Tests.Sample/SampleTests.cs", line)], []).Select(v => v.Rule).ToArray());
+    }
+
+    [Fact]
+    public void ACaseRuleSplitAcrossLinesFails() =>
+        Assert.Equal(["path-case-policy"], TestHygiene.Check(
+            [new("src/SIL.Motif.Host/Sample.cs", "var c = OperatingSystem.IsWindows()\n    ? StringComparison.OrdinalIgnoreCase\n    : StringComparison.Ordinal;")], [])
+            .Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("if (OperatingSystem.IsWindows()) return Path.Combine(a, \"x.exe\");")]
+    [InlineData("var c = HostPaths.Comparison;")]
+    [InlineData("if (OperatingSystem.IsWindows())\n    Assert.StartsWith(\"Local\", name, StringComparison.Ordinal);")]
+    public void AnOsTestThatDoesNotPickACaseRulePasses(string line) =>
+        Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []));
+
+    [Theory]
+    [InlineData("[DllImport(\"libc\", EntryPoint = \"statx\", SetLastError = true)]")]
+    [InlineData("[DllImport(\"libc\", EntryPoint = \"stat$INODE64\")]")]
+    [InlineData("[LibraryImport(\"kernel32.dll\", EntryPoint = \"GetFileInformationByHandle\")]")]
+    [InlineData("[LibraryImport(\"System.Native\", EntryPoint = \"SystemNative_Stat\")]")]
+    [InlineData("[DllImport(\"libc\")] private static extern int lstat64(string path, out Buf buffer);")]
+    [InlineData("private static extern int fstatat(int dir, string path, out Buf buffer, int flags);")]
+    public void ANativeFileIdentityImportFailsOutsideTheModule(string line)
+    {
+        Assert.Equal(["file-identity-import"], TestHygiene.Check([new("src/SIL.Motif.Commands/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
+        Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Platform/FileIdentity.cs", line)], []));
+    }
+
     [Fact]
     public void ASrcFileIsNotHeldToTheTestWaitRules() =>
         Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", "await task.WaitAsync(TimeSpan.FromSeconds(1));")], []));

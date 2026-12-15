@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using SIL.Motif.Mcp;
 using Xunit;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Tests.Mcp;
 
@@ -301,7 +302,5 @@ public sealed class AgentPluginSkillTests
         throw new DirectoryNotFoundException("Could not find plugin/skills from the test output directory.");
     }
 
-    private static StringComparison PathComparison => OperatingSystem.IsWindows()
-        ? StringComparison.OrdinalIgnoreCase
-        : StringComparison.Ordinal;
+    private static StringComparison PathComparison => HostPaths.Comparison;
 }
