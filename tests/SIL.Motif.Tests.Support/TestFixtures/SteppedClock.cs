@@ -38,8 +38,9 @@ public sealed class SteppedClock(DateTimeOffset now, TimeZoneInfo? localTimeZone
 
     public void SetTo(DateTimeOffset instant)
     {
-        lock (_gate) instant -= _now;
-        Advance(instant);
+        TimeSpan elapsed;
+        lock (_gate) elapsed = instant - _now;
+        Advance(elapsed);
     }
 
     /// <summary>Moves the clock on, firing each timer at its own due time, so a period that elapses twice fires twice.</summary>
