@@ -190,7 +190,6 @@ internal sealed class TrialJobHandler
     private readonly Func<BaselineCheckIdentityResult>? _baselineCheckIdentity;
     private readonly Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? _grammarHealth;
     private readonly Func<string, string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? _grammarHealthWithSnapshot;
-    private readonly Func<bool> _retainScratch;
 
     /// <param name="baselines">This project's published-Baseline store.</param>
     /// <param name="proposals">
@@ -218,7 +217,6 @@ internal sealed class TrialJobHandler
         Func<DryRunScratch?, PrerequisiteExecutionPlan, CancellationToken, Task<DryRunModel>> runDryRun,
         Func<LcmCache?, CancellationToken, Task<string>> prepareForAssessment, string workerRoot,
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealth = null,
-        Func<bool>? retainScratch = null,
         Func<string, string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealthWithSnapshot = null,
         Func<BaselineCheckIdentityResult>? baselineCheckIdentity = null)
     {
@@ -236,7 +234,6 @@ internal sealed class TrialJobHandler
         _grammarHealth = grammarHealth;
         _grammarHealthWithSnapshot = grammarHealthWithSnapshot;
         _baselineCheckIdentity = baselineCheckIdentity;
-        _retainScratch = retainScratch ?? (() => TrialScratchRetention.RetainRequested);
     }
 
     /// <summary>Called once a Trial has committed, with the Baseline it measured; its failures are only reported.</summary>
@@ -432,8 +429,6 @@ internal sealed class TrialJobHandler
             await Task.Delay(50, cancellationToken).ConfigureAwait(false);
         AllocateScratchRoot(claim.Job.JobId);
         CandidateRun candidate;
-        var preserveScratch = _retainScratch();
-        if (preserveScratch) TrialScratchRetention.MarkRetained(scratchRoot);
         try
         {
             var words = input.WordList is { } list ? JobWordLists.Read(claim.Database, list) : input.Words;
@@ -463,7 +458,7 @@ internal sealed class TrialJobHandler
         {
             export?.AfterInterrupted(JobFailureDetail.Code(exception) ?? RefusalCodes.AssessUnavailable, exception.Message);
             PublishEvidence();
-            if (!preserveScratch) TryDeleteDirectory(scratchRoot);
+            TryDeleteDirectory(scratchRoot);
             var detail = JobFailureDetail.Serialize(exception);
             // A successful terminal status may not carry a failure category, so only Failed gets one here.
             if (JobFailureDetail.Category(exception) is { } category)
@@ -477,14 +472,14 @@ internal sealed class TrialJobHandler
         }
         catch (OperationCanceledException)
         {
-            if (!preserveScratch) TryDeleteDirectory(scratchRoot);
+            TryDeleteDirectory(scratchRoot);
             throw;
         }
 
         // The run already happened; cancellation now must still stop it from becoming durable further.
         if (cancellationToken.IsCancellationRequested)
         {
-            if (!preserveScratch) TryDeleteDirectory(scratchRoot);
+            TryDeleteDirectory(scratchRoot);
             cancellationToken.ThrowIfCancellationRequested();
         }
 
@@ -523,7 +518,7 @@ internal sealed class TrialJobHandler
                     {
                         response = await _grammarHealthWithSnapshot(path, name, snapshotPath, wait, token).ConfigureAwait(false);
                         if (response is not null) importedSnapshot = PanGlossImportedSnapshot.Capture(path, snapshotPath)
-                            with { TransferOwnership = !preserveScratch && candidate.Partitions.Count == 1 };
+                            with { TransferOwnership = candidate.Partitions.Count == 1 };
                     }
                     if (path == baseline.FwDataPath) pairedBaseline = response;
                     return response;
@@ -743,15 +738,12 @@ internal sealed class TrialJobHandler
         }
         finally
         {
-            if (!preserveScratch)
+            if (TrialScratchRetention.IsMarkedForDeletion(scratchRoot)) TryDeleteDirectory(scratchRoot);
+            scratchLease.Release();
+            try { TrialScratchRetention.PruneProject(claim.Database, workspaceKey, claim.JobId); }
+            catch (Exception exception)
             {
-                if (TrialScratchRetention.IsMarkedForDeletion(scratchRoot)) TryDeleteDirectory(scratchRoot);
-                scratchLease.Release();
-                try { TrialScratchRetention.PruneProject(claim.Database, workspaceKey, claim.JobId); }
-                catch (Exception exception)
-                {
-                    ReportTrialMaintenanceFailure(claim.JobId, "prune Trial copies", exception);
-                }
+                ReportTrialMaintenanceFailure(claim.JobId, "prune Trial copies", exception);
             }
             if (committed)
             {

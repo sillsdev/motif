@@ -88,14 +88,30 @@ public static class BaselineSupersede
                 return;
             }
             var result = Release(database, root, projectKey, [digest], lease);
-            if (result.Pending.Count > 0) PendingRelease.Mark(root, projectKey, rows: false, result.Pending);
+            if (result.Pending.Count > 0)
+            {
+                PendingRelease.Mark(root, projectKey, rows: false, result.Pending);
+                LogFailure(database, "a store or a file was not available; the next Assess, Trial or runner start retries it.");
+            }
             else PendingRelease.Unmark(root, projectKey, digest);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            LogFailure(database, exception.GetType().Name + ": " + exception.Message + "; the next Assess, Trial or runner start retries it.");
             try { PendingRelease.Mark(root, projectKey, rows: false, [digest]); }
             catch (Exception marking) when (marking is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    // One line in the project's .motif.log, so a release that kept its marker is not silent.
+    private static void LogFailure(MotifDatabase database, string detail)
+    {
+        try
+        {
+            File.AppendAllText(Path.ChangeExtension(database.FullPath, ".motif.log"),
+                $"{DateTimeOffset.UtcNow:O} Releasing a replaced Baseline failed: {detail}{Environment.NewLine}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     private static string Normalize(string digest) =>

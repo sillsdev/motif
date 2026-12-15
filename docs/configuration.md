@@ -4,7 +4,7 @@ The call log (see [call-log.md](call-log.md)) keeps 30 days of daily files. `MOT
 
 The newest three Trial copies per project are retained for inspection and tracing; older copies and copies of
 applied or discarded Proposals are removed, and a runner start removes orphan copies older than 24 hours. Active Trials
-are protected. Set `MOTIF_RETAIN_TRIAL_SCRATCH=1` in the runner's environment to keep all Trial copies.
+are protected.
 
 Pruning removes this project's unreferenced invocation directories when their Assessments are removed or the
 directories are older than 30 days. Directories whose ownership cannot be proven are kept, and prune reports their count, total size and parent path. Project grammar checks keep the two most recent Baselines, and Trial grammar checks keep the newest five rows per Proposal. Responses are compressed.

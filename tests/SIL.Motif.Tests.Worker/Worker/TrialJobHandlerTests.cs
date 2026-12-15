@@ -2367,28 +2367,6 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
-    public void AnExplicitlyRetainedTrialKeepsItsCopy()
-    {
-        using var lanes = new ProjectLaneRegistry(_ => _token);
-        var proposalId = CanonicalId.Mint("proposal/");
-        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "retained scratch");
-        SaveCommittedProposal(proposalId, proposalJson);
-        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]),
-            retainScratch: () => true);
-        var paths = new List<string>();
-        for (var i = 0; i < 4; i++)
-        {
-            var job = CreateTrialJob(proposalJson, createdUtc: $"2026-08-29T00:00:0{i}Z");
-            Assert.Equal(JobStatus.Completed, RunAndFinish(handler, job).Status);
-            paths.Add(TrialScratchPath.ForJob(job.JobId));
-        }
-        Assert.All(paths, path => Assert.True(Directory.Exists(path)));
-        var jobs = new JobRepository(_database).ListByProjectAndKind(ProjectWorkspaceKey.Compute(_project), TrialJobHandler.TrialKind);
-        TrialScratchRetention.DeleteJobs(jobs.Select(job => job.JobId));
-        Assert.All(paths, path => Assert.True(Directory.Exists(path)));
-    }
-
-    [Fact]
     public void ADefaultTrialMeasuresUnanalysedWordsToo()
     {
         using var lanes = new ProjectLaneRegistry(_ => _token);
@@ -3206,7 +3184,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         Func<LcmCache?, CancellationToken, Task<string>>? prepareForAssessment = null,
         IProjectConfigurationReader? configuration = null,
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealth = null,
-        IAssessmentRepository? assessments = null, Func<bool>? retainScratch = null,
+        IAssessmentRepository? assessments = null,
         Func<BaselineCheckIdentityResult>? baselineCheckIdentity = null)
     {
         var catalog = new AssessorCatalog(new[] { assessor });
@@ -3222,7 +3200,7 @@ public sealed class TrialJobHandlerTests : IDisposable
                 return Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((appliedProposalIds, scratch));
             },
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)),
-            prepareForAssessment ?? DefaultPrepareForAssessment, _root, grammarHealth, retainScratch,
+            prepareForAssessment ?? DefaultPrepareForAssessment, _root, grammarHealth,
             baselineCheckIdentity: baselineCheckIdentity);
     }
 

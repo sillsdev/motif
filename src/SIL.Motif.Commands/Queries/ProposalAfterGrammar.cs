@@ -93,7 +93,7 @@ internal sealed class ProposalAfterGrammar : IDisposable
         if (!trial.Baseline.HasSameSemanticIdentity(current))
             return $"its latest Trial {trial.JobId} ran on an earlier Baseline";
         return lookup.ProjectFileOf(trial.JobId) is null
-            ? $"its latest Trial {trial.JobId} kept no copy (a Trial deletes its copy unless MOTIF_RETAIN_TRIAL_SCRATCH=1)"
+            ? $"its latest Trial {trial.JobId} kept no copy"
             : null;
     }
 

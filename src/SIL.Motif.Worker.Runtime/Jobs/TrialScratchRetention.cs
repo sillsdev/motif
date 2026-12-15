@@ -11,8 +11,6 @@ namespace SIL.Motif.Worker.Jobs;
 internal static class TrialScratchRetention
 {
     private const string RemoveMarker = ".motif-discard-scratch";
-    private const string RetainMarker = ".motif-retain-scratch";
-    internal static bool RetainRequested => Environment.GetEnvironmentVariable("MOTIF_RETAIN_TRIAL_SCRATCH") == "1";
 
     internal static WorkerMutexOwner Lock(string directory) => WorkerMutexOwner.ForRoot(LockName(directory));
 
@@ -26,7 +24,7 @@ internal static class TrialScratchRetention
         var protectedJobs = ReviewReportRetention.ProtectedTrialJobs(database);
         var candidates = jobs.Where(job => job.JobId == currentJobId || JobStateMachine.IsTerminal(job.Status))
             .Where(job => Directory.Exists(TrialScratchPath.ForJob(job.JobId)))
-            .Where(job => !IsRetained(TrialScratchPath.ForJob(job.JobId)) && !protectedJobs.Contains(job.JobId))
+            .Where(job => !protectedJobs.Contains(job.JobId))
             .OrderByDescending(job => job.CreatedUtc, StringComparer.Ordinal)
             .ThenByDescending(job => job.JobId, StringComparer.Ordinal).ToArray();
         foreach (var job in candidates.Where(job => IsMarkedForDeletion(TrialScratchPath.ForJob(job.JobId)) || !CanKeep(job, proposals)))
@@ -82,13 +80,11 @@ internal static class TrialScratchRetention
 
     internal static void DeleteJobs(IEnumerable<string> jobIds)
     {
-        if (RetainRequested) return;
         foreach (var jobId in jobIds) TryDelete(TrialScratchPath.ForJob(jobId), markIfBusy: true);
     }
 
     internal static void DeleteProposal(MotifDatabase database, CanonicalId proposalId)
     {
-        if (RetainRequested) return;
         try { DeleteJobs(JobsForProposal(database, proposalId)); }
         catch (Microsoft.Data.Sqlite.SqliteException) { }
         TrySweepReviewInputs(database);
@@ -103,8 +99,6 @@ internal static class TrialScratchRetention
     }
 
     internal static bool IsMarkedForDeletion(string directory) => File.Exists(Path.Combine(directory, RemoveMarker));
-    internal static void MarkRetained(string directory) => File.WriteAllText(Path.Combine(directory, RetainMarker), string.Empty);
-    private static bool IsRetained(string directory) => File.Exists(Path.Combine(directory, RetainMarker));
 
     internal static void TryDelete(string directory, bool markIfBusy = false)
     {
@@ -112,8 +106,7 @@ internal static class TrialScratchRetention
         {
             var parent = Path.GetDirectoryName(Path.GetFullPath(directory));
             if (parent is null || (File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0 ||
-                !Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 ||
-                IsRetained(directory)) return;
+                !Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return;
             using var lease = Lock(directory);
             if (lease.TryAcquire()) Directory.Delete(directory, recursive: true);
             else if (markIfBusy)
@@ -134,7 +127,7 @@ internal static class TrialScratchRetention
     {
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        if (RetainRequested || !Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return;
+        if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return;
         var active = new HashSet<string>(StringComparer.Ordinal);
         var known = new HashSet<string>(StringComparer.Ordinal);
         var kept = new HashSet<string>(StringComparer.Ordinal);
@@ -152,7 +145,6 @@ internal static class TrialScratchRetention
             }
             foreach (var job in jobs.Where(job => JobStateMachine.IsTerminal(job.Status) && CanKeep(job, proposals))
                          .Where(job => Directory.Exists(Path.Combine(root, Path.GetFileName(TrialScratchPath.ForJob(job.JobId)))))
-                         .Where(job => !IsRetained(Path.Combine(root, Path.GetFileName(TrialScratchPath.ForJob(job.JobId)))))
                          .OrderByDescending(job => job.CreatedUtc, StringComparer.Ordinal)
                          .ThenByDescending(job => job.JobId, StringComparer.Ordinal).Take(MaximumCount()))
                 kept.Add(Path.GetFileName(TrialScratchPath.ForJob(job.JobId)));
@@ -166,7 +158,6 @@ internal static class TrialScratchRetention
             try
             {
                 if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
-                if (IsRetained(directory)) continue;
                 if (IsMarkedForDeletion(directory) || (!kept.Contains(name) &&
                     (known.Contains(name) || Directory.GetLastWriteTimeUtc(directory) < cutoff))) TryDelete(directory);
             }
