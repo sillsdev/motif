@@ -14,10 +14,10 @@ const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 const guideSections = [
 	['what-is-motif', 'install', 'open-a-project', 'first-run-setup', 'reading-the-overview', 'building-a-grammar'],
 	['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'keyboard-shortcuts', 'settings', 'why-this-analysis', 'timing', 'warnings', 'review-changes'],
-	['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'trial-siblings', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
+	['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
 	['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
 	['agents/start-here', 'agents/output-and-exit-codes', 'agents/measure-a-grammar', 'agents/work-with-jobs'],
-	['encoding/workflow', 'encoding/ask-the-linguist', 'encoding/suffix-prefix-slots', 'encoding/conditioned-allomorphs', 'encoding/feature-conditioned-slots', 'encoding/nasal-assimilation', 'encoding/no-inflection', 'encoding/archiphonemes', 'encoding/feature-rules', 'encoding/phonological-rules'],
+	['encoding/workflow', 'encoding/mechanism-ladder', 'encoding/stem-names', 'encoding/ask-the-linguist', 'encoding/suffix-prefix-slots', 'encoding/conditioned-allomorphs', 'encoding/feature-conditioned-slots', 'encoding/nasal-assimilation', 'encoding/no-inflection', 'encoding/archiphonemes', 'encoding/feature-rules', 'encoding/phonological-rules'],
 	['ai-assistants', 'parsimony-findings', ...JSON.parse(readFileSync(
 		new URL('../../src/SIL.Motif.Help/Content/en/guide/parsimony/parsimony-recipes.json', import.meta.url), 'utf8'))
 		.recipes.map((recipe) => 'parsimony/recipes/' + recipe.measureId.toLowerCase())],
@@ -533,7 +533,7 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 		assert.ok(page.includes(`title: ${JSON.stringify(entry.title)}`), `${kind} ${code} must use its exported title.`);
 		assert.ok(page.includes(`description: ${JSON.stringify(entry.description)}`), `${kind} ${code} must use its exported description.`);
 		if (typeof entry.helpPage === 'string') {
-			const content = entry.helpPage.split(/\r?\n\s*\r?\n/).slice(1).join(' ');
+			const content = entry.helpPage.split(/\r?\n\s*\r?\n/).slice(1).filter((block) => !block.startsWith('#')).join(' ');
 			const contentMarker = content.replace(/\[[^\]]+\]\([^)]+\)/g, '').trim().split(/\s+/).slice(0, 5).join(' ');
 			if (contentMarker) assert.ok(page.includes(contentMarker), `${kind} ${code} must render its exported Help page.`);
 		} else {
@@ -573,4 +573,31 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 		assert.ok(turkicGuides.some((entry) => new URL(entry.url).pathname === turkicSample.lessonsHref),
 			'A sample lesson link must match a Learn route exported by the CLI.');
 	}
+});
+
+test('sync reads the golden Help folder and takes each Help page from the Help content', async (t) => {
+	const root = await mkdtemp(path.join(os.tmpdir(), 'motif-site-golden-'));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const site = path.join(root, 'site');
+	const fixtureRoot = path.join(repositoryRoot, 'site', 'fixtures');
+	const helpRoot = path.join(repositoryRoot, 'src', 'SIL.Motif.Help', 'Content');
+
+	await syncSiteContent({
+		repository: repositoryRoot,
+		site,
+		helpExportPath: path.join(repositoryRoot, 'tests', 'SIL.Motif.Tests.Cli', 'Golden', 'help'),
+		helpRoot,
+		walkthroughRoot: path.join(fixtureRoot, 'walkthroughs'),
+		docsRoot: path.join(repositoryRoot, 'docs'),
+		apiXmlPath: path.join(fixtureRoot, 'SIL.Motif.Contract.xml'),
+		samplesRoot: path.join(fixtureRoot, 'samples'),
+		samplesOut: path.join(fixtureRoot, 'samples'),
+	});
+
+	const source = await readFile(path.join(helpRoot, 'en', 'commands', 'assess.md'), 'utf8');
+	const marker = source.split(/\r?\n\s*\r?\n/).slice(1).join(' ').replace(/\[[^\]]+\]\([^)]+\)/g, '').trim().split(/\s+/).slice(0, 5).join(' ');
+	const page = await readFile(path.join(site, 'src', 'content', 'docs', 'reference', 'commands', 'assess.md'), 'utf8');
+	assert.ok(marker.length > 0);
+	assert.ok(page.includes(marker), 'The command page must render the text of its Help content file.');
+	await access(path.join(site, 'src', 'content', 'docs', 'guide', 'overview.md'));
 });

@@ -32,6 +32,42 @@ public sealed class HelpCommandTests : HelpTestBase
     }
 
     [Fact]
+    public void QuerySubjectHelpNamesEveryColumnOfEverySubject()
+    {
+        var page = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "SIL.Motif.Help", "Content", "en", "commands", "query-subject.md"));
+        var missing = SIL.Motif.Contract.Query.Subjects.ReadSubjects.All
+            .SelectMany(subject => subject.Columns.Select(column => (subject: subject.Name, column: column.Name)))
+            .Where(item => !page.Contains("`" + item.column + "`", StringComparison.Ordinal)
+                && !page.Contains("`+" + item.column + "`", StringComparison.Ordinal))
+            .Select(item => item.subject + "." + item.column)
+            .ToArray();
+
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void EveryHelpPageInTheExportIsItsSourceFile()
+    {
+        var result = Run("help", "--all", "--json");
+        Assert.Equal(0, result.ExitCode);
+        var contentRoot = Path.Combine(FindRepositoryRoot(), "src", "SIL.Motif.Help", "Content", "en");
+        using var document = JsonDocument.Parse(result.Output);
+        var differing = document.RootElement.GetProperty("entries").EnumerateArray()
+            .Where(entry => entry.TryGetProperty("helpPage", out var page) && page.ValueKind == JsonValueKind.String)
+            .Select(entry => (kind: entry.GetProperty("kind").GetString()!, slug: entry.GetProperty("slug").GetString()!,
+                page: NormalizeNewlines(entry.GetProperty("helpPage").GetString()!)))
+            .Where(entry => !File.Exists(SourcePage(contentRoot, entry.kind, entry.slug))
+                || NormalizeNewlines(File.ReadAllText(SourcePage(contentRoot, entry.kind, entry.slug))) != entry.page)
+            .Select(entry => entry.kind + " " + entry.slug)
+            .ToArray();
+
+        Assert.Empty(differing);
+    }
+
+    private static string SourcePage(string contentRoot, string kind, string slug) => Path.Combine(contentRoot,
+        kind switch { "command" => "commands", "term" => "terms", "guide" => "guide", _ => kind }, slug.Replace('/', Path.DirectorySeparatorChar) + ".md");
+
+    [Fact]
     public void EveryCatalogFormAppearsOnItsVerbsHelp()
     {
         // A second form is catalogued as "<verb> --<flag>"; the verb's help lists it.
@@ -730,7 +766,7 @@ public sealed class HelpCommandTests : HelpTestBase
         .Order(StringComparer.Ordinal)
         .ToArray();
 
-    /// <summary>Splits the Help export into golden files, pages in .help.md, as MotifHelpGolden.psm1 does.</summary>
+    /// <summary>Splits the Help export into golden files without the pages, as MotifHelpGolden.psm1 does.</summary>
     private static Dictionary<string, string> SplitHelpExport(string json)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -750,7 +786,6 @@ public sealed class HelpCommandTests : HelpTestBase
                 var stripped = Regex.Replace(text, "^      \"helpPage\": .*\r?\n", "", RegexOptions.Multiline);
                 Assert.NotEqual(text.Length, stripped.Length);
                 text = stripped;
-                files[path[..^".json".Length] + ".help.md"] = page.GetString()!.Replace("\r\n", "\n");
             }
             files[path] = Regex.Replace(text, "^    ", "", RegexOptions.Multiline) + "\n";
         }

@@ -13,8 +13,7 @@ $split = Split-MotifHelpExport '{"locale":"en","entries":[{"kind":"command","cod
 Assert-Equal 3 $split.Count 'The envelope and each entry are separate files.'
 $pagedExport = "{`n  `"entries`": [`n    {`n      `"kind`": `"command`",`n      `"code`": `"p`",`n      `"helpPage`": `"# P\n\nBody`",`n      `"usage`": [`n        `"u`"`n      ]`n    }`n  ]`n}"
 $paged = Split-MotifHelpExport $pagedExport
-Assert-Equal 3 $paged.Count 'An entry with a helpPage also gets a .help.md file.'
-Assert-Equal "# P`n`nBody" $paged['command/p.help.md'] 'The helpPage is written raw.'
+Assert-Equal 2 $paged.Count 'An entry with a helpPage gets no page file.'
 if ($paged['command/p.json'] -like '*helpPage*') { throw 'The JSON golden must not carry helpPage.' }
 Assert-Equal 'True' ([string] ($null -ne ($paged['command/p.json'] | ConvertFrom-Json).usage)) 'The rest of the entry stays valid JSON.'
 Assert-Equal "{`n  `"locale`": `"en`"`n}`n" $split['_envelope.json'] 'The envelope holds every field but entries.'
