@@ -168,13 +168,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # The runtime packs follow the SDK the image carries, so the SDK version is part of the key and a new SDK gets a fresh cache.
+      - name: Read the SDK version
+        id: sdk
+        run: echo "version=$(dotnet --version)" >> "$GITHUB_OUTPUT"
+
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
-            nuget-${{ runner.os }}-linux-x64-rtpacks-
+            nuget-${{ runner.os }}-linux-x64-rtpacks-${{ steps.sdk.outputs.version }}-
 
       - name: Restore pinned PanGloss release
         id: pangloss-cache

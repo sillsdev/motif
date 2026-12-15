@@ -10,13 +10,16 @@ runs:
       with:
         dotnet-version: '10.0.x'
 
-    # Restore only: linux-build saves it. The portable-package publish in the Cli tests restores offline from here.
+    - name: Read the SDK version
+      id: sdk
+      shell: bash
+      run: echo "version=$(dotnet --version)" >> "$GITHUB_OUTPUT"
+
+    # Restore only: linux-build saves it. The offline publish needs this SDK's packs, so only the exact key is accepted.
     - uses: actions/cache/restore@v4
       with:
         path: ~/.nuget/packages
-        key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
-        restore-keys: |
-          nuget-${{ runner.os }}-linux-x64-rtpacks-
+        key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
 
     - uses: actions/download-artifact@v4
       with:
