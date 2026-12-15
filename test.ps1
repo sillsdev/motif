@@ -298,20 +298,18 @@ foreach ($line in Get-Content $solution) {
 }
 
 # Quarantine traits (see -Quarantined) are filtered out of every run but -Quarantined.
+Import-Module (Join-Path $repoRoot 'tools/MotifQuarantine.psm1') -Force
 $quarantineIssues = @{}
 $quarantineProjects = @{}
 $solutionTestDirs = @($solutionProjectPaths.Keys | ForEach-Object { $_.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0] })
 foreach ($sourceFile in Get-ChildItem -LiteralPath $testsRoot -Filter '*.cs' -File -Recurse |
     Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' -and
         $solutionTestDirs -contains $_.FullName.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0] }) {
-    foreach ($m in [regex]::Matches([IO.File]::ReadAllText($sourceFile.FullName), 'Trait\(\s*"(Quarantine|QuarantineOffLinux)"\s*,\s*"([^"]*)"')) {
-        $trait = $m.Groups[1].Value
-        if ($m.Groups[2].Value -notmatch '\A#[0-9]+\z') {
-            throw "$trait trait '$($m.Groups[2].Value)' in $($sourceFile.FullName) must be the open issue, like [Trait(""$trait"", ""#123"")]."
-        }
+    foreach ($q in Get-QuarantineTrait -Path $sourceFile.FullName) {
+        $trait = $q.Trait
         # The trait name is part of the key: the same issue can quarantine one test everywhere and another off Linux.
         if ($trait -eq 'QuarantineOffLinux' -and $IsLinux) { continue }
-        $quarantineIssues["${trait}!=$($m.Groups[2].Value)"] = $trait
+        $quarantineIssues["${trait}!=#$($q.Issue)"] = $trait
         $quarantineProjects[$sourceFile.FullName.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0]] = $true
     }
 }
@@ -419,6 +417,7 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
     $regressions = @(
         @{ Name = 'offline restore'; Title = 'offline restore regression'; Script = 'OfflineRestore.Tests.ps1' }
         @{ Name = 'queue keeper regression'; Title = 'queue keeper regression'; Script = 'MotifQueueKeeper.Tests.ps1' }
+        @{ Name = 'stale quarantine regression'; Title = 'stale quarantine regression'; Script = 'MotifQuarantine.Tests.ps1' }
         @{ Name = 'surface delta regression'; Title = 'API surface delta report regression'; Script = 'MotifSurfaceDelta.Tests.ps1' }
         @{ Name = 'tool environment regression'; Title = 'tool environment regression'; Script = 'MotifToolEnvironment.Tests.ps1' }
         @{ Name = 'resource sizing regression'; Title = 'node, slot and thread sizing regression'; Script = 'MotifTestResources.Tests.ps1' }

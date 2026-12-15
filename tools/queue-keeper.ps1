@@ -179,7 +179,6 @@ query($o:String!,$n:String!){repository(owner:$o,name:$n){
             $markerTimes = Get-Lines (Invoke-Api @("repos/$Repo/issues/$number/comments", '--paginate', '--jq', '.[] | select(.body | contains("queue-keeper:requeue")) | .created_at'))
             $todayCount = @($markerTimes | Where-Object { ([datetime]$_).ToUniversalTime().Date -eq $today }).Count
 
-            # TODO: pass -QuarantineNames from [Trait("Quarantine", ...)] once cli/quarantine is merged.
             $decision = Get-RequeueDecision -FailingTests $failing.ToArray() -FlakeTexts $flakeTexts -PrFiles $prFiles -TestFiles $testFiles `
                 -RequeuesToday $todayCount -MaxPerDay $MaxRequeuesPerDay -Jobs $jobResults.ToArray()
             $tests = if ($failing.Count) { $failing -join ', ' } else { 'none parsed' }

@@ -1,0 +1,25 @@
+name: Stale quarantine
+
+# Fails when a test quarantined on an issue (tests/**, [Trait("Quarantine", "#N")]) names an issue that is closed or missing.
+# Scheduled only: closing an issue must not break unrelated pull requests. The logic is tools/check-stale-quarantine.ps1.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check quarantined tests against their issues
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/check-stale-quarantine.ps1
