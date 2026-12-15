@@ -21,6 +21,7 @@ internal static class DetachedChild
             var start = spec.Describe(redirectInput: redirect);
             start.RedirectStandardOutput = redirect;
             start.RedirectStandardError = redirect;
+            if (!isWindows) InOwnProcessGroup(start);
             var process = Process.Start(start);
             if (process is null) return "the operating system returned no process";
             if (!redirect) process.Dispose();
@@ -31,6 +32,17 @@ internal static class DetachedChild
         {
             return exception.Message;
         }
+    }
+
+    // Job control puts the background job in a group of its own, so killing the caller's group never reaches the runner.
+    private static void InOwnProcessGroup(ProcessStartInfo start)
+    {
+        if (!File.Exists(start.FileName)) throw new Win32Exception(2, $"The file '{start.FileName}' does not exist.");
+        var arguments = start.ArgumentList.ToList();
+        start.ArgumentList.Clear();
+        foreach (var argument in new[] { "-c", "set -m; \"$0\" \"$@\" &", start.FileName }.Concat(arguments))
+            start.ArgumentList.Add(argument);
+        start.FileName = "/bin/sh";
     }
 
     private static async Task DrainAndDisposeAsync(Process process, string? logPath)
