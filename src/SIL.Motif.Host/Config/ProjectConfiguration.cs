@@ -188,8 +188,7 @@ public sealed record ProjectConfiguration
     /// <summary>The documented configuration for a project with no <c>.motif.toml</c>.</summary>
     public static ProjectConfiguration Defaults() => new(
         new[] { AssessmentScopeConfiguration.Default() },
-        gateOnRegression: true,
-        purgeOnApply: true);
+        gateOnRegression: true);
 }
 
 /// <summary>Hands over a project path and receives a resolved configuration; a caller never sees TOML.</summary>

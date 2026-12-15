@@ -146,8 +146,8 @@ internal static class AssessmentRetention
                 AND julianday(SavedUtc) < julianday('now', '-{ComputedEvidenceDays} days');
             """));
         var artifacts = new List<(string Artifact, string[] Requires)>();
-        var deleted = RemoveUnneeded(connection, transaction, removable, null, currentEvidence, all, artifacts,
-            cancellationToken, progress, null);
+        var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts,
+            cancellationToken, progress);
         var count = deleted.Count;
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
@@ -172,7 +172,7 @@ internal static class AssessmentRetention
         removable.IntersectWith(SupersededTrials.Find(connection, transaction).SelectMany(trial => trial.AssessmentIds));
         if (removable.Count == 0) return 0;
         var artifacts = new List<(string Artifact, string[] Requires)>();
-        var deleted = RemoveUnneeded(connection, transaction, removable, null, [], all, artifacts, cancellationToken, null, null);
+        var deleted = RemoveUnneeded(connection, transaction, removable, [], all, artifacts, cancellationToken);
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return deleted.Count;
@@ -201,7 +201,7 @@ internal static class AssessmentRetention
                 if (owners.Contains(reader.GetString(1))) removable.Add(reader.GetString(0));
         if (removable.Count == 0) return 0;
         var artifacts = new List<(string Artifact, string[] Requires)>();
-        var deleted = RemoveUnneeded(connection, transaction, removable, null, currentEvidence, all, artifacts, default, null, null);
+        var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts, default);
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return deleted.Count;
@@ -216,11 +216,11 @@ internal static class AssessmentRetention
         return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    // Deletes the candidates nothing needs, oldest first when ordered, and stops once satisfied.
+    // Deletes the candidates nothing needs.
     private static HashSet<string> RemoveUnneeded(SqliteConnection connection, SqliteTransaction transaction,
-        HashSet<string> removable, IReadOnlyList<string>? order, IReadOnlyCollection<string> currentEvidence,
+        HashSet<string> removable, IReadOnlyCollection<string> currentEvidence,
         HashSet<string> all, List<(string Artifact, string[] Requires)> artifacts, CancellationToken cancellationToken,
-        Action<string>? progress, Func<bool>? satisfied)
+        Action<string>? progress)
     {
         if (removable.Count == 0) return [];
         foreach (var (_, held) in Holds(connection, transaction, currentEvidence, all)) removable.ExceptWith(held);
@@ -246,7 +246,7 @@ internal static class AssessmentRetention
                      """))
             if (removable.Contains(assessment)) found.Add((retry, [assessment]));
         var deleted = DeleteAssessments(connection, transaction, removable, removeInvocations: true, cancellationToken,
-            progress, order, satisfied);
+            progress);
         artifacts.AddRange(found);
         return deleted;
     }
@@ -342,7 +342,7 @@ internal static class AssessmentRetention
     /// <summary>
     /// Counts the surviving Assessments by the first reason that keeps them: an undecided Proposal's evidence, a
     /// direct hold, a link from other kept evidence, or <c>withinLimits</c> when nothing needs it but the count caps
-    /// and the byte budget left it.
+    /// left it.
     /// </summary>
     internal static IReadOnlyDictionary<string, int> ExplainKept(SqliteConnection connection,
         SqliteTransaction transaction, IReadOnlyCollection<string> currentEvidence)
@@ -368,15 +368,6 @@ internal static class AssessmentRetention
             left.ExceptWith(ids);
             counts[reason] = taken;
         }
-    }
-
-    private static List<string> ReadOrderedIds(SqliteConnection connection, SqliteTransaction transaction, string sql)
-    {
-        using var command = Command(connection, transaction, sql);
-        using var reader = command.ExecuteReader();
-        var ids = new List<string>();
-        while (reader.Read()) ids.Add(reader.GetString(0));
-        return ids;
     }
 
     private static HashSet<string> ReadJsonReferences(SqliteConnection connection, SqliteTransaction transaction,
@@ -434,7 +425,7 @@ internal static class AssessmentRetention
     /// <summary>Removes whole Assessments one by one, stopping between them on cancellation.</summary>
     private static HashSet<string> DeleteAssessments(SqliteConnection connection, SqliteTransaction transaction,
         HashSet<string> removable, bool removeInvocations, CancellationToken cancellationToken = default,
-        Action<string>? progress = null, IReadOnlyList<string>? order = null, Func<bool>? satisfied = null)
+        Action<string>? progress = null)
     {
         var deleted = new HashSet<string>(StringComparer.Ordinal);
         Execute(connection, transaction, "CREATE TEMP TABLE IF NOT EXISTS RemovedAssessments (AssessmentId TEXT PRIMARY KEY);");
@@ -445,20 +436,9 @@ internal static class AssessmentRetention
             Execute(connection, transaction, "DELETE FROM temp.RemovedInvocations;");
         }
         var number = 0;
-        var batch = 1;
-        var inBatch = 0;
-        foreach (var id in order?.Where(removable.Contains) ?? removable.Order(StringComparer.Ordinal))
+        foreach (var id in removable.Order(StringComparer.Ordinal))
         {
             if (cancellationToken.IsCancellationRequested) break;
-            // A budgeted sweep measures in doubling batches, each followed by one set-based payload cleanup.
-            if (satisfied is not null && inBatch == batch)
-            {
-                RemoveUnusedPayloads(connection, transaction);
-                inBatch = 0;
-                batch *= 2;
-            }
-            if (satisfied is not null && inBatch == 0 && satisfied()) break;
-            inBatch++;
             Execute(connection, transaction, "INSERT INTO temp.RemovedAssessments (AssessmentId) VALUES ($id);", ("$id", id));
             if (removeInvocations)
             {

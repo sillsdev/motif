@@ -412,7 +412,7 @@ public static class StorePruneCommand
     /// <summary>How old an unreferenced run or source must be before <c>store prune</c> removes it.</summary>
     internal static readonly TimeSpan UnreferencedRunAge = TimeSpan.FromHours(1);
 
-    // No byte budget: the daily sweep skips sources while any parse reads them, and prune holds the lease.
+    // Prune holds the lease, so no parse is reading a source while it goes.
     private static UserDataSweepResult SweepUserData(string root, string storePath, CancellationToken cancellationToken) =>
         UserDataSweep.SweepAfterRelease(root, storePath, UnreferencedRunAge, cancellationToken);
 

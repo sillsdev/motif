@@ -640,7 +640,7 @@ public sealed class StorePruneCommandTests : IDisposable
 
     private static string BaselineDigest(int n) => n.ToString("D2") + new string('a', 62);
 
-    // One Baseline capture of cycle <cycle>: the new folder is published, then the capture releases the one it replaced.
+    // One Baseline capture: publish the new folder, then release the replaced one.
     private static void CaptureBaseline(string project, string data, int cycle)
     {
         var folder = Path.Combine(data, "baselines", BaselineDigest(cycle));
