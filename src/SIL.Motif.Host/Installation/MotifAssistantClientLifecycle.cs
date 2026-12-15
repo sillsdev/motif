@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Processes;
