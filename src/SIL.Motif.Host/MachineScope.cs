@@ -59,7 +59,7 @@ public static class MachineScope
         return Path.Combine(directory, name);
     }
 
-    /// <summary>The folder every machine scope's own folder lives in; it ignores a TMPDIR override so a child finds its parent's scope.</summary>
+    /// <summary>The folder every machine scope's own folder lives in; on Unix it ignores a TMPDIR override so a child finds its parent's scope.</summary>
     internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? TempRoot : "/tmp", "SIL.Motif.MachineScopes");
 
     /// <summary>The one folder that holds a machine scope's lock files and registry.</summary>

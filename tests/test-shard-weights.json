@@ -1276,7 +1276,6 @@
   "SIL.Motif.Tests.Store.MotifDatabaseOpenTests": 6.9,
   "SIL.Motif.Tests.Store.MotifDatabasePoolingTests": 0.1,
   "SIL.Motif.Tests.Store.MotifPooledConnectionTransactionTests": 22.5,
-  "SIL.Motif.Tests.Store.NamedHandleNameTests": 0.0,
   "SIL.Motif.Tests.Store.ParsimonySelectionRepositoryTests": 0.3,
   "SIL.Motif.Tests.Store.PhonologyAssessmentRepositoryTests": 15.6,
   "SIL.Motif.Tests.Store.PhonologyExampleSetRepositoryTests": 2.5,

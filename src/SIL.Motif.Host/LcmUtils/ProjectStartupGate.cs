@@ -22,7 +22,7 @@ internal sealed class ProjectStartupGate : IDisposable
     }
 
     internal static ProjectStartupGate? Enter(string projectPath, CancellationToken cancellationToken = default,
-        bool sourceIndex = false, bool waitForAvailability = true)
+        bool sourceIndex = false, bool waitForAvailability = true, TimeSpan? waitBudget = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (ProjectFileIdentity.Read(projectPath) is not { } identity) return null;
@@ -32,7 +32,7 @@ internal sealed class ProjectStartupGate : IDisposable
         var acquired = false;
         try
         {
-            acquired = waitForAvailability ? WaitForGate(gate, cancellationToken) : gate.TryAcquire();
+            acquired = waitForAvailability ? WaitForGate(gate, waitBudget ?? WaitBudget, cancellationToken) : gate.TryAcquire();
             cancellationToken.ThrowIfCancellationRequested();
             if (!acquired) throw new ProjectStartupBusyException(projectPath, ReadHolderKind(key));
             if (ProjectFileIdentity.Read(projectPath) != identity)
@@ -60,11 +60,11 @@ internal sealed class ProjectStartupGate : IDisposable
         return null;
     }
 
-    private static bool WaitForGate(WorkerMutexOwner gate, CancellationToken cancellationToken)
+    private static bool WaitForGate(WorkerMutexOwner gate, TimeSpan budget, CancellationToken cancellationToken)
     {
         if (gate.TryAcquire()) return true;
         WaitingForWorkerRead.Value?.Invoke();
-        return PollAcquire(gate, WaitBudget, cancellationToken);
+        return PollAcquire(gate, budget, cancellationToken);
     }
 
     private static bool PollAcquire(WorkerMutexOwner owner, TimeSpan budget, CancellationToken cancellationToken)
