@@ -8,6 +8,10 @@ on:
   pull_request:
   # The merge queue tests each PR on top of main and the PRs ahead of it; required checks must report for this event too.
   merge_group:
+  # Windows, macOS (arm64) and the quarantined tests run on main every night, filing issues for what fails, because
+  # neither platform gates the queue. Intel macOS stays on manual dispatch.
+  schedule:
+    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       publish_website:
@@ -113,7 +117,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           # Linux is not in this matrix: its own jobs (linux-build, linux-test, then the required aggregate below) run on every
-          # event. A merge group therefore has no other leg. Windows and macOS run on pull requests, where a red leg shows
+          # event. A merge group therefore has no other leg. Windows and macOS run on pull requests and nightly on main, where a red leg shows
           # beside the change but does not block merging. Intel macOS (the slowest job) runs only on a manual dispatch.
           windows='{"os":"windows-latest","icu_rid":"win-x64"}'
           macos='{"os":"macos-15","icu_rid":"osx-arm64"}'
@@ -410,17 +414,19 @@ jobs:
 
       - uses: ./.github/actions/linux-test-host
 
-      # A test that fails is rerun once by itself; one that then passes is reported as flaky (and filed as a flaky-test issue on
-      # merge_group and main), one that fails again fails the shard. A pull request's affected projects come from linux-build's plan.
-      - name: Test (shard, failed tests retried once)
+      # A test that fails fails the shard; it is rerun once by itself only to say whether it is flaky or broken (a flaky one is
+      # filed as a flaky-test issue on merge_group and main, a broken one on the nightly). A pull request's affected projects
+      # come from linux-build's plan.
+      - name: Test (shard, failures classified by one rerun)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           FILE_ISSUES: ${{ github.event_name == 'merge_group' || github.ref == 'refs/heads/main' }}
+          FILE_BROKEN: ${{ github.event_name == 'schedule' }}
           AFFECTED_PROJECTS: ${{ needs.linux-build.outputs.projects }}
         run: |
           $projects = @($env:AFFECTED_PROJECTS -split ',' | Where-Object { $_ })
-          ./tools/Invoke-TestsWithRetry.ps1 -Configuration Release -Project $projects -RunShard $env:RUN_SHARD -FileIssues:($env:FILE_ISSUES -eq 'true')
+          ./tools/Invoke-TestsClassifyingFailures.ps1 -Configuration Release -Project $projects -RunShard $env:RUN_SHARD -FileIssues:($env:FILE_ISSUES -eq 'true') -FileBroken:($env:FILE_BROKEN -eq 'true')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check the grammar-data worktree
@@ -449,7 +455,7 @@ jobs:
           name: test-logs-shard-${{ matrix.shard }}
           path: |
             bin/Release/test-results/
-            bin/Release/test-results-retry-*/
+            bin/Release/test-results-rerun-*/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -591,8 +597,10 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ needs.changes.outputs.code == 'false' && 'ubuntu-latest' || matrix.os }}
     timeout-minutes: 90
+    # issues: write is for the issues the nightly and a dispatch on main file for failed tests.
     permissions:
       contents: read
+      issues: write
     env:
       CODE: ${{ needs.changes.outputs.code }}
       MSBUILDDISABLENODEREUSE: '1'
@@ -792,9 +800,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test (full suite)
-        if: env.CODE != 'false'
+        if: env.CODE != 'false' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
         shell: pwsh
         run: ./test.ps1 -Configuration Release -SkipBuild -All
+
+      # The nightly and a manual dispatch classify each failure with one rerun and, on main, file an issue per flaky or broken test.
+      - name: Test (full suite, failures filed)
+        if: env.CODE != 'false' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE_ISSUES: ${{ github.ref == 'refs/heads/main' }}
+        run: |
+          ./tools/Invoke-TestsClassifyingFailures.ps1 -Configuration Release -FileIssues:($env:FILE_ISSUES -eq 'true') -FileBroken:($env:FILE_ISSUES -eq 'true')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Needs the whole suite's results: its critical tests live in several projects.
       - name: Require released PanGloss integration results
@@ -825,7 +844,7 @@ jobs:
 
       # Known flakes, tagged [Trait("Quarantine", "#NNN")], are excluded from the full suite above so they cannot evict a
       # merge-queue group. They run here, on the build the suite just used, and never gate: continue-on-error keeps the job
-      # green, and the warning step below puts a failure on the run page. The queue does not run them; a pull request does.
+      # green, and the warning step below puts a failure on the run page. The queue does not run them; a pull request and the nightly do.
       # [Trait("QuarantineOffLinux", "#NNN")] tests are excluded on Windows and macOS only: the Linux gate runs them, and
       # the Linux quarantined job skips them. The fix PR for the issue removes the trait.
       - name: Test (quarantined tests only)
@@ -852,7 +871,7 @@ jobs:
           path: |
             bin/Release/test-results/
             bin/Release/test-results-quarantined/
-            bin/Release/test-results-retry-*/
+            bin/Release/test-results-rerun-*/
           if-no-files-found: ignore
           retention-days: 14
 
