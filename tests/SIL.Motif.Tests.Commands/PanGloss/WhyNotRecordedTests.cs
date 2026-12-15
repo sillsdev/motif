@@ -119,7 +119,7 @@ public sealed class WhyNotRecordedTests
         Assert.Equal([P + "000000000201", P + "000000000101"], rejection.Members!.Select(m => m.FormGuid));
     }
 
-    /// <summary>Real <c>pangloss 0.32.0 why-not eBan,mrDat --json</c> on conformance edge-cases/disjunctive-folded-env-blocks, word banku.</summary>
+    /// <summary>Real <c>pangloss 0.32.0 why-not eBan,mrDat --json</c> on conformance edge-cases/same-form-allomorphs-by-class (cell fe), word banku.</summary>
     [Fact]
     public void ARealOtherGateKeepsItsKindGateAndBothAllomorphsAndIsNotDropped()
     {
