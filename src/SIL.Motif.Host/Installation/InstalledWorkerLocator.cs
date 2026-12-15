@@ -15,7 +15,7 @@ namespace SIL.Motif.Host.Installation;
 /// </remarks>
 internal static class InstalledWorkerLocator
 {
-    internal const string AppImageVariable = "APPIMAGE";
+    internal const string AppImageVariable = InstallLayout.AppImageVariable;
 
     private const string WorkerFileName = "SIL.Motif.Worker";
 
@@ -24,7 +24,7 @@ internal static class InstalledWorkerLocator
 
     internal static IReadOnlyList<MotifUpdateGate.WorkerProcessInfo> Find(string installDirectory)
     {
-        var appImage = OperatingSystem.IsLinux() ? Environment.GetEnvironmentVariable(AppImageVariable) : null;
+        var appImage = InstallLayout.AppImagePath();
         return OperatingSystem.IsLinux()
             ? FindOnLinux("/proc", installDirectory, appImage)
             : FindWithProcessApi(installDirectory);
@@ -43,7 +43,7 @@ internal static class InstalledWorkerLocator
     {
         var name = Path.GetFileName(path);
         return string.Equals(name, WorkerFileName, HostPaths.Comparison) ||
-            (OperatingSystem.IsWindows() && string.Equals(name, WorkerFileName + ".exe", HostPaths.Comparison));
+            (OperatingSystem.IsWindows() && string.Equals(name, InstallLayout.ExecutableName(WorkerFileName), HostPaths.Comparison));
     }
 
     internal static IReadOnlyList<MotifUpdateGate.WorkerProcessInfo> FindOnLinux(

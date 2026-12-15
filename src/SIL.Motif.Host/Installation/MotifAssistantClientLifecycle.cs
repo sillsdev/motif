@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Installation;
 
@@ -61,18 +62,8 @@ internal sealed class MotifAssistantClientLifecycle : IMotifAssistantClientLifec
     private static void RemoveClaudeDesktop(string commandPath)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var path = OperatingSystem.IsWindows()
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "Claude", "claude_desktop_config.json")
-            : OperatingSystem.IsMacOS()
-                ? Path.Combine(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
-                : Path.Combine(
-                    string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME"))
-                        ? Path.Combine(home, ".config")
-                        : Path.IsPathRooted(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME")!)
-                            ? Path.GetFullPath(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME")!)
-                            : Path.Combine(home, ".config"),
-                    "Claude", "claude_desktop_config.json");
+        var path = Path.Combine(
+            InstallLayout.ConfigFolder(Environment.GetEnvironmentVariable, home, "Claude"), "claude_desktop_config.json");
         if (!File.Exists(path)) return;
         var root = JsonNode.Parse(File.ReadAllText(path))?.AsObject();
         var server = root?["mcpServers"]?["motif"]?.AsObject();
@@ -94,7 +85,7 @@ internal sealed class MotifAssistantClientLifecycle : IMotifAssistantClientLifec
 
     private static string? FindOnPath(string name)
     {
-        var fileName = OperatingSystem.IsWindows() ? name + ".exe" : name;
+        var fileName = InstallLayout.ExecutableName(name);
         foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
                      .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {

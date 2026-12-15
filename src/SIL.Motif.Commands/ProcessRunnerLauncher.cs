@@ -6,6 +6,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Processes;
 using WorkerRunnerOptions = SIL.Motif.Worker.RunnerOptions;
 using WorkerRunnerIdentity = SIL.Motif.Worker.RunnerIdentity;
@@ -146,9 +147,7 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
         if (configured is not null)
             return File.Exists(configured) ? configured : null;
 
-        var fileName = OperatingSystem.IsWindows()
-            ? "SIL.Motif.Worker.exe"
-            : "SIL.Motif.Worker";
+        var fileName = InstallLayout.ExecutableName("SIL.Motif.Worker");
 
         // Beside the host, built or published alike: one artifact, one version (ADR 0018 decision 4).
         var sibling = Path.Combine(AppContext.BaseDirectory, fileName);

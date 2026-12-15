@@ -25,25 +25,17 @@ internal static class InstallRegistration
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (string.IsNullOrWhiteSpace(home))
             throw new InvalidOperationException("The current user's home directory could not be resolved.");
-        var shimPath = Path.Combine(home, ".local", "bin", "motif");
-        var appImagePath = OperatingSystem.IsLinux()
-            ? Environment.GetEnvironmentVariable("APPIMAGE")
-            : null;
+        var shimPath = InstallLayout.UserShimPath(home);
+        var appImagePath = InstallLayout.AppImagePath();
         var installDirectory = appImagePath is not null
             ? Path.GetFullPath(appImagePath)
             : OperatingSystem.IsMacOS() ? MacAppBundlePath() : Path.GetFullPath(AppContext.BaseDirectory);
         var cliPath = appImagePath is not null
             ? shimPath
             : OperatingSystem.IsMacOS()
-                ? Path.Combine(installDirectory, "Contents", "MacOS", "motif")
-                : Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "motif.exe" : "motif");
-        var configDirectory = OperatingSystem.IsMacOS()
-            ? Path.Combine(home, "Library", "Application Support", "SIL", "Motif")
-            : Path.Combine(
-                Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } xdg
-                    ? Path.GetFullPath(xdg)
-                    : Path.Combine(home, ".config"),
-                "SIL", "Motif");
+                ? InstallLayout.MacBundleCliPath(installDirectory)
+                : InstallLayout.CliPath(AppContext.BaseDirectory);
+        var configDirectory = InstallLayout.ConfigFolder(Environment.GetEnvironmentVariable, home, "SIL", "Motif");
 
         RegisterUnix(installDirectory, cliPath, Path.Combine(configDirectory, "install.json"), shimPath, appImagePath);
         if (appImagePath is not null)
@@ -57,14 +49,8 @@ internal static class InstallRegistration
             return UnregisterWindows();
 
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var shimPath = Path.Combine(home, ".local", "bin", "motif");
-        var configDirectory = OperatingSystem.IsMacOS()
-            ? Path.Combine(home, "Library", "Application Support", "SIL", "Motif")
-            : Path.Combine(
-                Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } xdg
-                    ? Path.GetFullPath(xdg)
-                    : Path.Combine(home, ".config"),
-                "SIL", "Motif");
+        var shimPath = InstallLayout.UserShimPath(home);
+        var configDirectory = InstallLayout.ConfigFolder(Environment.GetEnvironmentVariable, home, "SIL", "Motif");
         if (OperatingSystem.IsLinux())
             LinuxDesktopEntry.Remove(LinuxDesktopEntry.DataHome(home));
         return UnregisterUnix(Path.Combine(configDirectory, "install.json"), shimPath)
@@ -197,7 +183,7 @@ internal static class InstallRegistration
     private static void RegisterWindows()
     {
         var installDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
-        var cliPath = Path.Combine(installDirectory, "motif.exe");
+        var cliPath = InstallLayout.CliPath(installDirectory);
         using var motifKey = Registry.CurrentUser.CreateSubKey(RegistryKeyPath, writable: true)
             ?? throw new InvalidOperationException("Could not create the Motif discovery registry key.");
         var previousInstallDirectory = motifKey.GetValue("InstallDir") as string;
@@ -279,17 +265,9 @@ internal static class InstallRegistration
 
     private static string MacAppBundlePath()
     {
-        var directory = new DirectoryInfo(Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory)));
-        for (var i = 0; i < 8 && directory is not null; i++, directory = directory.Parent)
-        {
-            if (directory.Name.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
-                return directory.FullName;
-        }
-        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+        return InstallLayout.MacAppBundle(AppContext.BaseDirectory)
+            ?? Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
     }
-
-    internal static bool IsRunningFromMacAppBundle() =>
-        !PathsEqual(MacAppBundlePath(), Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory)));
 
     private static void BroadcastEnvironmentChange()
     {
