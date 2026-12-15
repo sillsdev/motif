@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.ObjectModel;
 using System.Text;
 
@@ -102,7 +103,7 @@ public sealed class WorkspaceOwnership : IWorkspaceOwnership
         if (string.IsNullOrEmpty(path) ||
             string.Equals(path, Path.GetPathRoot(path)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(path, Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            string.Equals(path, Path.GetFullPath(MachineScope.TempRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 StringComparison.OrdinalIgnoreCase) || IsForbidden(path) || File.Exists(path))
             throw new ArgumentException("A narrow worker root is required.", nameof(path));
         for (var current = path; !string.IsNullOrEmpty(current); current = Directory.GetParent(current)?.FullName)

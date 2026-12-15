@@ -72,7 +72,7 @@ public class ScratchCacheFactory
         var projectId = new MemoryOnlyProjectId(scratchName);
 
         // A memory-only backend never touches these, but LcmCache still requires a directories service.
-        var templates = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "SIL.Motif.Templates");
+        var templates = MachineScope.Scratch("SIL.Motif.Templates");
         System.IO.Directory.CreateDirectory(templates);
         var dirs = new LcmDirectories(templates, templates);
 

@@ -1536,8 +1536,7 @@ public static class ArtifactRetentionCommands
     {
         public PrivateSnapshotDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-artifact-snapshot-" +
-                Guid.NewGuid().ToString("N"));
+            Path = MachineScope.UniqueScratch("motif-artifact-snapshot-");
             _ = CreatePrivateSnapshotRoot(Path);
         }
 

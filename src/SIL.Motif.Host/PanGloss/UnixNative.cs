@@ -119,7 +119,7 @@ internal sealed class UnixFileLock : IDisposable
     private bool _held;
     private bool _disposed;
 
-    internal static string GetLockPath(string name, bool machineWide) => WorkerLockPaths.GetLockPath(name, machineWide);
+    internal static string GetLockPath(string name, bool machineWide) => MachineScope.GetLockPath(name, machineWide);
 
     internal UnixFileLock(string name, bool machineWide) : this(name, machineWide, WorkerLockAccess.Exclusive)
     {
@@ -137,7 +137,7 @@ internal sealed class UnixFileLock : IDisposable
         _machineWide = machineWide;
         _access = access;
         _lockPath = GetLockPath(name, machineWide);
-        _registryPath = WorkerLockPaths.GetRegistryPath(machineWide);
+        _registryPath = MachineScope.GetRegistryPath(machineWide);
     }
 
     internal bool TryAcquire()

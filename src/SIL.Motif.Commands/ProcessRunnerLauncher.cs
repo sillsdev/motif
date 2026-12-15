@@ -30,12 +30,6 @@ namespace SIL.Motif.Commands;
 /// </remarks>
 public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
 {
-    /// <summary>Skips the spawn. <b>Test-only</b>: a test that starts and manages a runner itself sets this.</summary>
-    public const string SuppressVariable = "MOTIF_SUPPRESS_KICK";
-
-    /// <summary>Overrides where the runner executable is found. <b>Test-only.</b></summary>
-    public const string ExecutableVariable = "MOTIF_WORKER_EXE";
-
     public ProcessRunnerLauncher(JobRunnerLaunchOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -47,20 +41,20 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
 
     /// <summary>
     /// The launcher a process's environment selects: <see cref="JobRunnerLaunchOptions.FromEnvironment"/>,
-    /// or one that starts nothing when <see cref="SuppressVariable"/> is set.
+    /// or one that starts nothing when <see cref="MotifSettings.SuppressKick"/> is set.
     /// </summary>
     public static IJobRunnerLauncher FromEnvironment()
     {
         var options = JobRunnerLaunchOptions.FromEnvironment();
-        return string.IsNullOrEmpty(AmbientEnvironment.Get(SuppressVariable))
+        return string.IsNullOrEmpty(MotifSettings.Text(MotifSettings.SuppressKick))
             ? new ProcessRunnerLauncher(options)
             : new NoRunnerLauncher(options);
     }
 
-    /// <summary>The runner executable <see cref="ExecutableVariable"/> names, or <see langword="null"/>.</summary>
+    /// <summary>The runner executable <see cref="MotifSettings.WorkerExecutable"/> names, or <see langword="null"/>.</summary>
     public static string? ConfiguredExecutable()
     {
-        var configured = AmbientEnvironment.Get(ExecutableVariable);
+        var configured = MotifSettings.Text(MotifSettings.WorkerExecutable);
         return string.IsNullOrWhiteSpace(configured) ? null : configured;
     }
 

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
-using SIL.Motif.Worker.Baselines;
 using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
@@ -14,7 +14,7 @@ public sealed class BaselineOwnerNameTests
     public void TwoSpellingsOfOneBaselineRootShareAPublicationLockOnlyWhereCaseIsIgnored(string platform, bool shared)
     {
         using var _ = HostPaths.Pretend(OSPlatform.Create(platform.ToUpperInvariant()));
-        Assert.Equal(shared, BaselineBundleReceiver.PublicationOwnerName("/Data/Baselines") ==
-            BaselineBundleReceiver.PublicationOwnerName("/data/BASELINES"));
+        Assert.Equal(shared, MachineScope.BaselinePublication("/Data/Baselines") ==
+            MachineScope.BaselinePublication("/data/BASELINES"));
     }
 }

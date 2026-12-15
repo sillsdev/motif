@@ -132,6 +132,12 @@ public static class MotifSettings
     public static readonly Setting TestSourceIndexReadMarker = Test("MOTIF_TEST_SOURCE_INDEX_READ_MARKER",
         "A marker file path that holds the source-index read open until the test releases it.");
 
+    public static readonly Setting SuppressKick = Test("MOTIF_TEST_SUPPRESS_KICK",
+        "Starts no background runner after a command; a test that starts and manages its own runner sets it.");
+
+    public static readonly Setting WorkerExecutable = Test("MOTIF_TEST_WORKER_EXE",
+        "The runner executable to start in place of the one beside the CLI.");
+
     /// <summary>Every registered setting, in declaration order.</summary>
     public static IReadOnlyList<Setting> All => Registered;
 

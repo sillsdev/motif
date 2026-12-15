@@ -36,7 +36,7 @@ public sealed class FwDataProjectLoaderWritingSystemRepositoryTests
         var repository = Assert.IsType<SerializedGlobalWritingSystemRepository>(
             ProcessWritingSystemRepository.CurrentOutsideScratchLoads());
         var lockName = SerializedGlobalWritingSystemRepository.GetRepositoryLockName(repository.PathToWritingSystems);
-        var inheritedPath = WorkerLockPaths.GetLockPath(lockName, machineWide: false);
+        var inheritedPath = MachineScope.GetLockPath(lockName, machineWide: false);
         var unscopedPath = Path.Combine(Path.GetTempPath(), Path.GetFileName(inheritedPath));
 
         Assert.True(unscopedPath == inheritedPath || !File.Exists(unscopedPath),

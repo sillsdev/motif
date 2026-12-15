@@ -296,7 +296,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         string executable, PanGlossRequest request, PanGlossContainmentJob containment, TimeSpan cap,
         CancellationToken cancellationToken, Action<int>? onStarted = null, PanGlossInvocationNote? note = null)
     {
-        var scratch = Path.Combine(Path.GetTempPath(), "SIL.Motif.PanGloss", Guid.NewGuid().ToString("N"));
+        var scratch = MachineScope.Scratch("SIL.Motif.PanGloss", Guid.NewGuid().ToString("N"));
         var retained = request is PanGlossRequest.Batch { ArtifactDirectory: not null } or PanGlossRequest.Facts or PanGlossRequest.GrammarHealth { FactsContextJson: not null };
         var created = false;
         var published = false;

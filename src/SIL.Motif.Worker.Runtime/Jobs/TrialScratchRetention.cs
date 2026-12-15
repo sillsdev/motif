@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
@@ -12,10 +13,7 @@ internal static class TrialScratchRetention
 {
     private const string RemoveMarker = ".motif-discard-scratch";
 
-    internal static WorkerMutexOwner Lock(string directory) => WorkerMutexOwner.ForRoot(LockName(directory));
-
-    private static string LockName(string directory) =>
-        "Global\\Motif.TrialScratch." + Path.GetFileName(Path.GetFullPath(directory))[..2];
+    internal static WorkerMutexOwner Lock(string directory) => WorkerMutexOwner.ForRoot(MachineScope.TrialScratch(directory));
 
     internal static void PruneProject(MotifDatabase database, string workspaceKey, string currentJobId)
     {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -56,7 +57,6 @@ internal sealed class BaselineBundleReceiver
     private const uint CentralDirectoryFileHeaderSignature = 0x02014b50;
     private const uint Zip64EndOfCentralDirectoryLocatorSignature = 0x07064b50;
     private const string PublicationPhaseDataKey = "baselinePublicationPhase";
-    private const string PublicationOwnerPrefix = "MotifBaselinePublication-";
     private static readonly TimeSpan PublicationOwnershipPatience = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan PublicationOwnershipPoll = TimeSpan.FromMilliseconds(25);
     private readonly int _maximumEntries;
@@ -107,7 +107,7 @@ internal sealed class BaselineBundleReceiver
             phase = "root-preparation";
             var root = PrepareManagedRoot(target.BaselineRoot);
             phase = "ownership-wait";
-            publicationOwner = new WorkerMutexOwner(PublicationOwnerName(root));
+            publicationOwner = new WorkerMutexOwner(MachineScope.BaselinePublication(root));
             await AcquirePublicationOwnerAsync(publicationOwner, cancellationToken).ConfigureAwait(false);
             phase = "incoming-reclamation";
             ReclaimIncomingDirectories(root);
@@ -192,15 +192,6 @@ internal sealed class BaselineBundleReceiver
             await Task.Delay(remaining < PublicationOwnershipPoll ? remaining : PublicationOwnershipPoll,
                 cancellationToken).ConfigureAwait(false);
         }
-    }
-
-    internal static string PublicationOwnerName(string baselineRoot)
-    {
-        var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baselineRoot));
-        normalizedRoot = HostPaths.Key(normalizedRoot);
-        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedRoot)))
-            .ToLowerInvariant();
-        return PublicationOwnerPrefix + digest;
     }
 
     internal static void DeletePublicationIfOwned(

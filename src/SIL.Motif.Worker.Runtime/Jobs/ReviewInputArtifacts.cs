@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -59,10 +60,7 @@ public static class ReviewInputArtifacts
 
     private static WorkerMutexOwner NewOwner(string databasePath)
     {
-        var path = Path.GetFullPath(databasePath);
-        path = HostPaths.Key(path);
-        var key = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)));
-        return WorkerMutexOwner.ForRoot("Global\\Motif.ReviewInputs." + key);
+        return WorkerMutexOwner.ForRoot(MachineScope.ReviewInputs(databasePath));
     }
 
     internal static void Sweep(MotifDatabase database)

@@ -177,7 +177,7 @@ public static class OutFileGuard
     /// <summary>The folders an agent may write to: the worker root, the <c>motif-out</c> folder of the system temp folder and, when a project is named, its trial-exports folder.</summary>
     public static IReadOnlyList<string> AllowedRoots(string? project)
     {
-        var roots = new List<string> { RealPath(Path.GetFullPath(RunnerOptions.ResolveRoot())), RealPath(Path.Combine(Path.GetFullPath(Path.GetTempPath()), "motif-out")) };
+        var roots = new List<string> { RealPath(Path.GetFullPath(RunnerOptions.ResolveRoot())), RealPath(Path.Combine(Path.GetFullPath(MachineScope.TempRoot), "motif-out")) };
         if (!string.IsNullOrWhiteSpace(project))
             roots.Add(RealPath(Path.GetFullPath(MotifDatabase.TrialExportDirectory(Path.ChangeExtension(Path.GetFullPath(project), ".motif.db")))));
         return roots.Distinct(HostPaths.Comparer).ToList();

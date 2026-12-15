@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Projection;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Canonicalization;
@@ -161,7 +162,7 @@ internal sealed class ProposalAfterGrammar : IDisposable
         }
 
         var scratchRoot = cache?.NewBuildDirectory() ??
-            Path.Combine(Path.GetTempPath(), "SIL.Motif.TraceAfter", Guid.NewGuid().ToString("N"));
+            MachineScope.Scratch("SIL.Motif.TraceAfter", Guid.NewGuid().ToString("N"));
         try
         {
             cancellationToken.ThrowIfCancellationRequested();

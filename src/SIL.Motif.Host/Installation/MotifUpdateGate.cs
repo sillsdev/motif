@@ -6,19 +6,17 @@ namespace SIL.Motif.Host.Installation;
 /// <summary>Coordinates package updates with work that uses the installed application files.</summary>
 public static class MotifUpdateGate
 {
-    private const string GateName = "SIL.Motif.UpdateActivity";
-
     /// <summary>Acquires the activity lease, or returns <see langword="null"/> when work is active.</summary>
     public static IDisposable? TryAcquire()
     {
-        return TryAcquire(GetGateName(), WorkerLockAccess.Shared);
+        return TryAcquire(MachineScope.UpdateGate(), WorkerLockAccess.Shared);
     }
 
     /// <summary>Acquires exclusive access to apply a package update.</summary>
     /// <returns>A lease when no activity is using the installation; otherwise, <see langword="null"/>.</returns>
     public static IDisposable? TryAcquireForUpdate()
     {
-        return TryAcquire(GetGateName(), WorkerLockAccess.Exclusive);
+        return TryAcquire(MachineScope.UpdateGate(), WorkerLockAccess.Exclusive);
     }
 
     internal static IDisposable? TryAcquire(string gateName) =>
@@ -41,11 +39,11 @@ public static class MotifUpdateGate
     private static readonly TimeSpan RetirementPoll = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Whether an updater has asked idle Workers to exit; a Worker with work in hand ignores it.</summary>
-    public static bool IsWorkerRetirementRequested() => IsRetirementRequested(GetGateName());
+    public static bool IsWorkerRetirementRequested() => IsRetirementRequested(MachineScope.UpdateGate());
 
     internal static bool IsRetirementRequested(string gateName)
     {
-        var marker = GetRetirementMarkerPath(gateName);
+        var marker = MachineScope.UpdateRetirementMarker(gateName);
         // Bound requests so an updater crash cannot leave a permanent retirement request.
         return File.Exists(marker) && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < RetirementRequestLifetime;
     }
@@ -61,12 +59,12 @@ public static class MotifUpdateGate
     /// </remarks>
     /// <exception cref="InvalidOperationException">A Worker from the install is still running at the deadline.</exception>
     public static void RetireIdleWorkers(string installDirectory, TimeSpan timeout) =>
-        RetireIdleWorkers(GetGateName(), installDirectory, timeout, FindInstalledWorkers);
+        RetireIdleWorkers(MachineScope.UpdateGate(), installDirectory, timeout, FindInstalledWorkers);
 
     internal static void RetireIdleWorkers(string gateName, string installDirectory, TimeSpan timeout,
         Func<string, IReadOnlyList<WorkerProcessInfo>> findWorkers)
     {
-        var marker = GetRetirementMarkerPath(gateName);
+        var marker = MachineScope.UpdateRetirementMarker(gateName);
         File.WriteAllText(marker, DateTime.UtcNow.ToString("O"));
         try
         {
@@ -95,13 +93,4 @@ public static class MotifUpdateGate
 
     private static IReadOnlyList<WorkerProcessInfo> FindInstalledWorkers(string installDirectory) =>
         InstalledWorkerLocator.Find(installDirectory);
-
-    private static string GetRetirementMarkerPath(string gateName) =>
-        WorkerLockPaths.GetLockPath(gateName + ".RetireIdleWorkers", machineWide: false) + ".request";
-
-    private static string GetGateName()
-    {
-        var testNamespace = MotifSettings.Text(MotifSettings.TestUpdateGateNamespace);
-        return string.IsNullOrWhiteSpace(testNamespace) ? GateName : GateName + ".Test." + testNamespace;
-    }
 }

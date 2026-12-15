@@ -10,8 +10,6 @@ internal sealed class ProjectStartupGate : IDisposable
     private static readonly TimeSpan WaitBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan CancellationInterval = TimeSpan.FromMilliseconds(50);
     private static readonly NamedWaitHandleOptions Scope = new() { CurrentSessionOnly = false };
-    private const string OpenMarker = ".O";
-    private const string IndexMarker = ".I";
 
     private readonly Mutex _mutex;
     private readonly Mutex _holderMarker;
@@ -39,7 +37,7 @@ internal sealed class ProjectStartupGate : IDisposable
                 throw new ProjectStartupBusyException(projectPath, null, fileChanged: true);
 
             // The named marker's lifetime identifies the current holder across processes.
-            var holderMarker = new Mutex(false, name + (sourceIndex ? IndexMarker : OpenMarker), Scope);
+            var holderMarker = new Mutex(false, MachineScope.ProjectStartupMarker(name, sourceIndex), Scope);
             return new ProjectStartupGate(mutex, holderMarker);
         }
         catch
@@ -76,12 +74,12 @@ internal sealed class ProjectStartupGate : IDisposable
     {
         try
         {
-            if (Mutex.TryOpenExisting(name + IndexMarker, Scope, out var index))
+            if (Mutex.TryOpenExisting(MachineScope.ProjectStartupMarker(name, sourceIndex: true), Scope, out var index))
             {
                 index.Dispose();
                 return "The Source index worker";
             }
-            if (Mutex.TryOpenExisting(name + OpenMarker, Scope, out var opener))
+            if (Mutex.TryOpenExisting(MachineScope.ProjectStartupMarker(name, sourceIndex: false), Scope, out var opener))
             {
                 opener.Dispose();
                 return "Another Motif project opener";

@@ -494,6 +494,6 @@ internal sealed class BaselineReadCacheEnvironment
 
     /// <summary>Creates production probes rooted at the system temporary directory.</summary>
     internal static BaselineReadCacheEnvironment ForSystemTemporaryDirectory() =>
-        new(Path.GetTempPath(), static () => DateTimeOffset.UtcNow,
+        new(MachineScope.TempRoot, static () => DateTimeOffset.UtcNow,
             BaselineReadCache.InspectSystemProcess, File.ReadAllText);
 }

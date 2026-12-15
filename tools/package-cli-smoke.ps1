@@ -44,7 +44,7 @@ foreach ($file in $icu[0].files) {
 }
 
 $env:MOTIF_WORKER_ROOT = Join-Path $WorkDirectory 'worker-root'
-$env:MOTIF_SUPPRESS_KICK = '1'
+$env:MOTIF_TEST_SUPPRESS_KICK = '1'
 
 $version = (& $motif --version) -join ''
 if ($LASTEXITCODE -ne 0) { throw 'motif --version failed.' }

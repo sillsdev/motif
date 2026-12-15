@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -275,9 +276,7 @@ public sealed class JobClaims : IJobClaimProtocol
 
     internal static WorkerMutexOwner ExecutionLock(string databasePath, string jobId)
     {
-        var path = HostPaths.Key(databasePath);
-        var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path + "\n" + jobId)));
-        return WorkerMutexOwner.ForTransientRoot("Global\\Motif.JobExecution." + key);
+        return WorkerMutexOwner.ForTransientRoot(MachineScope.JobExecution(databasePath, jobId));
     }
 
     private static string Normalize(string value) => JobTimestamp.FormatUtc(DateTimeOffset.Parse(value,

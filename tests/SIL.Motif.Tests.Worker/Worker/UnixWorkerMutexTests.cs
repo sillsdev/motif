@@ -27,7 +27,7 @@ public sealed class UnixWorkerMutexTests
     [Fact]
     public void TestLocksLiveUnderTheSweptNamespace()
     {
-        var path = WorkerLockPaths.GetLockPath("test-" + Guid.NewGuid().ToString("N"), machineWide: true);
+        var path = MachineScope.GetLockPath("test-" + Guid.NewGuid().ToString("N"), machineWide: true);
         Assert.Contains(Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.WorkerLockRegistries"), path,
             StringComparison.Ordinal);
     }

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.Versioning;
@@ -320,7 +321,7 @@ public sealed class MachinePanGlossQueueTests
         var scratch = Path.Combine(Path.GetTempPath(), "MotifPanGlossSmall-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(scratch);
         var readyFile = Path.Combine(scratch, "ready");
-        using var holder = LockHolderProcess.Start(MachinePanGlossQueue.SmallLaneName(slotNames), readyFile);
+        using var holder = LockHolderProcess.Start(MachineScope.PanGlossSmallLane(slotNames), readyFile);
         try
         {
             await holder.WaitUntilHeldAsync();

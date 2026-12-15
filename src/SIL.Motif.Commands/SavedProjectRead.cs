@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Runtime.ExceptionServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Projects;
@@ -25,7 +26,7 @@ internal sealed class SavedProjectRead(ProjectLocator project) : IDisposable
 
     private void Open()
     {
-        _directory = Path.Combine(ProjectReadCache.ScratchRoot ?? Path.Combine(Path.GetTempPath(), "SIL.Motif.ProjectRead"),
+        _directory = Path.Combine(ProjectReadCache.ScratchRoot ?? MachineScope.Scratch("SIL.Motif.ProjectRead"),
             Guid.NewGuid().ToString("N"));
         try
         {

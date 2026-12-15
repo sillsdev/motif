@@ -421,7 +421,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     /// </summary>
     public PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken)
     {
-        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+        var folder = Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
         try
         {
             var extension = Path.GetExtension(grammarPath);
@@ -556,8 +556,8 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     private string RunBatch(string grammarPath, IReadOnlyList<string> words, string[] options, Action<int, int>? progress, CancellationToken cancellationToken)
     {
-        SweepAbandoned(Path.GetTempPath());
-        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+        SweepAbandoned(MachineScope.TempRoot);
+        var folder = Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
         var wordsPath = Path.Combine(folder, "words.txt");
         var analyses = Path.Combine(folder, "analyses.jsonl");
         File.WriteAllLines(wordsPath, words);

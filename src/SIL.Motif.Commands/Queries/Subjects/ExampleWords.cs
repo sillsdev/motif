@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -19,7 +20,7 @@ internal static class ExampleWords
     /// <summary>Writes <c>examples.tsv</c> (form, token count) in a new folder and names what it read.</summary>
     internal static CommandOutcome<WordsSubject.TextsRead> Read(string projectPath, out string folder)
     {
-        folder = Path.Combine(Path.GetTempPath(), "motif-words-" + Guid.NewGuid().ToString("N"));
+        folder = MachineScope.UniqueScratch("motif-words-");
         var located = ProjectStoreCommand.LocateProject(projectPath);
         if (!located.Succeeded) return CommandOutcome<WordsSubject.TextsRead>.Refused(located.Refusal!);
         var made = folder;
