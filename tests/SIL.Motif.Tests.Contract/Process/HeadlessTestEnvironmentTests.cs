@@ -6,13 +6,12 @@ namespace SIL.Motif.Tests.Contract.Process;
 
 public sealed class HeadlessTestEnvironmentTests
 {
-    [Theory]
+    [RequiresLinuxTheory]
     [InlineData("test.ps1", "$repoRoot = $PSScriptRoot", "Start-Process -FilePath 'dotnet'")]
     [InlineData("textediting/test.ps1", "$projectPath = Join-Path", "& dotnet @testArguments")]
     public void TestScriptClearsLinuxDisplayVariablesBeforeStartingTests(string path, string startupMarker,
         string launchMarker)
     {
-        if (!OperatingSystem.IsLinux()) return;
 
         var root = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
         var script = File.ReadAllText(Path.Combine(root, path));

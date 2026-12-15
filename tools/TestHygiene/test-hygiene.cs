@@ -1,0 +1,294 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+#if !TEST_HYGIENE_UNDER_TEST
+return TestHygiene.Run(args);
+#endif
+
+/// <summary>
+/// Fails the build when a test waits on a short raw timeout, asserts absence with a needle a generated id can
+/// contain, returns silently on the wrong platform, or is quarantined without an issue number.
+/// Run it as <c>dotnet run --file tools/TestHygiene/test-hygiene.cs -- [-List]</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// ZERO TOLERANCE, like the comment gate: there is no baseline, and the only exceptions are the named entries in
+/// <see cref="Allowlist"/>, each with a reason. An entry that no longer matches a violation is itself a
+/// violation, so the list cannot outlive what it excuses.
+/// </para>
+/// <para>
+/// The rules, each a way a test fails on a loaded machine or passes without running:
+/// <c>test-raw-wait</c> (a literal wait of 5 s or less outside <c>Wait.Bound</c>),
+/// <c>test-hex-needle</c> and <c>test-short-needle</c> (a <c>DoesNotContain</c> needle short enough to occur inside
+/// a random id), <c>test-silent-os-guard</c> (an early return in place of a skip attribute) and
+/// <c>quarantine-needs-issue</c> (a quarantine trait that names no issue).
+/// </para>
+/// </remarks>
+internal static class TestHygiene
+{
+    /// <summary>The longest literal wait, in seconds, that must go through <c>Wait.Bound</c>.</summary>
+    internal const double RawWaitLimitSeconds = 5;
+
+    /// <summary>The longest all-hex needle that can occur inside a random hexadecimal id.</summary>
+    internal const int HexNeedleLimit = 8;
+
+    /// <summary>The longest letters-and-digits needle that can occur inside a random id.</summary>
+    internal const int ShortNeedleLimit = 4;
+
+    /// <summary>
+    /// Folders the scan skips, each with the one reason it is skipped. The App's GUI is paused, so its tests are
+    /// not edited until the GUI returns.
+    /// </summary>
+    internal static readonly (string Path, string Reason)[] ExcludedRoots =
+    [
+        ("tests/SIL.Motif.Tests.App/", "the GUI is paused, so its tests are left alone until it returns"),
+    ];
+
+    /// <summary>
+    /// The named exceptions: a file, a fragment of the offending source line, and why the line is sound.
+    /// Each entry must still match a violation, or the run fails.
+    /// </summary>
+    internal static readonly TestAllowance[] Allowlist =
+    [
+        new("tests/SIL.Motif.Tests.Commands/Commands/OutFileGuardTests.cs", "if (OperatingSystem.IsWindows()) return;",
+            "the assertions above the guard run on every platform; only the hard-link tail is Unix-only"),
+        new("tests/SIL.Motif.Tests.Cli/Cli/AssessmentCostPresentationTests.cs", "DoesNotContain(\"9876\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Cli/Cli/AssessmentCostPresentationTests.cs", "DoesNotContain(\"750\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Cli/Cli/CatalogTextRenderingTests.cs", "DoesNotContain(\"20000\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Cli/Cli/CatalogTextRenderingTests.cs", "DoesNotContain(\"300\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Cli/Cli/TimingCostPresentationTests.cs", "DoesNotContain(\"765\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Mcp/TimingCostPresentationTests.cs", "DoesNotContain(\"765\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Cli/Cli/TraceArgvTests.cs", "DoesNotContain(\"123456\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Commands/Commands/TraceFailureSentenceTests.cs", "DoesNotContain(\"17\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Cli/Cli/SourceArgvTests.cs", "DoesNotContain(\"OLD\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Cli/Cli/TrialReviewArgvTests.cs", "DoesNotContain(\"w20\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Cli/Cli/WritingSystemMissingArgvTests.cs", "DoesNotContain(\"roll\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Commands/Commands/CompoundMemberStopTests.cs", "DoesNotContain(\"m8\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Commands/Commands/GdrEditCommandsTests.cs", "DoesNotContain(\"p128\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Contract/Parsimony/HypothesisQueryTests.cs", "DoesNotContain(\"xqz\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.LibLcm/Composers/MergeDisjunctiveWarningTests.cs", "DoesNotContain(\"mot\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.LibLcm/Parser/GrammarCoverageFigureTests.cs", "DoesNotContain(\"was\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.LibLcm/Runner/WfiAnalysisOperationsTests.cs", "DoesNotContain(\"uses\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Scripture/ScriptureLocalStoreTests.cs", "DoesNotContain(\"P1\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+        new("tests/SIL.Motif.Tests.Worker/Worker/PanGlossMemoryKillTests.cs", "DoesNotContain(\"peak\"",
+            "the rendered text is built from literal fixtures and carries no generated id"),
+    ];
+
+    private static readonly Regex RawWait = new(
+        @"\.(?:WaitAsync|Wait|WaitForExit)\(\s*(?:TimeSpan\.From(?<unit>Seconds|Milliseconds|Minutes)\(\s*(?<n>\d[\d_]*(?:\.\d+)?)\s*\)|(?<ms>\d[\d_]*)\s*[,)])");
+
+    private static readonly Regex AbsenceNeedle = new(@"Assert\.DoesNotContain\(\s*""(?<needle>[^""\\]*)""\s*,(?<haystack>.*)$");
+
+    // A collection is matched by element, so a short needle is an exact name there, not a substring.
+    private static readonly Regex CollectionHaystack = new(@"\.(?:Select|Keys|Values|Split|ToArray|ToList|Elements|EnumerateObject|AsArray)\b");
+
+    private static readonly Regex HexOnly = new(@"^[0-9A-Fa-f]+$");
+
+    private static readonly Regex LettersAndDigits = new(@"^[A-Za-z0-9]+$");
+
+    private static readonly Regex OsTerm = new(@"!?\s*OperatingSystem\.Is\w+\([^)]*\)");
+
+    private static readonly Regex SilentOsGuard = new(
+        @"^\s*if\s*\(\s*" + OsTerm + @"(?:\s*(?:&&|\|\|)\s*" + OsTerm + @")*\s*\)\s*return\s*;");
+
+    private static readonly Regex QuarantineTrait = new(@"Trait\(\s*""Quarantine(?:OffLinux)?""\s*,\s*""(?<issue>[^""]*)""");
+
+    private static readonly Regex IssueNumber = new(@"^#\d+$");
+
+    /// <summary>Scans the repository this command runs in and returns the process exit code.</summary>
+    public static int Run(string[] args)
+    {
+        var root = FindRepoRoot();
+        if (root is null)
+        {
+            Console.Error.WriteLine("test-hygiene: no Motif.sln above the current directory.");
+            return 2;
+        }
+        return Run(args, root, Allowlist, Console.Out);
+    }
+
+    /// <summary>Scans <paramref name="repoRoot"/> against <paramref name="allowlist"/> and returns the exit code.</summary>
+    internal static int Run(string[] args, string repoRoot, IReadOnlyList<TestAllowance> allowlist, TextWriter output)
+    {
+        foreach (var arg in args)
+        {
+            if (!arg.Equals("-List", StringComparison.OrdinalIgnoreCase))
+            {
+                output.WriteLine($"Unknown argument '{arg}'. Usage: [-List]");
+                return 2;
+            }
+        }
+
+        var files = CollectTestFiles(repoRoot);
+        if (!files.Any(file => file.Path.StartsWith("tests/SIL.Motif.Tests.Support/", StringComparison.Ordinal)))
+        {
+            output.WriteLine($"test-hygiene: no test support files found under '{repoRoot}'. Refusing to report a clean tree from an empty scan.");
+            return 2;
+        }
+
+        var violations = Check(files, allowlist);
+        var excluded = string.Join("; ", ExcludedRoots.Select(root => $"{root.Path} ({root.Reason})"));
+        output.WriteLine($"test-hygiene: scanned {files.Count} file(s); excluded {excluded}.");
+        if (violations.Count == 0)
+        {
+            output.WriteLine("test-hygiene: clean.");
+            return 0;
+        }
+
+        foreach (var group in violations.GroupBy(v => v.Rule).OrderBy(g => g.Key, StringComparer.Ordinal))
+            output.WriteLine($"  {group.Key,-24} {group.Count()}");
+        output.WriteLine();
+        foreach (var v in violations)
+            output.WriteLine($"  {v.File}:{v.Line} [{v.Rule}] {v.Detail}");
+        output.WriteLine();
+        output.WriteLine($"test-hygiene: {violations.Count} violation(s). Wait through Wait.Bound, name a longer needle, use a platform fact attribute, or give a quarantine its issue.");
+        return 1;
+    }
+
+    /// <summary>
+    /// Scans <paramref name="files"/>, each named by its repository-relative path, drops violations the allowlist
+    /// excuses, and adds one for every allowlist entry that excused nothing or names no reason.
+    /// </summary>
+    internal static List<TestViolation> Check(IEnumerable<TestSourceFile> files, IReadOnlyList<TestAllowance> allowlist)
+    {
+        var used = new bool[allowlist.Count];
+        var kept = new List<TestViolation>();
+        foreach (var file in files)
+        {
+            var lines = file.Text.Split('\n');
+            foreach (var violation in ScanFile(file.Path, lines))
+            {
+                var source = lines[violation.Line - 1];
+                var excused = false;
+                for (var i = 0; i < allowlist.Count; i++)
+                {
+                    if (allowlist[i].File != file.Path || !source.Contains(allowlist[i].Snippet, StringComparison.Ordinal)) continue;
+                    used[i] = true;
+                    excused = true;
+                }
+                if (!excused) kept.Add(violation);
+            }
+        }
+        for (var i = 0; i < allowlist.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(allowlist[i].Reason))
+                kept.Add(new(allowlist[i].File, 0, "allowlist-needs-reason", $"'{allowlist[i].Snippet}' is excused without a reason"));
+            if (!used[i])
+                kept.Add(new(allowlist[i].File, 0, "stale-allowlist", $"nothing matches '{allowlist[i].Snippet}'; remove the entry"));
+        }
+        return kept;
+    }
+
+    /// <summary>Every violation in one file, in line order.</summary>
+    internal static IEnumerable<TestViolation> ScanFile(string path, IReadOnlyList<string> lines)
+    {
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            var number = index + 1;
+            if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
+
+            foreach (Match wait in RawWait.Matches(line))
+            {
+                if (InsideString(line, wait.Index)) continue;
+                var seconds = WaitSeconds(wait);
+                if (seconds <= RawWaitLimitSeconds)
+                    yield return new(path, number, "test-raw-wait", $"a raw wait of {seconds:0.###} s; use Wait.Bound(task, why, timeout)");
+            }
+
+            var needle = AbsenceNeedle.Match(line);
+            if (needle.Success && !InsideString(line, needle.Index) && !CollectionHaystack.IsMatch(needle.Groups["haystack"].Value))
+            {
+                var text = needle.Groups["needle"].Value;
+                if (text.Length is >= 1 and <= HexNeedleLimit && HexOnly.IsMatch(text))
+                    yield return new(path, number, "test-hex-needle", $"DoesNotContain(\"{text}\") can match inside a random hex id; assert on a parsed field or a longer anchored needle");
+                else if (text.Length is >= 1 and <= ShortNeedleLimit && LettersAndDigits.IsMatch(text))
+                    yield return new(path, number, "test-short-needle", $"DoesNotContain(\"{text}\") can match inside a random id; assert on a parsed field or a longer anchored needle");
+            }
+
+            if (SilentOsGuard.IsMatch(line))
+                yield return new(path, number, "test-silent-os-guard", "an early return on the wrong platform reports a pass; use a Requires...Fact or Requires...Theory attribute");
+
+            var quarantine = QuarantineTrait.Match(line);
+            if (quarantine.Success && !InsideString(line, quarantine.Index) && !IssueNumber.IsMatch(quarantine.Groups["issue"].Value))
+                yield return new(path, number, "quarantine-needs-issue", $"quarantine trait '{quarantine.Groups["issue"].Value}' is not an issue number like #123");
+        }
+    }
+
+    // A sample line quoted in a string, as this gate's own tests do, is data and not a call.
+    private static bool InsideString(string line, int index)
+    {
+        var quotes = 0;
+        for (var i = 0; i < index; i++)
+        {
+            if (line[i] == '\\') i++;
+            else if (line[i] == '"') quotes++;
+        }
+        return quotes % 2 == 1;
+    }
+
+    private static double WaitSeconds(Match wait)
+    {
+        if (wait.Groups["ms"].Success)
+            return double.Parse(wait.Groups["ms"].Value.Replace("_", ""), CultureInfo.InvariantCulture) / 1000;
+        var amount = double.Parse(wait.Groups["n"].Value.Replace("_", ""), CultureInfo.InvariantCulture);
+        return wait.Groups["unit"].Value switch
+        {
+            "Milliseconds" => amount / 1000,
+            "Minutes" => amount * 60,
+            _ => amount,
+        };
+    }
+
+    private static List<TestSourceFile> CollectTestFiles(string repoRoot)
+    {
+        var files = new List<TestSourceFile>();
+        var testsRoot = Path.Combine(repoRoot, "tests");
+        if (!Directory.Exists(testsRoot)) return files;
+        foreach (var full in Directory.EnumerateFiles(testsRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(repoRoot, full).Replace('\\', '/');
+            if (relative.Contains("/obj/", StringComparison.Ordinal) || relative.Contains("/bin/", StringComparison.Ordinal)) continue;
+            if (ExcludedRoots.Any(root => relative.StartsWith(root.Path, StringComparison.Ordinal))) continue;
+            files.Add(new(relative, File.ReadAllText(full)));
+        }
+        files.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
+        return files;
+    }
+
+    private static string? FindRepoRoot()
+    {
+        for (var dir = new DirectoryInfo(Environment.CurrentDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Motif.sln"))) return dir.FullName;
+        }
+        return null;
+    }
+}
+
+/// <summary>One file to scan: its repository-relative path with forward slashes, and its text.</summary>
+internal sealed record TestSourceFile(string Path, string Text);
+
+/// <summary>One finding: the file and 1-based line (0 for an allowlist entry), the rule that fired, and what to do.</summary>
+internal sealed record TestViolation(string File, int Line, string Rule, string Detail);
+
+/// <summary>An excused line: the file, a fragment of the line, and why it is sound.</summary>
+internal sealed record TestAllowance(string File, string Snippet, string Reason);
