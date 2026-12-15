@@ -3760,6 +3760,14 @@ try
                     flags.TryGetValue("force", out var restoreForce) && IsTruthyFlag(restoreForce))));
                 break;
             }
+            if (positionals is ["restore-point"])
+            {
+                if (!flags.TryGetValue("project", out var pointProject) ||
+                    flags.Keys.Any(key => key is not ("project" or "json")))
+                    return Usage(UsageLineFor("store restore-point"), asJson);
+                result = RenderCommand(ApplyRestorePoint.Restore(new StoreRestorePointRequest(pointProject)));
+                break;
+            }
             if (positionals is ["relocate"] && flags.TryGetValue("project", out var relocateProject) &&
                 flags.Keys.All(key => key is "project" or "confirm" or "match-by-name" or "json"))
             {

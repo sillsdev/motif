@@ -28,6 +28,14 @@ public static partial class RefusalCodes
     public const string StoreRestoreChecksumMismatch = "store.restore-checksum-mismatch";
     /// <summary><c>store restore</c> was given the backup of a different project's store; nothing was changed.</summary>
     public const string StoreRestoreOtherProject = "store.restore-other-project";
+    /// <summary><c>store restore-point</c> found no restore point beside the project; Apply writes one each time it changes the project.</summary>
+    public const string StoreRestorePointMissing = "store.restore-point-missing";
+    /// <summary><c>store restore-point</c> found a restore point that is damaged, was taken at another store schema, or has no store to restore into; nothing was changed.</summary>
+    /// <summary><c>store restore-point</c> found the project changed since the Apply the point belongs to; nothing was changed.</summary>
+    public const string StoreRestorePointStale = "store.restore-point-stale";
+    /// <summary><c>store restore-point</c> replaced the project file but could not restore the store rows, so it put the file back.</summary>
+    public const string StoreRestorePointRowsFailed = "store.restore-point-rows-failed";
+    public const string StoreRestorePointInvalid = "store.restore-point-invalid";
     /// <summary><c>store backup</c> was given a destination inside the store's own files or a folder Motif owns, such as its trial exports; nothing was written.</summary>
     public const string StoreBackupDestinationOwned = "store.backup-destination-owned";
     public const string StoreInconsistent = "store.inconsistent";

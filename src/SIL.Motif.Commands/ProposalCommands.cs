@@ -2268,6 +2268,8 @@ public static partial class ProposalCommands
     {
         LcmCache? cache = null;
         var receiptRecorded = false;
+        ApplyRestorePoint.Staged? restorePoint = null;
+        Exception? restorePointFailure = null;
         attribution ??= new ApplyAttribution();
         if (ApplyAttributionCheck.Refusal(attribution, force) is { } attributionRefusal)
             return CommandOutcome<ApplyProjection>.Refused(attributionRefusal);
@@ -2450,19 +2452,37 @@ public static partial class ProposalCommands
                     : null;
                 if (ApplyAuthorization.PendingChangesRefusal(database, canonicalId) is { } beforeMutationRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(beforeMutationRefusal);
+                if (record.Status != ManifestStatus.Applied)
+                {
+                    // The point is written before anything changes and swapped in after the Receipt commits.
+                    try { restorePoint = ApplyRestorePoint.Stage(database, project, canonicalId.Value); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+                    {
+                        restorePointFailure = exception;
+                        // An older point would otherwise stay the newest and be mistaken for this Apply's.
+                        ApplyRestorePoint.DropAll(project.FullFwDataPath);
+                    }
+                }
                 var patternsBefore = ApplyStaleLinks.Snapshot(cache);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
                     attribution.Mode, note, authorization.BoundDryRun?.ExpectedEffects,
                     checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after));
+                if (receipt.AlreadyApplied) { restorePoint?.Discard(); restorePoint = null; }
 
                 // The core never saves; the host does, only after the unit of work has closed.
                 if (!receipt.AlreadyApplied)
                 {
-                    try { loader.Save(cache, project.FullFwDataPath); }
+                    try
+                    {
+                        ApplyRestorePoint.FaultForTest.Value?.Invoke("save");
+                        loader.Save(cache, project.FullFwDataPath);
+                    }
                     catch (Exception ex)
                     {
+                        var keptCopy = restorePoint?.Keep();
                         throw new NeedsReconciliationException(
                             ReconciliationBoundary.Save,
+                            (keptCopy is null ? "" : $"The project as it was before this Apply is saved in {keptCopy}. ") +
                             $"Proposal {id} committed to the live project, but saving it to the .fwdata " +
                             "file failed partway through. This is not a rollback: the file's on-disk " +
                             "state is not guaranteed intact, and the project's WritingSystemStore (the LDML files) may also " +
@@ -2518,6 +2538,8 @@ public static partial class ProposalCommands
                             $"The apply succeeded. {next}", exception);
                     }
                 }
+                if (restorePointFailure is not null)
+                    NotePostApplyFailure("Apply completed, but no restore point was written, and the earlier one was removed, so `motif store restore-point` has nothing to restore.", restorePointFailure);
                 var quotedProject = "\"" + project.FullFwDataPath + "\"";
                 var refreshVerb = $"Finish this stage with `motif baseline capture --project {quotedProject}`.";
                 var promoteNext = "The new Assessment was not made current; `motif assess --project " + quotedProject +
@@ -2526,6 +2548,16 @@ public static partial class ProposalCommands
                     "project may measure its Before state again.";
                 var cleanupNext = "Older Assessments of this Proposal were not removed; they are harmless and may stay.";
 
+                if (restorePoint is not null)
+                    TryPostApplyStep("writing the restore point", "The earlier restore point was removed, so `motif store restore-point` has nothing to restore.", () =>
+                    {
+                        try { ApplyRestorePoint.Promote(restorePoint, project.FullFwDataPath); }
+                        catch
+                        {
+                            ApplyRestorePoint.DropAll(project.FullFwDataPath);
+                            throw;
+                        }
+                    });
                 TryPostApplyStep("keeping the Answers about words the project does not hold",
                     $"Run `motif apply --proposal {canonicalId.Value} --project <fwdata>` again to keep them.", () =>
                     SIL.Motif.Commands.Answers.AnswerStoreWriter.Carry(database, canonicalId.Value, envelope));
@@ -2648,6 +2680,7 @@ public static partial class ProposalCommands
             }
             finally
             {
+                restorePoint?.Discard();
                 if (cache is { IsDisposed: false })
                 {
                     if (!receiptRecorded) cache.Dispose();

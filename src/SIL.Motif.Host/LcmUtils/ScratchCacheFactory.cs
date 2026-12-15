@@ -164,8 +164,12 @@ public class ScratchCacheFactory
         }
 
         foreach (var subDir in System.IO.Directory.GetDirectories(sourceDir))
+        {
+            // The Apply restore point holds a second copy of the project and changes while Apply runs.
+            if (subDir.EndsWith(SIL.Motif.Host.Store.StoreBackups.RestorePointFolderSuffix, StringComparison.OrdinalIgnoreCase)) continue;
             CopyDirectory(subDir, System.IO.Path.Combine(destDir, System.IO.Path.GetFileName(subDir)), projectName,
                 coordinateProjectFile: false, cancellationToken: cancellationToken);
+        }
     }
 
     // Retries briefly while another writer still holds the file open.

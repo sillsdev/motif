@@ -207,6 +207,7 @@ public sealed class ToolSurfaceTests
         "split",
         "store artifacts",
         "store restore",
+        "store restore-point",
         "trial --pending",
         "word read-state",
     ];
@@ -256,6 +257,7 @@ public sealed class ToolSurfaceTests
             "project copy",
             "project tag",
             "store restore",
+            "store restore-point",
         }, optedOut);
 
         var artifactInventory = Assert.Single(CommandCatalog.All,
@@ -290,7 +292,7 @@ public sealed class ToolSurfaceTests
         });
 
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
-            command.Name is not ("store backup" or "store restore") &&
+            command.Name is not ("store backup" or "store restore" or "store restore-point") &&
             command.Name is not ("project tag" or "project copy") && command.Name != "proposal trial" &&
             command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" &&
             command.Name != "worker stop"), command =>

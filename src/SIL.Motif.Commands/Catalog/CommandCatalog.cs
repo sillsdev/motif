@@ -222,6 +222,8 @@ public static class CommandCatalog
             typeof(StoreBackupResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("store restore", typeof(StoreRestoreRequest),
             typeof(StoreRestoreResponse), CommandSurface.Released, AgentClass.HumanOnly) { ExposeAsAgentTool = false },
+        new CommandDescriptor("store restore-point", typeof(StoreRestorePointRequest),
+            typeof(StoreRestorePointResponse), CommandSurface.Released, AgentClass.HumanOnly) { ExposeAsAgentTool = false },
         new CommandDescriptor("project word-forming", typeof(ProjectWordFormingRequest),
             typeof(ProjectWordFormingResponse), CommandSurface.Developer, AgentClass.Draft),
         new CommandDescriptor("project tag", typeof(ReadProjectTagRequest),

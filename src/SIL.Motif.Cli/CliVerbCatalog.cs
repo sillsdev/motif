@@ -130,6 +130,8 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor("Project", "store", "store backup",
             new[] { "store backup --project <fwdata> [--to <dir>] [--json]" }),
+        new CliVerbDescriptor("Project", "store", "store restore-point",
+            new[] { "store restore-point --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "store", "store restore",
             new[] { "store restore <backup-dir> --project <fwdata> [--force] [--json]" }),
         new CliVerbDescriptor("Project", "project word-forming", "project word-forming",

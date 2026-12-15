@@ -23,6 +23,9 @@ public sealed record StoreSafetyBackup(string Directory, string ReceiptPath);
 /// </remarks>
 public static class StoreBackups
 {
+    /// <summary>The suffix of the folder beside a project that holds its Apply restore point; a scratch copy skips it.</summary>
+    public const string RestorePointFolderSuffix = ".motif-restore";
+
     /// <summary>The reason a backup taken before a store upgrade is named for.</summary>
     public const string PreUpgrade = "pre-upgrade";
 
