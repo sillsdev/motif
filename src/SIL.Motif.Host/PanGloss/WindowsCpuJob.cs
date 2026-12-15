@@ -246,6 +246,7 @@ internal sealed class WindowsPanGlossChildProcess(Process process, Func<int, Pan
     public Stream? InteractiveOutput => process.StartInfo.RedirectStandardInput ? process.StandardOutput.BaseStream : null;
     public int ExitCode => process.ExitCode;
     public PanGlossMemoryKill? MemoryKill => process.HasExited ? readMemoryKill(process.ExitCode) : null;
+    public bool HasExited => process.HasExited;
     public Task WaitForExitAsync(CancellationToken cancellationToken) => process.WaitForExitAsync(cancellationToken);
     public Task<string> ReadStandardOutputAsync() => ReadToEndOnOwnThread(process.StandardOutput);
     public Task<string> ReadStandardErrorAsync() => ReadToEndOnOwnThread(process.StandardError);

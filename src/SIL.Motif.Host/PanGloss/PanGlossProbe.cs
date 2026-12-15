@@ -28,6 +28,7 @@ internal static class PanGlossProbe
             return new PanGlossOutcome.Unavailable($"could not start {argument}: {exception.Message}");
         }
         if (process is null) return new PanGlossOutcome.Unavailable($"could not start {argument}.");
+        containment.Remember(process);
         using (process)
         {
             var elapsed = Stopwatch.StartNew();

@@ -459,22 +459,30 @@ public sealed class MachinePanGlossQueue : IDisposable
 
         public override async Task ExecuteAsync(PanGlossContainmentJob cpuJob, CancellationToken linkedToken, Action finishing)
         {
+            Action<TaskCompletionSource<T>> settle;
             try
             {
                 var result = await _work(cpuJob, linkedToken).ConfigureAwait(false);
-                finishing();
-                _completion.TrySetResult(result);
+                settle = completion => completion.TrySetResult(result);
             }
             catch (OperationCanceledException) when (linkedToken.IsCancellationRequested)
             {
-                finishing();
-                _completion.TrySetCanceled(linkedToken);
+                settle = completion => completion.TrySetCanceled(linkedToken);
             }
             catch (Exception exception)
             {
-                finishing();
-                _completion.TrySetException(exception);
+                settle = completion => completion.TrySetException(exception);
             }
+            // The caller learns the outcome only once no parser process of this job is left running.
+            try { await cpuJob.ConfirmNoneRunningAsync().ConfigureAwait(false); }
+            catch (ParserTerminationUnconfirmedException unconfirmed)
+            {
+                finishing();
+                _completion.TrySetException(unconfirmed);
+                return;
+            }
+            finishing();
+            settle(_completion);
         }
 
         public override void Cancel(CancellationToken token) => _completion.TrySetCanceled(token);

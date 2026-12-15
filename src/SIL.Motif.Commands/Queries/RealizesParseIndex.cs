@@ -397,6 +397,8 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     /// <summary>The net a timed-out word last ran under: the second pass's when there is one, else the first's.</summary>
     public long? TimeNetMs => (limits.SecondPass is { } second ? second.TimeoutMs : limits.TimeoutMs) is { } net ? net : long.MaxValue;
 
+    private static readonly TimeSpan ExitWait = PanGlossContainmentJob.TerminationBudget;
+
     // The environment variables PanGloss documents as changing which parses are found; the child inherits them.
     private static readonly string[] ParseSettingEnvironment = ["HC_RSL"];
 
@@ -474,7 +476,8 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             try { child.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult(); }
             catch (OperationCanceledException)
             {
-                job.Terminate(child);
+                if (!WarmPanGlossPool.TerminateAndWait(job, child, ExitWait, "realizes", "import"))
+                    throw new RealizesIndexException("pangloss import was still running after it was stopped, so the cancel is not complete.");
                 record.Cancelled();
                 throw;
             }
@@ -588,7 +591,8 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
                 try { child.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult(); }
                 catch (OperationCanceledException)
                 {
-                    job.Terminate(child);
+                    if (!WarmPanGlossPool.TerminateAndWait(job, child, ExitWait, "realizes", "batch"))
+                        throw new RealizesIndexException("pangloss batch was still running after it was stopped, so the cancel is not complete.");
                     record.Cancelled();
                     throw;
                 }

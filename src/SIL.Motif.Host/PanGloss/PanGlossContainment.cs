@@ -28,6 +28,44 @@ public abstract class PanGlossContainmentJob : IDisposable
 
     internal static readonly TimeSpan TerminationBudget = TimeSpan.FromSeconds(5);
 
+    private readonly List<(PanGlossChildProcess Process, int Id)> _started = [];
+
+    /// <summary>Records a process this job started, so the queue can prove none still runs before it reports the job finished.</summary>
+    internal void Remember(PanGlossChildProcess process)
+    {
+        lock (_started) _started.Add((process, process.Id));
+    }
+
+    /// <summary>Stops and waits out every remembered process still running, so a cancel that skipped its own wait cannot outrun the exit.</summary>
+    /// <exception cref="ParserTerminationUnconfirmedException">A process outlived the bounded wait.</exception>
+    internal async Task ConfirmNoneRunningAsync()
+    {
+        (PanGlossChildProcess Process, int Id)[] snapshot;
+        lock (_started) snapshot = [.. _started];
+        foreach (var (process, processId) in snapshot)
+        {
+            // A disposed handle cannot say whether its process is gone, so ask the job.
+            bool running;
+            try { running = !process.HasExited; }
+            catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException) { running = true; }
+            if (!running) continue;
+            using var deadline = new CancellationTokenSource(
+                PanGlossCleanupScope.Current?.Limit(TerminationBudget) ?? TerminationBudget);
+            try
+            {
+                Terminate(process);
+                await WaitForTerminatedDescendantsAsync(processId, deadline.Token)
+                    .WaitAsync(deadline.Token).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
+            {
+                PanGlossCleanupScope.Current?.MarkUnconfirmed();
+                throw new ParserTerminationUnconfirmedException(exception);
+            }
+        }
+    }
+
+
     internal async Task TerminateAndConfirmAsync(PanGlossChildProcess process, Task? outputDrained = null)
     {
         var scope = PanGlossCleanupScope.Current;
@@ -40,6 +78,9 @@ public abstract class PanGlossContainmentJob : IDisposable
                 .WaitAsync(deadline.Token).ConfigureAwait(false);
             await process.StopContainmentMonitoringAsync().WaitAsync(deadline.Token).ConfigureAwait(false);
             if (outputDrained is not null) await outputDrained.WaitAsync(deadline.Token).ConfigureAwait(false);
+            // A wait that returned is not proof: the caller reports Cancelled or TimedOut only for a process that is gone.
+            if (!process.HasExited)
+                throw new IOException($"The parser (pid {process.Id}) was still running after termination was requested.");
         }
         catch
         {
@@ -54,6 +95,10 @@ public abstract class PanGlossContainmentJob : IDisposable
     /// <inheritdoc />
     public abstract void Dispose();
 }
+
+/// <summary>A parser process was still running after termination was requested and the bounded wait ended.</summary>
+internal sealed class ParserTerminationUnconfirmedException(Exception inner)
+    : IOException("Parser termination could not be confirmed after requesting cancellation.", inner);
 
 /// <summary>One process started by a <see cref="PanGlossContainmentJob"/>.</summary>
 public sealed class PanGlossChildProcess : IDisposable
@@ -90,6 +135,9 @@ public sealed class PanGlossChildProcess : IDisposable
 
     internal void KillProcessTree() => _process.KillProcessTree();
 
+    /// <summary>Whether the operating system reports the root process gone, read fresh each time.</summary>
+    internal bool HasExited => _process.HasExited;
+
     /// <summary>The memory stop that ended this process, once it has exited; null when none did.</summary>
     internal PanGlossMemoryKill? MemoryKill => _process.MemoryKill;
 
@@ -118,6 +166,9 @@ internal interface IPanGlossChildProcess : IDisposable
     Task<string> ReadStandardOutputAsync();
     Task<string> ReadStandardErrorAsync();
     void KillProcessTree();
+
+    /// <summary>Whether the operating system reports the process gone; a fake that only models waiting may leave it true.</summary>
+    bool HasExited => true;
 
     /// <summary>What the memory ceiling did to this process, read after it exits; null when nothing.</summary>
     PanGlossMemoryKill? MemoryKill { get; }

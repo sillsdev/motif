@@ -105,6 +105,11 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         {
             return new PanGlossOutcome.Unavailable(busy.Message) { SlotsBusy = true };
         }
+        catch (ParserTerminationUnconfirmedException unconfirmed)
+        {
+            return new PanGlossOutcome.Incomplete(unconfirmed.Message, string.Empty)
+                { Cause = PanGlossIncompleteCause.Infrastructure };
+        }
     }
 
     /// <summary>
@@ -153,6 +158,11 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         catch (PanGlossSlotsBusyException busy)
         {
             return [new PanGlossOutcome.Unavailable(busy.Message) { SlotsBusy = true }];
+        }
+        catch (ParserTerminationUnconfirmedException unconfirmed)
+        {
+            return [new PanGlossOutcome.Incomplete(unconfirmed.Message, string.Empty)
+                { Cause = PanGlossIncompleteCause.Infrastructure }];
         }
     }
 
@@ -387,6 +397,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 return new PanGlossOutcome.Unavailable($"Could not start '{executable}': {exception.Message}");
             }
             if (process is null) return new PanGlossOutcome.Unavailable($"Could not start '{executable}'.");
+            containment.Remember(process);
 
             using (process)
             using (PanGlossChildren.Track(process))
