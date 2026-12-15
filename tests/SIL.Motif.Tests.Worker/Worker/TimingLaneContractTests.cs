@@ -1,0 +1,117 @@
+using SIL.Motif.Host.Timing;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Worker;
+
+/// <summary>What a lane promises its callers, proved on the real lane (threads) and the stepped lane (no threads).</summary>
+public sealed class TimingLaneContractTests
+{
+    private static readonly TimeSpan BoundedWait = TimeSpan.FromSeconds(60);
+
+    [Fact]
+    public async Task ARealWatchTicksOnItsOwnNamedThreadNotThePool()
+    {
+        using var stop = new CancellationTokenSource();
+        Thread? ticked = null;
+        var ticks = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var watching = RealLane.Instance.Watch("contract-watch", TimeSpan.FromMilliseconds(10), () =>
+        {
+            ticked = Thread.CurrentThread;
+            ticks.TrySetResult();
+            return true;
+        }, stop.Token);
+        await ticks.Task.WaitAsync(BoundedWait);
+        stop.Cancel();
+        await watching.WaitAsync(BoundedWait);
+
+        Assert.False(ticked!.IsThreadPoolThread);
+        Assert.Equal("mt-cwatch", ticked.Name);
+    }
+
+    [Fact]
+    public async Task ARealBlockRunsOffThePoolAndReturnsItsValue()
+    {
+        Thread? called = null;
+        var block = RealLane.Instance.Block("contract-block", () =>
+        {
+            called = Thread.CurrentThread;
+            return 7;
+        });
+        var result = await block.WaitAsync(BoundedWait);
+
+        Assert.Equal(7, result);
+        Assert.False(called!.IsThreadPoolThread);
+    }
+
+    [Fact]
+    public async Task ABlockThatThrowsFaultsItsTask()
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            RealLane.Instance.Block<int>("contract-fault", () => throw new InvalidOperationException("boom"))
+                .WaitAsync(BoundedWait));
+
+        Assert.Equal("boom", failure.Message);
+    }
+
+    [Fact]
+    public async Task AWatchEndsWhenATickReturnsFalseThenRunsLastOnce()
+    {
+        var ticks = 0;
+        var lasts = 0;
+
+        await RealLane.Instance.Watch("contract-end", TimeSpan.FromMilliseconds(1), () => ++ticks < 3, CancellationToken.None,
+            last: () => lasts++).WaitAsync(BoundedWait);
+
+        Assert.Equal(3, ticks);
+        Assert.Equal(1, lasts);
+    }
+
+    [Fact]
+    public async Task AWatchThatWaitsFirstDoesNotTickWhenStoppedBeforeItsInterval()
+    {
+        using var stop = new CancellationTokenSource();
+        var ticks = 0;
+        var lasts = 0;
+        var watching = RealLane.Instance.Watch("contract-wait-first", Timeout.InfiniteTimeSpan, () => { ticks++; return true; },
+            stop.Token, tickFirst: false, last: () => lasts++);
+
+        stop.Cancel();
+        await watching.WaitAsync(BoundedWait);
+
+        Assert.Equal(0, ticks);
+        Assert.Equal(1, lasts);
+    }
+
+    [Fact]
+    public async Task AWatchWhoseTickThrowsFaultsItsTask()
+    {
+        var watching = RealLane.Instance.Watch("contract-throw", TimeSpan.FromMilliseconds(1),
+            () => throw new InvalidOperationException("tick"), CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => watching.WaitAsync(BoundedWait));
+    }
+
+    [Fact]
+    public void ASteppedLaneTicksOnlyAsTimeIsAdvanced()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.Parse("2026-01-01T00:00:00Z"));
+        using var stop = new CancellationTokenSource();
+        var ticks = 0;
+        var watching = lane.Watch("stepped", TimeSpan.FromSeconds(2), () => { ticks++; return true; }, stop.Token,
+            tickFirst: false);
+
+        lane.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(0, ticks);
+        lane.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, ticks);
+        lane.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal(3, ticks);
+        stop.Cancel();
+
+        Assert.True(watching.IsCompletedSuccessfully);
+        lane.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal(3, ticks);
+    }
+}

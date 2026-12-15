@@ -6,6 +6,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -550,11 +551,6 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
     // Its own thread: on a busy thread pool a timer-driven loop sampled once a second and skipped whole words.
     private static Task MonitorBatchProgressAsync(PanGlossRequest.Batch batch, string path,
-        CancellationToken cancellationToken) =>
-        Task.Factory.StartNew(() => MonitorBatchProgress(batch, path, cancellationToken), CancellationToken.None,
-            TaskCreationOptions.LongRunning, TaskScheduler.Default);
-
-    private static void MonitorBatchProgress(PanGlossRequest.Batch batch, string path,
         CancellationToken cancellationToken)
     {
         var progressReader = new BatchProgressReader(batch.Words);
@@ -571,9 +567,11 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             // A progress-store failure must not turn a completed parser run into an Assessment failure.
             catch (Exception) { }
         }
-        do Publish(progressReader.Read(path));
-        while (!cancellationToken.WaitHandle.WaitOne(100));
-        Publish(progressReader.Read(path));
+        return RealLane.Instance.Watch("batchprog", TimeSpan.FromMilliseconds(100), () =>
+        {
+            Publish(progressReader.Read(path));
+            return true;
+        }, cancellationToken, last: () => Publish(progressReader.Read(path)));
     }
 
     private static string MissingExecutableMessage => PanGlossExecutable.NotFoundMessage;

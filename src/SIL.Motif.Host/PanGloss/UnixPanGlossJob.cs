@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using SIL.Motif.Host.Timing;
 using System.Text;
 
 namespace SIL.Motif.Host.PanGloss;
@@ -346,10 +347,18 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
         _stdout = stdout;
         _stderr = stderr;
         _kill = kill;
-        _waitStatus = Task.Factory.StartNew(() => WaitForExitStatus(processId), CancellationToken.None,
-            TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        // Closing the pipe once the parser has exited ends its watcher and any stray group member.
-        _ = _waitStatus.ContinueWith(_ => _parentWatch?.Dispose(), TaskScheduler.Default);
+        _waitStatus = RealLane.Instance.Block("waitpid", () =>
+        {
+            try { return WaitForExitStatus(processId); }
+            // Closing the pipe once the parser has exited ends its watcher and any stray group member, with no pool hop.
+            finally
+            {
+                // A failed close must not replace the exit status the waiters need.
+                try { _parentWatch?.Dispose(); }
+                catch (IOException) { }
+                catch (ObjectDisposedException) { }
+            }
+        });
         if (groupMemory is not null)
             _memoryWatchdog = new PanGlossMemoryWatchdog(processId, memoryLimitBytes, groupMemory, kill);
     }

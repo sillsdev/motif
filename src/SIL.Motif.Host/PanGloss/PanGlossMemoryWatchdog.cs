@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -32,6 +33,7 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
     private readonly Task _sampling;
     private string? _failureReason;
     private PanGlossMemoryKill? _memoryKill;
+    private int _emptySamples;
     private bool _disposed;
 
     internal PanGlossMemoryWatchdog(int processGroupId, ulong memoryLimitBytes, IProcessGroupMemory memory,
@@ -41,8 +43,7 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
         _memoryLimitBytes = memoryLimitBytes;
         _memory = memory;
         _terminate = terminate;
-        _sampling = Task.Factory.StartNew(Sample, CancellationToken.None, TaskCreationOptions.LongRunning,
-            TaskScheduler.Default);
+        _sampling = RealLane.Instance.Watch("memwatch", SampleInterval, Sample, _stop.Token);
     }
 
     internal string? FailureReason => Volatile.Read(ref _failureReason);
@@ -67,35 +68,26 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
             TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    private void Sample()
+    private bool Sample()
     {
-        var emptySamples = 0;
         try
         {
-            while (!_stop.IsCancellationRequested)
+            var processIds = _memory.ListProcessIds(_processGroupId);
+            if (processIds.Length == 0)
             {
-                var processIds = _memory.ListProcessIds(_processGroupId);
-                if (processIds.Length == 0)
-                {
-                    if (!ProcessGroupExists(_processGroupId)) return;
-                    if (++emptySamples >= 3)
-                        throw new InvalidOperationException("The parser process group could not be enumerated.");
-                }
-                else
-                {
-                    emptySamples = 0;
-                    var sampled = _memory.SumBytes(processIds);
-                    if (sampled > _memoryLimitBytes)
-                    {
-                        Volatile.Write(ref _memoryKill, new PanGlossMemoryKill(_memoryLimitBytes, sampled));
-                        _failureReason = $"The parser process group exceeded its {_memory.Measure} memory limit.";
-                        _terminate();
-                        return;
-                    }
-                }
-
-                _stop.Token.WaitHandle.WaitOne(SampleInterval);
+                if (!ProcessGroupExists(_processGroupId)) return false;
+                if (++_emptySamples >= 3)
+                    throw new InvalidOperationException("The parser process group could not be enumerated.");
+                return true;
             }
+
+            _emptySamples = 0;
+            var sampled = _memory.SumBytes(processIds);
+            if (sampled <= _memoryLimitBytes) return true;
+            Volatile.Write(ref _memoryKill, new PanGlossMemoryKill(_memoryLimitBytes, sampled));
+            _failureReason = $"The parser process group exceeded its {_memory.Measure} memory limit.";
+            _terminate();
+            return false;
         }
         catch (Exception exception)
         {
@@ -103,6 +95,7 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
                 $"sampled: {exception.Message}";
             try { _terminate(); }
             catch (IOException) { }
+            return false;
         }
     }
 
