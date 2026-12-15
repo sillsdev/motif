@@ -28,6 +28,7 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Scheduling;
 using SIL.Motif.Worker.Store;
 using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Worker.Jobs;
 
@@ -908,7 +909,7 @@ internal sealed class TrialJobHandler
 
     private static void ReportTrialMaintenanceFailure(string jobId, string action, Exception exception)
     {
-        try { Console.Error.WriteLine($"warning: Trial '{jobId}' could not {action}: {exception}"); }
+        try { InvocationOutput.Notice(NoticeKinds.Warning, $"Trial '{jobId}' could not {action}: {exception}"); }
         catch (Exception) { }
     }
 

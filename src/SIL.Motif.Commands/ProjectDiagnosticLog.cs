@@ -18,13 +18,6 @@ public static class ProjectDiagnosticLog
         return Path.Combine(Path.GetDirectoryName(full)!, Path.GetFileNameWithoutExtension(full) + FileSuffix);
     }
 
-    /// <summary>Returns the log for a command that names no project, under the runner root.</summary>
-    public static string MachinePath(string runnerRoot)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runnerRoot);
-        return Path.Combine(runnerRoot, "machine" + FileSuffix);
-    }
-
     /// <summary>Appends one UTC-stamped progress line; it returns <see langword="false"/> when the log cannot be written.</summary>
     public static bool AppendLine(string fwDataPath, string line)
     {
@@ -34,7 +27,23 @@ public static class ProjectDiagnosticLog
             File.AppendAllText(PathFor(fwDataPath), $"{stamp} {line}{Environment.NewLine}");
             return true;
         }
-        catch (Exception logFailure) when (logFailure is IOException or UnauthorizedAccessException)
+        catch (Exception logFailure) when (logFailure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Appends one UTC-stamped line to the machine log under the runner root, for a command that names no project.</summary>
+    public static bool AppendMachineLine(string runnerRoot, string line)
+    {
+        try
+        {
+            Directory.CreateDirectory(runnerRoot);
+            var stamp = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            File.AppendAllText(Path.Combine(runnerRoot, "machine" + FileSuffix), $"{stamp} {line}{Environment.NewLine}");
+            return true;
+        }
+        catch (Exception logFailure) when (logFailure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return false;
         }

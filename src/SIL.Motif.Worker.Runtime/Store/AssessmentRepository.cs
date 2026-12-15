@@ -16,6 +16,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Worker.Store;
 
@@ -462,7 +463,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
         private void WriteDiagnostic(string message)
         {
-            try { Console.Error.WriteLine($"warning: Trial '{jobId}' {message}"); }
+            try { InvocationOutput.Notice(NoticeKinds.Warning, $"Trial '{jobId}' {message}"); }
             catch (Exception) { }
         }
     }

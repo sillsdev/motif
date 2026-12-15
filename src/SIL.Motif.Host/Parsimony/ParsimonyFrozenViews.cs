@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -112,7 +113,7 @@ public static partial class ParsimonyViewsQuery
         catch (Exception exception) when (!session.LeaseCancellationToken.IsCancellationRequested)
         {
             session.ThrowIfLeaseLost();
-            Console.Error.WriteLine($"Parsimony view {request.View} was not kept: {exception.GetType().Name}.");
+            InvocationOutput.Notice(NoticeKinds.Warning, $"Parsimony view {request.View} was not kept: {exception.GetType().Name}.");
             return null;
         }
         finally

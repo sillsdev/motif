@@ -1,4 +1,5 @@
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Host.Assess;
 
@@ -64,7 +65,6 @@ public static class AssessmentSourceFolders
 
     private static readonly object TouchGate = new();
     private static readonly HashSet<string> TouchFailed = new(StringComparer.Ordinal);
-    private static readonly HashSet<string> TouchLogged = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Records a use: the folder's last-write time is its last-use time, which the worker's retention reads to
@@ -81,15 +81,9 @@ public static class AssessmentSourceFolders
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             var full = Path.GetFullPath(folder);
-            bool first;
-            lock (TouchGate)
-            {
-                TouchFailed.Add(full);
-                if (TouchLogged.Count > 1000) TouchLogged.Clear();
-                first = TouchLogged.Add(full);
-            }
-            if (first)
-                Console.Error.WriteLine("warning: could not record a use of retained source '" + full + "': " + exception.Message);
+            lock (TouchGate) TouchFailed.Add(full);
+            if (InvocationOutput.FirstInScope("touch:" + full))
+                InvocationOutput.Notice(NoticeKinds.Warning, "could not record a use of retained source '" + full + "': " + exception.Message);
             return false;
         }
     }

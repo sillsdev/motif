@@ -40,6 +40,7 @@ using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker;
@@ -85,23 +86,8 @@ public static int Main(string[] args)
     var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
     foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
         environment[(string)entry.Key] = entry.Value?.ToString();
-    var envelopeStream = Console.Error;
-    JsonModeDiagnosticWriter? diagnostics = null;
-    if (Array.IndexOf(args, "--json") >= 0)
-    {
-        diagnostics = JsonModeDiagnosticWriter.For(args, environment.TryGetValue(RunnerOptions.RootVariable, out var runnerRoot)
-            && !string.IsNullOrWhiteSpace(runnerRoot) ? runnerRoot : RunnerOptions.DefaultRoot);
-        Console.SetError(diagnostics);
-    }
-    try
-    {
-        return CliCallNote.Run(environment, args, () => Run(args, Console.Out, envelopeStream, environment,
-            static (project, reportWarning) => ProcessRunnerLauncher.FromEnvironment().Start(project, reportWarning)));
-    }
-    finally
-    {
-        diagnostics?.Flush();
-    }
+    return CliCallNote.Run(environment, args, () => Run(args, Console.Out, Console.Error, environment,
+        static (project, reportWarning) => ProcessRunnerLauncher.FromEnvironment().Start(project, reportWarning)));
 }
 
 /// <summary>The exit code <c>jobs wait</c> gives a job that ended without completing, or <see langword="null"/> when it completed.</summary>
@@ -133,12 +119,49 @@ internal static int Run(
     Action<string, Action<string>?> startRunner,
     Func<AssessRequest, CommandOutcome<AssessCommandResponse>>? assess = null)
 {
+    if (Array.IndexOf(args, "--json") < 0)
+    {
+        using var text = InvocationOutput.Begin(error, NoticeMode.Text);
+        return RunCore(args, output, error, environment, startRunner, assess, null);
+    }
+    // A --json call holds both streams until the end so its notices can join the one envelope it writes.
+    var heldOutput = new StringWriter();
+    var heldError = new StringWriter();
+    var named = new NamedProject();
+    IReadOnlyList<InvocationNotice> notices = [];
+    using var scope = InvocationOutput.Begin(null, NoticeMode.Collect);
+    try
+    {
+        return RunCore(args, heldOutput, heldError, environment, startRunner, assess, named);
+    }
+    finally
+    {
+        notices = scope.Notices;
+        var root = environment.TryGetValue(RunnerOptions.RootVariable, out var configured) && !string.IsNullOrWhiteSpace(configured)
+            ? configured : RunnerOptions.DefaultRoot;
+        NoticeEnvelope.Write(output, error, heldOutput.ToString(), heldError.ToString(), notices,
+            line => { if (named.Path is null || !ProjectDiagnosticLog.AppendLine(named.Path, line)) ProjectDiagnosticLog.AppendMachineLine(root, line); });
+    }
+}
+
+/// <summary>The project a call named, which the held-stream wrapper logs to.</summary>
+private sealed class NamedProject { public string? Path { get; set; } }
+
+private static int RunCore(
+    string[] args,
+    TextWriter output,
+    TextWriter error,
+    IReadOnlyDictionary<string, string?> environment,
+    Action<string, Action<string>?> startRunner,
+    Func<AssessRequest, CommandOutcome<AssessCommandResponse>>? assess,
+    NamedProject? named)
+{
     // What a person or agent reads is composed text (NFC); matching stays decomposed (ADR 0037).
     output = OutputText.Displaying(output);
     error = OutputText.Displaying(error);
     using var ambient = AmbientEnvironment.Push(environment);
     using var storeUpgrades = StoreUpgradeNotices.Begin();
-    void NoteStoreUpgrades() => StoreUpgradeReport.Apply(storeUpgrades.Notices, new CommandResult(1, string.Empty), false, error);
+    void NoteStoreUpgrades() => StoreUpgradeReport.Apply(storeUpgrades.Notices, new CommandResult(1, string.Empty), false);
     // A leading --autonomous is the global flag; it moves behind the verb so the verb is still args[0].
     if (args is [CommandSurfacePolicy.AutonomousFlag, var leadingVerb, ..var afterVerb])
         args = [leadingVerb, CommandSurfacePolicy.AutonomousFlag, .. afterVerb];
@@ -239,6 +262,7 @@ try
         return Usage("Use --latest with proposal trial.", asJson);
     namedProject = flags.TryGetValue("project", out var flaggedProject) ? flaggedProject
         : verb == "open" && positionals.Count == 1 ? positionals[0] : null;
+    if (named is not null) named.Path = namedProject;
     var commandName = CliCommandNames.Resolve(verb, flags, positionals);
     var command = CommandCatalog.All.FirstOrDefault(item => item.Name == commandName);
     // A Read verb runs inside a read-only store scope.
@@ -290,7 +314,7 @@ try
     if (flags.TryGetValue("project", out var projectForRegistry) && command?.Agent != AgentClass.Read &&
         commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "hand-analysis check"))
     {
-        var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot(), error);
+        var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot());
         // An unrecorded project's jobs never run: refuse now.
         if (recordFailure is ProjectTagException tagFailure && QueuesJobs(verb, positionals))
             return RefuseProjectTag(tagFailure, flags.ContainsKey("json"), error);
@@ -469,7 +493,7 @@ try
             RollBackStagingWhenRefused(WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(request, cancellationToken), projectPath),
                 projectPath, before, after, staged.Value),
             includeEffects: flags.ContainsKey("effects")));
-        if (applied.ExitCode == 0) startRunner(projectPath, error.WriteLine);
+        if (applied.ExitCode == 0) startRunner(projectPath, Warn);
         return applied;
     }
 
@@ -1292,15 +1316,15 @@ try
                 if (!enqueued.Succeeded) return RenderCommand(enqueued, successAsJson: false);
                 if (!shouldWaitForDryRun)
                 {
-                    startRunner(dryRunProject, error.WriteLine);
+                    startRunner(dryRunProject, Warn);
                     return RenderCommand(enqueued, successAsJson: false);
                 }
                 var dryRunJobId = enqueued.Value!.JobId;
-                var warnings = RunnerWarnings.Once(error.WriteLine);
+                var warnings = RunnerWarnings.Once(Warn);
                 var waited = JobCommands.WaitForDryRun(
                     new WaitForDryRunRequest(dryRunProject, CliProductVersion(), positionals[0], dryRunJobId,
                         dryRunWaitTimeout, waitForTerminal), token,
-                    wakeRunner: () => startRunner(dryRunProject, warnings), reportStall: error.WriteLine,
+                    wakeRunner: () => startRunner(dryRunProject, warnings), reportStall: Progress,
                     wakeImmediately: true);
                 return RenderCommand(WriteDryRunEffectsArtifact(waited, dryRunProject, dryRunJobId),
                     includeEffects: flags.ContainsKey("effects"));
@@ -1406,7 +1430,7 @@ try
                 "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var trialResultExit = 0;
-            var trialWarnings = RunnerWarnings.Once(error.WriteLine);
+            var trialWarnings = RunnerWarnings.Once(Warn);
             result = RunWithConsoleCancellation(cancellationToken =>
             {
                 using var slotWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Begin("trial before-assess", trialProject,
@@ -1419,23 +1443,23 @@ try
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken,
                     // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
                     onAdmitted: flags.ContainsKey("wait") ? () => startRunner(trialProject, trialWarnings) : null,
-                    onProgress: error.WriteLine);
+                    onProgress: Progress);
                 if (!queued.Succeeded)
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);
                 if (queued.Value!.AffectedNote is { } affectedNote)
-                    error.WriteLine(affectedNote);
+                    Note(affectedNote);
                 if (queued.Value!.BaselineWarning is { } reason)
-                    error.WriteLine(
+                    Warn(
                         "warning: the Trial has no Baseline Assessment, so `difference produce` will refuse it: " + reason);
                 if (!flags.ContainsKey("wait"))
                 {
-                    startRunner(trialProject, error.WriteLine);
+                    startRunner(trialProject, Warn);
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Success(queued.Value.Job), successAsJson: false);
                 }
                 var trialJobId = queued.Value.Job.JobId;
                 var waited = JobCommands.WaitForJob(
                     new WaitForJobRequest(trialProject, trialJobId, CliProductVersion(), trialWaitTimeout, waitForTerminal),
-                    () => startRunner(trialProject, trialWarnings), error.WriteLine, cancellationToken,
+                    () => startRunner(trialProject, trialWarnings), Progress, cancellationToken,
                     trialProposal: positionals[0], wakeImmediately: true);
                 if (waited.Value is { Status: SIL.Motif.Contract.Jobs.JobStatus.Completed })
                 {
@@ -1444,25 +1468,25 @@ try
                         trialProject, CliProductVersion(), positionals[0], trialJobId, trialWaitTimeout, cancellationToken);
                     var rendered = RenderCommand(TrialCostCli.Apply(trialReview, trialCostTop));
                     if (flags.ContainsKey("verbose"))
-                        WriteTrialPhases(trialProject, positionals[0], trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted), error);
+                        WriteTrialPhases(trialProject, positionals[0], trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted));
                     if (rendered.ExitCode == 0 && trialReview.Value is AvailableTrialResult { Gate: { } gate } &&
                         gate.State != TrialGateState.Green)
                     {
-                        error.WriteLine("error: " + gate.Reason);
+                        Fail("error: " + gate.Reason);
                         trialResultExit = TrialGateExitCode(gate);
                     }
                     return rendered;
                 }
                 if (waited.Value is { } trialEnded && TrialReviewReads.UnfinishedReason(trialEnded) is { } unfinished)
                 {
-                    error.WriteLine("error: " + unfinished);
+                    Fail("error: " + unfinished);
                     trialResultExit = FailureEnvelope.ExitCodeFor(FailureReason.Refused);
                 }
                 return RenderCommand(waited);
             });
             if (trialResultExit != 0)
             {
-                result = StoreUpgradeReport.Apply(storeUpgrades.Notices, result, asJson, error);
+                result = StoreUpgradeReport.Apply(storeUpgrades.Notices, result, asJson);
                 var pickedTrial = Picked(result);
                 output.Write(pickedTrial.Output);
                 return pickRefused ? pickedTrial.ExitCode : trialResultExit;
@@ -1500,7 +1524,7 @@ try
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(pendingRequest, cancellationToken),
                         pendingApplyProject), includeEffects: flags.ContainsKey("effects")));
-                if (result.ExitCode == 0 && !applyNoBackground) startRunner(pendingApplyProject, error.WriteLine);
+                if (result.ExitCode == 0 && !applyNoBackground) startRunner(pendingApplyProject, Warn);
                 break;
             }
             if (flags.ContainsKey("proposal"))
@@ -1518,7 +1542,7 @@ try
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(proposalRequest, cancellationToken),
                         proposalApplyProject), includeEffects: flags.ContainsKey("effects")));
-                if (result.ExitCode == 0 && !applyNoBackground) startRunner(proposalApplyProject, error.WriteLine);
+                if (result.ExitCode == 0 && !applyNoBackground) startRunner(proposalApplyProject, Warn);
                 break;
             }
             return Usage(UsageLineFor("apply --proposal"), asJson);
@@ -1860,10 +1884,10 @@ try
                 result = RenderCommand(queuedCandidate);
                 if (queuedCandidate.Succeeded)
                 {
-                    startRunner(candidateProject, error.WriteLine);
+                    startRunner(candidateProject, Warn);
                     if (flags.ContainsKey("wait"))
                     {
-                        var candidateWakeWarnings = RunnerWarnings.Once(error.WriteLine);
+                        var candidateWakeWarnings = RunnerWarnings.Once(Warn);
                         result = RunWithConsoleCancellation(cancellationToken => RenderCommand(
                             ParsimonyCommands.WaitCandidate(new WaitForParsimonyCandidateRequest(candidateProject,
                                 CliProductVersion(), queuedCandidate.Value!.JobId, candidateTimeout),
@@ -1963,9 +1987,9 @@ try
                 result = RenderCommand(enqueuedGroup);
                 if (enqueuedGroup.Succeeded)
                 {
-                    startRunner(groupProject, error.WriteLine);
+                    startRunner(groupProject, Warn);
                     var groupJobId = enqueuedGroup.Value!.JobId;
-                    var groupWarnings = RunnerWarnings.Once(error.WriteLine);
+                    var groupWarnings = RunnerWarnings.Once(Warn);
                     result = RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyReportBudget.Bound(ParsimonyCommands.WaitAll(
                         new WaitForParsimonyReportSetRequest(groupProject, CliProductVersion(), groupJobId,
                             groupTimeout), cancellationToken, () => startRunner(groupProject, groupWarnings)))));
@@ -1996,11 +2020,11 @@ try
             result = RenderCommand(enqueuedParsimony);
             if (enqueuedParsimony.Succeeded)
             {
-                startRunner(parsimonyProject, error.WriteLine);
+                startRunner(parsimonyProject, Warn);
                 if (flags.ContainsKey("wait"))
                 {
                     var parsimonyJobId = enqueuedParsimony.Value!.JobId;
-                    var parsimonyWakeWarnings = RunnerWarnings.Once(error.WriteLine);
+                    var parsimonyWakeWarnings = RunnerWarnings.Once(Warn);
                     result = flags.GetValueOrDefault("measure") == ParsimonyAdmission.AllMeasures
                         ? RunWithConsoleCancellation(cancellationToken =>
                         {
@@ -2056,7 +2080,7 @@ try
                     {
                         _ = BaselineBundlePrebuild.QueueAfterCapture(
                             captureProject, JobRunnerLaunchOptions.FromEnvironment().ParserPath);
-                        startRunner(captureProject, error.WriteLine);
+                        startRunner(captureProject, Warn);
                     }
                     break;
 
@@ -2707,11 +2731,11 @@ try
                     break;
                 case "set-folder" when positionals.Count == 3:
                     result = RenderCommand(SourceLocalCommand.SetFolder(new SourceSetFolderRequest(sourceProject, positionals[1], positionals[2])));
-                    if (result.ExitCode == 0) startRunner(sourceProject, error.WriteLine);
+                    if (result.ExitCode == 0) startRunner(sourceProject, Warn);
                     break;
                 case "clear-folder" when positionals.Count == 2:
                     result = RenderCommand(SourceLocalCommand.ClearFolder(new SourceClearFolderRequest(sourceProject, positionals[1])));
-                    if (result.ExitCode == 0) startRunner(sourceProject, error.WriteLine);
+                    if (result.ExitCode == 0) startRunner(sourceProject, Warn);
                     break;
                 case "add" when positionals.Count == 2 && flags.ContainsKey("name") &&
                     (flags.GetValueOrDefault("kind", "paratext").ToLowerInvariant() == "paratext"
@@ -2887,10 +2911,10 @@ try
                 alreadyRendered = true;
                 var response = queryOutcome.Value!;
                 var lines = new List<string>();
-                if (response.IsStale && record.Ids) Console.Error.WriteLine("This evidence is stale: a newer Trial or project save exists.");
+                if (response.IsStale && record.Ids) Note("This evidence is stale: a newer Trial or project save exists.");
                 if (!record.Ids) lines.Add($"Trial {response.TrialId} | grammar {response.GrammarHash}");
                 if (response.IsStale && !record.Ids) lines.Add("This evidence is stale: a newer Trial or project save exists.");
-                foreach (var note in response.NotMeasured) (record.Ids ? (Action<string>)Console.Error.WriteLine : lines.Add)(note);
+                foreach (var note in response.NotMeasured) (record.Ids ? (Action<string>)Note : lines.Add)(note);
                 var columns = QuerySources.StoredColumns(record.From == "forms" ? "stems" : record.From);
                 string Item(QueryItem item) => item.Id + "\t" + string.Join("\t", columns.Select(c => string.Join(",", item.Values[c])));
                 if (response.Result.Phon is { } phonReport)
@@ -2898,7 +2922,7 @@ try
                     var phonHeader = new StringBuilder();
                     PhonText.Append(phonHeader, phonReport);
                     var phonLines = phonHeader.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r'));
-                    foreach (var line in phonLines) (record.Ids ? (Action<string>)Console.Error.WriteLine : lines.Add)(line);
+                    foreach (var line in phonLines) (record.Ids ? (Action<string>)Note : lines.Add)(line);
                 }
                 if (record.Ids)
                     lines.AddRange(response.Result.Ids);
@@ -2985,11 +3009,11 @@ try
                     result = RenderCommand(queuedCheck);
                     if (queuedCheck.Succeeded)
                     {
-                        startRunner(phonologyProject, error.WriteLine);
+                        startRunner(phonologyProject, Warn);
                         if (flags.ContainsKey("wait"))
                             result = RenderCommand(JobCommands.WaitForJob(new WaitForJobRequest(phonologyProject,
                                 queuedCheck.Value!.JobId, CliProductVersion(), checkWaitTimeout),
-                                reportStall: error.WriteLine));
+                                reportStall: Progress));
                     }
                     break;
                 case "results":
@@ -3367,7 +3391,7 @@ try
                 coverageSidecar, coverageFrequency, flags.GetValueOrDefault("frequency-format"), flags.GetValueOrDefault("audit-dir"),
                 flags.GetValueOrDefault("protected"), coverageLimit, flags.ContainsKey("tokens"), flags.GetValueOrDefault("out"),
                 flags.ContainsKey("force")),
-                JobRunnerLaunchOptions.ResolveParserPath(), error.WriteLine));
+                JobRunnerLaunchOptions.ResolveParserPath(), Warn));
             break;
         }
 
@@ -3559,7 +3583,7 @@ try
                 Text("out"), flags.ContainsKey("force"), Text("cursor"), (int?)Number("limit"));
             if ((explainRequest.Cursor is not null || explainRequest.Limit is not null) && !asJson)
                 return Usage("--cursor and --limit page the JSON answer; add --json. Usage: motif " + UsageLineFor("explain"), asJson);
-            result = RunWithConsoleCancellation(token => RenderExplain(ExplainQuery.Run(explainRequest, token, error.WriteLine), explainRequest));
+            result = RunWithConsoleCancellation(token => RenderExplain(ExplainQuery.Run(explainRequest, token, Progress), explainRequest));
             break;
         }
 
@@ -3634,7 +3658,7 @@ try
                 var created = ProjectCreateCommand.Create(new ProjectCreateRequest(createInto, createName, createVernacular,
                     flags.GetValueOrDefault("vernacular-name"), flags.GetValueOrDefault("word-forming"),
                     flags.GetValueOrDefault("analysis")));
-                if (created.Succeeded) RecordKnownProject(created.Value!.FwDataPath, ResolveRoot(), error);
+                if (created.Succeeded) RecordKnownProject(created.Value!.FwDataPath, ResolveRoot());
                 result = RenderCommand(created);
                 break;
             }
@@ -3903,7 +3927,7 @@ try
                         assessParserWorkLimit, assessReplaces, flags.ContainsKey("full-object-timing"),
                         assessBudgetSeconds, assessCollect, flags.ContainsKey("no-background"));
                     var assessed = assess is null
-                        ? AssessCommand.Assess(request, asJson ? null : progress => error.WriteLine(progress.Message),
+                        ? AssessCommand.Assess(request, asJson ? null : progress => Progress(progress.Message),
                             cancellationToken)
                         : assess(request);
                     if (!assessSummary || !assessed.Succeeded) return RenderCommand(assessed);
@@ -3934,7 +3958,7 @@ try
                         return Usage(jobsWaitUsage, asJson);
                     if (ParseWaitTimeout(flags, jobsWaitUsage, asJson, out var jobsWaitTimeout) is { } jobsWaitError)
                         return jobsWaitError;
-                    var jobWaitWarnings = RunnerWarnings.Once(error.WriteLine);
+                    var jobWaitWarnings = RunnerWarnings.Once(Warn);
                     var waitedJob = WaitWithConsoleCancellation(waitForTerminal, token => JobCommands.Wait(
                         new JobsWaitRequest(jobsWaitProject, positionals[1], CliProductVersion(), jobsWaitTimeout, waitForTerminal),
                         token, waitForTerminal ? () => startRunner(jobsWaitProject, jobWaitWarnings) : null));
@@ -3958,7 +3982,7 @@ try
                     result = RenderCommand(shownJob);
                     // A job nobody is running would otherwise stay put until some other command queued work.
                     if (shownJob.Value is { } job && (job.ClaimLost || job.Status == SIL.Motif.Contract.Jobs.JobStatus.Queued))
-                        startRunner(jobsShowProject, error.WriteLine);
+                        startRunner(jobsShowProject, Warn);
                     break;
 
                 case "assessments":
@@ -3987,7 +4011,7 @@ try
                         return Usage("Usage: motif jobs requeue <jobId> --project <fwdata> [--json]", asJson);
                     result = RenderCommand(JobCommands.Requeue(
                         new RequeueJobRequest(jobsRequeueProject, positionals[1], CliProductVersion())));
-                    if (result.ExitCode == 0) startRunner(jobsRequeueProject, error.WriteLine);
+                    if (result.ExitCode == 0) startRunner(jobsRequeueProject, Warn);
                     break;
 
                 case "move":
@@ -4014,7 +4038,7 @@ try
             return Usage($"Unknown command '{verb}'.", asJson, withUsageBanner: true);
     }
 
-    result = StoreUpgradeReport.Apply(storeUpgrades.Notices, result, asJson, error);
+    result = StoreUpgradeReport.Apply(storeUpgrades.Notices, result, asJson);
     result = Picked(result);
     if (result.ExitCode == 0 || resultsOnStdout)
     {
@@ -4130,6 +4154,11 @@ static string[]? HelpFlagRewrite(string[] arguments)
     var autonomous = own.Where(argument => argument == CommandSurfacePolicy.AutonomousFlag);
     return ["help", .. words, .. autonomous];
 }
+
+static void Warn(string line) => InvocationOutput.Notice(NoticeKinds.Warning, line);
+static void Progress(string line) => InvocationOutput.Notice(NoticeKinds.Progress, line);
+static void Note(string line) => InvocationOutput.Notice(NoticeKinds.Info, line);
+static void Fail(string line) => InvocationOutput.Notice(NoticeKinds.Error, line);
 
 int Usage(string message, bool asJson = false, bool withUsageBanner = false)
 {
@@ -4254,7 +4283,7 @@ static bool TryReadSelectionLimits(IReadOnlyDictionary<string, string> flags, ou
 }
 
 // Cleanup is recorded after the commit, so ask again briefly.
-static void WriteTrialPhases(string project, string proposalId, string jobId, TimeSpan cliReport, TextWriter error)
+static void WriteTrialPhases(string project, string proposalId, string jobId, TimeSpan cliReport)
 {
     IReadOnlyList<TrialPhase>? phases = null;
     var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -4266,8 +4295,8 @@ static void WriteTrialPhases(string project, string proposalId, string jobId, Ti
             DateTime.UtcNow >= deadline) break;
         Thread.Sleep(250);
     }
-    if (phases is null) { error.WriteLine("Trial phases: this Trial recorded none."); return; }
-    error.Write(TrialPhaseTable.Render(phases, new TrialPhase("cli-report", Math.Round(cliReport.TotalSeconds, 3))));
+    if (phases is null) { Note("Trial phases: this Trial recorded none."); return; }
+    Note(TrialPhaseTable.Render(phases, new TrialPhase("cli-report", Math.Round(cliReport.TotalSeconds, 3))));
 }
 
 static string JobsUsage() =>
@@ -4578,7 +4607,7 @@ static IReadOnlyList<string> ReadRepeatedFlagValues(Dictionary<string, string> f
         : [];
 
 /// <summary>Upserts a named project into the machine store's <c>KnownProjects</c>.</summary>
-static Exception? RecordKnownProject(string fwDataPath, string root, TextWriter error)
+static Exception? RecordKnownProject(string fwDataPath, string root)
 {
     try
     {
@@ -4588,14 +4617,14 @@ static Exception? RecordKnownProject(string fwDataPath, string root, TextWriter 
         var project = new ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath));
         var failure = KnownProjectRecorder.TryRecord(root, project);
         if (failure is not null)
-            error.WriteLine("warning: this project could not be recorded for background work (" +
+            Warn("warning: this project could not be recorded for background work (" +
                 failure.Message + "). Queued jobs will not run until it is.");
         return failure;
     }
     catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
     {
         // Reported, not thrown: an unregistered project is never swept, so silence would hide lost work.
-        error.WriteLine("warning: this project could not be recorded for background work (" +
+        Warn("warning: this project could not be recorded for background work (" +
             exception.Message + "). Queued jobs will not run until it is.");
         return exception;
     }

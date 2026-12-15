@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Worker.Jobs;
 
@@ -188,7 +189,7 @@ public sealed class JobRunnerLoop
         try { await afterTerminal(claimed).ConfigureAwait(false); }
         catch (Exception exception)
         {
-            try { Console.Error.WriteLine("warning: follow-on work for job '" + claimed.JobId + "' failed: " + exception.Message); }
+            try { InvocationOutput.Notice(NoticeKinds.Warning, "follow-on work for job '" + claimed.JobId + "' failed: " + exception.Message); }
             catch (Exception) { }
         }
     }
@@ -237,7 +238,7 @@ public sealed class JobRunnerLoop
 
     private static void ReportHeartbeatFailure(JobRecord claimed, Exception exception)
     {
-        try { Console.Error.WriteLine("warning: heartbeat for job '" + claimed.JobId + "' failed: " + exception.Message); }
+        try { InvocationOutput.Notice(NoticeKinds.Warning, "heartbeat for job '" + claimed.JobId + "' failed: " + exception.Message); }
         catch (Exception) { }
     }
 
@@ -247,12 +248,12 @@ public sealed class JobRunnerLoop
         try
         {
             if (!_claims.Finish(claimed.JobId, claimed.ClaimToken!, status, category, resultJson))
-                Console.Error.WriteLine(claimed.JobId + " is no longer this runner's to finish.");
+                InvocationOutput.Notice(NoticeKinds.Warning, claimed.JobId + " is no longer this runner's to finish.");
         }
         catch (Exception exception)
         {
             // Reported, not thrown: one unfinishable job must not strand every job behind it.
-            Console.Error.WriteLine("could not finish " + claimed.JobId + ": " + exception.Message);
+            InvocationOutput.Notice(NoticeKinds.Error, "could not finish " + claimed.JobId + ": " + exception.Message);
         }
     }
 

@@ -26,6 +26,7 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Parsimony;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Worker;
 
@@ -50,6 +51,8 @@ internal static class WorkerRuntime
 
     internal static async Task<int> RunAsync(string[] args)
     {
+        // The daemon has no envelope, so its notices stay lines on its own standard error.
+        using var notices = InvocationOutput.Begin(Console.Error, NoticeMode.Text);
         try
         {
             return await RunWorkerAsync(args).ConfigureAwait(false);
