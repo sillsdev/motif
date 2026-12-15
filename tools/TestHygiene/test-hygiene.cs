@@ -56,14 +56,45 @@ internal static class TestHygiene
         "the OS is asked through HostPlatform (IsWindows, IsLinux, IsMacOS, IsUnix) and a path's case rule through HostPaths, so one module owns each platform decision";
 
     private const string NativeImportReason =
-        "a native import is declared in the interop seam (Host/Platform, Host/Processes, UnixNative, WindowsCpuJob or Tests.Support) and called through its wrapper, so each OS call has one declaration";
+        "a native import is declared in one of the interop seam files named in this rule's scope and called through its wrapper, so each OS call has one declaration";
 
-    private const string NativeImportScope =
-        "src/|tests/SIL.Motif.Tests.|!src/SIL.Motif.App/|!src/SIL.Motif.Host/Platform/|!src/SIL.Motif.Host/Processes/|!src/SIL.Motif.Host/PanGloss/UnixNative.cs|!src/SIL.Motif.Host/PanGloss/WindowsCpuJob.cs|!tests/SIL.Motif.Tests.App|!tests/SIL.Motif.Tests.Support/";
+    // The platform bans also cover build tools, which no other rule reads.
+    private const string PlatformRoots = "src/|tests/|tools/";
 
-    // App (paused) and Generator (cannot reach Host) are out of scope; HostPlatform is the seam.
-    private const string OsCheckScope =
-        "src/|tests/SIL.Motif.Tests.|!src/SIL.Motif.App/|!src/SIL.Motif.Generator/|!src/SIL.Motif.Host/Platform/HostPlatform.cs|!tests/SIL.Motif.Tests.App";
+    // Each file that may declare a native import; the paused App is out of scope until it is deleted.
+    private static readonly string[] NativeSeamFiles =
+    [
+        "src/SIL.Motif.Host/Platform/FileIdentity.cs",
+        "src/SIL.Motif.Host/Platform/NativeFiles.cs",
+        "src/SIL.Motif.Host/Platform/NativeSqlite.cs",
+        "src/SIL.Motif.Host/Platform/NativeWindows.cs",
+        "src/SIL.Motif.Host/Processes/DetachedChild.cs",
+        "src/SIL.Motif.Host/Processes/TunnelWindowsJob.cs",
+        "src/SIL.Motif.Host/PanGloss/UnixNative.cs",
+        "src/SIL.Motif.Host/PanGloss/WindowsCpuJob.cs",
+        "tests/SIL.Motif.Tests.Support/TestFixtures/NativeCalls.cs",
+        "tests/SIL.Motif.Tests.Support/TestFixtures/InterruptibleCli.cs",
+        "tests/SIL.Motif.Tests.Support/TestFixtures/TestScriptStandardInput.cs",
+        "tests/Shared/ProcessMemoryDiagnostics.cs",
+    ];
+
+    // These stand alone from Host (a generator, a stand-in executable, build tools), so they cannot call the seam.
+    private static readonly string[] StandAloneFiles =
+    [
+        "tests/FakePanGloss/Program.cs",
+        "tools/CaptureScreens/CaptureDiff.Core.cs",
+        "tools/GrammarDataHygiene/grammar-data-hygiene.cs",
+    ];
+
+    private static readonly string NativeImportScope = ScopeExcept(PlatformRoots,
+        ["src/SIL.Motif.App/", "tests/SIL.Motif.Tests.App", .. NativeSeamFiles]);
+
+    private static readonly string OsCheckScope = ScopeExcept(PlatformRoots,
+        ["src/SIL.Motif.App/", "src/SIL.Motif.Generator/", "src/SIL.Motif.Host/Platform/HostPlatform.cs", "tests/SIL.Motif.Tests.App",
+            "tests/Shared/ProcessMemoryDiagnostics.cs", .. StandAloneFiles]);
+
+    private static string ScopeExcept(string included, IEnumerable<string> excluded) =>
+        included + string.Concat(excluded.Select(path => "|!" + path));
 
     private const string TimedFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Parsimony/|src/SIL.Motif.Worker.Runtime/Jobs/";
@@ -105,10 +136,11 @@ internal static class TestHygiene
             "a machine-wide lock is a MachineScope name held by a WorkerMutexOwner; a raw named wait handle can miss its peer", "src/"),
         ("using static System.Environment",
             "importing Environment's members would hide an environment read from the rule above; call Environment members by name", "src/"),
-        ("[DllImport(", NativeImportReason, NativeImportScope),
-        ("[LibraryImport(", NativeImportReason, NativeImportScope),
+        ("~\\b(?:DllImport|LibraryImport)(?:Attribute)?\\s*\\(", NativeImportReason, NativeImportScope),
         ("OperatingSystem.Is", OsCheckReason, OsCheckScope),
         ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),
+        ("~\\busing\\s+(?:static\\s+)?(?:\\w+\\s*=\\s*)?(?:System\\.)?OperatingSystem\\s*;", OsCheckReason, OsCheckScope),
+        ("~\\busing\\s+(?:static\\s+)?(?:\\w+\\s*=\\s*)?(?:System\\.Runtime\\.InteropServices\\.)?RuntimeInformation\\s*;", OsCheckReason, OsCheckScope),
         (".CancelAfter(", TimerReason, TimedFolders),
         (".ContinueWith(", TimerReason, TimedFolders),
         ("~new CancellationTokenSource\\([^)\\s]", TimerReason, TimedFolders),
@@ -512,10 +544,11 @@ internal static class TestHygiene
             var line = lines[index];
             var number = index + 1;
             if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
+            var isTool = path.StartsWith("tools/", StringComparison.Ordinal);
 
             foreach (var (token, reason, scope) in BannedSymbols)
             {
-                if (!InScope(path, scope)) continue;
+                if (!InScope(path, scope) || (isTool && !scope.StartsWith(PlatformRoots, StringComparison.Ordinal))) continue;
                 var comment = CommentStart(line);
                 var hits = token.StartsWith('~')
                     ? Regex.Matches(line, token[1..]).Select(match => match.Index)
@@ -526,6 +559,8 @@ internal static class TestHygiene
                     yield return new(path, number, "banned-symbol", $"{token.TrimStart('~')} is banned: {reason}");
                 }
             }
+
+            if (isTool) continue;
 
             if (path != FileIdentityModule && (IdentityImport.IsMatch(line) ||
                     (IdentityDeclaration.Match(line) is { Success: true } declared && !InsideString(line, declared.Index))))
@@ -609,7 +644,7 @@ internal static class TestHygiene
     private static List<TestSourceFile> CollectTestFiles(string repoRoot)
     {
         var files = new List<TestSourceFile>();
-        foreach (var full in new[] { "tests", "src" }.Select(folder => Path.Combine(repoRoot, folder)).Where(Directory.Exists)
+        foreach (var full in new[] { "tests", "src", "tools" }.Select(folder => Path.Combine(repoRoot, folder)).Where(Directory.Exists)
                      .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)))
         {
             var relative = Path.GetRelativePath(repoRoot, full).Replace('\\', '/');

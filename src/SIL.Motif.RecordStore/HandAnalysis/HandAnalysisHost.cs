@@ -61,7 +61,7 @@ internal sealed partial class HandAnalysisHost : IHandAnalysisIndex, IAsyncDispo
         this.reader = reader;
         this.basis = basis;
         this.progress = progress;
-        storeScope = HostPaths.Key(path);
+        storeScope = HostPaths.PersistedKey(path);
         this.path = path;
     }
 

@@ -39,8 +39,16 @@ public static class HostPaths
     /// <summary>A path folded so two spellings the OS treats as one give one key, for lock names and hashes.</summary>
     public static string Key(string path) => IgnoreCase ? path.ToUpperInvariant() : path;
 
+    /// <summary>
+    /// A path folded on Windows only, for a name or digest already on disk: macOS keeps the case it was written with so existing
+    /// recovery copies and scope keys still resolve. Use <see cref="Key"/> for anything new.
+    /// </summary>
+    public static string PersistedKey(string path) => PlatformOrHost() == OSPlatform.Windows ? path.ToUpperInvariant() : path;
+
     /// <summary>The policy for a named platform, so each OS's rule is tested on any host.</summary>
     internal static bool IgnoresCase(OSPlatform platform) => platform == OSPlatform.Windows || platform == OSPlatform.OSX;
+
+    private static OSPlatform PlatformOrHost() => Pretended.Value ?? CurrentPlatform();
 
     private static OSPlatform CurrentPlatform() =>
         HostPlatform.IsWindows ? OSPlatform.Windows : HostPlatform.IsMacOS ? OSPlatform.OSX : OSPlatform.Linux;

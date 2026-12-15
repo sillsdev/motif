@@ -16,7 +16,7 @@ public static class ProjectInitializationRecovery
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
         var fullProjectPath = Path.GetFullPath(projectPath);
-        var pathIdentity = HostPaths.Key(fullProjectPath);
+        var pathIdentity = HostPaths.PersistedKey(fullProjectPath);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pathIdentity))).ToLowerInvariant();
         return Path.Combine(Path.GetFullPath(workerRoot), RecoveryDirectoryName, digest + ".fwdata");
     }

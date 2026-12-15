@@ -5,15 +5,15 @@ namespace SIL.Motif.Tests.Contract.Tooling;
 /// <summary>Pins the test gate that <c>build.ps1</c> runs: each rule fires on its shape, passes the sound forms, and an allowlist entry excuses only what it names.</summary>
 public sealed class TestHygieneTests
 {
-    private const string Path = "tests/SIL.Motif.Tests.Sample/SampleTests.cs";
+    // Paths the platform bans leave out of scope, so the other rules are tested on their own lines.
+    private const string Path = "tests/FakePanGloss/Program.cs";
+    private const string SrcPath = "src/SIL.Motif.Generator/Sample.cs";
 
     private static string[] Rules(string line, params TestAllowance[] allowlist) =>
-        TestHygiene.Check([new(Path, line)], allowlist).Where(v => !IsPlatformBan(v)).Select(v => v.Rule).ToArray();
+        TestHygiene.Check([new(Path, line)], allowlist).Select(v => v.Rule).ToArray();
 
-    // The OS-check and native-import bans fire on sample lines that other rules are testing.
-    private static bool IsPlatformBan(TestViolation violation) =>
-        violation.Rule == "banned-symbol" && (violation.Detail.Contains("OperatingSystem.Is") || violation.Detail.Contains("RuntimeInformation.IsOSPlatform") ||
-            violation.Detail.Contains("[DllImport(") || violation.Detail.Contains("[LibraryImport("));
+    private static string[] RulesAt(string path, string line) =>
+        TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray();
 
     [Theory]
     [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(5));")]
@@ -144,43 +144,67 @@ public sealed class TestHygieneTests
     [InlineData("var foldCase = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);")]
     public void APathCaseRulePickedPerOsFailsInSrcAndInTests(string line)
     {
-        Assert.Equal(["path-case-policy"], CaseRuleHits("src/SIL.Motif.Host/Sample.cs", line));
-        Assert.Equal(["path-case-policy"], CaseRuleHits("tests/SIL.Motif.Tests.Sample/SampleTests.cs", line));
+        Assert.Equal(["path-case-policy"], RulesAt(SrcPath, line));
+        Assert.Equal(["path-case-policy"], RulesAt(Path, line));
     }
 
-    private static string[] CaseRuleHits(string path, string line) =>
-        TestHygiene.Check([new(path, line)], []).Where(v => !IsPlatformBan(v)).Select(v => v.Rule).ToArray();
 
     [Theory]
     [InlineData("var windows = OperatingSystem.IsWindows();")]
-    [InlineData("var mac = OperatingSystem.IsMacOS();")]
+    [InlineData("var mac = System.OperatingSystem.IsMacOS();")]
     [InlineData("var any = RuntimeInformation.IsOSPlatform(OSPlatform.Linux);")]
+    [InlineData("var any = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(OSPlatform.Linux);")]
+    [InlineData("using static System.OperatingSystem;")]
+    [InlineData("using Os = System.OperatingSystem;")]
+    [InlineData("global using static System.Runtime.InteropServices.RuntimeInformation;")]
+    [InlineData("using Info = System.Runtime.InteropServices.RuntimeInformation;")]
     public void ADirectOsCheckFailsOutsideTheHostPlatformSeam(string line)
     {
-        Assert.Contains("banned-symbol", TestHygiene.Check([new("src/SIL.Motif.Commands/Sample.cs", line)], []).Select(v => v.Rule));
-        Assert.DoesNotContain("banned-symbol", TestHygiene.Check([new("src/SIL.Motif.Host/Platform/HostPlatform.cs", line)], []).Select(v => v.Rule));
+        Assert.Contains("banned-symbol", RulesAt("src/SIL.Motif.Commands/Sample.cs", line));
+        Assert.Contains("banned-symbol", RulesAt("tests/SIL.Motif.Tests.Commands/SampleTests.cs", line));
+        Assert.Contains("banned-symbol", RulesAt("tools/Sample/sample.cs", line));
+        Assert.DoesNotContain("banned-symbol", RulesAt("src/SIL.Motif.Host/Platform/HostPlatform.cs", line));
+        Assert.DoesNotContain("banned-symbol", RulesAt("src/SIL.Motif.Generator/Sample.cs", line));
+        Assert.DoesNotContain("banned-symbol", RulesAt("tests/FakePanGloss/Program.cs", line));
     }
 
     [Theory]
     [InlineData("[DllImport(\"libc\")]")]
     [InlineData("[LibraryImport(\"libc\")]")]
+    [InlineData("[System.Runtime.InteropServices.DllImport(\"libc\")]")]
+    [InlineData("[System.Runtime.InteropServices.LibraryImport(\"libc\")]")]
+    [InlineData("[DllImportAttribute(\"libc\")]")]
+    [InlineData("[LibraryImportAttribute(\"libc\")]")]
+    [InlineData("[SuppressGCTransition, DllImport(\"libc\")]")]
+    [InlineData("[SuppressGCTransition, System.Runtime.InteropServices.LibraryImportAttribute(\"libc\")]")]
     public void ANativeImportFailsOutsideTheInteropSeam(string line)
     {
-        Assert.Contains("banned-symbol", TestHygiene.Check([new("src/SIL.Motif.Commands/Sample.cs", line)], []).Select(v => v.Rule));
-        Assert.DoesNotContain("banned-symbol", TestHygiene.Check([new("src/SIL.Motif.Host/Platform/NativeFiles.cs", line)], []).Select(v => v.Rule));
+        Assert.Contains("banned-symbol", RulesAt("src/SIL.Motif.Commands/Sample.cs", line));
+        Assert.Contains("banned-symbol", RulesAt("src/SIL.Motif.Host/Processes/Sample.cs", line));
+        Assert.Contains("banned-symbol", RulesAt("tests/SIL.Motif.Tests.Commands/SampleTests.cs", line));
+        Assert.Contains("banned-symbol", RulesAt("tools/Sample/sample.cs", line));
+        Assert.DoesNotContain("banned-symbol", RulesAt("src/SIL.Motif.Host/Platform/NativeFiles.cs", line));
+        Assert.DoesNotContain("banned-symbol", RulesAt("tests/SIL.Motif.Tests.Support/TestFixtures/NativeCalls.cs", line));
     }
+
+    [Theory]
+    [InlineData("NativeLibrary.SetDllImportResolver(assembly, resolver);")]
+    [InlineData("var text = \"[DllImport(\";")]
+    [InlineData("// [DllImport(\"libc\")]")]
+    public void AMentionOfANativeImportThatDeclaresNothingPasses(string line) =>
+        Assert.DoesNotContain("banned-symbol", RulesAt("src/SIL.Motif.Commands/Sample.cs", line));
 
     [Fact]
     public void ACaseRuleSplitAcrossLinesFails() =>
-        Assert.Equal(["path-case-policy"], CaseRuleHits(
-            "src/SIL.Motif.Host/Sample.cs", "var c = OperatingSystem.IsWindows()\n    ? StringComparison.OrdinalIgnoreCase\n    : StringComparison.Ordinal;"));
+        Assert.Equal(["path-case-policy"], RulesAt(
+            SrcPath, "var c = OperatingSystem.IsWindows()\n    ? StringComparison.OrdinalIgnoreCase\n    : StringComparison.Ordinal;"));
 
     [Theory]
     [InlineData("if (OperatingSystem.IsWindows()) return Path.Combine(a, \"x.exe\");")]
     [InlineData("var c = HostPaths.Comparison;")]
     [InlineData("if (OperatingSystem.IsWindows())\n    Assert.StartsWith(\"Local\", name, StringComparison.Ordinal);")]
     public void AnOsTestThatDoesNotPickACaseRulePasses(string line) =>
-        Assert.Empty(CaseRuleHits("src/SIL.Motif.Host/Sample.cs", line));
+        Assert.Empty(RulesAt(SrcPath, line));
 
     [Theory]
     [InlineData("[DllImport(\"libc\", EntryPoint = \"statx\", SetLastError = true)]")]
@@ -191,7 +215,7 @@ public sealed class TestHygieneTests
     [InlineData("private static extern int fstatat(int dir, string path, out Buf buffer, int flags);")]
     public void ANativeFileIdentityImportFailsOutsideTheModule(string line)
     {
-        Assert.Equal(["file-identity-import"], CaseRuleHits("src/SIL.Motif.Commands/Sample.cs", line));
+        Assert.Equal(["file-identity-import"], RulesAt(SrcPath, line));
         Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Platform/FileIdentity.cs", line)], []));
     }
 
