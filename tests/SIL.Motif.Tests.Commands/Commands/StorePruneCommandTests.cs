@@ -20,6 +20,20 @@ public sealed class StorePruneCommandTests : IDisposable
 
     public StorePruneCommandTests() => Directory.CreateDirectory(_root);
 
+    private CommandOutcome<StorePruneResponse> Apply(string project)
+    {
+        var data = Path.Combine(_root, "apply-" + Guid.NewGuid().ToString("N"));
+        MachineDatabase.Open(data).Dispose();
+        var plan = StorePruneCommand.RunPlan(new StorePruneRequest(project), data);
+        Assert.True(plan.Succeeded, plan.Refusal?.Message);
+        return ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, compact: true, sweepUserData: true,
+                expectedPlanId: plan.Value!.PlanId);
+        });
+    }
+
     [Fact]
     public void PruneKeepsTheNewestTwentyPerKindAndReportsTheCheckpointedStore()
     {
@@ -38,7 +52,7 @@ public sealed class StorePruneCommandTests : IDisposable
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
 
-        var result = StorePruneCommand.Run(new StorePruneRequest(project));
+        var result = Apply(project);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(3, result.Value!.AssessmentsRemoved);
@@ -57,7 +71,7 @@ public sealed class StorePruneCommandTests : IDisposable
         var store = SeedBulkyStore(project, legacy: true);
         var before = new FileInfo(store).Length;
 
-        var result = StorePruneCommand.Run(new StorePruneRequest(project));
+        var result = Apply(project);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.True(result.Value!.FullyVacuumed);
@@ -78,7 +92,7 @@ public sealed class StorePruneCommandTests : IDisposable
         var store = SeedBulkyStore(project, legacy: false);
         var before = new FileInfo(store).Length;
 
-        var result = StorePruneCommand.Run(new StorePruneRequest(project));
+        var result = Apply(project);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.False(result.Value!.FullyVacuumed);
@@ -135,7 +149,7 @@ public sealed class StorePruneCommandTests : IDisposable
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
 
-        var result = StorePruneCommand.Run(new StorePruneRequest(project));
+        var result = Apply(project);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.True(result.Value!.BytesAfter > 3_000_000);
@@ -216,7 +230,7 @@ public sealed class StorePruneCommandTests : IDisposable
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
 
-        var result = StorePruneCommand.Run(new StorePruneRequest(project));
+        var result = Apply(project);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(1, result.Value!.ClosedProposalsEvicted);
@@ -237,19 +251,19 @@ public sealed class StorePruneCommandTests : IDisposable
         var bak = store + ".schema60.bak";
         File.WriteAllBytes(bak, new byte[10]);
 
-        Assert.Equal(0, StorePruneCommand.Run(new StorePruneRequest(project)).Value!.SchemaBackupsRemoved);
+        Assert.Equal(0, Apply(project).Value!.SchemaBackupsRemoved);
         Assert.True(File.Exists(bak));
 
         var folder = Path.Combine(_root, "baks.motif-backups", "pre-upgrade-schema60-20261101T000000000Z");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, StoreBackups.ReceiptName), "{}");
 
-        Assert.Equal(1, StorePruneCommand.Run(new StorePruneRequest(project)).Value!.SchemaBackupsRemoved);
+        Assert.Equal(1, Apply(project).Value!.SchemaBackupsRemoved);
         Assert.False(File.Exists(bak));
     }
 
     [Fact]
-    public void ADryRunChangesNoStoreAndReportsWhatARealPruneThenRemoves()
+    public void APlanChangesNoStoreAndReportsWhatARealPruneThenRemoves()
     {
         var project = Path.Combine(_root, "dry.fwdata");
         File.WriteAllText(project, "fixture");
@@ -289,24 +303,25 @@ public sealed class StorePruneCommandTests : IDisposable
                 CommandOutcome<string[]>.Success(Query(database, "SELECT AssessmentId FROM Assessments ORDER BY 1;"))).Value!);
         var before = Snapshot();
         MachineDatabase.Open(data).Dispose();
-        StorePruneResponse Prune(bool dryRun)
+        StorePruneResponse Prune(bool dryRun, string? expectedPlan = null)
         {
             if (dryRun)
             {
-                var outcome = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+                var outcome = StorePruneCommand.RunPlan(new StorePruneRequest(project), data);
                 Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
                 return outcome.Value!;
             }
             return ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
             {
                 using var lease = ProjectParseLease.TryAcquire(database)!;
-                return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true);
+                return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true, expectedPlanId: expectedPlan);
             }).Value!;
         }
 
         var dry = Prune(dryRun: true);
 
-        Assert.True(dry.DryRun);
+        Assert.False(dry.Applied);
+        Assert.NotNull(dry.PlanId);
         Assert.Equal(before, Snapshot());
         Assert.Equal(3, dry.AssessmentsRemoved);
         Assert.Equal(2, dry.SourcesRemoved);
@@ -316,10 +331,11 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.Equal(kept + ".json", retained.Name);
         Assert.Contains("Assessment run invocation-stays-0002", Assert.Single(retained.RetainedBy));
 
-        var real = Prune(dryRun: false);
+        var real = Prune(dryRun: false, expectedPlan: dry.PlanId);
 
-        Assert.False(real.DryRun);
+        Assert.True(real.Applied);
         Assert.Equal(dry.AssessmentsRemoved, real.AssessmentsRemoved);
+        Assert.Equal(dry.PlanId, real.PlanId);
         Assert.Equal(dry.SourcesRemoved, real.SourcesRemoved);
         Assert.Equal(dry.UserDataBytesRemoved, real.UserDataBytesRemoved);
         Assert.Equal(dry.UserDataBytesKept, real.UserDataBytesKept);
@@ -330,7 +346,7 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
-    public void ADryRunLeavesTheProjectStoreAndTheMachineStoreByteAndTimestampIdenticalWhileReportingRemovals()
+    public void APlanLeavesTheProjectStoreAndTheMachineStoreByteAndTimestampIdenticalWhileReportingRemovals()
     {
         var (project, data) = SeedStores("untouched", assessments: 23);
         File.WriteAllText(Path.Combine(_root, "untouched.motif.toml"), "[regression]\ngate = true\n");
@@ -347,19 +363,18 @@ public sealed class StorePruneCommandTests : IDisposable
                 .Where(entry => !entry.EndsWith("-wal") && !entry.EndsWith("-shm")).Order(StringComparer.Ordinal));
         var before = Fingerprint();
 
-        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+        var result = StorePruneCommand.RunPlan(new StorePruneRequest(project), data);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.True(result.Value!.DryRun);
+        Assert.False(result.Value!.Applied);
         Assert.Equal(3, result.Value.AssessmentsRemoved);
         Assert.Equal(1, result.Value.SourcesRemoved);
         Assert.Equal(1, result.Value.InvocationDirectoriesRemoved);
         Assert.Equal(before, Fingerprint());
-        Assert.Empty(Directory.EnumerateFiles(Path.GetTempPath(), "motif-dryrun-*.db"));
     }
 
     [Fact]
-    public void ADryRunKeepsARunAndASourceAParseIsReadingAsInUse()
+    public void APlanKeepsARunAndASourceAParseIsReadingAsInUse()
     {
         var (project, data) = SeedStores("inuse");
         var run = AgedRun(data, "run-read-by-parse-0004", 30, 300);
@@ -374,7 +389,7 @@ public sealed class StorePruneCommandTests : IDisposable
             Assert.True(runLease.TryAcquire());
             // Taking the source lease touched the file with the real clock; put it back so the age rule would remove it.
             File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddDays(-30));
-            var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+            var result = StorePruneCommand.RunPlan(new StorePruneRequest(project), data);
             Assert.True(result.Succeeded, result.Refusal?.Message);
             response = result.Value!;
         }
@@ -388,64 +403,51 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
-    public void ADryRunRefusesWhenTheTempDiskCannotHoldTheCopyAndLeavesNoCopyBehind()
-    {
-        var (project, data) = SeedStores("nospace");
-        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data, _ => 1024);
-
-        Assert.False(result.Succeeded);
-        Assert.Equal(RefusalCodes.StorePruneDryRunNoTempSpace, result.Refusal!.Code);
-        Assert.Equal(Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar), result.Refusal.Facts["tempFolder"].TrimEnd(Path.DirectorySeparatorChar));
-        Assert.True(long.Parse(result.Refusal.Facts["storeBytes"], System.Globalization.CultureInfo.InvariantCulture) > 0);
-        Assert.Empty(Directory.EnumerateFiles(Path.GetTempPath(), "motif-dryrun-*.db"));
-    }
-
-    [Fact]
-    public void ADryRunDoesNotTakeTheParseLease()
+    public void APlanDoesNotTakeTheParseLease()
     {
         var (project, data) = SeedStores("leaseless");
         var held = ProjectStoreCommand.Run<ProjectParseLease>(project, MotifProductVersion.CurrentText,
             (database, _) => CommandOutcome<ProjectParseLease>.Success(ProjectParseLease.TryAcquire(database)!));
         using var lease = held.Value!;
 
-        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+        var result = StorePruneCommand.RunPlan(new StorePruneRequest(project), data);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
     }
 
     [Fact]
-    public void ADryRunRefusesAMissingProjectStoreWithoutCreatingIt()
+    public void APlanRefusesAMissingProjectStoreWithoutCreatingIt()
     {
         var project = Path.Combine(_root, "nostore.fwdata");
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-nostore");
         MachineDatabase.Open(data).Dispose();
 
-        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+        var result = StorePruneCommand.RunPlan(new StorePruneRequest(project), data);
 
         Assert.False(result.Succeeded);
-        Assert.Equal(RefusalCodes.StorePruneDryRunNoStore, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.StorePrunePlanNoStore, result.Refusal!.Code);
         Assert.Equal("project", result.Refusal.Facts["store"]);
         Assert.False(File.Exists(Path.ChangeExtension(project, ".motif.db")));
     }
 
     [Fact]
-    public void ADryRunRefusesAMissingMachineStoreWithoutCreatingIt()
+    public void APlanRefusesAMissingMachineStoreWithoutCreatingIt()
     {
         var (project, _) = SeedStores("nomachine");
         var empty = Path.Combine(_root, "empty-root");
         Directory.CreateDirectory(empty);
 
-        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), empty);
+        var result = StorePruneCommand.RunPlan(new StorePruneRequest(project), empty);
 
         Assert.False(result.Succeeded);
-        Assert.Equal(RefusalCodes.StorePruneDryRunNoStore, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.StorePrunePlanNoStore, result.Refusal!.Code);
         Assert.Equal("machine", result.Refusal.Facts["store"]);
         Assert.Empty(Directory.EnumerateFileSystemEntries(empty));
     }
 
     [Fact]
-    public void ADryRunRefusesAnOlderMachineStoreWithoutUpgradingOrBackingItUp()
+    public void APlanRefusesAnOlderMachineStoreWithoutUpgradingOrBackingItUp()
     {
         var (project, data) = SeedStores("oldmachine");
         var machine = Path.Combine(data, "motif.db");
@@ -459,12 +461,68 @@ public sealed class StorePruneCommandTests : IDisposable
         }
         var bytes = File.ReadAllBytes(machine);
 
-        var result = StorePruneCommand.RunDry(new StorePruneRequest(project, DryRun: true), data);
+        var result = StorePruneCommand.RunPlan(new StorePruneRequest(project), data);
 
         Assert.False(result.Succeeded);
-        Assert.Equal(RefusalCodes.StorePruneDryRunNoStore, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.StorePrunePlanNoStore, result.Refusal!.Code);
         Assert.Equal(bytes, File.ReadAllBytes(machine));
         Assert.False(Directory.Exists(MachineDatabase.BackupsRoot(data)));
+    }
+
+    [Fact]
+    public void AnApplyRefusesAStalePlanAndRemovesNothing()
+    {
+        var (project, data) = SeedStores("stale", assessments: 23);
+        var plan = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            new AssessmentRepository(database).Record(new NewAssessmentRecord("assessment-new", null, null, "pangloss",
+                "ParseTime", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
+                DateTimeOffset.UtcNow.ToString("O")));
+            return CommandOutcome<string>.Success("seeded");
+        });
+
+        var outcome = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true, expectedPlanId: plan.PlanId);
+        });
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.StorePrunePlanStale, outcome.Refusal!.Code);
+        Assert.Equal(plan.PlanId, outcome.Refusal.Facts["expectedPlanId"]);
+        var count = ProjectStoreCommand.Run<string[]>(project, MotifProductVersion.CurrentText, (database, _) =>
+            CommandOutcome<string[]>.Success(Query(database, "SELECT AssessmentId FROM Assessments;"))).Value!;
+        Assert.Equal(24, count.Length);
+    }
+
+    [Fact]
+    public void AnApplyWithoutAPlanIdRefusesBeforeTouchingTheStore()
+    {
+        var (project, _) = SeedStores("noplan", assessments: 23);
+
+        var result = StorePruneCommand.Run(new StorePruneRequest(project, Apply: true));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefusalCodes.StorePrunePlanRequired, result.Refusal!.Code);
+    }
+
+    [Fact]
+    public void APlanReadsThroughTheViewsWithoutLeavingThemOnTheConnection()
+    {
+        var (project, data) = SeedStores("views", assessments: 23);
+
+        var first = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
+        var second = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
+
+        Assert.Equal(3, first.AssessmentsRemoved);
+        Assert.Equal(first.PlanId, second.PlanId);
+        Assert.True(first.AssessmentBytesRemoved > 0);
+        var all = ProjectStoreCommand.Run<string[]>(project, MotifProductVersion.CurrentText, (database, _) =>
+            CommandOutcome<string[]>.Success(Query(database, "SELECT AssessmentId FROM Assessments;"))).Value!;
+        Assert.Equal(23, all.Length);
     }
 
     [Fact]

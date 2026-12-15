@@ -47,16 +47,31 @@ public sealed class BeforeAssessmentBindingRepository(MotifDatabase database)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "DELETE FROM BeforeAssessmentBinding WHERE Id NOT IN " +
-            "(SELECT Id FROM BeforeAssessmentBinding ORDER BY Id DESC LIMIT 10) AND NOT EXISTS " +
-            "(SELECT 1 FROM Jobs j, json_each(CASE WHEN json_valid(" + JobRepository.InputJsonOf("j.JobId") + ") THEN " + JobRepository.InputJsonOf("j.JobId") + " ELSE '{}' END, " +
-            "'$.baselineAssessmentIds') x " +
-            "JOIN Assessments held ON held.AssessmentId = x.value " +
-            "JOIN Assessments bound ON bound.AssessmentId = BeforeAssessmentBinding.AssessmentId " +
-            "WHERE j.Kind = 'trial' AND (held.AssessmentId = bound.AssessmentId OR " +
-            "held.InvocationId = bound.InvocationId));";
+        command.CommandText = "DELETE FROM BeforeAssessmentBinding WHERE Id IN (" + PrunableSql + ");";
         command.ExecuteNonQuery();
     }
+
+    /// <summary>The ids of the bindings <see cref="Prune"/> would delete, read without deleting.</summary>
+    internal static IReadOnlyList<long> Prunable(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = PrunableSql + ";";
+        using var reader = command.ExecuteReader();
+        var ids = new List<long>();
+        while (reader.Read()) ids.Add(reader.GetInt64(0));
+        return ids;
+    }
+
+    // Only the newest ten bindings stay, plus any a live Trial's baseline still names.
+    private static readonly string PrunableSql = "SELECT Id FROM BeforeAssessmentBinding WHERE Id NOT IN " +
+        "(SELECT Id FROM BeforeAssessmentBinding ORDER BY Id DESC LIMIT 10) AND NOT EXISTS " +
+        "(SELECT 1 FROM Jobs j, json_each(CASE WHEN json_valid(" + JobRepository.InputJsonOf("j.JobId") + ") THEN " + JobRepository.InputJsonOf("j.JobId") + " ELSE '{}' END, " +
+        "'$.baselineAssessmentIds') x " +
+        "JOIN Assessments held ON held.AssessmentId = x.value " +
+        "JOIN Assessments bound ON bound.AssessmentId = BeforeAssessmentBinding.AssessmentId " +
+        "WHERE j.Kind = 'trial' AND (held.AssessmentId = bound.AssessmentId OR " +
+        "held.InvocationId = bound.InvocationId))";
 
     /// <summary>Returns the bound Assessment only for the exact semantic identity.</summary>
     public string? Find(BaselineSemanticIdentity identity)

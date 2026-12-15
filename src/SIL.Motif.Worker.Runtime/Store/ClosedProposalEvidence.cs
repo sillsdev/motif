@@ -79,7 +79,8 @@ internal static class ClosedProposalEvidence
     /// </summary>
     /// <param name="currentEvidence">The Assessments the project's current Evidence Set needs; they stay.</param>
     internal static ClosedEvidenceEviction Evict(SqliteConnection connection, SqliteTransaction transaction,
-        ProjectParseLease? lease, IReadOnlyCollection<string> currentEvidence, bool fullPass = false)
+        ProjectParseLease? lease, IReadOnlyCollection<string> currentEvidence, bool fullPass = false,
+        RetentionPlan? plan = null)
     {
         lease?.EnsureHeld(connection);
         var proposals = EvictableProposals(connection, transaction)
@@ -138,21 +139,30 @@ internal static class ClosedProposalEvidence
                 }
         }
 
-        foreach (var key in keys) Execute(connection, transaction, "DELETE FROM Reports WHERE ReportId = $id;", ExportBindingPrefix + key);
-        foreach (var report in reviewReports)
-            Execute(connection, transaction, "DELETE FROM ReviewReports WHERE ReportId = $id;", report);
-        foreach (var job in jobIds)
-            Execute(connection, transaction, "DELETE FROM Jobs WHERE JobId = $id;", job);
+        var reportIds = keys.Select(key => ExportBindingPrefix + key).ToArray();
+        if (plan is null) DeleteJobRows(connection, transaction, reportIds, reviewReports, jobIds);
+        else plan.RecordJobs(jobIds, reviewReports, reportIds);
         if (owners.Count == 0 && !fullPass) return ClosedEvidenceEviction.None;
 
         var sweep = fullPass ? proposals : owners;
         var before = AssessmentCounts(connection, transaction, sweep);
         var assessments = AssessmentRetention.SweepClosedProposals(connection, transaction, lease, sweep, currentEvidence,
-            out var invocations);
+            out var invocations, plan);
         var after = AssessmentCounts(connection, transaction, sweep);
         var released = owners.Concat(before.Where(pair => after.GetValueOrDefault(pair.Key) < pair.Value).Select(pair => pair.Key))
             .ToHashSet(StringComparer.Ordinal);
         return new ClosedEvidenceEviction(released.Count, jobIds.Count, assessments, invocations, keys);
+    }
+
+    /// <summary>Deletes the export bindings, review reports and Trial Jobs of an eviction.</summary>
+    internal static void DeleteJobRows(SqliteConnection connection, SqliteTransaction transaction,
+        IEnumerable<string> reportIds, IEnumerable<string> reviewReportIds, IEnumerable<string> jobIds)
+    {
+        foreach (var report in reportIds) Execute(connection, transaction, "DELETE FROM Reports WHERE ReportId = $id;", report);
+        foreach (var report in reviewReportIds)
+            Execute(connection, transaction, "DELETE FROM ReviewReports WHERE ReportId = $id;", report);
+        foreach (var job in jobIds)
+            Execute(connection, transaction, "DELETE FROM Jobs WHERE JobId = $id;", job);
     }
 
     private static Dictionary<string, int> AssessmentCounts(SqliteConnection connection, SqliteTransaction transaction,
@@ -238,7 +248,7 @@ internal static class ClosedProposalEvidence
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return 0; }
     }
 
-    private static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql, string id)
+    internal static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql, string id)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;

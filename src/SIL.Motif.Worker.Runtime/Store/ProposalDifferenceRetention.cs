@@ -33,7 +33,19 @@ internal static class ProposalDifferenceRetention
     /// Drops the word detail still held for any Proposal that is applied, rejected, withdrawn or superseded, which
     /// only a store written before the drop was made on decision, or a failed drop, can leave behind.
     /// </summary>
-    internal static void DropForClosedProposals(SqliteConnection connection, SqliteTransaction transaction)
+    internal static void DropForClosedProposals(SqliteConnection connection, SqliteTransaction transaction) =>
+        DropForProposals(connection, transaction, ClosedWithDetail(connection, transaction));
+
+    /// <summary>Drops the word detail of the given Proposals' Differences.</summary>
+    internal static void DropForProposals(SqliteConnection connection, SqliteTransaction transaction,
+        IEnumerable<string> proposalIds)
+    {
+        var now = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var proposalId in proposalIds) DropWordDetail(connection, transaction, proposalId, now);
+    }
+
+    /// <summary>The closed Proposals that still hold Difference word detail.</summary>
+    internal static IReadOnlyList<string> ClosedWithDetail(SqliteConnection connection, SqliteTransaction transaction)
     {
         var closed = new List<string>();
         using (var find = connection.CreateCommand())
@@ -46,8 +58,7 @@ internal static class ProposalDifferenceRetention
             using var reader = find.ExecuteReader();
             while (reader.Read()) closed.Add(reader.GetString(0));
         }
-        var now = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-        foreach (var proposalId in closed) DropWordDetail(connection, transaction, proposalId, now);
+        return closed;
     }
 
     private static void Run(SqliteConnection connection, SqliteTransaction transaction, string sql, string proposalId,

@@ -115,13 +115,14 @@ internal static class AssessmentRetention
     public static int SweepStandalone(SqliteConnection connection, SqliteTransaction transaction,
         ProjectParseLease? lease, int keepPerKind, IReadOnlyCollection<string> currentEvidence,
         out IReadOnlyList<string> removedInvocations, CancellationToken cancellationToken = default,
-        Action<string>? progress = null)
+        Action<string>? progress = null, RetentionPlan? plan = null)
     {
         removedInvocations = [];
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(keepPerKind);
         ArgumentNullException.ThrowIfNull(currentEvidence);
         lease?.EnsureHeld(connection);
-        BeforeAssessmentBindingRepository.Prune(connection, transaction);
+        if (plan is null) BeforeAssessmentBindingRepository.Prune(connection, transaction);
+        else plan.RecordBindings(BeforeAssessmentBindingRepository.Prunable(connection, transaction));
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var removable = ReadIds(connection, transaction, """
             SELECT AssessmentId FROM (
@@ -147,7 +148,7 @@ internal static class AssessmentRetention
             """));
         var artifacts = new List<(string Artifact, string[] Requires)>();
         var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts,
-            cancellationToken, progress);
+            cancellationToken, progress, plan, "standalone");
         var count = deleted.Count;
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
@@ -162,7 +163,7 @@ internal static class AssessmentRetention
     /// </summary>
     public static int SweepSupersededTrials(SqliteConnection connection, SqliteTransaction transaction,
         ProjectParseLease? lease, out IReadOnlyList<string> removedInvocations,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, RetentionPlan? plan = null)
     {
         removedInvocations = [];
         cancellationToken.ThrowIfCancellationRequested();
@@ -172,7 +173,8 @@ internal static class AssessmentRetention
         removable.IntersectWith(SupersededTrials.Find(connection, transaction).SelectMany(trial => trial.AssessmentIds));
         if (removable.Count == 0) return 0;
         var artifacts = new List<(string Artifact, string[] Requires)>();
-        var deleted = RemoveUnneeded(connection, transaction, removable, [], all, artifacts, cancellationToken, null);
+        var deleted = RemoveUnneeded(connection, transaction, removable, [], all, artifacts, cancellationToken, null,
+            plan, "trials");
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return deleted.Count;
@@ -186,7 +188,7 @@ internal static class AssessmentRetention
     /// </summary>
     public static int SweepClosedProposals(SqliteConnection connection, SqliteTransaction transaction,
         ProjectParseLease? lease, IReadOnlyCollection<string> proposalIds, IReadOnlyCollection<string> currentEvidence,
-        out IReadOnlyList<string> removedInvocations)
+        out IReadOnlyList<string> removedInvocations, RetentionPlan? plan = null)
     {
         removedInvocations = [];
         lease?.EnsureHeld(connection);
@@ -201,7 +203,8 @@ internal static class AssessmentRetention
                 if (owners.Contains(reader.GetString(1))) removable.Add(reader.GetString(0));
         if (removable.Count == 0) return 0;
         var artifacts = new List<(string Artifact, string[] Requires)>();
-        var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts, default, null);
+        var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts, default, null,
+            plan, "closed");
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return deleted.Count;
@@ -220,7 +223,7 @@ internal static class AssessmentRetention
     private static HashSet<string> RemoveUnneeded(SqliteConnection connection, SqliteTransaction transaction,
         HashSet<string> removable, IReadOnlyCollection<string> currentEvidence,
         HashSet<string> all, List<(string Artifact, string[] Requires)> artifacts, CancellationToken cancellationToken,
-        Action<string>? progress)
+        Action<string>? progress, RetentionPlan? plan, string phase)
     {
         if (removable.Count == 0) return [];
         foreach (var (_, held) in Holds(connection, transaction, currentEvidence, all)) removable.ExceptWith(held);
@@ -245,11 +248,22 @@ internal static class AssessmentRetention
                      WHERE json_extract(i.EvidenceJson, '$.StoppedWordRetry.RetryInvocationId') IS NOT NULL;
                      """))
             if (removable.Contains(assessment)) found.Add((retry, [assessment]));
+        if (plan is not null)
+        {
+            plan.RecordAssessments(phase, removable, found);
+            artifacts.AddRange(found);
+            return removable;
+        }
         var deleted = DeleteAssessments(connection, transaction, removable, removeInvocations: true, cancellationToken,
             progress);
         artifacts.AddRange(found);
         return deleted;
     }
+
+    /// <summary>Deletes exactly the Assessments a plan recorded, with the runs only they named.</summary>
+    internal static HashSet<string> DeleteRecorded(SqliteConnection connection, SqliteTransaction transaction,
+        IReadOnlyCollection<string> ids, CancellationToken cancellationToken, Action<string>? progress) =>
+        DeleteAssessments(connection, transaction, [.. ids], removeInvocations: true, cancellationToken, progress);
 
     // A Trial Job's citations stay needed while it is active or its Proposal is undecided, unless superseded.
     private static string TrialJobsThatHold(IEnumerable<string> superseded) => $"""

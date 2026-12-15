@@ -12,7 +12,7 @@ public sealed class StorePruneRenderingTests
     public void PruneTextReportsDirectoryCountsAndIncompleteReclamation()
     {
         var result = CommandTextRenderer.Render(CommandOutcome<StorePruneResponse>.Success(
-            new StorePruneResponse(2, 300, 200, false, 3, 4, 500, false, "/fixture/runs")), asJson: false);
+            new StorePruneResponse(2, 300, 200, false, 3, 4, 500, false, "/fixture/runs", Applied: true)), asJson: false);
 
         Assert.Contains("Removed 2 Assessments and 3 invocation directories", result.Output);
         Assert.Contains("kept 4 unowned directories (500 bytes) in /fixture/runs", result.Output);
@@ -22,17 +22,18 @@ public sealed class StorePruneRenderingTests
     }
 
     [Fact]
-    public void DryRunTextSaysNothingWasWrittenAndListsRetainers()
+    public void PlanTextSaysNothingWasWrittenAndNamesThePlanToApply()
     {
         var result = CommandTextRenderer.Render(CommandOutcome<StorePruneResponse>.Success(
-            new StorePruneResponse(2, 300, 300, true, DryRun: true, AssessmentBytesRemoved: 40, SourcesRemoved: 1,
+            new StorePruneResponse(2, 300, 300, true, PlanId: "plan-abc", AssessmentBytesRemoved: 40, SourcesRemoved: 1,
                 UserDataBytesRemoved: 900, UserDataBytesKept: 5000, BytesInUse: 260,
                 UserDataGroups: [new SweepGroup("assessment-sources", "removed", "unreferenced", 1, 900),
                     new SweepGroup("assessment-sources", "kept", "referenced", 1, 5000)],
                 Retained: [new SweepRetained("assessment-sources", "abc.json", 5000,
                     ["koro.motif.db: Trial job job-1"], 2)])), asJson: false);
 
-        Assert.Contains("Dry run, no store changed. Would remove 2 Assessments (40 bytes)", result.Output);
+        Assert.Contains("Plan plan-abc, no store changed. Would remove 2 Assessments (about 40 bytes)", result.Output);
+        Assert.Contains("store prune --apply --plan plan-abc", result.Output);
         Assert.Contains("assessment-sources would remove unreferenced: 1 entries, 900 bytes", result.Output);
         Assert.Contains("assessment-sources keep referenced: 1 entries, 5000 bytes", result.Output);
         Assert.Contains("abc.json (5000 bytes) is kept by: koro.motif.db: Trial job job-1 (and 2 more)", result.Output);
@@ -46,7 +47,7 @@ public sealed class StorePruneRenderingTests
                 AssessmentsKept: new Dictionary<string, int> { ["openProposal"] = 3 },
                 RunDirectoriesKept: new Dictionary<string, int> { ["referenced"] = 2 },
                 SourcesRemoved: 4, BaselinesRemoved: 1, UserDataBytesRemoved: 900, UserDataBytesKept: 50,
-                UserDataKept: new Dictionary<string, int> { ["inUse"] = 1 })), asJson: false);
+                UserDataKept: new Dictionary<string, int> { ["inUse"] = 1 }, Applied: true)), asJson: false);
 
         Assert.DoesNotContain("budget", result.Output, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Kept Assessments by reason: openProposal=3.", result.Output);
@@ -61,7 +62,7 @@ public sealed class StorePruneRenderingTests
         var result = CommandTextRenderer.Render(CommandOutcome<StorePruneResponse>.Success(
             new StorePruneResponse(0, 300, 200, true, ClosedProposalsEvicted: 7, TrialJobsRemoved: 9,
                 SidecarBytesRemoved: 800, SidecarBytesKept: 60, SidecarOverBudget: true, SchemaBackupsRemoved: 4,
-                SchemaBackupBytesRemoved: 1000)), asJson: false);
+                SchemaBackupBytesRemoved: 1000, Applied: true)), asJson: false);
 
         Assert.Contains("released the Trial evidence of 7 (9 Trial Jobs)", result.Output);
         Assert.Contains("removed 800 bytes, 60 bytes kept (over the sidecar target; live Proposals hold the rest)", result.Output);

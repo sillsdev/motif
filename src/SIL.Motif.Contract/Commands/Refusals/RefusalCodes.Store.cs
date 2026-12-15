@@ -3,15 +3,17 @@ namespace SIL.Motif.Contract.Commands;
 public static partial class RefusalCodes
 {
     /// <summary>
-    /// <c>store prune --dry-run</c> only reads: the project store or the machine store is missing, older or unreadable, and a
-    /// dry run does not create or upgrade one. Its facts carry <c>store</c> (<c>project</c> or <c>machine</c>) and <c>storePath</c>.
+    /// A <c>store prune</c> Plan only reads: the project store or the machine store is missing, older or unreadable, and a
+    /// Plan does not create or upgrade one. Its facts carry <c>store</c> (<c>project</c> or <c>machine</c>) and <c>storePath</c>.
     /// </summary>
-    public const string StorePruneDryRunNoStore = "store.prune-dry-run-no-store";
+    public const string StorePrunePlanNoStore = "store.prune-plan-no-store";
+    /// <summary><c>store prune --apply</c> was given no plan id; nothing was removed.</summary>
+    public const string StorePrunePlanRequired = "store.prune-plan-required";
     /// <summary>
-    /// <c>store prune --dry-run</c> walks a private copy of the project store in the temp folder, and that disk cannot hold it.
-    /// Its facts carry <c>tempFolder</c> and <c>storeBytes</c>.
+    /// <c>store prune --apply</c> found that the store no longer yields the plan it was given; nothing was removed. Its facts
+    /// carry <c>expectedPlanId</c> and <c>currentPlanId</c>.
     /// </summary>
-    public const string StorePruneDryRunNoTempSpace = "store.prune-dry-run-no-temp-space";
+    public const string StorePrunePlanStale = "store.prune-plan-stale";
     /// <summary><c>store backup</c> found no Motif store beside the project.</summary>
     public const string StoreBackupNoStore = "store.backup-no-store";
     /// <summary><c>store backup</c> was given a destination folder that already holds files; nothing was written.</summary>
