@@ -852,6 +852,45 @@ public sealed class MachinePanGlossQueueTests
         Assert.True(child.HasExited);
     }
 
+    [Fact]
+    public async Task RunAsync_SettlesWhenTheJobCannotBeQueriedForItsParserProcess()
+    {
+        using var queue = new MachinePanGlossQueue(UniqueSlotNames(1));
+        queue.JobFactory = () => new UnqueryableContainment();
+        using var child = new PanGlossChildProcess(new UnreadableChild());
+
+        var run = queue.RunAsync("unqueryable", (job, _) =>
+        {
+            job.Remember(child);
+            return Task.FromResult(0);
+        }, CancellationToken.None);
+
+        await Assert.ThrowsAsync<ParserTerminationUnconfirmedException>(() => run.WaitAsync(TimeSpan.FromSeconds(20)));
+    }
+
+    private sealed class UnqueryableContainment() : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
+    {
+        internal override Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken) =>
+            throw new System.ComponentModel.Win32Exception(5, "job query failed");
+
+        public override PanGlossChildProcess Start(ProcessStartInfo startInfo) => throw new NotSupportedException();
+        public override void Terminate(PanGlossChildProcess process) { }
+        public override void Dispose() { }
+    }
+
+    private sealed class UnreadableChild : IPanGlossChildProcess
+    {
+        public int Id => 2;
+        public int ExitCode => 0;
+        public bool HasExited => throw new InvalidOperationException("No process is associated with this object.");
+        public PanGlossMemoryKill? MemoryKill => null;
+        public Task WaitForExitAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<string> ReadStandardOutputAsync() => Task.FromResult("");
+        public Task<string> ReadStandardErrorAsync() => Task.FromResult("");
+        public void KillProcessTree() { }
+        public void Dispose() { }
+    }
+
     private sealed class InertContainment(Task descendantsGone) : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
     {
         internal override Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken) =>

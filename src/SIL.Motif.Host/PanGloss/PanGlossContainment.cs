@@ -31,7 +31,10 @@ public abstract class PanGlossContainmentJob : IDisposable
     /// <summary>Where this job's deadlines run; a test steps its own lane.</summary>
     internal ITimingLane Lane { get; set; } = TimingLanes.Current;
 
-    private static readonly TimeSpan TerminationBudget = TimeSpan.FromSeconds(5);
+    /// <summary>How long the runner waits for a kill it just issued to show; it does not depend on the waiter's own deadline.</summary>
+    internal TimeSpan KillConfirmBudget { get; set; } = TimeSpan.FromSeconds(5);
+
+    private static readonly TimeSpan PostKillGrace = TimeSpan.FromSeconds(1);
 
     private readonly List<(PanGlossChildProcess Process, int Id)> _started = [];
 
@@ -50,7 +53,7 @@ public abstract class PanGlossContainmentJob : IDisposable
         foreach (var (process, processId) in snapshot)
         {
             if (await IsGoneNowAsync(process, processId).ConfigureAwait(false)) continue;
-            using var deadline = new Deadline(Lane, PanGlossCleanupScope.Current?.Limit(TerminationBudget) ?? TerminationBudget);
+            using var deadline = new Deadline(Lane, KillConfirmBudget);
             try
             {
                 Terminate(process);
@@ -78,13 +81,18 @@ public abstract class PanGlossContainmentJob : IDisposable
             await WaitForTerminatedDescendantsAsync(processId, new CancellationToken(canceled: true)).ConfigureAwait(false);
             return true;
         }
-        catch (OperationCanceledException) { return false; }
+        catch (Exception exception) when (exception is OperationCanceledException or IOException
+            or System.ComponentModel.Win32Exception or ObjectDisposedException)
+        {
+            // A state that cannot be read is not proof of absence.
+            return false;
+        }
     }
 
     internal async Task TerminateAndConfirmAsync(PanGlossChildProcess process, Task? outputDrained = null)
     {
         var scope = PanGlossCleanupScope.Current;
-        using var deadline = new Deadline(Lane, scope?.Limit(TerminationBudget) ?? TerminationBudget);
+        using var deadline = new Deadline(Lane, KillConfirmBudget);
         try
         {
             Terminate(process);
@@ -100,7 +108,21 @@ public abstract class PanGlossContainmentJob : IDisposable
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
             // The wait may have run out of budget after the process was already stopped.
-            if (await IsGoneNowAsync(process, process.Id).ConfigureAwait(false)) return;
+            if (await IsGoneNowAsync(process, process.Id).ConfigureAwait(false))
+            {
+                using var grace = new Deadline(Lane, PostKillGrace);
+                try
+                {
+                    await process.StopContainmentMonitoringAsync().WaitAsync(grace.Token).ConfigureAwait(false);
+                    if (outputDrained is not null) await outputDrained.WaitAsync(grace.Token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    scope?.MarkUnconfirmed();
+                    throw;
+                }
+                return;
+            }
             scope?.MarkUnconfirmed();
             throw;
         }

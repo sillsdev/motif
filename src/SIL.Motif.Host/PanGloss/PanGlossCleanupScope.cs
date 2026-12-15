@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>Shares a tracked job's remaining cancellation budget with the parser operations it owns.</summary>
@@ -18,14 +16,6 @@ internal sealed class PanGlossCleanupScope
     }
 
     internal void MarkUnconfirmed() => Interlocked.Exchange(ref _unconfirmed, 1);
-
-    internal TimeSpan Limit(TimeSpan maximum)
-    {
-        var deadline = Volatile.Read(ref _deadline);
-        if (deadline == long.MaxValue) return maximum;
-        var remaining = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), deadline);
-        return remaining <= TimeSpan.Zero ? TimeSpan.Zero : remaining < maximum ? remaining : maximum;
-    }
 
     internal static IDisposable Use(PanGlossCleanupScope? scope)
     {
