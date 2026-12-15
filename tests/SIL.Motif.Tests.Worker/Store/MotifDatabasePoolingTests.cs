@@ -46,6 +46,32 @@ public sealed class MotifDatabasePoolingTests : IDisposable
         Assert.False(File.Exists(path + "-shm"));
     }
 
+    [Fact]
+    public void RebuildingAnOlderMachineStoreLeavesAnotherOpenStoresPooledConnectionPooled()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "other.fwdata"), "other-project");
+        var otherPath = Path.Combine(_root, "other.motif.db");
+        using var other = MotifDatabase.OpenOwned(otherPath, project, MotifSchema.CurrentSchema, new Version(1, 0));
+        const int connectionCacheSize = 23456;
+        using (var connection = other.OpenConnection())
+            Execute(connection, $"PRAGMA cache_size = {connectionCacheSize};");
+
+        var machineRoot = Path.Combine(_root, "machine");
+        Directory.CreateDirectory(machineRoot);
+        using (var old = new SqliteConnection($"Data Source={Path.Combine(machineRoot, "motif.db")};Pooling=False"))
+        {
+            old.Open();
+            Execute(old, $"PRAGMA application_id = {MachineSchema.ApplicationId};" +
+                "CREATE TABLE KnownProjects (WorkspaceKey TEXT PRIMARY KEY, FullFwDataPath TEXT NOT NULL, LastSeenUtc TEXT NOT NULL);" +
+                "CREATE TABLE Usage (Id INTEGER PRIMARY KEY AUTOINCREMENT, TimestampUtc TEXT NOT NULL, Command TEXT NOT NULL, ArgumentShapeJson TEXT NOT NULL);" +
+                "PRAGMA user_version = 1;");
+        }
+        using (MachineDatabase.Open(machineRoot)) { }
+
+        using (var connection = other.OpenConnection())
+            Assert.Equal(connectionCacheSize, Scalar(connection, "PRAGMA cache_size;"));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); }
