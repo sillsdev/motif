@@ -8,8 +8,7 @@ on:
   pull_request:
   # The merge queue tests each PR on top of main and the PRs ahead of it; required checks must report for this event too.
   merge_group:
-  # Windows, macOS (arm64) and the quarantined tests run on main every night, filing issues for what fails, because
-  # neither platform gates the queue. Intel macOS stays on manual dispatch.
+  # Neither Windows nor macOS gates the queue, so main runs them nightly and files issues; Intel macOS stays on dispatch.
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -30,6 +29,7 @@ jobs:
   # (`build-and-test (${{ matrix.os }}, ...)`), which the required check "build-and-test (ubuntu-22.04, linux-x64)" would
   # never match, so the queue would wait out its 180-minute timeout. A workflow-level `paths-ignore` fails the same way.
   changes:
+    if: ${{ (github.event_name != 'schedule' || github.repository == 'sillsdev/motif') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -106,6 +106,7 @@ jobs:
           echo "code changes selected: $code"
 
   plan:
+    if: ${{ (github.event_name != 'schedule' || github.repository == 'sillsdev/motif') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -140,7 +141,7 @@ jobs:
     name: linux-build
     needs: [changes]
     # Runs even if changes failed (empty output means code); skipped on a docs-only change, where the aggregate runs the docs hygiene.
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.repository == 'sillsdev/motif') && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     permissions:
@@ -307,7 +308,7 @@ jobs:
   linux-checks:
     name: linux-checks
     needs: [changes]
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.repository == 'sillsdev/motif') && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
@@ -414,9 +415,7 @@ jobs:
 
       - uses: ./.github/actions/linux-test-host
 
-      # A test that fails fails the shard; it is rerun once by itself only to say whether it is flaky or broken (a flaky one is
-      # filed as a flaky-test issue on merge_group and main, a broken one on the nightly). A pull request's affected projects
-      # come from linux-build's plan.
+      # Any failed test fails the shard; the single rerun only labels it flaky or broken for the issue filing.
       - name: Test (shard, failures classified by one rerun)
         shell: pwsh
         env:
@@ -510,7 +509,7 @@ jobs:
   linux-required:
     name: build-and-test (ubuntu-22.04, linux-x64)
     needs: [changes, linux-checks, linux-build, linux-hermetic-test, linux-test]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.repository == 'sillsdev/motif') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     permissions:
@@ -590,7 +589,7 @@ jobs:
     needs: [plan, changes]
     # Runs even if changes failed: an empty `changes` output means code (CODE is tested against 'false', never against
     # 'true'). Nothing runs when the plan holds no leg (a merge group) or the plan job itself failed.
-    if: ${{ !cancelled() && needs.plan.outputs.matrix != '' && needs.plan.outputs.matrix != '[]' }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.repository == 'sillsdev/motif') && needs.plan.outputs.matrix != '' && needs.plan.outputs.matrix != '[]' }}
     strategy:
       fail-fast: false
       matrix:

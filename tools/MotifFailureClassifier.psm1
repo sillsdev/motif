@@ -1,6 +1,5 @@
 Set-StrictMode -Version Latest
 
-# What a failed test run left behind, and how to classify and report each failed test.
 # Invoke-TestsClassifyingFailures.ps1 drives these; MotifFailureClassifier.Tests.ps1 covers them with fake TRX files.
 
 # A test's name without its theory arguments: the filter `FullyQualifiedName~<this>` selects every row of it.
@@ -39,8 +38,7 @@ function Get-MotifFailedTests {
         ForEach-Object { [pscustomobject]@{ Project = $_.Project; BaseName = $_.BaseName } })
 }
 
-# A failure that is not a plain failed test (a tooling regression, a crashed or hung host, a shard with no results)
-# is never rerun: rerunning the failed tests would hide it.
+# A tooling regression, crashed host or empty shard is never rerun, because rerunning the failed tests would hide it.
 function Test-MotifNonTestFailure {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]] $LogLine)
@@ -75,8 +73,7 @@ function Get-MotifStillFailing {
     }
 }
 
-# One issue per flaky or broken test, found by exact title: a new occurrence is a comment on the open issue. Issue trouble
-# is a warning, never a failed job, since the run already fails on the test. -Gh takes the argument list and returns the output.
+# Issue trouble is only a warning because the run already fails on the test; a repeat is a comment on the open issue.
 function Publish-MotifTestIssue {
     [CmdletBinding()]
     param(
