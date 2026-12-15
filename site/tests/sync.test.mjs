@@ -533,7 +533,7 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 		assert.ok(page.includes(`title: ${JSON.stringify(entry.title)}`), `${kind} ${code} must use its exported title.`);
 		assert.ok(page.includes(`description: ${JSON.stringify(entry.description)}`), `${kind} ${code} must use its exported description.`);
 		if (typeof entry.helpPage === 'string') {
-			const content = entry.helpPage.split(/\r?\n\s*\r?\n/).slice(1).join(' ');
+			const content = entry.helpPage.split(/\r?\n\s*\r?\n/).slice(1).filter((block) => !block.startsWith('#')).join(' ');
 			const contentMarker = content.replace(/\[[^\]]+\]\([^)]+\)/g, '').trim().split(/\s+/).slice(0, 5).join(' ');
 			if (contentMarker) assert.ok(page.includes(contentMarker), `${kind} ${code} must render its exported Help page.`);
 		} else {
