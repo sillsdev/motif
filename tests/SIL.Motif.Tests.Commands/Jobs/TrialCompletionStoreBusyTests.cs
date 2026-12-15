@@ -66,7 +66,6 @@ public sealed class TrialCompletionStoreBusyTests(PristineProjectFixture pristin
         JobWait.StoreBusyObserved = () => { Interlocked.Increment(ref busySeen); release.Set(); };
         using var shortTimeout = AmbientEnvironment.Push(new Dictionary<string, string?>
             { ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = databasePath });
-        SqliteConnection.ClearAllPools();
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var holder = Task.Run(() =>
         {

@@ -74,9 +74,7 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
         Create(Source, Project, 79);
         using (var db = Open(Source)) Execute(db, change);
-        SqliteConnection.ClearAllPools();
         using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
         var report = JsonSerializer.Deserialize<MotifStoreUpgrade.Report>(File.ReadAllText(Source + ".upgrade.json"))!;
         Assert.Equal(1L, report.DroppedCounts!["Baselines"]);
         Assert.True(report.KeptComputed is null || !report.KeptComputed.ContainsKey("Baselines"));
@@ -99,9 +97,7 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
             Execute(db, "INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, SummaryJson, SummaryDigest, " +
                 "InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc) VALUES ('report/old', 'k', 'p-open', 'j1', 'm', $json, $digest, '[]', 1, 10, '2020');",
                 ("$json", json), ("$digest", digest));
-        SqliteConnection.ClearAllPools();
         using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
         using var upgraded = Open(Source);
         Assert.Equal(1, Scalar(upgraded, "SELECT COUNT(*) FROM ReviewReports WHERE ReportId = 'report/old';"));
         using var command = upgraded.CreateCommand();
@@ -120,7 +116,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         var draft = SIL.Motif.Contract.Ids.CanonicalId.Mint();
         using (var db = Open(Source))
             Execute(db, "INSERT INTO Proposals (ProposalId, Status, DraftName, DraftJson) VALUES ($id, 'draft', 'old-draft', '{}');", ("$id", draft.Value));
-        SqliteConnection.ClearAllPools();
         using (var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0)))
         {
             var repository = new ProposalRepository(upgraded);
@@ -138,7 +133,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         var draft = SIL.Motif.Contract.Ids.CanonicalId.Mint();
         using (var db = Open(Source))
             Execute(db, "INSERT INTO Proposals (ProposalId, Status, DraftName, DraftJson) VALUES ($id, 'draft', 'old-draft', '{}');", ("$id", draft.Value));
-        SqliteConnection.ClearAllPools();
         using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
         using var connection = upgraded.OpenConnection();
         Assert.Equal(1, Scalar(connection, $"SELECT COUNT(*) FROM Proposals WHERE ProposalId = '{draft.Value}';"));
@@ -150,7 +144,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
         Create(Source, Project, 89);
-        SqliteConnection.ClearAllPools();
         using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
         using var connection = upgraded.OpenConnection();
         Assert.Equal(2, Scalar(connection, "SELECT COUNT(*) FROM Proposals;"));
@@ -163,7 +156,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
         Create(Source, Project, 90);
-        SqliteConnection.ClearAllPools();
         using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
         using var connection = upgraded.OpenConnection();
         Assert.Equal(1, Scalar(connection, "SELECT COUNT(*) FROM NamedSelections WHERE SelectionName = 'sel' AND ExcludedTextIdsJson = '[]';"));
@@ -183,10 +175,8 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
             repository.AddLabel(child.ItemId, "area:verb");
             repository.AddLink(child.ItemId, "blocked-by", "pangloss#891", null, "cli:test");
         }
-        SqliteConnection.ClearAllPools();
         // Downgrade the stamped version so the next open crosses a step and runs the upgrade copy.
         using (var db = Open(Source)) Execute(db, "PRAGMA user_version = 89;");
-        SqliteConnection.ClearAllPools();
         using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
         var kept = new BacklogRepository(upgraded);
         Assert.Equal(["BI-1", "BI-2"], kept.AllItems().Select(item => item.ItemId));
@@ -203,7 +193,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         Create(Source, Project, 88);
         using (var db = Open(Source))
             Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM Jobs;"));
-        SqliteConnection.ClearAllPools();
         using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
         using var connection = upgraded.OpenConnection();
         Assert.Equal(0, Scalar(connection, "SELECT COUNT(*) FROM Jobs;"));
@@ -224,9 +213,7 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
             Execute(db, "INSERT INTO Assessments " + columns + "('a-free', 's', '[]', 'x', 'g', '2020', NULL, 'me', 'Baseline', '{}', 'd', 't', '1', 'tok', 'words'), " +
                 "('a-trial', 's', '[]', 'x', 'g', '2020', 'p-open', 'me', 'Trial', '{}', 'd', 't', '1', 'tok', 'words');");
         }
-        SqliteConnection.ClearAllPools();
         using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
         var report = JsonSerializer.Deserialize<MotifStoreUpgrade.Report>(File.ReadAllText(Source + ".upgrade.json"))!;
         Assert.Equal(1L, report.KeptComputed!["Assessments"]);
         Assert.Equal(1L, report.DroppedCounts!["Assessments"]);
@@ -254,7 +241,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
                     new AssessmentSubject.Words(selection, "none", "1"), token, "outcome", "semantic", "grammar", "model", "pipeline", 0,
                     new AssessmentRecordMaterial.Words([Word("kitabu"), Word("mti")], null, null, []), "2020-01-01T00:00:00Z"));
         }
-        SqliteConnection.ClearAllPools();
         Create(Source, Project, 81);
         using (var db = Open(Source))
         {
@@ -268,10 +254,8 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
                 "PublishedUtc = $stamp, SourceLastWriteUtc = $stamp WHERE ProjectKey = 'k';",
                 ("$path", Project.FullFwDataPath), ("$digest", digest), ("$stamp", stamp));
         }
-        SqliteConnection.ClearAllPools();
 
         using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
         using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
         var assessments = new AssessmentRepository(upgraded);
 
@@ -296,7 +280,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
         Create(Source, Project, 79);
         using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
         using var upgraded = Open(Source);
         Assert.Equal(1, Scalar(upgraded, "SELECT COUNT(*) FROM Baselines WHERE ProjectKey = 'k' AND FwDataPath = '/r/p.fwdata';"));
     }
@@ -309,7 +292,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         Create(Source, Project, schema);
 
         using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
         var real = JsonSerializer.Deserialize<MotifStoreUpgrade.Report>(File.ReadAllText(Source + ".upgrade.json"))!;
 
         Assert.Equal(schema, real.SourceSchema);
@@ -361,7 +343,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
 
         // A second open has nothing to do and takes no further backup.
         var backups = Directory.GetDirectories(Path.Combine(_root, "real", "project.motif-backups")).Length;
-        SqliteConnection.ClearAllPools();
         using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
         Assert.Equal(backups, Directory.GetDirectories(Path.Combine(_root, "real", "project.motif-backups")).Length);
     }
@@ -422,7 +403,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         var fresh = Path.Combine(_root, "fresh", "project.motif.db");
         Directory.CreateDirectory(Path.GetDirectoryName(fresh)!);
         using (MotifDatabase.OpenOwned(fresh, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
         using var current = Open(fresh);
         Assert.Equal(NormalisedSchema(current), NormalisedSchema(upgraded));
     }
@@ -467,7 +447,6 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_root)) Directory.Delete(_root, true);
     }
 }

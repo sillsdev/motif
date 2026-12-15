@@ -28,7 +28,6 @@ public sealed class StoreBackupArgvTests : IDisposable
         File.WriteAllText(Project, "<languageproject />");
         Assert.True(ProjectStoreCommand.Run(Project, MotifProductVersion.CurrentText,
             (_, _) => CommandOutcome<string>.Success("created")).Succeeded);
-        SqliteConnection.ClearAllPools();
     }
 
     private string Project => Path.Combine(_root, "p.fwdata");

@@ -409,10 +409,8 @@ public sealed class MotifStoreUpgradeTests : IDisposable
                 INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason)
                     VALUES ('kitabu', 'Active', 'person', 'ana', '2026-01-02', 'keep');
                 """);
-        SqliteConnection.ClearAllPools();
 
         using (MotifDatabase.OpenOwned(Source, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
 
         using var upgraded = Connect(Source);
         Assert.Equal(MotifSchema.CurrentSchema, Scalar(upgraded, "PRAGMA user_version;"));
@@ -429,7 +427,6 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         using (var old = Connect(Source))
             Execute(old, "INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, " +
                 "TimeLimitMode, Revision) VALUES ('regression', '[]', '[\"kitabu\"]', '2020', '2020', 'Estimated', 1);");
-        SqliteConnection.ClearAllPools();
 
         var copied = Assert.Throws<InvalidDataException>(() => MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db")));
         Assert.Contains("called exactly 'regression'", copied.Message, StringComparison.Ordinal);
@@ -440,7 +437,6 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         {
             using var database = MotifDatabase.OpenOwned(Source, project, MotifSchema.CurrentSchema, new Version(1, 0));
         });
-        SqliteConnection.ClearAllPools();
         Assert.Contains("called exactly 'regression'", opened.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("constraint", opened.Message, StringComparison.OrdinalIgnoreCase);
         using var untouched = Connect(Source);
@@ -456,7 +452,6 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         StoreSchemaFixtures.Create(Source, project, 80);
 
         using (MotifDatabase.OpenOwned(Source, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-        SqliteConnection.ClearAllPools();
 
         using var upgraded = Connect(Source);
         Assert.Equal("named", Text(upgraded, "SELECT Kind FROM NamedSelections WHERE SelectionName = 'sel';"));

@@ -116,8 +116,6 @@ internal sealed class MotifSqliteStoreDescriptor
 internal sealed class MotifSqliteStore : IDisposable
 {
     private static readonly TimeSpan DefaultOwnershipPatience = TimeSpan.FromSeconds(30);
-    private static readonly object PoolOwnersGate = new();
-    private static readonly Dictionary<string, int> PoolOwnerCounts = new(StringComparer.Ordinal);
     private readonly string _path;
     private readonly string _name;
     private readonly FileStream _useLease;
@@ -135,8 +133,8 @@ internal sealed class MotifSqliteStore : IDisposable
         _useLease = useLease;
         _pooled = pooled;
         _readOnly = readOnly;
-        _poolConnectionString = pooled ? ConnectionString(path, pooled: true, readOnly: readOnly) : null;
-        if (_poolConnectionString is not null) RegisterPoolOwner(_poolConnectionString);
+        _poolConnectionString = pooled ? StoreFiles.PoolKey(path, readOnly) : null;
+        if (_poolConnectionString is not null) StoreFiles.RegisterPoolOwner(_poolConnectionString);
     }
 
     /// <summary>Opens a store with a shared use lease, creating its schema if absent.</summary>
@@ -424,7 +422,7 @@ internal sealed class MotifSqliteStore : IDisposable
                 File.Move(pending, path);
                 return;
             }
-            DeleteWithSidecars(pending);
+            StoreFiles.DeleteWithSidecars(pending);
             if (!NeedsRebuild(path, descriptor, out var schema)) return;
             var next = descriptor.CurrentSchema;
             var dropped = CountRows(path).Where(pair => !descriptor.CarriedTables.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
@@ -435,27 +433,27 @@ internal sealed class MotifSqliteStore : IDisposable
                 throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.BackupStep, schema, next, null, exception);
             }
             Step("backed-up");
-            ClearPooledConnections(path);
+            StoreFiles.Quiesce(path);
             try
             {
                 // The new store is built and checked beside the old one, which stays until the new one is complete.
                 BuildRebuilt(pending, descriptor, Path.Combine(safety.Directory, StoreBackups.StoreName));
                 Step("carried");
-                ClearPooledConnections(path);
-                DeleteWithSidecars(path);
+                StoreFiles.Quiesce(path);
+                StoreFiles.DeleteWithSidecars(path);
                 Step("old-removed");
                 File.Move(pending, path);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException or InvalidDataException)
             {
-                ClearPooledConnections(path);
-                if (File.Exists(path)) DeleteWithSidecars(pending);
+                StoreFiles.Quiesce(path);
+                if (File.Exists(path)) StoreFiles.DeleteWithSidecars(pending);
                 throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.BuildStep, schema, next, safety, exception);
             }
             catch when (File.Exists(path))
             {
-                ClearPooledConnections(path);
-                DeleteWithSidecars(pending);
+                StoreFiles.Quiesce(path);
+                StoreFiles.DeleteWithSidecars(pending);
                 throw;
             }
             Step("rebuilt");
@@ -466,12 +464,6 @@ internal sealed class MotifSqliteStore : IDisposable
     }
 
     private const string RebuildingSuffix = ".rebuilding";
-
-    private static void DeleteWithSidecars(string file)
-    {
-        foreach (var suffix in new[] { "-wal", "-shm", "-journal", "" })
-            if (File.Exists(file + suffix)) File.Delete(file + suffix);
-    }
 
     private static void BuildRebuilt(string pending, MotifSqliteStoreDescriptor descriptor, string backupStore)
     {
@@ -713,7 +705,7 @@ internal sealed class MotifSqliteStore : IDisposable
         {
             try
             {
-                if (_poolConnectionString is not null) ReleasePoolOwner(_poolConnectionString);
+                if (_poolConnectionString is not null) StoreFiles.ReleasePoolOwner(_poolConnectionString);
             }
             finally
             {
@@ -747,7 +739,7 @@ internal sealed class MotifSqliteStore : IDisposable
         bool readOnly = false)
     {
         if (!readOnly) ReadVerbStoreAccess.ThrowIfWriteForbidden();
-        var connectionString = ConnectionString(path, pooled, readOnly);
+        var connectionString = StoreFiles.ConnectionString(path, pooled, readOnly);
         var connection = onDisposed is null
             ? new SqliteConnection(connectionString)
             : new OwnedSqliteConnection(connectionString, onDisposed);
@@ -782,14 +774,6 @@ internal sealed class MotifSqliteStore : IDisposable
         command.ExecuteNonQuery();
     }
 
-    private static string ConnectionString(string path, bool pooled, bool readOnly = false) => new SqliteConnectionStringBuilder
-    {
-        // Opening the main file through a URI enables read-only URI ATTACH elsewhere in this process.
-        DataSource = new Uri(path).AbsoluteUri,
-        Pooling = pooled,
-        Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate
-    }.ToString();
-
     private static bool HasShortTestTimeout(string path)
     {
         var testPath = AmbientEnvironment.Get("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR");
@@ -797,49 +781,6 @@ internal sealed class MotifSqliteStore : IDisposable
             ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         return !string.IsNullOrWhiteSpace(testPath) &&
             string.Equals(Path.GetFullPath(testPath), Path.GetFullPath(path), comparison);
-    }
-
-    // Only this store's pool: clearing every pool would close other open stores' pooled connections.
-    private static void ClearPooledConnections(string path) =>
-        ClearPool(ConnectionString(Path.GetFullPath(path), pooled: true));
-
-    private static void ClearPool(string connectionString)
-    {
-        using var pooled = new SqliteConnection(connectionString);
-        SqliteConnection.ClearPool(pooled);
-    }
-
-    private static void RegisterPoolOwner(string connectionString)
-    {
-        lock (PoolOwnersGate)
-        {
-            PoolOwnerCounts.TryGetValue(connectionString, out var count);
-            PoolOwnerCounts[connectionString] = count + 1;
-        }
-    }
-
-    private static void ReleasePoolOwner(string connectionString)
-    {
-        lock (PoolOwnersGate)
-        {
-            if (!PoolOwnerCounts.TryGetValue(connectionString, out var count))
-                throw new InvalidOperationException("A pooled Motif store has no registered owner.");
-            if (count > 1)
-            {
-                PoolOwnerCounts[connectionString] = count - 1;
-                return;
-            }
-
-            try
-            {
-                // Clear the pool before releasing the last owner's use lease.
-                ClearPool(connectionString);
-            }
-            finally
-            {
-                PoolOwnerCounts.Remove(connectionString);
-            }
-        }
     }
 
     private void RemoveConnection(SqliteConnection connection)

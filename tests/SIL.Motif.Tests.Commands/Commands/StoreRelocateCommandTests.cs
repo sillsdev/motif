@@ -295,7 +295,6 @@ public sealed class StoreRelocateCommandTests : IDisposable
         var created = ProjectStoreCommand.Run(Original, MotifProductVersion.CurrentText,
             (_, _) => CommandOutcome<string>.Success("created"));
         Assert.True(created.Succeeded, created.Refusal?.Message);
-        SqliteConnection.ClearAllPools();
         File.Copy(StoreOf(Original), StoreOf(Copy));
         File.WriteAllText(Copy, ProjectText(copyGuid));
     }
@@ -316,7 +315,6 @@ public sealed class StoreRelocateCommandTests : IDisposable
 
     private static List<string> Query(string store, string sql)
     {
-        SqliteConnection.ClearAllPools();
         using var connection = new SqliteConnection($"Data Source={store};Mode=ReadOnly;Pooling=False");
         connection.Open();
         using var command = connection.CreateCommand();

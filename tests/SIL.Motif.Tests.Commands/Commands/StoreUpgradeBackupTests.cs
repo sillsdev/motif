@@ -22,7 +22,6 @@ public sealed class StoreUpgradeBackupTests : IDisposable
         Directory.CreateDirectory(_root);
         File.WriteAllText(Project, "<languageproject />");
         Assert.True(Open().Succeeded);
-        SqliteConnection.ClearAllPools();
         Execute(Store, $"INSERT INTO Proposals (ProposalId, Status) VALUES ('original', 'applied'); PRAGMA user_version = {_older};");
     }
 
@@ -123,7 +122,6 @@ public sealed class StoreUpgradeBackupTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
     }
 }

@@ -21,7 +21,8 @@ return TestHygiene.Run(args);
 /// <c>test-raw-wait</c> (a literal wait of 5 s or less outside <c>Wait.Bound</c>),
 /// <c>test-hex-needle</c> and <c>test-short-needle</c> (a <c>DoesNotContain</c> needle short enough to occur inside
 /// a random id), <c>test-silent-os-guard</c> (an early return in place of a skip attribute) and
-/// <c>quarantine-needs-issue</c> (a quarantine trait that names no issue).
+/// <c>quarantine-needs-issue</c> (a quarantine trait that names no issue). <c>banned-symbol</c> scans src as well as tests,
+/// skips comments and string literals, and takes one row of <see cref="BannedSymbols"/> per banned token.
 /// </para>
 /// </remarks>
 internal static class TestHygiene
@@ -42,6 +43,13 @@ internal static class TestHygiene
     internal static readonly (string Path, string Reason)[] ExcludedRoots =
     [
         ("tests/SIL.Motif.Tests.App/", "the GUI is paused, so its tests are left alone until it returns"),
+    ];
+
+    /// <summary>One row per banned token: what it is, and why not (naming what to use instead). Add a row to ban another.</summary>
+    internal static readonly (string Token, string Reason)[] BannedSymbols =
+    [
+        ("SqliteConnection.ClearAllPools",
+            "it empties every store's pool in the process, so one rebuild breaks another store's pooled connection; use StoreFiles.Quiesce(path)"),
     ];
 
     /// <summary>
@@ -206,6 +214,18 @@ internal static class TestHygiene
             var number = index + 1;
             if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
 
+            foreach (var (token, reason) in BannedSymbols)
+            {
+                var comment = CommentStart(line);
+                for (var at = line.IndexOf(token, StringComparison.Ordinal); at >= 0; at = line.IndexOf(token, at + token.Length, StringComparison.Ordinal))
+                {
+                    if (at >= comment || InsideString(line, at)) continue;
+                    yield return new(path, number, "banned-symbol", $"{token} is banned: {reason}");
+                }
+            }
+
+            if (!path.StartsWith("tests/", StringComparison.Ordinal)) continue;
+
             foreach (Match wait in RawWait.Matches(line))
             {
                 if (InsideString(line, wait.Index)) continue;
@@ -231,6 +251,14 @@ internal static class TestHygiene
             if (quarantine.Success && !InsideString(line, quarantine.Index) && !IssueNumber.IsMatch(quarantine.Groups["issue"].Value))
                 yield return new(path, number, "quarantine-needs-issue", $"quarantine trait '{quarantine.Groups["issue"].Value}' is not an issue number like #123");
         }
+    }
+
+    // Where a trailing // comment starts outside any string, or the line length when there is none.
+    private static int CommentStart(string line)
+    {
+        for (var at = line.IndexOf("//", StringComparison.Ordinal); at >= 0; at = line.IndexOf("//", at + 2, StringComparison.Ordinal))
+            if (!InsideString(line, at)) return at;
+        return line.Length;
     }
 
     // A sample line quoted in a string, as this gate's own tests do, is data and not a call.
@@ -261,9 +289,8 @@ internal static class TestHygiene
     private static List<TestSourceFile> CollectTestFiles(string repoRoot)
     {
         var files = new List<TestSourceFile>();
-        var testsRoot = Path.Combine(repoRoot, "tests");
-        if (!Directory.Exists(testsRoot)) return files;
-        foreach (var full in Directory.EnumerateFiles(testsRoot, "*.cs", SearchOption.AllDirectories))
+        foreach (var full in new[] { "tests", "src" }.Select(folder => Path.Combine(repoRoot, folder)).Where(Directory.Exists)
+                     .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)))
         {
             var relative = Path.GetRelativePath(repoRoot, full).Replace('\\', '/');
             if (relative.Contains("/obj/", StringComparison.Ordinal) || relative.Contains("/bin/", StringComparison.Ordinal)) continue;
