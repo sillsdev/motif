@@ -323,6 +323,74 @@ public sealed class ChildProcessesContractTests : IDisposable
     }
 
     [Fact]
+    public async Task ASpentCleanupBudgetDoesNotMakeAStoppedChildUnconfirmed()
+    {
+        var child = new ScriptedChild(failFirstWait: false);
+        using var job = new ScriptedJob(child);
+        var scope = new PanGlossCleanupScope();
+        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+        using var cancel = new CancellationTokenSource();
+
+        var run = new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), cancel.Token);
+        await cancel.CancelAsync();
+        var outcome = await run.WaitAsync(BoundedWait);
+
+        Assert.IsType<ProcessOutcome.Cancelled>(outcome);
+        Assert.True(child.Terminated);
+        Assert.False(scope.Unconfirmed);
+        await job.ConfirmNoneRunningAsync();
+    }
+
+    [Fact]
+    public async Task ASpentCleanupBudgetStillReportsAChildThatIgnoresTerminationUnconfirmed()
+    {
+        var child = new ScriptedChild(failFirstWait: false) { NeverExits = true };
+        using var job = new ScriptedJob(child);
+        var scope = new PanGlossCleanupScope();
+        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+        using var cancel = new CancellationTokenSource();
+
+        var run = new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), cancel.Token);
+        await cancel.CancelAsync();
+        var outcome = await run.WaitAsync(BoundedWait);
+
+        Assert.IsType<ProcessOutcome.TerminationUnconfirmed>(outcome);
+        Assert.True(scope.Unconfirmed);
+    }
+
+    [Fact]
+    public async Task ADisposedHandleOfAGoneProcessIsNotCountedAsRunningWhenTheBudgetIsSpent()
+    {
+        using var job = new ScriptedJob(new DisposedHandleChild());
+        using var started = job.Start(new ProcessStartInfo("gone"));
+        job.Remember(started);
+        var scope = new PanGlossCleanupScope();
+        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+
+        await job.ConfirmNoneRunningAsync().WaitAsync(BoundedWait);
+
+        Assert.False(scope.Unconfirmed);
+    }
+
+    [Fact]
+    public async Task ADisposedHandleWhoseGroupIsStillActiveIsUnconfirmedWhenTheBudgetIsSpent()
+    {
+        using var job = new StuckJob(new DisposedHandleChild());
+        using var started = job.Start(new ProcessStartInfo("alive"));
+        job.Remember(started);
+        var scope = new PanGlossCleanupScope();
+        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+
+        await Assert.ThrowsAsync<ParserTerminationUnconfirmedException>(job.ConfirmNoneRunningAsync);
+
+        Assert.True(scope.Unconfirmed);
+    }
+
+    [Fact]
     public async Task AFailedStartIsAnOutcomeNotAnException()
     {
         using var job = new StuckJob(null);
@@ -456,6 +524,20 @@ public sealed class ChildProcessesContractTests : IDisposable
         public override PanGlossChildProcess Start(ProcessStartInfo startInfo) => new(child);
         public override void Terminate(PanGlossChildProcess process) => child.Terminate();
         public override void Dispose() { }
+    }
+
+    // Reads like a Windows Process whose handle was disposed before its exit was observed.
+    private sealed class DisposedHandleChild : IPanGlossChildProcess
+    {
+        public int Id => 4244;
+        public int ExitCode => 0;
+        public bool HasExited => throw new InvalidOperationException("No process is associated with this object.");
+        public PanGlossMemoryKill? MemoryKill => null;
+        public Task WaitForExitAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<string> ReadStandardOutputAsync() => Task.FromResult("");
+        public Task<string> ReadStandardErrorAsync() => Task.FromResult("");
+        public void KillProcessTree() { }
+        public void Dispose() { }
     }
 
     // Its first wait throws; later waits finish once the child was terminated, unless it never exits.
