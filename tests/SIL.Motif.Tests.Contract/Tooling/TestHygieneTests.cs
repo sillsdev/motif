@@ -254,12 +254,4 @@ public sealed class TestHygieneTests
     [Fact]
     public void AnAllowlistEntryWithoutAReasonFails() =>
         Assert.Contains("allowlist-needs-reason", Rules("if (OperatingSystem.IsWindows()) return;", new TestAllowance(Path, "IsWindows()", " ")));
-
-    [Fact]
-    public void TheAppTestsAreExcludedForOneNamedReason()
-    {
-        var excluded = Assert.Single(TestHygiene.ExcludedRoots);
-        Assert.Equal("tests/SIL.Motif.Tests.App/", excluded.Path);
-        Assert.Contains("GUI is paused", excluded.Reason, StringComparison.Ordinal);
-    }
 }

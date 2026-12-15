@@ -9,14 +9,14 @@ function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition
 $log = @'
 2026-11-26T10:00:00.1Z [xUnit.net 00:00:12.34]     SIL.Motif.Tests.Worker.RunnerTests.SweepRuns [FAIL]
 2026-11-26T10:00:00.2Z   Failed SIL.Motif.Tests.Worker.RunnerTests.SweepRuns [8 ms]
-2026-11-26T10:00:00.3Z [xUnit.net 00:00:12.50]     SIL.Motif.Tests.App.GridTests.Cell(size: 3) [FAIL]
+2026-11-26T10:00:00.3Z [xUnit.net 00:00:12.50]     SIL.Motif.Tests.Commands.GridTests.Cell(size: 3) [FAIL]
 2026-11-26T10:00:00.4Z [xUnit.net 00:00:12.60]     SIL.Motif.Tests.Worker.RunnerTests.SweepRuns [FAIL]
 Failed!  - Failed:     2, Passed:   10, Skipped:     0, Total:    12
 '@
 $names = Get-FailedTestNames -LogText $log
 Assert-True ($names.Count -eq 2) "Expected 2 distinct names, got: $($names -join ' | ')"
 Assert-True ($names[0] -eq 'SIL.Motif.Tests.Worker.RunnerTests.SweepRuns') 'First name wrong.'
-Assert-True ($names[1] -eq 'SIL.Motif.Tests.App.GridTests.Cell') 'Theory arguments were not stripped.'
+Assert-True ($names[1] -eq 'SIL.Motif.Tests.Commands.GridTests.Cell') 'Theory arguments were not stripped.'
 Assert-True ((Get-FailedTestNames -LogText 'all green').Count -eq 0) 'A clean log must yield no names.'
 
 # Dead runs: only non-completed queue-group runs whose branch is gone.
@@ -32,12 +32,12 @@ Assert-True ($dead.Count -eq 1 -and $dead[0].id -eq 2) 'Only run 2 is dead.'
 # Requeue decision. Every failing test has a resolved source file unless a case says otherwise.
 $flake = @('Flake: SIL.Motif.Tests.Worker.RunnerTests.SweepRuns fails under load', 'Timing: GridTests.Cell is slow')
 $t1 = 'SIL.Motif.Tests.Worker.RunnerTests.SweepRuns'
-$t2 = 'SIL.Motif.Tests.App.GridTests.Cell'
-$files = @{ $t1 = 'tests/W/RunnerTests.cs'; $t2 = 'tests/A/GridTests.cs'; 'SIL.Motif.Tests.App.RealTests.Broken' = 'tests/A/RealTests.cs' }
+$t2 = 'SIL.Motif.Tests.Commands.GridTests.Cell'
+$files = @{ $t1 = 'tests/W/RunnerTests.cs'; $t2 = 'tests/A/GridTests.cs'; 'SIL.Motif.Tests.Commands.RealTests.Broken' = 'tests/A/RealTests.cs' }
 $d = Get-RequeueDecision -FailingTests @($t1, $t2) -FlakeTexts $flake -TestFiles $files
 Assert-True $d.Requeue "Full name and Class.Method forms must requeue: $($d.Reason)"
 
-$d = Get-RequeueDecision -FailingTests @($t1, 'SIL.Motif.Tests.App.RealTests.Broken') -FlakeTexts $flake -TestFiles $files
+$d = Get-RequeueDecision -FailingTests @($t1, 'SIL.Motif.Tests.Commands.RealTests.Broken') -FlakeTexts $flake -TestFiles $files
 Assert-True (-not $d.Requeue) 'One unknown failing test must block the requeue.'
 
 $d = Get-RequeueDecision -FailingTests @($t1) -FlakeTexts $flake -PrFiles @('tests/W/RunnerTests.cs') -TestFiles $files

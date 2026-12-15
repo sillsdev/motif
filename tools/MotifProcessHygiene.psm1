@@ -478,7 +478,7 @@ function Stop-MotifStaleProcesses {
         throw 'Stale process cleanup requires the active worktree lock.'
     }
 
-    $names = @('dotnet', 'msbuild', 'VBCSCompiler', 'testhost*', 'motif', 'SIL.Motif.App', 'SIL.Motif.Worker', 'pangloss') +
+    $names = @('dotnet', 'msbuild', 'VBCSCompiler', 'testhost*', 'motif', 'SIL.Motif.Worker', 'pangloss') +
         @($AdditionalProcessNames)
     $comparison = if ($IsWindows -or $IsMacOS) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
     $protectedIds = Get-MotifAncestorProcessIds -ProcessId $PID

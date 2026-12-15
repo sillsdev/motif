@@ -1,7 +1,7 @@
 <#
   .SYNOPSIS
   Extracts a CLI-only Motif archive into an empty folder and proves it runs: motif --version, an MCP tools/list over
-  stdio, and a Worker-backed command, with no SIL.Motif.App in the package.
+  stdio, and a Worker-backed command.
 #>
 [CmdletBinding()]
 param(
@@ -28,8 +28,6 @@ else {
     if ($LASTEXITCODE -ne 0) { throw "tar could not extract $Archive." }
 }
 
-$app = @(Get-ChildItem -LiteralPath $extract -Recurse -Force -Filter 'SIL.Motif.App*')
-if ($app.Count -ne 0) { throw "The CLI-only package must not carry the App: $($app[0].FullName)" }
 $motif = Join-Path $extract "motif$suffix"
 $worker = Join-Path $extract "SIL.Motif.Worker$suffix"
 foreach ($required in @($motif, $worker, (Join-Path $extract "pangloss$suffix"), (Join-Path $extract 'release-manifest.json'), (Join-Path $extract 'motif-plugin.zip'))) {

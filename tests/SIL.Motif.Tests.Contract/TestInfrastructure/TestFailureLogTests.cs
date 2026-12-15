@@ -18,16 +18,16 @@ public sealed class TestFailureLogTests : IDisposable
         var path = Path.Combine(_folder, "nested", "failures.tsv");
         var log = TestFailureLog.At(path)!;
 
-        log.Record("SIL.Motif.Tests.App", "3/20", "SIL.Motif.Tests.App.OneTests.First", "first\nsecond line");
-        log.Record("SIL.Motif.Tests.App", null, "SIL.Motif.Tests.App.OneTests.Second", null);
+        log.Record("SIL.Motif.Tests.Commands", "3/20", "SIL.Motif.Tests.Commands.OneTests.First", "first\nsecond line");
+        log.Record("SIL.Motif.Tests.Commands", null, "SIL.Motif.Tests.Commands.OneTests.Second", null);
 
         var lines = File.ReadAllLines(path);
         Assert.Equal(2, lines.Length);
         var first = lines[0].Split('\t');
         Assert.Equal(5, first.Length);
         Assert.EndsWith("Z", first[0]);
-        Assert.Equal(["SIL.Motif.Tests.App", "3/20", "SIL.Motif.Tests.App.OneTests.First", "first"], first[1..]);
-        Assert.Equal(["SIL.Motif.Tests.App", "-", "SIL.Motif.Tests.App.OneTests.Second", ""], lines[1].Split('\t')[1..]);
+        Assert.Equal(["SIL.Motif.Tests.Commands", "3/20", "SIL.Motif.Tests.Commands.OneTests.First", "first"], first[1..]);
+        Assert.Equal(["SIL.Motif.Tests.Commands", "-", "SIL.Motif.Tests.Commands.OneTests.Second", ""], lines[1].Split('\t')[1..]);
     }
 
     [Fact]

@@ -70,16 +70,4 @@ public sealed class InstallLayoutTests
         using (AmbientEnvironment.Push(new Dictionary<string, string?> { ["XDG_DATA_HOME"] = Path.GetFullPath("xdg-data") }))
             Assert.Equal(before, InstallLayout.AgentPackageFolder());
     }
-
-    [Theory]
-    [InlineData("", true)]
-    [InlineData("  ", true)]
-    [InlineData(null, true)]
-    [InlineData("/apps/Motif.AppImage", false)]
-    public void OnlyANonEmptyVariableOnLinuxNamesAnAppImage(string? variable, bool linux) =>
-        Assert.Null(InstallLayout.AppImagePath(variable, linux));
-
-    [Fact]
-    public void ANonEmptyVariableOnLinuxNamesTheAppImage() =>
-        Assert.Equal("/apps/Motif.AppImage", InstallLayout.AppImagePath("/apps/Motif.AppImage", linux: true));
 }

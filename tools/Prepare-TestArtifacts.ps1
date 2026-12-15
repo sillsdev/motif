@@ -1,22 +1,13 @@
 [CmdletBinding()]
 param(
     [string] $Configuration = 'Debug',
-    [switch] $PortableWorkerPackage,
-    [switch] $ExplainedWordCardFixture,
     [string] $ArtifactOutputRoot
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$artifactSelectionWasExplicit = $PSBoundParameters.ContainsKey('PortableWorkerPackage') -or
-    $PSBoundParameters.ContainsKey('ExplainedWordCardFixture')
-$preparePortableWorkerPackage = -not $artifactSelectionWasExplicit -or $PortableWorkerPackage
-$prepareExplainedWordCardFixture = -not $artifactSelectionWasExplicit -or $ExplainedWordCardFixture
-
 $repositoryRoot = [System.IO.DirectoryInfo]::new($PSScriptRoot).Parent.FullName
-Import-Module (Join-Path $PSScriptRoot 'SyntheticSamples.psm1') -Force
-$sampleInputRoot = if ($prepareExplainedWordCardFixture) { Resolve-SyntheticSampleRoot $repositoryRoot } else { $null }
 $configurationRoot = Join-Path $repositoryRoot "bin/$Configuration"
 if ([string]::IsNullOrWhiteSpace($ArtifactOutputRoot)) {
     $testOutputRoot = Join-Path $configurationRoot 'tests'
@@ -46,7 +37,6 @@ $preparedRoot = Join-Path $testOutputRoot 'prepared'
 $stageRoot = Join-Path $testOutputRoot ('.prepared-' + [Guid]::NewGuid().ToString('N'))
 $workRoot = Join-Path $stageRoot 'work'
 $packageRoot = Join-Path $stageRoot 'portable-worker-package'
-$walkthroughRoot = Join-Path $stageRoot 'walkthrough-fixtures/explained-word-card'
 $previousIntermediateRoot = [Environment]::GetEnvironmentVariable('MOTIF_PACKAGE_INTERMEDIATE_ROOT', 'Process')
 $previousSldrOnline = [Environment]::GetEnvironmentVariable('MOTIF_SLDR_ONLINE', 'Process')
 $previousSldrCachePath = [Environment]::GetEnvironmentVariable('MOTIF_TEST_SLDR_CACHE_PATH', 'Process')
@@ -72,12 +62,7 @@ $workerAssets = @(
     'SIL.Motif.Worker.runtimeconfig.json'
 )
 # Reusing compiler state avoids recompilation; fresh package staging keeps removed assets from surviving.
-$publishBuildRoot = if ($preparePortableWorkerPackage) {
-    Join-Path $repositoryRoot "bin/.cache/test-artifacts/$Configuration/$runtimeIdentifier"
-}
-else {
-    Join-Path $testOutputRoot '.package-build-cache'
-}
+$publishBuildRoot = Join-Path $repositoryRoot "bin/.cache/test-artifacts/$Configuration/$runtimeIdentifier"
 $offlineRestoreConfig = Join-Path $publishBuildRoot 'offline-nuget.config'
 
 function Get-WorkerAssetHashes {
@@ -276,8 +261,7 @@ try {
     [System.IO.Directory]::CreateDirectory($testOutputRoot) | Out-Null
     [System.IO.Directory]::CreateDirectory($workRoot) | Out-Null
     [System.IO.Directory]::CreateDirectory($publishBuildRoot) | Out-Null
-    if ($preparePortableWorkerPackage) { [System.IO.Directory]::CreateDirectory($packageRoot) | Out-Null }
-    if ($prepareExplainedWordCardFixture) { [System.IO.Directory]::CreateDirectory($walkthroughRoot) | Out-Null }
+    [System.IO.Directory]::CreateDirectory($packageRoot) | Out-Null
     $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $publishBuildRoot 'obj'
     Remove-Item Env:MOTIF_SLDR_ONLINE -ErrorAction SilentlyContinue
     $env:MOTIF_TEST_SLDR_CACHE_PATH = Join-Path $workRoot 'sldr-cache'
@@ -294,144 +278,90 @@ try {
         [System.IO.File]::WriteAllText($offlineRestoreConfig, $nugetConfig, [System.Text.UTF8Encoding]::new($false))
     }
 
-    if ($preparePortableWorkerPackage) {
-        $sharedWorkerAssetsBefore = Get-WorkerAssetHashes $workerAssets
-        $frontEndStages = [System.Collections.Generic.List[object]]::new()
-        foreach ($frontEnd in @(
-        [ordered]@{ name = 'CLI'; project = 'src/SIL.Motif.Cli/SIL.Motif.Cli.csproj' }
-        )) {
-            Publish-Project (Join-Path $repositoryRoot $frontEnd.project) $packageRoot
-            Assert-SharedWorkerAssetsUnchanged $sharedWorkerAssetsBefore $frontEnd.name
-            Assert-FrontEndPublish $frontEnd.name
-            $frontEndStages.Add([ordered]@{
-                name = $frontEnd.name
-                workerRuntimeLibraryIncluded = $true
-                workerHostAssetsExcluded = $true
-                sharedWorkerAssetsUnchanged = $true
-            })
-        }
-
-        $workerPublishRoot = Join-Path $workRoot 'worker-publish'
-        Publish-Project (Join-Path $repositoryRoot 'src/SIL.Motif.Worker/SIL.Motif.Worker.csproj') $workerPublishRoot
-        Assert-SharedWorkerAssetsUnchanged $sharedWorkerAssetsBefore 'Worker'
-        if (-not (Test-Path -LiteralPath (Join-Path $workerPublishRoot 'SIL.Motif.Worker.Runtime.dll') -PathType Leaf)) {
-            throw 'Worker publish did not include its runtime library dependency.'
-        }
-        foreach ($asset in $workerAssets) {
-            $source = Join-Path $workerPublishRoot $asset
-            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-                throw "Worker publish is missing $asset."
-            }
-            $destination = Join-Path $packageRoot $asset
-            Copy-Item -LiteralPath $source -Destination $destination -Force
-            if ($asset -eq "SIL.Motif.Worker$entryPointSuffix" -and -not $targetIsWindows) {
-                $executableMode = [System.IO.UnixFileMode]::UserRead -bor
-                    [System.IO.UnixFileMode]::UserWrite -bor
-                    [System.IO.UnixFileMode]::UserExecute -bor
-                    [System.IO.UnixFileMode]::GroupRead -bor
-                    [System.IO.UnixFileMode]::GroupExecute -bor
-                    [System.IO.UnixFileMode]::OtherRead -bor
-                    [System.IO.UnixFileMode]::OtherExecute
-                [System.IO.File]::SetUnixFileMode($destination, $executableMode)
-            }
-        }
-
-        $cliHost = Join-Path $packageRoot "motif$entryPointSuffix"
-        $workerHost = Join-Path $packageRoot "SIL.Motif.Worker$entryPointSuffix"
-        foreach ($hostPath in @($cliHost, $workerHost)) {
-            if (-not (Test-Path -LiteralPath $hostPath -PathType Leaf)) {
-                throw "The portable package is missing apphost $([System.IO.Path]::GetFileName($hostPath))."
-            }
-        }
-        if ([System.IO.Path]::GetFullPath([System.IO.Path]::GetDirectoryName($cliHost)) -cne
-            [System.IO.Path]::GetFullPath([System.IO.Path]::GetDirectoryName($workerHost))) {
-            throw 'The CLI and Worker apphosts must be siblings in the portable package.'
-        }
-        Assert-SelfContained 'motif.runtimeconfig.json'
-        Assert-SelfContained 'SIL.Motif.Worker.runtimeconfig.json'
-
-        $icuPayload = Copy-IcuPayload $packageRoot $runtimeIdentifier
-        $sharedWorkerAssetsAfter = Get-WorkerAssetHashes $workerAssets
-        foreach ($asset in $sharedWorkerAssetsBefore.Keys) {
-            if ($sharedWorkerAssetsBefore[$asset] -cne $sharedWorkerAssetsAfter[$asset]) {
-                throw "Portable publishing changed the shared Worker asset $asset."
-            }
-        }
-        Write-JsonFile (Join-Path $stageRoot 'portable-worker-package-validation.json') ([ordered]@{
-            runtimeIdentifier = $runtimeIdentifier
-            frontEndPublishes = $frontEndStages.ToArray()
-            workerPublish = [ordered]@{
-                workerRuntimeLibraryIncluded = $true
-                workerHostAssetsIncluded = $true
-                sharedWorkerAssetsUnchanged = $true
-            }
-            sharedWorkerAssetsBefore = $sharedWorkerAssetsBefore
-            sharedWorkerAssetsAfter = $sharedWorkerAssetsAfter
-            icuPayload = $icuPayload
+    $sharedWorkerAssetsBefore = Get-WorkerAssetHashes $workerAssets
+    $frontEndStages = [System.Collections.Generic.List[object]]::new()
+    foreach ($frontEnd in @(
+    [ordered]@{ name = 'CLI'; project = 'src/SIL.Motif.Cli/SIL.Motif.Cli.csproj' }
+    )) {
+        Publish-Project (Join-Path $repositoryRoot $frontEnd.project) $packageRoot
+        Assert-SharedWorkerAssetsUnchanged $sharedWorkerAssetsBefore $frontEnd.name
+        Assert-FrontEndPublish $frontEnd.name
+        $frontEndStages.Add([ordered]@{
+            name = $frontEnd.name
+            workerRuntimeLibraryIncluded = $true
+            workerHostAssetsExcluded = $true
+            sharedWorkerAssetsUnchanged = $true
         })
     }
 
-    if ($prepareExplainedWordCardFixture) {
-        $sampleSpecPath = Join-Path $workRoot 'explained-word-card.sample.json'
-        $sampleSpec = Get-Content -LiteralPath (Join-Path $sampleInputRoot 'synthetic-turkic/sample.json') -Raw |
-            ConvertFrom-Json -AsHashtable
-        $stems = [System.Collections.Generic.List[object]]::new()
-        foreach ($stem in $sampleSpec['stems']) { $stems.Add($stem) }
-        $stems.Add([ordered]@{ id = 'explained-ev'; form = 'ev'; partOfSpeech = 'noun'; gloss = 'house' })
-        $sampleSpec['stems'] = $stems.ToArray()
-        $sampleSpec['texts'] = @([ordered]@{
-            id = 'explained-word-card'
-            title = 'Round 3 word examples'
-            sentences = @('geldi', 'evler', 'kediye', 'adamlarında', 'günler', 'okullarında')
-        })
-        Write-JsonFile $sampleSpecPath $sampleSpec
-
-        $sampleProjectsAssembly = Join-Path $configurationRoot 'SIL.Motif.SampleProjects.dll'
-        if (-not (Test-Path -LiteralPath $sampleProjectsAssembly -PathType Leaf)) {
-            throw "The SampleProjects assembly is missing: $sampleProjectsAssembly"
-        }
-        $dotnetHost = Get-Command dotnet -CommandType Application -TotalCount 1 -ErrorAction Stop
-        $sampleOutputRoot = Join-Path $walkthroughRoot 'project-output'
-        $sampleBuildOutput = & $dotnetHost.Source $sampleProjectsAssembly build $sampleSpecPath $sampleOutputRoot 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            throw "The Explained Word Card project build failed: $($sampleBuildOutput -join [Environment]::NewLine)"
-        }
-        $sampleBuild = [string]::Join([Environment]::NewLine, [string[]] $sampleBuildOutput) | ConvertFrom-Json
-        $builtProjectPath = [System.IO.Path]::GetFullPath([string] $sampleBuild.projectPath)
-        $projectPathRelative = [System.IO.Path]::GetRelativePath($walkthroughRoot, $builtProjectPath)
-        Assert-ArtifactPath $walkthroughRoot $builtProjectPath
-        if (-not (Test-Path -LiteralPath $builtProjectPath -PathType Leaf)) {
-            throw "The Explained Word Card project file is missing: $builtProjectPath"
-        }
-        Write-JsonFile (Join-Path $walkthroughRoot 'fixture.json') ([ordered]@{
-            projectPath = $projectPathRelative.Replace('\', '/')
-            textId = [string] $sampleBuild.texts[0].guid
-        })
+    $workerPublishRoot = Join-Path $workRoot 'worker-publish'
+    Publish-Project (Join-Path $repositoryRoot 'src/SIL.Motif.Worker/SIL.Motif.Worker.csproj') $workerPublishRoot
+    Assert-SharedWorkerAssetsUnchanged $sharedWorkerAssetsBefore 'Worker'
+    if (-not (Test-Path -LiteralPath (Join-Path $workerPublishRoot 'SIL.Motif.Worker.Runtime.dll') -PathType Leaf)) {
+        throw 'Worker publish did not include its runtime library dependency.'
     }
+    foreach ($asset in $workerAssets) {
+        $source = Join-Path $workerPublishRoot $asset
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "Worker publish is missing $asset."
+        }
+        $destination = Join-Path $packageRoot $asset
+        Copy-Item -LiteralPath $source -Destination $destination -Force
+        if ($asset -eq "SIL.Motif.Worker$entryPointSuffix" -and -not $targetIsWindows) {
+            $executableMode = [System.IO.UnixFileMode]::UserRead -bor
+                [System.IO.UnixFileMode]::UserWrite -bor
+                [System.IO.UnixFileMode]::UserExecute -bor
+                [System.IO.UnixFileMode]::GroupRead -bor
+                [System.IO.UnixFileMode]::GroupExecute -bor
+                [System.IO.UnixFileMode]::OtherRead -bor
+                [System.IO.UnixFileMode]::OtherExecute
+            [System.IO.File]::SetUnixFileMode($destination, $executableMode)
+        }
+    }
+
+    $cliHost = Join-Path $packageRoot "motif$entryPointSuffix"
+    $workerHost = Join-Path $packageRoot "SIL.Motif.Worker$entryPointSuffix"
+    foreach ($hostPath in @($cliHost, $workerHost)) {
+        if (-not (Test-Path -LiteralPath $hostPath -PathType Leaf)) {
+            throw "The portable package is missing apphost $([System.IO.Path]::GetFileName($hostPath))."
+        }
+    }
+    if ([System.IO.Path]::GetFullPath([System.IO.Path]::GetDirectoryName($cliHost)) -cne
+        [System.IO.Path]::GetFullPath([System.IO.Path]::GetDirectoryName($workerHost))) {
+        throw 'The CLI and Worker apphosts must be siblings in the portable package.'
+    }
+    Assert-SelfContained 'motif.runtimeconfig.json'
+    Assert-SelfContained 'SIL.Motif.Worker.runtimeconfig.json'
+
+    $icuPayload = Copy-IcuPayload $packageRoot $runtimeIdentifier
+    $sharedWorkerAssetsAfter = Get-WorkerAssetHashes $workerAssets
+    foreach ($asset in $sharedWorkerAssetsBefore.Keys) {
+        if ($sharedWorkerAssetsBefore[$asset] -cne $sharedWorkerAssetsAfter[$asset]) {
+            throw "Portable publishing changed the shared Worker asset $asset."
+        }
+    }
+    Write-JsonFile (Join-Path $stageRoot 'portable-worker-package-validation.json') ([ordered]@{
+        runtimeIdentifier = $runtimeIdentifier
+        frontEndPublishes = $frontEndStages.ToArray()
+        workerPublish = [ordered]@{
+            workerRuntimeLibraryIncluded = $true
+            workerHostAssetsIncluded = $true
+            sharedWorkerAssetsUnchanged = $true
+        }
+        sharedWorkerAssetsBefore = $sharedWorkerAssetsBefore
+        sharedWorkerAssetsAfter = $sharedWorkerAssetsAfter
+        icuPayload = $icuPayload
+    })
 
     Remove-ArtifactDirectory $workRoot
-    if ($preparePortableWorkerPackage -and $prepareExplainedWordCardFixture) {
-        Remove-ArtifactDirectory $preparedRoot
-        Move-Item -LiteralPath $stageRoot -Destination $preparedRoot
-    }
-    else {
-        [System.IO.Directory]::CreateDirectory($preparedRoot) | Out-Null
-        if ($preparePortableWorkerPackage) {
-            $preparedPackageRoot = Join-Path $preparedRoot 'portable-worker-package'
-            $preparedValidation = Join-Path $preparedRoot 'portable-worker-package-validation.json'
-            Remove-ArtifactDirectory $preparedPackageRoot
-            if (Test-Path -LiteralPath $preparedValidation) { Remove-Item -LiteralPath $preparedValidation -Force }
-            Move-Item -LiteralPath $packageRoot -Destination $preparedPackageRoot
-            Move-Item -LiteralPath (Join-Path $stageRoot 'portable-worker-package-validation.json') `
-                -Destination $preparedValidation
-        }
-        if ($prepareExplainedWordCardFixture) {
-            $preparedWalkthroughRoot = Join-Path $preparedRoot 'walkthrough-fixtures/explained-word-card'
-            [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($preparedWalkthroughRoot)) | Out-Null
-            Remove-ArtifactDirectory $preparedWalkthroughRoot
-            Move-Item -LiteralPath $walkthroughRoot -Destination $preparedWalkthroughRoot
-        }
-    }
+    [System.IO.Directory]::CreateDirectory($preparedRoot) | Out-Null
+    $preparedPackageRoot = Join-Path $preparedRoot 'portable-worker-package'
+    $preparedValidation = Join-Path $preparedRoot 'portable-worker-package-validation.json'
+    Remove-ArtifactDirectory $preparedPackageRoot
+    if (Test-Path -LiteralPath $preparedValidation) { Remove-Item -LiteralPath $preparedValidation -Force }
+    Move-Item -LiteralPath $packageRoot -Destination $preparedPackageRoot
+    Move-Item -LiteralPath (Join-Path $stageRoot 'portable-worker-package-validation.json') `
+        -Destination $preparedValidation
 }
 finally {
     if ($null -eq $previousIntermediateRoot) {

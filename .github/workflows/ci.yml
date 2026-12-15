@@ -154,7 +154,6 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       ICU_RID: linux-x64
       # The most shards a full run is dealt into; a smaller selection uses fewer (test.ps1 -PlanShards).
       TEST_SHARDS_MAX: '6'
@@ -355,7 +354,7 @@ jobs:
           ./tools/Check-GrammarData.ps1 -Mode Worktree -RepositoryRoot (Get-Location).Path
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # The comment, documentation, design-token and localization gates and the grammar-data guard: they read the source, not the
+      # The comment and documentation gates and the grammar-data guard: they read the source, not the
       # compile, and linux-build skips them (-SkipHygiene).
       - name: Hygiene gates
         shell: pwsh
@@ -380,7 +379,6 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       ICU_RID: linux-x64
     steps:
       - uses: actions/checkout@v4
@@ -410,7 +408,6 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       ICU_RID: linux-x64
       RUN_SHARD: ${{ matrix.shard }}/${{ needs.linux-build.outputs.shards }}
     steps:
@@ -478,7 +475,6 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       ICU_RID: linux-x64
     steps:
       - uses: actions/checkout@v4
@@ -609,7 +605,6 @@ jobs:
       CODE: ${{ needs.changes.outputs.code }}
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       ICU_RID: ${{ matrix.icu_rid }}
 
     steps:
@@ -904,7 +899,6 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
 
     steps:
       - uses: actions/checkout@v4

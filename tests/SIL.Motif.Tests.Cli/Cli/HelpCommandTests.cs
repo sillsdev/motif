@@ -358,16 +358,8 @@ public sealed class HelpCommandTests : HelpTestBase
     }
 
     [Fact]
-    public void AppViewsAndCliHelpContainNoUserVisibleBetaCopy()
+    public void CliHelpContainsNoUserVisibleBetaCopy()
     {
-        var repositoryRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
-        var viewsRoot = Path.Combine(repositoryRoot, "src", "SIL.Motif.App", "Views");
-        var betaViews = Directory.EnumerateFiles(viewsRoot, "*.axaml", SearchOption.AllDirectories)
-            .Where(path => Regex.IsMatch(File.ReadAllText(path), @"\bbeta\b", RegexOptions.IgnoreCase))
-            .Select(path => Path.GetRelativePath(repositoryRoot, path))
-            .ToArray();
-        Assert.Empty(betaViews);
-
         var result = Run("help");
         Assert.Equal(0, result.ExitCode);
         Assert.False(Regex.IsMatch(result.Output, @"\bbeta\b", RegexOptions.IgnoreCase));

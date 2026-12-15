@@ -57,15 +57,12 @@ public sealed class NoTestBuildCommandsTests
             StringComparison.Ordinal);
         Assert.Contains("-SelectedProjects $selectedProjectNames -Filter $Filter", body, StringComparison.Ordinal);
         Assert.Contains("$artifactRequirements.PortableWorkerPackage", body, StringComparison.Ordinal);
-        Assert.Contains("$artifactRequirements.ExplainedWordCardFixture", body, StringComparison.Ordinal);
-        Assert.Contains("if ($preparePortable -or $prepareExplainedWordCard)", body, StringComparison.Ordinal);
+        Assert.Contains("if ($preparePortable)", body, StringComparison.Ordinal);
         Assert.Contains("Prepare-TestArtifacts.ps1", body, StringComparison.Ordinal);
         Assert.Contains("if (-not (Test-Path -LiteralPath $prepareTestArtifacts -PathType Leaf))", body,
             StringComparison.Ordinal);
         Assert.Contains("throw \"Required test artifact preparation script is missing: $prepareTestArtifacts\"",
             body, StringComparison.Ordinal);
-        Assert.Contains("-ExplainedWordCardFixture", body, StringComparison.Ordinal);
-        Assert.Contains("'-PortableWorkerPackage'", body, StringComparison.Ordinal);
         Assert.Contains("[switch] $All", testScript, StringComparison.Ordinal);
         Assert.DoesNotContain("if ([string]::IsNullOrWhiteSpace($levels))", testScript, StringComparison.Ordinal);
         var planRegression = testScript.IndexOf("Test-MotifTestRunPlan.Tests.ps1", StringComparison.Ordinal);
@@ -89,15 +86,8 @@ public sealed class NoTestBuildCommandsTests
         var repositoryRoot = RepositoryRoot();
         var portablePackage = File.ReadAllText(Path.Combine(repositoryRoot, "tests", "SIL.Motif.Tests.Cli",
             "Integration", "PortableWorkerPackageTests.cs"));
-        var explainedWordCard = File.ReadAllText(Path.Combine(repositoryRoot, "tests", "SIL.Motif.Tests.App",
-            "App", "Walkthrough", "WalkthroughReplayTests.cs"));
-        var startup = File.ReadAllText(Path.Combine(repositoryRoot, "tests", "SIL.Motif.Tests.App",
-            "App", "AppStartupSmokeSystemTests.cs"));
 
         Assert.Contains("[Trait(\"MotifTestLevel\", \"System\")]", portablePackage, StringComparison.Ordinal);
-        Assert.Contains("[Trait(\"MotifTestLevel\", \"System\")]", explainedWordCard, StringComparison.Ordinal);
-        Assert.Contains("[Trait(\"MotifTestLevel\", \"System\")]\npublic sealed class AppStartupSmokeSystemTests",
-            startup, StringComparison.Ordinal);
     }
 
     [Fact]

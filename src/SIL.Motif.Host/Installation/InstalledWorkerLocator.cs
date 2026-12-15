@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Installation;
@@ -9,14 +8,9 @@ namespace SIL.Motif.Host.Installation;
 /// A process name is the kernel's 15-character comm on Linux, taken from argv[0] and not from the file, so a
 /// Worker started through a symlink or a renamed link has a name that says nothing about its install
 /// (pinned by `AWorkerStartedThroughASymlinkIsFoundByItsExecutablePath`). The executable path is the identity.
-/// An AppImage mounts afresh on every launch, so the App and the CLI of one installed image can run from
-/// different mount directories; a Worker also counts when it carries the same <c>APPIMAGE</c> file as the
-/// updater, which is the thing an update replaces (pinned by `AWorkerOfTheSameAppImageIsFoundFromAnotherMount`).
 /// </remarks>
 internal static class InstalledWorkerLocator
 {
-    internal const string AppImageVariable = InstallLayout.AppImageVariable;
-
     private const string WorkerFileName = "SIL.Motif.Worker";
 
     // Cheap pre-filter for the platforms that list processes by name; macOS and Windows names run longer than this.
@@ -24,9 +18,8 @@ internal static class InstalledWorkerLocator
 
     internal static IReadOnlyList<MotifUpdateGate.WorkerProcessInfo> Find(string installDirectory)
     {
-        var appImage = InstallLayout.AppImagePath();
         return HostPlatform.IsLinux
-            ? FindOnLinux("/proc", installDirectory, appImage)
+            ? FindOnLinux("/proc", installDirectory)
             : FindWithProcessApi(installDirectory);
     }
 
@@ -47,7 +40,7 @@ internal static class InstalledWorkerLocator
     }
 
     internal static IReadOnlyList<MotifUpdateGate.WorkerProcessInfo> FindOnLinux(
-        string procRoot, string installDirectory, string? appImagePath)
+        string procRoot, string installDirectory)
     {
         var found = new List<MotifUpdateGate.WorkerProcessInfo>();
         foreach (var directory in Directory.EnumerateDirectories(procRoot))
@@ -55,7 +48,7 @@ internal static class InstalledWorkerLocator
             if (!int.TryParse(Path.GetFileName(directory), out var pid)) continue;
             var path = ReadExecutable(directory);
             if (path is null || !IsWorkerFile(path)) continue;
-            if (IsWorkerUnder(installDirectory, path) || RunsFromAppImage(directory, appImagePath))
+            if (IsWorkerUnder(installDirectory, path))
                 found.Add(new MotifUpdateGate.WorkerProcessInfo(pid, path));
         }
         return found;
@@ -76,24 +69,6 @@ internal static class InstalledWorkerLocator
         {
             return null;
         }
-    }
-
-    private static bool RunsFromAppImage(string procDirectory, string? appImagePath)
-    {
-        if (string.IsNullOrWhiteSpace(appImagePath)) return false;
-        byte[] environment;
-        try { environment = File.ReadAllBytes(Path.Combine(procDirectory, "environ")); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-        var wanted = Path.GetFullPath(appImagePath);
-        var prefix = AppImageVariable + "=";
-        foreach (var entry in Encoding.UTF8.GetString(environment).Split('\0'))
-            if (entry.StartsWith(prefix, StringComparison.Ordinal) &&
-                string.Equals(Path.GetFullPath(entry[prefix.Length..]), wanted, StringComparison.Ordinal))
-                return true;
-        return false;
     }
 
     private static IReadOnlyList<MotifUpdateGate.WorkerProcessInfo> FindWithProcessApi(string installDirectory)

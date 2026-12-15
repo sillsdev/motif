@@ -9,7 +9,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SIL.Motif.Tests.Commands" />
-    <InternalsVisibleTo Include="SIL.Motif.Tests.App" />
     <InternalsVisibleTo Include="SIL.Motif.Tests.Cli" />
     <InternalsVisibleTo Include="SIL.Motif.Tests.LibLcm" />
     <InternalsVisibleTo Include="SIL.Motif.Tests.Mcp" />

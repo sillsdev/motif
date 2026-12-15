@@ -13,7 +13,6 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
 
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +40,7 @@ jobs:
 
       - name: Build media artifacts
         shell: pwsh
-        run: ./tools/Build-Media.ps1 -Configuration Release -Only build,icons,samples,screenshots,walkthroughs,help
+        run: ./tools/Build-Media.ps1 -Configuration Release -Only build,samples,help
 
       - name: Test media manifest
         shell: pwsh

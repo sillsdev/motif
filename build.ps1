@@ -15,9 +15,6 @@
   The hygiene script is invoked as a child process so that its own `exit` code arrives here intact
   rather than terminating this script's scope.
 
-  The design-token gate is the same idea for the App's look: a view styles itself from Intent and Component
-  keys, never from a raw colour or size, so the look changes in one place.
-
   .PARAMETER Configuration
   MSBuild configuration. Defaults to Debug, matching a bare `dotnet build`.
 
@@ -271,21 +268,6 @@ else {
         Complete-MotifGate $docsGate
     }
 
-    $tokenGate = Start-MotifGate -RepoRoot $repoRoot -Name 'token-hygiene' -Key (Get-GateKey 'token-hygiene') -Force:$Force -TreeHash $treeHash
-    if ($tokenGate.Skip) { Write-GateSkipped 'design-token hygiene' }
-    else {
-        Write-Step 'design-token hygiene'
-        Push-Location $repoRoot
-        try { & dotnet run --file tools/TokenHygiene/token-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'token-hygiene') }
-        finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host ''
-            Write-Host 'Design-token hygiene failed. Run: dotnet run --file tools/TokenHygiene/token-hygiene.cs' -ForegroundColor Red
-            Exit-Run 1
-        }
-        Complete-MotifGate $tokenGate
-    }
-
     $testGate = Start-MotifGate -RepoRoot $repoRoot -Name 'test-hygiene' -Key (Get-GateKey 'test-hygiene') -Force:$Force -TreeHash $treeHash
     if ($testGate.Skip) { Write-GateSkipped 'test hygiene' }
     else {
@@ -300,23 +282,12 @@ else {
         }
         Complete-MotifGate $testGate
     }
-
-    $localizationGate = Start-MotifGate -RepoRoot $repoRoot -Name 'localization-hygiene' -Key (Get-GateKey 'localization-hygiene') -Force:$Force -TreeHash $treeHash
-    if ($localizationGate.Skip) { Write-GateSkipped 'localization hygiene (report only)' }
-    else {
-        Write-Step 'localization hygiene (report only)'
-        Push-Location $repoRoot
-        try { & dotnet run --file tools/LocalizationHygiene/localization-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'localization-hygiene') }
-        finally { Pop-Location }
-        $global:LASTEXITCODE = 0
-        Complete-MotifGate $localizationGate
-    }
 }
 
 if ($HygieneOnly) {
     Write-StepTimes
     Write-Host ''
-    Write-Host 'Hygiene OK: grammar-data guard, comment, documentation, design-token, test and localization gates passed.' -ForegroundColor Green
+    Write-Host 'Hygiene OK: grammar-data guard, comment, documentation and test gates passed.' -ForegroundColor Green
     Exit-Run 0
 }
 

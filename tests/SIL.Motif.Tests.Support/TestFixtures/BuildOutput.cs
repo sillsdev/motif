@@ -29,10 +29,6 @@ internal static class BuildOutput
     internal static string PortableWorkerPackageValidation { get; } =
         Path.Combine(ProductDirectory, "tests", "prepared", "portable-worker-package-validation.json");
 
-    /// <summary>The sample project prepared for the Explained Word Card walkthrough.</summary>
-    internal static string ExplainedWordCardFixtureDirectory { get; } =
-        Path.Combine(ProductDirectory, "tests", "prepared", "walkthrough-fixtures", "explained-word-card");
-
     /// <summary>Returns a prepared test directory or explains which step creates it.</summary>
     internal static string RequirePreparedDirectory(string path, string description)
     {

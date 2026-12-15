@@ -16,7 +16,7 @@ public sealed class MotifAgentPackageStoreTests
         var commandPath = Path.Combine(directory.Path, "registered", "motif");
         var clientLifecycle = new FakeClientLifecycle();
         CreateBundle(bundle);
-        var store = new MotifAgentPackageStore(bundle, data, commandPath, "/tmp/motif.AppImage", clientLifecycle);
+        var store = new MotifAgentPackageStore(bundle, data, commandPath, clientLifecycle);
 
         store.Refresh();
         store.MarkClientConnected("ClaudeCode");
@@ -30,8 +30,6 @@ public sealed class MotifAgentPackageStoreTests
         Assert.True(File.Exists(store.Paths.PluginZip));
         Assert.Equal("ClaudeCode", Assert.Single(clientLifecycle.Refreshed));
         Assert.Equal("0.3.0", store.PluginVersion);
-        if (HostPlatform.IsLinux)
-            Assert.Contains("/tmp/motif.AppImage", File.ReadAllText(store.Paths.CommandPath), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -41,7 +39,7 @@ public sealed class MotifAgentPackageStoreTests
         var bundle = Path.Combine(directory.Path, "bundle");
         CreateBundle(bundle);
         var store = new MotifAgentPackageStore(bundle, Path.Combine(directory.Path, "data"),
-            Path.Combine(directory.Path, "motif"), null, new FakeClientLifecycle());
+            Path.Combine(directory.Path, "motif"), new FakeClientLifecycle());
 
         store.Refresh();
 
@@ -64,7 +62,7 @@ public sealed class MotifAgentPackageStoreTests
         var data = Path.Combine(directory.Path, "data");
         var clientLifecycle = new FakeClientLifecycle();
         CreateBundle(bundle);
-        var store = new MotifAgentPackageStore(bundle, data, Path.Combine(directory.Path, "motif"), null, clientLifecycle);
+        var store = new MotifAgentPackageStore(bundle, data, Path.Combine(directory.Path, "motif"), clientLifecycle);
         store.Refresh();
         store.MarkClientConnected("Codex");
         var userData = Path.Combine(data, "project.db");

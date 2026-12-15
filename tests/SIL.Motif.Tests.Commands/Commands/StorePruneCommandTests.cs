@@ -919,7 +919,6 @@ public sealed class StorePruneCommandTests : IDisposable
         var hits = Directory.EnumerateFiles(Path.Combine(root!, "src"), "*.*", SearchOption.AllDirectories)
             .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) &&
                 !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar) &&
-                !path.Contains("SIL.Motif.App") &&
                 (path.EndsWith(".cs") || path.EndsWith(".md") || path.EndsWith(".json")))
             .SelectMany(path => banned.Where(File.ReadAllText(path).Contains).Select(word => path + ": " + word))
             .ToArray();
