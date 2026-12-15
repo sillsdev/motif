@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
@@ -125,13 +126,10 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
     {
         var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
         Directory.CreateDirectory(Path.Combine(_root, "project.motif.log"));
-        var original = Console.Error;
-        using var captured = new StringWriter();
-        Console.SetError(captured);
-        try { store.ReportCleanup("warning: cleanup-trace-marker-1593"); }
-        finally { Console.SetError(original); }
+        using var scope = InvocationOutput.Begin(null, NoticeMode.Collect);
+        store.ReportCleanup("warning: cleanup-trace-marker-1593");
 
-        Assert.DoesNotContain("cleanup-trace-marker-1593", captured.ToString());
+        Assert.DoesNotContain(scope.Notices, notice => notice.Text.Contains("cleanup-trace-marker-1593", StringComparison.Ordinal));
     }
 
     [Fact]

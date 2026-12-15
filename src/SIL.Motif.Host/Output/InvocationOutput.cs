@@ -52,12 +52,20 @@ public static class InvocationOutput
 {
     private static readonly AsyncLocal<Scope?> Current = new();
 
-    /// <summary>Opens a scope for the current asynchronous call; the innermost open scope receives each notice.</summary>
-    public static IInvocationOutputScope Begin(TextWriter? standardError, NoticeMode mode)
+    /// <summary>Opens a scope for the current asynchronous call, optionally owning its standard input; the innermost open scope receives each notice.</summary>
+    public static IInvocationOutputScope Begin(TextWriter? standardError, NoticeMode mode, Stream? standardInput = null)
     {
-        var scope = new Scope(Current.Value, standardError, mode);
+        var scope = new Scope(Current.Value, standardError, mode, standardInput);
         Current.Value = scope;
         return scope;
+    }
+
+    /// <summary>Opens standard input: the innermost open scope's own stream when it brought one, else the process's.</summary>
+    internal static Stream OpenStandardInput()
+    {
+        for (var scope = Current.Value; scope is not null; scope = scope.Parent)
+            if (scope.StandardInput is { } input) return input;
+        return Console.OpenStandardInput();
     }
 
     /// <summary>Raises a notice to the open scope, or to standard error when none is open.</summary>
@@ -84,8 +92,12 @@ public static class InvocationOutput
             ? line[(kind.Length + 2)..]
             : line;
 
-    private sealed class Scope(Scope? parent, TextWriter? standardError, NoticeMode mode) : IInvocationOutputScope
+    private sealed class Scope(Scope? parent, TextWriter? standardError, NoticeMode mode, Stream? standardInput) : IInvocationOutputScope
     {
+        public Scope? Parent { get; } = parent;
+
+        public Stream? StandardInput { get; } = standardInput;
+
         private readonly List<InvocationNotice> _notices = [];
 
         public IReadOnlyList<InvocationNotice> Notices
@@ -115,6 +127,6 @@ public static class InvocationOutput
             lock (standardError) standardError.WriteLine(notice.Text);
         }
 
-        public void Dispose() => Current.Value = parent;
+        public void Dispose() => Current.Value = Parent;
     }
 }

@@ -2527,7 +2527,7 @@ try
                     try
                     {
                         gdrAddBody = gdrAddFile == "-"
-                            ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd()
+                            ? InvocationInput.ReadAllStdin()
                             : File.ReadAllText(gdrAddFile);
                     }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -2577,7 +2577,7 @@ try
                 try
                 {
                     gdrBatchText = gdrBatchFrom == "-"
-                        ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd()
+                        ? InvocationInput.ReadAllStdin()
                         : File.ReadAllText(gdrBatchFrom);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -2610,7 +2610,7 @@ try
                     try
                     {
                         gdrMarkdown = gdrFile == "-"
-                            ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd()
+                            ? InvocationInput.ReadAllStdin()
                             : File.ReadAllText(gdrFile);
                     }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -2862,7 +2862,7 @@ try
                 try
                 {
                     queryJson = queryJsonSource == "-"
-                        ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd()
+                        ? InvocationInput.ReadAllStdin()
                         : File.ReadAllText(queryJsonSource);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

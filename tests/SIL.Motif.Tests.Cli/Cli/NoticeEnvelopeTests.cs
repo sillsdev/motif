@@ -29,6 +29,16 @@ public sealed class NoticeEnvelopeTests
     }
 
     [Fact]
+    public void AScopeSuppliesStandardInputToItsCallAndTheInnermostScopeWins()
+    {
+        using var outer = InvocationOutput.Begin(null, NoticeMode.Collect, new MemoryStream("outer"u8.ToArray()));
+        using (InvocationOutput.Begin(null, NoticeMode.Collect, new MemoryStream("inner"u8.ToArray())))
+            Assert.Equal("inner", InvocationInput.ReadAllStdin());
+        using (InvocationOutput.Begin(null, NoticeMode.Collect))
+            Assert.Equal("outer", InvocationInput.ReadAllStdin());
+    }
+
+    [Fact]
     public void ANoticeJoinsTheFailureEnvelopeOnStandardErrorBeforeTheResult()
     {
         var output = new StringWriter();

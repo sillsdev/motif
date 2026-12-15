@@ -4,15 +4,21 @@ using System.Text;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.PanGloss;
 
 /// <summary>Each request a resident serve process answers leaves one record in the job's scope, tied to the serve start record.</summary>
 public sealed class ServeRequestRecordTests : IDisposable
 {
+    private readonly ITestOutputHelper _output;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-serve-records-" + Guid.NewGuid().ToString("N"));
 
-    public ServeRequestRecordTests() => Directory.CreateDirectory(_root);
+    public ServeRequestRecordTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
 
     public void Dispose()
     {
@@ -105,7 +111,7 @@ public sealed class ServeRequestRecordTests : IDisposable
         Assert.Equal(PanGlossInvocationStore.MaximumRecords, PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Total);
         // A resident parse takes milliseconds; 100 microseconds is 1% of 10 ms.
         Assert.True(microseconds < 100, $"recording cost {microseconds:0.0} microseconds per request");
-        Console.WriteLine($"SERVE-RECORD-OVERHEAD {microseconds:0.00} us per request");
+        _output.WriteLine($"SERVE-RECORD-OVERHEAD {microseconds:0.00} us per request");
     }
 
     [Fact]

@@ -49,6 +49,8 @@ internal static class WorkerRuntime
     private static readonly TimeSpan OwnershipRetryPoll = TimeSpan.FromMilliseconds(50);
     private static int _trialScratchSweepComplete;
 
+    private static void Warn(string line) => InvocationOutput.Notice(NoticeKinds.Warning, line);
+
     internal static async Task<int> RunAsync(string[] args)
     {
         // The daemon has no envelope, so its notices stay lines on its own standard error.
@@ -60,13 +62,13 @@ internal static class WorkerRuntime
         catch (OutOfMemoryException exception)
         {
             // Shortage of memory is a refusal, never a sign the store is inconsistent.
-            Console.Error.WriteLine("error: " + exception.Message);
+            InvocationOutput.Notice(NoticeKinds.Error, "error: " + exception.Message);
             return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
         }
         catch (Exception exception)
         {
             // Escaped everything: reported and exited, the way the CLI treats an escaped exception.
-            Console.Error.WriteLine("error: " + exception.Message);
+            InvocationOutput.Notice(NoticeKinds.Error, "error: " + exception.Message);
             return FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent);
         }
     }
@@ -88,7 +90,7 @@ internal static class WorkerRuntime
                     new EvidenceArtifactPublisher(options.Root, key));
             });
         if (!await TryAcquireOwnershipWithRetryAsync(host, wakeProjectPath: options.WakeProjectPath,
-            extraWaitLimit: options.Lease, reportWarning: Console.Error.WriteLine)
+            extraWaitLimit: options.Lease, reportWarning: Warn)
             .ConfigureAwait(false))
         {
             Console.WriteLine("existing runner: " + host.OwnerName);
@@ -125,7 +127,7 @@ internal static class WorkerRuntime
         await Task.WhenAny(userData, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
         // Retiring to yield: start the runner for the parser the leftover work is pinned to, then exit.
         if (activity.YieldRequested && activity.Handover is { } handover)
-            ParserHandoverLauncher.Start(options, handover, Console.Error.WriteLine);
+            ParserHandoverLauncher.Start(options, handover, Warn);
         return 0;
     }
 
@@ -139,13 +141,13 @@ internal static class WorkerRuntime
     private static async Task MaintainStoresDailyAsync(string root, KnownProjectRegistry knownProjects,
         Projects.ProjectRuntimeRegistry runtimes, CancellationToken cancellationToken)
     {
-        SweepOrphansAtStart(root, knownProjects, cancellationToken, Console.Error.WriteLine);
-        FinishPendingBaselineReleases(root, knownProjects, runtimes, cancellationToken, Console.Error.WriteLine);
+        SweepOrphansAtStart(root, knownProjects, cancellationToken, Warn);
+        FinishPendingBaselineReleases(root, knownProjects, runtimes, cancellationToken, Warn);
         while (!cancellationToken.IsCancellationRequested)
         {
             CompactHeldStoresWhenDue(root, knownProjects,
                 known => OpenForCompaction(runtimes, known, cancellationToken), cancellationToken,
-                Console.Error.WriteLine);
+                Warn);
             try { await Task.Delay(MaintenancePoll, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
         }
@@ -666,7 +668,7 @@ internal static class WorkerRuntime
         // A retired runner starts nothing: the row stays queued for the runner its enqueue kicked.
         if (!activity.TryBeginSweep()) return new SweepOutcome(null, false);
         var outcome = new SweepOutcome(null, true);
-        var warn = reportWarning ?? Console.Error.WriteLine;
+        var warn = reportWarning ?? Warn;
         var touched = new List<SweptStore>();
         var failedPaths = new HashSet<string>(StringComparer.Ordinal);
         var inner = releaseStore ?? runtimes.TryReleaseIfIdle;
@@ -784,7 +786,7 @@ internal static class WorkerRuntime
                 Microsoft.Data.Sqlite.SqliteException or InvalidDataException)
             {
                 Volatile.Write(ref _trialScratchSweepComplete, 0);
-                Console.Error.WriteLine("warning: Trial scratch cleanup could not read every known project (" +
+                Warn("warning: Trial scratch cleanup could not read every known project (" +
                     exception.Message + "). It will be retried later.");
             }
         }
