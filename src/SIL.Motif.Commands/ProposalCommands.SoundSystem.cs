@@ -593,7 +593,7 @@ public static partial class ProposalCommands
                 var appliedEntityIds = new Lazy<IReadOnlySet<string>>(repository.ListAppliedEntityIds);
                 // A replaced edit leaves before its replacement arrives, so it cannot conflict with it.
                 var validated = new List<OperationEnvelope>(retained);
-                // Kept beside validated, so a step does not rebuild the id set of every earlier step; dropped when validated shrinks.
+                // Rebuilding this per step is quadratic, so it follows validated and is dropped when validated shrinks.
                 HashSet<string>? draftIdSet = null;
                 var slotIndex = new ProposalSlotIndex(retained);
                 var batchAdded = new List<OperationEnvelope>();
