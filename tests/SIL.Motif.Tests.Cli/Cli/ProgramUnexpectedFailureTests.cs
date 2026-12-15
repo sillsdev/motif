@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -119,7 +120,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         var (path, proposalId) = CreateProposal();
         var workerRoot = Path.Combine(Path.GetTempPath(), "motif-cli-notices-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workerRoot);
-        var environment = new Dictionary<string, string?>(StringComparer.Ordinal) { [RunnerOptions.RootVariable] = workerRoot };
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal) { [MotifSettings.WorkerRoot] = workerRoot };
         using var output = new StringWriter();
         using var error = new StringWriter();
         try
@@ -184,7 +185,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         Directory.CreateDirectory(workerRoot);
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            [RunnerOptions.RootVariable] = workerRoot,
+            [MotifSettings.WorkerRoot] = workerRoot,
         };
         using var output = new StringWriter();
         using var error = new StringWriter();

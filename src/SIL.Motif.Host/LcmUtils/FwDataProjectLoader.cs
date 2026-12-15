@@ -35,7 +35,7 @@ public class FwDataProjectLoader
     /// ordered wrong. If <c>MOTIF_WRITING_SYSTEM_REPOSITORY_PATH</c> is set before the first call,
     /// its directory becomes this process's global writing-system repository. When unset, this
     /// method leaves the current repository slot untouched. The SLDR answers from its local cache and never from
-    /// the network unless <see cref="SldrOnlineVariable"/> is set.
+    /// the network unless <see cref="MotifSettings.SldrOnline"/> is set.
     /// </summary>
     public static void Init()
     {
@@ -201,39 +201,12 @@ public class FwDataProjectLoader
             $"and UnicodeDataOverrides.txt beside that directory or its parent data directory.",
             innerException);
     }
-    /// <summary>
-    /// Lets a process's writing-system lookups reach the SIL Locale Data Repository (SLDR) on the network, for it
-    /// and every process it starts. Unset, Motif reads writing systems only from the project's own LDML, the shared
-    /// writing-system repository and the local SLDR cache.
-    /// </summary>
-    /// <remarks>
-    /// Motif reads a project's writing systems and never changes them, so it has no use for SLDR updates, and an
-    /// online lookup is a hidden network dependency: the first cache opened in a process makes several HTTPS
-    /// requests (SIL.WritingSystems <c>Sldr.GetLdmlFile</c> and <c>Sldr.DownloadLanguageTags</c>), each while holding
-    /// the SLDR cache's machine-wide lock, which breaks a sandbox without network and makes concurrent processes
-    /// open their first cache one round trip at a time. Pinned by `InitKeepsSldrLookupsOffTheNetworkByDefault`.
-    /// </remarks>
-    internal const string SldrOnlineVariable = "MOTIF_SLDR_ONLINE";
-
+    // An online SLDR lookup is a hidden network dependency that serializes concurrent first opens, so it is opt-in.
     private static bool SldrOfflineByDefault() =>
-        string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SldrOnlineVariable));
+        string.IsNullOrWhiteSpace(MotifSettings.Text(MotifSettings.SldrOnline));
 
     /// <summary>
-    /// Points a process's SLDR cache at a private directory instead of the machine-wide one. <b>Test-only.</b>
-    /// </summary>
-    /// <remarks>
-    /// The machine-wide cache holds whatever SLDR data earlier FieldWorks or Motif runs on that machine
-    /// downloaded, so an offline lookup there returns about 1.4 MB of LDML per writing system on one machine
-    /// and nothing on a fresh one. Every writing system a test project creates then carries that data, and
-    /// every later open of the project re-parses it and recompiles its non-default ICU collations, which
-    /// costs several hundred milliseconds per open. A test process sets this to an empty directory, so each
-    /// process gets the bare writing systems a fresh machine gets, whatever machine it runs on. Pinned by
-    /// `InitReadsTheSldrCacheTheEnvironmentNames`.
-    /// </remarks>
-    internal const string SldrCachePathVariable = "MOTIF_TEST_SLDR_CACHE_PATH";
-
-    /// <summary>
-    /// Initializes SLDR, offline unless <see cref="SldrOnlineVariable"/> is set, when nothing has. A command that opens
+    /// Initializes SLDR, offline unless <see cref="MotifSettings.SldrOnline"/> is set, when nothing has. A command that opens
     /// no project cache calls this before it canonicalizes a language tag, so it reads the same tag a cache-opening
     /// command does.
     /// </summary>
@@ -247,7 +220,7 @@ public class FwDataProjectLoader
 
     private static void InitializeSldr()
     {
-        var cachePath = Environment.GetEnvironmentVariable(SldrCachePathVariable);
+        var cachePath = MotifSettings.Text(MotifSettings.TestSldrCachePath);
         if (string.IsNullOrWhiteSpace(cachePath))
         {
             Sldr.Initialize(offlineTestMode: SldrOfflineByDefault());
@@ -258,16 +231,14 @@ public class FwDataProjectLoader
         // The cache-path overload is internal to SIL.WritingSystems; the pinning test fails if it is renamed.
         var initialize = typeof(Sldr).GetMethod(nameof(Sldr.Initialize), BindingFlags.Static | BindingFlags.NonPublic,
             [typeof(bool), typeof(string)]) ?? throw new InvalidOperationException(
-            $"SIL.WritingSystems no longer offers Sldr.Initialize(bool, string), which '{SldrCachePathVariable}' needs.");
+            $"SIL.WritingSystems no longer offers Sldr.Initialize(bool, string), which '{MotifSettings.TestSldrCachePath}' needs.");
         initialize.Invoke(null, [SldrOfflineByDefault(), Path.GetFullPath(cachePath)]);
     }
-
-    private const string WritingSystemRepositoryPathEnvironmentVariable = "MOTIF_WRITING_SYSTEM_REPOSITORY_PATH";
 
     // Installs the serialized repository over the one selected by the environment, or the default.
     private static void InstallConfiguredGlobalWritingSystemRepository()
     {
-        var configuredPath = Environment.GetEnvironmentVariable(WritingSystemRepositoryPathEnvironmentVariable);
+        var configuredPath = MotifSettings.Text(MotifSettings.WritingSystemRepositoryPath);
         if (!string.IsNullOrWhiteSpace(configuredPath))
         {
             var repositoryPath = Path.GetFullPath(configuredPath);
@@ -416,7 +387,7 @@ public class FwDataProjectLoader
     // Test seam: names the full path of a project whose every open fails as a file another process holds does.
     private static bool HoldsProjectFileForTest(string fwDataFilePath)
     {
-        var held = Environment.GetEnvironmentVariable("MOTIF_TEST_HOLD_PROJECT_FILE_FOR");
+        var held = MotifSettings.Text(MotifSettings.TestHoldProjectFileFor);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         return held is { Length: > 0 } && string.Equals(
             Path.GetFullPath(held), Path.GetFullPath(fwDataFilePath), comparison);
@@ -424,7 +395,7 @@ public class FwDataProjectLoader
 
     // Test seam: names a .fwdata file name whose every open, copies included, fails as LibLCM's missing tag does.
     private static bool FailsWritingSystemLoadForTest(string fwDataFilePath) =>
-        Environment.GetEnvironmentVariable("MOTIF_TEST_FAIL_WRITING_SYSTEM_FOR") is { Length: > 0 } name &&
+        MotifSettings.Text(MotifSettings.TestFailWritingSystemFor) is { Length: > 0 } name &&
         string.Equals(Path.GetFileName(fwDataFilePath), name, StringComparison.Ordinal);
 
     // The folder the installed shared repository reads, for a message that must name it.
@@ -522,7 +493,7 @@ public class FwDataProjectLoader
         {
             var field = type.GetField("_defaultBasePath", BindingFlags.Static | BindingFlags.NonPublic) ??
                 throw new InvalidOperationException("SIL.WritingSystems no longer keeps the default repository " +
-                    $"path where '{WritingSystemRepositoryPathEnvironmentVariable}' sets it.");
+                    $"path where '{MotifSettings.WritingSystemRepositoryPath}' sets it.");
             field.SetValue(null, repositoryPath);
         }
     }

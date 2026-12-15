@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Generic;
 using System.Diagnostics;
 using SIL.Motif.Commands.Baselines;
@@ -216,7 +217,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
     private CliRun RunWith(string parserPath, string? preferencePath, params string[] arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli);
-        start.Environment[RunnerOptions.RootVariable] = _managedRoot;
+        start.Environment[MotifSettings.WorkerRoot] = _managedRoot;
         start.Environment[PanGlossExecutable.PathVariable] = parserPath;
         if (preferencePath is not null)
             start.Environment[FileDefaultProposalChecksStore.PathEnvironmentVariable] = preferencePath;

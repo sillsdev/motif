@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Runtime.CompilerServices;
 using SIL.Motif.Worker;
 
@@ -33,8 +34,8 @@ internal static class ProcessRunnerEnvironmentInitializer
     internal static void Install()
     {
         Environment.SetEnvironmentVariable(RunnerOptions.NamespaceVariable, Namespace);
-        Environment.SetEnvironmentVariable(RunnerOptions.RootVariable, Root);
-        Environment.SetEnvironmentVariable(SIL.Motif.Worker.Jobs.TrialScratchPath.RootVariable,
+        Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot, Root);
+        Environment.SetEnvironmentVariable(MotifSettings.TrialScratchRoot,
             Path.Combine(Root, "TrialScratch"));
     }
 }

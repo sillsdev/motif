@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -284,7 +285,7 @@ public static class SourceIndexRefresh
     // Keeps the source handle open until the CLI regression has started its LibLCM reopen.
     private static Action? ReadObserverForTest(CancellationToken cancellationToken)
     {
-        var marker = Environment.GetEnvironmentVariable("MOTIF_TEST_SOURCE_INDEX_READ_MARKER");
+        var marker = MotifSettings.Text(MotifSettings.TestSourceIndexReadMarker);
         return string.IsNullOrEmpty(marker) ? null : () =>
         {
             using var watcher = new FileSystemWatcher(Path.GetDirectoryName(marker)!, Path.GetFileName(marker) + ".release");

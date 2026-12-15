@@ -22,6 +22,43 @@ Motif stages the parser pinned in [`pangloss-release.json`](../pangloss-release.
 
 The documentation site consumes the Help export. With Node 22.12 or later, export it with `motif help --all --json`, set `MOTIF_HELP_EXPORT` to the export, then run `npm ci`, `npm test` and `npm run build` in `site/`.
 
+## Motif settings
+
+Every `MOTIF_*` variable that Motif reads through its settings registry. The table is generated from it and a test keeps the two in step; other variables are described where they apply.
+
+<!-- motif-settings:begin -->
+| Variable | For | What it does |
+| --- | --- | --- |
+| `MOTIF_DEVELOPER_COMMANDS` | operators | Set to 1 to enable developer-only commands. |
+| `MOTIF_KEEP_AFFECTED_SCREEN` | operators | Set to 1 or true to keep each affected screen's scratch folder instead of deleting it. |
+| `MOTIF_PACKAGE_UNINSTALL_TRACE` | operators | A file that receives one line for each step of a package uninstall. |
+| `MOTIF_PARSER_MEMORY_LIMIT` | operators | The memory ceiling for one parser process: a size such as 4GiB, a percentage, or none. |
+| `MOTIF_SESSION` | operators | Names the session a CLI call is logged under. |
+| `MOTIF_SLDR_ONLINE` | operators | Set to allow SLDR lookups over the network; by default a project open never goes online. |
+| `MOTIF_TRIAL_SCRATCH_ROOT` | operators | Relocates the private Trial copies, so two processes or installations never share a folder. |
+| `MOTIF_WARM_PARSER` | operators | Set to 0 to keep Try a Word on the cold parser path in a long-lived host. |
+| `MOTIF_WORKER_ROOT` | operators | Moves everything the runner owns (jobs, invocation records, scratch); an operator running two installations sets it. |
+| `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH` | operators | Selects the shared writing-system repository folder in place of the one FieldWorks keeps. |
+| `MOTIF_TEST_BUSY_PARSER_REFUSAL_CLEAR_FOR` | tests | A project path whose parser-refusal clear fails as a locked database does. |
+| `MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR` | tests | A project path whose receipt write fails as a locked database does. |
+| `MOTIF_TEST_DISPOSED_IN_APPLY_FOR` | tests | A project path whose cache is disposed in the middle of Apply. |
+| `MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR` | tests | A project path whose Apply fails after its receipt is written. |
+| `MOTIF_TEST_FAIL_BIND_FOR` | tests | A project path whose Apply bind fails. |
+| `MOTIF_TEST_FAIL_CACHE_DISPOSE_FOR` | tests | A project path whose cache disposal fails after Apply. |
+| `MOTIF_TEST_FAIL_LIVE_APPLY_WRITING_SYSTEM_FOR` | tests | A project path whose live Apply fails to load a writing system. |
+| `MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR` | tests | A project path whose receipt write fails. |
+| `MOTIF_TEST_FAIL_WRITING_SYSTEM_FOR` | tests | A .fwdata file name whose every open fails as a missing writing system does. |
+| `MOTIF_TEST_HOLD_APPLY_LEASE_FOR` | tests | A project path whose Apply holds the lease forever, so a test can kill it. |
+| `MOTIF_TEST_HOLD_PROJECT_FILE_FOR` | tests | A project file path whose every open fails as a file another process holds does. |
+| `MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE` | tests | Gives a test process its own PanGloss slot names. |
+| `MOTIF_TEST_SLDR_CACHE_PATH` | tests | Points a process's SLDR cache at a private folder instead of the machine-wide one. |
+| `MOTIF_TEST_SOURCE_INDEX_READ_MARKER` | tests | A marker file path that holds the source-index read open until the test releases it. |
+| `MOTIF_TEST_STORAGE_UNAVAILABLE_FOR` | tests | A store path whose metadata read fails as a storage outage does. |
+| `MOTIF_TEST_UPDATE_GATE_NAMESPACE` | tests | Gives a test process its own update gate. |
+| `MOTIF_TEST_WORKER_LOCK_NAMESPACE` | tests | Folder that holds a test process's worker lock files. |
+| `MOTIF_TEST_WORKER_LOCK_REGISTRY_NAMESPACE` | tests | Gives a test process its own worker lock registry. |
+<!-- motif-settings:end -->
+
 ## The corpus is a Source
 
 A project's corpus is its Sources of kind corpus or word-list (the "Motif Sources" list in the project, ADR 0024 D3), registered with `motif source add <id> --kind corpus --path <folder|file> [--origin <text>] [--licence <text>]` and applied. `grammar progress` measures them, and `query words` (also with `--pair`) and the `trial` siblings read them when `--in` (`--corpus-types` for siblings) is left out; `--in corpus:<path>` or `--in file:<words>` reads an unregistered file. A Source's path is relative to the project's `corpora` folder. With no Source and no flag, the refusal is `corpus.no-source` and its next step is `source add`. A `[corpus]` table in `<project>.motif.toml` is refused as unknown, with the same advice. Progress reads the parse index that `query corpus forms` stored for the current grammar and builds none. Its gold and negatives are the review word sets of `[gate] word-sets`, below.

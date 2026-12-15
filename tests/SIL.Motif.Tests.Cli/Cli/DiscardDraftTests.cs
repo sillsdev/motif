@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Diagnostics;
 using SIL.Motif.Commands;
@@ -237,7 +238,7 @@ public sealed class DiscardDraftTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _root;
+        start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
         using var process = Process.Start(start)!;
         // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.

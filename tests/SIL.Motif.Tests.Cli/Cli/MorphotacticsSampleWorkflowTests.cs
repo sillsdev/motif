@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -546,7 +547,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
         SIL.Motif.Commands.JobRunnerLaunchOptions runner, params string[] arguments)
     {
         var start = CliProcess.Start(runner, arguments);
-        start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+        start.Environment[MotifSettings.DeveloperCommands] = "1";
         return CliProcess.RunAsync(start);
     }
 

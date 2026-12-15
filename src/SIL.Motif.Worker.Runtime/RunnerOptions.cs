@@ -39,9 +39,6 @@ public sealed record RunnerOptions
     /// <summary>A launched process's job lease, in milliseconds.</summary>
     public const string LeaseArgument = "--lease-ms";
 
-    /// <summary>Relocates everything the runner owns. An operator needs this to run two installations.</summary>
-    public const string RootVariable = SIL.Motif.Host.PanGloss.PanGlossInvocationStore.RootVariable;
-
     /// <summary>How long a claimed job is held before another runner may take it back.</summary>
     public const string LeaseVariable = "MOTIF_RUNNER_LEASE_SECONDS";
 
@@ -50,7 +47,7 @@ public sealed record RunnerOptions
     /// </summary>
     /// <remarks>
     /// It lets tests avoid both the developer's normal owner lock and other test runs. Product ownership
-    /// always includes <see cref="RootVariable"/>, so two roots can drain independently for one user.
+    /// always includes <see cref="MotifSettings.WorkerRoot"/>, so two roots can drain independently for one user.
     /// </remarks>
     public const string NamespaceVariable = "MOTIF_RUNNER_NAMESPACE";
 
@@ -117,8 +114,8 @@ public sealed record RunnerOptions
         MaxConcurrentJobs = ResolveMaxConcurrentJobs(),
     };
 
-    /// <summary>The root any process (runner or CLI) uses: <see cref="RootVariable"/>, or the per-user default.</summary>
-    public static string ResolveRoot() => Value(RootVariable) ?? DefaultRoot;
+    /// <summary>The root any process (runner or CLI) uses: <see cref="MotifSettings.WorkerRoot"/>, or the per-user default.</summary>
+    public static string ResolveRoot() => Value(MotifSettings.WorkerRoot.Name) ?? DefaultRoot;
 
     /// <summary>The per-user root used when no command-line configuration supplies another location.</summary>
     /// <remarks>

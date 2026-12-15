@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands;
@@ -141,7 +142,7 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
         JobRunnerLaunchOptions runner, params string[] arguments)
     {
         var start = CliProcess.Start(runner, arguments);
-        start.Environment[SIL.Motif.Commands.Catalog.CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+        start.Environment[MotifSettings.DeveloperCommands] = "1";
         // The same switch makes Apply need --message, so only project creation gets it.
         if (arguments is ["project", "create", ..])
             start.Environment[SIL.Motif.Commands.Catalog.CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
@@ -152,7 +153,7 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
         JobRunnerLaunchOptions runner, params string[] arguments)
     {
         var start = CliProcess.Start(runner, arguments);
-        start.Environment[SIL.Motif.Commands.Catalog.CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+        start.Environment[MotifSettings.DeveloperCommands] = "1";
         var result = CliInProcess.Run(start, arguments);
         return (result.ExitCode, result.Output, result.Error);
     }

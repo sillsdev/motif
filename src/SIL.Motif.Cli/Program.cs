@@ -58,7 +58,7 @@ public static int Main(string[] args)
     InterruptSignal.RestoreIfIgnored();
     if (ArtifactInventoryCli.IsInvocation(args))
         return ArtifactInventoryCli.Run(args, Console.Out, Console.Error,
-            Environment.GetEnvironmentVariable(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable));
+            MotifSettings.Text(MotifSettings.DeveloperCommands));
     if (args.Length > 0 && args[0] == "tunnel-supervise")
         return TunnelSuperviseCommand.RunAsync(args[1..]).GetAwaiter().GetResult();
     if (args.Length > 1 && args[0] == "mcp" && args[1] == "install")
@@ -137,7 +137,7 @@ internal static int Run(
     finally
     {
         notices = scope.Notices;
-        var root = environment.TryGetValue(RunnerOptions.RootVariable, out var configured) && !string.IsNullOrWhiteSpace(configured)
+        var root = environment.TryGetValue(MotifSettings.WorkerRoot, out var configured) && !string.IsNullOrWhiteSpace(configured)
             ? configured : RunnerOptions.DefaultRoot;
         NoticeEnvelope.Write(output, error, heldOutput.ToString(), heldError.ToString(), notices,
             line => { if (named.Path is null || !ProjectDiagnosticLog.AppendLine(named.Path, line)) ProjectDiagnosticLog.AppendMachineLine(root, line); });
@@ -167,9 +167,9 @@ private static int RunCore(
         args = [leadingVerb, CommandSurfacePolicy.AutonomousFlag, .. afterVerb];
 if (ArtifactInventoryCli.IsInvocation(args))
     return ArtifactInventoryCli.Run(args, output, error,
-        environment.GetValueOrDefault(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable));
+        environment.GetValueOrDefault(MotifSettings.DeveloperCommands));
 
-string ResolveRoot() => environment.TryGetValue(RunnerOptions.RootVariable, out var root)
+string ResolveRoot() => environment.TryGetValue(MotifSettings.WorkerRoot, out var root)
     && !string.IsNullOrWhiteSpace(root) ? root : RunnerOptions.DefaultRoot;
 
 // `<verb> --help` prints the page `help <verb>` does and exits 0, so a probe can trust the code.
@@ -192,7 +192,7 @@ CliCallNote.Current?.Name(usageCommand, usageArguments.Item1, usageArguments.Ite
 
 var autonomousFlag = usageArguments.Item1.TryGetValue("autonomous", out var autonomousRaw) && IsTruthyFlag(autonomousRaw);
 var commandPolicy = CommandSurfacePolicy.FromEnvironment(
-    environment.GetValueOrDefault(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable),
+    environment.GetValueOrDefault(MotifSettings.DeveloperCommands),
     autonomousValue: environment.GetValueOrDefault(CommandSurfacePolicy.AutonomousEnvironmentVariable),
     autonomousFlag: autonomousFlag);
 using var autonomousScope = commandPolicy.AutonomousEnabled ? SIL.Motif.Host.CallerIdentity.EnterAutonomousCli() : null;

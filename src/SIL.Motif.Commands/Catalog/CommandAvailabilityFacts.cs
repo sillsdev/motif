@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Commands.Catalog;
 
 /// <summary>The catalog facts explaining a command's opt-in and independent agent eligibility.</summary>
@@ -11,8 +13,8 @@ public sealed record CommandAvailabilityFacts(
         return command.Surface switch
         {
             CommandSurface.Developer => new(command.Name, command.Surface, command.Agent, command.IsAgentTool,
-                CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable,
-                $"Set {CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable}=1 to enable them."),
+                MotifSettings.DeveloperCommands,
+                $"Set {MotifSettings.DeveloperCommands}=1 to enable them."),
             CommandSurface.Autonomous => new(command.Name, command.Surface, command.Agent, command.IsAgentTool,
                 CommandSurfacePolicy.AutonomousEnvironmentVariable,
                 $"Set {CommandSurfacePolicy.AutonomousEnvironmentVariable}=1 or pass {CommandSurfacePolicy.AutonomousFlag}. " +

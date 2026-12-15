@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -26,7 +27,7 @@ public sealed class PostApplyBaselineRefreshTests(PristineProjectFixture pristin
         async Task<(int ExitCode, string Output, string Error)> Run(params string[] arguments)
         {
             var start = CliProcess.Start(options, arguments);
-            start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+            start.Environment[MotifSettings.DeveloperCommands] = "1";
             var result = arguments[0] is "dry-run" or "apply"
                 ? await CliProcess.RunAsync(start)
                 : SIL.Motif.Tests.TestFixtures.CliInProcess.Run(start, arguments);

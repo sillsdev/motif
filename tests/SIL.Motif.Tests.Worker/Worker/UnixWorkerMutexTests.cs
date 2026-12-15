@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -114,7 +115,7 @@ public sealed class UnixWorkerMutexTests
         if (Environment.GetEnvironmentVariable(LockNameVariable) is { Length: > 0 } childLockName)
         {
             if (Environment.GetEnvironmentVariable(ClearRegistryNamespaceVariable) == "1")
-                Environment.SetEnvironmentVariable(WorkerLockPaths.TestRegistryNamespaceVariable, null);
+                Environment.SetEnvironmentVariable(MotifSettings.TestWorkerLockRegistryNamespace, null);
             await RunLockStressWorkerAsync(childLockName,
                 Environment.GetEnvironmentVariable(ReadyPathVariable)!,
                 Environment.GetEnvironmentVariable(StartPathVariable)!);

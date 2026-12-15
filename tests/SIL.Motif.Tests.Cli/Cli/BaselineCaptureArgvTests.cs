@@ -184,7 +184,7 @@ public sealed class BaselineCaptureArgvTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         using var process = Process.Start(start)!;
         // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
         var outputTask = process.StandardOutput.ReadToEndAsync();

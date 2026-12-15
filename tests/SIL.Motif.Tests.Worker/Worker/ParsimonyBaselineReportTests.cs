@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Reflection;
@@ -3099,7 +3100,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
 
     private static string[] UniqueParserSlotNames(string purpose)
     {
-        var processNamespace = Environment.GetEnvironmentVariable(MachinePanGlossQueue.TestSlotNamespaceVariable)
+        var processNamespace = Environment.GetEnvironmentVariable(MotifSettings.TestPanGlossSlotNamespace)
             ?? "unscoped";
         var unique = Guid.NewGuid().ToString("N");
         var prefix = $"Global\\MotifPanGlossSlot-{processNamespace}-{purpose}-{unique}";

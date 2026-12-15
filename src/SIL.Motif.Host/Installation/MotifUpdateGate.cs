@@ -7,7 +7,6 @@ namespace SIL.Motif.Host.Installation;
 public static class MotifUpdateGate
 {
     private const string GateName = "SIL.Motif.UpdateActivity";
-    internal const string TestNamespaceVariable = "MOTIF_TEST_UPDATE_GATE_NAMESPACE";
 
     /// <summary>Acquires the activity lease, or returns <see langword="null"/> when work is active.</summary>
     public static IDisposable? TryAcquire()
@@ -102,7 +101,7 @@ public static class MotifUpdateGate
 
     private static string GetGateName()
     {
-        var testNamespace = Environment.GetEnvironmentVariable(TestNamespaceVariable);
+        var testNamespace = MotifSettings.Text(MotifSettings.TestUpdateGateNamespace);
         return string.IsNullOrWhiteSpace(testNamespace) ? GateName : GateName + ".Test." + testNamespace;
     }
 }

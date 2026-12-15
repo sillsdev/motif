@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
@@ -29,7 +30,7 @@ public sealed class RunnerMachineDatabaseLossTests : IDisposable
         };
         start.ArgumentList.Add("--idle-ms");
         start.ArgumentList.Add("120000");
-        start.Environment[RunnerOptions.RootVariable] = _root;
+        start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[RunnerOptions.NamespaceVariable] = "motif-db-loss-" + Guid.NewGuid().ToString("N");
         _runner = Process.Start(start)!;
         var error = _runner.StandardError.ReadToEndAsync();

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text;
 using System.Text.Json;
 using SIL.Motif.Commands.Screen;
@@ -23,12 +24,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         if (ownsInvoker && invoker is IDisposable disposable) disposable.Dispose();
     }
 
-    /// <summary>Set to 1 or true to keep each screen's scratch folder (grammars' words, queries, rows, summaries) instead of deleting it; its path is in the run's PanGloss invocation record.</summary>
-    public const string KeepScratchVariable = "MOTIF_KEEP_AFFECTED_SCREEN";
-
-    private static bool KeepScratch() =>
-        Environment.GetEnvironmentVariable(KeepScratchVariable)?.Trim() is { } value &&
-        (value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase));
+    private static bool KeepScratch() => MotifSettings.IsTrue(MotifSettings.KeepAffectedScreen);
 
     /// <summary>The name this backend gives its results.</summary>
     public const string Name = "pangloss screen --query";
@@ -42,7 +38,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     /// </summary>
     internal static string DefaultScratchRoot()
     {
-        var root = Environment.GetEnvironmentVariable(SIL.Motif.Worker.RunnerOptions.RootVariable) is { Length: > 0 } worker
+        var root = MotifSettings.Text(MotifSettings.WorkerRoot) is { Length: > 0 } worker
             ? worker : Path.Combine(SIL.Motif.Host.UserDataHome.Path, "SIL", "Motif");
         return Path.Combine(Path.GetFullPath(root), "scratch", "affected-screen");
     }
@@ -72,7 +68,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         var scratch = MakeScratch();
         var keep = keepScratch ?? KeepScratch();
         if (keep)
-            notice($"Kept scratch at {scratch}: {KeepScratchVariable} keeps the words and queries of every Affected screen and never prunes them; delete the folder when you are done.");
+            notice($"Kept scratch at {scratch}: {MotifSettings.KeepAffectedScreen} keeps the words and queries of every Affected screen and never prunes them; delete the folder when you are done.");
         try
         {
             var wordsPath = Path.Combine(scratch, "words.tsv");

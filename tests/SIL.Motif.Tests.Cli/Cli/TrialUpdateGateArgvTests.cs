@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
@@ -33,7 +34,7 @@ public sealed class TrialUpdateGateArgvTests
         };
         foreach (var argument in new[] { "trial", "--project", "missing.fwdata", "proposal/one", "--json" })
             start.ArgumentList.Add(argument);
-        start.Environment[MotifUpdateGate.TestNamespaceVariable] = gateNamespace;
+        start.Environment[MotifSettings.TestUpdateGateNamespace] = gateNamespace;
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();

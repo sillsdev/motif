@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -64,7 +65,7 @@ public sealed class FwDataProjectLoaderWritingSystemRepositoryTests
         FwDataProjectLoader.Init();
 
         Assert.Equal(
-            Path.GetFullPath(Environment.GetEnvironmentVariable(FwDataProjectLoader.SldrCachePathVariable)!),
+            Path.GetFullPath(Environment.GetEnvironmentVariable(MotifSettings.TestSldrCachePath)!),
             Sldr.SldrCachePath);
         Assert.Equal(Path.GetFullPath(ProcessWritingSystemRepository.SldrCachePath), Sldr.SldrCachePath);
     }
@@ -73,7 +74,7 @@ public sealed class FwDataProjectLoaderWritingSystemRepositoryTests
     public void InitKeepsSldrLookupsOffTheNetworkByDefault()
     {
         Assert.True(string.IsNullOrWhiteSpace(
-            Environment.GetEnvironmentVariable(FwDataProjectLoader.SldrOnlineVariable)));
+            Environment.GetEnvironmentVariable(MotifSettings.SldrOnline)));
         FwDataProjectLoader.Init();
 
         var destination = Path.Combine(Path.GetTempPath(), "motif-sldr-offline-" + Guid.NewGuid().ToString("N"));

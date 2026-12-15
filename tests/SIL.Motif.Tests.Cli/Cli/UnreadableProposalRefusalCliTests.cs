@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -73,7 +74,7 @@ public sealed class UnreadableProposalRefusalCliTests : IDisposable
         Directory.CreateDirectory(_workerRoot);
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            [RunnerOptions.RootVariable] = _workerRoot,
+            [MotifSettings.WorkerRoot] = _workerRoot,
         };
         using var output = new StringWriter();
         using var error = new StringWriter();

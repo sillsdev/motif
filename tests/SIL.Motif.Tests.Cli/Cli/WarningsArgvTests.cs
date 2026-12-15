@@ -122,7 +122,7 @@ public sealed class WarningsArgvTests(PristineProjectFixture pristine) : IDispos
             CreateNoWindow = true,
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        start.Environment[RunnerOptions.RootVariable] = _root;
+        start.Environment[MotifSettings.WorkerRoot] = _root;
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

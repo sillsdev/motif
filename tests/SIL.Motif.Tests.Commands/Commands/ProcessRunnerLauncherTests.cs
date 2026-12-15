@@ -39,7 +39,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         Assert.Equal(ProcessRunnerEnvironmentInitializer.Namespace,
             Environment.GetEnvironmentVariable(RunnerOptions.NamespaceVariable));
         Assert.Equal(ProcessRunnerEnvironmentInitializer.Root,
-            Environment.GetEnvironmentVariable(RunnerOptions.RootVariable));
+            Environment.GetEnvironmentVariable(MotifSettings.WorkerRoot));
         using var scratch = pristine.NewScratch();
         var path = scratch.ProjectId.Path;
         Guid wordformId = Guid.Empty;
@@ -251,7 +251,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     private static SortedDictionary<string, string?> MotifVariables()
     {
         var variables = new SortedDictionary<string, string?>(StringComparer.Ordinal);
-        foreach (var name in RunnerVariables.Append(RunnerOptions.NamespaceVariable).Append(RunnerOptions.RootVariable))
+        foreach (var name in RunnerVariables.Append(RunnerOptions.NamespaceVariable).Append(MotifSettings.WorkerRoot))
             variables[name] = Environment.GetEnvironmentVariable(name);
         return variables;
     }

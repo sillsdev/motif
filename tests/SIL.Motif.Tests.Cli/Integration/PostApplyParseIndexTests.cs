@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
@@ -97,7 +98,7 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
             async Task<(int ExitCode, string Output, string Error)> Run(params string[] arguments)
             {
                 var start = CliProcess.Start(options, arguments);
-                start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+                start.Environment[MotifSettings.DeveloperCommands] = "1";
                 if (arguments[0] == "project") start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
                 start.Environment[PanGlossExecutable.PathVariable] = PanGlossExecutable.TryLocate()!;
                 start.Environment["XDG_DATA_HOME"] = Path.Combine(root, "xdg");

@@ -939,7 +939,7 @@ public static partial class BacklogCommands
 
     // The session the call is logged under: an MCP identity's last part, or MOTIF_SESSION at the CLI.
     private static string? Session() => CallerIdentity.McpCaller is { } mcp ? mcp[(mcp.LastIndexOf('/') + 1)..]
-        : Environment.GetEnvironmentVariable(CallLog.SessionVariable) is { Length: > 0 } session ? session : null;
+        : MotifSettings.Text(MotifSettings.Session) is { Length: > 0 } session ? session : null;
 
     private static Refusal? UnknownLabel(BacklogRepository repository, IReadOnlyList<string> labels)
     {

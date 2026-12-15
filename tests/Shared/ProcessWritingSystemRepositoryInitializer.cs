@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Runtime.CompilerServices;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -16,8 +17,8 @@ internal static class ProcessWritingSystemRepositoryInitializer
         // Configure locks before LibLCM starts so the host and its children share one repository lock.
         ConfigureWorkerLocks();
         // A developer who opts into online lookups must not make the suite, or the runners it starts, use the network.
-        Environment.SetEnvironmentVariable(FwDataProjectLoader.SldrOnlineVariable, null);
-        Environment.SetEnvironmentVariable(FwDataProjectLoader.SldrCachePathVariable, ProcessWritingSystemRepository.SldrCachePath);
+        Environment.SetEnvironmentVariable(MotifSettings.SldrOnline, null);
+        Environment.SetEnvironmentVariable(MotifSettings.TestSldrCachePath, ProcessWritingSystemRepository.SldrCachePath);
 #if MOTIF_TESTS_SUPPORT
         ProcessMemoryDiagnostics.WriteStartupCheckpoint("test host before bundled ICU initialization");
 #endif
@@ -30,10 +31,10 @@ internal static class ProcessWritingSystemRepositoryInitializer
 
     private static void ConfigureWorkerLocks()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(WorkerLockPaths.TestRegistryNamespaceVariable)))
-            Environment.SetEnvironmentVariable(WorkerLockPaths.TestRegistryNamespaceVariable, ProcessIdentity.Name);
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(WorkerLockPaths.TestLockNamespaceVariable)))
-            Environment.SetEnvironmentVariable(WorkerLockPaths.TestLockNamespaceVariable,
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(MotifSettings.TestWorkerLockRegistryNamespace)))
+            Environment.SetEnvironmentVariable(MotifSettings.TestWorkerLockRegistryNamespace, ProcessIdentity.Name);
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(MotifSettings.TestWorkerLockNamespace)))
+            Environment.SetEnvironmentVariable(MotifSettings.TestWorkerLockNamespace,
                 Path.Combine(TestTempDirectory.RunRoot, "SIL.Motif.Tests.WorkerLockRegistries", ProcessIdentity.Name));
     }
 }

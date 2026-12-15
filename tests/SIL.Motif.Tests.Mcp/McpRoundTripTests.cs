@@ -1586,7 +1586,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         {
             EnvironmentVariables = new Dictionary<string, string?>
             {
-                [RunnerOptions.RootVariable] = project.ManagedRoot,
+                [MotifSettings.WorkerRoot] = project.ManagedRoot,
             },
             Name = "motif process regression",
             Command = BuildOutput.Cli,

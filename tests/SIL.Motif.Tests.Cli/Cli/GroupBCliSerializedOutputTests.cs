@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Assess;
@@ -112,7 +113,7 @@ public sealed class GroupBCliSerializedOutputTests(PristineProjectFixture pristi
             using var error = new StringWriter();
             string[] arguments = ["assess", Path.Combine(_root, "absent.fwdata"), "--summary", "--json"];
             var code = global::SIL.Motif.Cli.Program.Run(cursor is null ? arguments : [.. arguments, "--cursor", cursor], output, error,
-                new Dictionary<string, string?>(StringComparer.Ordinal) { [RunnerOptions.RootVariable] = _root }, static (_, _) => { },
+                new Dictionary<string, string?>(StringComparer.Ordinal) { [MotifSettings.WorkerRoot] = _root }, static (_, _) => { },
                 _ => CommandOutcome<AssessCommandResponse>.Success(response));
             Assert.True(code == 0, error.ToString() + output);
             Assert.True(Encoding.UTF8.GetByteCount(output.ToString()) <= 8192, "page " + pages + " is over 8 KB");

@@ -23,7 +23,7 @@ public static class PrivateManagedRoot
         var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
             environment[(string)entry.Key] = (string?)entry.Value;
-        environment[RunnerOptions.RootVariable] = Path.Combine(directory, "managed-root");
+        environment[MotifSettings.WorkerRoot] = Path.Combine(directory, "managed-root");
         return AmbientEnvironment.Push(environment);
     }
 

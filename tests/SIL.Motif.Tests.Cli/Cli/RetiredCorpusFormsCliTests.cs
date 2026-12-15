@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Worker;
 using Xunit;
 
@@ -14,7 +15,7 @@ public sealed class RetiredCorpusFormsCliTests : IDisposable
     {
         var output = new StringWriter();
         var errors = new StringWriter();
-        var environment = new Dictionary<string, string?> { [RunnerOptions.RootVariable] = _root };
+        var environment = new Dictionary<string, string?> { [MotifSettings.WorkerRoot] = _root };
         var exit = global::SIL.Motif.Cli.Program.Run(argv, output, errors, environment, (_, _) => { });
         return (exit, output + errors.ToString());
     }

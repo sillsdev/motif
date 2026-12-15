@@ -236,7 +236,7 @@ public static class MotifSchema
     /// <summary>Lets a test fail one named store's metadata read as a storage outage does.</summary>
     private static void ThrowInjectedStorageFault(SqliteConnection connection)
     {
-        var target = Environment.GetEnvironmentVariable("MOTIF_TEST_STORAGE_UNAVAILABLE_FOR");
+        var target = MotifSettings.Text(MotifSettings.TestStorageUnavailableFor);
         if (target is null) return;
         var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(connection.DataSource), comparison))
