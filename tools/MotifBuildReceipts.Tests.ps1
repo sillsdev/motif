@@ -9,20 +9,8 @@ function Assert-Equal {
     if ($Expected -ne $Actual) { throw "$Message Expected '$Expected', got '$Actual'." }
 }
 
-$saved = $env:MOTIF_ADMIT_MAX_WAIT_SECONDS
 $base = Join-Path ([IO.Path]::GetTempPath()) ("motif-receipts-test-" + [guid]::NewGuid().ToString('N'))
 try {
-    $env:MOTIF_ADMIT_MAX_WAIT_SECONDS = $null
-    Assert-Equal 7200 (Get-MotifAdmitMaxWaitSeconds) 'Unset means the default wait.'
-    $env:MOTIF_ADMIT_MAX_WAIT_SECONDS = ''
-    Assert-Equal 7200 (Get-MotifAdmitMaxWaitSeconds) 'Empty means the default wait.'
-    $env:MOTIF_ADMIT_MAX_WAIT_SECONDS = 'soon'
-    Assert-Equal 7200 (Get-MotifAdmitMaxWaitSeconds) 'Garbage means the default wait.'
-    $env:MOTIF_ADMIT_MAX_WAIT_SECONDS = '0'
-    Assert-Equal 7200 (Get-MotifAdmitMaxWaitSeconds) 'Zero means the default wait.'
-    $env:MOTIF_ADMIT_MAX_WAIT_SECONDS = '90'
-    Assert-Equal 90 (Get-MotifAdmitMaxWaitSeconds) 'A positive number is used.'
-
     New-Item -ItemType Directory -Path $base | Out-Null
     & git -C $base init -q
     & (Get-Module MotifBuildReceipts) { $script:ReceiptMaxLines = 20; $script:ReceiptKeepLines = 10 }
@@ -32,7 +20,6 @@ try {
     Assert-Equal 25 (($lines[-1] | ConvertFrom-Json).n) 'The newest line survives the trim.'
 }
 finally {
-    $env:MOTIF_ADMIT_MAX_WAIT_SECONDS = $saved
     Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
 }
 Write-Host 'MotifBuildReceipts tests passed.'

@@ -170,11 +170,10 @@ added nothing measurable. `build.ps1` ends the server on that pipe in a `finally
 (`Stop-MotifSeedCompiler` kills only the `VBCSCompiler` whose command line names that pipe). Every other build keeps the sandbox policy:
 `Set-MotifBuildProcessPolicy` sets no compiler server and no node reuse. A caller-set `UseSharedCompilation` or `SharedCompilationId` wins in both; a caller-set `SharedCompilationId` names a server the caller owns, so `build.ps1` does not shut it down.
 
-## Waits, leases and receipts
+## Waits and receipts
 
-`build.ps1` leases its MSBuild node count with `stile admit --lease --hold-pid` around restore and compile; `test.ps1` waits for a
-machine-wide test slot first (`MOTIF_TEST_SLOTS` unchanged) and then leases one job per concurrent test process, so a lease is never
-held while waiting for a slot. The wait for admission ends after `MOTIF_ADMIT_MAX_WAIT_SECONDS` (default 7200); `MOTIF_ADMIT=0` skips
-it when an outer scheduler already leased the run. Every restore and every build or test run appends a JSON line under
+Motif's scripts do no admission. Whoever runs them does: `stile run --class normal -- pwsh ./build.ps1` and
+`stile run --class normal -- pwsh ./test.ps1 ...` (`background` for repeat loops, `urgent` only for release blockers). `test.ps1` still waits for a
+machine-wide test slot (`MOTIF_TEST_SLOTS` unchanged). On Windows, wrap the same way once your stile has `run --class`. Every restore and every build or test run appends a JSON line under
 `<git common dir>/motif-build-receipts/` (`restore.jsonl`, `runs.jsonl`, each trimmed to its newest 1000 lines past 2000);
 `pwsh tools/Get-BuildReceipts.ps1` prints the median and p90.

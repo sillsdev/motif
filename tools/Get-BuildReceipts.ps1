@@ -44,7 +44,7 @@ $restores = @(Get-Lines 'restore')
 foreach ($group in $restores | Group-Object result) { Write-Stat "restore $($group.Name)" $group.Group 'seconds'; Write-Stat "restore $($group.Name)" $group.Group 'changedFiles' }
 $runs = @(Get-Lines 'runs')
 foreach ($group in $runs | Group-Object mode) {
-    foreach ($field in 'admitWaitSeconds', 'buildSeconds', 'testSeconds', 'totalSeconds') { Write-Stat "run $($group.Name)" $group.Group $field }
+    foreach ($field in 'buildSeconds', 'testSeconds', 'totalSeconds') { Write-Stat "run $($group.Name)" $group.Group $field }
     "{0,-22} exit codes: {1}" -f "run $($group.Name)", (($group.Group | Group-Object exitCode | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ')
 }
 if ($restores.Count -eq 0 -and $runs.Count -eq 0) { "no receipts under $directory" }
