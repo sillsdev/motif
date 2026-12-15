@@ -25,9 +25,10 @@ internal static class CliStrings
     internal static string StorePruneSidecarOverBudget => Resources.GetString(nameof(StorePruneSidecarOverBudget))!;
     internal static string StorePruneKeptUserData => Resources.GetString(nameof(StorePruneKeptUserData))!;
     internal static string StorePruneUserDataFormat => Resources.GetString(nameof(StorePruneUserDataFormat))!;
-    internal static string StorePruneDryRunFormat => Resources.GetString(nameof(StorePruneDryRunFormat))!;
-    internal static string StorePruneDryRunGroup => Resources.GetString(nameof(StorePruneDryRunGroup))!;
-    internal static string StorePruneDryRunRetained => Resources.GetString(nameof(StorePruneDryRunRetained))!;
-    internal static string StorePruneDryRunMore => Resources.GetString(nameof(StorePruneDryRunMore))!;
-    internal static string StorePruneDryRunNoRetainer => Resources.GetString(nameof(StorePruneDryRunNoRetainer))!;
+    internal static string StorePrunePlanFormat => Resources.GetString(nameof(StorePrunePlanFormat))!;
+    internal static string StorePrunePlanGroup => Resources.GetString(nameof(StorePrunePlanGroup))!;
+    internal static string StorePrunePlanRetained => Resources.GetString(nameof(StorePrunePlanRetained))!;
+    internal static string StorePrunePlanFile => Resources.GetString(nameof(StorePrunePlanFile))!;
+    internal static string StorePrunePlanMore => Resources.GetString(nameof(StorePrunePlanMore))!;
+    internal static string StorePrunePlanNoRetainer => Resources.GetString(nameof(StorePrunePlanNoRetainer))!;
 }

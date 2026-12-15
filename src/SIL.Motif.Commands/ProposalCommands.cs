@@ -2599,7 +2599,7 @@ public static partial class ProposalCommands
                 }
                 else beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind");
                 TryPostApplyStep("release of the Trial evidence and states this Apply superseded",
-                    "Run `motif store prune --project " + quotedProject + "` to release them.", () =>
+                    "Run `motif store prune --project " + quotedProject + "`, then repeat it with the plan id and --apply --plan, to release them.", () =>
                 {
                     // A busy lease leaves a marker; the project's next Assess or Trial finishes the release.
                     using var releaseLease = ProjectParseLease.TryAcquire(database);

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Assess;
@@ -69,28 +70,38 @@ public static class ReviewInputArtifacts
         SweepUnderLease(database);
     }
 
-    internal static void TrySweep(MotifDatabase database)
+    internal static void TrySweep(MotifDatabase database, IReadOnlySet<string>? allowed = null)
     {
         using var lease = NewOwner(database.FullPath);
-        if (lease.TryAcquire()) SweepUnderLease(database);
+        if (lease.TryAcquire()) SweepUnderLease(database, allowed);
     }
 
-    internal static void SweepUnderLease(MotifDatabase database)
+    internal static void SweepUnderLease(MotifDatabase database, IReadOnlySet<string>? allowed = null)
     {
-        var directory = Path.GetFullPath(database.FullPath) + ".review-inputs";
-        if (Directory.Exists(directory) && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return;
+        using var connection = database.OpenConnection();
+        foreach (var path in Unretained(connection, null, database.FullPath))
+            if (allowed is null || allowed.Contains(path)) File.Delete(path);
+    }
+
+    /// <summary>The files a sweep removes: review inputs, ledgers and Before files no retained report or Trial Job still needs.</summary>
+    internal static IReadOnlyList<string> Unretained(SqliteConnection connection, SqliteTransaction? transaction, string databasePath)
+    {
+        var directory = Path.GetFullPath(databasePath) + ".review-inputs";
+        if (Directory.Exists(directory) && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return [];
+        var doomed = new List<string>();
         var retained = new HashSet<string>(StringComparer.Ordinal);
         var protectedJobs = new HashSet<string>(StringComparer.Ordinal);
         var publishedJobs = new HashSet<string>(StringComparer.Ordinal);
         var before = new HashSet<string>(StringComparer.Ordinal);
         var ledgers = new HashSet<string>(StringComparer.Ordinal);
-        using var connection = database.OpenConnection();
         using (var exists = connection.CreateCommand())
         {
+            exists.Transaction = transaction;
             exists.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ReviewReports';";
             if (exists.ExecuteScalar() is not null)
             {
                 using var reports = connection.CreateCommand();
+                reports.Transaction = transaction;
                 reports.CommandText = "SELECT TrialJobId, InputReferencesJson, DetailAvailable FROM ReviewReports;";
                 using var reader = reports.ExecuteReader();
                 while (reader.Read())
@@ -111,12 +122,14 @@ public static class ReviewInputArtifacts
         var statuses = new Dictionary<string, string>(StringComparer.Ordinal);
         using (var proposals = connection.CreateCommand())
         {
+            proposals.Transaction = transaction;
             proposals.CommandText = "SELECT ProposalId, Status FROM Proposals;";
             using var reader = proposals.ExecuteReader();
             while (reader.Read()) statuses[reader.GetString(0)] = reader.GetString(1);
         }
         using (var jobs = connection.CreateCommand())
         {
+            jobs.Transaction = transaction;
             jobs.CommandText = "SELECT JobId, Status, InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind = $kind;";
             jobs.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
             using var reader = jobs.ExecuteReader();
@@ -135,29 +148,30 @@ public static class ReviewInputArtifacts
                 }
             }
         }
-        SweepSidecars(Path.GetFullPath(database.FullPath) + ".review-before", before);
-        SweepSidecars(Path.GetFullPath(database.FullPath) + ".review-evidence", ledgers);
-        if (!Directory.Exists(directory)) return;
+        doomed.AddRange(UnretainedSidecars(Path.GetFullPath(databasePath) + ".review-before", before));
+        doomed.AddRange(UnretainedSidecars(Path.GetFullPath(databasePath) + ".review-evidence", ledgers));
+        if (!Directory.Exists(directory)) return doomed;
         foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
         {
             var digest = Path.GetFileNameWithoutExtension(path);
-            if (digest.Length == 64 && digest.All(Uri.IsHexDigit) && !retained.Contains(digest)) File.Delete(path);
+            if (digest.Length == 64 && digest.All(Uri.IsHexDigit) && !retained.Contains(digest)) doomed.Add(path);
         }
         foreach (var path in Directory.EnumerateFiles(directory, "*.tmp"))
         {
             var parts = Path.GetFileName(path).Split('.');
             if (parts.Length == 3 && parts[0].Length == 64 && parts[0].All(Uri.IsHexDigit) &&
-                Guid.TryParseExact(parts[1], "N", out _)) File.Delete(path);
+                Guid.TryParseExact(parts[1], "N", out _)) doomed.Add(path);
         }
+        return doomed;
     }
 
-    private static void SweepSidecars(string directory, HashSet<string> retained)
+    private static IEnumerable<string> UnretainedSidecars(string directory, HashSet<string> retained)
     {
-        if (!Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return;
+        if (!Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) yield break;
         foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
         {
             var key = Path.GetFileNameWithoutExtension(path);
-            if (key.Length == 64 && key.All(Uri.IsHexDigit) && !retained.Contains(key)) File.Delete(path);
+            if (key.Length == 64 && key.All(Uri.IsHexDigit) && !retained.Contains(key)) yield return path;
         }
     }
 

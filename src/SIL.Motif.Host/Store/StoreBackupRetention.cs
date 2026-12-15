@@ -89,24 +89,34 @@ public static class StoreBackupRetention
     /// </summary>
     /// <returns>The files removed and the bytes they held.</returns>
     public static (IReadOnlyList<string> Removed, long Bytes) RemoveSchemaBackups(string storePath, string root,
-        string reason, int currentSchema)
+        string reason, int currentSchema, IReadOnlySet<string>? allowed = null)
     {
         var removed = new List<string>();
         long bytes = 0;
-        var covered = -1;
-        if (Directory.Exists(root))
-            foreach (var directory in Directory.EnumerateDirectories(root))
-                if (Describe(directory, reason, currentSchema) is { Newer: false, HasReceipt: true } folder &&
-                    !IsReparsePoint(directory))
-                    covered = Math.Max(covered, folder.Schema);
-        foreach (var candidate in Siblings(storePath, currentSchema).Where(sibling => sibling.Schema <= covered).ToArray())
+        foreach (var candidate in SchemaBackupCandidates(storePath, root, reason, currentSchema))
         {
+            if (allowed is not null && !allowed.Contains(candidate.Path)) continue;
             try { candidate.Delete(); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { continue; }
             removed.Add(candidate.Path);
             bytes += candidate.Bytes;
         }
         return (removed, bytes);
+    }
+
+    /// <summary>The files <see cref="RemoveSchemaBackups"/> would delete now, without deleting any.</summary>
+    public static IReadOnlyList<string> SchemaBackupsToRemove(string storePath, string root, string reason, int currentSchema) =>
+        [.. SchemaBackupCandidates(storePath, root, reason, currentSchema).Select(candidate => candidate.Path)];
+
+    private static Candidate[] SchemaBackupCandidates(string storePath, string root, string reason, int currentSchema)
+    {
+        var covered = -1;
+        if (Directory.Exists(root))
+            foreach (var directory in Directory.EnumerateDirectories(root))
+                if (Describe(directory, reason, currentSchema) is { Newer: false, HasReceipt: true } folder &&
+                    !IsReparsePoint(directory))
+                    covered = Math.Max(covered, folder.Schema);
+        return [.. Siblings(storePath, currentSchema).Where(sibling => sibling.Schema <= covered)];
     }
 
     private static IEnumerable<Candidate> Siblings(string storePath, int currentSchema)

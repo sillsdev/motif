@@ -209,9 +209,11 @@ public sealed class WorkspaceCleaner
 
     /// <summary>
     /// Retains effects for seven days, with a 64 MiB per-project budget after a one-day writer grace.
-    /// Abandoned sibling staging files follow the same policy. Only owned regular files are eligible.
+    /// Abandoned sibling staging files follow the same policy. Only owned regular files are eligible. With
+    /// <paramref name="preview"/> it lists what would go and deletes nothing.
     /// </summary>
-    public WorkspaceCleanupResult CleanupEffects(string projectKey, DateTimeOffset? now = null)
+    public WorkspaceCleanupResult CleanupEffects(string projectKey, DateTimeOffset? now = null, bool preview = false,
+        IReadOnlySet<string>? allowed = null)
     {
         if (!IsSafeSegment(projectKey))
             return Failure(_ownership.WorkerRoot, "Project key must be one safe path segment.");
@@ -241,6 +243,13 @@ public sealed class WorkspaceCleaner
                 var age = utc - file.LastWriteTimeUtc;
                 if (age < TimeSpan.FromDays(7) && (bytes <= 64L * 1024 * 1024 || age < TimeSpan.FromDays(1)))
                     continue;
+                if (preview)
+                {
+                    deleted.Add(file.FullName);
+                    bytes -= file.Length;
+                    continue;
+                }
+                if (allowed is not null && !allowed.Contains(file.FullName)) continue;
                 var result = DeleteExact(file.FullName);
                 deleted.AddRange(result.DeletedPaths);
                 failures.AddRange(result.Failures);

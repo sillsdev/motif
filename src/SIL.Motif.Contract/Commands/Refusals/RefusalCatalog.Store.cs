@@ -7,8 +7,9 @@ public static partial class RefusalCatalog
     private static IEnumerable<RefusalSpec> SpecsStore() =>
     [
         Spec(RefusalCodes.StoreBackupNoStore, FailureReason.NotFound),
-        Spec(RefusalCodes.StorePruneDryRunNoStore, FailureReason.Refused),
-        Spec(RefusalCodes.StorePruneDryRunNoTempSpace, FailureReason.Refused),
+        Spec(RefusalCodes.StorePrunePlanNoStore, FailureReason.Refused),
+        Spec(RefusalCodes.StorePrunePlanRequired, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.StorePrunePlanStale, FailureReason.Refused),
         Spec(RefusalCodes.StoreBackupDestinationExists, FailureReason.InvalidArgument),
         Spec(RefusalCodes.StoreBackupDestinationHoldsBackup, FailureReason.InvalidArgument),
         Spec(RefusalCodes.StoreBackupDestinationIsFile, FailureReason.InvalidArgument),

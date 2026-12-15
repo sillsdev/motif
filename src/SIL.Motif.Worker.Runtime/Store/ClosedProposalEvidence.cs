@@ -79,9 +79,20 @@ internal static class ClosedProposalEvidence
     /// </summary>
     /// <param name="currentEvidence">The Assessments the project's current Evidence Set needs; they stay.</param>
     internal static ClosedEvidenceEviction Evict(SqliteConnection connection, SqliteTransaction transaction,
-        ProjectParseLease? lease, IReadOnlyCollection<string> currentEvidence, bool fullPass = false)
+        ProjectParseLease lease, IReadOnlyCollection<string> currentEvidence, bool fullPass = false)
     {
-        lease?.EnsureHeld(connection);
+        ArgumentNullException.ThrowIfNull(lease);
+        lease.EnsureHeld(connection);
+        using var plan = new RetentionPlan(connection, transaction);
+        var eviction = PlanEviction(connection, transaction, plan, currentEvidence, fullPass);
+        plan.Replay(lease, default, null);
+        return eviction;
+    }
+
+    /// <summary>Records what <see cref="Evict"/> would remove, deleting nothing.</summary>
+    internal static ClosedEvidenceEviction PlanEviction(SqliteConnection connection, SqliteTransaction transaction,
+        RetentionPlan plan, IReadOnlyCollection<string> currentEvidence, bool fullPass = false)
+    {
         var proposals = EvictableProposals(connection, transaction)
             .Where(id => AssessmentRetention.CountPhonologyExampleSetReferences(connection, transaction, id) == 0)
             .ToHashSet(StringComparer.Ordinal);
@@ -138,21 +149,29 @@ internal static class ClosedProposalEvidence
                 }
         }
 
-        foreach (var key in keys) Execute(connection, transaction, "DELETE FROM Reports WHERE ReportId = $id;", ExportBindingPrefix + key);
-        foreach (var report in reviewReports)
-            Execute(connection, transaction, "DELETE FROM ReviewReports WHERE ReportId = $id;", report);
-        foreach (var job in jobIds)
-            Execute(connection, transaction, "DELETE FROM Jobs WHERE JobId = $id;", job);
+        var reportIds = keys.Select(key => ExportBindingPrefix + key).ToArray();
+        plan.RecordJobs(jobIds, reviewReports, reportIds);
         if (owners.Count == 0 && !fullPass) return ClosedEvidenceEviction.None;
 
         var sweep = fullPass ? proposals : owners;
         var before = AssessmentCounts(connection, transaction, sweep);
-        var assessments = AssessmentRetention.SweepClosedProposals(connection, transaction, lease, sweep, currentEvidence,
+        var assessments = AssessmentRetention.PlanClosedProposals(connection, transaction, plan, sweep, currentEvidence,
             out var invocations);
         var after = AssessmentCounts(connection, transaction, sweep);
         var released = owners.Concat(before.Where(pair => after.GetValueOrDefault(pair.Key) < pair.Value).Select(pair => pair.Key))
             .ToHashSet(StringComparer.Ordinal);
         return new ClosedEvidenceEviction(released.Count, jobIds.Count, assessments, invocations, keys);
+    }
+
+    /// <summary>Deletes the export bindings, review reports and Trial Jobs of an eviction.</summary>
+    internal static void DeleteJobRows(SqliteConnection connection, SqliteTransaction transaction,
+        IEnumerable<string> reportIds, IEnumerable<string> reviewReportIds, IEnumerable<string> jobIds)
+    {
+        foreach (var report in reportIds) Execute(connection, transaction, "DELETE FROM Reports WHERE ReportId = $id;", report);
+        foreach (var report in reviewReportIds)
+            Execute(connection, transaction, "DELETE FROM ReviewReports WHERE ReportId = $id;", report);
+        foreach (var job in jobIds)
+            Execute(connection, transaction, "DELETE FROM Jobs WHERE JobId = $id;", job);
     }
 
     private static Dictionary<string, int> AssessmentCounts(SqliteConnection connection, SqliteTransaction transaction,
@@ -174,38 +193,52 @@ internal static class ClosedProposalEvidence
     /// An export written less than an hour ago and not yet bound is left, because a publisher moves the file before it
     /// records the binding.
     /// </summary>
-    internal static SidecarSweep SweepFiles(MotifDatabase database, CancellationToken cancellationToken = default)
+    internal static SidecarSweep SweepFiles(MotifDatabase database, CancellationToken cancellationToken = default,
+        IReadOnlySet<string>? allowed = null)
     {
         long removed = 0;
+        IReadOnlyList<string> unbound;
+        using (var connection = database.OpenConnection()) unbound = UnboundExports(connection, null, database.FullPath);
+        foreach (var path in unbound.Where(path => allowed is null || allowed.Contains(path)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            removed += Delete(path);
+        }
+
+        var before = Size(database);
+        try { ReviewInputArtifacts.TrySweep(database, allowed); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        var kept = Size(database);
+        return new SidecarSweep(removed + Math.Max(0, before - kept), kept);
+    }
+
+    /// <summary>The export files no stored binding names that are old enough for a publisher to have bound them.</summary>
+    internal static IReadOnlyList<string> UnboundExports(SqliteConnection connection, SqliteTransaction? transaction,
+        string databasePath)
+    {
         var bound = new HashSet<string>(StringComparer.Ordinal);
-        using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
+            command.Transaction = transaction;
             command.CommandText = "SELECT ReportId FROM Reports WHERE Kind = 'trial-export-binding';";
             using var reader = command.ExecuteReader();
             while (reader.Read())
                 if (reader.GetString(0).StartsWith(ExportBindingPrefix, StringComparison.Ordinal))
                     bound.Add(reader.GetString(0)[ExportBindingPrefix.Length..]);
         }
-        var exports = MotifDatabase.TrialExportDirectory(Path.GetFullPath(database.FullPath));
+        var doomed = new List<string>();
+        var exports = MotifDatabase.TrialExportDirectory(Path.GetFullPath(databasePath));
         try
         {
             if (Directory.Exists(exports) && (File.GetAttributes(exports) & FileAttributes.ReparsePoint) == 0)
                 foreach (var path in Directory.EnumerateFiles(exports, "*.json"))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
                     var key = Path.GetFileName(path).Split('.')[0];
-                    if (bound.Contains(key) || DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < UnboundAge) continue;
-                    removed += Delete(path);
+                    if (!bound.Contains(key) && DateTime.UtcNow - File.GetLastWriteTimeUtc(path) >= UnboundAge) doomed.Add(path);
                 }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-
-        var before = Size(database);
-        try { ReviewInputArtifacts.TrySweep(database); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        var kept = Size(database);
-        return new SidecarSweep(removed + Math.Max(0, before - kept), kept);
+        return doomed;
     }
 
     /// <summary>The bytes the three sidecar folders hold now.</summary>
@@ -238,7 +271,7 @@ internal static class ClosedProposalEvidence
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return 0; }
     }
 
-    private static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql, string id)
+    internal static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql, string id)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;

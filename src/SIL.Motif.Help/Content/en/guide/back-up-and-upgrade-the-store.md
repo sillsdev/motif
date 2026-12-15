@@ -35,7 +35,7 @@ Motif also refuses a store made by a newer version. Install the newer Motif, or 
 
 ## Prune and relocate
 
-[`store prune`](cmd:store%20prune) removes old measurements that no retained evidence needs, and reclaims space.
+[`store prune`](cmd:store%20prune) first reports what it would remove, with a plan id, and changes nothing. `store prune --apply --plan` with that id then removes exactly that, old measurements that no retained evidence needs and the files beside the store, and reclaims space; if the store or those files changed since the plan, it refuses and removes nothing.
 
 [`store relocate`](cmd:store%20relocate) points a store at a project that you copied or moved. Use it when Motif says the store belongs to a different project. It requires `--confirm "<phrase>"`; the command page gives the phrase.
 

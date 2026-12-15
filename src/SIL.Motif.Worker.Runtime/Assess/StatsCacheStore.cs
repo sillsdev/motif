@@ -129,7 +129,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
     /// </summary>
     public (int Pruned, int UnownedCount, long UnownedBytes, bool SizeComplete, string Parent,
         IReadOnlyDictionary<string, int> Kept) Reclaim(MotifDatabase database, ProjectParseLease lease,
-        IReadOnlyCollection<string> invocations, TimeSpan? unreferencedAfter = null)
+        IReadOnlyCollection<string> invocations, TimeSpan? unreferencedAfter = null, IReadOnlySet<string>? allowed = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(lease);
@@ -171,7 +171,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
                 if (!cacheLock.TryAcquire()) { Keep("inUse"); continue; }
                 if (!MarkerMatchesProject(owner)) continue;
                 var state = StoreReferenceStatus(database.FullPath, directory);
-                if (state == ReferenceState.Referenced && retry) File.Delete(pending);
+                if (state == ReferenceState.Referenced && retry && allowed is null) File.Delete(pending);
                 var expired = IsOlderThan(directory, cache, cutoff);
                 if (state != ReferenceState.Unreferenced || (!candidate && !retry && !expired) ||
                     !ContainsOnlyOwnedEntries(directory))
@@ -184,6 +184,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
                     });
                     continue;
                 }
+                if (allowed is not null && !allowed.Contains(directory)) { Keep("unknown"); continue; }
                 Directory.Delete(directory, recursive: true);
                 try { File.Delete(owner); File.Delete(pending); }
                 catch (IOException) { }
@@ -201,9 +202,10 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
                 if (Directory.Exists(directory) || !MarkerMatchesProject(owner)) continue;
                 using var cacheLock = StatsCacheLock.Create(directory);
                 if (!cacheLock.TryAcquire() || Directory.Exists(directory) || !MarkerMatchesProject(owner)) continue;
+                if (allowed is not null && !allowed.Contains(owner)) continue;
                 File.Delete(owner);
                 var pending = directory + ".prune";
-                if (IsPending(pending)) File.Delete(pending);
+                if (IsPending(pending) && (allowed is null || allowed.Contains(pending))) File.Delete(pending);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -211,6 +213,53 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
         return (pruned, unowned, unownedBytes, sizeComplete, root, kept);
 
         void Keep(string reason) => kept[reason] = kept.GetValueOrDefault(reason) + 1;
+    }
+
+    /// <summary>
+    /// The run folders and markers <see cref="Reclaim"/> would delete now, with the store read through
+    /// <paramref name="connection"/> so a plan sees the references that remain after its removals. Nothing is written or locked.
+    /// </summary>
+    public IReadOnlyList<string> ReclaimCandidates(SqliteConnection connection, SqliteTransaction? transaction,
+        IReadOnlyCollection<string> invocations, TimeSpan? unreferencedAfter = null)
+    {
+        var root = Path.Combine(_ownership.WorkerRoot, RootSegment);
+        RequireOwned(root);
+        var doomed = new List<string>();
+        if (!Directory.Exists(root)) return doomed;
+        var cutoff = DateTime.UtcNow - (unreferencedAfter ?? MaximumAge());
+        var candidates = invocations.ToHashSet(StringComparer.Ordinal);
+        foreach (var directory in Directory.EnumerateDirectories(root))
+        {
+            try
+            {
+                var owner = OwnerPath(directory);
+                if (!_ownership.IsOwned(directory) || !MarkerMatchesProject(owner)) continue;
+                var pending = directory + ".prune";
+                var candidate = candidates.Contains(Path.GetFileName(directory)) ||
+                    candidates.Any(value => SamePath(value, directory));
+                var retry = IsPending(pending);
+                var state = StoreReferenceStatus(connection, transaction, directory);
+                var expired = IsOlderThan(directory, Path.Combine(directory, "stats.sqlite"), cutoff);
+                if (state != ReferenceState.Unreferenced || (!candidate && !retry && !expired) ||
+                    !ContainsOnlyOwnedEntries(directory)) continue;
+                doomed.Add(directory);
+                doomed.Add(owner);
+                if (retry || candidate) doomed.Add(pending);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        foreach (var owner in Directory.EnumerateFiles(root, "*.owner"))
+        {
+            try
+            {
+                var directory = owner[..^".owner".Length];
+                if (Directory.Exists(directory) || !MarkerMatchesProject(owner)) continue;
+                doomed.Add(owner);
+                if (IsPending(directory + ".prune")) doomed.Add(directory + ".prune");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        return doomed;
     }
 
     private bool TryMeasure(string directory, out long bytes)
@@ -291,6 +340,20 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
             command.CommandText = "PRAGMA user_version;";
             if (Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) != MotifSchema.CurrentSchema)
                 return ReferenceState.Unknown;
+            return StoreReferenceStatus(connection, null, directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException or ArgumentException)
+        {
+            return ReferenceState.Unknown;
+        }
+    }
+
+    private static ReferenceState StoreReferenceStatus(SqliteConnection connection, SqliteTransaction? transaction, string directory)
+    {
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
             command.CommandText = """
                 SELECT 1 FROM Assessments WHERE InvocationId = $invocation
                 UNION ALL SELECT 1 FROM RetainedInvocations WHERE ArtifactInvocationId = $invocation

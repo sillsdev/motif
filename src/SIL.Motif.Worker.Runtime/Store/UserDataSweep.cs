@@ -26,10 +26,12 @@ namespace SIL.Motif.Worker.Store;
 /// <param name="Retained">
 /// A dry run only: the largest referenced entries with the stores and records that name them, so the pin can be found.
 /// </param>
+/// <param name="Paths">Every file and folder the sweep removed, or in a dry run would remove, sorted.</param>
 public sealed record UserDataSweepResult(int RunsRemoved, int SourcesRemoved, int BaselinesRemoved,
     int ProjectsForgotten, long BytesRemoved, long BytesKept, int UnreadableStores, IReadOnlyList<string> Failures,
     IReadOnlyDictionary<string, int>? Kept = null,
-    IReadOnlyList<SweepGroup>? Groups = null, IReadOnlyList<SweepRetained>? Retained = null);
+    IReadOnlyList<SweepGroup>? Groups = null, IReadOnlyList<SweepRetained>? Retained = null,
+    IReadOnlyList<string>? Paths = null);
 
 /// <summary>The entries of one family that share a disposition (<c>removed</c> or <c>kept</c>) and reason.</summary>
 public sealed record SweepGroup(string Family, string Disposition, string Reason, int Count, long Bytes);
@@ -91,6 +93,7 @@ public sealed class UserDataSweep
     private readonly IReadOnlyCollection<string> _alsoLive;
     private readonly HeldStore? _held;
     private readonly bool _dryRun;
+    private readonly IReadOnlySet<string>? _allowed;
 
     /// <summary>
     /// Creates a sweep of <paramref name="root"/>, the folder that holds the machine store. <paramref name="alsoLive"/>
@@ -98,8 +101,9 @@ public sealed class UserDataSweep
     /// </summary>
     public UserDataSweep(string root, KnownProjectRegistry projects, TimeProvider? clock = null,
         UserDataSweepOptions? options = null, IReadOnlyCollection<string>? alsoLive = null,
-        HeldStore? held = null, bool dryRun = false)
+        HeldStore? held = null, bool dryRun = false, IReadOnlySet<string>? allowed = null)
     {
+        _allowed = allowed;
         _held = held;
         _dryRun = dryRun;
         _alsoLive = alsoLive ?? [];
@@ -115,12 +119,12 @@ public sealed class UserDataSweep
     /// <paramref name="minimumAge"/> goes, counting <paramref name="storePath"/> as live. Cancelling stops the sweep.
     /// </summary>
     public static UserDataSweepResult SweepAfterRelease(string root, string storePath, TimeSpan minimumAge,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlySet<string>? allowed = null)
     {
         try
         {
             using var machine = MachineDatabase.Open(root);
-            return Release(machine, root, storePath, minimumAge, held: null, dryRun: false).Sweep(cancellationToken);
+            return Release(machine, root, storePath, minimumAge, held: null, dryRun: false, allowed).Sweep(cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -138,7 +142,7 @@ public sealed class UserDataSweep
     {
         try
         {
-            return Release(machine, root, storePath, minimumAge, held, dryRun: true).Sweep(cancellationToken);
+            return Release(machine, root, storePath, minimumAge, held, dryRun: true, allowed: null).Sweep(cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -147,9 +151,9 @@ public sealed class UserDataSweep
     }
 
     private static UserDataSweep Release(MachineDatabase machine, string root, string storePath, TimeSpan minimumAge,
-        HeldStore? held, bool dryRun) =>
+        HeldStore? held, bool dryRun, IReadOnlySet<string>? allowed) =>
         new(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions { MinimumAge = minimumAge },
-            alsoLive: [storePath], held: held, dryRun: dryRun);
+            alsoLive: [storePath], held: held, dryRun: dryRun, allowed: allowed);
 
     /// <summary>
     /// Releases the retained source folders named by <paramref name="sourceDigests"/> (the sha256 of each folder's
@@ -343,14 +347,16 @@ public sealed class UserDataSweep
     {
         var now = _clock.GetUtcNow().UtcDateTime;
         var failures = new List<string>();
+        var paths = new List<string>();
         foreach (var workspace in Directory.EnumerateDirectories(_root))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_dryRun || !Directory.Exists(Path.Combine(workspace, "artifacts", "effects"))) continue;
+            if (!Directory.Exists(Path.Combine(workspace, "artifacts", "effects"))) continue;
             try
             {
                 var cleaner = new WorkspaceCleaner(new WorkspaceOwnership(_root));
-                var result = cleaner.CleanupEffects(Path.GetFileName(workspace), new DateTimeOffset(now, TimeSpan.Zero));
+                var result = cleaner.CleanupEffects(Path.GetFileName(workspace), new DateTimeOffset(now, TimeSpan.Zero), _dryRun, _allowed);
+                paths.AddRange(result.DeletedPaths);
                 failures.AddRange(result.Failures.Select(failure => failure.Path + ": " + failure.Message));
             }
             catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
@@ -380,11 +386,13 @@ public sealed class UserDataSweep
             }
             if (File.Exists(marker) && now - File.GetLastWriteTimeUtc(marker) >= _options.ProjectGrace)
             {
+                if (_allowed is not null && !_allowed.Contains("known-project:" + project.WorkspaceKey)) continue;
                 if (!_dryRun)
                 {
                     _projects.Forget(project.WorkspaceKey);
                     File.Delete(marker);
                 }
+                paths.Add("known-project:" + project.WorkspaceKey);
                 forgotten++;
             }
             else missingProjects++;
@@ -493,7 +501,7 @@ public sealed class UserDataSweep
             : null;
         return new UserDataSweepResult(counts.GetValueOrDefault("assessment-runs"),
             counts.GetValueOrDefault("assessment-sources"), counts.GetValueOrDefault("baselines"), forgotten,
-            removedBytes, remaining, unreadable, failures, kept, groups, retained);
+            removedBytes, remaining, unreadable, failures, kept, groups, retained, [.. paths.Order(StringComparer.Ordinal)]);
 
         string KeptReason(Entry entry) => keptBy[entry];
 
@@ -519,13 +527,21 @@ public sealed class UserDataSweep
                     keptBy[entry] = "referenced";
                     if (sourceTokens.Contains(entry.Key)) return;
                 }
+                if (_allowed is not null && !_allowed.Contains(entry.Path))
+                {
+                    keptBy[entry] = "unplanned";
+                    return;
+                }
                 if (!_dryRun)
                 {
                     Delete(entry.Path);
                     foreach (var sidecar in new[] { entry.Path + ".owner", entry.Path + ".prune" })
-                        if (File.Exists(sidecar)) File.Delete(sidecar);
+                        if (File.Exists(sidecar) && (_allowed is null || _allowed.Contains(sidecar))) File.Delete(sidecar);
                 }
                 removedBy[entry] = reason;
+                paths.Add(entry.Path);
+                foreach (var sidecar in new[] { entry.Path + ".owner", entry.Path + ".prune" })
+                    if (_dryRun && File.Exists(sidecar)) paths.Add(sidecar);
                 removedBytes += entry.Bytes;
                 remaining -= entry.Bytes;
                 counts[entry.Family] = counts.GetValueOrDefault(entry.Family) + 1;
