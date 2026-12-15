@@ -18,7 +18,7 @@ namespace SIL.Motif.Commands.Queries;
 public static class TryWordSessions
 {
     private static readonly ConcurrentDictionary<string, WarmPanGlossPool> Pools = new(StringComparer.OrdinalIgnoreCase);
-    private static int _enabled = Environment.GetEnvironmentVariable("MOTIF_WARM_PARSER") == "0" ? -1 : 0;
+    private static int _enabled = MotifSettings.Text(MotifSettings.WarmParser) == "0" ? -1 : 0;
 
     /// <summary>Whether Try a Word uses resident sessions in this process.</summary>
     public static bool Enabled => _enabled > 0;

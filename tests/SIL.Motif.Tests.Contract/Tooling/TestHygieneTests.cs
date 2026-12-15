@@ -77,6 +77,15 @@ public sealed class TestHygieneTests
     public void ABannedSymbolFailsInSrcAndInTests(string path, string line) =>
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
+    [Fact]
+    public void AnEnvironmentReadFailsInSrcAndPassesInTests()
+    {
+        const string read = "var root = Environment.GetEnvironmentVariable(\"MOTIF_WORKER_ROOT\");";
+        Assert.Equal(["banned-symbol"],
+            TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", read)], []).Select(v => v.Rule).ToArray());
+        Assert.Empty(TestHygiene.Check([new("tests/SIL.Motif.Tests.Sample/SampleTests.cs", read)], []));
+    }
+
     [Theory]
     [InlineData("var done = process.WaitForExit(5000);")]
     [InlineData("process.Kill(entireProcessTree: true);")]

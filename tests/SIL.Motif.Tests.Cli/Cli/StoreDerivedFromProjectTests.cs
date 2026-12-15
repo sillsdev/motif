@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using System;
@@ -171,7 +172,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
 
         using var process = Process.Start(start)!;

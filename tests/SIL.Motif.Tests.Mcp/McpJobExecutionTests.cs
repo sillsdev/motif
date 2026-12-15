@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text.Json;
 using ModelContextProtocol.Client;
@@ -117,7 +118,7 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
                 CreateNoWindow = true,
             };
             start.ArgumentList.Add("mcp");
-            start.Environment[RunnerOptions.RootVariable] = root;
+            start.Environment[MotifSettings.WorkerRoot] = root;
             start.Environment[RunnerOptions.NamespaceVariable] = ownerNamespace ??
                 "motif-mcp-job-" + Guid.NewGuid().ToString("N");
             start.Environment[RunnerOptions.IdleVariable] = "1";

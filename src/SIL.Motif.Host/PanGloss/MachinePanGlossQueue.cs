@@ -38,7 +38,6 @@ public sealed class MachinePanGlossQueue : IDisposable
         "Global\\MotifPanGlossSlot-1",
     };
 
-    internal const string TestSlotNamespaceVariable = "MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE";
 
     // Machine leases are locks, not events, so polling is how a freed slot is noticed.
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
@@ -53,7 +52,7 @@ public sealed class MachinePanGlossQueue : IDisposable
 
     /// <summary>Creates a queue for the machine-wide slots, or an isolated test-process scope when configured.</summary>
     public MachinePanGlossQueue() : this(GetDefaultSlotNames(
-        Environment.GetEnvironmentVariable(TestSlotNamespaceVariable)))
+        MotifSettings.Text(MotifSettings.TestPanGlossSlotNamespace)))
     {
     }
 

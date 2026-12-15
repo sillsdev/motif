@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.IO;
 using System.Runtime.CompilerServices;
 using SIL.Motif.Worker;
@@ -13,7 +14,7 @@ internal static class CliTestWorkerRoot
     internal static void Install()
     {
         Directory.CreateDirectory(Root);
-        Environment.SetEnvironmentVariable(RunnerOptions.RootVariable, Root);
+        Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot, Root);
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             try { Directory.Delete(Root, recursive: true); }

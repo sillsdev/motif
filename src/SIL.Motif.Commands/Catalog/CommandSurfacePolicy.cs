@@ -8,9 +8,6 @@ namespace SIL.Motif.Commands.Catalog;
 /// </summary>
 public sealed class CommandSurfacePolicy
 {
-    /// <summary>The opt-in environment variable that enables developer-only commands.</summary>
-    public const string DeveloperCommandsEnvironmentVariable = "MOTIF_DEVELOPER_COMMANDS";
-
     /// <summary>The opt-in environment variable that declares the Autonomous audience.</summary>
     public const string AutonomousEnvironmentVariable = "MOTIF_AUTONOMOUS";
 

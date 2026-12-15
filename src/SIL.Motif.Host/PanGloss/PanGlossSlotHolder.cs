@@ -29,7 +29,7 @@ internal sealed record PanGlossSlotHolder(
     {
         var lockPath = WorkerLockPaths.GetLockPath(slotNames[0], machineWide: true);
         if (!OperatingSystem.IsWindows() ||
-            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(WorkerLockPaths.TestLockNamespaceVariable)))
+            !string.IsNullOrWhiteSpace(MotifSettings.Text(MotifSettings.TestWorkerLockNamespace)))
             return lockPath + ".holder";
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             "SIL", "Motif", Path.GetFileName(lockPath) + ".holder");

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.Motif.Host.LcmUtils;
 using System.Collections.Concurrent;
@@ -414,7 +415,7 @@ public sealed class ProcessWritingSystemRepositoryTests
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
-            start.Environment[RunnerOptions.RootVariable] = childWorkerRoot;
+            start.Environment[MotifSettings.WorkerRoot] = childWorkerRoot;
             start.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
             start.ArgumentList.Add("open");
             start.ArgumentList.Add(fwDataPath);

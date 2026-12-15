@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -35,9 +36,9 @@ public abstract class HelpTestBase
     {
         var start = new ProcessStartInfo(BuildOutput.Cli);
         if (developerCommands)
-            start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+            start.Environment[MotifSettings.DeveloperCommands] = "1";
         else
-            start.Environment.Remove(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable);
+            start.Environment.Remove(MotifSettings.DeveloperCommands);
 
         var result = CliInProcess.Run(start, arguments);
         return new CliRun(result.ExitCode, result.Output, result.Error);

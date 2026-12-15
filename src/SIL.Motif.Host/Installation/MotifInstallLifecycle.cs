@@ -137,7 +137,7 @@ public static class MotifInstallLifecycle
 
     private static void WriteUninstallTrace(string message)
     {
-        var tracePath = Environment.GetEnvironmentVariable("MOTIF_PACKAGE_UNINSTALL_TRACE");
+        var tracePath = MotifSettings.Text(MotifSettings.PackageUninstallTrace);
         if (string.IsNullOrWhiteSpace(tracePath))
             return;
         try

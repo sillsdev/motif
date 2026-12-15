@@ -18,7 +18,7 @@ public sealed class RunnerOptionsTests : IDisposable
 {
     private static readonly string[] RunnerVariables =
     [
-        RunnerOptions.RootVariable, RunnerOptions.NamespaceVariable, RunnerOptions.IdleVariable,
+        MotifSettings.WorkerRoot, RunnerOptions.NamespaceVariable, RunnerOptions.IdleVariable,
         RunnerOptions.LeaseVariable,
     ];
 
@@ -68,7 +68,7 @@ public sealed class RunnerOptionsTests : IDisposable
         var dataHome = Path.Combine(_directory, "xdg-data-not-created-yet");
 
         using (AmbientEnvironment.Push(new Dictionary<string, string?>
-            { ["XDG_DATA_HOME"] = dataHome, [RunnerOptions.RootVariable] = null }))
+            { ["XDG_DATA_HOME"] = dataHome, [MotifSettings.WorkerRoot] = null }))
             Assert.Equal(Path.Combine(dataHome, "SIL", "Motif"), RunnerOptions.ResolveRoot());
     }
 
@@ -90,7 +90,7 @@ public sealed class RunnerOptionsTests : IDisposable
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         using (AmbientEnvironment.Push(new Dictionary<string, string?>
-            { ["XDG_DATA_HOME"] = "relative/data", [RunnerOptions.RootVariable] = null }))
+            { ["XDG_DATA_HOME"] = "relative/data", [MotifSettings.WorkerRoot] = null }))
             Assert.Equal(Path.Combine(home, ".local", "share", "SIL", "Motif"), RunnerOptions.ResolveRoot());
     }
 
@@ -125,7 +125,7 @@ public sealed class RunnerOptionsTests : IDisposable
         var previous = RunnerVariables.ToDictionary(name => name, Environment.GetEnvironmentVariable);
         try
         {
-            Environment.SetEnvironmentVariable(RunnerOptions.RootVariable, Path.Combine(_directory, "environment-root"));
+            Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot, Path.Combine(_directory, "environment-root"));
             Environment.SetEnvironmentVariable(RunnerOptions.NamespaceVariable, "environment-namespace");
             Environment.SetEnvironmentVariable(RunnerOptions.IdleVariable, "7");
             Environment.SetEnvironmentVariable(RunnerOptions.LeaseVariable, "11");

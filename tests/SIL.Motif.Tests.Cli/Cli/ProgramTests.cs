@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,7 +14,7 @@ public sealed class ProgramTests
     [Fact]
     public void RunUsesTheSuppliedEnvironmentWithoutChangingTheHostEnvironment()
     {
-        var key = CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable;
+        var key = MotifSettings.DeveloperCommands;
         var original = Environment.GetEnvironmentVariable(key);
         var workerRoot = Path.Combine(Path.GetTempPath(), "motif-program-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workerRoot);
@@ -21,7 +22,7 @@ public sealed class ProgramTests
         {
             [key] = "1",
             [CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1",
-            [RunnerOptions.RootVariable] = workerRoot,
+            [MotifSettings.WorkerRoot] = workerRoot,
         };
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -55,7 +56,7 @@ public sealed class ProgramTests
         {
             var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
             {
-                [RunnerOptions.RootVariable] = workerRoot,
+                [MotifSettings.WorkerRoot] = workerRoot,
             };
             var exitCode = global::SIL.Motif.Cli.Program.Run(
                 ["help"], output, error, environment, static (_, _) => { });

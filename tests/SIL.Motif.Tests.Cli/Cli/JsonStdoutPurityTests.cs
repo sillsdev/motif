@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,7 +23,7 @@ public sealed class JsonStdoutPurityTests
         using var error = new StringWriter();
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            [RunnerOptions.RootVariable] = root,
+            [MotifSettings.WorkerRoot] = root,
             ["MOTIF_SUPPRESS_KICK"] = "1",
         };
         var exit = SIL.Motif.Cli.Program.Run(args, output, error, environment, static (_, _) => { });

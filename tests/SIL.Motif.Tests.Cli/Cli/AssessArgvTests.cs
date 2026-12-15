@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -249,7 +250,7 @@ public sealed class AssessArgvTests : IDisposable
         AssessRequest? captured = null;
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            [RunnerOptions.RootVariable] = _workerRoot,
+            [MotifSettings.WorkerRoot] = _workerRoot,
         };
         global::SIL.Motif.Cli.Program.Run(
             ["assess", Path.Combine(_workerRoot, "absent.fwdata"), "--collect", collect, "--json"],
@@ -273,7 +274,7 @@ public sealed class AssessArgvTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         if (panGlossExecutablePath is not null)
             start.Environment[PanGlossExecutable.PathVariable] = panGlossExecutablePath;
         using var process = Process.Start(start)!;

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System.Diagnostics;
 using System.Text.Json;
@@ -152,7 +153,7 @@ public sealed class FailureContractTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _root;
+        start.Environment[MotifSettings.WorkerRoot] = _root;
         using var process = Process.Start(start)!;
         // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
         var outputTask = process.StandardOutput.ReadToEndAsync();

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System;
 using System.Diagnostics;
@@ -123,7 +124,7 @@ public sealed class KnownProjectRegistrationTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
 
         using var process = Process.Start(start)!;
         // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.

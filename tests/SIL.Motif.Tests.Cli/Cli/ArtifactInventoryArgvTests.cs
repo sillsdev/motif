@@ -955,7 +955,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
     private CliRun RunInventory(bool developerCommands = true, string? artifactRoot = null)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli);
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = developerCommands ? "1" : null;
         var result = CliInProcess.Run(start, "store", "artifacts", "--root", artifactRoot ?? _root, "--stores", StoresManifest, "--json");
         return new CliRun(result.ExitCode, result.Output, result.Error);

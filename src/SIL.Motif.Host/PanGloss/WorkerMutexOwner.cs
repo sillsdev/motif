@@ -155,8 +155,6 @@ internal enum WorkerLockAccess
 
 internal static class WorkerLockPaths
 {
-    internal const string TestRegistryNamespaceVariable = "MOTIF_TEST_WORKER_LOCK_REGISTRY_NAMESPACE";
-    internal const string TestLockNamespaceVariable = "MOTIF_TEST_WORKER_LOCK_NAMESPACE";
 
     internal static string GetLockPath(string name, bool machineWide)
     {
@@ -164,7 +162,7 @@ internal static class WorkerLockPaths
             OperatingSystem.IsWindows() ? "user:" + Environment.UserName + ":" + name :
                 "user:" + UnixNative.GetEffectiveUserId() + ":" + name;
         var directory = machineWide && !OperatingSystem.IsWindows() ? "/tmp" : Path.GetTempPath();
-        var testNamespace = Environment.GetEnvironmentVariable(TestLockNamespaceVariable);
+        var testNamespace = MotifSettings.Text(MotifSettings.TestWorkerLockNamespace);
         if (!string.IsNullOrWhiteSpace(testNamespace))
         {
             directory = Path.GetFullPath(testNamespace);
@@ -176,7 +174,7 @@ internal static class WorkerLockPaths
 
     internal static string GetRegistryPath(bool machineWide)
     {
-        var testNamespace = Environment.GetEnvironmentVariable(TestRegistryNamespaceVariable);
+        var testNamespace = MotifSettings.Text(MotifSettings.TestWorkerLockRegistryNamespace);
         if (!string.IsNullOrWhiteSpace(testNamespace))
         {
             var scope = machineWide ? "machine:" : "user:";

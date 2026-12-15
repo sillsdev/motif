@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Runtime.CompilerServices;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Installation;
@@ -10,7 +11,7 @@ internal static class ProcessPanGlossQueueInitializer
     internal static void Install()
     {
         var processNamespace = ProcessIdentity.Name;
-        Environment.SetEnvironmentVariable(MachinePanGlossQueue.TestSlotNamespaceVariable, processNamespace);
-        Environment.SetEnvironmentVariable(MotifUpdateGate.TestNamespaceVariable, processNamespace);
+        Environment.SetEnvironmentVariable(MotifSettings.TestPanGlossSlotNamespace, processNamespace);
+        Environment.SetEnvironmentVariable(MotifSettings.TestUpdateGateNamespace, processNamespace);
     }
 }

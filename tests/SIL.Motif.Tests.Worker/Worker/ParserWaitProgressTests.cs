@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Text.Json;
 using SIL.Motif.Contract;
@@ -533,7 +534,7 @@ public sealed class ParserWaitProgressTests : IDisposable
 
     private static string[] UniqueSlotNames(string purpose)
     {
-        var namespaceName = Environment.GetEnvironmentVariable(MachinePanGlossQueue.TestSlotNamespaceVariable)
+        var namespaceName = Environment.GetEnvironmentVariable(MotifSettings.TestPanGlossSlotNamespace)
             ?? "unscoped";
         var suffix = Guid.NewGuid().ToString("N");
         var prefix = $"Global\\MotifPanGlossSlot-{namespaceName}-parser-wait-{purpose}-{suffix}";

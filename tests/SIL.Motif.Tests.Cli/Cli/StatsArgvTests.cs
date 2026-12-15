@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -243,7 +244,7 @@ public sealed class StatsArgvTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment["TEMP"] = _workerRoot;
         start.Environment["TMP"] = _workerRoot;
         start.Environment["TMPDIR"] = _workerRoot;

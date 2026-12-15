@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.ComponentModel;
 using System.Text.Json;
@@ -158,7 +159,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             {
                 var open = CliProcess.Start(IsolatedRunner.Options(root), "project", "word-forming",
                     "--project", path, "--add", "7", "--json");
-                open.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+                open.Environment[MotifSettings.DeveloperCommands] = "1";
                 ShareStartupGate(open);
                 var opening = CliProcess.RunAsync(open);
                 try
@@ -389,7 +390,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         async Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments)
         {
             var start = CliProcess.Start(runner.Options, arguments);
-            start.Environment[SIL.Motif.Commands.Catalog.CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+            start.Environment[MotifSettings.DeveloperCommands] = "1";
             return await CliProcess.RunAsync(start);
         }
 

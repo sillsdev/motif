@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
@@ -18,7 +19,7 @@ public static class ParserMemoryRefusal
         {
             ["projectPath"] = projectPath,
             ["limitBytes"] = kill.LimitBytes.ToString(CultureInfo.InvariantCulture),
-            ["setting"] = PanGlossMemoryLimit.Variable,
+            ["setting"] = MotifSettings.ParserMemoryLimit,
         };
         if (kill.PeakBytes is { } peak) facts["peakBytes"] = peak.ToString(CultureInfo.InvariantCulture);
         return new Refusal(RefusalCodes.AssessOutOfMemory, FailureReason.Refused, kill.Describe(), facts);

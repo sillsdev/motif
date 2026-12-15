@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
@@ -27,12 +28,12 @@ public static class CliProcess
         };
         start.Environment.Remove("ICU_DATA");
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        start.Environment[RunnerOptions.RootVariable] = workerRoot;
+        start.Environment[MotifSettings.WorkerRoot] = workerRoot;
         start.Environment[PanGlossExecutable.PathVariable] = parserPath ?? FakeParser.ExecutablePath;
-        start.Environment.Remove(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable);
+        start.Environment.Remove(MotifSettings.DeveloperCommands);
         start.Environment.Remove(CommandSurfacePolicy.AutonomousEnvironmentVariable);
         if (developerCommands)
-            start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+            start.Environment[MotifSettings.DeveloperCommands] = "1";
         start.Environment.Remove("FAKE_PANGLOSS_BEHAVIOUR_PATH");
         return start;
     }
@@ -93,12 +94,12 @@ public static class CliProcess
             RedirectStandardError = true,
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        start.Environment[RunnerOptions.RootVariable] = runner.Root;
+        start.Environment[MotifSettings.WorkerRoot] = runner.Root;
         start.Environment[ProcessRunnerLauncher.ExecutableVariable] = runner.WorkerExecutable;
         start.Environment[PanGlossExecutable.PathVariable] = runner.ParserPath;
         start.Environment[RunnerOptions.NamespaceVariable] = runner.OwnerNamespace;
         start.Environment[RunnerOptions.IdleVariable] = "1";
-        start.Environment.Remove(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable);
+        start.Environment.Remove(MotifSettings.DeveloperCommands);
         start.Environment.Remove(CommandSurfacePolicy.AutonomousEnvironmentVariable);
         return start;
     }

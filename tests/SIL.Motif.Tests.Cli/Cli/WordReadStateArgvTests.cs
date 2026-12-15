@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
@@ -62,8 +63,8 @@ public sealed class WordReadStateArgvTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
-        start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = developerCommands ? "1" : null;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
+        start.Environment[MotifSettings.DeveloperCommands] = developerCommands ? "1" : null;
         using var process = Process.Start(start)!;
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();

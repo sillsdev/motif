@@ -355,7 +355,7 @@ public sealed class TrialReviewArgvTests
             output, error, new Dictionary<string, string?>
             {
                 ["MOTIF_PANGLOSS_EXE"] = parser,
-                [SIL.Motif.Worker.RunnerOptions.RootVariable] = Path.GetDirectoryName(project),
+                [MotifSettings.WorkerRoot] = Path.GetDirectoryName(project),
             }, static (_, _) => { });
         Assert.True(exit == 0, error.ToString());
         using var json = JsonDocument.Parse(output.ToString());

@@ -18,8 +18,6 @@ public sealed class PanGlossMemoryLimitSettingException(string message) : Except
 /// </remarks>
 public static class PanGlossMemoryLimit
 {
-    /// <summary>The environment variable that sets the ceiling.</summary>
-    public const string Variable = "MOTIF_PARSER_MEMORY_LIMIT";
 
     /// <summary>The share of physical memory used as the ceiling when the variable is unset.</summary>
     public const double DefaultFraction = 0.75;
@@ -33,7 +31,7 @@ public static class PanGlossMemoryLimit
 
     /// <summary>The ceiling the environment asks for; null means none. Throws when the value is invalid.</summary>
     public static ulong? FromEnvironment() =>
-        Resolve(Environment.GetEnvironmentVariable(Variable), PhysicalMemoryBytes());
+        Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes());
 
     /// <summary>The memory the runtime reports as available to this process; total physical memory when unconfined.</summary>
     public static ulong PhysicalMemoryBytes() =>
@@ -58,7 +56,7 @@ public static class PanGlossMemoryLimit
             count <= ulong.MaxValue / scale)
             return count * scale;
         throw new PanGlossMemoryLimitSettingException(
-            $"{Variable} is '{setting}', which is not a memory limit. Use a number of bytes such as 12884901888, " +
+            $"{MotifSettings.ParserMemoryLimit} is '{setting}', which is not a memory limit. Use a number of bytes such as 12884901888, " +
             "a number with a binary suffix such as 12GiB or 512MiB (KiB, MiB, GiB and TiB), or none to remove the " +
             "limit. Unset, the limit is 75% of the memory available to Motif.");
     }
@@ -97,5 +95,5 @@ public sealed record PanGlossMemoryKill(ulong LimitBytes, ulong? PeakBytes, bool
             : $"The parser used more memory than Motif allows and was stopped. The limit was {PanGlossMemoryLimit.Format(LimitBytes)}") +
         (PeakBytes is { } peak ? $" and the parser had reached {PanGlossMemoryLimit.Format(peak)}. " : ". ") +
         "Run the parser with fewer threads or a per-word parser work limit. The limit protects the rest of this computer; " +
-        $"to raise it or remove it, set {PanGlossMemoryLimit.Variable} to a number of bytes or to none.";
+        $"to raise it or remove it, set {MotifSettings.ParserMemoryLimit} to a number of bytes or to none.";
 }

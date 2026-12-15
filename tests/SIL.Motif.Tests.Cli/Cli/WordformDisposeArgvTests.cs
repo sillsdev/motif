@@ -183,8 +183,8 @@ public sealed class WordformDisposeArgvTests : IDisposable
             CreateNoWindow = true,
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
-        start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = null;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
+        start.Environment[MotifSettings.DeveloperCommands] = null;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = autonomousEnvironment;
         using var process = Process.Start(start)!;
         var outputTask = process.StandardOutput.ReadToEndAsync();

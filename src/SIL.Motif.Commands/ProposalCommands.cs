@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -2234,7 +2235,7 @@ public static partial class ProposalCommands
     }
 
     private static bool ShouldFailBindForTest(string fwDataPath) =>
-        IsTestTarget("MOTIF_TEST_FAIL_BIND_FOR", fwDataPath);
+        IsTestTarget(MotifSettings.TestFailBindFor, fwDataPath);
 
     internal static IReadOnlyCollection<string> ChangedWords(SIL.Motif.Contract.Model.Proposal proposal) =>
         Distinct(proposal, FitWord);
@@ -2366,7 +2367,7 @@ public static partial class ProposalCommands
             }
 
             var loader = ApplyLoaderFactory();
-            if (IsTestTarget("MOTIF_TEST_FAIL_LIVE_APPLY_WRITING_SYSTEM_FOR", project.FullFwDataPath))
+            if (IsTestTarget(MotifSettings.TestFailLiveApplyWritingSystemFor, project.FullFwDataPath))
                 throw ProjectWritingSystemsUnavailableException.MissingStore(project.FullFwDataPath);
             var recordedSource = ProgressRepository.ReadSourceIdentity(database);
             var originalIdentity = ProgressSourceIdentity.Parse(recordedSource);
@@ -2479,14 +2480,14 @@ public static partial class ProposalCommands
                     ApplySaveCheck.RequireOnDisk(project.FullFwDataPath, receipt.AppliedLogEntry.ProposalId);
                 }
 
-                if (IsTestTarget("MOTIF_TEST_DISPOSED_IN_APPLY_FOR", project.FullFwDataPath))
+                if (IsTestTarget(MotifSettings.TestDisposedInApplyFor, project.FullFwDataPath))
                     throw new ObjectDisposedException("SQLitePCL.sqlite3");
 
                 try
                 {
                     if (ShouldFailReceiptWriteForTest(project.FullFwDataPath))
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
-                    if (IsTestTarget("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR", project.FullFwDataPath))
+                    if (IsTestTarget(MotifSettings.TestBusyReceiptWriteFor, project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
                     repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)));
                 }
@@ -2751,7 +2752,7 @@ public static partial class ProposalCommands
 
     private static bool ShouldFailReceiptWriteForTest(string fwDataPath)
     {
-        var requestedPath = Environment.GetEnvironmentVariable("MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR");
+        var requestedPath = MotifSettings.Text(MotifSettings.TestFailReceiptWriteFor);
         if (requestedPath is null) return false;
         var comparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
@@ -2760,14 +2761,14 @@ public static partial class ProposalCommands
     }
 
     private static bool ShouldFailCacheDisposeForTest(string fwDataPath) =>
-        IsTestTarget("MOTIF_TEST_FAIL_CACHE_DISPOSE_FOR", fwDataPath);
+        IsTestTarget(MotifSettings.TestFailCacheDisposeFor, fwDataPath);
 
     private static bool ShouldFailAfterReceiptForTest(string fwDataPath) =>
-        IsTestTarget("MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR", fwDataPath);
+        IsTestTarget(MotifSettings.TestFailAfterReceiptFor, fwDataPath);
 
-    private static bool IsTestTarget(string variable, string fwDataPath)
+    private static bool IsTestTarget(Setting variable, string fwDataPath)
     {
-        var requestedPath = Environment.GetEnvironmentVariable(variable);
+        var requestedPath = MotifSettings.Text(variable);
         if (requestedPath is null) return false;
         var comparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase

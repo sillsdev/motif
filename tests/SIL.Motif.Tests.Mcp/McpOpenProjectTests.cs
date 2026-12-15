@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.IO.Pipelines;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -147,7 +148,7 @@ public sealed class McpOpenProjectTests
     {
         var environment = new Dictionary<string, string?>
         {
-            [RunnerOptions.RootVariable] = workerRoot,
+            [MotifSettings.WorkerRoot] = workerRoot,
             ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = shortTimeoutPath,
         };
         var toServer = new Pipe();

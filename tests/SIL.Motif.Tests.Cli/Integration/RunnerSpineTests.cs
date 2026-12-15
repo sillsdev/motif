@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text.Json;
 using SIL.Motif.Cli;
@@ -236,7 +237,7 @@ public sealed class RunnerSpineTests : IDisposable
         };
         start.ArgumentList.Add("--idle-ms");
         start.ArgumentList.Add("500");
-        start.Environment[RunnerOptions.RootVariable] = _root;
+        start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[RunnerOptions.NamespaceVariable] = _ownerNamespace;
         start.Environment[RunnerOptions.LeaseVariable] = leaseSeconds.ToString();
         var process = Process.Start(start)!;
@@ -288,7 +289,7 @@ public sealed class RunnerSpineTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _root;
+        start.Environment[MotifSettings.WorkerRoot] = _root;
         // This suite starts and manages its own runners explicitly; RunnerKickRaceTests covers the kick itself.
         start.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
         using var process = Process.Start(start)!;

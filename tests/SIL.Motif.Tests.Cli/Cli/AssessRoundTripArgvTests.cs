@@ -184,7 +184,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
 
         var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
             "assess", project, "--words", words, "--json");
-        start.Environment[SIL.Motif.Host.Installation.MotifUpdateGate.TestNamespaceVariable] = Guid.NewGuid().ToString("N");
+        start.Environment[MotifSettings.TestUpdateGateNamespace] = Guid.NewGuid().ToString("N");
         var result = await CliProcess.RunAsync(start);
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
@@ -230,7 +230,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
 
         var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
             "assess", project, "--words", words, "--json");
-        start.Environment[SIL.Motif.Host.Installation.MotifUpdateGate.TestNamespaceVariable] = Guid.NewGuid().ToString("N");
+        start.Environment[MotifSettings.TestUpdateGateNamespace] = Guid.NewGuid().ToString("N");
         start.Environment["MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE"] = slotNamespace;
         var running = CliProcess.RunAsync(start);
         // The first wait notice follows two seconds of waiting; the holders let go well after it.

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using System;
 using System.Collections.Generic;
@@ -91,9 +92,9 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
-            [RunnerOptions.RootVariable] = _workerRoot,
+            [MotifSettings.WorkerRoot] = _workerRoot,
         };
-        Assert.False(environment.ContainsKey(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable));
+        Assert.False(environment.ContainsKey(MotifSettings.DeveloperCommands));
 
         (int ExitCode, string Output, string Error) Run(params string[] args)
         {
@@ -204,7 +205,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             using var error = new StringWriter();
             var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
             {
-                [RunnerOptions.RootVariable] = _workerRoot,
+                [MotifSettings.WorkerRoot] = _workerRoot,
             };
             var exitCode = global::SIL.Motif.Cli.Program.Run(arguments, output, error, environment,
                 static (_, _) => { });
@@ -725,11 +726,11 @@ public sealed class ProposalWorkflowTests : IDisposable
             start.ArgumentList.Add(argument);
         var runner = IsolatedRunner.Options(Path.Combine(Path.GetTempPath(),
             "motif-reconciliation-worker-" + Guid.NewGuid().ToString("N")));
-        start.Environment[RunnerOptions.RootVariable] = runner.Root;
+        start.Environment[MotifSettings.WorkerRoot] = runner.Root;
         start.Environment[ProcessRunnerLauncher.ExecutableVariable] = runner.WorkerExecutable;
         start.Environment[RunnerOptions.NamespaceVariable] = runner.OwnerNamespace;
         start.Environment[RunnerOptions.IdleVariable] = "1";
-        start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
+        start.Environment[MotifSettings.DeveloperCommands] = "1";
         start.Environment["MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR"] = _fwDataPath;
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
@@ -861,7 +862,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         using var error = new StringWriter();
         var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
-            [RunnerOptions.RootVariable] = _workerRoot,
+            [MotifSettings.WorkerRoot] = _workerRoot,
         };
         if (autonomousEnv is not null) environment[ApplyModes.EnvironmentVariable] = autonomousEnv;
         var exitCode = global::SIL.Motif.Cli.Program.Run(arguments, output, error, environment,
@@ -1156,7 +1157,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         var start = new ProcessStartInfo(BuildOutput.Cli);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         var applied = CliInProcess.Run(start, "apply", "--proposal", proposalId, "--project", _fwDataPath, "--force", "--json");
         Assert.Equal(2, applied.ExitCode);
         Assert.Empty(applied.Output);

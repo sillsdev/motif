@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.RegularExpressions;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands.Catalog;
@@ -72,7 +73,7 @@ public sealed class StrayPositionalTests : IDisposable
     private int Run(string[] argv, out string error)
     {
         var errors = new StringWriter();
-        var environment = new Dictionary<string, string?> { [RunnerOptions.RootVariable] = _root };
+        var environment = new Dictionary<string, string?> { [MotifSettings.WorkerRoot] = _root };
         var exit = global::SIL.Motif.Cli.Program.Run(argv, new StringWriter(), errors, environment, (_, _) => { });
         error = errors.ToString();
         return exit;

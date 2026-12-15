@@ -80,8 +80,8 @@ public sealed class StoreRelocateArgvTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment[RunnerOptions.RootVariable] = _workerRoot;
-        start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = null;
+        start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
+        start.Environment[MotifSettings.DeveloperCommands] = null;
         using var process = Process.Start(start)!;
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();

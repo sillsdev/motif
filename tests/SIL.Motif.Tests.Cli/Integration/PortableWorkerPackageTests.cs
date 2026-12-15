@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -99,7 +100,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         start.ArgumentList.Add("capture");
         start.ArgumentList.Add("--project");
         start.ArgumentList.Add(project);
-        start.Environment[RunnerOptions.RootVariable] = root;
+        start.Environment[MotifSettings.WorkerRoot] = root;
         start.Environment[RunnerOptions.NamespaceVariable] = ownerNamespace;
         start.Environment[RunnerOptions.IdleVariable] = "1";
         start.Environment.Remove(ProcessRunnerLauncher.ExecutableVariable);

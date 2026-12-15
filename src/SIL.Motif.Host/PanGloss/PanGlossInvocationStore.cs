@@ -13,9 +13,6 @@ namespace SIL.Motif.Host.PanGloss;
 /// </summary>
 public static class PanGlossInvocationStore
 {
-    /// <summary>The environment variable that moves the worker root; the one <c>RunnerOptions.RootVariable</c> names.</summary>
-    public const string RootVariable = "MOTIF_WORKER_ROOT";
-
     /// <summary>The scope of runs made outside a job, such as an Affected screen a command runs itself.</summary>
     public const string Unscoped = "unscoped";
 
@@ -51,7 +48,7 @@ public static class PanGlossInvocationStore
     public static string Directory()
     {
         if (Relocated.Value is { } relocated) return relocated;
-        var root = Environment.GetEnvironmentVariable(RootVariable) is { Length: > 0 } worker
+        var root = MotifSettings.Text(MotifSettings.WorkerRoot) is { Length: > 0 } worker
             ? worker : Path.Combine(UserDataHome.Path, "SIL", "Motif");
         return Path.Combine(Path.GetFullPath(root), "pangloss-invocations");
     }
