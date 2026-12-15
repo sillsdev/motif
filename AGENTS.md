@@ -16,10 +16,10 @@ first, so one green run means clean comments, a clean compile, and a passing sui
 In a seeded worktree, build only through `./build.ps1` or the stile build-env shell: a raw `dotnet build`/`dotnet restore` without `NUGET_PACKAGES` rewrites the `nuget.g.*` files and recompiles everything (docs/testing-changed-files.md, Build seeds).
 
 The default `./test.ps1` run is not a merge gate: it runs only the tests the diff can affect. Pass `-All` to run everything.
-CI and release validation use `-All`; the workflow runs on Windows, Ubuntu 22.04, and macOS.
+CI and release validation use `-All`; the workflow runs on Windows, Ubuntu 22.04, and macOS, and nightly on main for Windows and macOS arm64 (failures file issues).
 In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test runs among up to six `linux-test` shards (`test.ps1 -RunShard K/N`; `-PlanShards N` prints the deal), and the required check `build-and-test (ubuntu-22.04, linux-x64)` is the aggregate that fails unless every shard passed and together they ran every test run once. On a pull request the Ubuntu gate runs only the test projects the diff reaches through the project reference graph
-(`tools/Select-AffectedTestProjects.ps1`; it falls back to every project for anything it cannot place), and reruns a failed
-test once (`tools/Invoke-TestsWithRetry.ps1`; a pass on retry is reported as flaky). The merge queue runs the full suite.
+(`tools/Select-AffectedTestProjects.ps1`; it falls back to every project for anything it cannot place), and fails on any failed
+test; `tools/Invoke-TestsClassifyingFailures.ps1` reruns each failed test once only to report it as flaky (passed on rerun) or broken (failed again). The merge queue runs the full suite.
 
 **Bare `./test.ps1` runs only the tests your diff can affect; `-All` stays the gate.** The rules, the shared map and when you
 must pass `-All` (store or schema upgrades, shared test helpers, the test framework or runner, CI and tooling files) are in
