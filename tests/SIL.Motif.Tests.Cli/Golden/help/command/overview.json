@@ -3,7 +3,7 @@
   "code": "overview",
   "slug": "overview",
   "title": "Read the project Overview",
-  "description": "Displays the latest saved counts, Text Coverage, manual-analysis agreement, timing, and warnings. It reads stored evidence and does not start a new run.",
+  "description": "Displays the latest saved counts, Text Coverage, manual-analysis agreement, parse time, and warnings. It reads stored evidence and does not start a new run.",
   "usage": [
     "Usage: motif overview --project \u003Cfwdata\u003E [--proposal \u003Cid\u003E] [--json]"
   ],
