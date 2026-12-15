@@ -412,8 +412,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
     public void ARowOfAJsonQueryNamesTheChange()
     {
         var json = System.Text.Json.JsonSerializer.Serialize(Ok(Run("change.kind = lost")), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-        JsonAssert.HasObjectWith(json, new System.Text.Json.Nodes.JsonObject { ["parseState"] = "parsed", ["readings"] = 1, ["changeKind"] = "lost" });
-        JsonAssert.HasKey(json, "vs");
+        JsonAssert.HasMemberObject(json, "vs", new System.Text.Json.Nodes.JsonObject { ["parseState"] = "parsed", ["readings"] = 1, ["changeKind"] = "lost" }, "signature");
         JsonAssert.LacksKey(json, "baseline");
         Assert.DoesNotContain("signatures", json);
         JsonAssert.HasKey(json, "baselineInfo");

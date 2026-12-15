@@ -173,7 +173,7 @@ public sealed class CatalogTextRenderingTests
         var json = CommandTextRenderer.Render(outcome, asJson: true).Output;
 
         Assert.Equal(scope is not null, text.Contains("Scope: " + scope, StringComparison.Ordinal));
-        Assert.Equal(scope is not null, scope is not null && JsonAssert.Has(json, "scope", scope));
+        Assert.Equal(scope is not null, JsonAssert.Has(json, "scope", scope ?? ""));
     }
 
     [Fact]

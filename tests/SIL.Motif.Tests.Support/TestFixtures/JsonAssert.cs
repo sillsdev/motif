@@ -6,10 +6,10 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// <summary>Asserts on parsed JSON, so a field is matched by name and value and never by a substring of the text.</summary>
 public static class JsonAssert
 {
-    /// <summary>Parses one JSON document, or the JSON lines among prose lines into an array (empty text is an empty array), and fails with the text when there is none.</summary>
+    /// <summary>Parses one JSON document, or the JSON lines among prose lines into an array, and fails with the text when there is none.</summary>
     public static JsonNode Parse(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return new JsonArray();
+        Assert.False(string.IsNullOrWhiteSpace(text), "Expected JSON but the text is empty");
         try { return JsonNode.Parse(text)!; }
         catch (System.Text.Json.JsonException) { }
         var rows = new JsonArray();
@@ -22,9 +22,6 @@ public static class JsonAssert
         Assert.True(rows.Count > 0, $"No JSON in:{Environment.NewLine}{text}");
         return rows;
     }
-
-    /// <summary>Stdout of a CLI call parsed as JSON.</summary>
-    public static JsonNode Json(this CliProcessResult result) => Parse(result.Output);
 
     /// <summary>Some object in the document has a member of this name with exactly this value; a JsonNode value is compared deeply, null means JSON null.</summary>
     public static void HasMember(JsonNode document, string name, object? value) =>
@@ -63,6 +60,16 @@ public static class JsonAssert
         var document = Parse(text);
         Assert.True(Objects(document).Any(candidate => subset.All(member => candidate.TryGetPropertyValue(member.Key, out var found) && JsonNode.DeepEquals(found, member.Value))),
             $"No object holds {subset.ToJsonString()} in:{Environment.NewLine}{document.ToJsonString()}");
+    }
+
+    /// <summary>Some member of this name is an object holding every member of <paramref name="subset"/> and every key in <paramref name="requiredKeys"/>.</summary>
+    public static void HasMemberObject(string text, string name, JsonObject subset, params string[] requiredKeys)
+    {
+        var document = Parse(text);
+        Assert.True(Members(document, name).OfType<JsonObject>().Any(candidate =>
+                requiredKeys.All(candidate.ContainsKey)
+                && subset.All(member => candidate.TryGetPropertyValue(member.Key, out var found) && JsonNode.DeepEquals(found, member.Value))),
+            $"No \"{name}\" object holds {subset.ToJsonString()} and keys [{string.Join(", ", requiredKeys)}] in:{Environment.NewLine}{document.ToJsonString()}");
     }
 
     /// <summary>Some object in the document has a member of this name whose value is of this JSON kind.</summary>
