@@ -491,6 +491,10 @@ public static partial class ProposalCommands
             ? $"Intent {failure.Index} ({step.Verb}, target '{target}' of forEach intent {origin}): {failure.Message}"
             : $"Intent {failure.Index} ({steps[failure.Index].Verb}): {failure.Message}";
 
+    private static HashSet<string> IdsOf(IEnumerable<OperationEnvelope> operations) =>
+        operations.SelectMany(operation => new[] { operation.OperationId.Value, operation.EntityId?.Value, operation.Target?.Value }
+            .OfType<string>()).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>Composes every step from one copy and one cache load; saves all of them or none.</summary>
     internal static CommandOutcome<ComposedOperationsResponse[]> ComposeStepsIntoDraft(
         MotifDatabase database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
@@ -589,6 +593,8 @@ public static partial class ProposalCommands
                 var appliedEntityIds = new Lazy<IReadOnlySet<string>>(repository.ListAppliedEntityIds);
                 // A replaced edit leaves before its replacement arrives, so it cannot conflict with it.
                 var validated = new List<OperationEnvelope>(retained);
+                // Kept beside validated, so a step does not rebuild the id set of every earlier step; dropped when validated shrinks.
+                HashSet<string>? draftIdSet = null;
                 var slotIndex = new ProposalSlotIndex(retained);
                 var batchAdded = new List<OperationEnvelope>();
                 var batchIdentities = new HashSet<(string Composer, string Identity)>();
@@ -640,9 +646,7 @@ public static partial class ProposalCommands
                         IReadOnlyList<OperationEnvelope> operations;
                         // Authored steps mint ids from verb, input and place; a taken id is re-derived with a salt.
                         var projectObjects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-                        var draftIds = validated.SelectMany(operation => new[] { operation.OperationId.Value, operation.EntityId?.Value,
-                                operation.Target?.Value }.OfType<string>())
-                            .ToHashSet(StringComparer.Ordinal);
+                        var draftIds = draftIdSet ??= IdsOf(validated);
                         using (step.Authored is { } scopedInput ? DerivedIdScope.Begin(string.Join("\n", step.Verb,
                                    CanonicalOrRaw(scopedInput), index.ToString(CultureInfo.InvariantCulture)),
                                    id => draftIds.Contains(id.Value) || removedIds.Contains(id.Value) ||
@@ -708,6 +712,7 @@ public static partial class ProposalCommands
                                 retained = priorRetained;
                                 validated.Clear();
                                 validated.AddRange(priorValidated);
+                                draftIdSet = null;
                                 staged = priorStaged;
                                 slotIndex = priorSlots;
                                 foreach (var id in newlyCancelled) cancelledCreationMembers.Remove(id);
@@ -717,6 +722,7 @@ public static partial class ProposalCommands
                             replacedSet.UnionWith(cancelled);
                             retained = retained.Where(operation => !cancelled.Contains(operation.OperationId.Value)).ToArray();
                             validated.RemoveAll(operation => cancelled.Contains(operation.OperationId.Value));
+                            draftIdSet = null;
                             staged = new StagedDependencyIndex(validated);
                             slotIndex = new ProposalSlotIndex(validated);
                             operations = operations.Where(operation =>
@@ -745,6 +751,7 @@ public static partial class ProposalCommands
                         }
                         staged.Add(added);
                         validated.AddRange(added);
+                        if (draftIdSet is not null) foreach (var id in IdsOf(added)) draftIdSet.Add(id);
                         batchAdded.AddRange(added);
                         results.Add((input, added, related));
                         if (step.Label is { } label)

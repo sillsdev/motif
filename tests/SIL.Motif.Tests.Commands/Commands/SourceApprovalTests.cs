@@ -180,8 +180,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
         output.WriteLine($"10,000 approvals: staging allocated {large.Staging} bytes, Dry Run and Apply {large.Applying} bytes.");
         // A quadratic list over approvals grows 16 times for 4 times the input; linear allows 6.
         WorkBudget.AssertGrowth(small.Applying, 2_500, large.Applying, 10_000, "Dry Run and Apply");
-        // Staging is superlinear today (9.5x measured); 11x still fails a quadratic.
-        WorkBudget.AssertGrowth(small.Staging, 2_500, large.Staging, 10_000, "staging", slack: 2.75);
+        WorkBudget.AssertGrowth(small.Staging, 2_500, large.Staging, 10_000, "staging", slack: 1.5);
     }
 
     [Fact]
