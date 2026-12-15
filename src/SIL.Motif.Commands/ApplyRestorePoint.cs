@@ -239,14 +239,6 @@ public static class ApplyRestorePoint
         var committed = false;
         try
         {
-            if (!swapped)
-            {
-            StoreBackups.CopyShared(Path.Combine(point, FwDataName), staged);
-            var (bytes, sha) = StoreBackups.Measure(staged);
-            if (bytes != manifest.FwDataBytes || !string.Equals(sha, manifest.FwDataSha256, StringComparison.OrdinalIgnoreCase))
-                return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
-                    "The project copy in the restore point changed after it was written. Nothing was changed.",
-                    project, storePath, ("restorePoint", point));
             using (var check = new SqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = storePath, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 30,
@@ -261,6 +253,14 @@ public static class ApplyRestorePoint
                         $"The restore point was taken at store schema {manifest.StoreSchema} and the store is now at {schema}. " +
                         "Nothing was changed.", project, storePath, ("restorePoint", point));
             }
+            if (!swapped)
+            {
+            StoreBackups.CopyShared(Path.Combine(point, FwDataName), staged);
+            var (bytes, sha) = StoreBackups.Measure(staged);
+            if (bytes != manifest.FwDataBytes || !string.Equals(sha, manifest.FwDataSha256, StringComparison.OrdinalIgnoreCase))
+                return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
+                    "The project copy in the restore point changed after it was written. Nothing was changed.",
+                    project, storePath, ("restorePoint", point));
             // File first: a failed swap changes nothing; a failed row commit puts the old file back.
             if (File.Exists(fwData + ".lock")) return InUse(project, storePath);
             File.Copy(fwData, old);
@@ -318,8 +318,12 @@ public static class ApplyRestorePoint
             TryDeleteFile(staged);
             if (old.Length > 0 && (!replaced || committed)) TryDeleteFile(old);
             if (committed)
+            {
                 foreach (var leftover in Directory.EnumerateFiles(directory, Path.GetFileName(fwData) + ".restore-old-*"))
                     TryDeleteFile(leftover);
+                // A restore point is a one-shot undo: run again, it would overwrite rows written since.
+                TryDelete(point);
+            }
         }
     }
 

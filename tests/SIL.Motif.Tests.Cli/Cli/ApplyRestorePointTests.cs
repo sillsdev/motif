@@ -44,7 +44,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         count.CommandText = "SELECT COUNT(*) FROM Receipts WHERE ProposalId = $id;";
         count.Parameters.AddWithValue("$id", CanonicalId.Parse(proposalId).Value);
         Assert.Equal(0L, count.ExecuteScalar());
-        Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
+        Assert.Empty(ApplyRestorePoint.ListPoints(_fwDataPath));
     }
 
     [Fact]
@@ -246,5 +246,20 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         Assert.NotEqual("applied", GetRecord(proposalId).Status);
         Assert.Equal(SHA256.HashData(restoredFile), SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(_fwDataPath)!, "*.restore-*"));
+    }
+
+    [Fact]
+    public void ARestorePointIsOneShotSoASecondRestoreRefusesAndKeepsLaterRows()
+    {
+        ApplyOne("restore-point-once");
+        Assert.True(ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath)).Succeeded);
+        Assert.Empty(ApplyRestorePoint.ListPoints(_fwDataPath));
+        var later = FinalizeAndTrial("restore-point-later", "later gloss");
+
+        var again = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.False(again.Succeeded);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointMissing, again.Refusal!.Code);
+        Assert.NotNull(GetRecord(later));
     }
 }
