@@ -52,8 +52,6 @@ public sealed class CliCallLogTests : IDisposable
     }
 
     [Fact]
-
-    [Trait("QuarantineOffLinux", "#1018")]
     public void WithNoSessionVariableCallsInOneProcessShareOneDerivedSession()
     {
         CliCallNote.Run(Environment(), ["x"], () => 0);
