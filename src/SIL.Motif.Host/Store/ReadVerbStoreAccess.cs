@@ -10,7 +10,7 @@ namespace SIL.Motif.Host.Store;
 /// </remarks>
 public static class ReadVerbStoreAccess
 {
-    private sealed record State(string Verb, bool WritesAllowed);
+    private sealed record State(string Verb, bool WritesAllowed, bool RecaptureAllowed);
 
     private static readonly AsyncLocal<State?> Current = new();
 
@@ -18,8 +18,18 @@ public static class ReadVerbStoreAccess
     public static IDisposable BeginRead(string verb)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(verb);
-        return Swap(new State(verb, false));
+        return Swap(new State(verb, false, false));
     }
+
+    /// <summary>Marks the running verb as one that may write its store but must not recapture a missing Baseline.</summary>
+    public static IDisposable BeginWithoutRecapture(string verb)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(verb);
+        return Swap(new State(verb, true, false));
+    }
+
+    /// <summary>False inside a verb that must leave a missing Baseline for the person to recapture.</summary>
+    public static bool RecaptureAllowed => Current.Value is not { RecaptureAllowed: false };
 
     /// <summary>
     /// Lets one named step of a Read verb open the store for writing, such as a wait cancelling its own job.

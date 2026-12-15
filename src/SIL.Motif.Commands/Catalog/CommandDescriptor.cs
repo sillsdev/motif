@@ -59,6 +59,19 @@ public enum AgentClass
 public sealed record CommandDescriptor(
     string Name, Type RequestType, Type ResponseType, CommandSurface Surface, AgentClass Agent)
 {
+    private readonly bool _onlyReadsStore;
+
+    /// <summary>
+    /// True when the command only reads the store and the project, so it never recaptures a missing Baseline; false when it may
+    /// write the store. A Read-class command only reads; any other command that only reads says so here.
+    /// </summary>
+    [JsonIgnore]
+    public bool OnlyReadsStore
+    {
+        get => Agent == AgentClass.Read || _onlyReadsStore;
+        init => _onlyReadsStore = value;
+    }
+
     /// <summary>Whether this command may be registered as an MCP agent tool; defaults to true.</summary>
     [JsonIgnore]
     public bool ExposeAsAgentTool { get; init; } = true;

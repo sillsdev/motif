@@ -63,120 +63,126 @@ public static class BaselineCaptureCommand
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
         SIL.Motif.Commands.Queries.TryWordSessions.Evict(request.ProjectPath);
-        return ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(), (database, project) =>
+        return ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(),
+            (database, project) => CaptureWithin(database, project, request, managedRoot, timeProvider),
+            timeProvider: timeProvider);
+    }
+
+    // One capture path for the verb and for a store that recaptures a Baseline whose folder is gone.
+    internal static CommandOutcome<BaselineCaptureResponse> CaptureWithin(MotifDatabase database, ProjectLocator project,
+        BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider)
+    {
+        var staging = Path.Combine(managedRoot, "captures");
+        Directory.CreateDirectory(staging);
+        var captureDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
+        var bundlePath = captureDirectory + ".zip";
+        try
         {
-            var staging = Path.Combine(managedRoot, "captures");
-            Directory.CreateDirectory(staging);
-            var captureDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
-            var bundlePath = captureDirectory + ".zip";
+            var sourceMetadata = ProgressSourceIdentity.Metadata(project.FullFwDataPath);
+            SavedProjectFilesCopy copy;
             try
             {
-                var sourceMetadata = ProgressSourceIdentity.Metadata(project.FullFwDataPath);
-                SavedProjectFilesCopy copy;
-                try
-                {
-                    copy = new SavedProjectFileCopier()
-                        .CopyAsync(project.FullFwDataPath, captureDirectory, CancellationToken.None)
-                        .GetAwaiter().GetResult();
-                }
-                catch (InvalidDataException ex)
-                {
-                    return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
-                        "baseline.source-incomplete", FailureReason.InvalidArgument, ex.Message,
-                        Fact(("projectPath", request.ProjectPath))));
-                }
+                copy = new SavedProjectFileCopier()
+                    .CopyAsync(project.FullFwDataPath, captureDirectory, CancellationToken.None)
+                    .GetAwaiter().GetResult();
+            }
+            catch (InvalidDataException ex)
+            {
+                return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
+                    "baseline.source-incomplete", FailureReason.InvalidArgument, ex.Message,
+                    Fact(("projectPath", request.ProjectPath))));
+            }
 
-                var sourceIdentity = ProgressSourceIdentity.CapturedCopy(copy.FwDataPath, project.FullFwDataPath,
-                    sourceMetadata)?.Serialize();
-                string projectIdentity;
-                string semanticDigest;
-                ProjectSummarySnapshot projectSummary;
-                TextWordsProjection textWordsProjection;
-                IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources = [];
+            var sourceIdentity = ProgressSourceIdentity.CapturedCopy(copy.FwDataPath, project.FullFwDataPath,
+                sourceMetadata)?.Serialize();
+            string projectIdentity;
+            string semanticDigest;
+            ProjectSummarySnapshot projectSummary;
+            TextWordsProjection textWordsProjection;
+            IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources = [];
+            try
+            {
+                using var cache = new FwDataProjectLoader().LoadScratchCache(copy.FwDataPath);
+                sources = SIL.Motif.Scripture.SourceList.Read(cache);
+                projectIdentity = cache.LangProject.Guid.ToString("D");
+                semanticDigest = BaselineSemanticDigest.Compute(cache, CancellationToken.None);
+                projectSummary = ProjectSummaryReader.Read(cache);
                 try
                 {
-                    using var cache = new FwDataProjectLoader().LoadScratchCache(copy.FwDataPath);
-                    sources = SIL.Motif.Scripture.SourceList.Read(cache);
-                    projectIdentity = cache.LangProject.Guid.ToString("D");
-                    semanticDigest = BaselineSemanticDigest.Compute(cache, CancellationToken.None);
-                    projectSummary = ProjectSummaryReader.Read(cache);
-                    try
-                    {
-                        textWordsProjection = TextWordsProjectionBuilder.Build(cache, CancellationToken.None, includeCoverage: true);
-                    }
-                    catch (Exception ex) when (ex is not (OperationCanceledException or ProjectWritingSystemsUnavailableException))
-                    {
-                        return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
-                            "baseline.text-words-unreadable", FailureReason.Refused,
-                            "Motif could not read the Texts of the saved project: " + ex.Message,
-                            Fact(("projectPath", request.ProjectPath))));
-                    }
+                    textWordsProjection = TextWordsProjectionBuilder.Build(cache, CancellationToken.None, includeCoverage: true);
                 }
                 catch (Exception ex) when (ex is not (OperationCanceledException or ProjectWritingSystemsUnavailableException))
                 {
                     return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
-                        "baseline.copy-unloadable", FailureReason.InvalidArgument, ex.Message,
+                        "baseline.text-words-unreadable", FailureReason.Refused,
+                        "Motif could not read the Texts of the saved project: " + ex.Message,
                         Fact(("projectPath", request.ProjectPath))));
                 }
+            }
+            catch (Exception ex) when (ex is not (OperationCanceledException or ProjectWritingSystemsUnavailableException))
+            {
+                return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
+                    "baseline.copy-unloadable", FailureReason.InvalidArgument, ex.Message,
+                    Fact(("projectPath", request.ProjectPath))));
+            }
 
-                BaselineCapturePublication publication;
-                try
+            BaselineCapturePublication publication;
+            try
+            {
+                string bundleDigest;
+                using (var destination = File.Create(bundlePath))
                 {
-                    string bundleDigest;
-                    using (var destination = File.Create(bundlePath))
-                    {
-                        // Stamp from the source's save time; the copy's own is now, rehashing every capture.
-                        bundleDigest = new BaselineBundleWriter()
-                            .WriteAsync(copy.FwDataPath, copy.WritingSystemPaths, destination,
-                                CancellationToken.None, copy.SourceLastWriteUtc)
-                            .GetAwaiter().GetResult();
-                    }
-                    var declaredToken = new BaselineToken(
-                        projectIdentity, semanticDigest, BaselineSemanticDigest.ProjectionVersion,
-                        timeProvider.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture), bundleDigest);
-
-                    publication = new BaselineCapturePublisher(database, managedRoot)
-                        .PublishAsync(project, bundlePath, declaredToken, copy.SourceLastWriteUtc,
-                            textWordsProjection, CancellationToken.None, projectSummary, sourceIdentity)
+                    // Stamp from the source's save time; the copy's own is now, rehashing every capture.
+                    bundleDigest = new BaselineBundleWriter()
+                        .WriteAsync(copy.FwDataPath, copy.WritingSystemPaths, destination,
+                            CancellationToken.None, copy.SourceLastWriteUtc)
                         .GetAwaiter().GetResult();
                 }
-                catch (InvalidDataException ex)
-                {
-                    return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
-                        "baseline.owned-root-violation", FailureReason.StoreInconsistent, ex.Message,
-                        Fact(("projectPath", request.ProjectPath))));
-                }
-                catch (IOException ex)
-                {
-                    var facts = Fact(("projectPath", request.ProjectPath));
-                    ProjectStoreCommand.AddPublicationFacts(facts, ex);
-                    return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
-                        "baseline.busy", FailureReason.Busy, ex.Message, facts));
-                }
+                var declaredToken = new BaselineToken(
+                    projectIdentity, semanticDigest, BaselineSemanticDigest.ProjectionVersion,
+                    timeProvider.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture), bundleDigest);
 
-                // Foreground-only: build the Source index now, queue nothing; a failed build is named, not fatal.
-                string? indexNote = null;
-                if (request.NoBackground)
-                {
-                    var indexFailure = SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database, sources);
-                    if (indexFailure is not null)
-                        indexNote = "The Baseline was captured, but the Source index could not be built in the foreground and " +
-                            "stays pending-foreground (" + indexFailure + "). Capture without --no-background to refresh it.";
-                }
-                else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
-                var registrationFailure = RecordKnownProject(managedRoot, project);
-
-                var held = File.Exists(project.FullFwDataPath + ".lock");
-                return CommandOutcome<BaselineCaptureResponse>.Success(new BaselineCaptureResponse(
-                    publication.Token, publication.FwDataPath, copy.SourceLastWriteUtc, held,
-                    publication.ReusedExistingBytes, registrationFailure, indexNote));
+                publication = new BaselineCapturePublisher(database, managedRoot)
+                    .PublishAsync(project, bundlePath, declaredToken, copy.SourceLastWriteUtc,
+                        textWordsProjection, CancellationToken.None, projectSummary, sourceIdentity)
+                    .GetAwaiter().GetResult();
             }
-            finally
+            catch (InvalidDataException ex)
             {
-                DeleteDirectory(captureDirectory);
-                DeleteFile(bundlePath);
+                return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
+                    "baseline.owned-root-violation", FailureReason.StoreInconsistent, ex.Message,
+                    Fact(("projectPath", request.ProjectPath))));
             }
-        }, timeProvider: timeProvider);
+            catch (IOException ex)
+            {
+                var facts = Fact(("projectPath", request.ProjectPath));
+                ProjectStoreCommand.AddPublicationFacts(facts, ex);
+                return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
+                    "baseline.busy", FailureReason.Busy, ex.Message, facts));
+            }
+
+            // Foreground-only: build the Source index now, queue nothing; a failed build is named, not fatal.
+            string? indexNote = null;
+            if (request.NoBackground)
+            {
+                var indexFailure = SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database, sources);
+                if (indexFailure is not null)
+                    indexNote = "The Baseline was captured, but the Source index could not be built in the foreground and " +
+                        "stays pending-foreground (" + indexFailure + "). Capture without --no-background to refresh it.";
+            }
+            else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
+            var registrationFailure = RecordKnownProject(managedRoot, project);
+
+            var held = File.Exists(project.FullFwDataPath + ".lock");
+            return CommandOutcome<BaselineCaptureResponse>.Success(new BaselineCaptureResponse(
+                publication.Token, publication.FwDataPath, copy.SourceLastWriteUtc, held,
+                publication.ReusedExistingBytes, registrationFailure, indexNote));
+        }
+        finally
+        {
+            DeleteDirectory(captureDirectory);
+            DeleteFile(bundlePath);
+        }
     }
 
     // A captured project is one the machine knows about, whichever front end captured it (ADR 0018).

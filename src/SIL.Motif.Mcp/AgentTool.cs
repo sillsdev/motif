@@ -266,6 +266,14 @@ internal sealed record AgentTool(
     /// <summary>The catalogued commands this tool carries out, by command name; derived once by the route table.</summary>
     public IReadOnlyList<Exposure.ToolRoute> Routes { get; init; } = [];
 
+    /// <summary>True when every catalogued command the tool carries out only reads the store, so it never recaptures a missing Baseline.</summary>
+    public bool OnlyReadsStore => Class == AgentClass.Read || OnlyReadsStoreExplicit ||
+        Routes.Count > 0 && Routes.All(route => SIL.Motif.Commands.Catalog.CommandCatalog.All
+            .Any(command => command.Name == route.Command && command.OnlyReadsStore));
+
+    /// <summary>Set by a tool that is built over no catalogued command and only reads the store.</summary>
+    public bool OnlyReadsStoreExplicit { get; init; }
+
     public bool NeedsProject { get; init; } = true;
 
     /// <summary>Whether the tool stages grammar changes that cite Guide sections but is not derived from a catalog command that does.</summary>

@@ -211,7 +211,8 @@ public static class MotifMcpServer
                     SIL.Motif.Worker.RunnerOptions.ResolveRoot()));
             if (gated) await context.ProjectGate.WaitAsync(cancellation);
             using var readVerbStores = tool.Tool.Class == AgentClass.Read
-                ? SIL.Motif.Host.Store.ReadVerbStoreAccess.BeginRead(tool.Name) : null;
+                ? SIL.Motif.Host.Store.ReadVerbStoreAccess.BeginRead(tool.Name)
+                : tool.Tool.OnlyReadsStore ? SIL.Motif.Host.Store.ReadVerbStoreAccess.BeginWithoutRecapture(tool.Name) : null;
             try
             {
                 var run = await tool.Tool.Run(context, toolArgs, cancellation);

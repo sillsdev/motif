@@ -10,6 +10,10 @@ Use this when a later Dry Run or Assessment should be measured against the lates
 
 Use `baseline capture` after an upgrade only when the upgrade output, or a "no Baseline yet" refusal, says the store upgrade dropped the Baseline; otherwise the upgrade kept the Baseline and its Assessments as they were, and the job runner queues the Source index again on its next start. The upgrade output lists each computed result as kept or dropped, with the command that rebuilds each dropped one.
 
+## A copied project whose Baseline folder is gone
+
+A project copied with its store may name a Baseline folder that the original's later capture released. A command that may write the store and needs the Baseline then captures the project again from its own saved file, raises an `info` notice in `notices[]` saying it did, and carries on. The notice says whether the project changed since the old Baseline and, if so, gives both Baseline tokens. A command that already wrote to the store before it met the missing Baseline does not recapture: it refuses with `baseline.missing`. A store that `store relocate` moved before its rows followed the path is adopted under the new path on that first write. Read-only commands (the Read class, Dry Run, Stats, Compare, Explain, Parsimony view and the job controls) do not: they refuse with `baseline.missing` and name `baseline capture`, which you run yourself.
+
 ## Example
 
 ```powershell

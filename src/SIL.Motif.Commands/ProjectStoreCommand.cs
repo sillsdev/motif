@@ -260,6 +260,7 @@ public static class ProjectStoreCommand
         TimeSpan? ownershipPatience, TimeProvider? timeProvider, bool retainDatabase, bool share = false) where T : class?
     {
         ArgumentNullException.ThrowIfNull(act);
+        act = MissingBaselineRecapture.Around(act);
 
         var located = LocateProject(fwDataPath);
         if (!located.Succeeded) return CommandOutcome<T>.Refused(located.Refusal!);
