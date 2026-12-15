@@ -30,26 +30,6 @@ foreach ($name in $environmentNames) {
     $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 
-function Get-DirectoryFingerprint {
-    param([string] $Path)
-
-    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return 'missing' }
-    $root = [System.IO.Path]::GetFullPath($Path)
-    $entries = @(
-        Get-ChildItem -LiteralPath $root -File -Recurse -Force |
-            Sort-Object { [System.IO.Path]::GetRelativePath($root, $_.FullName) } |
-            ForEach-Object {
-                $relative = [System.IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')
-                $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-                "$relative`t$($_.Length)`t$hash"
-            }
-    )
-    $text = "present`n$($entries -join "`n")"
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($text)
-    $digest = [System.Security.Cryptography.SHA256]::HashData($bytes)
-    return [Convert]::ToHexString($digest).ToLowerInvariant()
-}
-
 $regressionItem = $null
 try {
     [System.IO.Directory]::CreateDirectory($regressionBase) | Out-Null
@@ -76,7 +56,6 @@ try {
         [System.IO.Directory]::CreateDirectory($directory) | Out-Null
     }
 
-    $defaultBefore = Get-DirectoryFingerprint $defaultPreparedRoot
     & $prepareScript -Configuration $Configuration -ArtifactOutputRoot $artifactOutputRoot
 
     $suffix = if ($IsWindows) { '.exe' } else { '' }
@@ -94,11 +73,17 @@ try {
         throw 'The validation record must name the runtime identifier.'
     }
 
-    $defaultAfter = Get-DirectoryFingerprint $defaultPreparedRoot
-    if ($defaultBefore -cne $defaultAfter) {
-        throw 'The isolated artifact preparation regression changed the shared prepared-artifact directory.'
+    # test.ps1 prepares the real package into the shared prepared directory while this runs, so a fingerprint of that
+    # directory changes legitimately; instead, nothing the shared directory holds may point into this run's private root.
+    $sharedValidation = Join-Path $defaultPreparedRoot 'portable-worker-package-validation.json'
+    if ((Test-Path -LiteralPath $sharedValidation -PathType Leaf) -and
+        (Get-Content -LiteralPath $sharedValidation -Raw).Contains($regressionRoot)) {
+        throw 'The isolated artifact preparation regression wrote into the shared prepared-artifact directory.'
     }
-    Write-Host "Artifact preparation wrote a private portable package ($($validation.runtimeIdentifier)) and left the shared prepared directory unchanged." -ForegroundColor Green
+    if (-not $preparedPackage.StartsWith($regressionRoot, [System.StringComparison]::Ordinal)) {
+        throw 'The isolated artifact preparation output is not beneath the regression root.'
+    }
+    Write-Host "Artifact preparation wrote a private portable package ($($validation.runtimeIdentifier)) and nothing in the shared prepared directory points at it." -ForegroundColor Green
 }
 finally {
     foreach ($name in $environmentNames) {
