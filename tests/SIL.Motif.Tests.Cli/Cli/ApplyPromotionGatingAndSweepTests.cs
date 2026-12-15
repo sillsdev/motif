@@ -597,12 +597,11 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     }
 
     [Fact]
-    public void TimingOnlyAssessmentsKeepApplyGatedAndExplainRequiredCorrectness()
+    public void CoverageOnlyAssessmentsKeepApplyGatedAndExplainRequiredCorrectness()
     {
-        var proposalId = FinalizeAndTrial("timing-only", "timing only gloss");
+        var proposalId = FinalizeAndTrial("coverage-only", "coverage only gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         RecordAssessment(proposalId, intentDigest, "Coverage", ("alpha", true));
-        RecordAssessment(proposalId, intentDigest, "ObjectTiming", ("alpha", true));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
 

@@ -17,7 +17,7 @@ remain understandable after the project, parser, expectations or measurement sco
 A Proposal is the stored, reviewable unit of Motif operations. A Dry Run applies it to a disposable copy and
 reads back its effects. An Assessment is one immutable kind of raw measurement, made by one Assessor under
 an Assessment scope. A Job is queued work and can produce several Assessments. An Assessor invocation can
-produce several kinds: engine size, parse timing, per-object cost, Correctness, a Trial summary, or completion.
+produce several kinds: Coverage (each word's parses with its Parser work and Parse time), Correctness, or phonology examples.
 An Assessor need not be PanGloss or even a parser. Assessment kinds form a closed set so missing input can
 be named. Failed-Apply recovery discards the cache unconditionally under ADR 0017; no cache-poisoning
 classification is retained.
@@ -55,8 +55,8 @@ their real Assessment requirements. Static or text-grounded Parsimony needs no p
 One registered producer family accepts these closed inputs; `parsimony` orchestrates that registry.
 
 The Assessor interprets its own format. Motif may delegate rendering or comparison back to it, then joins
-and presents the result. Per-rule cost is PanGloss's nesting-aware `self_time_ns`, not Motif's estimate from
-word timings. The store records external artifacts' paths and digests. Asking for uncollected counters
+and presents the result. Motif keeps no per-rule, per-morpheme or per-object cost; PanGloss answers that under ADR 0046.
+The store records external artifacts' paths and digests. Asking for uncollected counters
 names the missing capability rather than returning zero.
 
 A Report waits for its Assessment to finish; an in-flight alphabetic prefix is neither a sample nor a

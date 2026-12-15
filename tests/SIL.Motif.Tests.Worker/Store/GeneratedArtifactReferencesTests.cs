@@ -194,7 +194,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
             InsertAssessment(connection, transaction, timing);
             Execute(connection, transaction, "UPDATE Assessments SET Kind='Correctness' WHERE AssessmentId=$id;",
                 ("$id", correctness.Id));
-            Execute(connection, transaction, "UPDATE Assessments SET Kind='ObjectTiming' WHERE AssessmentId=$id;",
+            Execute(connection, transaction, "UPDATE Assessments SET Kind='PhonologyExamples' WHERE AssessmentId=$id;",
                 ("$id", timing.Id));
             Execute(connection, transaction, "UPDATE MotifMetadata SET CurrentAssessmentId=$id WHERE Id=1;",
                 ("$id", current.Id));
@@ -211,7 +211,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
                 ("$digest", Digest('c')), ("$invocation", invocation.InvocationId));
             foreach (var (kind, assessment) in new[]
                      {
-                         ("Coverage", current), ("Correctness", correctness), ("ObjectTiming", timing),
+                         ("Coverage", current), ("Correctness", correctness), ("PhonologyExamples", timing),
                      })
                 Execute(connection, transaction,
                     "INSERT INTO RetainedInvocationMembers (InvocationId, Kind, AssessmentId) VALUES " +

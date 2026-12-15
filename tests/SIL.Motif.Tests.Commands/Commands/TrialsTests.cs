@@ -100,7 +100,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "parse-time", AssessmentKinds.Coverage);
+        fixture.RecordAssessment(proposal, "coverage", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "completed", ["parse-time"]);
         fixture.CreateTerminalJob(proposal.Json, "2026-09-24T12:00:00Z", "newer", terminalStatus,
             failureCategory);
@@ -132,7 +132,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        var before = fixture.RecordPinnedAssessmentPair(proposal, "parse-time", AssessmentKinds.Coverage);
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "coverage", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["parse-time"], baselineAssessmentIds: [before]);
         fixture.RecordBaseline("sha256:" + new string('c', 64), "2026-09-24T13:00:00Z");
 
@@ -405,7 +405,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "parse-time", AssessmentKinds.Coverage);
+        fixture.RecordAssessment(proposal, "coverage", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "completed", ["parse-time"]);
         fixture.CreateRunningJob(proposal.Json, "2026-09-24T12:00:00Z", "running");
 
@@ -436,7 +436,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "parse-time", AssessmentKinds.Coverage);
+        fixture.RecordAssessment(proposal, "coverage", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "good", ["parse-time"]);
         fixture.CreateTerminalJob(proposal.Json, "2026-09-24T12:00:00Z", "retry", JobStatus.Failed,
             JobFailureCategory.Unknown);
@@ -455,7 +455,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "parse-time", AssessmentKinds.Coverage);
+        fixture.RecordAssessment(proposal, "coverage", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial-a", ["parse-time"]);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial-z", ["parse-time"],
             droppedGrammar: DroppedGrammar.NotChecked("The newest recorded check was not available."));
@@ -472,7 +472,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "parse-time", AssessmentKinds.Coverage);
+        fixture.RecordAssessment(proposal, "coverage", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["parse-time"]);
 
         var single = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
@@ -579,7 +579,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        var before = fixture.RecordPinnedAssessmentPair(proposal, "parse-time", AssessmentKinds.Coverage);
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "coverage", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["parse-time"],
             baselineAssessmentIds: [before], droppedGrammar: how == "timed-out"
                 ? DroppedGrammar.NotChecked("The grammar check did not finish within 10 minutes.") : null,
@@ -599,7 +599,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "parse-time", AssessmentKinds.Coverage);
+        fixture.RecordAssessment(proposal, "coverage", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["parse-time"]);
         fixture.RecordBaseline("sha256:" + new string('c', 64), "2026-09-24T13:00:00Z",
             semanticDigest: "sha256:" + new string('2', 64));
@@ -691,7 +691,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "parse-time", AssessmentKinds.Coverage);
+        fixture.RecordAssessment(proposal, "coverage", AssessmentKinds.Coverage);
         fixture.RecordAssessment(proposal, "correctness", AssessmentKinds.Correctness);
         var jobId = fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial",
             ["parse-time", "correctness"]);
@@ -714,7 +714,7 @@ public sealed class TrialsTests : IDisposable
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "parse-time", AssessmentKinds.Coverage,
+        fixture.RecordAssessment(proposal, "coverage", AssessmentKinds.Coverage,
             projectStanding: ProjectStanding.Approved);
         var tokenJson = JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions());
         var grammar = new GrammarCheckResponse([], HasBaseline: true);

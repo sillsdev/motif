@@ -297,7 +297,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     }
 
     [Fact]
-    public void ABaselineAssessmentBySomeOtherAssessorSaysNoParseTimeAssessmentMatches()
+    public void ABaselineAssessmentBySomeOtherAssessorSaysNoCoverageAssessmentMatches()
     {
         using var fixture = new Fixture(_root, beforeAssessor: "someone-else");
 

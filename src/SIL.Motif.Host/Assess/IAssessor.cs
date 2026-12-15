@@ -124,7 +124,7 @@ public abstract record AssessmentRaw
 {
     private AssessmentRaw() { }
 
-    /// <summary>GUID-keyed analyses of specific words — what Correctness, and a future Difference or Completion, compare on.</summary>
+    /// <summary>GUID-keyed analyses of specific words — what Correctness compares on.</summary>
     public sealed record WordMeasurements(IReadOnlyList<AssessedWord> Words) : AssessmentRaw;
 
     /// <summary>A full batch run: per-word elapsed time and outcome, over the words a scope named.</summary>

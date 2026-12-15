@@ -12,7 +12,7 @@ load cost, but its requests must obey the same machine limits as batch work.
 
 ### D1. Host owns the invocation module
 
-Every one-shot PanGloss execution goes through PanGlossInvoker in Host, including batch, stats, import and parse.
+Every one-shot PanGloss execution goes through PanGlossInvoker in Host, including batch, import and parse.
 Model the pinned executable's actual typed subcommands/flags; never invent `assess` or a generic argument runner
 that scatters surface knowledge among callers. An Assessor creates Assessments using these outcomes, not a
 nonexistent parser command. Keep machine queue and platform containment in Host, not optional caller governors.
@@ -77,7 +77,7 @@ Every outcome states the applied limit or its absence. A resident session uses i
 
 Memory stoppage is a typed signal, not message matching: watchdog sample, cgroup OOM-kill count/memory.peak where
 available, or a Windows failed-job peak within 5% of its limit, explicitly a likely-limit heuristic. Map it to
-`assess.parser-memory-limit` / FailureReason.Refused for assess, stats and grammarcheck. Name limit, known peak,
+`assess.parser-memory-limit` / FailureReason.Refused for assess and grammarcheck. Name limit, known peak,
 setting and remedies (fewer threads, per-word work bound, deliberate raised/removed ceiling). Do not call it a missing
 parser. Exact Windows limit-violation records remain a follow-up, not a claimed guarantee.
 
@@ -165,7 +165,7 @@ they differ; report this accepted boundary rather than claiming exact per-WS Fie
 ### D10. Parser work is the common measure and bound
 
 Read PanGloss work_steps as “parser work” for word, rule and run. The per-word “parser work limit” defaults to
-20,000,000, passed as --work-cap. Do not read cost as Motif's measure: it lacks the statistics/per-rule/cap surface.
+20,000,000, passed as --work-cap. Do not read cost as Motif's measure: Motif keeps no statistics or per-rule surface.
 PanGloss no longer takes an analysis-attempt --step-cap; do not derive/send one. Time estimates retain the existing
 per-attempt rate with 100 parser work per allowed attempt. Workflow/migration/trace steps retain their own names.
 

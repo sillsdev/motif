@@ -66,8 +66,8 @@ public sealed class AssessArgvTests : IDisposable
 
     [Theory]
     [InlineData(" Coverage , Correctness ", "Coverage,Correctness")]
-    [InlineData("parsetime,cOrReCtNeSs", "Coverage,Correctness")]
-    [InlineData("Coverage,Correctness,parsetime,CORRECTNESS", "Coverage,Correctness")]
+    [InlineData("coverage,cOrReCtNeSs", "Coverage,Correctness")]
+    [InlineData("Coverage,Correctness,coverage,CORRECTNESS", "Coverage,Correctness")]
     public void CollectOptionPassesTrimmedCanonicalDistinctNamesToAssessment(string value, string expected)
     {
         var result = RunWithAssessment(value);

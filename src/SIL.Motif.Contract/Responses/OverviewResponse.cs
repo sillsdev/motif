@@ -137,7 +137,7 @@ public sealed record OverviewAccuracy(
     public int ApprovedWordsSkipped { get; init; }
 }
 
-/// <summary>Per-word parse-time percentiles, slowest words, and parser-work-limited count.</summary>
+/// <summary>Per-word Parse time percentiles, slowest words, and parser-work-limited count.</summary>
 public sealed record OverviewTiming(
     double? MedianMs,
     double? Percentile95Ms,

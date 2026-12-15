@@ -70,7 +70,7 @@ public sealed class ReportCommandsTests : IDisposable
     }
 
     [Fact]
-    public void ACorrectnessReportOverAParseTimeAssessment_RefusesNamingTheReason()
+    public void ACorrectnessReportOverACoverageAssessment_RefusesNamingTheReason()
     {
         var assessmentId = RecordAssessment("Coverage", ("a", true), ("b", false));
 
