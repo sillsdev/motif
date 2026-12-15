@@ -84,20 +84,27 @@ public sealed class ToolAndDetachedProcessTests
     [RequiresUnixFact]
     public void AToolThatLeavesADetachedHelperAndExitsZeroIsNotWaitedOnForTheHelper()
     {
-        var spec = new ProcessSpec("/bin/sh", ["-c", "setsid sleep 30 >/dev/null 2>&1 </dev/null & echo $!"])
+        var directory = Directory.CreateTempSubdirectory("tool-helper");
+        var release = Path.Combine(directory.FullName, "release");
+        var ready = Path.Combine(directory.FullName, "ready");
+        // The helper reports its pid through one fifo and blocks on the other until the test releases it.
+        const string script = "mkfifo \"$1\" \"$2\"; setsid sh -c 'echo $$ >\"$2\"; read _ <\"$1\"' sh \"$1\" \"$2\" "
+            + ">/dev/null 2>&1 </dev/null & read helper <\"$2\"; echo $helper";
+        var spec = new ProcessSpec("/bin/sh", ["-c", script, "sh", release, ready])
         {
             Deadline = TimeSpan.FromSeconds(20), WaitForGroup = false,
         };
-        var exited = Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec));
-        var helper = int.Parse(exited.StandardOutput.Trim());
         try
         {
+            var exited = Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec));
+            var helper = int.Parse(exited.StandardOutput.Trim());
             Assert.Equal(0, exited.ExitCode);
             Assert.True(UnixProcessIdentity.ProcessExists(helper) && !IsZombie(helper), "the helper was killed with the tool");
+            File.WriteAllText(release, "go");
         }
         finally
         {
-            System.Diagnostics.Process.GetProcessById(helper).Kill();
+            directory.Delete(recursive: true);
         }
     }
 
