@@ -133,10 +133,10 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
                 () => KillProcessGroup(processId),
                 _cgroup is null && _memoryLimitBytes is not null ? GroupMemory() : null, _memoryLimitBytes ?? 0,
                 _cgroup is not null && _memoryLimitBytes is { } limit
-                    ? () => UnixCgroup.ReadMemoryKill(_cgroup.Path, limit) : null, watchPipe)
+                    ? () => UnixCgroup.ReadMemoryKill(_cgroup.Path, limit) : null, watchPipe,
+                // Once the leader is reaped its pid may be reused, so a group already empty then is never signalled again.
+                reaped: () => ReleaseIfEmpty(processId))
             { InteractiveInput = inputPipe, InteractiveOutput = outputPipe };
-            // Once the leader is reaped its pid may be reused, so a group already empty then must never be signalled again.
-            _ = child.WaitForExitAsync(CancellationToken.None).ContinueWith(_ => ReleaseIfEmpty(processId), TaskScheduler.Default);
             return new PanGlossChildProcess(child);
         }
         catch
@@ -359,12 +359,14 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
     private readonly PanGlossMemoryWatchdog? _memoryWatchdog;
     private readonly Func<PanGlossMemoryKill?>? _cgroupMemoryKill;
     private readonly Stream? _parentWatch;
+    private readonly Action? _reaped;
     private bool _disposed;
 
     internal UnixPanGlossChildProcess(int processId, FileStream stdout, FileStream stderr, Action kill,
         IProcessGroupMemory? groupMemory = null, ulong memoryLimitBytes = 0,
-        Func<PanGlossMemoryKill?>? cgroupMemoryKill = null, Stream? parentWatch = null)
+        Func<PanGlossMemoryKill?>? cgroupMemoryKill = null, Stream? parentWatch = null, Action? reaped = null)
     {
+        _reaped = reaped;
         _cgroupMemoryKill = cgroupMemoryKill;
         _parentWatch = parentWatch;
         Id = processId;
@@ -440,7 +442,7 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
         _stderr.Dispose();
     }
 
-    private static int WaitForExitStatus(int processId)
+    private int WaitForExitStatus(int processId)
     {
         int status;
         while (UnixNative.WaitPid(processId, out status, 0) < 0)
@@ -448,6 +450,7 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
             if (UnixNative.LastError == 4) continue;
             throw new IOException("Could not wait for the parser process.", UnixNative.LastError);
         }
+        _reaped?.Invoke();
         return status;
     }
 
