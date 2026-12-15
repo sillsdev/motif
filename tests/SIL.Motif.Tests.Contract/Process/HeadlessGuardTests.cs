@@ -1,4 +1,3 @@
-using SIL.Motif.Host.Platform;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -104,7 +103,7 @@ public sealed class HeadlessGuardTests
                 public static Process Start()
                 {
                     var app = Path.Combine(BuildOutput.ProductDirectory,
-                        HostPlatform.IsWindows ? "SIL.Motif.App.exe" : "SIL.Motif.App");
+                        OperatingSystem.IsWindows() ? "SIL.Motif.App.exe" : "SIL.Motif.App");
                     var start = new ProcessStartInfo(app, "--smoke")
                     {
                         RedirectStandardError = true,
