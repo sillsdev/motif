@@ -25,7 +25,6 @@ internal static class CliCommandNames
         if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note")
             return "proposal " + positionals[0];
         if (verb == "query" && SubjectQueryCli.Handles(positionals)) return "query subject";
-        if (verb == "query" && positionals.FirstOrDefault() == "timing") return "query timing";
         if (verb == "forms" && positionals.FirstOrDefault() == "transduce") return "forms transduce";
         if (verb == "query" && (positionals.FirstOrDefault() is "forms" or "wordforms" or "saved" or "evidence" ||
                                 flags.ContainsKey("schema") || flags.ContainsKey("query-json"))) return "query forms";

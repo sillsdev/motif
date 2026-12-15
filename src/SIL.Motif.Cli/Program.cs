@@ -220,7 +220,7 @@ string? namedProject = null;
 
 try
 {
-    var (flags, parsedPositionals, forwardedArguments) = ParseArgs(rest, verb == "query");
+    var (flags, parsedPositionals, _) = ParseArgs(rest, verb == "query");
     // A count outside a block's expect fails the exit code; other findings stay advisory.
     var guideCountMismatch = false;
     CommandResult GuideCheckResult(CommandOutcome<GdrCheckResponse> outcome)
@@ -2053,17 +2053,6 @@ try
             }
             break;
 
-        case "compare":
-            if (!flags.TryGetValue("project", out var compareProject) ||
-                !flags.TryGetValue("from", out var compareFrom) ||
-                !flags.TryGetValue("to", out var compareTo))
-            {
-                return Usage(CompareUsage(), asJson);
-            }
-            result = RenderCommand(CompareCommands.Produce(
-                new ProduceComparisonRequest(compareProject, CliProductVersion(), compareFrom, compareTo)));
-            break;
-
         case "baseline":
             if (positionals.Count == 0)
                 return Usage(BaselineUsage(), asJson);
@@ -2811,30 +2800,6 @@ try
                 if (subjectRead is null) return Usage(UsageLineFor("query subject"), asJson);
                 result = subjectRead;
                 alreadyRendered = true;
-                break;
-            }
-            if (positionals.Count > 0 && positionals[0] == "timing")
-            {
-                if (positionals.Count != 1 || !flags.TryGetValue("project", out var timingProject))
-                    return Usage(UsageLineFor("query timing"), asJson);
-                var timingTop = 10;
-                if (flags.TryGetValue("top", out var timingTopRaw) &&
-                    (!int.TryParse(timingTopRaw, out timingTop) || timingTop <= 0))
-                    return Usage(UsageLineFor("query timing"), asJson);
-                var explicitTimingWords = flags.TryGetValue("word", out var timingWordsRaw)
-                    ? timingWordsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    : null;
-                var timingBy = flags.GetValueOrDefault("by", "kind");
-                if (timingBy is not ("kind" or "rule") ||
-                    (flags.ContainsKey("rule") && (timingBy != "rule" || TraceTimingKey.Parse(flags["rule"]) is null)))
-                    return Usage(UsageLineFor("query timing"), asJson);
-                result = RenderCommand(TimingCommand.Timing(new TimingRequest(
-                    timingProject, flags.GetValueOrDefault("assessment"), flags.GetValueOrDefault("words", "all"),
-                    timingBy, TraceTimingKey.Parse(flags.GetValueOrDefault("rule")) is { } timingKey
-                        ? timingKey with { IdentityQuality = flags.ContainsKey("local") ? "grammar-local"
-                            : flags.ContainsKey("structural") ? "structural" : "authored",
-                            Scope = flags.GetValueOrDefault("scope") } : null, timingTop, explicitTimingWords,
-                    ProposalId: flags.GetValueOrDefault("proposal"), Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force"))));
                 break;
             }
             if (CorpusQueryCli.IsRetired(flags, positionals))
@@ -3829,7 +3794,7 @@ try
             if (positionals.Count != 1) return Usage(AssessUsage(), asJson);
             if (flags.Keys.Any(flag => flag is not ("texts" or "all-wordforms" or "words" or "retry-failed" or
                     "retry-work-over" or "retry-source-assessment" or "replaces" or "time-limit-ms" or "parser-work-limit" or
-                    "summary" or "cursor" or "limit" or "full-object-timing" or "max-seconds" or "collect" or "no-background" or "json"))) return Usage(AssessUsage(), asJson);
+                    "summary" or "cursor" or "limit" or "max-seconds" or "collect" or "no-background" or "json"))) return Usage(AssessUsage(), asJson);
             flags.TryGetValue("replaces", out var assessReplaces);
             if (assessReplaces is not null && !CanonicalId.TryParse(assessReplaces, out _))
                 return Usage(AssessUsage(), asJson);
@@ -3925,7 +3890,7 @@ try
                 result = RunWithConsoleCancellation(cancellationToken =>
                 {
                     var request = new AssessRequest(positionals[0], assessSelection, assessTimeLimitMs,
-                        assessParserWorkLimit, assessReplaces, flags.ContainsKey("full-object-timing"),
+                        assessParserWorkLimit, assessReplaces,
                         assessBudgetSeconds, assessCollect, flags.ContainsKey("no-background"));
                     var assessed = assess is null
                         ? AssessCommand.Assess(request, asJson ? null : progress => Progress(progress.Message),
@@ -3937,15 +3902,6 @@ try
                         AssessSummary.Page(assessed.Value!, assessPageOffset, assessPageLimit, detailed: false), asJson);
                 });
             }
-            break;
-
-        case "stats":
-            if (positionals.Count != 1) return Usage(StatsUsage(), asJson);
-            var statsOutput = asJson ? StatsOutputKind.JsonRows : StatsOutputKind.Text;
-            result = RunWithConsoleCancellation(cancellationToken => RenderCommand(StatsCommand.Stats(
-                new StatsRequest(positionals[0], flags.GetValueOrDefault("assessment"), statsOutput, forwardedArguments,
-                    flags.GetValueOrDefault("proposal")),
-                cancellationToken)));
             break;
 
         case "jobs":
@@ -4194,8 +4150,6 @@ static string ConfigUsage() => UsageLineFor("config show");
 
 static string ReportUsage() => UsageLineFor("report");
 
-static string CompareUsage() => UsageLineFor("compare");
-
 static string BaselineUsage() => "Usage: motif " + UsageLineFor("baseline capture");
 
 static CommandOutcome<BaselineCaptureResponse> CaptureBaseline(string selector, string managedRoot, bool noBackground)
@@ -4218,8 +4172,6 @@ static CommandOutcome<BaselineCaptureResponse> CaptureBaseline(string selector, 
 }
 
 static string AssessUsage() => "Usage: motif " + UsageLineFor("assess");
-
-static string StatsUsage() => "Usage: motif " + UsageLineFor("stats");
 
 
 // Guid or canonical id (ObjectId); a prefixed id such as an operation id is never a text id.
@@ -4398,8 +4350,6 @@ static void PrintUsage(TextWriter writer, CommandSurfacePolicy policy)
         "Configuration (the declared Assessment scopes and policy beside the project):", policy);
     PrintSection(
         writer, "Reports", "Reports (a presentation of an Assessment's stored evidence; --kind is a registry):", policy);
-    PrintSection(
-        writer, "Comparison", "Comparison (joins two Assessments on the word; stores and prints the difference):", policy);
     PrintSection(writer, "Corpus", "Corpus (text Motif measures against; never part of the FieldWorks project):", policy);
     PrintSection(writer, "Project", "Project (initialization, stored Selection and read-only Assessment summaries):", policy);
     PrintSection(
@@ -4496,7 +4446,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
     for (var i = 0; i < tokens.Length; i++)
     {
         var token = tokens[i];
-        // A standalone "--" ends Motif's own vocabulary; everything after it belongs to a forwarded callee.
+        // A standalone "--" ends Motif's own vocabulary; everything after it is left unparsed.
         if (token == "--")
             return (flags, positionals, tokens[(i + 1)..]);
 
