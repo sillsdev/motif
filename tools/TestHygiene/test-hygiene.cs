@@ -73,7 +73,7 @@ internal static class TestHygiene
         new("tests/SIL.Motif.Tests.Cli/Cli/TrialReviewArgvTests.cs", "DoesNotContain(\"w20\"",
             "the held-for-review sentence is built from literal word names w00 to w24"),
         new("tests/SIL.Motif.Tests.Cli/Cli/WritingSystemMissingArgvTests.cs", "DoesNotContain(\"roll\"",
-            "the error text is a fixed setup-refusal sentence; "roll" is a word, not hex"),
+            "the error text is a fixed setup-refusal sentence; the word roll is not hex, not hex"),
         new("tests/SIL.Motif.Tests.Commands/Commands/CompoundMemberStopTests.cs", "DoesNotContain(\"m8\"",
             "the sentence lists literal member names m0 to m10"),
         new("tests/SIL.Motif.Tests.Commands/Commands/GdrEditCommandsTests.cs", "DoesNotContain(\"p128\"",
