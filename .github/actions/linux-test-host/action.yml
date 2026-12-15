@@ -16,10 +16,22 @@ runs:
       run: echo "version=$(dotnet --version)" >> "$GITHUB_OUTPUT"
 
     # Restore only: linux-build saves it. The offline publish needs this SDK's packs, so only the exact key is accepted.
-    - uses: actions/cache/restore@v4
+    - id: nuget
+      uses: actions/cache/restore@v4
       with:
         path: ~/.nuget/packages
         key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+
+    # The cache only saves time: a miss fetches every package online here, before the offline publish and the read-only-home run.
+    - name: Fetch packages on a cache miss
+      if: steps.nuget.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: |
+        $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
+        dotnet restore Motif.sln --nologo -v q
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime linux-x64 -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     - uses: actions/download-artifact@v4
       with:
