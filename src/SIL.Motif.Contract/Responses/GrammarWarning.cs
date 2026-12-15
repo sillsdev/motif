@@ -234,15 +234,10 @@ public enum WarningWordsPath
     ThroughGrammaticalInfo,
 
     /// <summary>
-    /// A natural class: the stored analyses that use the allomorphs its environments condition, and the words the
-    /// phonological rules that name it ran in.
+    /// A natural class: the stored analyses that use the allomorphs its environments condition.
     /// </summary>
     [JsonStringEnumMemberName("through_environments_and_rules")]
     ThroughEnvironmentsAndRules,
-
-    /// <summary>A rule: the words the stored per-word rule times say it ran in, by its key.</summary>
-    [JsonStringEnumMemberName("rule_times")]
-    RuleTimes,
 
     /// <summary>
     /// A letter or phoneme: the words spelled with its letters, as spelling candidates. Spelling never proves the
@@ -254,12 +249,12 @@ public enum WarningWordsPath
 
 /// <summary>
 /// What a finding's subject leads to, by FieldWorks identity: the allomorphs and grammatical infos whose stored
-/// uses count, the keys whose stored per-word rule times count, or the spellings that match a word. Read from the
+/// uses count, or the spellings that match a word. Read from the
 /// checked Baseline's own copy of the project, so a later FieldWorks edit never changes it.
 /// </summary>
 /// <param name="Path">
 /// How the subject reaches words. When it is <see cref="WarningWordsPath.Membership"/>, the identities in
-/// <see cref="AllomorphIds"/>, <see cref="GrammaticalInfoIds"/> and <see cref="TimingKeys"/> are members of the
+/// <see cref="AllomorphIds"/>, and <see cref="GrammaticalInfoIds"/> are members of the
 /// subject, and the words they find are membership candidates, never exact uses. On every other path they are
 /// exact routes, and only the <c>Membership</c> lists hold members.
 /// </param>
@@ -300,9 +295,6 @@ public sealed record WarningReach(WarningWordsPath Path)
     /// <summary>The GUIDs of the grammatical infos a stored analysis may use.</summary>
     public IReadOnlyList<string> GrammaticalInfoIds { get; init; } = [];
 
-    /// <summary>The kinds and keys PanGloss's statistics time the subject's rules under.</summary>
-    public IReadOnlyList<TraceTimingKey> TimingKeys { get; init; } = [];
-
     /// <summary>
     /// The phoneme codes or vernacular allomorph forms that can match a word's spelling. Lexical forms are a
     /// fallback only for words with no analysis, and never establish use of the named object by identity.
@@ -315,8 +307,6 @@ public sealed record WarningReach(WarningWordsPath Path)
     /// <summary>Grammatical info members, without evidence that a parse selected the resource.</summary>
     public IReadOnlyList<string> MembershipGrammaticalInfoIds { get; init; } = [];
 
-    /// <summary>Rule members; recorded calls establish member activity, not use of the resource.</summary>
-    public IReadOnlyList<TraceTimingKey> MembershipTimingKeys { get; init; } = [];
 }
 
 /// <summary>The strength of word attribution, independent of severity or cause.</summary>

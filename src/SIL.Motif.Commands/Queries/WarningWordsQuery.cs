@@ -44,26 +44,22 @@ public static class WarningWordsQuery
         {
             MultiReadingTypes = MultiReadingTypesReader.Read(assessment.Words),
         };
-        return WithYourWords(check, assessment.Words, current.Value.EffectiveObjectTimings,
-            includeResolvedReadings: true, current.Value.TimingDetail);
+        return WithYourWords(check, assessment.Words, includeResolvedReadings: true);
     }
 
     /// <summary><paramref name="check"/> with each finding's words in <paramref name="words"/>.</summary>
     public static GrammarCheckResponse WithYourWords(GrammarCheckResponse check,
-        IReadOnlyList<AssessmentWordResult> words, IReadOnlyList<AssessmentObjectTiming> timings,
-        ObjectTimingDetail? detail = null)
-        => WithYourWords(check, words, timings, includeResolvedReadings: false, detail);
+        IReadOnlyList<AssessmentWordResult> words)
+        => WithYourWords(check, words, includeResolvedReadings: false);
 
     private static GrammarCheckResponse WithYourWords(GrammarCheckResponse check,
-        IReadOnlyList<AssessmentWordResult> words, IReadOnlyList<AssessmentObjectTiming> timings,
-        bool includeResolvedReadings, ObjectTimingDetail? detail)
+        IReadOnlyList<AssessmentWordResult> words, bool includeResolvedReadings)
     {
         ArgumentNullException.ThrowIfNull(check);
         return check with
         {
-            ObjectTimingDetail = detail,
             Findings = check.Findings.Select(finding =>
-                finding with { YourWords = YourWordsOf(finding, words, timings, includeResolvedReadings) }).ToArray(),
+                finding with { YourWords = YourWordsOf(finding, words, includeResolvedReadings) }).ToArray(),
         };
     }
 
@@ -71,16 +67,14 @@ public static class WarningWordsQuery
     /// The words <paramref name="finding"/> touches, or <see langword="null"/> when a subject was stored without
     /// what it reaches. Exact uses take precedence over membership candidates, then spelling candidates.
     /// </summary>
-    public static WarningWords? YourWordsOf(GrammarWarning finding, IReadOnlyList<AssessmentWordResult> words,
-        IReadOnlyList<AssessmentObjectTiming> timings)
-        => YourWordsOf(finding, words, timings, includeResolvedReadings: false);
+    public static WarningWords? YourWordsOf(GrammarWarning finding, IReadOnlyList<AssessmentWordResult> words)
+        => YourWordsOf(finding, words, includeResolvedReadings: false);
 
     private static WarningWords? YourWordsOf(GrammarWarning finding, IReadOnlyList<AssessmentWordResult> words,
-        IReadOnlyList<AssessmentObjectTiming> timings, bool includeResolvedReadings)
+        bool includeResolvedReadings)
     {
         ArgumentNullException.ThrowIfNull(finding);
         ArgumentNullException.ThrowIfNull(words);
-        ArgumentNullException.ThrowIfNull(timings);
         if (finding.Subject.Any(part => part.ObjectId is not null && part.Reach is null)) return null;
         var named = finding.Subject.Where(part => part.Reach is not null).ToArray();
         var reaches = named.Select(part => part.Reach!).ToArray();
@@ -92,16 +86,15 @@ public static class WarningWordsQuery
                 (WarningWordsPath.Spelling or WarningWordsPath.Membership)).ToArray();
             var membershipRoutes = routes.Where(reach => reach.Path == WarningWordsPath.Membership)
                 .Concat(routes.Where(reach => reach.MembershipAllomorphIds.Count > 0 ||
-                    reach.MembershipGrammaticalInfoIds.Count > 0 || reach.MembershipTimingKeys.Count > 0)
+                    reach.MembershipGrammaticalInfoIds.Count > 0)
                     .Select(reach => new WarningReach(WarningWordsPath.Membership)
                     {
                         AllomorphIds = reach.MembershipAllomorphIds,
                         GrammaticalInfoIds = reach.MembershipGrammaticalInfoIds,
-                        TimingKeys = reach.MembershipTimingKeys,
                     })).ToArray();
-            var exact = ByIdentity(words, timings, exactRoutes).ToArray();
+            var exact = ByIdentity(words, exactRoutes).ToArray();
             var stronger = exact.Select(word => word.Row.Word).ToHashSet(StringComparer.Ordinal);
-            var members = ByIdentity(words, timings, membershipRoutes)
+            var members = ByIdentity(words, membershipRoutes)
                 .Where(word => stronger.Add(word.Row.Word)).ToArray();
             var spelled = words.Where(word => !stronger.Contains(word.Word) && routes.Any(reach =>
                     (!IsLexicalSpelling(reach) || !HasAnalysis(word)) &&
@@ -193,7 +186,7 @@ public static class WarningWordsQuery
     }
 
     private static IEnumerable<ObjectUseWord> ByIdentity(IReadOnlyList<AssessmentWordResult> words,
-        IReadOnlyList<AssessmentObjectTiming> timings, IReadOnlyList<WarningReach> reaches)
+        IReadOnlyList<WarningReach> reaches)
     {
         var found = new Dictionary<string, ObjectUseWord>(StringComparer.Ordinal);
         foreach (var reach in reaches)
@@ -206,20 +199,13 @@ public static class WarningWordsQuery
                 Add(ObjectUsesQuery.UsesOf(words, new ObjectUseRef { AllomorphId = id }));
             foreach (var id in reach.GrammaticalInfoIds)
                 Add(ObjectUsesQuery.UsesOf(words, new ObjectUseRef { GrammaticalInfoId = id }));
-            foreach (var key in reach.TimingKeys)
-                Add(ObjectUsesQuery.RanIn(words, timings, ObjectUseRef.ForTimingKey(key)));
         }
         return found.Values;
 
-        // A word a rule ran in keeps the rule's calls and time, which a use carries none of.
         void Add(ObjectUseWords uses)
         {
-            foreach (var word in uses.Words)
-                if (!found.TryGetValue(word.Row.Word, out var seen) || !Measured(seen) && Measured(word))
-                    found[word.Row.Word] = word;
+            foreach (var word in uses.Words) found.TryAdd(word.Row.Word, word);
         }
-
-        static bool Measured(ObjectUseWord word) => word.Calls is not null || word.ElapsedNs is not null;
     }
 
     private static bool IsLexicalSpelling(WarningReach reach) =>

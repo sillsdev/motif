@@ -17,6 +17,19 @@ public sealed record ObjectUseRef
     /// <summary>The GUID of the grammatical info, or <see langword="null"/> to match any.</summary>
     public string? GrammaticalInfoId { get; init; }
 
+    /// <summary>The object kind PanGloss names it by, such as <c>phon_rule</c>, <c>morph_rule</c> or <c>lex_entry</c>.</summary>
+    public string? TimingKind { get; init; }
+
+    /// <summary>The object's key: its FieldWorks GUID when that identity is authored.</summary>
+    public string? TimingKey { get; init; }
+
+    /// <summary>The address's identity quality; structural keys remain opaque even when GUID-shaped.</summary>
+    public string TimingIdentityQuality { get; init; } = "authored";
+    /// <summary>The saved grammar scope required by a grammar-local key.</summary>
+    public string? TimingScope { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ObjectIdentity? TimingIdentity => ObjectIdentity.Create(TimingKind, TimingKey, TimingIdentityQuality, TimingScope);
+
     /// <summary>What the window calls the object, such as <c>kat</c>; display only.</summary>
     public string? Label { get; init; }
 
@@ -34,6 +47,13 @@ public sealed record ObjectUseRef
             Label = morph.Form,
             Gloss = morph.Gloss,
         };
+    }
+
+    /// <summary>The ref for a name in a trace reading, by the key PanGloss names it under.</summary>
+    public static ObjectUseRef ForTimingKey(TraceTimingKey key, string? label = null)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return new ObjectUseRef { TimingKind = key.Kind, TimingKey = key.Key, TimingIdentityQuality = key.IdentityQuality, TimingScope = key.Scope, Label = label };
     }
 }
 
@@ -102,6 +122,12 @@ public sealed record ObjectFacts
 
     /// <summary>The rule, when the ref names one PanGloss runs: a phonological rule, a compound rule or an affix.</summary>
     public ObjectFactsRule? Rule { get; init; }
+
+    /// <summary>
+    /// The kind and key PanGloss names the object under: an affix under its grammatical info as <c>morph_rule</c>, a
+    /// stem under its entry as <c>lex_entry</c>, a rule under itself; <see langword="null"/> when that cannot be told.
+    /// </summary>
+    public TraceTimingKey? TimingKey { get; init; }
 }
 
 /// <summary>A lexical entry, as FieldWorks heads it.</summary>

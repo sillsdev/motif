@@ -86,7 +86,6 @@ public static class EvidenceSets
             assessment = repository.FindLatestBaselineAssessment(connection, transaction, AssessmentKind.Coverage.ToStoredKind(), tokenJson,
                 selection.Selection.Sha256, selection.Selection.Words);
             string? correctnessAssessmentId = null;
-            string? objectTimingAssessmentId = null;
             if (assessment is not null)
             {
                 if (assessment.Invocation?.InvocationId is { } invocationId)
@@ -94,7 +93,6 @@ public static class EvidenceSets
                     string? SameInvocation(AssessmentKind kind) => repository.FindSameInvocationId(
                         connection, transaction, kind.ToStoredKind(), tokenJson, invocationId);
                     correctnessAssessmentId = SameInvocation(AssessmentKind.Correctness);
-                    objectTimingAssessmentId = SameInvocation(AssessmentKind.ObjectTiming);
                 }
                 var replacementHeaders = repository.ReadReplacementHeaders(connection, transaction,
                     AssessmentKind.Coverage.ToStoredKind(), tokenJson, assessment.AssessmentId);
@@ -109,8 +107,6 @@ public static class EvidenceSets
                 var measurementIds = new Dictionary<string, string>(StringComparer.Ordinal);
                 if (correctnessAssessmentId is not null)
                     measurementIds[AssessmentKinds.Correctness] = correctnessAssessmentId;
-                if (objectTimingAssessmentId is not null)
-                    measurementIds[AssessmentKinds.ObjectTiming] = objectTimingAssessmentId;
                 var grammarCheckId = new GrammarCheckRepository(database).GetLatest(connection, transaction, tokenJson) is null
                     ? null
                     : tokenJson;

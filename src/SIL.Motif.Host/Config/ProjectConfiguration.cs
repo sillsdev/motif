@@ -19,8 +19,6 @@ public sealed record AssessmentScopeConfiguration
     public const string DefaultName = "default";
     public const string DefaultQueryText = "all wordforms";
     public const string DefaultAssessorName = "pangloss";
-    public const int DefaultTimingDetailWords = 2000;
-    public const int MaximumTimingDetailWords = 10000;
     public static readonly ParserWorkLimit DefaultPerWordParserWorkLimit = ParserWorkLimit.Default;
 
     public static readonly TimeSpan DefaultPerWordLimit = TimeSpan.FromSeconds(1);
@@ -31,8 +29,7 @@ public sealed record AssessmentScopeConfiguration
         string assessor,
         IReadOnlyList<string> collect,
         TimeSpan perWordLimit,
-        ParserWorkLimit? perWordParserWorkLimit = null,
-        int timingDetailWords = DefaultTimingDetailWords)
+        ParserWorkLimit? perWordParserWorkLimit = null)
     {
         Name = RequireNonBlank(name, nameof(name));
         Query = RequireNonBlank(query, nameof(query));
@@ -44,9 +41,6 @@ public sealed record AssessmentScopeConfiguration
         PerWordLimit = perWordLimit;
         DeclaresParserWorkLimit = perWordParserWorkLimit is not null;
         PerWordParserWorkLimit = perWordParserWorkLimit ?? DefaultPerWordParserWorkLimit;
-        if (timingDetailWords is < 0 or > MaximumTimingDetailWords)
-            throw new ArgumentOutOfRangeException(nameof(timingDetailWords));
-        TimingDetailWords = timingDetailWords;
     }
 
     /// <summary>The scope's name, unique within a project's declarations.</summary>
@@ -72,10 +66,7 @@ public sealed record AssessmentScopeConfiguration
 
     /// <summary>This scope with <paramref name="limit"/> as its declared parser work limit.</summary>
     public AssessmentScopeConfiguration WithParserWorkLimit(ParserWorkLimit limit) =>
-        new(Name, Query, Assessor, Collect, PerWordLimit, limit, TimingDetailWords);
-
-    /// <summary>Maximum slowest words with per-object timing detail in an ordinary Assessment.</summary>
-    public int TimingDetailWords { get; }
+        new(Name, Query, Assessor, Collect, PerWordLimit, limit);
 
     /// <summary>The scope declared when a project names none of its own.</summary>
     public static AssessmentScopeConfiguration Default() => new(

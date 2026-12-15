@@ -1082,7 +1082,7 @@ internal static class AgentTools
                 FieldNames = new Dictionary<string, string?>
                 {
                     ["Selection"] = null, ["PerWordLimitMs"] = null, ["PerWordParserWorkLimit"] = null,
-                    ["ReplaceAssessmentId"] = null, ["FullObjectTimingDetail"] = null, ["BudgetSeconds"] = null,
+                    ["ReplaceAssessmentId"] = null, ["BudgetSeconds"] = null,
                     ["Collect"] = null, ["NoBackground"] = "no_background",
                 } },
         new("motif_difference_produce", string.Empty, AgentClass.Evaluate,

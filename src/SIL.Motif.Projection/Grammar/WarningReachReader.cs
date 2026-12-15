@@ -53,9 +53,9 @@ public static partial class WarningReachReader
             "MoMorphSynAnalysis" or "MoStemMsa" or "MoInflAffMsa" or "MoDerivAffMsa" or "MoUnclassifiedAffixMsa" =>
                 new WarningReach(WarningWordsPath.Uses) { GrammaticalInfoIds = [id] },
             "PhRegularRule" or "PhMetathesisRule" =>
-                new WarningReach(WarningWordsPath.RuleTimes) { TimingKeys = [new TraceTimingKey(PhonRule, id)] },
+                Unavailable(WarningWordsPath.ProjectWide, WarningAttributionReason.NoWordAttribution),
             "MoCompoundRule" or "MoEndoCompound" or "MoExoCompound" =>
-                new WarningReach(WarningWordsPath.RuleTimes) { TimingKeys = [new TraceTimingKey(MorphRule, id)] },
+                Unavailable(WarningWordsPath.ProjectWide, WarningAttributionReason.NoWordAttribution),
             "LexEntry" => Follow<ILexEntry>(cache(), guid, entry => new WarningReach(WarningWordsPath.ThroughAllomorphs)
             {
                 AllomorphIds = entry.AllAllomorphs.Select(Id).ToArray(),
@@ -75,12 +75,6 @@ public static partial class WarningReachReader
             _ => ReverseReferences(found),
         };
     }
-
-    /// <summary>The kind PanGloss's statistics time a phonological rule under.</summary>
-    public const string PhonRule = "phon_rule";
-
-    /// <summary>The kind PanGloss's statistics time a morphological rule, such as a compound rule, under.</summary>
-    public const string MorphRule = "morph_rule";
 
     private static WarningReach NaturalClass(IPhNaturalClass naturalClass)
     {
@@ -112,7 +106,6 @@ public static partial class WarningReachReader
                 ? WarningAttributionReason.UnresolvedEnvironmentNotation : null,
             AttributionLimits = unresolvedNotation ? [WarningAttributionReason.UnresolvedEnvironmentNotation] : [],
             AllomorphIds = allomorphs.Distinct().Select(Id).ToArray(),
-            TimingKeys = rules.Distinct().Select(rule => new TraceTimingKey(PhonRule, Id(rule))).ToArray(),
         };
     }
 

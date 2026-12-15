@@ -175,14 +175,13 @@ public sealed record InspectResponse(InspectorSubject Subject, InspectorResoluti
 
     /// <summary>
     /// The base Assessment matching the Baseline and Selection, or <see langword="null"/> when none matches.
-    /// Words and timings include later subset reruns, so this id alone does not identify all contributing runs.
+    /// Words include later subset reruns, so this id alone does not identify all contributing runs.
     /// </summary>
     public string? AssessmentId { get; init; }
 
     /// <summary>
-    /// The kind and key PanGloss times the subject under, read from the Baseline for a morpheme;
-    /// <see langword="null"/> when no timing identity could be resolved. For a morpheme or rule, <see cref="RanIn"/>
-    /// is then absent with a reason; other subject kinds have an unsupported timing section.
+    /// The kind and key PanGloss names the subject by, read from the Baseline for a morpheme;
+    /// <see langword="null"/> when no timing identity could be resolved.
     /// </summary>
     public TraceTimingKey? TimingKey { get; init; }
 
@@ -192,10 +191,6 @@ public sealed record InspectResponse(InspectorSubject Subject, InspectorResoluti
 
     /// <summary>The Selection's words with a stored analysis, other than a disapproved one, that uses the subject.</summary>
     public InspectorSection<ObjectUseWords> Uses { get; init; } =
-        InspectorSection<ObjectUseWords>.Not(InspectorSectionStatus.NotRequested, "Not asked for.");
-
-    /// <summary>The Selection's words the subject ran in, from the stored per-word timings.</summary>
-    public InspectorSection<ObjectUseWords> RanIn { get; init; } =
         InspectorSection<ObjectUseWords>.Not(InspectorSectionStatus.NotRequested, "Not asked for.");
 
     /// <summary>The stored grammar check's findings that name the subject or reach it, by identity.</summary>

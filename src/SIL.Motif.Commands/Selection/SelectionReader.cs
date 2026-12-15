@@ -222,8 +222,6 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
     private string? _pendingRevision;
     private string? _warningDigest;
     private IReadOnlyList<AssessmentWordResult> _assessmentResults = [];
-    private IReadOnlyList<AssessmentObjectTiming> _objectTimings = [];
-    private ObjectTimingDetail? _timingDetail;
     private IReadOnlyList<string> _parseWarningLines = [];
     private readonly HashSet<SelectionReadLease> _leases = [];
     private readonly Dictionary<SelectionReadLease, SelectionLeaseResource> _leaseResources = [];
@@ -276,8 +274,6 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
         _assessmentRowsDeserialized = evidence?.HeaderRows ?? 0;
         _assessmentWordsDeserialized = evidence?.WordRows ?? 0;
         _assessmentResults = evidence?.Words.Select(AssessmentWordRows.FromRecorded).ToArray() ?? [];
-        _objectTimings = evidence?.ObjectTimings ?? [];
-        _timingDetail = evidence?.TimingDetail;
         _parseWarningLines = evidence?.ParseWarningLines ?? [];
         _writingSystems = source.Summary.WritingSystems;
     }
@@ -458,7 +454,7 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
                 ?? new GrammarCheckResponse([], true);
             var warningEvidence = StoredParseWarnings.Merge(grammarCheck, _parseWarningLines);
             var warnings = WarningWordsQuery.WithYourWords(warningEvidence,
-                _assessmentResults, _objectTimings, _timingDetail).Findings;
+                _assessmentResults).Findings;
             if (!IsCurrent(context)) return EvidenceChanged<SelectionPresentationState>();
 
             var readDigest = Digest(context.TextIds.Select(textId => new
@@ -471,7 +467,6 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
             var words = index.Build().Words;
             var state = new SelectionPresentationState(readOccurrences, pending, warnings)
             {
-                ObjectTimingDetail = _timingDetail,
                 PendingByWord = PendingByWord(words, pending),
                 WarningsByWord = WarningsByWord(words, warnings),
             };
@@ -705,8 +700,6 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
                 _index = null;
                 _writingSystems = null;
                 _assessmentResults = [];
-                _objectTimings = [];
-                _timingDetail = null;
                 leases = _leases.ToArray();
                 ClearDetailCachesLocked();
                 drain = _activeReadsDrained?.Task ?? Task.CompletedTask;
@@ -916,14 +909,13 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
         ValidateSuppliedSnapshot(request.EvidenceSnapshot, source.Baseline, saved, matchesDefault, root,
             replacements, measurementIds, warnings);
         if (root is null)
-            return new SelectionReadEvidence(descriptor.Origin, null, [], [], [], [], 0, 0, descriptor);
+            return new SelectionReadEvidence(descriptor.Origin, null, [], [], [], 0, 0, descriptor);
         var evidence = AssessmentEvidenceSet.Create(root, replacements);
         var wordRows = evidence.Components.Sum(component => component.Words?.Count ?? 0);
         return new SelectionReadEvidence(descriptor.Origin, root,
-            replacements.Select(run => run.AssessmentId).ToArray(), evidence.Words, evidence.ObjectTimings,
+            replacements.Select(run => run.AssessmentId).ToArray(), evidence.Words,
             evidence.Components.SelectMany(run => run.Invocation?.GrammarWarningLines ?? [])
-                .Distinct(StringComparer.Ordinal).ToArray(), evidence.Components.Count, wordRows, descriptor)
-            { TimingDetail = evidence.TimingDetail };
+                .Distinct(StringComparer.Ordinal).ToArray(), evidence.Components.Count, wordRows, descriptor);
     }
 
     private static TrialEvidenceExpectation? TrialOf(EvidenceSet? shown) =>
@@ -988,11 +980,10 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
             throw new EvidenceContextChangedException();
         var evidence = AssessmentEvidenceSet.Create(components[0], components.Skip(1).ToArray());
         return new SelectionReadEvidence("trial", components[0], shown.ReplacementAssessmentIds,
-            evidence.Words, evidence.ObjectTimings,
+            evidence.Words,
             evidence.Components.SelectMany(run => run.Invocation?.GrammarWarningLines ?? [])
                 .Distinct(StringComparer.Ordinal).ToArray(), evidence.Components.Count,
-            evidence.Components.Sum(component => component.Words?.Count ?? 0), descriptor)
-            { TimingDetail = evidence.TimingDetail };
+            evidence.Components.Sum(component => component.Words?.Count ?? 0), descriptor);
     }
 
     private static SelectionReadEvidence ResolveDisplayedEvidence(MotifDatabase database, SqliteConnection connection,
@@ -1039,7 +1030,7 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
             throw new EvidenceContextChangedException();
         if (stampWarnings) descriptor = descriptor with { WarningIdentities = Array.AsReadOnly(warnings.ToArray()) };
         if (root is null)
-            return new SelectionReadEvidence("explicit", null, [], [], [], [], 0, 0, descriptor);
+            return new SelectionReadEvidence("explicit", null, [], [], [], 0, 0, descriptor);
         var forms = source.Texts.SelectMany(text => text.Lines).SelectMany(line => line.Tokens)
             .SelectMany(token => token.Forms).Select(form => Normalize(form.Text)).Concat(addedWords)
             .Where(form => form.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
@@ -1047,11 +1038,10 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
             new[] { root }.Concat(replacements).ToArray(), forms);
         var evidence = AssessmentEvidenceSet.Create(components[0], components.Skip(1).ToArray());
         return new SelectionReadEvidence("explicit", components[0],
-            replacements.Select(run => run.AssessmentId).ToArray(), evidence.Words, evidence.ObjectTimings,
+            replacements.Select(run => run.AssessmentId).ToArray(), evidence.Words,
             evidence.Components.SelectMany(run => run.Invocation?.GrammarWarningLines ?? [])
                 .Distinct(StringComparer.Ordinal).ToArray(), evidence.Components.Count,
-            evidence.Components.Sum(component => component.Words?.Count ?? 0), descriptor)
-            { TimingDetail = evidence.TimingDetail };
+            evidence.Components.Sum(component => component.Words?.Count ?? 0), descriptor);
     }
 
     private static void ValidateSuppliedSnapshot(CurrentEvidenceSnapshot? snapshot, BaselineRecord baseline,
@@ -1066,7 +1056,7 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
         var replacementIds = replacements.Select(run => run.AssessmentId).ToArray();
         var snapshotReplacementIds = snapshot.RerunAssessments.Select(run => run.AssessmentId).ToArray();
         var snapshotMeasurements = new[]
-            { snapshot.MatchingCorrectnessAssessmentId, snapshot.MatchingObjectTimingAssessmentId }
+            { snapshot.MatchingCorrectnessAssessmentId }
             .Where(id => id is not null).Select(id => id!).OrderBy(id => id, StringComparer.Ordinal).ToArray();
         var expectedMeasurements = measurementIds.OrderBy(id => id, StringComparer.Ordinal).ToArray();
         if (snapshot.MatchingAssessment?.AssessmentId != root?.AssessmentId ||
@@ -2053,8 +2043,6 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
             if (_disposed || _obsolete) return;
             _obsolete = true;
             _assessmentResults = [];
-            _objectTimings = [];
-            _timingDetail = null;
             ClearDetailCachesLocked();
             leases = _leases.ToArray();
         }
@@ -2204,12 +2192,8 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
 
     private sealed record SelectionReadEvidence(string Origin, AssessmentRecord? Root,
         IReadOnlyList<string> ReplacementIds, IReadOnlyList<AssessedWord> Words,
-        IReadOnlyList<AssessmentObjectTiming> ObjectTimings, IReadOnlyList<string> ParseWarningLines,
-        int HeaderRows, int WordRows,
-        SelectionEvidenceExpectation Descriptor)
-    {
-        public ObjectTimingDetail? TimingDetail { get; init; }
-    }
+        IReadOnlyList<string> ParseWarningLines, int HeaderRows, int WordRows,
+        SelectionEvidenceExpectation Descriptor);
 
     private sealed record SelectionOpenSnapshot(CurrentBaselineSelectionIndexRead Source,
         SelectionReadEvidence? Evidence, SelectionReadContext Context, int BaselineWordformFactsRead);

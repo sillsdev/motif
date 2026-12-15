@@ -134,8 +134,6 @@ internal static class AssessmentWordRows
         {
             new(assessment.AssessmentId, AssessmentKinds.Coverage, invocationId),
         };
-        if (snapshot.MatchingObjectTimingAssessmentId is { } objectTimingId)
-            measurements.Add(new(objectTimingId, AssessmentKinds.ObjectTiming, invocationId));
         if (snapshot.MatchingCorrectnessAssessmentId is { } correctnessId)
             measurements.Add(new(correctnessId, AssessmentKinds.Correctness, invocationId));
         return new AssessCommandResponse(

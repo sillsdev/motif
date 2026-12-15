@@ -91,7 +91,6 @@ public static class OverviewCommand
                 MatchingAssessment = root,
                 RerunAssessments = replacementRecords,
                 MatchingCorrectnessAssessmentId = set.MeasurementIds.GetValueOrDefault(AssessmentKinds.Correctness),
-                MatchingObjectTimingAssessmentId = set.MeasurementIds.GetValueOrDefault(AssessmentKinds.ObjectTiming),
                 EvidenceSet = trialEvidence,
                 EffectiveWordsOverride = effectiveWords,
                 Set = set,
@@ -165,7 +164,7 @@ public static class OverviewCommand
             {
                 storedCheck = StoredParseWarnings.Merge(storedCheck, associationEvidence);
                 storedCheck = associationEvidence.WordContextAvailable && assessmentRows is not null
-                    ? WarningWordsQuery.WithYourWords(storedCheck, assessmentRows.Words, evidence.EffectiveObjectTimings, evidence.TimingDetail)
+                    ? WarningWordsQuery.WithYourWords(storedCheck, assessmentRows.Words)
                     : storedCheck with
                     {
                         Findings = storedCheck.Findings.Select(finding => finding with { YourWords = null }).ToArray(),
