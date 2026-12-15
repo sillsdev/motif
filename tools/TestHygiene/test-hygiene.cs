@@ -87,7 +87,7 @@ internal static class TestHygiene
         ("~new CancellationTokenSource\\([^)\\s]", TimerReason, TimedFolders),
         ("~CancellationTokenSource\\s+\\w+\\s*=\\s*new\\([^)\\s]", TimerReason, TimedFolders),
         (".WaitAsync(TimeSpan", TimerReason, TimedFolders),
-        ("~(?i)\\.WaitAsync\\(\\s*[\\w.]*(Timeout|Grace|Budget|Limit|Wait|Bound)\\s*[,)]", TimerReason, TimedFolders),
+        ("~\\.WaitAsync\\(\\s*[\\w.]+\\s*,", TimerReason, TimedFolders),
         ("new Timer(", TimerReason, TimedFolders),
         ("Task.Delay(", TimerReason, "src/SIL.Motif.Host/Processes/"),
         ("Thread.Sleep(", TimerReason, "src/SIL.Motif.Host/Processes/"),

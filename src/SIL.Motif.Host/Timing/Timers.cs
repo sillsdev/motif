@@ -31,7 +31,8 @@ internal static class Timers
             if (!_started)
             {
                 _started = true;
-                new Thread(Loop) { IsBackground = true, Name = "mt-after" }.Start();
+                // UnsafeStart keeps the caller's ambient lane out of every later fire.
+                new Thread(Loop) { IsBackground = true, Name = "mt-after" }.UnsafeStart();
             }
             Monitor.Pulse(Gate);
         }
@@ -55,7 +56,7 @@ internal static class Timers
                     Monitor.Wait(Gate, left < LongestWait ? left : LongestWait);
                 }
             }
-            new Thread(ready.Run) { IsBackground = true, Name = "mt-fire" }.Start();
+            new Thread(ready.Run) { IsBackground = true, Name = "mt-fire" }.UnsafeStart();
         }
     }
 
